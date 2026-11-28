@@ -26,9 +26,13 @@ export function normalizeProductUsageConditions(items: ProductUsageCondition[]):
   if (items.length > MAX_PRODUCT_USAGE_CONDITIONS) return null;
   const result: ProductUsageCondition[] = [];
   for (const { statement, sourceUrl, excerpt, checkedOn } of items) {
-    if (!statement.trim() || [...statement].length > MAX_PRODUCT_USAGE_STATEMENT_LENGTH || /[\0\r\n]/.test(statement))
+    if (
+      !statement.trim() ||
+      Array.from(statement).length > MAX_PRODUCT_USAGE_STATEMENT_LENGTH ||
+      /[\0\r\n]/.test(statement)
+    )
       return null;
-    if (!excerpt.trim() || [...excerpt].length > MAX_PRODUCT_USAGE_EXCERPT_LENGTH || excerpt.includes('\0'))
+    if (!excerpt.trim() || Array.from(excerpt).length > MAX_PRODUCT_USAGE_EXCERPT_LENGTH || excerpt.includes('\0'))
       return null;
     if (sourceUrl.length > MAX_PRODUCT_USAGE_SOURCE_URL_LENGTH || /[\x00-\x1f\x7f]/.test(sourceUrl)) return null;
     const url = safeReaderFacingUrl(sourceUrl);
