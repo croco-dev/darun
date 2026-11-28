@@ -161,8 +161,7 @@ function redactSensitiveArguments(
         if (screenshotOrder) screenshotOrderBudget.exceeded = true;
       },
       Variable(node) {
-        secretVariables.add(node.name.value);
-        if (screenshotOrder) screenshotOrderVariables.add(node.name.value);
+        (screenshotOrder ? screenshotOrderVariables : secretVariables).add(node.name.value);
         if (collectVariables) collectValue(variables?.[node.name.value]);
       },
     });
@@ -246,14 +245,16 @@ function redactSensitiveArguments(
   redactedDocument = visit(redactedDocument, {
     VariableDefinition(node) {
       const name = node.variable.name.value;
-      if (!secretVariables.has(name) || !node.defaultValue) return;
-      const privateFields = privateInputVariables.get(name);
+      const isSecret = secretVariables.has(name);
+      const isScreenshotOrder = screenshotOrderVariables.has(name);
+      if ((!isSecret && !isScreenshotOrder) || !node.defaultValue) return;
       let type = node.type;
       while (type.kind !== Kind.NAMED_TYPE) type = type.type;
-      if (type.name.value === 'ID' && screenshotOrderVariables.has(name)) {
+      // A name used solely for screenshot ordering is bounded even in another operation's default.
+      if (isScreenshotOrder && (type.name.value === 'ID' || !isSecret)) {
         collectLiteralOccurrences(node.defaultValue, collectScreenshotOrderId, true);
-      } else if (privateFields) {
-        collectPrivateLiteral(node.defaultValue, privateFields);
+      } else if (privateInputVariables.has(name)) {
+        collectPrivateLiteral(node.defaultValue, privateInputVariables.get(name)!);
       } else {
         const collectFieldValue = trimmedFieldVariables.has(name) ? collectTrimmedValue : collectSecret;
         const collect = lookupUrlVariables.has(name) ? collectLookupUrl : collectFieldValue;
@@ -263,7 +264,7 @@ function redactSensitiveArguments(
     },
   });
   const redactedVariables = variables ? { ...variables } : undefined;
-  for (const name of secretVariables) {
+  for (const name of [...secretVariables, ...screenshotOrderVariables]) {
     if (redactedVariables && name in redactedVariables) redactedVariables[name] = REDACTED;
   }
   return {
