@@ -159,6 +159,26 @@ describe('magazine draft editor with real Apollo operations', () => {
     });
   });
 
+  it('같은 검색어로 다시 검색할 때 현재 공개 서비스로 결과를 바꾼다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    const picker = within(screen.getByRole('region', { name: '이 글에서 소개하는 서비스' }));
+    const input = picker.getByRole('searchbox', { name: '공개 서비스 검색' });
+    fireEvent.change(input, { target: { value: '문서' } });
+    const first = await fixture.take('MagazineProductOptions');
+    await flush(() => first.resolve({ searchProducts: [{ id: 'old', name: '이전 서비스', slug: 'old' }] }));
+    expect(picker.getByRole('button', { name: '이전 서비스 (old) 추가' })).toBeDefined();
+
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: '문서' } });
+    const second = await fixture.take('MagazineProductOptions');
+    expect(second.variables).toEqual(first.variables);
+    await flush(() => second.resolve({ searchProducts: [{ id: 'new', name: '현재 서비스', slug: 'new' }] }));
+    expect(picker.getByRole('button', { name: '현재 서비스 (new) 추가' })).toBeDefined();
+    expect(picker.queryByRole('button', { name: '이전 서비스 (old) 추가' })).toBeNull();
+  });
+
   it('소개 서비스 목록을 읽지 못해도 본문을 편집하고 성공한 저장의 버전을 사용한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');

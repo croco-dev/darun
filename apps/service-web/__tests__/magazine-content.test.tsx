@@ -115,18 +115,30 @@ describe('published magazine reading', () => {
 
   it('본문 아래에 현재 서비스 정보와 언어에 맞는 주소를 저장 순서로 표시한다', async () => {
     await show(body, 'en', undefined, [
-      { id: 'product-b', name: 'Current Beta', slug: 'new beta', summary: 'Beta summary', logoUrl: '/beta.svg' },
-      { id: 'product-a', name: 'Current Alpha', slug: 'new-alpha', summary: 'Alpha summary', logoUrl: '/alpha.svg' },
+      {
+        id: 'product-b',
+        name: 'Current Beta',
+        slug: 'new beta',
+        summary: 'Beta summary',
+        logoUrl: 'https://logos.example.invalid/beta.svg',
+      },
+      {
+        id: 'product-a',
+        name: 'Current Alpha',
+        slug: 'new-alpha',
+        summary: 'Alpha summary',
+        logoUrl: 'https://logos.example.invalid/alpha.svg',
+      },
     ]);
     const region = await screen.findByRole('region', { name: 'Services featured in this article' });
     expect(screen.getByRole('article').compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       within(region)
         .getAllByRole('link')
-        .map(link => [link.textContent, link.getAttribute('href')])
+        .map(link => [link.textContent, link.getAttribute('href'), link.querySelector('img')?.getAttribute('src')])
     ).toEqual([
-      ['Current BetaBeta summary', '/en/products/new%20beta'],
-      ['Current AlphaAlpha summary', '/en/products/new-alpha'],
+      ['Current BetaBeta summary', '/en/products/new%20beta', 'https://logos.example.invalid/beta.svg'],
+      ['Current AlphaAlpha summary', '/en/products/new-alpha', 'https://logos.example.invalid/alpha.svg'],
     ]);
   });
 

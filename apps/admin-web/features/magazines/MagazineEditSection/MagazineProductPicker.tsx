@@ -113,7 +113,7 @@ export function MagazineProductPicker({
   const active = !!query && query === debounced;
   const { data, loading, error, refetch } = useQuery(
     MagazineProductOptionsDocument,
-    active ? { variables: { query } } : skipToken
+    active ? { variables: { query }, fetchPolicy: 'no-cache' } : skipToken
   );
   const results = active && !loading && !error ? (data?.searchProducts ?? []) : [];
   const isSearching = !!query && (!active || loading);
