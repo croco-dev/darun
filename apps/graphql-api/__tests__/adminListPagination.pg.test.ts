@@ -15,6 +15,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 
+import { postgresqlMagazineProductCatalog } from '../src/adapters/PostgresqlMagazineProductCatalog';
+
 const { graphql } = createRequire(`${process.cwd()}/package.json`)('graphql') as typeof GraphQL;
 const url = process.env.ADMIN_LIST_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -54,7 +56,7 @@ suite('회사·매거진 관리자 목록의 실제 SQL과 GraphQL (ADMIN_LIST_T
       unused as never,
       unused as never,
       unused as never,
-      new GetMagazineList(new PostgresqlMagazineRepository(db)),
+      new GetMagazineList(new PostgresqlMagazineRepository(db, postgresqlMagazineProductCatalog)),
       unused as never
     );
     schema = buildSchemaSync({

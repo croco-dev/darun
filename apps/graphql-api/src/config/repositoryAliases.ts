@@ -1,4 +1,5 @@
 import { type ScreenshotUploadProductReader, ScreenshotUploadProductReaderToken } from '@darun/images-domain';
+import { MagazineProductCatalogToken } from '@darun/magazines-datasource';
 import {
   ProductRepositoryToken,
   type RankedProductVoteRepository,
@@ -7,8 +8,10 @@ import {
 import { type SearchProductVoteRepository, SearchProductVoteRepositoryToken } from '@darun/search-domain';
 import { VoteRepositoryToken } from '@darun/voting-domain';
 import { Container, ContainerInstance } from 'typedi';
+import { postgresqlMagazineProductCatalog } from '../adapters/PostgresqlMagazineProductCatalog';
 
 export function registerRepositoryAliases(): void {
+  Container.set(MagazineProductCatalogToken, postgresqlMagazineProductCatalog);
   Container.set({
     id: ScreenshotUploadProductReaderToken,
     factory: (container: ContainerInstance): ScreenshotUploadProductReader => container.get(ProductRepositoryToken),

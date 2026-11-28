@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
@@ -35,6 +35,7 @@ afterEach(() => {
 });
 const draft = {
   __typename: 'Magazine',
+  adminProductReferences: [],
   id: 'draft-a',
   revision: 0,
   slug: 'draft-a',
@@ -102,6 +103,78 @@ const flush = async (fn: () => void) => {
 };
 
 describe('magazine draft editor with real Apollo operations', () => {
+  it('검색에서 고른 서비스의 순서만 저장하고 오류가 나도 선택을 유지한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    const picker = within(screen.getByRole('region', { name: '이 글에서 소개하는 서비스' }));
+    fireEvent.change(picker.getByLabelText('공개 서비스 검색'), { target: { value: '도구' } });
+    const search = await fixture.take('MagazineProductOptions');
+    expect(search.variables).toEqual({ query: '도구' });
+    await flush(() =>
+      search.resolve({
+        searchProducts: [
+          { id: 'a', name: '같은 이름', slug: 'alpha' },
+          { id: 'b', name: '같은 이름', slug: 'beta' },
+        ],
+      })
+    );
+    fireEvent.click(picker.getByRole('button', { name: '같은 이름 (alpha) 추가' }));
+    expect(picker.getByRole<HTMLButtonElement>('button', { name: '같은 이름 (alpha) 선택됨' }).disabled).toBe(true);
+    fireEvent.click(picker.getByRole('button', { name: '같은 이름 (beta) 추가' }));
+    fireEvent.click(picker.getByRole('button', { name: '2번째 서비스 같은 이름 위로 이동' }));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    const failed = await fixture.take('EditMagazineOnAdminEditor');
+    expect(failed.variables).toEqual({ slug: 'draft-a', input: { expectedRevision: 0, productIds: ['b', 'a'] } });
+    await flush(failed.fail);
+    expect(screen.getByRole('alert').textContent).toContain('입력한 내용은 유지됩니다');
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    const retry = await fixture.take('EditMagazineOnAdminEditor');
+    expect(retry.variables).toEqual(failed.variables);
+    const { adminProductReferences: _references, ...savedFields } = draft;
+    await flush(() =>
+      retry.resolve({
+        editMagazine: {
+          magazine: { ...savedFields, revision: 1 },
+        },
+      })
+    );
+    expect(screen.getByText('매거진을 저장했습니다.')).toBeDefined();
+    expect(picker.getAllByRole('button', { name: /서비스 같은 이름 제거/ })).toHaveLength(2);
+    fireEvent.click(picker.getByRole('button', { name: '2번째 서비스 같은 이름 제거' }));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect((await fixture.take('EditMagazineOnAdminEditor')).variables).toEqual({
+      slug: 'draft-a',
+      input: { expectedRevision: 1, productIds: ['b'] },
+    });
+  });
+
+  it('소개 서비스 목록을 읽지 못해도 본문을 편집하고 성공한 저장의 버전을 사용한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: { ...draft, adminProductReferences: null } }));
+    expect(screen.queryByRole('region', { name: '이 글에서 소개하는 서비스' })).toBeNull();
+    const title = screen.getByLabelText('글 제목');
+    const save = screen.getByRole('button', { name: '저장' });
+    fireEvent.change(title, { target: { value: '소개 서비스 조회 없이 저장' } });
+    fireEvent.click(save);
+    const first = await fixture.take('EditMagazineOnAdminEditor');
+    expect(first.variables.input).toMatchObject({ title: '소개 서비스 조회 없이 저장', expectedRevision: 0 });
+    expect(first.variables.input).not.toHaveProperty('productIds');
+    const { adminProductReferences: _references, ...savedFields } = draft;
+    await flush(() =>
+      first.resolve({
+        editMagazine: { magazine: { ...savedFields, title: '소개 서비스 조회 없이 저장', revision: 1 } },
+      })
+    );
+    expect(screen.getByText('매거진을 저장했습니다.')).toBeDefined();
+    fireEvent.change(title, { target: { value: '같은 편집기로 이어서 저장' } });
+    fireEvent.click(save);
+    const second = await fixture.take('EditMagazineOnAdminEditor');
+    expect(second.variables.input).toMatchObject({ title: '같은 편집기로 이어서 저장', expectedRevision: 1 });
+    expect(second.variables.input).not.toHaveProperty('productIds');
+  });
+
   it('미발행 글의 편집값을 미리 본 뒤 저장 요청 없이 초안을 유지한다', async () => {
     const restoreDialog = installPreviewDialog();
     try {

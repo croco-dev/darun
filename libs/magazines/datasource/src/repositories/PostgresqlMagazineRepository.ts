@@ -9,16 +9,21 @@ import {
   magazineUpdateFailed,
   magazineRevisionConflict,
   magazineInvalidArgs,
+  magazineProductReferenceUnavailable,
 } from '@darun/magazines-domain';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import { and, count, desc, eq, isNotNull, lt, or, sql, inArray } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
-import { magazines } from '../entities/MagazineSchema';
+import { magazineProductReferences, magazines } from '../entities/MagazineSchema';
+import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
 
 @Service(MagazineRepositoryToken)
 export class PostgresqlMagazineRepository implements MagazineRepository {
-  constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
+  constructor(
+    @Inject(DrizzleToken) private readonly db: Drizzle,
+    @Inject(MagazineProductCatalogToken) private readonly productCatalog: MagazineProductCatalog
+  ) {}
 
   publishById(id: string, expectedRevision: number): Promise<Magazine> {
     return this.db.transaction(async tx => {
@@ -42,7 +47,8 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
   async updateById(
     id: string,
     modifier: (magazine: Magazine) => Magazine,
-    expectedRevision: number
+    expectedRevision: number,
+    productIds?: readonly string[]
   ): Promise<Magazine> {
     return this.db.transaction(async tx => {
       const prev = await tx
@@ -58,6 +64,9 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       }
 
       this.checkRevision(prev.revision, expectedRevision);
+      if (productIds?.length && !(await this.productCatalog.allExist(tx, productIds))) {
+        throw magazineProductReferenceUnavailable();
+      }
       const updated = await tx
         .update(magazines)
         .set({
@@ -70,9 +79,33 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       if (!updated[0]) {
         throw magazineUpdateFailed();
       }
+      if (productIds !== undefined) {
+        await tx.delete(magazineProductReferences).where(eq(magazineProductReferences.magazineId, id));
+        if (productIds.length) {
+          await tx
+            .insert(magazineProductReferences)
+            .values(productIds.map((productId, position) => ({ magazineId: id, productId, position })));
+        }
+      }
 
       return this.mapper(updated[0]);
     });
+  }
+
+  async findProductReferenceIds(magazineIds: readonly string[]): Promise<string[][]> {
+    if (!magazineIds.length) return [];
+    const rows = await this.db
+      .select({ magazineId: magazineProductReferences.magazineId, productId: magazineProductReferences.productId })
+      .from(magazineProductReferences)
+      .where(inArray(magazineProductReferences.magazineId, [...magazineIds]))
+      .orderBy(magazineProductReferences.magazineId, magazineProductReferences.position);
+    const byMagazine = new Map<string, string[]>();
+    for (const { magazineId, productId } of rows) {
+      const ids = byMagazine.get(magazineId);
+      if (ids) ids.push(productId);
+      else byMagazine.set(magazineId, [productId]);
+    }
+    return magazineIds.map(id => byMagazine.get(id) ?? []);
   }
 
   async findOneById(id: string): Promise<Magazine | null> {

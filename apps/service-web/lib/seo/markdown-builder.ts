@@ -55,9 +55,9 @@ const htmlBlockTags = new Set([
   'tr',
 ]);
 
-function markdownText(text: string): string {
+function markdownText(text: string, { keepNonBreakingSpaces = false } = {}): string {
   return text
-    .replace(/[\t\n\f\r \u00a0]+/g, ' ')
+    .replace(keepNonBreakingSpaces ? /[\t\n\f\r ]+/g : /[\t\n\f\r \u00a0]+/g, ' ')
     .replace(/[\\[\]()`*_#!{}|~+-]/g, '\\$&')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -518,8 +518,13 @@ export function buildMagazineMarkdown(params: {
     publishedAt?: Date | string | null;
     authorName?: string | null;
   };
+  featuredProducts?: {
+    title: string;
+    locale: PublicLocale;
+    products: readonly { name: string; slug: string }[];
+  };
 }): string {
-  const { magazine } = params;
+  const { magazine, featuredProducts } = params;
   const canonicalUrl = magazineCanonicalUrl(magazine.slug);
 
   const lines: string[] = [`# ${escapeMarkdown(magazine.title)}`, '', `Canonical URL: ${canonicalUrl}`];
@@ -536,6 +541,14 @@ export function buildMagazineMarkdown(params: {
 
   if (magazine.body) {
     lines.push('', htmlToMarkdown(magazine.body));
+  }
+
+  if (featuredProducts?.products.length) {
+    lines.push('', `## ${escapeMarkdown(featuredProducts.title)}`, '');
+    for (const { name, slug } of featuredProducts.products) {
+      const url = absolutePublicUrl(featuredProducts.locale, `/products/${encodeURIComponent(slug)}`);
+      lines.push(`- [${markdownText(name, { keepNonBreakingSpaces: true })}](${markdownDestination(url)})`);
+    }
   }
 
   return lines.join('\n');

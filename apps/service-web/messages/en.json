@@ -245,7 +245,8 @@
     "info": {
       "badge": "Another Magazine",
       "title": "Featured article",
-      "summary": "Explore noteworthy tech trends and in-depth analysis."
+      "summary": "Explore noteworthy tech trends and in-depth analysis.",
+      "featuredProducts": "Services featured in this article"
     },
     "empty": {
       "title": "No magazines registered yet",

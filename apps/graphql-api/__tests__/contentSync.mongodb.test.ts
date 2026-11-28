@@ -93,6 +93,8 @@ import { PostgresqlProductContentSync, registerProductContentSync } from '../src
 import { PostgresqlScreenshotCleanup } from '../src/adapters/PostgresqlScreenshotCleanup';
 import { PostgresqlTranslationSourceStore } from '../src/adapters/PostgresqlTranslationSourceStore';
 
+import { postgresqlMagazineProductCatalog } from '../src/adapters/PostgresqlMagazineProductCatalog';
+
 const databaseUrl = process.env['CONTENT_SYNC_TEST_DATABASE_URL'];
 const mongodbUrl = process.env['CONTENT_SYNC_TEST_MONGODB_URI'];
 const suite = databaseUrl && mongodbUrl ? describe : describe.skip;
@@ -4151,7 +4153,7 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
       const database = drizzle(writer);
       return {
         product: new PostgresqlProductRepository(database),
-        magazine: new PostgresqlMagazineRepository(database),
+        magazine: new PostgresqlMagazineRepository(database, postgresqlMagazineProductCatalog),
       };
     });
     Container.set(ProductContentSyncRegistrarToken, {

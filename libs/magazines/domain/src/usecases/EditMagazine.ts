@@ -21,6 +21,7 @@ export class EditMagazine {
     content,
     backgroundImageUrl,
     logoImageUrl,
+    productIds,
   }: {
     id: string;
     expectedRevision: number;
@@ -30,9 +31,17 @@ export class EditMagazine {
     content?: string;
     backgroundImageUrl?: string;
     logoImageUrl?: string;
+    productIds?: string[] | null;
   }): Promise<Magazine> {
     if (slug !== undefined && !isValidMagazineSlug(slug)) {
       throw magazineInvalidArgs('상세 주소로 사용할 수 없는 슬러그입니다.');
+    }
+    if (
+      productIds != null &&
+      (productIds.some(productId => !productId.trim() || productId.length > 26) ||
+        new Set(productIds).size !== productIds.length)
+    ) {
+      throw magazineInvalidArgs('소개할 서비스를 중복 없이 선택해주세요.');
     }
     return this.magazineRepository.updateById(
       id,
@@ -51,7 +60,8 @@ export class EditMagazine {
 
         return magazine;
       },
-      expectedRevision
+      expectedRevision,
+      productIds ?? undefined
     );
   }
 }

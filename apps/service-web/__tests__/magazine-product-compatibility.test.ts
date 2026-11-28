@@ -1,0 +1,106 @@
+import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
+import { magazineProductSchemaCompatibility } from '@darun/magazines-shell/schema-compatibility';
+import {
+  EditMagazineOnAdminEditorDocument,
+  MagazineBySlugOnInfoSectionDocument,
+  MagazineOnAdminEditorDocument,
+  MagazineOnMarkdownDocument,
+} from '@darun/provider-graphql';
+import { describe, expect, it, vi } from 'vitest';
+
+const magazine = {
+  __typename: 'Magazine',
+  id: 'article-id',
+  revision: 1,
+  slug: 'article',
+  title: 'An existing article',
+  summary: null,
+  content: '<p>Keep this text.</p>',
+  backgroundImageUrl: '',
+  publishedAt: null,
+  updatedAt: null,
+  author: null,
+};
+
+function fixture(field: string, result: object, mediaType = 'application/json') {
+  const error = {
+    message: `Cannot query field "${field}" on type "Magazine".`,
+    extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+  };
+  const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+    const operation = JSON.parse(init.body);
+    if (operation.variables?.input?.productIds !== undefined) {
+      return new Response(JSON.stringify({ errors: [{ message: 'Unknown field productIds on EditMagazineInput' }] }), {
+        status: 400,
+        headers: { 'Content-Type': mediaType },
+      });
+    }
+    return String(operation.query).includes(field)
+      ? new Response(JSON.stringify({ errors: [error] }), { status: 400, headers: { 'Content-Type': mediaType } })
+      : Response.json({ data: result });
+  });
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: magazineProductSchemaCompatibility.concat(new HttpLink({ uri: 'http://127.0.0.1/graphql', fetch })),
+  });
+  return { client, fetch };
+}
+
+describe('magazine references against an API from before the schema change', () => {
+  it.each(['application/json', 'application/graphql-response+json'])(
+    'keeps the public article and Markdown readable over %s',
+    async mediaType => {
+      const { client, fetch } = fixture('featuredProducts', { magazineBySlug: magazine }, mediaType);
+      try {
+        const variables = { slug: 'article' };
+        const page = await client.query({ query: MagazineBySlugOnInfoSectionDocument, variables });
+        const markdown = await client.query({ query: MagazineOnMarkdownDocument, variables, fetchPolicy: 'no-cache' });
+        expect(page.data?.magazineBySlug).toMatchObject({ content: magazine.content, featuredProducts: [] });
+        expect(markdown.data?.magazineBySlug).toMatchObject({ content: magazine.content, featuredProducts: [] });
+        expect(fetch).toHaveBeenCalledTimes(4);
+      } finally {
+        client.stop();
+      }
+    }
+  );
+
+  it('signals an unavailable picker and retains the original edit input', async () => {
+    const query = fixture('adminProductReferences', { tempMagazineBySlug: magazine });
+    const edit = fixture('adminProductReferences', { editMagazine: { magazine } });
+    try {
+      const variables = { slug: 'article' };
+      const input = { expectedRevision: 0, title: magazine.title };
+      const read = await query.client.query({ query: MagazineOnAdminEditorDocument, variables });
+      expect(read.data?.tempMagazineBySlug).toMatchObject({ adminProductReferences: null });
+      const save = await edit.client.mutate({
+        mutation: EditMagazineOnAdminEditorDocument,
+        variables: { ...variables, input },
+      });
+      expect(save.data?.editMagazine.magazine).toMatchObject({ title: magazine.title, revision: magazine.revision });
+      expect(edit.fetch).toHaveBeenCalledTimes(1);
+      const body = edit.fetch.mock.calls[0][1]?.body;
+      if (typeof body !== 'string') throw new Error('Expected a JSON request body');
+      const sent = JSON.parse(body);
+      expect(sent.variables).toEqual({ ...variables, input });
+    } finally {
+      query.client.stop();
+      edit.client.stop();
+    }
+  });
+
+  it('does not replay an explicit reference removal to an older API', async () => {
+    const { client, fetch } = fixture('adminProductReferences', { editMagazine: { magazine } });
+    try {
+      await expect(
+        client.mutate({
+          mutation: EditMagazineOnAdminEditorDocument,
+          variables: { slug: 'article', input: { expectedRevision: 0, productIds: [] } },
+        })
+      ).rejects.toThrow();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      client.stop();
+    }
+  });
+});

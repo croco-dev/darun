@@ -4,6 +4,12 @@ import { Drizzle } from '@darun/provider-database';
 import { describe, expect, it, vi } from 'vitest';
 import { PostgresqlMagazineRepository } from '../repositories/PostgresqlMagazineRepository';
 
+const unusedCatalog = {
+  allExist: async () => {
+    throw new Error('Unexpected catalog read');
+  },
+};
+
 function makeSchema(overrides: Record<string, unknown> = {}) {
   return {
     id: 'mag-1',
@@ -31,7 +37,7 @@ describe('PostgresqlMagazineRepository', () => {
         transaction: vi.fn().mockImplementation(async (fn: (tx: typeof mockTx) => unknown) => fn(mockTx)),
       } as unknown as Drizzle;
 
-      const repository = new PostgresqlMagazineRepository(mockDb);
+      const repository = new PostgresqlMagazineRepository(mockDb, unusedCatalog);
       const result = await repository.insert(
         new Magazine({
           title: '테스트 매거진',
@@ -58,7 +64,7 @@ describe('PostgresqlMagazineRepository', () => {
         }),
       } as unknown as Drizzle;
 
-      const repository = new PostgresqlMagazineRepository(mockDb);
+      const repository = new PostgresqlMagazineRepository(mockDb, unusedCatalog);
       const result = await repository.findOneById('mag-1');
 
       expect(result).toBeInstanceOf(Magazine);
@@ -76,7 +82,7 @@ describe('PostgresqlMagazineRepository', () => {
         }),
       } as unknown as Drizzle;
 
-      const repository = new PostgresqlMagazineRepository(mockDb);
+      const repository = new PostgresqlMagazineRepository(mockDb, unusedCatalog);
       const result = await repository.findOneById('nonexistent');
 
       expect(result).toBeNull();
@@ -103,7 +109,7 @@ describe('매거진 편집 revision', () => {
     const db = {
       transaction: async (fn: (tx: unknown) => unknown) => fn(tx),
     } as unknown as Drizzle;
-    return { repository: new PostgresqlMagazineRepository(db), row, set };
+    return { repository: new PostgresqlMagazineRepository(db, unusedCatalog), row, set };
   }
 
   it.each([undefined, null, -1, 1.5, 2_147_483_648, NaN])(

@@ -3,7 +3,7 @@ import { ApolloClient, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
 import { ApolloProvider } from '@apollo/client/react';
 import { MagazineContentPage } from '@darun/pages-shell';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import React, { Component, Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -42,7 +42,12 @@ class Boundary extends Component<{ children: React.ReactNode }, { error?: Error 
 
 afterEach(cleanup);
 
-async function show(content: string | null, locale: 'ko' | 'en' = 'ko', failure?: 'missing' | 'reject') {
+async function show(
+  content: string | null,
+  locale: 'ko' | 'en' = 'ko',
+  failure?: 'missing' | 'reject',
+  featuredProducts: { id: string; name: string; slug: string; summary: string; logoUrl: string }[] = []
+) {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new SchemaLink({
@@ -59,24 +64,27 @@ async function show(content: string | null, locale: 'ko' | 'en' = 'ko', failure?
             backgroundImageUrl: '/cover.png',
             publishedAt: '2026-10-20T12:00:00.000Z',
             author: { id: 'writer', name: 'Ada' },
+            featuredProducts,
           };
         },
       },
     }),
   });
-  return await act(async () =>
-    render(
-      <NextIntlClientProvider locale={locale} messages={locale === 'ko' ? ko : en} timeZone="Asia/Seoul">
-        <ApolloProvider client={client}>
-          <Boundary>
-            <Suspense fallback={<p>Loading fixture</p>}>
-              <MagazineContentPage params={{ slug: 'stored-magazine' }} title="Stored magazine" />
-            </Suspense>
-          </Boundary>
-        </ApolloProvider>
-      </NextIntlClientProvider>
-    )
-  );
+  const mount = () =>
+    act(async () =>
+      render(
+        <NextIntlClientProvider locale={locale} messages={locale === 'ko' ? ko : en} timeZone="Asia/Seoul">
+          <ApolloProvider client={client}>
+            <Boundary>
+              <Suspense fallback={<p>Loading fixture</p>}>
+                <MagazineContentPage params={{ slug: 'stored-magazine' }} title="Stored magazine" />
+              </Suspense>
+            </Boundary>
+          </ApolloProvider>
+        </NextIntlClientProvider>
+      )
+    );
+  return { ...(await mount()), client, mount };
 }
 
 describe('published magazine reading', () => {
@@ -102,6 +110,45 @@ describe('published magazine reading', () => {
     expect(screen.getByText('Existing summary')).toBeTruthy();
     expect(screen.getByText('Ada')).toBeTruthy();
     expect(view.container.querySelector('time')?.getAttribute('datetime')).toBe('2026-10-20T12:00:00.000Z');
+    expect(screen.queryByRole('region', { name: '이 글에서 소개하는 서비스' })).toBeNull();
+  });
+
+  it('본문 아래에 현재 서비스 정보와 언어에 맞는 주소를 저장 순서로 표시한다', async () => {
+    await show(body, 'en', undefined, [
+      { id: 'product-b', name: 'Current Beta', slug: 'new beta', summary: 'Beta summary', logoUrl: '/beta.svg' },
+      { id: 'product-a', name: 'Current Alpha', slug: 'new-alpha', summary: 'Alpha summary', logoUrl: '/alpha.svg' },
+    ]);
+    const region = await screen.findByRole('region', { name: 'Services featured in this article' });
+    expect(screen.getByRole('article').compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      within(region)
+        .getAllByRole('link')
+        .map(link => [link.textContent, link.getAttribute('href')])
+    ).toEqual([
+      ['Current BetaBeta summary', '/en/products/new%20beta'],
+      ['Current AlphaAlpha summary', '/en/products/new-alpha'],
+    ]);
+  });
+
+  it('같은 Apollo 클라이언트에서 글을 다시 열면 삭제된 서비스를 표시하지 않는다', async () => {
+    const products = [
+      { id: 'product-a', name: 'Still published', slug: 'older-alpha', summary: '', logoUrl: '/alpha.svg' },
+      { id: 'product-b', name: 'Withdrawn', slug: 'withdrawn-beta', summary: '', logoUrl: '/beta.svg' },
+    ];
+    const view = await show(body, 'en', undefined, products);
+    try {
+      await screen.findByRole('link', { name: 'Withdrawn' });
+      view.unmount();
+      await waitFor(() => expect(view.client.getObservableQueries().size).toBe(0));
+      products[0] = { ...products[0], name: 'Current Alpha', slug: 'current-alpha' };
+      products.pop();
+      await view.mount();
+      const link = await screen.findByRole('link', { name: 'Current Alpha' });
+      expect(link.getAttribute('href')).toBe('/en/products/current-alpha');
+      expect(screen.queryByRole('link', { name: 'Withdrawn' })).toBeNull();
+    } finally {
+      view.client.stop();
+    }
   });
 
   it.each(['ko', 'en'] as const)('localizes the empty article and interpolates its title in %s', async locale => {
