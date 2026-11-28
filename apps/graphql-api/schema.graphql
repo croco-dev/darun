@@ -28,6 +28,44 @@ type AddProductScreenshotPayload {
   screenshot: Screenshot!
 }
 
+type AdminCompanyCorrection {
+  actorId: ID!
+  correctedAt: DateTimeISO!
+  current: AdminCompanyCorrectionValues!
+  memo: String
+  previous: AdminCompanyCorrectionValues!
+  referenceUrl: String
+  version: Int!
+}
+
+type AdminCompanyCorrectionPayload {
+  company: Company!
+  correction: AdminCompanyCorrection!
+  version: Int!
+}
+
+type AdminCompanyCorrectionValues {
+  address: String!
+  name: String!
+  startAt: String
+  type: String!
+}
+
+type AdminCompanyDetail {
+  company: Company!
+  corrections: [AdminCompanyCorrection!]!
+  linkedProductRevision: String!
+  linkedProducts: [AdminCompanyLinkedProduct!]!
+  version: Int!
+}
+
+type AdminCompanyLinkedProduct {
+  id: ID!
+  name: String!
+  publishedAt: DateTimeISO
+  slug: String!
+}
+
 type AdminFeatureScreenshotEditor {
   availableScreenshots: [Screenshot!]!
   legacyScreenshots: [FeatureScreenshot!]!
@@ -214,6 +252,18 @@ type CompanyPagination {
   companies: [Company!]!
   totalCount: Int!
   totalPages: Int!
+}
+
+input CorrectAdminCompanyInput {
+  address: String!
+  expectedLinkedProductRevision: String!
+  expectedVersion: Int!
+  id: ID!
+  memo: String
+  name: String!
+  referenceUrl: String
+  startAt: DateTimeISO
+  type: String!
 }
 
 input CreateCompanyInput {
@@ -449,6 +499,7 @@ type Mutation {
   addProductLink(input: AddProductLinkInput!, slug: String!): AddProductLinkPayload!
   addProductScreenshot(input: AddProductScreenshotInput!, slug: String!): AddProductScreenshotPayload!
   applyProductDescriptionCandidate(jobId: String!): ApplyProductDescriptionCandidatePayload!
+  correctAdminCompany(input: CorrectAdminCompanyInput!): AdminCompanyCorrectionPayload!
   createCompany(input: CreateCompanyInput!): CreateCompanyPayload!
   createMagazine(input: CreateMagazineInput!): CreateMagazinePayload!
   createProduct(input: CreateProductInput!): CreateProductPayload!
@@ -694,6 +745,7 @@ type PublishedMagazineEdge {
 }
 
 type Query {
+  adminCompanyDetail(id: ID!): AdminCompanyDetail
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection
   adminProductContentReview(slug: String!): AdminProductContentReviewDetail

@@ -1,4 +1,4 @@
-export { PostgresqlProductRepository } from './repositories/PostgresqlProductRepository';
+export { findProductsLinkedToCompany, PostgresqlProductRepository } from './repositories/PostgresqlProductRepository';
 export { PostgresqlProductPublishReview } from './repositories/PostgresqlProductPublishReview';
 export { PostgresqlProductContentReviews } from './repositories/PostgresqlProductContentReviews';
 export { PostgresqlProductUsageConditions } from './repositories/PostgresqlProductUsageConditions';

@@ -2,6 +2,7 @@
 
 import { Button } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
+import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useProductCompanyInfo } from './useProductCompanyInfo';
 
@@ -80,7 +81,12 @@ export const ProductCompanyInfo = bind(
       <div>
         <div className="flex flex-col gap-1">
           <p className="text-xs font-bold uppercase tracking-[0.08em] text-dark-500">기본 정보</p>
-          <p className="text-lg font-medium text-dark-900 break-words [word-break:keep-all]">{company.name}</p>
+          <Link
+            href={`/companies/${encodeURIComponent(company.id)}`}
+            className="text-lg font-medium text-dark-900 break-words underline"
+          >
+            {company.name.trim() || `이름 없는 회사 (${company.id})`}
+          </Link>
 
           <div className="mt-1 flex flex-wrap items-baseline gap-2.5 text-xs">
             <span className="font-bold text-dark-900 shrink-0">유형</span>

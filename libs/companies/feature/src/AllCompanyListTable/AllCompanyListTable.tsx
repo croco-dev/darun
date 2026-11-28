@@ -2,6 +2,7 @@
 
 import { Button, ChevronLeft, ChevronRight, formatCalendarDate } from '@darun/ui';
 import { AdminPanel, AdminEmptyState, AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
+import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import React from 'react';
 import { useAllCompanyListTable } from './useAllCompanyListTable';
@@ -152,7 +153,15 @@ const dataTableColumns: Array<{
     title: 'ID',
     render: ({ id }) => <span className="font-mono tabular-nums text-xs text-dark-600">{id}</span>,
   },
-  { accessor: 'name', title: '이름' },
+  {
+    accessor: 'name',
+    title: '이름',
+    render: ({ id, name }) => (
+      <Link className="underline" href={`/companies/${encodeURIComponent(id)}`}>
+        {name.trim() || `이름 없는 회사 (${id})`}
+      </Link>
+    ),
+  },
   { accessor: 'type', title: '유형' },
   { accessor: 'address', title: '주소' },
   {

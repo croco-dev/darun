@@ -225,6 +225,13 @@
       "when": 1795940221446,
       "tag": "0031_sleepy_mongoose",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796025437622,
+      "tag": "0032_company_corrections",
+      "breakpoints": true
     }
   ]
 }

@@ -54,6 +54,7 @@ it.each([
   expect(response.headers.get('x-middleware-request-x-darun-magazine-detail')).toBe(expected);
 });
 let failRelations = false;
+let companyName = 'Alpha Labs';
 const fieldReads: string[] = [];
 function readField<T>(slug: string, field: string, value: T): T {
   fieldReads.push(`${slug}.${field}`);
@@ -71,7 +72,7 @@ const product = (slug: string) => ({
   publishedAt: '2026-09-01T00:00:00.000Z',
   tags: () => readField(slug, 'tags', [{ name: '태그' }]),
   features: () => readField(slug, 'features', [{ name: '기능', emoji: '📋', summary: '기능 요약' }]),
-  ownedCompany: () => readField(slug, 'ownedCompany', slug === 'alpha' ? { name: 'Alpha Labs' } : null),
+  ownedCompany: () => readField(slug, 'ownedCompany', slug === 'alpha' ? { name: companyName } : null),
   links: () => readField(slug, 'links', [{ title: '공식 사이트', link: 'https://alpha.example/start' }]),
   alternatives: () => {
     fieldReads.push(`${slug}.alternatives`);
@@ -182,6 +183,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
   beforeEach(() => {
     magazineListState = 'ready';
     failRelations = false;
+    companyName = 'Alpha Labs';
     fieldReads.length = 0;
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -257,6 +259,18 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     );
   });
   afterEach(() => vi.restoreAllMocks());
+
+  it('상품 Markdown은 회사 이름을 다시 읽고 이전 응답을 공유 캐시에 보관하지 않는다', async () => {
+    const before = await GET(...request(['ko', 'products', 'alpha']));
+    expect(await before.text()).toContain('Alpha Labs');
+    companyName = 'Alpha <Studio> & 팀';
+    const after = await GET(...request(['ko', 'products', 'alpha']));
+    expect(after.headers.get('Cache-Control')).toBe('no-store');
+    const body = await after.text();
+    expect(body).toContain('Alpha &lt;Studio&gt; &amp; 팀');
+    expect(body).not.toContain('<Studio>');
+    expect(fieldReads.filter(read => read === 'alpha.ownedCompany')).toHaveLength(2);
+  });
 
   it('Markdown 목록은 257개 글을 끝까지 읽고 중간 오류에는 500으로 실패한다', async () => {
     magazineListState = 'many';

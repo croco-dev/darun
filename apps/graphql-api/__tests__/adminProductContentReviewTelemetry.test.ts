@@ -2,16 +2,20 @@ import 'reflect-metadata';
 import { HeaderMap, type ApolloServer } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
 import type { CreateProduct } from '@darun/products-domain';
+import type { Drizzle } from '@darun/provider-database';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { createSentryApolloLogPlugin, sentryRequestRedaction } from '@darun/utils-sentry';
 import * as Sentry from '@sentry/node';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { ProductCoreMutationResolver } from '../../../libs/products/feature/src/ProductCoreMutationResolver';
+import { PostgresqlCompanyCorrections } from '../src/adapters/PostgresqlCompanyCorrections';
 import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
+import { AdminCompanyCorrectionsResolver } from '../src/app/graphql/AdminCompanyCorrections.resolver';
 import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProductContentReviews.resolver';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
+import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
 
 const events: Sentry.Event[] = [];
 let server: ApolloServer;
@@ -47,11 +51,19 @@ beforeAll(async () => {
     undefined as never,
     undefined as never
   );
+  const corrections = new AdminCompanyCorrectionsResolver(
+    new CorrectCompany(
+      new PostgresqlCompanyCorrections({
+        transaction: () => Promise.reject(new Error('Synthetic correction storage failure')),
+      } as unknown as Drizzle)
+    )
+  );
   const resolvers = new Map<Function, object>([
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
     [ExistingProductCandidatesResolver, candidates],
     [ProductCoreMutationResolver, product],
+    [AdminCompanyCorrectionsResolver, corrections],
   ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
@@ -73,6 +85,7 @@ beforeAll(async () => {
         AdminProductUsageConditionsResolver,
         ExistingProductCandidatesResolver,
         ProductCoreMutationResolver,
+        AdminCompanyCorrectionsResolver,
       ],
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
@@ -265,4 +278,51 @@ it.each(['variables', 'inline', 'default'] as const)('사용 조건의 %s 입력
   expect(events[0].extra?.query).toContain('UsageConditionsTelemetry');
   expect(events[0].exception?.values?.[0].value).toContain('Synthetic usage conditions storage failure');
   expect(JSON.stringify(events[0])).not.toContain(excerpt);
+});
+
+it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력을 전송 전에 가린다', async encoding => {
+  const memo = `private-correction-${randomUUID()} 한글+`;
+  const referenceUrl = `https://records.example/correction?reference=${randomUUID()}`;
+  const expectedLinkedProductRevision = 'a'.repeat(64);
+  const input = {
+    id: 'company',
+    expectedVersion: 0,
+    expectedLinkedProductRevision,
+    name: '회사',
+    type: '법인',
+    address: '주소',
+    memo,
+    referenceUrl,
+  };
+  const literal = `{ id: "company", expectedVersion: 0, expectedLinkedProductRevision: "${expectedLinkedProductRevision}",
+    name: "회사", type: "법인", address: "주소",
+    memo: ${JSON.stringify(memo)}, referenceUrl: ${JSON.stringify(referenceUrl)} }`;
+  const declaration =
+    encoding === 'inline' ? '' : `($input: CorrectAdminCompanyInput!${encoding === 'default' ? ` = ${literal}` : ''})`;
+  const body = {
+    query: `mutation CompanyCorrectionTelemetry${declaration} {
+      corrected: correctAdminCompany(input: ${encoding === 'inline' ? literal : '$input'}) { version }
+    }`,
+    ...(encoding === 'variables' ? { variables: { input } } : {}),
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin], getUserIdOrThrow: async () => 'fixture-editor' }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0].extensions.code).toBe('INTERNAL_SERVER_ERROR');
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('CompanyCorrectionTelemetry');
+  const serialized = JSON.stringify(events[0]);
+  for (const value of [memo, referenceUrl]) {
+    expect(serialized.includes(value)).toBe(false);
+    expect(serialized.includes(encodeURIComponent(value))).toBe(false);
+  }
 });

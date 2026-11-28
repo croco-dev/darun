@@ -5,6 +5,7 @@ import { Kind, parse, print, visit, type DocumentNode, type ValueNode } from 'gr
 const SECRET_ARGUMENTS: Record<string, true> = { apiKey: true, braveApiKey: true, exclusionNote: true };
 const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['recordAdminProductContentReview', ['memo', 'referenceUrl']],
+  ['correctAdminCompany', ['memo', 'referenceUrl']],
   ['createProduct', ['officialUrl']],
 ]);
 const ADMIN_JOB_PAGE_FIELDS = new Set(['translationJobPage', 'productDescriptionJobPage']);

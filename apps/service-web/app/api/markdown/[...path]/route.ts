@@ -255,10 +255,11 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
 
   const client = getClient({ static: true });
 
-  const createResponse = (body: string, status = 200, options: { noindex?: boolean } = {}) => {
+  const createResponse = (body: string, status = 200, options: { noindex?: boolean; noStore?: boolean } = {}) => {
     const headers = new Headers();
     headers.set('Content-Type', 'text/markdown; charset=utf-8');
     headers.set('Vary', appendVary(req.headers.get('Vary'), 'Accept'));
+    if (options.noStore) headers.set('Cache-Control', 'no-store');
 
     if (isSiblingMd || options.noindex || status === 404) {
       headers.set('X-Robots-Tag', 'noindex, follow');
@@ -365,6 +366,8 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       const result = await client.query({
         query: PRODUCT_QUERY,
         variables: { slug, locale },
+        fetchPolicy: 'no-cache',
+        context: { fetchOptions: { cache: 'no-store' } },
       });
       const product = result.data?.productBySlug;
       if (!product) {
@@ -378,7 +381,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
           product,
           alternatives: product.alternatives ?? [],
         });
-        return createResponse(body);
+        return createResponse(body, 200, { noStore: true });
       }
     }
 

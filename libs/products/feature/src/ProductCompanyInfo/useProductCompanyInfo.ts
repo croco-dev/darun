@@ -25,6 +25,7 @@ export type UseProductCompanyInfoProps = {
 export function useProductCompanyInfo({ slug, onConnectCompany }: UseProductCompanyInfoProps) {
   const { data, loading, error, refetch } = useQuery(TempProductBySlugOnProductCompanyInfoDocument, {
     variables: { slug },
+    fetchPolicy: 'cache-and-network',
   });
   return {
     company: data?.tempProductBySlug?.ownedCompany,

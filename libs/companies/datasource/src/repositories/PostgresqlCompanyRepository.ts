@@ -27,7 +27,7 @@ export class PostgresqlCompanyRepository implements CompanyRepository {
         });
       },
       {
-        cache: true,
+        cache: false,
       }
     );
   }

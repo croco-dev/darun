@@ -1,5 +1,6 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable, type Operation } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { SearchCompaniesOnEditProductCompanyDocument } from '@darun/provider-graphql';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EditProductCompany } from '../EditProductCompany';
@@ -87,6 +88,18 @@ async function chooseB() {
 }
 
 describe('회사 연결 초기 조회와 초안', () => {
+  it('정정 전 회사 이름 검색 결과가 비어 있었어도 서버에서 다시 검색한다', async () => {
+    const fixture = setup();
+    await act(async () => fixture.reads.shift()!.resolve(product('product-a', 'a')));
+    fixture.client.cache.writeQuery({
+      query: SearchCompaniesOnEditProductCompanyDocument,
+      variables: { query: '회사' },
+      data: { searchCompanies: [] },
+    });
+    await chooseB();
+    expect(fixture.select().value).toBe('b');
+  });
+
   it('초기 조회 중 편집과 강제 제출을 막고 실패 후 같은 폼에서 복구한다', async () => {
     const fixture = setup();
     expect(fixture.save().disabled).toBe(true);
