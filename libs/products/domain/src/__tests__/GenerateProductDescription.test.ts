@@ -122,7 +122,7 @@ describe('GenerateProductDescriptionCandidate', () => {
         ],
       },
     };
-    vi.mocked(assembler.assemble).mockResolvedValue(snapshot);
+    mockedMethods(assembler).assemble.mockResolvedValue(snapshot);
     const modelCandidate = {
       document: mockDoc,
       candidateHtml: '<p>첫 생성 결과</p>',
@@ -132,8 +132,8 @@ describe('GenerateProductDescriptionCandidate', () => {
       reviewerPromptVersion: 'v1',
       rendererVersion: 'v1',
     };
-    vi.mocked(generator.generate)
-      .mockResolvedValueOnce(modelCandidate)
+    mockedMethods(generator)
+      .generate.mockResolvedValueOnce(modelCandidate)
       .mockResolvedValueOnce({
         ...modelCandidate,
         candidateHtml: '<p>두 번째 생성 결과</p>',
@@ -148,7 +148,7 @@ describe('GenerateProductDescriptionCandidate', () => {
     expect(first.candidateHtml).toContain('https://example.com/guide?a=1&amp;b=2');
     expect(first.candidateHtml).not.toContain(snapshot.usageConditions.items[0].excerpt);
     expect(first.candidateDocument.limitations).toEqual([]);
-    expect(vi.mocked(generator.generate).mock.calls).toEqual([
+    expect(mockedMethods(generator).generate.mock.calls).toEqual([
       [mockEvidence, undefined],
       [mockEvidence, undefined],
     ]);

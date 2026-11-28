@@ -34,7 +34,7 @@ export function useProductContentReviewList() {
     loading,
     error,
     pageNumber: cursors.length + 1,
-    selectFilter(value: AdminProductContentReviewFilter) {
+    selectFilter: (value: AdminProductContentReviewFilter) => {
       setFilter(value);
       setCursors([]);
     },
