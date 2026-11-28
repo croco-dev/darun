@@ -186,6 +186,60 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
     expect(nodes.some(({ node }) => node.author?.name === '새 이름')).toBe(true);
   });
 
+  it('같은 공개 목록에서 두 글이 소개하는 서비스는 한 ID로 조회한다', async () => {
+    await client`insert into products (id,slug,name,summary,logo_url,published_at) values
+      ('mag-p-shared','shared','공통 서비스','공통 요약','/shared.svg',now()) on conflict (id) do nothing`;
+    await client`insert into magazine_product_references (magazine_id,product_id,position) values
+      ('m-0254','mag-p-shared',0), ('m-0249','mag-p-shared',0)`;
+    queries = [];
+    const result = await graphql({
+      schema,
+      source: '{ publishedMagazines(first: 2) { edges { node { id featuredProducts { id } } } } }',
+      contextValue: {},
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.publishedMagazines).toEqual({
+      edges: [
+        { node: { id: 'm-0254', featuredProducts: [{ id: 'mag-p-shared' }] } },
+        { node: { id: 'm-0249', featuredProducts: [{ id: 'mag-p-shared' }] } },
+      ],
+    });
+    const productReads = queries.filter(query => query.includes('from "products"'));
+    expect(productReads).toHaveLength(1);
+    expect(productReads[0]).toMatch(/"products"\."id" in \(\$1\)/);
+  });
+
+  it('같은 mutation에서 연속 수정한 각 응답은 그 수정의 소개 서비스를 읽는다', async () => {
+    await client`insert into products (id,slug,name,summary,logo_url,published_at) values
+      ('mag-p-serial','serial','수정 확인 서비스','요약','/serial.svg',now()) on conflict (id) do nothing`;
+    const result = await graphql({
+      schema,
+      source: `mutation {
+        set: editMagazine(slug: "article-4", input: {expectedRevision: 0, productIds: ["mag-p-serial"]}) {
+          magazine { featuredProducts { id } adminProductReferences { productId } }
+        }
+        unset: editMagazine(slug: "article-4", input: {expectedRevision: 1, productIds: []}) {
+          magazine { featuredProducts { id } adminProductReferences { productId } }
+        }
+      }`,
+      contextValue: {
+        getRoles: async () => [AuthRole.Admin],
+        getUserId: async () => 'fixture-admin',
+        getUserIdOrThrow: async () => 'fixture-admin',
+      },
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      set: {
+        magazine: {
+          featuredProducts: [{ id: 'mag-p-serial' }],
+          adminProductReferences: [{ productId: 'mag-p-serial' }],
+        },
+      },
+      unset: { magazine: { featuredProducts: [], adminProductReferences: [] } },
+    });
+  });
+
   it('소개 서비스 저장과 공개 노출은 글의 편집 revision 및 현재 카탈로그를 따른다', async () => {
     await client`delete from products where id in ('mag-p-a', 'mag-p-b', 'mag-p-hidden')`;
     await client`insert into products (id,slug,name,summary,logo_url,published_at) values

@@ -4,7 +4,8 @@ import { Magazine } from '@darun/magazines-feature/server';
 import { ProductRepositoryToken, type ProductRepository } from '@darun/products-domain';
 import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
 import DataLoader from 'dataloader';
-import { Authorized, Ctx, Field, FieldResolver, ID, ObjectType, Resolver, Root } from 'type-graphql';
+import type { GraphQLResolveInfo } from 'graphql';
+import { Authorized, Ctx, Field, FieldResolver, ID, Info, ObjectType, Resolver, Root } from 'type-graphql';
 import { Inject, Service } from 'typedi';
 
 @ObjectType('MagazineFeaturedProduct')
@@ -55,16 +56,18 @@ export class MagazineProductsResolver {
     }
   >();
 
-  private loaders(context: GraphQLContext) {
+  private loaders(context: GraphQLContext, info: GraphQLResolveInfo) {
     let loaders = this.requestLoaders.get(context);
     if (!loaders) {
+      // Serial mutation fields may update the same references before reading them again.
+      const cache = info.operation.operation === 'query';
       loaders = {
         references: new DataLoader(ids => this.magazines.findProductReferenceIds(ids), {
-          cache: false,
+          cache,
           maxBatchSize: 100,
         }),
         published: new DataLoader(ids => this.products.findPublishedByIds([...ids]), {
-          cache: false,
+          cache,
           maxBatchSize: 100,
         }),
       };
@@ -76,10 +79,11 @@ export class MagazineProductsResolver {
   @FieldResolver(() => [MagazineFeaturedProduct], { name: 'featuredProducts' })
   async featuredProducts(
     @Root() magazine: Magazine,
-    @Ctx() context: GraphQLContext
+    @Ctx() context: GraphQLContext,
+    @Info() info: GraphQLResolveInfo
   ): Promise<MagazineFeaturedProduct[]> {
     if (!magazine.publishedAt) return [];
-    const { references, published } = this.loaders(context);
+    const { references, published } = this.loaders(context, info);
     try {
       const ids = await references.load(magazine.id);
       const products = await Promise.all(ids.map(id => published.load(id)));
@@ -94,10 +98,11 @@ export class MagazineProductsResolver {
   @FieldResolver(() => [AdminMagazineProductReference], { name: 'adminProductReferences', nullable: true })
   async adminProductReferences(
     @Root() magazine: Magazine,
-    @Ctx() context: GraphQLContext
+    @Ctx() context: GraphQLContext,
+    @Info() info: GraphQLResolveInfo
   ): Promise<AdminMagazineProductReference[] | null> {
     try {
-      const ids = await this.loaders(context).references.load(magazine.id);
+      const ids = await this.loaders(context, info).references.load(magazine.id);
       return await Promise.all(
         ids.map(async productId => {
           const product = await this.products.findOneById(productId);
