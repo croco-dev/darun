@@ -49,7 +49,13 @@ it('shows a failed lookup, retries current inputs, and uploads only when registr
     }
   );
   upload.mockResolvedValue('https://assets.example/logo.png');
-  const lookups: { respond: (failed?: boolean) => void; variables: unknown }[] = [];
+  type LookupResponse = 'graphql-error' | 'missing-result' | 'matches';
+  const responses = {
+    'graphql-error': { errors: [{ message: 'catalog unavailable' }] },
+    'missing-result': { data: { productCount: 2 } },
+    matches: { data: { existingProductCandidates: { items: [candidate], hasMore: false } } },
+  };
+  const lookups: { respond: (response: LookupResponse) => void; variables: unknown }[] = [];
   const created: unknown[] = [];
   client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -59,12 +65,8 @@ it('shows a failed lookup, retries current inputs, and uploads only when registr
           if (operation.operationName === 'ExistingProductCandidates') {
             lookups.push({
               variables: operation.variables,
-              respond(failed) {
-                observer.next(
-                  failed
-                    ? { errors: [{ message: 'catalog unavailable' }] }
-                    : { data: { existingProductCandidates: { items: [candidate], hasMore: false } } }
-                );
+              respond(response) {
+                observer.next(responses[response]);
                 observer.complete();
               },
             });
@@ -94,16 +96,22 @@ it('shows a failed lookup, retries current inputs, and uploads only when registr
   const register = screen.getByRole<HTMLButtonElement>('button', { name: '등록' });
   expect(register.disabled).toBe(true);
   await waitFor(() => expect(lookups).toHaveLength(1));
-  lookups[0]?.respond(true);
+  lookups[0]?.respond('graphql-error');
   expect((await screen.findByRole('alert')).textContent).toContain('기존 서비스를 확인하지 못했습니다.');
   expect(screen.queryByText('이름이나 주소가 일치하는 서비스가 없습니다.')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '다시 확인' }));
   await waitFor(() => expect(lookups).toHaveLength(2));
+  lookups[1]?.respond('missing-result');
+  expect((await screen.findByRole('alert')).textContent).toContain('기존 서비스를 확인하지 못했습니다.');
+  expect(screen.queryByText('이름이나 주소가 일치하는 서비스가 없습니다.')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '다시 확인' }));
+  await waitFor(() => expect(lookups).toHaveLength(3));
   expect(lookups.map(request => request.variables)).toEqual([
     { name: '앱 A', officialUrl: 'https://other.example' },
     { name: '앱 A', officialUrl: 'https://other.example' },
+    { name: '앱 A', officialUrl: 'https://other.example' },
   ]);
-  lookups[1]?.respond();
+  lookups[2]?.respond('matches');
   const existing = await screen.findByRole('link', { name: '앱 A (old-slug) 상세' });
   expect(existing.getAttribute('href')).toBe('/products/old-slug');
   expect(screen.getByText('공개 · 운영사 A · 이름 일치')).toBeTruthy();

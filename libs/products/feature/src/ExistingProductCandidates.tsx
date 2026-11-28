@@ -58,7 +58,8 @@ export function useExistingProductCandidates(nameInput: string, urlInput: string
 
   if (!enabled) return { status: 'idle' } as const;
   if (waiting || query.loading) return { status: 'loading' } as const;
-  if (query.error || !query.data) {
+  const result = query.data?.existingProductCandidates;
+  if (query.error || !result || !Array.isArray(result.items) || typeof result.hasMore !== 'boolean') {
     return {
       status: 'error',
       retry: () => {
@@ -66,14 +67,14 @@ export function useExistingProductCandidates(nameInput: string, urlInput: string
       },
     } as const;
   }
-  return { status: 'ready', ...query.data.existingProductCandidates } as const;
+  return { status: 'ready', ...result } as const;
 }
 
 export function ExistingProductCandidatesPanel({
   candidates,
-}: {
+}: Readonly<{
   candidates: ReturnType<typeof useExistingProductCandidates>;
-}) {
+}>) {
   const headingId = useId();
   if (candidates.status === 'idle') return null;
 
@@ -83,9 +84,7 @@ export function ExistingProductCandidatesPanel({
         기존 서비스 확인
       </h3>
       {candidates.status === 'loading' && (
-        <p role="status" className="mt-2 text-sm text-dark-600">
-          일치하는 서비스를 찾는 중입니다.
-        </p>
+        <output className="mt-2 block text-sm text-dark-600">일치하는 서비스를 찾는 중입니다.</output>
       )}
       {candidates.status === 'error' && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
@@ -99,11 +98,11 @@ export function ExistingProductCandidatesPanel({
       )}
       {candidates.status === 'ready' && (
         <>
-          <p role="status" className="mt-2 text-sm text-dark-600">
+          <output className="mt-2 block text-sm text-dark-600">
             {candidates.items.length === 0
               ? '이름이나 주소가 일치하는 서비스가 없습니다.'
               : '같은 서비스라면 상세를 열고, 별개 서비스라면 등록을 계속하세요.'}
-          </p>
+          </output>
           {candidates.items.length > 0 && (
             <ul className="mt-3 flex flex-col gap-2">
               {candidates.items.map(candidate => (

@@ -43,7 +43,14 @@ function comparableUrl(value: string) {
 async function applyRemainingLookupTime(db: QueryExecutor, deadline: number) {
   const remaining = Math.floor(deadline - performance.now());
   if (remaining <= 0) throw new Error('Product candidate lookup timed out');
-  await db.execute(sql`select set_config('statement_timeout', ${`${remaining}ms`}, true)`);
+  const timeout = `${remaining}ms`;
+  await db.execute(sql`select set_config('statement_timeout', ${timeout}, true)`);
+}
+
+function catalogHostnameFilter(hostname: string) {
+  // Ordinary ASCII hostnames can be narrowed in SQL. Leave unusual spellings for the same URL parser as the input.
+  if (!/^[a-z0-9.-]+$/.test(hostname) || isIP(hostname)) return sql``;
+  return sql`where host.value is null or host.value = ${hostname} or host.value ~ '[^a-z0-9.-]'`;
 }
 
 async function matchingCatalogLinks(db: QueryExecutor, name: string | null, officialUrl: string, deadline: number) {
@@ -52,11 +59,7 @@ async function matchingCatalogLinks(db: QueryExecutor, name: string | null, offi
   if (!target) return [];
   const byName = candidateNameMatches(name);
   const linkHostname = sql`lower(substring(btrim(l.link) from '^[Hh][Tt][Tt][Pp][Ss]?://([^:/?#]+)') collate "C")`;
-  // Ordinary ASCII hostnames can be narrowed in SQL. Leave unusual spellings for the same URL parser as the input.
-  const hostFilter =
-    /^[a-z0-9.\-]+$/.test(hostname) && !isIP(hostname)
-      ? sql`where host.value is null or host.value = ${hostname} or host.value ~ '[^a-z0-9.-]'`
-      : sql``;
+  const hostFilter = catalogHostnameFilter(hostname);
 
   const hits = new Map<string, string>();
   let boundary: CatalogLink | undefined;

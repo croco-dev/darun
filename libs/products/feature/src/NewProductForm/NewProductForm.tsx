@@ -3,7 +3,7 @@
 import { useExistingProductCandidates } from '../ExistingProductCandidates';
 import { type NewProductFormProps, useNewProductForm } from './useNewProductForm';
 
-export function NewProductForm(props: NewProductFormProps) {
+export function NewProductForm(props: Readonly<NewProductFormProps>) {
   const { form, submit, children, loading, isUploading, cancelUpload, candidateName, candidateUrl } =
     useNewProductForm(props);
   const candidates = useExistingProductCandidates(candidateName, candidateUrl);

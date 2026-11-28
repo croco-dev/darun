@@ -93,6 +93,21 @@ function redactSensitiveArguments(document: DocumentNode, variables?: Record<str
       collectLiteralOccurrences(field.value, collectTrimmedValue);
     }
   };
+  const collectArgumentVariable = (name: string, privateFields: readonly string[] | undefined, lookupUrl: boolean) => {
+    secretVariables.add(name);
+    const value = variables?.[name];
+    if (privateFields) {
+      privateInputVariables.set(name, new Set([...(privateInputVariables.get(name) ?? []), ...privateFields]));
+      collectPrivateInput(value, privateFields);
+      return;
+    }
+    if (lookupUrl) {
+      lookupUrlVariables.add(name);
+      collectLookupUrl(value);
+      return;
+    }
+    collectSecret(value);
+  };
   let redactedDocument = visit(document, {
     Argument(node, _key, _parent, _path, ancestors) {
       const field = ancestors[ancestors.length - 1];
@@ -110,21 +125,7 @@ function redactSensitiveArguments(document: DocumentNode, variables?: Record<str
       )
         return;
       if (node.value.kind === Kind.VARIABLE) {
-        const variableName = node.value.name.value;
-        secretVariables.add(variableName);
-        const value = variables?.[variableName];
-        if (privateFields) {
-          privateInputVariables.set(
-            variableName,
-            new Set([...(privateInputVariables.get(variableName) ?? []), ...privateFields])
-          );
-          collectPrivateInput(value, privateFields);
-        } else if (lookupUrl) {
-          lookupUrlVariables.add(variableName);
-          collectLookupUrl(value);
-        } else {
-          collectSecret(value);
-        }
+        collectArgumentVariable(node.value.name.value, privateFields, lookupUrl);
       } else if (privateFields) {
         collectPrivateLiteral(node.value, new Set(privateFields));
       } else {
@@ -135,17 +136,14 @@ function redactSensitiveArguments(document: DocumentNode, variables?: Record<str
   });
   redactedDocument = visit(redactedDocument, {
     VariableDefinition(node) {
-      if (!secretVariables.has(node.variable.name.value) || !node.defaultValue) return;
-      const privateFields = privateInputVariables.get(node.variable.name.value);
+      const name = node.variable.name.value;
+      if (!secretVariables.has(name) || !node.defaultValue) return;
+      const privateFields = privateInputVariables.get(name);
       if (privateFields) {
         collectPrivateLiteral(node.defaultValue, privateFields);
       } else {
-        const name = node.variable.name.value;
-        const collect = lookupUrlVariables.has(name)
-          ? collectLookupUrl
-          : trimmedFieldVariables.has(name)
-            ? collectTrimmedValue
-            : collectSecret;
+        const collectFieldValue = trimmedFieldVariables.has(name) ? collectTrimmedValue : collectSecret;
+        const collect = lookupUrlVariables.has(name) ? collectLookupUrl : collectFieldValue;
         collectLiteralOccurrences(node.defaultValue, collect);
       }
       return { ...node, defaultValue: { kind: Kind.STRING, value: REDACTED } };
