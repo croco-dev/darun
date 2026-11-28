@@ -6,6 +6,7 @@ export {
   MagazineError,
   magazineCreateFailed,
   magazineInvalidArgs,
+  magazineProductReferenceUnavailable,
   magazineRevisionConflict,
   magazineNotFound,
   magazineSlugAlreadyExists,

@@ -3,6 +3,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { ErrorLink } from '@apollo/client/link/error';
 import { HttpLink } from '@apollo/client/link/http';
 import { RetryLink } from '@apollo/client/link/retry';
+import { magazineProductSchemaCompatibility } from '@darun/magazines-shell/schema-compatibility';
 import {
   ProductPublishReviewUnavailableError,
   productLinkSchemaCompatibility,
@@ -73,7 +74,11 @@ const operationExtensionsLink = new ApolloLink((operation, forward) => {
 export { shouldRetryOperation };
 
 const apolloClient = new ApolloClient({
-  cache: new InMemoryCache(),
+  cache: new InMemoryCache({
+    typePolicies: {
+      Magazine: { fields: { adminProductReferences: { merge: false } } },
+    },
+  }),
   link: ApolloLink.from([
     new RetryLink({
       delay: {
@@ -91,6 +96,7 @@ const apolloClient = new ApolloClient({
     productLinkSchemaCompatibility,
     productPublishReviewSchemaCompatibility,
     llmJobHistoryCompatibility,
+    magazineProductSchemaCompatibility,
     productContentReviewRefreshLink,
     operationExtensionsLink,
     httpLink,

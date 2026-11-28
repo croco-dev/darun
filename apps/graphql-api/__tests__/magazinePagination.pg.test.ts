@@ -2,17 +2,29 @@ import 'reflect-metadata';
 import { PosgresqlProfileRepository } from '@darun/accounts-datasource';
 import { GetProfile } from '@darun/accounts-domain';
 import { PostgresqlMagazineRepository } from '@darun/magazines-datasource';
-import { GetMagazine, GetMagazineList, GetPublishedMagazine, GetPublishedMagazineList } from '@darun/magazines-domain';
-import { MagazineQueryResolver } from '@darun/magazines-feature/server';
+import {
+  CreateMagazine,
+  EditMagazine,
+  GetMagazine,
+  GetMagazineList,
+  GetPublishedMagazine,
+  GetPublishedMagazineList,
+  PublishMagazine,
+} from '@darun/magazines-domain';
+import { MagazineMutationResolver, MagazineQueryResolver } from '@darun/magazines-feature/server';
+import { PostgresqlProductRepository } from '@darun/products-datasource';
+import { AuthRole, createAuthChecker } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import type { GraphQLSchema } from 'graphql';
 import postgres, { type Sql } from 'postgres';
 import { buildSchema } from 'type-graphql';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
+import { postgresqlMagazineProductCatalog } from '../src/adapters/PostgresqlMagazineProductCatalog';
+import { MagazineProductsResolver } from '../src/app/graphql/MagazineProducts.resolver';
 
 const { graphql } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 const { ApolloServer } = createRequire(import.meta.url)('@apollo/server') as typeof import('@apollo/server');
@@ -23,6 +35,7 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
   let schema: GraphQLSchema;
   let server: InstanceType<typeof ApolloServer>;
   let queries: string[];
+  let failProductReferences = false;
   const previousSecret = process.env.CURSOR_SIGNATURE_SECRET;
   beforeAll(async () => {
     process.env.CURSOR_SIGNATURE_SECRET = 'magazine-pagination-fixture-secret';
@@ -32,12 +45,19 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
     }
     client = postgres(url!, { max: 2, connect_timeout: 5 });
     const db = drizzle(client, {
-      logger: { logQuery: query => queries.push(query) },
+      logger: {
+        logQuery(query) {
+          queries.push(query);
+          if (failProductReferences && query.includes('"magazine_product_references"')) {
+            throw new Error('private fixture SQL details');
+          }
+        },
+      },
     });
     await migrate(drizzle(client), {
       migrationsFolder: resolve(__dirname, '../scripts/migrations'),
     });
-    await client`truncate magazines, profiles`;
+    await client`truncate magazine_product_references, magazines, profiles`;
     await client`insert into profiles (id,user_id,display_name) values ('author-a','user-a','작성자 A'), ('author-b','user-b','작성자 B')`;
     await client`insert into magazines (id,slug,title,author_id,background_image_url,content,published_at)
       select 'm-' || lpad(i::text,4,'0'), 'article-' || i, 'Article ' || i,
@@ -45,18 +65,29 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
         '', repeat('body-' || i,1000), case when i <= 257 then
           '2026-01-01 12:00:00'::timestamp + ((i % 5)::text || ' microseconds')::interval else null end
       from generate_series(1,263) i`;
-    const repo = new PostgresqlMagazineRepository(db);
+    const repo = new PostgresqlMagazineRepository(db, postgresqlMagazineProductCatalog);
+    const getMagazine = new GetMagazine(repo);
     const resolver = new MagazineQueryResolver(
       new GetPublishedMagazine(repo),
-      new GetMagazine(repo),
+      getMagazine,
       new GetProfile(new PosgresqlProfileRepository(db)),
       new GetMagazineList(repo),
       new GetPublishedMagazineList(repo)
     );
+    const mutations = new MagazineMutationResolver(
+      new CreateMagazine(repo),
+      getMagazine,
+      new PublishMagazine(repo),
+      new EditMagazine(repo)
+    );
+    const featured = new MagazineProductsResolver(repo, new PostgresqlProductRepository(db));
     schema = await buildSchema({
-      resolvers: [MagazineQueryResolver],
-      authChecker: () => false,
-      container: { get: () => resolver },
+      resolvers: [MagazineQueryResolver, MagazineMutationResolver, MagazineProductsResolver],
+      authChecker: createAuthChecker(),
+      container: {
+        get: target =>
+          target === MagazineProductsResolver ? featured : target === MagazineMutationResolver ? mutations : resolver,
+      },
     });
     server = new ApolloServer({
       schema,
@@ -153,6 +184,245 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
     const nodes = (refreshed.data!.publishedMagazines as { edges: typeof edges }).edges;
     expect(nodes[0].node.content).toBe('바뀐 본문');
     expect(nodes.some(({ node }) => node.author?.name === '새 이름')).toBe(true);
+  });
+
+  it('같은 공개 목록에서 두 글이 소개하는 서비스는 한 ID로 조회한다', async () => {
+    await client`insert into products (id,slug,name,summary,logo_url,published_at) values
+      ('mag-p-shared','shared','공통 서비스','공통 요약','/shared.svg',now()) on conflict (id) do nothing`;
+    await client`insert into magazine_product_references (magazine_id,product_id,position) values
+      ('m-0254','mag-p-shared',0), ('m-0249','mag-p-shared',0)`;
+    queries = [];
+    const result = await graphql({
+      schema,
+      source: '{ publishedMagazines(first: 2) { edges { node { id featuredProducts { id } } } } }',
+      contextValue: {},
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.publishedMagazines).toEqual({
+      edges: [
+        { node: { id: 'm-0254', featuredProducts: [{ id: 'mag-p-shared' }] } },
+        { node: { id: 'm-0249', featuredProducts: [{ id: 'mag-p-shared' }] } },
+      ],
+    });
+    const productReads = queries.filter(query => query.includes('from "products"'));
+    expect(productReads).toHaveLength(1);
+    expect(productReads[0]).toMatch(/"products"\."id" in \(\$1\)/);
+  });
+
+  it('같은 mutation에서 연속 수정한 각 응답은 그 수정의 소개 서비스를 읽는다', async () => {
+    await client`insert into products (id,slug,name,summary,logo_url,published_at) values
+      ('mag-p-serial','serial','수정 확인 서비스','요약','/serial.svg',now()) on conflict (id) do nothing`;
+    const result = await graphql({
+      schema,
+      source: `mutation {
+        set: editMagazine(slug: "article-4", input: {expectedRevision: 0, productIds: ["mag-p-serial"]}) {
+          magazine { featuredProducts { id } adminProductReferences { productId } }
+        }
+        unset: editMagazine(slug: "article-4", input: {expectedRevision: 1, productIds: []}) {
+          magazine { featuredProducts { id } adminProductReferences { productId } }
+        }
+      }`,
+      contextValue: {
+        getRoles: async () => [AuthRole.Admin],
+        getUserId: async () => 'fixture-admin',
+        getUserIdOrThrow: async () => 'fixture-admin',
+      },
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      set: {
+        magazine: {
+          featuredProducts: [{ id: 'mag-p-serial' }],
+          adminProductReferences: [{ productId: 'mag-p-serial' }],
+        },
+      },
+      unset: { magazine: { featuredProducts: [], adminProductReferences: [] } },
+    });
+  });
+
+  it('소개 서비스 저장과 공개 노출은 글의 편집 revision 및 현재 카탈로그를 따른다', async () => {
+    await client`delete from products where id in ('mag-p-a', 'mag-p-b', 'mag-p-hidden')`;
+    await client`insert into products (id,slug,name,summary,logo_url,published_at) values
+      ('mag-p-a','alpha','첫 서비스','첫 요약','/a.svg',now()),
+      ('mag-p-b','beta','둘째 서비스','둘째 요약','/b.svg',now()),
+      ('mag-p-hidden','hidden','비공개 원문','비공개 요약','/hidden.svg',null)`;
+    const write = `mutation($input: EditMagazineInput!) {
+      editMagazine(slug: "article-1", input: $input) {
+        magazine { title revision adminProductReferences { productId name isPublished } }
+      }
+    }`;
+    const publicRead = `{
+      magazineBySlug(slug: "article-1") { title content featuredProducts { id name slug summary logoUrl } }
+    }`;
+    const adminRead = `{
+      tempMagazineBySlug(slug: "article-1") { title revision adminProductReferences { productId name isPublished } }
+    }`;
+    const contextValue = (admin: boolean) => ({
+      requestId: 'magazine-references',
+      getRoles: async () => (admin ? [AuthRole.Admin] : []),
+      getUserId: async () => (admin ? 'fixture-admin' : undefined),
+      getUserIdOrThrow: async () => 'fixture-admin',
+    });
+    const run = async (query: string, admin = false, variables?: Record<string, unknown>) => {
+      const result = await server.executeOperation({ query, variables }, { contextValue: contextValue(admin) });
+      if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      return result.body.singleResult;
+    };
+    const edit = (input: object, admin = true) => run(write, admin, { input });
+    const ids = ['mag-p-b', 'mag-p-hidden', 'mag-p-a'];
+    const initial = await run(publicRead);
+    expect(initial.errors).toBeUndefined();
+    expect(initial.data?.magazineBySlug).toMatchObject({ title: 'Article 1', featuredProducts: [] });
+    expect((await edit({ expectedRevision: 0, productIds: ids }, false)).errors).toHaveLength(1);
+
+    const saved = await edit({ expectedRevision: 0, productIds: ids });
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toEqual({
+      editMagazine: {
+        magazine: {
+          title: 'Article 1',
+          revision: 1,
+          adminProductReferences: [
+            { productId: 'mag-p-b', name: '둘째 서비스', isPublished: true },
+            { productId: 'mag-p-hidden', name: '비공개 원문', isPublished: false },
+            { productId: 'mag-p-a', name: '첫 서비스', isPublished: true },
+          ],
+        },
+      },
+    });
+    const denied = await run('{ magazineBySlug(slug: "article-1") { id adminProductReferences { name } } }');
+    expect(denied.errors).toHaveLength(1);
+    expect(denied.data?.magazineBySlug).toEqual({ id: 'm-0001', adminProductReferences: null });
+    const current = await run(publicRead);
+    expect(current.errors).toBeUndefined();
+    expect(current.data?.magazineBySlug).toMatchObject({
+      featuredProducts: [
+        { id: 'mag-p-b', name: '둘째 서비스', slug: 'beta', summary: '둘째 요약', logoUrl: '/b.svg' },
+        { id: 'mag-p-a', name: '첫 서비스', slug: 'alpha', summary: '첫 요약', logoUrl: '/a.svg' },
+      ],
+    });
+
+    const invalidUpdates = [
+      {
+        input: { expectedRevision: 1, title: '부분 저장 금지', productIds: ['mag-p-a', 'gone'] },
+        code: 'magazine/product-reference-unavailable',
+      },
+      { input: { expectedRevision: 1, productIds: ['mag-p-a', 'mag-p-a'] }, code: 'magazine/invalid-args' },
+      { input: { expectedRevision: 0, productIds: [] }, code: 'magazine/revision-conflict' },
+    ];
+    for (const { input, code } of invalidUpdates) {
+      expect((await edit(input)).errors?.[0].extensions?.code).toBe(code);
+    }
+    const reorderedIds = ['mag-p-a', 'mag-p-b', 'mag-p-hidden'];
+    await client`alter table magazine_product_references add constraint fixture_replace_failure
+      check (product_id <> 'mag-p-b') not valid`;
+    try {
+      const rejected = await edit({ expectedRevision: 1, title: '부분 저장 금지', productIds: reorderedIds });
+      expect(rejected.errors?.[0].extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+    } finally {
+      await client`alter table magazine_product_references drop constraint fixture_replace_failure`;
+    }
+    const reopened = await run(adminRead, true);
+    expect(reopened.errors).toBeUndefined();
+    expect(reopened.data?.tempMagazineBySlug).toMatchObject({
+      title: 'Article 1',
+      revision: 1,
+      adminProductReferences: ids.map(productId => ({ productId })),
+    });
+
+    const reordered = await edit({ expectedRevision: 1, productIds: reorderedIds });
+    expect(reordered.errors).toBeUndefined();
+    expect(reordered.data?.editMagazine).toMatchObject({
+      magazine: { revision: 2, adminProductReferences: reorderedIds.map(productId => ({ productId })) },
+    });
+    expect((await run(publicRead)).data?.magazineBySlug).toMatchObject({
+      featuredProducts: [{ id: 'mag-p-a' }, { id: 'mag-p-b' }],
+    });
+
+    await client`update products set name = '서비스 이름 변경', slug = 'new-beta', summary = '새 요약' where id = 'mag-p-b'`;
+    await client`delete from products where id = 'mag-p-a'`;
+    const refreshed = await run(publicRead);
+    expect(refreshed.errors).toBeUndefined();
+    expect(refreshed.data?.magazineBySlug).toMatchObject({
+      featuredProducts: [{ id: 'mag-p-b', name: '서비스 이름 변경', slug: 'new-beta', summary: '새 요약' }],
+    });
+    const unavailable = await run(adminRead, true);
+    expect(unavailable.errors).toBeUndefined();
+    expect(unavailable.data?.tempMagazineBySlug).toMatchObject({
+      adminProductReferences: [
+        { productId: 'mag-p-a', name: null, isPublished: false },
+        { productId: 'mag-p-b', name: '서비스 이름 변경', isPublished: true },
+        { productId: 'mag-p-hidden', name: '비공개 원문', isPublished: false },
+      ],
+    });
+
+    const legacy = await edit({ expectedRevision: 2, title: '본문과 서비스 목록 유지' });
+    expect(legacy.errors).toBeUndefined();
+    expect((await run(publicRead)).data?.magazineBySlug).toMatchObject({
+      featuredProducts: [{ id: 'mag-p-b' }],
+    });
+    const unlinked = await edit({ expectedRevision: 3, productIds: [] });
+    expect(unlinked.errors).toBeUndefined();
+    expect((await run(publicRead)).data?.magazineBySlug).toMatchObject({
+      title: '본문과 서비스 목록 유지',
+      content: 'body-1'.repeat(1000),
+      featuredProducts: [],
+    });
+    expect(await client`select id from products where id in ('mag-p-b', 'mag-p-hidden') order by id`).toEqual([
+      { id: 'mag-p-b' },
+      { id: 'mag-p-hidden' },
+    ]);
+  });
+
+  it('소개 서비스 SQL 조회가 실패해도 공개 본문과 관리자 편집 결과를 유지한다', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    failProductReferences = true;
+    try {
+      const response = await server.executeOperation(
+        { query: '{ magazineBySlug(slug: "article-3") { content featuredProducts { id } } }' },
+        { contextValue: {} }
+      );
+      if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(response.body.singleResult.errors).toBeUndefined();
+      expect(response.body.singleResult.data).toEqual({
+        magazineBySlug: { content: 'body-3'.repeat(1000), featuredProducts: [] },
+      });
+      const adminContext = { contextValue: { getRoles: async () => [AuthRole.Admin] } };
+      const read = await server.executeOperation(
+        {
+          query: '{ tempMagazineBySlug(slug: "article-3") { revision content adminProductReferences { productId } } }',
+        },
+        adminContext
+      );
+      if (read.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(read.body.singleResult.errors).toBeUndefined();
+      expect(read.body.singleResult.data).toEqual({
+        tempMagazineBySlug: { revision: 0, content: 'body-3'.repeat(1000), adminProductReferences: null },
+      });
+      const edited = await server.executeOperation(
+        {
+          query: `mutation {
+            editMagazine(slug: "article-3", input: { expectedRevision: 0, title: "Updated article" }) {
+              magazine { title revision adminProductReferences { productId } }
+            }
+          }`,
+        },
+        adminContext
+      );
+      if (edited.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(edited.body.singleResult.errors).toBeUndefined();
+      expect(edited.body.singleResult.data).toEqual({
+        editMagazine: { magazine: { title: 'Updated article', revision: 1, adminProductReferences: null } },
+      });
+      expect(log.mock.calls).toEqual([
+        ['Magazine featured products lookup failed', 'm-0003'],
+        ['Admin magazine product references lookup failed', 'm-0003'],
+        ['Admin magazine product references lookup failed', 'm-0003'],
+      ]);
+    } finally {
+      failProductReferences = false;
+      log.mockRestore();
+    }
   });
 
   it.each([0, 101, -1, 1.5])('first=%s를 SQL 없이 거절한다', async first => {

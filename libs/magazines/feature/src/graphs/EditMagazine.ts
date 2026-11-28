@@ -1,4 +1,4 @@
-import { Field, Int, InputType, ObjectType } from 'type-graphql';
+import { Field, ID, Int, InputType, ObjectType } from 'type-graphql';
 import { Magazine } from './Magazine';
 
 @ObjectType('EditMagazinePayload')
@@ -29,4 +29,7 @@ export class EditMagazineInput {
 
   @Field({ nullable: true })
   content?: string;
+
+  @Field(() => [ID], { nullable: true })
+  productIds?: string[] | null;
 }

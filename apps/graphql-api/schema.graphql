@@ -28,6 +28,12 @@ type AddProductScreenshotPayload {
   screenshot: Screenshot!
 }
 
+type AdminMagazineProductReference {
+  isPublished: Boolean!
+  name: String
+  productId: ID!
+}
+
 type AdminProductCategorySelection {
   categories: [Category!]!
   categoryIds: [ID!]!
@@ -286,6 +292,7 @@ input EditMagazineInput {
   content: String
   expectedRevision: Int!
   logoImageUrl: String
+  productIds: [ID!]
   slug: String
   summary: String
   title: String
@@ -390,10 +397,12 @@ type LlmSetting {
 }
 
 type Magazine {
+  adminProductReferences: [AdminMagazineProductReference!]
   author: Author
   authorId: String!
   backgroundImageUrl: String!
   content: String
+  featuredProducts: [MagazineFeaturedProduct!]!
   id: ID!
   publishedAt: DateTimeISO
   revision: Int!
@@ -401,6 +410,14 @@ type Magazine {
   summary: String
   title: String!
   updatedAt: DateTimeISO
+}
+
+type MagazineFeaturedProduct {
+  id: ID!
+  logoUrl: String!
+  name: String!
+  slug: String!
+  summary: String!
 }
 
 type MagazinePagination {

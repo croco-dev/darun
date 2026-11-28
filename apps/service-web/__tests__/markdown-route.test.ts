@@ -22,8 +22,9 @@ const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof impo
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
 const matchMarkdownRoute = getRouteMatcher(getRouteRegex('/api/markdown/[...path]'));
 vi.mock('next-intl/server', () => ({
-  getTranslations: async ({ locale }: { locale: string }) => {
-    const copy = (locale === 'en' ? en : ko).Magazine.index;
+  getTranslations: async ({ locale, namespace }: { locale: string; namespace: 'Magazine.info' | 'Magazine.index' }) => {
+    const messages = (locale === 'en' ? en : ko).Magazine;
+    const copy = namespace === 'Magazine.info' ? messages.info : messages.index;
     return (key: keyof typeof copy) => copy[key];
   },
 }));
@@ -37,6 +38,21 @@ const magazineSlugs = [
   ['design/tools', 'design%2Ftools'],
   ['review.md', 'review%2Emd'],
 ] as const;
+
+it.each([
+  ['/ko/magazines/design', '1'],
+  ['/en/magazines/c%252B%252B', '1'],
+  ['/ko/magazines', null],
+  ['/ko/products/design', null],
+])('%s에 서버 Apollo 분리를 위한 매거진 상세 경로 신호를 전달한다', (path, expected) => {
+  intlMiddleware.mockImplementationOnce((request: NextRequest) =>
+    NextResponse.next({ request: { headers: request.headers } })
+  );
+  const response = middleware(
+    new NextRequest(`http://localhost${path}`, { headers: { 'x-darun-magazine-detail': 'incoming' } })
+  );
+  expect(response.headers.get('x-middleware-request-x-darun-magazine-detail')).toBe(expected);
+});
 let failRelations = false;
 const fieldReads: string[] = [];
 function readField<T>(slug: string, field: string, value: T): T {
@@ -188,6 +204,13 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
                 slug,
                 title: '공개 매거진',
                 content: `<p>본문: ${slug}</p>${contentHtml}`,
+                featuredProducts:
+                  slug === 'design'
+                    ? [
+                        { name: 'Beta [updated] <Plan>\u00a0&copy;', slug: 'current beta' },
+                        { name: 'Alpha', slug: 'current-alpha' },
+                      ]
+                    : [],
               };
             },
             publishedMagazines: ({ first, after }: { first: number; after?: string }) => {
@@ -325,6 +348,27 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
   });
 
   describe.each(['ko', 'en'])('%s 매거진 Markdown', locale => {
+    it('본문 아래 현재 서비스 이름과 주소를 저장 순서로 제공한다', async () => {
+      const { request, context } = magazineRequest(locale, 'design', 'GET', false);
+      const response = await GET(request, context);
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      const heading = locale === 'en' ? 'Services featured in this article' : '이 글에서 소개하는 서비스';
+      expect(body).toContain(
+        [
+          `## ${heading}`,
+          '',
+          `- [Beta \\[updated\\] &lt;Plan&gt;\u00a0&amp;copy;](https://www.darun.io/${locale}/products/current%20beta)`,
+          `- [Alpha](https://www.darun.io/${locale}/products/current-alpha)`,
+        ].join('\n')
+      );
+      expect(body.indexOf('본문')).toBeLessThan(body.indexOf(heading));
+      const rendered = new MarkdownIt({ html: true }).render(body);
+      expect(rendered).toContain(
+        `<a href="https://www.darun.io/${locale}/products/current%20beta">Beta [updated] &lt;Plan&gt;\u00a0&amp;copy;</a>`
+      );
+    });
+
     it.each(magazineSlugs)('저장 slug %s의 원문과 한국어 canonical을 제공한다', async (slug, segment) => {
       const canonical = `https://www.darun.io/ko/magazines/${segment}`;
       const sibling = magazineRequest(locale, segment, 'GET', true);

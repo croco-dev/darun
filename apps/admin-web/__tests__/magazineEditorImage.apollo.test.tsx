@@ -36,6 +36,7 @@ it.each(['success', 'reject', 'empty'] as const)(
     const writes: Record<string, unknown>[] = [];
     const magazine = {
       __typename: 'Magazine',
+      adminProductReferences: [],
       id: 'image-draft',
       revision: 0,
       slug: 'image-draft',

@@ -33,6 +33,7 @@ import { AdminProductPublishReviewQueryResolver } from './graphql/AdminProductPu
 import { AdminProductUsageConditionsResolver } from './graphql/AdminProductUsageConditions.resolver';
 import { ExistingProductCandidatesResolver } from './graphql/ExistingProductCandidates.resolver';
 import { HealthResolver } from './graphql/Health.resolver';
+import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
 
 export const resolvers: NonEmptyArray<Function> = [
   HealthResolver,
@@ -62,6 +63,7 @@ export const resolvers: NonEmptyArray<Function> = [
   ImageMutationResolver,
   MagazineMutationResolver,
   MagazineQueryResolver,
+  MagazineProductsResolver,
   TranslationMutationResolver,
   TranslationQueryResolver,
   LlmSettingResolver,

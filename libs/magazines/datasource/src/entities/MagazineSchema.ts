@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, varchar, timestamp, text, integer } from 'drizzle-orm/pg-core';
+import { pgTable, varchar, timestamp, text, integer, primaryKey, unique } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
 export const magazines = pgTable('magazines', {
@@ -20,3 +20,16 @@ export const magazines = pgTable('magazines', {
     .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const magazineProductReferences = pgTable(
+  'magazine_product_references',
+  {
+    magazineId: varchar('magazine_id', { length: 26 })
+      .notNull()
+      .references(() => magazines.id, { onDelete: 'cascade' }),
+    // Editors can still see and remove references after a service leaves the catalog.
+    productId: varchar('product_id', { length: 26 }).notNull(),
+    position: integer('position').notNull(),
+  },
+  table => [primaryKey({ columns: [table.magazineId, table.position] }), unique().on(table.magazineId, table.productId)]
+);

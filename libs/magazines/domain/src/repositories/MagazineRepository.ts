@@ -12,7 +12,12 @@ export interface MagazineRepository {
   findPublishedPage(first: number, after?: PublishedMagazineCursor): Promise<PublishedMagazinePage>;
   findPublishedContentsByIds(ids: readonly string[]): Promise<(string | null)[]>;
   insert(values: Magazine): Promise<Magazine | null>;
-  updateById(id: string, modifier: (magazine: Magazine) => Magazine, expectedRevision: number): Promise<Magazine>;
+  updateById(
+    id: string,
+    modifier: (magazine: Magazine) => Magazine,
+    expectedRevision: number,
+    productIds?: readonly string[]
+  ): Promise<Magazine>;
 }
 
 export const MagazineRepositoryToken = new Token<MagazineRepository>('MagazineRepository');

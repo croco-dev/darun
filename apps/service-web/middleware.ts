@@ -4,16 +4,38 @@ import { routing } from './i18n/routing';
 import { appendVary, negotiateRepresentation } from './lib/seo/accept';
 
 const intlMiddleware = createMiddleware(routing);
+const magazineDetailPath = /^\/(?:ko|en)\/magazines\/[^/]+\/?$/;
 
-function preserveMagazinePath(pathname: string, response: NextResponse): NextResponse {
+function preserveMagazinePath(response: NextResponse): NextResponse {
   // The route already includes its locale. Let Next match the original slug
   // segment instead of the encoding normalized by the next-intl rewrite.
-  if (!/^\/(?:ko|en)\/magazines\/[^/]+\/?$/.test(pathname) || !response.headers.has('x-middleware-rewrite')) {
+  if (!response.headers.has('x-middleware-rewrite')) {
     return response;
   }
 
   response.headers.delete('x-middleware-rewrite');
   return NextResponse.next({ headers: response.headers });
+}
+
+function routeHtml(request: NextRequest, isHeadOrGet: boolean) {
+  const { pathname } = request.nextUrl;
+  const requestHeaders = new Headers(request.headers);
+  const isMagazineDetail = isHeadOrGet && magazineDetailPath.test(pathname);
+  requestHeaders.delete('x-darun-magazine-detail');
+  if (isMagazineDetail) requestHeaders.set('x-darun-magazine-detail', '1');
+  // The layout checks existence before loading boundaries start streaming a 200 response.
+  // Overwrite the internal route hint so a caller cannot select another category to check.
+  requestHeaders.delete('x-darun-category-slug');
+  const categoryPath = /^\/(?:ko|en)\/categories\/([^/]+)\/?$/.exec(pathname);
+  if (isHeadOrGet && categoryPath) {
+    requestHeaders.set('x-darun-category-slug', categoryPath[1]);
+  }
+  const response = intlMiddleware(new NextRequest(request, { headers: requestHeaders }));
+  if (isHeadOrGet && response) {
+    response.headers.set('Vary', appendVary(response.headers.get('Vary'), 'Accept'));
+    return isMagazineDetail ? preserveMagazinePath(response) : response;
+  }
+  return response;
 }
 
 export default function middleware(request: NextRequest) {
@@ -80,21 +102,7 @@ export default function middleware(request: NextRequest) {
     }
   }
 
-  // 4. Default HTML handling via intlMiddleware
-  const requestHeaders = new Headers(request.headers);
-  // The layout checks existence before loading boundaries start streaming a 200 response.
-  // Overwrite the internal route hint so a caller cannot select another category to check.
-  requestHeaders.delete('x-darun-category-slug');
-  const categoryPath = /^\/(?:ko|en)\/categories\/([^/]+)\/?$/.exec(pathname);
-  if (isHeadOrGet && categoryPath) {
-    requestHeaders.set('x-darun-category-slug', categoryPath[1]);
-  }
-  const response = intlMiddleware(new NextRequest(request, { headers: requestHeaders }));
-  if (isHeadOrGet && response) {
-    response.headers.set('Vary', appendVary(response.headers.get('Vary'), 'Accept'));
-    return preserveMagazinePath(pathname, response);
-  }
-  return response;
+  return routeHtml(request, isHeadOrGet);
 }
 
 export const config = {

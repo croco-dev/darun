@@ -58,6 +58,7 @@
     "@sentry/profiling-node": "catalog:",
     "@typegoose/typegoose": "catalog:",
     "cloudinary": "catalog:",
+    "dataloader": "2.2.2",
     "drizzle-kit": "0.31.10",
     "drizzle-orm": "catalog:",
     "firebase-admin": "catalog:",

@@ -28,6 +28,7 @@ import { useImageUpload } from '@darun/utils-image-upload';
 import { Link } from '@darun/utils-router';
 import { useRef, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
+import { MagazineProductPicker, MagazineProductReferenceList } from './MagazineProductPicker';
 
 gql`
   query MagazineOnAdminEditor($slug: String!) {
@@ -40,6 +41,11 @@ gql`
       content
       backgroundImageUrl
       publishedAt
+      adminProductReferences {
+        productId
+        name
+        isPublished
+      }
     }
   }
   mutation EditMagazineOnAdminEditor($slug: String!, $input: EditMagazineInput!) {
@@ -76,17 +82,22 @@ function isRevisionConflict(error: unknown) {
 
 type Magazine = NonNullable<MagazineOnAdminEditorQuery['tempMagazineBySlug']>;
 
-function getEditorValues(magazine: Magazine) {
+function getEditorValues(
+  magazine: Pick<Magazine, 'title' | 'summary' | 'content' | 'backgroundImageUrl'>,
+  productReferences: NonNullable<Magazine['adminProductReferences']>
+) {
   return {
     title: magazine.title,
     summary: magazine.summary ?? '',
     content: magazine.content ?? '',
     backgroundImageUrl: magazine.backgroundImageUrl,
+    productReferences,
   };
 }
 
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
-  const [values, setValues] = useState(() => getEditorValues(magazine));
+  const [values, setValues] = useState(() => getEditorValues(magazine, magazine.adminProductReferences ?? []));
+  const [referencesAvailable, setReferencesAvailable] = useState(magazine.adminProductReferences != null);
   const client = useApolloClient();
   const [revision, setRevision] = useState(magazine.revision);
   const [conflict, setConflict] = useState(false);
@@ -107,7 +118,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const textDirty =
     values.title !== saved.title || values.summary !== saved.summary || values.content !== saved.content;
   const backgroundDirty = values.backgroundImageUrl !== saved.backgroundImageUrl;
-  const dirty = textDirty || backgroundDirty;
+  const productsDirty =
+    values.productReferences.length !== saved.productReferences.length ||
+    values.productReferences.some(
+      (reference, index) => reference.productId !== saved.productReferences[index]?.productId
+    );
+  const dirty = textDirty || backgroundDirty || productsDirty;
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
   const coverControlsDisabled = !!busy || backgroundUploading || conflict;
@@ -149,16 +165,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const save = async () => {
     if (isPending() || !dirty || conflict) return;
     const { title, summary, content, backgroundImageUrl } = values;
-    if (textDirty) {
-      const tableError = getEditorTableError(content);
-      if (tableError) {
-        setError(tableError);
-        return;
-      }
-      if (!title.trim()) {
-        setError('글 제목을 입력해주세요.');
-        return;
-      }
+    const tableError = textDirty ? getEditorTableError(content) : null;
+    const titleError = textDirty && !title.trim() ? '글 제목을 입력해주세요.' : null;
+    const validationError = tableError ?? titleError;
+    if (validationError) {
+      setError(validationError);
+      return;
     }
     pending.current = true;
     setBusy('save');
@@ -171,6 +183,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           input: {
             ...(textDirty && { title: title.trim(), summary, content }),
             ...(backgroundDirty && { backgroundImageUrl }),
+            ...(productsDirty && { productIds: values.productReferences.map(reference => reference.productId) }),
             expectedRevision: revision,
           },
         },
@@ -180,7 +193,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       });
       const result = data?.editMagazine.magazine;
       if (!result) throw new Error('Missing saved magazine');
-      const next = getEditorValues(result);
+      const next = getEditorValues(result, values.productReferences);
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setValues(next);
@@ -191,6 +204,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         setConflict(true);
         setLatest(null);
         setError('다른 곳에서 글이 변경되었습니다. 입력한 내용은 유지됩니다. 최신 저장본을 확인해주세요.');
+      } else if (
+        productsDirty &&
+        CombinedGraphQLErrors.is(cause) &&
+        cause.errors.some(item => item.extensions?.code === 'magazine/product-reference-unavailable')
+      ) {
+        setError('서비스 목록을 저장하지 못했습니다. 선택한 서비스가 모두 등록되어 있는지 확인해주세요.');
       } else setError('저장하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해주세요.');
     } finally {
       pending.current = false;
@@ -255,8 +274,13 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
 
   const acceptLatest = (keepDraft: boolean) => {
     if (!latest || isPending()) return;
-    const next = getEditorValues(latest);
+    if (keepDraft && productsDirty && latest.adminProductReferences == null) {
+      setError('최신 소개 서비스 목록을 확인하지 못했습니다. 최신 저장본을 다시 확인해주세요.');
+      return;
+    }
+    const next = getEditorValues(latest, latest.adminProductReferences ?? saved.productReferences);
     setRevision(latest.revision);
+    setReferencesAvailable(latest.adminProductReferences != null);
     setSaved(next);
     setPublishedAt(latest.publishedAt);
     if (!keepDraft) {
@@ -266,6 +290,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setValues(current => ({
         ...(textDirty ? current : next),
         backgroundImageUrl: backgroundDirty ? current.backgroundImageUrl : next.backgroundImageUrl,
+        productReferences: productsDirty ? current.productReferences : next.productReferences,
       }));
     }
     setLatest(null);
@@ -365,6 +390,13 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           }}
         />
       </section>
+      {referencesAvailable && (
+        <MagazineProductPicker
+          references={values.productReferences}
+          disabled={!!busy || conflict}
+          onChange={productReferences => setValues(current => ({ ...current, productReferences }))}
+        />
+      )}
       {dirty && <p className="text-sm text-dark-600">저장하지 않은 변경사항이 있습니다. 발행 전에 저장해주세요.</p>}
       {imageUploading && (
         <p role="status" className="text-sm text-dark-600">
@@ -409,6 +441,13 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
                 </p>
               )}
               {backgroundDirty && <p className="text-sm">배경 이미지 변경도 내 초안에 유지됩니다.</p>}
+              {latest.adminProductReferences != null && (
+                <div className="flex min-w-0 flex-col gap-2">
+                  <h3 className="text-sm font-medium">최신 저장본의 소개 서비스</h3>
+                  <MagazineProductReferenceList references={latest.adminProductReferences} />
+                </div>
+              )}
+              {productsDirty && <p className="text-sm">내 초안을 유지하면 내가 선택한 서비스와 순서가 적용됩니다.</p>}
               <Button type="button" disabled={!!busy || uploading} onClick={() => acceptLatest(true)}>
                 최신 버전을 기준으로 내 초안 유지
               </Button>

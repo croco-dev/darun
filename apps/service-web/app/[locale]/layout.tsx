@@ -43,7 +43,8 @@ export default async function RootLayout({ children, params }: LayoutProps) {
     notFound();
   }
 
-  const categorySlug = (await headers()).get('x-darun-category-slug');
+  const requestHeaders = await headers();
+  const categorySlug = requestHeaders.get('x-darun-category-slug');
   if (categorySlug) {
     let slug: string;
     try {
@@ -56,9 +57,9 @@ export default async function RootLayout({ children, params }: LayoutProps) {
 
   setRequestLocale(locale);
   const messages = await getMessages();
+  const freshServerApollo = Boolean(categorySlug) || requestHeaders.get('x-darun-magazine-detail') === '1';
   const content = ServerRootProvider({
-    // Category pages must read memberships again after an admin update.
-    children: <ClientRootProvider freshServerApollo={Boolean(categorySlug)}>{children}</ClientRootProvider>,
+    children: <ClientRootProvider freshServerApollo={freshServerApollo}>{children}</ClientRootProvider>,
   });
 
   return (

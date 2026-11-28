@@ -506,6 +506,9 @@ importers:
       cloudinary:
         specifier: 'catalog:'
         version: 2.10.0
+      dataloader:
+        specifier: 2.2.2
+        version: 2.2.2
       drizzle-kit:
         specifier: 0.31.10
         version: 0.31.10
