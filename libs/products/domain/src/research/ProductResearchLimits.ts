@@ -1,6 +1,14 @@
 import type { ReviewedResearchFeature } from '../repositories/ProductResearchMaterializationRepository';
 
-export { normalizeResearchRequestUrl } from './ProductResearchUrl';
+export {
+  normalizeResearchCandidateUrl,
+  normalizeResearchRequestUrl,
+  normalizeReviewedResearchUrl,
+} from './ProductResearchUrl';
+
+export function normalizeReviewedResearchText(value: string): string {
+  return value.trim().replace(/\s+/g, ' ');
+}
 
 export const PRODUCT_RESEARCH_FEATURE_NAME_MAX_LENGTH = 100;
 export const PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH = 255;

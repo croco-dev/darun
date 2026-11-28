@@ -255,6 +255,7 @@ input CreateProductInput {
   description: String
   logoUrl: String!
   name: String!
+  officialUrl: String
   slug: String!
   summary: String!
 }
@@ -303,6 +304,28 @@ input EditProductInput {
 
 type EditProductPayload {
   product: Product!
+}
+
+type ExistingProductCandidate {
+  companyName: String
+  id: ID!
+  links: [ExistingProductCandidateLink!]!
+  matchesName: Boolean!
+  matchesUrl: Boolean!
+  name: String!
+  published: Boolean!
+  slug: String!
+}
+
+type ExistingProductCandidateLink {
+  id: ID!
+  title: String!
+  url: String!
+}
+
+type ExistingProductCandidateResults {
+  hasMore: Boolean!
+  items: [ExistingProductCandidate!]!
 }
 
 type Feature {
@@ -661,6 +684,7 @@ type Query {
   allProducts(after: String, before: String, first: Int, last: Int): ProductConnection!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
   categoryBySlug(slug: String!): Category
+  existingProductCandidates(name: String, officialUrl: String): ExistingProductCandidateResults!
   feature(id: ID!): Feature
   hello: String!
   llmSetting: LlmSetting!

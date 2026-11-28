@@ -11,6 +11,7 @@ import {
   productSlugAlreadyExists,
 } from '@darun/products-domain';
 import { splitProductUsageConditions } from '@darun/products-domain/info';
+import { ProductLinkRole } from '@darun/products-domain/link';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
@@ -34,6 +35,7 @@ import {
 import { keyBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { categories } from '../entities/CategorySchema';
+import { productLinks } from '../entities/ProductLinksSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 
@@ -331,7 +333,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .then(rows => Number(rows[0]?.value ?? 0));
   }
 
-  async insert(values: Product): Promise<Product | null> {
+  async insert(values: Product, officialSite?: { url: string; hostname: string }): Promise<Product | null> {
     try {
       return await this.db.transaction(async tx => {
         await lockCategoryMembership(tx, 'shared');
@@ -340,7 +342,19 @@ export class PostgresqlProductRepository implements ProductRepository {
           .values({ ...values })
           .returning();
 
-        return inserted[0] ? this.mapper(inserted[0]) : null;
+        const product = inserted[0];
+        if (!product) return null;
+        if (officialSite) {
+          await tx.insert(productLinks).values({
+            productId: product.id,
+            title: '공식 사이트',
+            iconUrl: product.logoUrl,
+            link: officialSite.url,
+            displayLink: officialSite.hostname,
+            role: ProductLinkRole.official,
+          });
+        }
+        return this.mapper(product);
       });
     } catch (error) {
       if (isProductSlugConflict(error)) throw productSlugAlreadyExists();

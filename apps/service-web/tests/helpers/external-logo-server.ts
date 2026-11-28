@@ -86,6 +86,9 @@ createServer(async (request, response) => {
   for await (const chunk of request) chunks.push(chunk);
   const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
   const respond = (operation: { operationName?: string; variables?: { slug?: string } }) => {
+    if (operation.operationName === 'ExistingProductCandidates') {
+      return { data: { existingProductCandidates: { items: [], hasMore: false } } };
+    }
     if (operation.operationName === 'AllProductsOnProductListTable') {
       const refreshedProduct =
         request.url === '/graphql?refreshed-logos=1'

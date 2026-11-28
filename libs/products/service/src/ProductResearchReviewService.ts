@@ -10,6 +10,8 @@ import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
   inspectReviewedResearchFeature,
+  normalizeReviewedResearchText,
+  normalizeReviewedResearchUrl,
   normalizeResearchTags,
 } from '@darun/products-domain/research';
 import { Inject, Service } from 'typedi';
@@ -38,25 +40,6 @@ const MAX_TAG_NAME_CHARS = 100;
 const MAX_FEATURES = 8;
 const SAFE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function clean(value: string): string {
-  return value.trim().replace(/\s+/g, ' ');
-}
-
-function httpsUrl(value: string): string | null {
-  try {
-    const parsed = new URL(value.trim());
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null;
-    }
-    if (parsed.username || parsed.password) {
-      return null;
-    }
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
-
 @Service()
 export class ProductResearchReviewService {
   constructor(
@@ -67,11 +50,11 @@ export class ProductResearchReviewService {
   ) {}
 
   validateReviewedInput(input: ReviewedProductDraftInput): ReviewedProductDraftInput {
-    const name = clean(input.name);
-    const summary = clean(input.summary);
+    const name = normalizeReviewedResearchText(input.name);
+    const summary = normalizeReviewedResearchText(input.summary);
     const slug = input.slug.trim().toLowerCase();
-    const logo = httpsUrl(input.logoUrl);
-    const official = httpsUrl(input.officialUrl);
+    const logo = normalizeReviewedResearchUrl(input.logoUrl);
+    const official = normalizeReviewedResearchUrl(input.officialUrl);
     if (!name || name.length > MAX_PRODUCT_NAME_CHARS) {
       throw productInvalidArgs('서비스 이름을 확인해 주세요.');
     }
@@ -113,7 +96,7 @@ export class ProductResearchReviewService {
       return feature;
     });
     for (const tag of input.tags) {
-      const normalized = clean(tag);
+      const normalized = normalizeReviewedResearchText(tag);
       if (!normalized || normalized.length > MAX_TAG_NAME_CHARS) {
         throw productInvalidArgs('태그를 확인해 주세요.');
       }

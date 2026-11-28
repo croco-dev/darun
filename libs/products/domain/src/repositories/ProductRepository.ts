@@ -39,7 +39,7 @@ export interface ProductRepository {
   findPublishedByCategoryIdAndLimit(categoryId: string, limit: number): Promise<Product[]>;
   countPublishedAll(): Promise<number>;
   countAll(): Promise<number>;
-  insert(values: Product): Promise<Product | null>;
+  insert(values: Product, officialSite?: { url: string; hostname: string }): Promise<Product | null>;
 }
 
 export const ProductRepositoryToken = new Token<ProductRepository>('ProductRepository');

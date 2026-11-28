@@ -102,6 +102,23 @@ export function normalizeResearchRequestUrl(input: string): NormalizeOfficialUrl
   return normalized.ok ? normalizeOfficialUrl(normalized.url) : normalized;
 }
 
+export function normalizeReviewedResearchUrl(value: string): string | null {
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function normalizeResearchCandidateUrl(input: string): string {
+  const requested = normalizeResearchRequestUrl(input);
+  if (!requested.ok) return '';
+  return normalizeReviewedResearchUrl(withScheme(input.trim())) ?? '';
+}
+
 export function suggestSlug(name: string, hostname: string): string {
   const fromName = name
     .toLowerCase()
