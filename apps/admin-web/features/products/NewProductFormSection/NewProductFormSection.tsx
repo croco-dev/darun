@@ -1,6 +1,6 @@
 'use client';
 
-import { NewProductForm } from '@darun/products-feature';
+import { ExistingProductCandidatesPanel, NewProductForm } from '@darun/products-feature';
 import { Button } from '@darun/ui';
 import {
   AdminPanel,
@@ -28,13 +28,23 @@ export const NewProductFormSection = () => {
 
   return (
     <NewProductForm>
-      {({ form, loading, isUploading, cancelUpload }) => (
+      {({ form, loading, isUploading, cancelUpload, candidates }) => (
         <AdminPanel>
           <AdminSectionHeader title="서비스 등록" />
           <AdminSectionBody>
             <AdminField label="이름" error={form.errors.name}>
               <AdminInput name="name" disabled={loading} placeholder="ex) NAVER" {...form.getInputProps('name')} />
             </AdminField>
+            <AdminField label="공식 사이트 URL (선택)" error={form.errors.officialUrl}>
+              <AdminInput
+                name="officialUrl"
+                inputMode="url"
+                disabled={loading}
+                placeholder="https://example.com"
+                {...form.getInputProps('officialUrl')}
+              />
+            </AdminField>
+            <ExistingProductCandidatesPanel candidates={candidates} />
             <AdminField label="slug" error={form.errors.slug}>
               <AdminInput name="slug" disabled={loading} placeholder="ex) naver" {...form.getInputProps('slug')} />
             </AdminField>
@@ -130,7 +140,7 @@ export const NewProductFormSection = () => {
                 size="md"
                 variant="contained"
                 color="primary"
-                disabled={loading}
+                disabled={loading || candidates.status === 'loading'}
                 className="active:scale-[0.98] motion-reduce:transform-none"
               >
                 <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>

@@ -37,6 +37,12 @@ vi.mock('@mantine/notifications', () => ({
   notifications: { show: vi.fn() },
 }));
 
+// These fixtures control research action ordering after the independent catalog lookup has settled.
+vi.mock('@darun/products-feature', () => ({
+  ExistingProductCandidatesPanel: () => null,
+  useExistingProductCandidates: () => ({ status: 'ready', items: [], hasMore: false }),
+}));
+
 import { ProductResearchSection } from '../features/products/ProductResearchSection/ProductResearchSection';
 import {
   listWorkspaceDrafts,

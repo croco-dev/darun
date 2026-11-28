@@ -1,13 +1,17 @@
 import 'reflect-metadata';
 import { HeaderMap, type ApolloServer } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
+import type { CreateProduct } from '@darun/products-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { createSentryApolloLogPlugin, sentryRequestRedaction } from '@darun/utils-sentry';
 import * as Sentry from '@sentry/node';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { ProductCoreMutationResolver } from '../../../libs/products/feature/src/ProductCoreMutationResolver';
+import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
 import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProductContentReviews.resolver';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
+import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
 
 const events: Sentry.Event[] = [];
 let server: ApolloServer;
@@ -27,6 +31,28 @@ beforeAll(async () => {
       });
     },
   } as PostgresqlProductUsageConditions);
+  const candidates = new ExistingProductCandidatesResolver({
+    async find(_name, officialUrl) {
+      throw new Error(`Synthetic lookup failure: ${officialUrl}`);
+    },
+  } as PostgresqlExistingProductCandidates);
+  const product = new ProductCoreMutationResolver(
+    {
+      async execute({ officialUrl }) {
+        throw new Error(`Synthetic creation failure: ${officialUrl?.trim()}`);
+      },
+    } as CreateProduct,
+    undefined as never,
+    undefined as never,
+    undefined as never,
+    undefined as never
+  );
+  const resolvers = new Map<Function, object>([
+    [AdminProductContentReviewsResolver, resolver],
+    [AdminProductUsageConditionsResolver, conditions],
+    [ExistingProductCandidatesResolver, candidates],
+    [ProductCoreMutationResolver, product],
+  ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
     defaultIntegrations: false,
@@ -42,13 +68,94 @@ beforeAll(async () => {
   });
   server = createServer({
     options: {
-      resolvers: [AdminProductContentReviewsResolver, AdminProductUsageConditionsResolver],
-      container: { get: target => (target === AdminProductContentReviewsResolver ? resolver : conditions) },
+      resolvers: [
+        AdminProductContentReviewsResolver,
+        AdminProductUsageConditionsResolver,
+        ExistingProductCandidatesResolver,
+        ProductCoreMutationResolver,
+      ],
+      container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
     },
     config: { playground: false, plugins: [createSentryApolloLogPlugin()] },
   });
   await server.start();
+});
+
+it.each([
+  ['lookup', 'variables'],
+  ['lookup', 'inline'],
+  ['lookup', 'default'],
+  ['create', 'variables'],
+  ['create', 'inline'],
+  ['create', 'default'],
+  ['create', 'field-default'],
+] as const)('공식 URL을 %s %s 입력의 진단과 요청 사본에서 가린다', async (operation, encoding) => {
+  const url = `https://example.invalid/product?ticket=${randomUUID()}#${randomUUID()}`;
+  const entered = ` ${url}\t`;
+  const fields = 'name: "Fixture", slug: "fixture", summary: "A summary", logoUrl: "https://assets.invalid/logo"';
+  const input = {
+    name: 'Fixture',
+    slug: 'fixture',
+    summary: 'A summary',
+    logoUrl: 'https://assets.invalid/logo',
+    officialUrl: entered,
+  };
+  const literal = `{ ${fields}, officialUrl: ${JSON.stringify(entered)} }`;
+  const variableDeclaration = operation === 'lookup' ? 'String' : 'CreateProductInput!';
+  const variableValue = operation === 'lookup' ? JSON.stringify(entered) : literal;
+  const declaration =
+    encoding === 'inline'
+      ? ''
+      : encoding === 'field-default'
+        ? `($url: String = ${JSON.stringify(entered)})`
+        : `($value: ${variableDeclaration}${encoding === 'default' ? ` = ${variableValue}` : ''})`;
+  const argument =
+    encoding === 'inline'
+      ? variableValue
+      : encoding === 'field-default'
+        ? `{ ${fields}, officialUrl: $url }`
+        : '$value';
+  const query =
+    operation === 'lookup'
+      ? `query CatalogTelemetry${declaration} { report: existingProductCandidates(officialUrl: ${argument}) { hasMore } }`
+      : `mutation CatalogTelemetry${declaration} { report: createProduct(input: ${argument}) { product { id } } }`;
+  const body = {
+    query,
+    ...(encoding === 'variables' ? { variables: { value: operation === 'lookup' ? entered : input } } : {}),
+  };
+
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0].path).toEqual(['report']);
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('CatalogTelemetry');
+  expect(events[0].exception?.values?.[0].value).toContain(
+    operation === 'lookup' ? 'Synthetic lookup failure' : 'Synthetic creation failure'
+  );
+  expect(events[0].request?.data).toBeUndefined();
+  const serialized = JSON.stringify(events[0]);
+  const fragmentless = url.split('#')[0]!;
+  for (const value of [
+    url,
+    entered,
+    fragmentless,
+    encodeURIComponent(url),
+    encodeURIComponent(fragmentless),
+    JSON.stringify(entered).slice(1, -1),
+  ]) {
+    expect(serialized).not.toContain(value);
+  }
 });
 
 afterAll(async () => {

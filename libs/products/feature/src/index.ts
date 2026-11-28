@@ -11,6 +11,7 @@ export {
 export { IndexProductButton } from './IndexProductButton';
 export { NewProductFeatureForm } from './NewProductFeatureForm';
 export { NewProductForm } from './NewProductForm';
+export { ExistingProductCandidatesPanel, useExistingProductCandidates } from './ExistingProductCandidates';
 export { NewProductLinkForm } from './NewProductLinkForm';
 export { NewProductScreenForm } from './NewProductScreenshotForm';
 export { ProductListRefreshButton } from './ProductListRefreshButton';

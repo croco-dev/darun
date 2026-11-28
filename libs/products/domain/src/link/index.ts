@@ -1,2 +1,2 @@
 export { ProductLinkRole } from './ProductLinkRole';
-export { isProductLinkUrl } from './ProductLinkUrl';
+export { isProductLinkUrl, parseProductCandidateUrl, parseProductOfficialSite } from './ProductLinkUrl';

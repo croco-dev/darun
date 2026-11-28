@@ -1,13 +1,20 @@
 'use client';
 
-import { bind } from '@darun/utils-structure-react';
-import { useNewProductForm } from './useNewProductForm';
+import { useExistingProductCandidates } from '../ExistingProductCandidates';
+import { type NewProductFormProps, useNewProductForm } from './useNewProductForm';
 
-export const NewProductForm = bind(
-  useNewProductForm,
-  ({ form, submit, children, loading, isUploading, cancelUpload }) => (
-    <form id="new-product-form" onSubmit={form.onSubmit(submit)}>
-      {children({ form, loading, isUploading, cancelUpload })}
+export function NewProductForm(props: NewProductFormProps) {
+  const { form, submit, children, loading, isUploading, cancelUpload, candidateName, candidateUrl } =
+    useNewProductForm(props);
+  const candidates = useExistingProductCandidates(candidateName, candidateUrl);
+  return (
+    <form
+      id="new-product-form"
+      onSubmit={form.onSubmit(values => {
+        if (candidates.status !== 'loading') return submit(values);
+      })}
+    >
+      {children({ form, loading, isUploading, cancelUpload, candidates })}
     </form>
-  )
-);
+  );
+}

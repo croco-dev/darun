@@ -8,9 +8,13 @@ import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
   inspectReviewedResearchFeature,
+  normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
   normalizeResearchTags,
+  normalizeReviewedResearchText,
+  normalizeReviewedResearchUrl,
 } from '@darun/products-domain/research';
+import { ExistingProductCandidatesPanel, useExistingProductCandidates } from '@darun/products-feature';
 import { ProductBasicOnAdminDetailPageDocument } from '@darun/provider-graphql';
 import { Button, LogoImage } from '@darun/ui';
 import {
@@ -220,6 +224,7 @@ type MaterializePayload = {
 };
 
 type RequestResearchVariables = { input: { requestId: string; officialUrl: string } };
+
 type RetryResearchVariables = { jobId: string; input?: { requestId?: string } };
 type MaterializeVariables = {
   input: {
@@ -330,6 +335,12 @@ export const ProductResearchSection = () => {
   const jobLoading = jobLookup.loading;
   const result = job?.result ?? null;
   const normalizedOfficialUrl = normalizeResearchRequestUrl(officialUrl);
+  const urlCandidates = useExistingProductCandidates('', normalizeResearchCandidateUrl(officialUrl));
+  const canReviewCandidates = Boolean(result && !materializedSlug && !job?.materializedProductId);
+  const reviewCandidates = useExistingProductCandidates(
+    canReviewCandidates ? normalizeReviewedResearchText(review.name) : '',
+    canReviewCandidates ? (normalizeReviewedResearchUrl(review.officialUrl.trim() || job?.officialUrl || '') ?? '') : ''
+  );
   const tagCount = normalizeResearchTags(review.tags).length;
   const tagsError =
     tagCount > PRODUCT_RESEARCH_MAX_TAGS
@@ -684,6 +695,7 @@ export const ProductResearchSection = () => {
 
   const handleRequest = async (event: React.SyntheticEvent, startFresh = false) => {
     event.preventDefault();
+    if (urlCandidates.status === 'loading') return;
     const trimmedUrl = officialUrl.trim();
     if (!trimmedUrl) {
       notifications.show({ message: '공식 사이트 URL을 입력해주세요.', color: 'red' });
@@ -873,7 +885,7 @@ export const ProductResearchSection = () => {
 
   const handleMaterialize = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (materializedSlug || materializePendingRef.current) return;
+    if (materializedSlug || materializePendingRef.current || reviewCandidates.status === 'loading') return;
     if (tagsError) {
       notifications.show({ message: tagsError, color: 'red' });
       return;
@@ -1060,8 +1072,14 @@ export const ProductResearchSection = () => {
               disabled={isRequesting}
             />
           </AdminField>
+          <ExistingProductCandidatesPanel candidates={urlCandidates} />
           <AdminActions>
-            <Button type="submit" variant="contained" color="primary" disabled={isRequesting || !officialUrl.trim()}>
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              disabled={isRequesting || !officialUrl.trim() || urlCandidates.status === 'loading'}
+            >
               {isRequesting ? '조사 요청 중...' : '조사 요청'}
             </Button>
             {pendingResearch?.kind === 'request' &&
@@ -1071,7 +1089,7 @@ export const ProductResearchSection = () => {
                   type="button"
                   variant="contained"
                   color="secondary"
-                  disabled={isRequesting || isRetrying || isMaterializing}
+                  disabled={isRequesting || isRetrying || isMaterializing || urlCandidates.status === 'loading'}
                   onClick={event => void handleRequest(event, true)}
                 >
                   이전 요청과 별개로 새 조사
@@ -1229,6 +1247,7 @@ export const ProductResearchSection = () => {
                   </label>
                 )}
 
+                <ExistingProductCandidatesPanel candidates={reviewCandidates} />
                 <fieldset className="flex min-w-0 flex-col gap-1.5">
                   <legend className="mb-1.5 text-sm font-medium text-dark-900">카테고리 (선택, 비워둘 수 있음)</legend>
                   {categoriesLoading ? (
@@ -1437,7 +1456,12 @@ export const ProductResearchSection = () => {
                       type="submit"
                       variant="contained"
                       color="primary"
-                      disabled={isMaterializing || job?.status !== 'completed' || hasFeatureErrors}
+                      disabled={
+                        isMaterializing ||
+                        job?.status !== 'completed' ||
+                        hasFeatureErrors ||
+                        reviewCandidates.status === 'loading'
+                      }
                     >
                       {isMaterializing ? '생성 중...' : '검토 내용으로 미발행 생성'}
                     </Button>

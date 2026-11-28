@@ -148,8 +148,8 @@ const cases = [
   {
     name: 'product',
     useForm: () => {
-      const state = useNewProductForm(props);
-      return { ...state, fill: () => state.form.setValues(productValues) };
+      const { form, submit, loading, isUploading, cancelUpload } = useNewProductForm(props);
+      return { form, submit, loading, isUploading, cancelUpload, fill: () => form.setValues(productValues) };
     },
     values: productValues,
     operation: 'CreateProductOnNewProductForm',
@@ -157,8 +157,8 @@ const cases = [
   {
     name: 'screenshot',
     useForm: () => {
-      const state = useNewProductScreenshotForm(props);
-      return { ...state, fill: () => state.form.setValues(screenshotValues) };
+      const { form, submit, loading, isUploading, cancelUpload } = useNewProductScreenshotForm(props);
+      return { form, submit, loading, isUploading, cancelUpload, fill: () => form.setValues(screenshotValues) };
     },
     values: screenshotValues,
     operation: 'AddProductScreenshotOnNewProductScreenshotForm',

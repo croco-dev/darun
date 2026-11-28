@@ -23,4 +23,7 @@ export class CreateProductInput {
 
   @Field({ nullable: true })
   description?: string;
+
+  @Field(() => String, { nullable: true })
+  officialUrl?: string | null;
 }

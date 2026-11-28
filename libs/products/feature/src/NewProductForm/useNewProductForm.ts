@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { getProductInfoLengthError, getProductSlugError } from '@darun/products-domain/info';
+import { parseProductOfficialSite } from '@darun/products-domain/link';
 import { AllProductsOnProductListTableDocument, CreateProductOnNewProductFormDocument } from '@darun/provider-graphql';
 import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
@@ -11,6 +12,7 @@ import { useForm, UseFormReturnType } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { getReusableCreationUploadUrl, type CompletedCreationUpload } from '../creationUpload';
+import type { useExistingProductCandidates } from '../ExistingProductCandidates';
 
 gql(`
   mutation CreateProductOnNewProductForm($input: CreateProductInput!) {
@@ -25,25 +27,31 @@ gql(`
 
 type FormValues = {
   name?: string;
+  officialUrl?: string;
   slug?: string;
   summary?: string;
   file?: File;
 };
-type NewProductFormProps = {
+export type NewProductFormProps = {
   children: (props: {
     form: UseFormReturnType<FormValues>;
     loading: boolean;
     isUploading: boolean;
     cancelUpload: () => void;
+    candidates: ReturnType<typeof useExistingProductCandidates>;
   }) => ReactNode;
 };
 
 export function useNewProductForm({ children }: NewProductFormProps) {
   const completedUpload = useRef<CompletedCreationUpload | null>(null);
   const selectedFile = useRef<File | undefined>(undefined);
+  const [candidateName, setCandidateName] = useState('');
+  const [candidateUrl, setCandidateUrl] = useState('');
   const form = useForm<FormValues>({
     mode: 'uncontrolled',
     onValuesChange: values => {
+      setCandidateName(values.name ?? '');
+      setCandidateUrl(values.officialUrl ?? '');
       if (values.file !== selectedFile.current) {
         selectedFile.current = values.file;
         completedUpload.current = null;
@@ -52,12 +60,15 @@ export function useNewProductForm({ children }: NewProductFormProps) {
     },
     initialValues: {
       name: '',
+      officialUrl: '',
       slug: '',
       summary: '',
       file: undefined,
     },
     validate: {
       name: value => (!value?.trim() ? '서비스 이름을 입력해주세요.' : getProductInfoLengthError('name', value.trim())),
+      officialUrl: value =>
+        value?.trim() && !parseProductOfficialSite(value) ? '유효한 공식 사이트 URL을 입력해주세요.' : null,
       slug: value => getProductSlugError(value?.trim()),
       summary: value =>
         !value?.trim() ? '짧은 설명을 입력해주세요.' : getProductInfoLengthError('summary', value.trim()),
@@ -114,11 +125,14 @@ export function useNewProductForm({ children }: NewProductFormProps) {
     const name = values.name?.trim();
     const slug = values.slug?.trim();
     const summary = values.summary?.trim();
+    const officialUrl = values.officialUrl?.trim();
     const nameError = getProductInfoLengthError('name', name);
     const summaryError = getProductInfoLengthError('summary', summary);
     const slugError = getProductSlugError(slug);
-    if (nameError || summaryError || slugError) {
-      form.setErrors({ name: nameError, summary: summaryError, slug: slugError });
+    const officialUrlError =
+      officialUrl && !parseProductOfficialSite(officialUrl) ? '유효한 공식 사이트 URL을 입력해주세요.' : null;
+    if (nameError || summaryError || slugError || officialUrlError) {
+      form.setErrors({ name: nameError, summary: summaryError, slug: slugError, officialUrl: officialUrlError });
       return;
     }
 
@@ -174,6 +188,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
             slug,
             summary,
             logoUrl: url,
+            ...(officialUrl ? { officialUrl } : {}),
           },
         },
       });
@@ -184,6 +199,8 @@ export function useNewProductForm({ children }: NewProductFormProps) {
 
   return {
     form,
+    candidateName,
+    candidateUrl,
     children,
     submit,
     cancelUpload,
