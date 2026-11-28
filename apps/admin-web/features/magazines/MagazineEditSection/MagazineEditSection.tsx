@@ -165,16 +165,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const save = async () => {
     if (isPending() || !dirty || conflict) return;
     const { title, summary, content, backgroundImageUrl } = values;
-    if (textDirty) {
-      const tableError = getEditorTableError(content);
-      if (tableError) {
-        setError(tableError);
-        return;
-      }
-      if (!title.trim()) {
-        setError('글 제목을 입력해주세요.');
-        return;
-      }
+    const tableError = textDirty ? getEditorTableError(content) : null;
+    const titleError = textDirty && !title.trim() ? '글 제목을 입력해주세요.' : null;
+    const validationError = tableError ?? titleError;
+    if (validationError) {
+      setError(validationError);
+      return;
     }
     pending.current = true;
     setBusy('save');

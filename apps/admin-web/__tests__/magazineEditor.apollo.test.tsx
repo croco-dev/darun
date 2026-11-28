@@ -108,7 +108,17 @@ describe('magazine draft editor with real Apollo operations', () => {
     const query = await fixture.take('MagazineOnAdminEditor');
     await flush(() => query.resolve({ tempMagazineBySlug: draft }));
     const picker = within(screen.getByRole('region', { name: '이 글에서 소개하는 서비스' }));
-    fireEvent.change(picker.getByLabelText('공개 서비스 검색'), { target: { value: '도구' } });
+    const input = picker.getByLabelText('공개 서비스 검색');
+    const searchStatus = picker.getByRole('status', { name: '서비스 검색 상태' });
+    expect(searchStatus.textContent).toBe('');
+    fireEvent.change(input, { target: { value: '없는 서비스' } });
+    expect(searchStatus.textContent).toBe('서비스를 검색하고 있습니다.');
+    const emptySearch = await fixture.take('MagazineProductOptions');
+    await flush(() => emptySearch.resolve({ searchProducts: [] }));
+    expect(picker.getByRole('status', { name: '서비스 검색 상태' })).toBe(searchStatus);
+    expect(searchStatus.textContent).toBe('검색 결과가 없습니다.');
+
+    fireEvent.change(input, { target: { value: '도구' } });
     const search = await fixture.take('MagazineProductOptions');
     expect(search.variables).toEqual({ query: '도구' });
     await flush(() =>

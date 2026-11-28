@@ -28,11 +28,11 @@ export function MagazineProductReferenceList({
   references,
   onChange,
   disabled,
-}: {
-  references: MagazineProductReference[];
+}: Readonly<{
+  references: readonly MagazineProductReference[];
   onChange?: (references: MagazineProductReference[]) => void;
   disabled?: boolean;
-}) {
+}>) {
   if (!references.length) return <p className="text-sm text-dark-600">선택한 서비스가 없습니다.</p>;
   return (
     <ol className="flex min-w-0 flex-col gap-2">
@@ -101,11 +101,11 @@ export function MagazineProductPicker({
   references,
   onChange,
   disabled,
-}: {
-  references: MagazineProductReference[];
+}: Readonly<{
+  references: readonly MagazineProductReference[];
   onChange: (references: MagazineProductReference[]) => void;
   disabled: boolean;
-}) {
+}>) {
   const titleId = useId();
   const [search, setSearch] = useState('');
   const query = search.trim();
@@ -116,6 +116,8 @@ export function MagazineProductPicker({
     active ? { variables: { query } } : skipToken
   );
   const results = active && !loading && !error ? (data?.searchProducts ?? []) : [];
+  const isSearching = !!query && (!active || loading);
+  const hasNoResults = active && !loading && !error && data && !results.length;
   const selected = new Set(references.map(reference => reference.productId));
   return (
     <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-2">
@@ -134,7 +136,10 @@ export function MagazineProductPicker({
           }}
         />
       </AdminField>
-      {!!query && (!active || loading) && <p role="status">서비스를 검색하고 있습니다.</p>}
+      <output aria-label="서비스 검색 상태" className={isSearching || hasNoResults ? undefined : 'sr-only'}>
+        {isSearching && '서비스를 검색하고 있습니다.'}
+        {hasNoResults && '검색 결과가 없습니다.'}
+      </output>
       {active && !loading && error && (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert">서비스를 검색하지 못했습니다.</p>
@@ -143,7 +148,6 @@ export function MagazineProductPicker({
           </Button>
         </div>
       )}
-      {active && !loading && !error && data && !results.length && <p role="status">검색 결과가 없습니다.</p>}
       {!!results.length && (
         <ul aria-label="서비스 검색 결과" className="flex flex-wrap gap-2">
           {results.map(product => (
