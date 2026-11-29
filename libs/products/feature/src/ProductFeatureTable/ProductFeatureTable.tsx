@@ -7,7 +7,7 @@ import { useProductFeatureTable } from './useProductFeatureTable';
 
 export const ProductFeatureTable = bind(
   useProductFeatureTable,
-  ({ features, loading, error, editFeature, refetch, translationAction }) => {
+  ({ features, loading, error, editFeature, editScreenshots, refetch, translationAction }) => {
     if (loading) {
       return <AdminLoadingState />;
     }
@@ -76,6 +76,18 @@ export const ProductFeatureTable = bind(
                       <Pencil size={16} className="shrink-0" aria-hidden="true" />
                       정보 수정
                     </Button>
+                    {editScreenshots && (
+                      <Button
+                        type="button"
+                        variant="contained"
+                        color="secondary"
+                        size="sm"
+                        onClick={() => editScreenshots(feature.id)}
+                        aria-label={feature.name ? `${feature.name} 화면 연결` : '화면 연결'}
+                      >
+                        화면 연결
+                      </Button>
+                    )}
                     {translationAction?.(feature.id)}
                   </div>
                 </td>

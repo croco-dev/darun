@@ -135,7 +135,7 @@ const cases = [
     },
     reader: (db: Drizzle) => {
       const repository = new PostgresqlProductFeatureScreenshotRepository(db);
-      return (id: string) => repository.findManyByFeatureIdSortByPriorityDesc(id);
+      return (id: string) => repository.findManyByFeatureId(id);
     },
   },
   {

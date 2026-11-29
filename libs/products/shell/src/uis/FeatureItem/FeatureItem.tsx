@@ -1,4 +1,4 @@
-import { Sparkles } from '@darun/ui';
+import { canOptimizeImage, Sparkles } from '@darun/ui';
 import Image from 'next/image';
 
 type FeatureItemProps = {
@@ -47,6 +47,8 @@ export const FeatureItem = ({ emoji, name, description, screenshots }: FeatureIt
             <div key={screenshot.id} className="shrink-0 snap-start">
               <Image
                 src={screenshot.imageUrl}
+                unoptimized={!canOptimizeImage(screenshot.imageUrl)}
+                referrerPolicy="no-referrer"
                 alt={screenshot.imageAlt || `${name} feature screenshot`}
                 sizes="800px"
                 width={800}

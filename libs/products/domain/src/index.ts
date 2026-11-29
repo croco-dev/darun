@@ -47,6 +47,7 @@ export {
   productPublishReviewChanged,
   productScreenshotInsertFailed,
   productScreenshotNotFound,
+  productScreenshotUsedByFeatures,
   productSlugAlreadyExists,
   productUpdateFailed,
 } from './errors/productError';
@@ -54,6 +55,7 @@ export {
   ProductFeatureErrorCode,
   productFeatureCreateFailed,
   productFeatureNotFound,
+  productFeatureScreenshotsInvalid,
   productFeatureUpdateFailed,
 } from './errors/productFeatureError';
 export {
@@ -222,6 +224,7 @@ export { GetAllProducts } from './usecases/GetAllProducts';
 export { GetProduct } from './usecases/GetProduct';
 export { GetProductFeature } from './usecases/GetProductFeature';
 export { GetProductFeatureScreenshots } from './usecases/GetProductFeatureScreenshots';
+export { ReplaceProductFeatureScreenshotReferences } from './usecases/ReplaceProductFeatureScreenshotReferences';
 export { GetProductFeatures } from './usecases/GetProductFeatures';
 export { GetProductLinks } from './usecases/GetProductLinks';
 export { GetProductScreenshots } from './usecases/GetProductScreenshots';

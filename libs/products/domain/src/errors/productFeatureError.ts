@@ -7,11 +7,14 @@ export enum ProductFeatureErrorCode {
   UpdateFailed = 'product-feature/update-failed',
   NameTooLong = 'product-feature/name-too-long',
   SummaryTooLong = 'product-feature/summary-too-long',
+  InvalidScreenshots = 'product-feature/invalid-screenshots',
 }
 
 export const productFeatureCreateFailed = () => createDomainError(ProductFeatureErrorCode.CreateFailed);
 export const productFeatureNotFound = () => createDomainError(ProductFeatureErrorCode.NotFound);
 export const productFeatureUpdateFailed = () => createDomainError(ProductFeatureErrorCode.UpdateFailed);
+export const productFeatureScreenshotsInvalid = (message: string) =>
+  createDomainError(ProductFeatureErrorCode.InvalidScreenshots, message);
 
 export function assertProductFeatureTextLengths(name?: string, summary?: string | null) {
   if (isProductFeatureTextTooLong('name', name)) {

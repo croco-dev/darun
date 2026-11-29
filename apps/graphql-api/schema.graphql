@@ -28,6 +28,12 @@ type AddProductScreenshotPayload {
   screenshot: Screenshot!
 }
 
+type AdminFeatureScreenshotEditor {
+  availableScreenshots: [Screenshot!]!
+  legacyScreenshots: [FeatureScreenshot!]!
+  selectedScreenshotIds: [ID!]!
+}
+
 type AdminMagazineProductReference {
   isPublished: Boolean!
   name: String
@@ -459,6 +465,7 @@ type Mutation {
   publishProduct(input: PublishProductInput!): PublishProductPayload!
   recordAdminProductContentReview(input: RecordAdminProductContentReviewInput!): AdminProductContentReviewRecord!
   registerProductCompany(input: RegisterProductCompanyInput!, slug: String!): RegisterProductCompanyPayload!
+  replaceFeatureScreenshotReferences(featureId: ID!, screenshotIds: [ID!]!): Boolean!
   requestProductResearch(input: RequestProductResearchInput!): ProductResearchJob!
   requestProductTranslation(productId: String, slug: String): TranslationJob!
   requestTranslation(entityId: String!, entityType: String!, fields: [String!]!): TranslationJob!
@@ -687,6 +694,7 @@ type PublishedMagazineEdge {
 }
 
 type Query {
+  adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection
   adminProductContentReview(slug: String!): AdminProductContentReviewDetail
   adminProductContentReviewHistory(before: String, productId: ID!): AdminProductContentReviewHistory!

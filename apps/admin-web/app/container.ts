@@ -27,8 +27,9 @@ const httpErrorLink = new ErrorLink(({ error, operation }) => {
       const pathText = path?.join('.') ?? '-';
       const rawCode = extensions?.['code'];
       const code = typeof rawCode === 'string' && rawCode ? ` [code: ${rawCode}]` : '';
+      const detail = rawCode === 'product-screenshot/used-by-features' ? '' : ` ${message}`;
 
-      console.error(`[GraphQL error]${code} ${message} | location=${locationText} | path=${pathText}`);
+      console.error(`[GraphQL error]${code}${detail} | location=${locationText} | path=${pathText}`);
     }
 
     return;
