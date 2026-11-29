@@ -10,6 +10,6 @@ export class GetProductFeatureScreenshots {
   ) {}
 
   async execute({ featureId }: { featureId: string }) {
-    return this.productFeatureScreenshotRepository.findManyByFeatureIdSortByPriorityDesc(featureId);
+    return this.productFeatureScreenshotRepository.findManyByFeatureId(featureId);
   }
 }

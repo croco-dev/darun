@@ -308,7 +308,7 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     const flows = new PostgresqlProductFlowRepository(session as never);
     return {
       update: new UpdateProductScreenshot(screenshots),
-      remove: new DeleteProductScreenshot(screenshots, flows),
+      remove: new DeleteProductScreenshot(screenshots),
       createFlow: new CreateProductFlow(flows),
     };
   }

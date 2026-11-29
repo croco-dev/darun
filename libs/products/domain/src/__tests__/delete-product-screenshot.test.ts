@@ -22,21 +22,19 @@ function fixture(found: ProductScreenshot | null = screenshot) {
       }
     ),
   };
-  const flows = { findFlowIdsByScreenshotId: vi.fn().mockResolvedValue([]) };
   return {
     screenshots,
-    flows,
     lockedReferences,
-    usecase: new DeleteProductScreenshot(screenshots as never, flows as never),
+    usecase: new DeleteProductScreenshot(screenshots as never),
   };
 }
 
 describe('DeleteProductScreenshot', () => {
   it('미참조 화면은 잠금 안 검증과 원자 삭제의 commit으로 완료한다', async () => {
-    const { screenshots, flows, usecase } = fixture();
+    const { screenshots, lockedReferences, usecase } = fixture();
     await usecase.execute(screenshot.id);
     expect(screenshots.deleteWithLock).toHaveBeenCalledWith(screenshot.id, expect.any(Function));
-    expect(flows.findFlowIdsByScreenshotId).toHaveBeenCalledTimes(1);
+    expect(lockedReferences).toHaveBeenCalledTimes(1);
   });
 
   it('잠금 이후 새로 생긴 참조도 삭제를 거절한다', async () => {
@@ -45,15 +43,6 @@ describe('DeleteProductScreenshot', () => {
     await expect(usecase.execute(screenshot.id)).rejects.toMatchObject({
       code: 'product-screenshot/in-use',
     });
-  });
-
-  it('기존 참조가 있으면 삭제 트랜잭션에 진입하지 않는다', async () => {
-    const { screenshots, flows, usecase } = fixture();
-    flows.findFlowIdsByScreenshotId.mockResolvedValue(['flow-1']);
-    await expect(usecase.execute(screenshot.id)).rejects.toMatchObject({
-      code: 'product-screenshot/in-use',
-    });
-    expect(screenshots.deleteWithLock).not.toHaveBeenCalled();
   });
 
   it('화면이 없으면 not-found로 실패한다', async () => {

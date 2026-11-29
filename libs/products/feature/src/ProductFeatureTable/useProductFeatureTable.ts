@@ -20,14 +20,28 @@ gql`
 type ProductFeatureTableProps = {
   slug: string;
   editFeature: (id: string) => void;
+  editScreenshots?: (id: string) => void;
   translationAction?: (id: string) => ReactNode;
 };
 
-export function useProductFeatureTable({ slug, editFeature, translationAction }: ProductFeatureTableProps) {
+export function useProductFeatureTable({
+  slug,
+  editFeature,
+  editScreenshots,
+  translationAction,
+}: ProductFeatureTableProps) {
   const { data, loading, error, refetch } = useQuery(TempProductBySlugOnProductFeatureTableDocument, {
     variables: { slug },
     // Keep mounted row actions while an edit refreshes the table.
     notifyOnNetworkStatusChange: false,
   });
-  return { features: data?.tempProductBySlug?.features, loading, error, editFeature, refetch, translationAction };
+  return {
+    features: data?.tempProductBySlug?.features,
+    loading,
+    error,
+    editFeature,
+    editScreenshots,
+    refetch,
+    translationAction,
+  };
 }

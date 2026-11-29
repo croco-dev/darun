@@ -50,6 +50,11 @@ describe('ProductFeatureList', () => {
             imageAlt: 'Screenshot A',
             imageUrl: '/scr1.png',
           },
+          {
+            id: 'feat-1:linked-screen',
+            imageAlt: 'Linked screenshot from its source host',
+            imageUrl: 'https://assets.example.test/linked.png',
+          },
         ],
       },
     ];
@@ -60,5 +65,10 @@ describe('ProductFeatureList', () => {
 
     expect(container.textContent).toContain('Feature A');
     expect(container.textContent).toContain('Summary of feature A');
+    const [local, external] = container.querySelectorAll('img');
+    expect(local.getAttribute('srcset')).toContain('/_next/image?');
+    expect(external.getAttribute('src')).toBe('https://assets.example.test/linked.png');
+    expect(external.getAttribute('srcset')).toBeNull();
+    expect(external.alt).toBe('Linked screenshot from its source host');
   });
 });

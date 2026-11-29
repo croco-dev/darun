@@ -1,12 +1,32 @@
-import { ProductFeatureScreenshot, ProductFeatureScreenshotRepository } from '@darun/products-domain';
-import { ProductFeatureScreenshotRepositoryToken } from '@darun/products-domain';
+import type {
+  ProductFeatureScreenshot,
+  ProductFeatureScreenshotRepository,
+  ProductScreenshot,
+} from '@darun/products-domain';
+import {
+  ProductFeatureScreenshotRepositoryToken,
+  productFeatureNotFound,
+  productFeatureScreenshotsInvalid,
+} from '@darun/products-domain';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { asc, desc, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
+import { productFeatureScreenshotRefs } from '../entities/ProductFeatureScreenshotRefsSchema';
 import { productFeatureScreenshots } from '../entities/ProductFeatureScreenshotsSchema';
+import { productFeatures } from '../entities/ProductFeaturesSchema';
+import { products } from '../entities/ProductSchema';
+import { productScreenshots } from '../entities/ProductScreenshotsSchema';
+import { lockProductSource } from './productSourceMutex';
+
+const refs = productFeatureScreenshotRefs;
+const screenshotFields = {
+  id: productScreenshots.id,
+  imageUrl: productScreenshots.imageUrl,
+  imageAlt: productScreenshots.imageAlt,
+};
 
 @Service(ProductFeatureScreenshotRepositoryToken)
 export class PostgresqlProductFeatureScreenshotRepository implements ProductFeatureScreenshotRepository {
@@ -14,15 +34,46 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {
     this.featureIdLoader = new DataLoader(
       async (featureIds: readonly string[]) => {
-        const docs = await this.db
-          .select()
-          .from(productFeatureScreenshots)
-          .where(inArray(productFeatureScreenshots.featureId, [...featureIds]))
-          // Match product screenshots: highest priority first, then stable ID order.
-          .orderBy(desc(productFeatureScreenshots.priority), asc(productFeatureScreenshots.id));
-
-        const groupByDocs = groupBy(docs, doc => doc.featureId);
-        return featureIds.map(featureId => groupByDocs[featureId] || []);
+        const legacy = productFeatureScreenshots;
+        const rows = await this.db
+          .select({
+            ...screenshotFields,
+            featureId: refs.featureId,
+            source: sql<number>`0`.as('source'),
+            position: refs.position,
+            priority: sql<number>`0`.as('priority'),
+          })
+          .from(refs)
+          .innerJoin(productFeatures, eq(productFeatures.id, refs.featureId))
+          .innerJoin(products, eq(products.id, productFeatures.productId))
+          .innerJoin(
+            productScreenshots,
+            and(eq(productScreenshots.id, refs.productScreenshotId), eq(productScreenshots.productId, products.id))
+          )
+          .where(and(inArray(refs.featureId, featureIds), isNotNull(products.publishedAt)))
+          .unionAll(
+            this.db
+              .select({
+                id: legacy.id,
+                imageUrl: legacy.imageUrl,
+                imageAlt: legacy.imageAlt,
+                featureId: legacy.featureId,
+                source: sql<number>`1`,
+                position: sql<number>`0`,
+                priority: legacy.priority,
+              })
+              .from(legacy)
+              .where(inArray(legacy.featureId, featureIds))
+          )
+          .orderBy(({ source, position, priority, id }) => [asc(source), asc(position), desc(priority), asc(id)]);
+        const byFeature = groupBy(rows, row => row.featureId);
+        return featureIds.map(featureId =>
+          (byFeature[featureId] ?? []).map(({ id, imageUrl, imageAlt, source }) => ({
+            id: source === 0 ? `${featureId}:${id}` : id,
+            imageUrl,
+            imageAlt,
+          }))
+        );
       },
       {
         // Repository instances outlive requests; retain batching without stale result caching.
@@ -31,7 +82,89 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
     );
   }
 
-  async findManyByFeatureIdSortByPriorityDesc(featureId: string): Promise<ProductFeatureScreenshot[]> {
+  findManyByFeatureId(featureId: string): Promise<ProductFeatureScreenshot[]> {
     return this.featureIdLoader.load(featureId);
+  }
+
+  private findLegacy(featureIds: readonly string[]) {
+    const { featureId, id, imageAlt, imageUrl, priority } = productFeatureScreenshots;
+    return this.db
+      .select({ featureId, id, imageAlt, imageUrl })
+      .from(productFeatureScreenshots)
+      .where(inArray(featureId, featureIds))
+      .orderBy(desc(priority), asc(id));
+  }
+
+  async getEditor(featureId: string) {
+    const rows = await this.db
+      .select({
+        screenshot: {
+          ...screenshotFields,
+          title: productScreenshots.title,
+          platform: productScreenshots.platform,
+          screenType: productScreenshots.screenType,
+        },
+        position: refs.position,
+      })
+      .from(productFeatures)
+      .leftJoin(productScreenshots, eq(productScreenshots.productId, productFeatures.productId))
+      .leftJoin(refs, and(eq(refs.featureId, productFeatures.id), eq(refs.productScreenshotId, productScreenshots.id)))
+      .where(eq(productFeatures.id, featureId))
+      .orderBy(desc(productScreenshots.priority), asc(productScreenshots.id));
+    if (rows.length === 0) throw productFeatureNotFound();
+
+    const availableScreenshots = rows.flatMap(({ screenshot }) =>
+      screenshot
+        ? [
+            {
+              ...screenshot,
+              platform: screenshot.platform as ProductScreenshot['platform'],
+              screenType: screenshot.screenType as ProductScreenshot['screenType'],
+            },
+          ]
+        : []
+    );
+    const selectedScreenshotIds = rows
+      .flatMap(({ position, screenshot }) => (position !== null && screenshot ? [{ position, id: screenshot.id }] : []))
+      .sort((a, b) => a.position - b.position)
+      .map(({ id }) => id);
+    return { availableScreenshots, selectedScreenshotIds, legacyScreenshots: await this.findLegacy([featureId]) };
+  }
+
+  async replaceReferences(featureId: string, screenshotIds: readonly string[]): Promise<void> {
+    await this.db.transaction(async tx => {
+      const [owner] = await tx
+        .select({ productId: productFeatures.productId })
+        .from(productFeatures)
+        .where(eq(productFeatures.id, featureId));
+      if (!owner) throw productFeatureNotFound();
+      await lockProductSource(tx, owner.productId);
+
+      const [lockedFeature] = await tx
+        .select({ id: productFeatures.id })
+        .from(productFeatures)
+        .where(and(eq(productFeatures.id, featureId), eq(productFeatures.productId, owner.productId)))
+        .for('update');
+      if (!lockedFeature) throw productFeatureNotFound();
+
+      if (screenshotIds.length > 0) {
+        const matches = await tx
+          .select({ id: productScreenshots.id })
+          .from(productScreenshots)
+          .where(and(eq(productScreenshots.productId, owner.productId), inArray(productScreenshots.id, screenshotIds)));
+        if (matches.length !== screenshotIds.length) {
+          throw productFeatureScreenshotsInvalid(
+            '이 상품에 등록된 화면만 연결할 수 있습니다. 화면 선택을 확인해 주세요.'
+          );
+        }
+      }
+
+      await tx.delete(refs).where(eq(refs.featureId, featureId));
+      if (screenshotIds.length > 0) {
+        await tx
+          .insert(refs)
+          .values(screenshotIds.map((productScreenshotId, position) => ({ featureId, productScreenshotId, position })));
+      }
+    });
   }
 }

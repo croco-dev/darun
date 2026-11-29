@@ -8,6 +8,7 @@ import {
   normalizeVisualUiElements,
   productIdempotencyKeyConflict,
   productScreenshotNotFound,
+  productScreenshotUsedByFeatures,
 } from '@darun/products-domain';
 import { ProductScreenshotRepositoryToken, productScreenshotInsertFailed } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
@@ -16,6 +17,8 @@ import { and, asc, count, desc, eq, inArray, isNotNull, lt, or, sql, type SQLWra
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { createHash } from 'node:crypto';
+import { productFeatureScreenshotRefs } from '../entities/ProductFeatureScreenshotRefsSchema';
+import { productFeatures } from '../entities/ProductFeaturesSchema';
 import { productFlowSteps } from '../entities/ProductFlowsSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshotRegistrations } from '../entities/ProductScreenshotRegistrationSchema';
@@ -322,6 +325,16 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
 
       if (!locked) {
         throw productScreenshotNotFound();
+      }
+
+      const referencingFeatures = await tx
+        .select({ name: productFeatures.name })
+        .from(productFeatureScreenshotRefs)
+        .innerJoin(productFeatures, eq(productFeatures.id, productFeatureScreenshotRefs.featureId))
+        .where(eq(productFeatureScreenshotRefs.productScreenshotId, id))
+        .orderBy(asc(productFeatures.name), asc(productFeatures.id));
+      if (referencingFeatures.length > 0) {
+        throw productScreenshotUsedByFeatures(referencingFeatures.map(feature => feature.name));
       }
 
       await validateLocked(locked, async () => {

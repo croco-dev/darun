@@ -1,4 +1,5 @@
 export { AdminProductCategoriesResolver } from './AdminProductCategories.resolver';
+export { AdminFeatureScreenshotsResolver } from './AdminFeatureScreenshots.resolver';
 export { CategoryQueryResolver } from './Category.query.resolver';
 export { ProductResearchMutationResolver, ProductResearchQueryResolver } from './ProductResearch.resolver';
 export {

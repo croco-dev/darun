@@ -272,10 +272,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         imageAlt: '정리할 화면',
       })
       .returning();
-    await new DeleteProductScreenshot(
-      new PostgresqlProductScreenshotRepository(db as never),
-      new PostgresqlProductFlowRepository(db as never)
-    ).execute(screenshot!.id);
+    await new DeleteProductScreenshot(new PostgresqlProductScreenshotRepository(db as never)).execute(screenshot!.id);
     const [job] = await db
       .select()
       .from(screenshotCleanupIntents)
@@ -3419,7 +3416,7 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
     const screenshots = new PostgresqlProductScreenshotRepository(session as never);
     return {
       screenshots,
-      usecase: new DeleteProductScreenshot(screenshots, new PostgresqlProductFlowRepository(session as never)),
+      usecase: new DeleteProductScreenshot(screenshots),
       cleanup: new PostgresqlScreenshotCleanup(session as never, imageDeleter, new ScreenshotCleanupQueueService()),
     };
   }
@@ -3984,7 +3981,7 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
     expect(after.screenshots).toHaveLength(2);
     expect(after.product?.contentRevision).toBe(BigInt(8));
     expect(after.jobs).toEqual([]);
-    // The now-committed reference is also rejected by the existing early check.
+    // A later deletion request also rejects the committed reference.
     await expect(deletion(remote).usecase.execute(fixture.screenshot.id)).rejects.toMatchObject({
       code: 'product-screenshot/in-use',
     });

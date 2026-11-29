@@ -14,23 +14,27 @@ import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
 import { llmJobHistoryCompatibility } from '../features/llm-jobs/llmJobHistoryCompatibility';
 import { productContentReviewRefreshLink } from '../features/products/productContentReviewRefreshLink';
 
+function logGraphQLErrors(errors: CombinedGraphQLErrors['errors']) {
+  for (const entry of errors) {
+    if (!entry) continue;
+    const { message, locations, path, extensions } = entry;
+    const locationText = locations?.map(location => `${location.line}:${location.column}`).join(', ') ?? '-';
+    const pathText = path?.join('.') ?? '-';
+    const rawCode = extensions?.['code'];
+    const code = typeof rawCode === 'string' && rawCode ? ` [code: ${rawCode}]` : '';
+    const detail = rawCode === 'product-screenshot/used-by-features' ? '' : ` ${message}`;
+
+    console.error(`[GraphQL error]${code}${detail} | location=${locationText} | path=${pathText}`);
+  }
+}
+
 const httpErrorLink = new ErrorLink(({ error, operation }) => {
   const fetchOptions = operation.getContext().fetchOptions as RequestInit | undefined;
   if (error.name === 'AbortError' && fetchOptions?.signal?.aborted) return;
   if (error instanceof ProductPublishReviewUnavailableError) return;
 
   if (CombinedGraphQLErrors.is(error)) {
-    for (const entry of error.errors) {
-      if (!entry) continue;
-      const { message, locations, path, extensions } = entry;
-      const locationText = locations?.map(location => `${location.line}:${location.column}`).join(', ') ?? '-';
-      const pathText = path?.join('.') ?? '-';
-      const rawCode = extensions?.['code'];
-      const code = typeof rawCode === 'string' && rawCode ? ` [code: ${rawCode}]` : '';
-
-      console.error(`[GraphQL error]${code} ${message} | location=${locationText} | path=${pathText}`);
-    }
-
+    logGraphQLErrors(error.errors);
     return;
   }
 

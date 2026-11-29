@@ -8,6 +8,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
 import { TranslationRecovery } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import { ProductFeatureScreenshotEditor } from './ProductFeatureScreenshotEditor';
 
 type ProductDetailFeatureSectionProps = {
   slug: string;
@@ -16,6 +17,7 @@ type ProductDetailFeatureSectionProps = {
 export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectionProps) => {
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
   const [featureId, setFeatureId] = useState<string | null>(null);
+  const [screenshotFeatureId, setScreenshotFeatureId] = useState<string | null>(null);
   const refreshTranslation = useRefreshTranslationFreshness();
 
   const editFeature = useCallback(
@@ -48,6 +50,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
           <ProductFeatureTable
             slug={slug}
             editFeature={editFeature}
+            editScreenshots={setScreenshotFeatureId}
             translationAction={id => (
               <TranslationRecovery entityType="ProductFeature" entityId={id} fields={['name', 'summary']} />
             )}
@@ -68,6 +71,13 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
           </p>
         )}
       </AdminModal>
+      {screenshotFeatureId && (
+        <ProductFeatureScreenshotEditor
+          key={screenshotFeatureId}
+          featureId={screenshotFeatureId}
+          onClose={() => setScreenshotFeatureId(null)}
+        />
+      )}
     </>
   );
 };

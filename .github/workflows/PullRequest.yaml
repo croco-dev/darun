@@ -145,6 +145,7 @@ jobs:
             -c 'CREATE DATABASE darun_product_reviews' \
             -c 'CREATE DATABASE darun_product_usage_conditions' \
             -c 'CREATE DATABASE darun_product_candidates' \
+            -c 'CREATE DATABASE darun_feature_screenshot_refs' \
             -c 'CREATE DATABASE darun_visual_save' \
             -c 'CREATE DATABASE darun_description_integrity' \
             -c 'CREATE DATABASE darun_recovery' \
@@ -181,6 +182,11 @@ jobs:
           MAGAZINE_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination
           REQUIRED_POSTGRES_GROUP: magazines
         run: pnpm --filter graphql-api exec vitest run __tests__/magazinePagination.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
+      - name: Verify product feature screenshot references
+        env:
+          FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs
+          REQUIRED_POSTGRES_GROUP: feature-screenshots
+        run: pnpm --filter graphql-api exec vitest run __tests__/featureScreenshotReferences.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify Tier CI prerequisites
         run: pnpm --filter graphql-api exec vitest run __tests__/requiredPostgresReporter.test.ts __tests__/tierDedupeCi.test.ts
       - name: Verify Tier duplicate cleanup without skipped tests

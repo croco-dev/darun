@@ -135,7 +135,7 @@ const cases = [
     },
     reader: (db: Drizzle) => {
       const repository = new PostgresqlProductFeatureScreenshotRepository(db);
-      return (id: string) => repository.findManyByFeatureIdSortByPriorityDesc(id);
+      return (id: string) => repository.findManyByFeatureId(id);
     },
   },
   {
@@ -205,7 +205,7 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
     db = drizzle(reader, {
       logger: {
         logQuery: query => {
-          if (/^select /i.test(query)) {
+          if (/^[\s(]*select\b/i.test(query)) {
             selectCount++;
             selectQueries.push(query);
           }

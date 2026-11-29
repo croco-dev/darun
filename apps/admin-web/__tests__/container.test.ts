@@ -2,6 +2,7 @@ import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import {
   AddProductScreenshotOnNewProductScreenshotFormDocument,
+  DeleteProductScreenshotOnDetailSectionDocument,
   EditProductOnEditProductDescriptionDocument,
 } from '@darun/provider-graphql';
 import { describe, expect, it, vi } from 'vitest';
@@ -93,6 +94,33 @@ describe('admin-web container', () => {
       expect(CombinedGraphQLErrors.is(error)).toBe(true);
       expect(error).toMatchObject({ message: 'Session timeout', errors });
       expect(log).toHaveBeenCalledWith(expect.stringContaining('[code: SESSION] Session timeout'));
+    } finally {
+      log.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps referring feature names in the screenshot deletion error without logging them', async () => {
+    const message = '연결된 기능에서 화면을 먼저 해제해 주세요. 연결된 기능: 미발행 기능';
+    const code = 'product-screenshot/used-by-features';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          errors: [{ message, path: ['deleteProductScreenshot'], extensions: { code } }],
+        })
+      )
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expect(
+        container.apolloClient.mutate({
+          mutation: DeleteProductScreenshotOnDetailSectionDocument,
+          variables: { id: 'fixture-screen' },
+        })
+      ).rejects.toMatchObject({ message });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining(`[code: ${code}]`));
+      expect(log).not.toHaveBeenCalledWith(expect.stringContaining('미발행 기능'));
     } finally {
       log.mockRestore();
       vi.unstubAllGlobals();

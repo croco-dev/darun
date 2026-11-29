@@ -10,6 +10,7 @@ const vitestDirectory = dirname(require.resolve('vitest/package.json'));
 const reporter = resolve(__dirname, '../scripts/required-postgres-reporter.ts');
 const urls = {
   MAGAZINE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination',
+  FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs',
   LLM_SETTING_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_llm_settings',
   DEDUPE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_tier_dedupe',
   APP_SEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_app_search',
@@ -38,6 +39,7 @@ const urls = {
 };
 const groups = {
   magazines: ['__tests__/magazinePagination.pg.test.ts'],
+  'feature-screenshots': ['__tests__/featureScreenshotReferences.pg.test.ts'],
   llm: ['__tests__/llmSettingConcurrency.pg.test.ts'],
   graphql: [
     '__tests__/jobConfigAttempts.pg.test.ts',
