@@ -15,6 +15,14 @@ export function escapeMarkdown(text: string): string {
     .replace(/#/g, '\\#');
 }
 
+function escapeCategoryLabel(label: string): string {
+  return escapeMarkdown(label)
+    .replace(/[~.+!-]/g, '\\$&')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 export function safeUrl(rawUrl: string | null | undefined): string | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
@@ -238,7 +246,7 @@ export function buildHomeMarkdown(params: {
 
   for (const cat of categories) {
     const url = absolutePublicUrl(locale, `/categories/${cat.slug}`);
-    lines.push(`- [${escapeMarkdown(cat.label)}](${url})`);
+    lines.push(`- [${escapeCategoryLabel(cat.label)}](${url})`);
   }
 
   if (featuredProducts.length > 0) {
@@ -409,15 +417,14 @@ export function buildCategoryMarkdown(params: {
   const { locale, category, products } = params;
   const isKo = locale === 'ko';
   const canonicalUrl = absolutePublicUrl(locale, `/categories/${category.slug}`);
+  const label = escapeCategoryLabel(category.label);
 
   const lines: string[] = [
-    `# ${escapeMarkdown(category.label)}`,
+    `# ${label}`,
     '',
     `Canonical URL: ${canonicalUrl}`,
     '',
-    isKo
-      ? `${category.label} 카테고리에 속한 서비스 목록입니다.`
-      : `Software, tools, and services in the ${category.label} category.`,
+    isKo ? `${label} 카테고리에 속한 서비스 목록입니다.` : `Software, tools, and services in the ${label} category.`,
     '',
     isKo ? '## 서비스 목록' : '## Services',
     '',

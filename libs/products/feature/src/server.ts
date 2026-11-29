@@ -1,3 +1,4 @@
+export { AdminCategoryDictionaryResolver } from './AdminCategoryDictionary.resolver';
 export { AdminProductCategoriesResolver } from './AdminProductCategories.resolver';
 export { AdminFeatureScreenshotsResolver } from './AdminFeatureScreenshots.resolver';
 export { CategoryQueryResolver } from './Category.query.resolver';

@@ -15,6 +15,9 @@ export enum ProductError {
   IdempotencyKeyConflict = 'IDEMPOTENCY_KEY_CONFLICT',
   CompanyNotFound = 'product/company-not-found',
   CategoryNotFound = 'product/category-not-found',
+  CategorySlugAlreadyExists = 'product/category-slug-already-exists',
+  CategoryVersionConflict = 'product/category-version-conflict',
+  CategoryOwnerLimit = 'product/category-owner-limit',
   ScreenshotInsertFailed = 'product/screenshot-insert-failed',
   LinkNotFound = 'product/link-not-found',
   LinkInsertFailed = 'product/link-insert-failed',
@@ -45,6 +48,12 @@ export const productIdempotencyKeyConflict = (message?: string) =>
   createDomainError(ProductError.IdempotencyKeyConflict, message);
 export const productCompanyNotFound = () => createDomainError(ProductError.CompanyNotFound);
 export const productCategoryNotFound = () => createDomainError(ProductError.CategoryNotFound);
+export const categorySlugAlreadyExists = () =>
+  createDomainError(ProductError.CategorySlugAlreadyExists, '이미 사용 중인 주소입니다.');
+export const categoryVersionConflict = () =>
+  createDomainError(ProductError.CategoryVersionConflict, '다른 편집에서 카테고리 이름이 변경됐습니다.');
+export const categoryOwnerLimit = (limit: number) =>
+  createDomainError(ProductError.CategoryOwnerLimit, `연결된 서비스가 ${limit}개를 초과해 이름을 저장할 수 없습니다.`);
 export const productScreenshotInsertFailed = () => createDomainError(ProductError.ScreenshotInsertFailed);
 export const productLinkNotFound = () => createDomainError(ProductError.LinkNotFound);
 export const productLinkInsertFailed = () => createDomainError(ProductError.LinkInsertFailed);

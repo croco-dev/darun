@@ -10,8 +10,11 @@ export default function ProductListPage() {
     <PageShell
       title={'서비스 목록'}
       rightSide={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <ProductListRefreshButton />
+          <Button as={Link} href="/categories" variant="contained" color="secondary">
+            카테고리 관리
+          </Button>
           <Button as={Link} href="/product-reviews" variant="contained" color="secondary">
             검토 목록
           </Button>

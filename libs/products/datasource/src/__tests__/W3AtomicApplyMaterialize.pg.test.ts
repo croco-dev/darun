@@ -1422,20 +1422,21 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     await sql`create trigger atomic_fail_category_intent before insert on product_content_sync_intents
       for each row execute function atomic_fail_category_intent()`;
     try {
+      await writerSql`select set_config('darun.category_failure_product', ${ids[ids.length - 1]!}, false)`;
       await expect(
-        db.transaction(async tx => {
-          await tx.execute(
-            querySql`select set_config('darun.category_failure_product', ${ids[ids.length - 1]!}, true)`
-          );
-          await new PostgresqlCategoryRepository(tx as never).updateById(category.id, value => {
+        new PostgresqlCategoryRepository(writerDb as never).updateById(
+          category.id,
+          value => {
             value.labelKo = 'rollback 분류';
             return value;
-          });
-        })
+          },
+          category.version
+        )
       ).rejects.toMatchObject({ cause: { message: 'injected last Category owner intent failure' } });
       expect((await db.select().from(categories).where(eq(categories.id, category.id)))[0]).toEqual(category);
       expect(await syncState(ids)).toEqual(before);
     } finally {
+      await writerSql`reset darun.category_failure_product`;
       await sql`drop trigger atomic_fail_category_intent on product_content_sync_intents`;
       await sql`drop function atomic_fail_category_intent()`;
     }

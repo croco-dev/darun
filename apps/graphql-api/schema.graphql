@@ -28,6 +28,15 @@ type AddProductScreenshotPayload {
   screenshot: Screenshot!
 }
 
+type AdminCategoryDictionaryEntry {
+  id: ID!
+  labelEn: String!
+  labelKo: String!
+  productCount: Int!
+  slug: String!
+  version: Int!
+}
+
 type AdminCompanyCorrection {
   actorId: ID!
   correctedAt: DateTimeISO!
@@ -63,6 +72,12 @@ type AdminCompanyLinkedProduct {
   id: ID!
   name: String!
   publishedAt: DateTimeISO
+  slug: String!
+}
+
+input AdminCreateCategoryInput {
+  labelEn: String!
+  labelKo: String!
   slug: String!
 }
 
@@ -230,6 +245,13 @@ type AdminProductVisibility {
   publishedAt: DateTimeISO
   revision: String!
   searchStatus: String
+}
+
+input AdminRenameCategoryInput {
+  expectedVersion: Int!
+  id: ID!
+  labelEn: String!
+  labelKo: String!
 }
 
 type ApplyProductDescriptionCandidatePayload {
@@ -520,6 +542,8 @@ input MaterializeResearchedProductInput {
 type Mutation {
   addProductLink(input: AddProductLinkInput!, slug: String!): AddProductLinkPayload!
   addProductScreenshot(input: AddProductScreenshotInput!, slug: String!): AddProductScreenshotPayload!
+  adminCreateCategory(input: AdminCreateCategoryInput!): Category!
+  adminRenameCategory(input: AdminRenameCategoryInput!): Category!
   applyProductDescriptionCandidate(jobId: String!): ApplyProductDescriptionCandidatePayload!
   correctAdminCompany(input: CorrectAdminCompanyInput!): AdminCompanyCorrectionPayload!
   createCompany(input: CreateCompanyInput!): CreateCompanyPayload!
@@ -781,6 +805,7 @@ type PublishedMagazineEdge {
 }
 
 type Query {
+  adminCategoryDictionary: [AdminCategoryDictionaryEntry!]!
   adminCompanyDetail(id: ID!): AdminCompanyDetail
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection

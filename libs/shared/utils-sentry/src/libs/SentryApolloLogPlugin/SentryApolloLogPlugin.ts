@@ -14,6 +14,8 @@ import {
 
 const SECRET_ARGUMENTS: Record<string, true> = { apiKey: true, braveApiKey: true, exclusionNote: true };
 const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
+  ['adminCreateCategory', ['slug', 'labelKo', 'labelEn']],
+  ['adminRenameCategory', ['labelKo', 'labelEn']],
   ['recordAdminProductContentReview', ['memo', 'referenceUrl']],
   ['correctAdminCompany', ['memo', 'referenceUrl']],
   ['setAdminProductVisibility', ['reason', 'requestId']],
@@ -516,6 +518,8 @@ function redactCredentialEvent<T extends Sentry.Event>(
     if (
       key === 'event_id' ||
       key === 'type' ||
+      key === 'environment' ||
+      key === 'release' ||
       key === 'contexts' ||
       key === 'extra' ||
       key === 'message' ||

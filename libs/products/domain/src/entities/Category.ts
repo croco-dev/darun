@@ -3,6 +3,7 @@ export class Category {
   public slug: string;
   public labelKo: string;
   public labelEn: string;
+  public version: number;
   public createdAt?: Date;
   public updatedAt?: Date;
 
@@ -11,6 +12,7 @@ export class Category {
     slug,
     labelKo,
     labelEn,
+    version = 1,
     createdAt,
     updatedAt,
   }: {
@@ -18,12 +20,14 @@ export class Category {
     slug: string;
     labelKo: string;
     labelEn: string;
+    version?: number;
     createdAt?: Date;
     updatedAt?: Date;
   }) {
     this.slug = slug;
     this.labelKo = labelKo;
     this.labelEn = labelEn;
+    this.version = version;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
 

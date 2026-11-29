@@ -4,6 +4,7 @@ import { CompanyMutationResolver, CompanyQueryResolver } from '@darun/companies-
 import { ImageMutationResolver } from '@darun/images-feature/server';
 import { MagazineMutationResolver, MagazineQueryResolver } from '@darun/magazines-feature/server';
 import {
+  AdminCategoryDictionaryResolver,
   AdminFeatureScreenshotsResolver,
   AdminProductCategoriesResolver,
   CategoryQueryResolver,
@@ -46,6 +47,7 @@ export const resolvers: NonEmptyArray<Function> = [
   AdminProductContentReviewsResolver,
   AdminProductUsageConditionsResolver,
   AdminProductVisibilityResolver,
+  AdminCategoryDictionaryResolver,
   AdminProductCategoriesResolver,
   AdminFeatureScreenshotsResolver,
   ExistingProductCandidatesResolver,

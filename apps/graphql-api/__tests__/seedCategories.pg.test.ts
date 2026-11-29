@@ -58,6 +58,11 @@ suite('카테고리 역채우기 (격리 PostgreSQL 필요)', () => {
   });
 
   it('수동 분류를 보존하며 누락된 분류만 추가하고 재실행은 revision과 intent를 늘리지 않는다', async () => {
+    const correction = { id: 'cat-productivity', label_ko: '업무 도구', label_en: 'Work tools', version: 4 };
+    await sql`UPDATE categories SET label_ko = ${correction.label_ko},
+      label_en = ${correction.label_en}, version = ${correction.version} WHERE id = ${correction.id}`;
+    const storedCorrection = async () =>
+      (await sql`SELECT id, label_ko, label_en, version FROM categories WHERE slug = 'productivity'`)[0];
     await sql`INSERT INTO products (id, slug, name, summary, logo_url, category_ids, published_at) VALUES
         ('manual', 'manual', 'Manual product', 'summary', '', '["cat-manual"]', NOW()),
         ('empty', 'empty', 'Empty product', 'summary', '', '[]', NOW()),
@@ -72,6 +77,7 @@ suite('카테고리 역채우기 (격리 PostgreSQL 필요)', () => {
     const first = runSeed();
     expect(first.error).toBeUndefined();
     expect(first.status, first.stdout + first.stderr).toBe(0);
+    expect(await storedCorrection()).toEqual(correction);
     const after = await snapshot();
     expect(after.products).toEqual([
       { id: 'already', category_ids: ['cat-productivity', 'cat-manual'], content_revision: '0' },
@@ -94,6 +100,7 @@ suite('카테고리 역채우기 (격리 PostgreSQL 필요)', () => {
     expect(second.error).toBeUndefined();
     expect(second.status, second.stdout + second.stderr).toBe(0);
     expect(second.stdout).toContain('0개 product');
+    expect(await storedCorrection()).toEqual(correction);
     expect(await snapshot()).toEqual(after);
   }, 70_000);
 

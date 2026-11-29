@@ -35,6 +35,9 @@ export {
 export type { VisualUiElement } from './entities/VisualUiElement';
 export {
   ProductError,
+  categorySlugAlreadyExists,
+  categoryVersionConflict,
+  categoryOwnerLimit,
   productCategoryNotFound,
   productCompanyNotFound,
   productCreateFailed,
@@ -82,6 +85,7 @@ export type { ProductLinkRepository } from './repositories/ProductLinkRepository
 export { ProductLinkRepositoryToken } from './repositories/ProductLinkRepository';
 export type { CategoryRepository } from './repositories/CategoryRepository';
 export { CategoryRepositoryToken } from './repositories/CategoryRepository';
+export { ManageCategoryDictionary } from './usecases/ManageCategoryDictionary';
 export type { ProductRepository } from './repositories/ProductRepository';
 export { PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS, ProductRepositoryToken } from './repositories/ProductRepository';
 export type {

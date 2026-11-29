@@ -6,7 +6,8 @@ export interface CategoryRepository {
   findOneById(id: string): Promise<Category | null>;
   findAll(): Promise<Category[]>;
   insert(values: Category): Promise<Category | null>;
-  updateById(id: string, modifier: (category: Category) => Category): Promise<Category>;
+  listWithProductCounts(): Promise<{ category: Category; productCount: number }[]>;
+  updateById(id: string, modifier: (category: Category) => Category, expectedVersion?: number): Promise<Category>;
 }
 
 export const CategoryRepositoryToken = new Token<CategoryRepository>('CategoryRepository');
