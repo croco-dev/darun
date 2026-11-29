@@ -19,6 +19,6 @@
   },
   "devDependencies": {
     "@darun/utils-tsconfig": "workspace:*",
-    "@types/aws-lambda": "8.10.134"
+    "@types/aws-lambda": "8.10.164"
   }
 }

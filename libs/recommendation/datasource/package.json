@@ -10,8 +10,8 @@
   },
   "dependencies": {
     "@darun/recommendation-domain": "workspace:*",
-    "dataloader": "2.2.2",
-    "es-toolkit": "1.29.0",
+    "dataloader": "2.2.3",
+    "es-toolkit": "1.53.2",
     "ulid": "2.3.0"
   },
   "peerDependencies": {

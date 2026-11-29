@@ -6,7 +6,6 @@ import { isValidMagazineSlug } from '@darun/magazines-domain/src/slug/isValidMag
 import { CreateMagazineOnWriteMagazineDocument } from '@darun/provider-graphql';
 import { useImageUpload } from '@darun/utils-image-upload';
 import { useNavigate } from '@darun/utils-router';
-import { FileWithPath } from '@mantine/dropzone';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useRef, useState } from 'react';
@@ -130,7 +129,7 @@ export function useWriteMagazine() {
     }
   };
 
-  const handleFileDrop = async (files: FileWithPath[]) => {
+  const handleFileDrop = async (files: readonly File[]) => {
     if (!mounted.current || activeUpload.current || isCreating) return;
     const droppedFile = files[0];
     if (!droppedFile) return;

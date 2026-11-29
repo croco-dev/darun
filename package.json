@@ -46,7 +46,7 @@
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "tsrs": "7.1.0-beta.tsrs5",
-    "tsx": "4.22.4",
+    "tsx": "4.23.15",
     "turbo": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
