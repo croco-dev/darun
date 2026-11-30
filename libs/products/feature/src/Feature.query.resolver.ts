@@ -1,5 +1,5 @@
 import { GetProductFeature, GetProductFeatureScreenshots } from '@darun/products-domain';
-import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
+import { AuthRole, hasAnyAuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
 import { Arg, Ctx, FieldResolver, ID, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
 import { Feature } from './graphs/Feature';
@@ -14,21 +14,21 @@ export class FeatureQueryResolver {
   ) {}
 
   @FieldResolver(() => [FeatureScreenshot])
-  public async screenshots(@Root() feature: Feature, @Ctx() context: GraphQLContext) {
+  public async screenshots(@Root() feature: Feature, @Ctx() context: GraphQLContext | undefined) {
     const featureId = feature.id;
     const screenshots = await this.getProductFeatureScreenshots.execute({ featureId });
-    if (screenshots.length || !context.authToken) return screenshots;
+    if (screenshots.length || !context?.authToken) return screenshots;
 
     // An active feature with no images remains public without a role lookup.
     const visible = await this.getProductFeature.execute({ id: featureId, excludePaused: true });
-    if (visible || !(await context.getRoles()).includes(AuthRole.Admin)) return screenshots;
+    if (visible || !(await hasAnyAuthRole(context, [AuthRole.Admin]))) return screenshots;
     return this.getProductFeatureScreenshots.execute({ featureId, includePaused: true });
   }
 
   @Query(() => Feature, { nullable: true })
-  public async feature(@Arg('id', () => ID) id: string, @Ctx() context: GraphQLContext) {
+  public async feature(@Arg('id', () => ID) id: string, @Ctx() context: GraphQLContext | undefined) {
     const visible = await this.getProductFeature.execute({ id, excludePaused: true });
-    if (visible || !context.authToken || !(await context.getRoles()).includes(AuthRole.Admin)) return visible;
+    if (visible || !context?.authToken || !(await hasAnyAuthRole(context, [AuthRole.Admin]))) return visible;
     return this.getProductFeature.execute({ id });
   }
 }

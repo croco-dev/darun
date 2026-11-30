@@ -1,1 +1,1 @@
-export { createAuthChecker } from './createAuthChecker';
+export { createAuthChecker, hasAnyAuthRole } from './createAuthChecker';

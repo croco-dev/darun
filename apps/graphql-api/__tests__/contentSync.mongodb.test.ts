@@ -208,6 +208,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       execute: async ({ token }: { token?: string }) => {
         if (token === 'offline-fixture') return { id: 'offline-admin', roles: ['admin'] };
         if (token === 'offline-user-fixture') return { id: 'offline-user', roles: ['user'] };
+        if (token === 'offline-malformed-role') return { id: 'offline-other-user', roles: 'not-admin' };
         if (token === 'offline-auth-unavailable') throw new Error('Synthetic role lookup failure');
         return null;
       },
@@ -496,9 +497,13 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
   type GraphQLRequestBody = { query: string; variables: Record<string, unknown>; extensions?: Record<string, unknown> };
   async function requestGraphQL(
     body: GraphQLRequestBody | GraphQLRequestBody[],
-    actor: boolean | 'user' | 'auth-unavailable' = true
+    actor: boolean | 'user' | 'role-invalid' | 'auth-unavailable' = true
   ) {
-    const tokenByActor = { user: 'offline-user-fixture', 'auth-unavailable': 'offline-auth-unavailable' };
+    const tokenByActor = {
+      user: 'offline-user-fixture',
+      'role-invalid': 'offline-malformed-role',
+      'auth-unavailable': 'offline-auth-unavailable',
+    };
     const response = await api(
       {
         version: '2.0',
@@ -1252,8 +1257,10 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         visualFlowSaveStatus: { saved: true },
       });
       vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'true');
-      const unauthorized = await requestGraphQL({ query: changeVisibility, variables: { input } }, 'user');
-      expect(unauthorized.errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      for (const actor of ['user', 'role-invalid'] as const) {
+        const unauthorized = await requestGraphQL({ query: changeVisibility, variables: { input } }, actor);
+        expect(unauthorized.errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      }
       const paused = await mutate(changeVisibility, { input });
       expect(paused.errors).toBeUndefined();
       expect(paused.data.setAdminProductVisibility).toMatchObject({
@@ -1284,6 +1291,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       });
       expect(hidden.data.publishedProductsForSitemap).not.toContainEqual({ id: product.id });
       expect((await requestGraphQL(featureQuery, 'user')).data).toEqual({ feature: null });
+      expect((await requestGraphQL(featureQuery, 'role-invalid')).data).toEqual({ feature: null });
       const visibilityForUser = await requestGraphQL(
         {
           query: 'query Visibility($slug: String!) { adminProductVisibility(slug: $slug) { pauseReason } }',
