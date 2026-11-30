@@ -3,7 +3,95 @@ import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/cli
 import { ApolloProvider } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { ProductDetailInfoSection } from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
 import { ProductVisibilityControl } from '../features/products/ProductDetailInfoSection/ProductVisibilityControl';
+
+vi.mock('@darun/products-feature', async () => ({
+  ...(await import('../../../libs/products/feature/src/IndexProductButton/IndexProductButton')),
+  EditProductInfo: () => null,
+  ProductInfo: () => null,
+  PublishProductButton: () => null,
+}));
+vi.mock('../features/llm-jobs/TranslationRecovery', () => ({ ProductTranslationRecovery: () => null }));
+vi.mock('../features/llm-jobs/useRefreshTranslationFreshness', () => ({
+  useRefreshTranslationFreshness: () => vi.fn(),
+}));
+
+it('공개 중지 뒤 새 색인이 실패하면 같은 상품 상세에서 재시도할 수 있다', async () => {
+  const active = {
+    __typename: 'AdminProductVisibility',
+    productId: 'fixture',
+    revision: '1',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    paused: false,
+    canChange: true,
+    pauseReason: null,
+    searchStatus: 'completed',
+  };
+  let paused = false;
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          const reply = (data: object) => {
+            observer.next({ data });
+            observer.complete();
+          };
+          const hidden = { ...active, paused: true, revision: '2', searchStatus: 'failed' };
+          switch (operation.operationName) {
+            case 'AdminProductVisibility':
+              reply({ adminProductVisibility: paused ? hidden : active });
+              break;
+            case 'SetAdminProductVisibility':
+              paused = true;
+              reply({ setAdminProductVisibility: hidden });
+              break;
+            case 'ProductContentSyncStatusOnIndexProductButton':
+              reply({
+                productContentSyncStatus: {
+                  productId: active.productId,
+                  sourceRevision: '1',
+                  searchStatus: paused ? 'failed' : 'completed',
+                  translationDispatchStatus: 'not_required',
+                  translationJobId: null,
+                  translationJobStatus: null,
+                  translationJobDispatchStatus: null,
+                  translationIntent: null,
+                  searchIntent: {
+                    intentId: paused ? 'visibility-search' : 'original-search',
+                    productId: active.productId,
+                    sourceRevision: paused ? '2' : '1',
+                    status: paused ? 'failed' : 'completed',
+                    error: paused ? 'SEARCH_WRITE_FAILED' : null,
+                  },
+                },
+              });
+              break;
+            default:
+              observer.error(new Error(`Unexpected operation ${operation.operationName}`));
+          }
+        })
+    ),
+  });
+  try {
+    render(
+      <ApolloProvider client={client}>
+        <ProductDetailInfoSection slug="fixture" />
+      </ApolloProvider>
+    );
+    await screen.findByText(/검색: completed/);
+    fireEvent.click(await screen.findByRole('button', { name: '공개 중지' }));
+    const dialog = within(screen.getByRole('dialog', { name: '상품 공개 중지' }));
+    fireEvent.click(dialog.getByRole('button', { name: '공개 중지' }));
+    await screen.findByRole('button', { name: '실패한 동기화 재시도' });
+    expect(screen.getByText(/검색: failed/)).toBeTruthy();
+    expect(screen.queryByText(/검색: completed/)).toBeNull();
+  } finally {
+    cleanup();
+    client.stop();
+  }
+});
 
 it('재공개 뒤 늦게 도착한 이전 색인 상태가 공개 화면을 되돌리지 않는다', async () => {
   const paused = {

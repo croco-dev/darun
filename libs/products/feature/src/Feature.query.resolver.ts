@@ -20,7 +20,8 @@ export class FeatureQueryResolver {
 
   @Query(() => Feature, { nullable: true })
   public async feature(@Arg('id', () => ID) id: string, @Ctx() context: GraphQLContext) {
-    const isAdmin = Boolean(context.authToken) && (await context.getRoles()).includes(AuthRole.Admin);
-    return this.getProductFeature.execute({ id, excludePaused: !isAdmin });
+    const visible = await this.getProductFeature.execute({ id, excludePaused: true });
+    if (visible || !context.authToken || !(await context.getRoles()).includes(AuthRole.Admin)) return visible;
+    return this.getProductFeature.execute({ id });
   }
 }

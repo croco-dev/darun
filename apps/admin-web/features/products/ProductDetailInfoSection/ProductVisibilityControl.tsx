@@ -47,7 +47,7 @@ function latestVisibility(
   return observed;
 }
 
-export function ProductVisibilityControl({ slug }: { slug: string }) {
+export function ProductVisibilityControl({ slug, onChanged }: { slug: string; onChanged?: () => void }) {
   const { data, refetch, startPolling, stopPolling } = useQuery(AdminProductVisibilityDocument, {
     variables: { slug },
     fetchPolicy: 'network-only',
@@ -100,6 +100,7 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
         setNotice(saved.paused ? '상품 공개가 중지되었습니다.' : '상품을 다시 공개했습니다.');
       }
       replaceDraft(null);
+      onChanged?.();
     } catch (failure) {
       const stale =
         CombinedGraphQLErrors.is(failure) &&

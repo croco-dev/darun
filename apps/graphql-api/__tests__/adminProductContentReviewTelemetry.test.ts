@@ -330,31 +330,48 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
   }
 });
 
-it('공개 상태 입력을 변환하다 실패해도 진단에서 요청 ID와 중지 사유를 가린다', async () => {
-  const requestId = randomUUID();
-  const reason = `중지 사유 ${randomUUID()}`;
-  const body = {
-    query: `mutation VisibilityTelemetry($input: SetAdminProductVisibilityInput!) {
+it.each(['필수 필드 누락', '숫자 입력'] as const)(
+  '공개 상태 입력 오류(%s)에서 요청 ID와 중지 사유를 가린다',
+  async kind => {
+    const requestId = kind === '숫자 입력' ? 921773864 : randomUUID();
+    const reason = kind === '숫자 입력' ? 816992763 : `중지 사유 ${randomUUID()}`;
+    const expectedError = kind === '숫자 입력' ? 'cannot represent a non string value' : 'expectedRevision';
+    const body = {
+      query: `mutation VisibilityTelemetry($input: SetAdminProductVisibilityInput!) {
       setAdminProductVisibility(input: $input) { productId }
     }`,
-    variables: { input: { productId: 'fixture-product', requestId, reason, visible: false } },
-  };
-  events.length = 0;
-  await Sentry.withIsolationScope(async scope => {
-    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
-    const headers = new HeaderMap();
-    headers.set('content-type', 'application/json');
-    const response = await server.executeHTTPGraphQLRequest({
-      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
-      context: async () => ({ getRoles: async () => [AuthRole.Admin], getUserIdOrThrow: async () => 'fixture-editor' }),
+      variables: {
+        input: {
+          productId: 'fixture-product',
+          requestId,
+          reason,
+          visible: false,
+          ...(kind === '숫자 입력' && { expectedRevision: '0' }),
+        },
+      },
+    };
+    events.length = 0;
+    await Sentry.withIsolationScope(async scope => {
+      scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+      const headers = new HeaderMap();
+      headers.set('content-type', 'application/json');
+      const response = await server.executeHTTPGraphQLRequest({
+        httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+        context: async () => ({
+          getRoles: async () => [AuthRole.Admin],
+          getUserIdOrThrow: async () => 'fixture-editor',
+        }),
+      });
+      if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+      expect(JSON.parse(response.body.string).errors[0].message).toContain(expectedError);
+      await Sentry.flush(2000);
     });
-    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
-    expect(JSON.parse(response.body.string).errors[0].message).toContain('expectedRevision');
-    await Sentry.flush(2000);
-  });
-  expect(events).toHaveLength(1);
-  expect(events[0].exception?.values?.[0].value).toContain('expectedRevision');
-  const event = JSON.stringify(events[0]);
-  expect(event).not.toContain(requestId);
-  expect(event).not.toContain(reason);
-});
+    expect(events).toHaveLength(kind === '숫자 입력' ? 2 : 1);
+    for (const event of events) {
+      expect(event.exception?.values?.[0].value).toContain(expectedError);
+      const sent = JSON.stringify(event);
+      expect(sent).not.toContain(String(requestId));
+      expect(sent).not.toContain(String(reason));
+    }
+  }
+);

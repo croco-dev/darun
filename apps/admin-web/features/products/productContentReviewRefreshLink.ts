@@ -22,6 +22,8 @@ const visibilityMutations = new Set([
   'registerProductCompany',
   'replaceFeatureScreenshotReferences',
   'retryProductContentSync',
+  'setProductAlternativeExclusion',
+  'updateAlternativeProduct',
 ]);
 
 export const productContentReviewRefreshLink = new ApolloLink((operation, forward) => {

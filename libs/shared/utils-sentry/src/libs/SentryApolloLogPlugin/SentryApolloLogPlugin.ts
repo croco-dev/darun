@@ -35,6 +35,8 @@ function redactSensitiveArguments(document: DocumentNode, variables?: Record<str
     if (typeof value === 'string' && value) {
       secrets.add(value);
       secrets.add(JSON.stringify(value).slice(1, -1));
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
+      secrets.add(String(value));
     } else if (value && typeof value === 'object') {
       // Object keys belong to rejected input echoes, not the SDK's protocol vocabulary.
       for (const [key, nestedValue] of Object.entries(value)) {

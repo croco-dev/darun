@@ -26,6 +26,7 @@ import {
   Tag,
 } from '@darun/products-domain';
 import { DrizzleToken } from '@darun/provider-database';
+import { AlternativeProductRepositoryToken, UpdateAlternativeProduct } from '@darun/recommendation-domain';
 import { MongodbSearchableProductRepository } from '@darun/search-datasource';
 import { SearchableProduct, SearchableProductRepositoryToken } from '@darun/search-domain';
 import {
@@ -207,6 +208,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       execute: async ({ token }: { token?: string }) => {
         if (token === 'offline-fixture') return { id: 'offline-admin', roles: ['admin'] };
         if (token === 'offline-user-fixture') return { id: 'offline-user', roles: ['user'] };
+        if (token === 'offline-auth-unavailable') throw new Error('Synthetic role lookup failure');
         return null;
       },
     } as never);
@@ -226,7 +228,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       new RegisterProductCompany(repository),
       {} as never,
       {} as never,
-      {} as never,
+      new UpdateAlternativeProduct(Container.get(AlternativeProductRepositoryToken)),
       new GetPublishedProduct(repository),
       {} as never,
       sync,
@@ -492,7 +494,11 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     callbackWaitsForEmptyEventLoop: false,
   } as never;
   type GraphQLRequestBody = { query: string; variables: Record<string, unknown>; extensions?: Record<string, unknown> };
-  async function requestGraphQL(body: GraphQLRequestBody | GraphQLRequestBody[], actor: boolean | 'user' = true) {
+  async function requestGraphQL(
+    body: GraphQLRequestBody | GraphQLRequestBody[],
+    actor: boolean | 'user' | 'auth-unavailable' = true
+  ) {
+    const tokenByActor = { user: 'offline-user-fixture', 'auth-unavailable': 'offline-auth-unavailable' };
     const response = await api(
       {
         version: '2.0',
@@ -501,7 +507,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         rawQueryString: '',
         headers: {
           'content-type': 'application/json',
-          ...(actor && { authorization: actor === 'user' ? 'Bearer offline-user-fixture' : 'Bearer offline-fixture' }),
+          ...(actor && { authorization: `Bearer ${actor === true ? 'offline-fixture' : tokenByActor[actor]}` }),
         },
         requestContext: {
           requestId: 'sync-test',
@@ -1088,6 +1094,44 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     }
   });
 
+  it('visibility conflicts with new curation of the same product’s alternatives', async () => {
+    const [product, alternative, excludedAlternative] = await Promise.all([seed(), seed(), seed()]);
+    const change = (visible: boolean, expectedRevision: string) =>
+      mutate(changeVisibility, {
+        input: { productId: product.id, requestId: randomUUID(), visible, expectedRevision },
+      });
+    vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'true');
+    try {
+      expect((await change(false, '0')).data).toMatchObject({
+        setAdminProductVisibility: { paused: true, revision: '1' },
+      });
+      const replacement = await mutate(
+        `mutation Alternatives($slug: String!, $input: UpdateAlternativeProductInput!) {
+          updateAlternativeProduct(slug: $slug, input: $input) { product { id } }
+        }`,
+        { slug: product.slug, input: { alternativeProductIds: [alternative.id] } }
+      );
+      expect(replacement.errors).toBeUndefined();
+      expect((await change(true, '1')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
+      const exclusion = await mutate(
+        `mutation ExcludeAlternative($input: SetProductAlternativeExclusionInput!) {
+          setProductAlternativeExclusion(input: $input)
+        }`,
+        { input: { slug: product.slug, alternativeProductId: excludedAlternative.id, excluded: true } }
+      );
+      expect(exclusion.errors).toBeUndefined();
+      expect(exclusion.data.setProductAlternativeExclusion).toBe(true);
+      expect((await change(true, '2')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
+      expect((await change(true, '3')).data).toMatchObject({
+        setAdminProductVisibility: { paused: false, revision: '4' },
+      });
+      const [row] = await db.select().from(products).where(eq(products.id, product.id));
+      expect(row.contentRevision).toBe(0n);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('visibility changes hide and restore public rows while preserving admin reads', async () => {
     const product = await seed();
     const [{ id: featureId }] = await db
@@ -1164,6 +1208,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       requestId: randomUUID(),
       reason: '  확인 중  ',
     };
+    vi.stubEnv('INFRA_ENV', 'test');
     try {
       const visible = await read();
       expect(visible.errors).toBeUndefined();
@@ -1180,6 +1225,11 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         searchProducts: [{ id: product.id }],
       });
       expect(visible.data.publishedProductsForSitemap).toContainEqual({ id: product.id });
+      const featureQuery = {
+        query: 'query Feature($id: ID!) { feature(id: $id) { id } }',
+        variables: { id: featureId },
+      };
+      expect((await requestGraphQL(featureQuery, 'auth-unavailable')).data).toEqual({ feature: { id: featureId } });
       const saved = await readSaves();
       expect(saved.errors).toBeUndefined();
       expect(saved.data).toEqual({
@@ -1189,6 +1239,8 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         visualFlowSaveStatus: { saved: true },
       });
       vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'true');
+      const unauthorized = await requestGraphQL({ query: changeVisibility, variables: { input } }, 'user');
+      expect(unauthorized.errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
       const paused = await mutate(changeVisibility, { input });
       expect(paused.errors).toBeUndefined();
       expect(paused.data.setAdminProductVisibility).toMatchObject({
@@ -1218,6 +1270,16 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         searchProducts: [],
       });
       expect(hidden.data.publishedProductsForSitemap).not.toContainEqual({ id: product.id });
+      expect((await requestGraphQL(featureQuery, 'user')).data).toEqual({ feature: null });
+      const visibilityForUser = await requestGraphQL(
+        {
+          query: 'query Visibility($slug: String!) { adminProductVisibility(slug: $slug) { pauseReason } }',
+          variables: { slug: product.slug },
+        },
+        'user'
+      );
+      expect(visibilityForUser.errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      expect(visibilityForUser.data?.adminProductVisibility).toBeNull();
       const hiddenSaves = await readSaves();
       expect(hiddenSaves.errors).toBeUndefined();
       expect(hiddenSaves.data).toEqual({
@@ -1248,7 +1310,16 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         pauseReason: null,
         publishedAt: product.publishedAt?.toISOString(),
       });
-      expect((await read()).data).toEqual(visible.data);
+      const restoredPublic = await read();
+      expect(restoredPublic.errors).toBeUndefined();
+      expect(restoredPublic.data).toMatchObject({
+        productBySlug: visible.data.productBySlug,
+        feature: visible.data.feature,
+        visualScreenshot: visible.data.visualScreenshot,
+        visualFlow: visible.data.visualFlow,
+        searchProducts: visible.data.searchProducts,
+      });
+      expect(restoredPublic.data.publishedProductsForSitemap).toContainEqual({ id: product.id });
       expect((await readSaves()).data).toEqual(saved.data);
     } finally {
       mongoCandidates.mockRestore();
