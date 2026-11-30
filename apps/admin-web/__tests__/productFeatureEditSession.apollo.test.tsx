@@ -34,6 +34,9 @@ function mountSection() {
     name: `Name ${id}`,
     emoji: '🔎',
     summary: `Summary ${id}`,
+    archivedAt: null,
+    archiveNote: null,
+    revision: 0,
   }));
   const pending: ((success: boolean) => void)[] = [];
   let listUnavailable = false;

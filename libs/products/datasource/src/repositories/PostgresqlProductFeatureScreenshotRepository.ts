@@ -16,7 +16,7 @@ import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { productFeatureScreenshotRefs } from '../entities/ProductFeatureScreenshotRefsSchema';
 import { productFeatureScreenshots } from '../entities/ProductFeatureScreenshotsSchema';
-import { productFeatures } from '../entities/ProductFeaturesSchema';
+import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { nextProductPresentationRevision } from './productPublicRevision';
@@ -60,7 +60,11 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
             and(eq(productScreenshots.id, refs.productScreenshotId), eq(productScreenshots.productId, products.id))
           )
           .where(
-            and(inArray(refs.featureId, featureIds), includePaused ? isNotNull(products.publishedAt) : publicProduct)
+            and(
+              inArray(refs.featureId, featureIds),
+              activeProductFeature,
+              includePaused ? isNotNull(products.publishedAt) : publicProduct
+            )
           )
           .unionAll(
             this.db
@@ -80,6 +84,7 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
               .where(
                 and(
                   inArray(legacy.featureId, featureIds),
+                  activeProductFeature,
                   includePaused ? undefined : or(isNull(products.id), productNotPaused)
                 )
               )

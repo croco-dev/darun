@@ -9,7 +9,8 @@ export class GetProductFeatures {
     private readonly productFeatureRepository: ProductFeatureRepository
   ) {}
 
-  async execute({ productId }: { productId: string }) {
+  async execute({ productId, includeArchived }: { productId: string; includeArchived?: boolean }) {
+    if (includeArchived) return this.productFeatureRepository.findManyByProductId(productId, { includeArchived });
     return this.productFeatureRepository.findManyByProductId(productId);
   }
 }

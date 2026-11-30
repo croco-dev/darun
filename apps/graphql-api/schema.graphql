@@ -402,9 +402,12 @@ type ExistingProductCandidateResults {
 }
 
 type Feature {
+  archiveNote: String
+  archivedAt: DateTimeISO
   emoji: String!
   id: ID!
   name: String!
+  revision: Int!
   screenshots: [FeatureScreenshot!]!
   summary: String
 }
@@ -541,6 +544,7 @@ type Mutation {
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
+  setProductFeatureArchived(input: SetProductFeatureArchivedInput!): UpdateProductFeaturePayload!
   setVisualFlowSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   setVisualScreenshotSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   signImageUpload(input: SignImageUploadInput!): SignImageUploadPayload!
@@ -568,6 +572,7 @@ type PageInfo {
 
 """서비스 정보와 관련 콘텐츠를 조회하는 Product."""
 type Product {
+  adminFeatures: [Feature!]!
   alternativeManagement: ProductAlternativeManagement!
   alternatives: [Product!]!
   coverScreenshot: Screenshot
@@ -926,6 +931,14 @@ input SetProductAlternativeExclusionInput {
   slug: String!
 }
 
+input SetProductFeatureArchivedInput {
+  archived: Boolean!
+  expectedRevision: Int!
+  featureId: ID!
+  note: String
+  productId: ID!
+}
+
 input SetVisualSaveInput {
   id: String!
   saved: Boolean!
@@ -1012,7 +1025,9 @@ type UpdateAlternativeProductPayload {
 
 input UpdateProductFeatureInput {
   emoji: String
+  expectedRevision: Int
   name: String
+  productId: ID
   summary: String
 }
 

@@ -380,6 +380,14 @@ export class ProductQueryResolver {
     }
   }
 
+  @Authorized([AuthRole.Admin])
+  @FieldResolver(() => [Feature], { name: 'adminFeatures' })
+  public async adminFeatures(@Root() product: ProductRead) {
+    return this.getProductFeaturesUseCase.execute({ productId: product.id, includeArchived: true }).catch(() => {
+      throw new Error('Product features lookup failed');
+    });
+  }
+
   private handleRelationReadFailure(product: ProductRead, field: 'links' | 'screenshots' | 'features'): [] {
     const message = `Product ${field} lookup failed`;
     if (product[adminProductRead]) {

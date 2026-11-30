@@ -101,6 +101,36 @@ describe('Source complete translation orchestration', () => {
     );
     expect(fixture.repository.findOrCreateActiveJob).not.toHaveBeenCalled();
   });
+  it('보관된 기능의 번역 등록과 수동 재시도를 거절하고 기존 작업은 모델 호출 없이 종료한다', async () => {
+    const fixture = translationJobFixture({
+      entityType: 'ProductFeature',
+      entityId: 'feature-1',
+      fields: ['name'],
+    });
+    const archived = { ...fixture.snapshot, archived: true, values: [] };
+    fixture.source.read.mockResolvedValue(archived);
+    await expect(fixture.service.requestTranslationJob('ProductFeature', 'feature-1', ['name'])).rejects.toMatchObject({
+      code: 'product-feature/archived',
+    });
+    await expect(fixture.service.retryProductTranslationJob('job-1')).rejects.toMatchObject({
+      code: 'product-feature/archived',
+    });
+    expect(fixture.repository.findOrCreateActiveJob).not.toHaveBeenCalled();
+    expect(fixture.queue.sendJob).not.toHaveBeenCalled();
+
+    fixture.source.commit.mockResolvedValue('superseded');
+    await fixture.service.executeTranslationJob(
+      'job-1',
+      { entityType: 'ProductFeature', entityId: 'feature-1' },
+      { leaseToken: 'attempt-1' }
+    );
+    expect(fixture.provider.translateSingle).not.toHaveBeenCalled();
+    expect(fixture.source.commit).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: 'job-1', leaseToken: 'attempt-1', snapshot: archived })
+    );
+    expect(fixture.repository.completeJobLease).not.toHaveBeenCalled();
+    expect(fixture.repository.retryJobLease).not.toHaveBeenCalled();
+  });
   it('하나의 field 실패는 모든 row를 버리고 실패 상태만 fencing한다', async () => {
     const fixture = translationJobFixture();
     fixture.provider.translateSingle

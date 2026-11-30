@@ -15,8 +15,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function mountEditor(summary: string | null) {
-  const feature = { __typename: 'Feature', id: 'feature-1', emoji: '🔎', name: '검색', summary };
+function mountEditor(summary: string | null, available = true) {
+  const feature = { __typename: 'Feature', id: 'feature-1', emoji: '🔎', name: '검색', summary, revision: 4 };
   const writes: Record<string, unknown>[] = [];
   const onSubmit = vi.fn();
   let failNext = false;
@@ -26,7 +26,7 @@ function mountEditor(summary: string | null) {
       operation =>
         new Observable(observer => {
           if (operation.operationName === 'FeatureOnEditProductFeatureItem') {
-            observer.next({ data: { feature: { ...feature } } });
+            observer.next({ data: { feature: available ? { ...feature } : null } });
             observer.complete();
           } else if (operation.operationName === 'UpdateProductFeatureOnEditProductFeatureItem') {
             writes.push(structuredClone(operation.variables));
@@ -46,7 +46,7 @@ function mountEditor(summary: string | null) {
   const open = () =>
     render(
       <ApolloProvider client={client}>
-        <EditProductFeatureItem featureId={feature.id} onSubmit={onSubmit} />
+        <EditProductFeatureItem featureId={feature.id} productId="product-1" onSubmit={onSubmit} />
       </ApolloProvider>
     );
   return { feature, writes, onSubmit, open, fail: () => (failNext = true) };
@@ -56,6 +56,14 @@ const input = (label: string) => screen.getByLabelText(label) as HTMLInputElemen
 const change = (label: string, value: string) => fireEvent.change(input(label), { target: { value } });
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
 const loaded = () => waitFor(() => expect(input('기능 이름 (name)').value).toBe('검색'));
+
+it('does not offer an edit when the current feature no longer loads', async () => {
+  const fixture = mountEditor(null, false);
+  fixture.open();
+  expect((await screen.findByRole('alert')).textContent).toContain('현재 기능 정보를 불러올 수 없습니다.');
+  expect(screen.queryByRole('button', { name: /^저장$/ })).toBeNull();
+  expect(fixture.writes).toEqual([]);
+});
 
 it('reports both length errors and accepts corrected Unicode values at the storage limits', async () => {
   const fixture = mountEditor('기존 요약');
@@ -79,7 +87,9 @@ it('reports both length errors and accepts corrected Unicode values at the stora
   change('요약 (summary)', ` ${summary} `);
   save();
   await waitFor(() => expect(fixture.onSubmit).toHaveBeenCalledOnce());
-  expect(fixture.writes).toEqual([{ featureId: 'feature-1', input: { name, summary, emoji: '🔎' } }]);
+  expect(fixture.writes).toEqual([
+    { featureId: 'feature-1', input: { name, summary, emoji: '🔎', expectedRevision: 4, productId: 'product-1' } },
+  ]);
 });
 
 it('saves name and emoji changes on a feature without a summary and reads them on reopening', async () => {
@@ -91,7 +101,10 @@ it('saves name and emoji changes on a feature without a summary and reads them o
   save();
   await waitFor(() => expect(fixture.onSubmit).toHaveBeenCalledOnce());
   expect(fixture.writes).toEqual([
-    { featureId: 'feature-1', input: { name: '통합 검색', emoji: '🚀', summary: null } },
+    {
+      featureId: 'feature-1',
+      input: { name: '통합 검색', emoji: '🚀', summary: null, expectedRevision: 4, productId: 'product-1' },
+    },
   ]);
   view.unmount();
   fixture.open();
@@ -107,7 +120,12 @@ it.each(['', '   '])('clears a saved summary with explicit null when the input i
   change('요약 (summary)', value);
   save();
   await waitFor(() => expect(fixture.onSubmit).toHaveBeenCalledOnce());
-  expect(fixture.writes).toEqual([{ featureId: 'feature-1', input: { name: '검색', emoji: '🔎', summary: null } }]);
+  expect(fixture.writes).toEqual([
+    {
+      featureId: 'feature-1',
+      input: { name: '검색', emoji: '🔎', summary: null, expectedRevision: 4, productId: 'product-1' },
+    },
+  ]);
   view.unmount();
   fixture.open();
   await loaded();
@@ -130,8 +148,14 @@ it('preserves the draft after failure and retries the same trimmed summary', asy
   save();
   await waitFor(() => expect(fixture.onSubmit).toHaveBeenCalledOnce());
   expect(fixture.writes).toEqual([
-    { featureId: 'feature-1', input: { name: '검색', emoji: '🔎', summary: '새 요약' } },
-    { featureId: 'feature-1', input: { name: '검색', emoji: '🔎', summary: '새 요약' } },
+    {
+      featureId: 'feature-1',
+      input: { name: '검색', emoji: '🔎', summary: '새 요약', expectedRevision: 4, productId: 'product-1' },
+    },
+    {
+      featureId: 'feature-1',
+      input: { name: '검색', emoji: '🔎', summary: '새 요약', expectedRevision: 4, productId: 'product-1' },
+    },
   ]);
 });
 

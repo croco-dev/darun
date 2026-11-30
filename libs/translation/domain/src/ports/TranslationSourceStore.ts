@@ -11,20 +11,21 @@ export interface TranslationSourceRequest {
 }
 export interface TranslationSourceSnapshot extends TranslationSourceRequest {
   sourceHash: string;
+  archived?: true;
   /** Product context used by bundle translation, even when only selected rows are requested. */
   product?: { name: string; summary: string; description: string };
   values: Array<{ entityType: TranslationEntityType; entityId: string; field: string; value: string }>;
 }
-export interface TranslationCommit {
+export type TranslationCommit = {
   jobId: string;
   leaseToken: string;
   snapshot: TranslationSourceSnapshot;
-  rows: UpsertTranslationParams[];
-  model: string;
-  promptVersion: string;
   deadline?: Date;
   signal?: AbortSignal;
-}
+} & (
+  | { rows: UpsertTranslationParams[]; model: string; promptVersion: string }
+  | { rows?: undefined; model?: undefined; promptVersion?: undefined }
+);
 export type TranslationCommitResult = 'completed' | 'superseded' | 'lease_lost';
 export interface TranslationSourceStore {
   read(request: TranslationSourceRequest): Promise<TranslationSourceSnapshot>;

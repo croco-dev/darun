@@ -51,3 +51,34 @@ describe('기능 이름·요약 저장 한도', () => {
     expect((await update.execute({ featureId: feature.id, summary: '' })).summary).toBe('');
   });
 });
+
+describe('기능 복원 요청 재전송', () => {
+  it('직전 변경이 같은 복원이면 이전 revision으로 재전송해도 기존 결과를 반환한다', async () => {
+    const { update, feature } = fixture();
+    feature.revision = 2;
+    feature.lastArchiveRevision = 1;
+    await expect(
+      update.setArchived({ featureId: feature.id, productId: feature.productId, archived: false, expectedRevision: 1 })
+    ).resolves.toBe(feature);
+  });
+
+  it.each([
+    [1, null],
+    [3, 1],
+  ] as const)(
+    '현재 revision이 %s일 때 직전 이름 편집을 복원 재전송으로 처리하지 않는다',
+    async (revision, lastArchiveRevision) => {
+      const { update, feature } = fixture();
+      feature.revision = revision;
+      feature.lastArchiveRevision = lastArchiveRevision;
+      await expect(
+        update.setArchived({
+          featureId: feature.id,
+          productId: feature.productId,
+          archived: false,
+          expectedRevision: revision - 1,
+        })
+      ).rejects.toMatchObject({ code: 'product-feature/changed' });
+    }
+  );
+});

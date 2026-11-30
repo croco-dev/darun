@@ -35,7 +35,7 @@ export { productLinkSchemaCompatibility } from './productLinkSchemaCompatibility
 export { ProductListTable, AllProductsOnProductListTableDocument } from './ProductListTable';
 export { ProductCompanyInfo } from './ProductCompanyInfo';
 export { ProductDescription } from './ProductDescription';
-export { ProductFeatureTable } from './ProductFeatureTable';
+export { ProductFeatureTable, type ProductFeatureArchiveTarget } from './ProductFeatureTable';
 export { ProductInfo, useProductInfo } from './ProductInfo';
 export { TranslateProductButton } from './TranslateProductButton';
 

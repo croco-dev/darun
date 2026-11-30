@@ -4,6 +4,10 @@ export class ProductFeature {
   public summary?: string;
   public emoji: string;
   public productId: string;
+  public revision: number;
+  public lastArchiveRevision: number | null;
+  public archivedAt: Date | null;
+  public archiveNote: string | null;
 
   constructor({
     id,
@@ -11,17 +15,29 @@ export class ProductFeature {
     summary,
     emoji,
     productId,
+    revision = 0,
+    lastArchiveRevision = null,
+    archivedAt = null,
+    archiveNote = null,
   }: {
     id?: string;
     name: string;
     summary?: string;
     emoji: string;
     productId: string;
+    revision?: number;
+    lastArchiveRevision?: number | null;
+    archivedAt?: Date | null;
+    archiveNote?: string | null;
   }) {
     this.name = name;
     this.summary = summary;
     this.emoji = emoji;
     this.productId = productId;
+    this.revision = revision;
+    this.lastArchiveRevision = lastArchiveRevision;
+    this.archivedAt = archivedAt;
+    this.archiveNote = archiveNote;
 
     if (id) {
       this.id = id;

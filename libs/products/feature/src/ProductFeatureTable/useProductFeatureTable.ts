@@ -7,21 +7,33 @@ gql`
   query TempProductBySlugOnProductFeatureTable($slug: String!) {
     tempProductBySlug(slug: $slug) {
       id
-      features {
+      features: adminFeatures {
         id
         name
         emoji
         summary
+        archivedAt
+        archiveNote
+        revision
       }
     }
   }
 `;
 
+export type ProductFeatureArchiveTarget = {
+  id: string;
+  productId: string;
+  name: string;
+  revision: number;
+  archived: boolean;
+};
+
 type ProductFeatureTableProps = {
   slug: string;
-  editFeature: (id: string) => void;
+  editFeature: (id: string, productId: string) => void;
   editScreenshots?: (id: string) => void;
   translationAction?: (id: string) => ReactNode;
+  changeArchive?: (feature: ProductFeatureArchiveTarget) => void;
 };
 
 export function useProductFeatureTable({
@@ -29,6 +41,7 @@ export function useProductFeatureTable({
   editFeature,
   editScreenshots,
   translationAction,
+  changeArchive,
 }: ProductFeatureTableProps) {
   const { data, loading, error, refetch } = useQuery(TempProductBySlugOnProductFeatureTableDocument, {
     variables: { slug },
@@ -37,11 +50,13 @@ export function useProductFeatureTable({
   });
   return {
     features: data?.tempProductBySlug?.features,
+    productId: data?.tempProductBySlug?.id,
     loading,
     error,
     editFeature,
     editScreenshots,
     refetch,
     translationAction,
+    changeArchive,
   };
 }

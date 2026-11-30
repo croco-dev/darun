@@ -36,7 +36,7 @@ vi.mock('@mantine/notifications', () => ({
 import { useEditProductFeatureItem } from '../useEditProductFeatureItem';
 
 describe('useEditProductFeatureItem', () => {
-  const defaultProps = { featureId: 'feature-1' };
+  const defaultProps = { featureId: 'feature-1', productId: 'product-1' };
   type MockMutationOptions = MutationHookOptions<unknown, Record<string, unknown>, unknown, ApolloCache>;
   let mutateFn: ReturnType<typeof vi.fn>;
   let mutationOptions: MockMutationOptions;
@@ -50,6 +50,7 @@ describe('useEditProductFeatureItem', () => {
       data: {
         feature: {
           id: 'feature-1',
+          revision: 4,
           emoji: '🚀',
           name: 'Test Feature',
           summary: 'A test feature',
