@@ -243,7 +243,12 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       ) {
         throw productScreenshotOrderChanged();
       }
-      if (orderedIds.length < 2) return;
+      if (
+        orderedIds.length < 2 ||
+        (orderedIds[0] === currentCoverId && current.every(({ id }, index) => id === orderedIds[index]))
+      ) {
+        return;
+      }
 
       await tx.execute(sql`
         UPDATE ${productScreenshots} AS screenshot
@@ -252,12 +257,10 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
           WITH ORDINALITY AS ordered(id, position)
         WHERE screenshot.product_id = ${productId} AND screenshot.id = ordered.id
       `);
-      if (orderedIds[0] !== currentCoverId || current.some(({ id }, index) => id !== orderedIds[index])) {
-        await tx
-          .update(products)
-          .set({ presentationRevision: nextProductPresentationRevision })
-          .where(eq(products.id, productId));
-      }
+      await tx
+        .update(products)
+        .set({ presentationRevision: nextProductPresentationRevision })
+        .where(eq(products.id, productId));
     });
   }
 

@@ -249,6 +249,29 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(await visibility.findBySlug('gallery')).toMatchObject({ revision: '2' });
   });
 
+  it('leaves legacy priorities and Visual previews intact when the order and cover do not change', async () => {
+    await sql`update product_screenshots set priority = 1 where id = 'a'`;
+    const before = await priorities();
+    const readPreviews = () =>
+      execute(
+        '{ visualApps(productSlug: "gallery", first: 3) { edges { node { previewScreenshots { id } } } } }',
+        {},
+        false
+      );
+    const initial = await readPreviews();
+    expect(initial.errors).toBeUndefined();
+    expect(initial.data).toEqual({
+      visualApps: { edges: [{ node: { previewScreenshots: ['a', 'c', 'b'].map(id => ({ id })) } }] },
+    });
+
+    const saved = await reorder(original, original, 'a');
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toEqual({ reorderProductScreenshots: true });
+    expect(await priorities()).toEqual(before);
+    expect(await readPreviews()).toEqual(initial);
+    expect(await visibility.findBySlug('gallery')).toMatchObject({ revision: '0' });
+  });
+
   it('rejects a stale draft after a cover-only change leaves the legacy gallery ID order intact', async () => {
     const saved = await reorder(original);
     expect(saved.errors).toBeUndefined();
