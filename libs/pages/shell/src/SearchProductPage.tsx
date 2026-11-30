@@ -9,7 +9,6 @@ import {
 import { Breadcrumb, ContentArea, PageHeading, SectionHeader } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
-import { Suspense } from 'react';
 import { normalizeSearchQuery } from './normalizeSearchQuery';
 
 type Props = { searchParams: { [key: string]: string | string[] | undefined } };
@@ -40,7 +39,7 @@ export function SearchProductPage({ searchParams }: Props) {
             </div>
             <div className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.categoriesTitle')} />
-              <Suspense
+              <CategoryShortcutGrid
                 fallback={
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:gap-3" aria-hidden="true">
                     {Array.from({ length: 8 }).map((_, i) => (
@@ -51,13 +50,11 @@ export function SearchProductPage({ searchParams }: Props) {
                     ))}
                   </div>
                 }
-              >
-                <CategoryShortcutGrid />
-              </Suspense>
+              />
             </div>
             <div className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.trendingTitle')} />
-              <Suspense
+              <TrendingProductPreview
                 fallback={
                   <div
                     className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:gap-5"
@@ -71,9 +68,7 @@ export function SearchProductPage({ searchParams }: Props) {
                     ))}
                   </div>
                 }
-              >
-                <TrendingProductPreview />
-              </Suspense>
+              />
             </div>
           </ContentArea>
         </main>

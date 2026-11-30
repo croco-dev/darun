@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
-import { gql } from '@apollo/client';
+import { gql, type ApolloClient } from '@apollo/client';
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClientRootProvider } from '../app/client';
-import { container } from '../app/container';
 
-const state = vi.hoisted(() => ({ locale: 'ko' }));
+const state = vi.hoisted(() => ({ locale: 'ko', pathname: '/ko' }));
 vi.mock('next-intl', () => ({ useLocale: () => state.locale }));
+vi.mock('next/navigation', () => ({ usePathname: () => state.pathname }));
 vi.mock('next-client-cookies', () => ({
   useCookies: () => ({ get: () => undefined, set: () => {}, remove: () => {} }),
 }));
@@ -39,13 +39,14 @@ function Product() {
     query,
     {
       variables: { locale: state.locale },
+      fetchPolicy: 'cache-only',
     }
   );
   return <output>{JSON.stringify(data?.productBySlug)}</output>;
 }
 
-function write(locale: string, voteCount = 2) {
-  container.getApolloClient(locale).writeQuery({
+function write(client: ApolloClient, locale: string, voteCount: number) {
+  client.writeQuery({
     query,
     variables: { locale },
     data: {
@@ -65,69 +66,85 @@ function write(locale: string, voteCount = 2) {
 afterEach(() => {
   cleanup();
   state.locale = 'ko';
+  state.pathname = '/ko';
 });
 
-describe('ClientRootProvider locale transitions', () => {
-  it('isolates category SSR requests while keeping the browser cache for the same locale', () => {
-    const browserClient = container.getApolloClient('ko');
+describe('ClientRootProvider Apollo cache', () => {
+  it('isolates separate server renders and the browser', () => {
     const renderedClients: ReturnType<typeof useApolloClient>[] = [];
     function RecordClient() {
       renderedClients.push(useApolloClient());
       return null;
     }
-    const category = (
-      <ClientRootProvider freshServerApollo>
+    const page = (
+      <ClientRootProvider>
         <RecordClient />
       </ClientRootProvider>
     );
 
     vi.stubGlobal('window', undefined);
     try {
-      renderToString(category);
-      renderToString(category);
+      renderToString(page);
+      renderToString(page);
     } finally {
       vi.unstubAllGlobals();
     }
     expect(renderedClients).toHaveLength(2);
     expect(renderedClients[0]).not.toBe(renderedClients[1]);
-    expect(renderedClients).not.toContain(browserClient);
 
-    render(category);
-    expect(renderedClients[2]).toBe(browserClient);
+    render(page);
+    expect(renderedClients).toHaveLength(3);
+    expect(new Set(renderedClients).size).toBe(3);
   });
 
-  it('switches the mounted provider and reuses the returning locale cache', async () => {
-    write('ko');
-    write('en', 7);
-    const view = render(
+  it('keeps same-page updates and isolates a returned path from earlier results', async () => {
+    let currentClient!: ApolloClient;
+    let mountCount = 0;
+    function Products() {
+      const client = useApolloClient();
+      useEffect(() => {
+        currentClient = client;
+      }, [client]);
+      useEffect(() => {
+        mountCount += 1;
+      }, []);
+      return <Product />;
+    }
+    const page = () => (
       <ClientRootProvider>
-        <Product />
+        <Products />
       </ClientRootProvider>
     );
+    const view = render(page());
+    const original = currentClient;
+    await act(async () => write(original, 'ko', 2));
     expect(screen.getByRole('status').textContent).toContain('한글 상품');
-    state.locale = 'en';
-    view.rerender(
-      <ClientRootProvider>
-        <Product />
-      </ClientRootProvider>
-    );
-    expect(screen.getByRole('status').textContent).toContain('English feature');
-    await act(async () => {
-      write('ko', 4);
-    });
-    expect(screen.getByRole('status').textContent).toContain('English product');
-    expect(screen.getByRole('status').textContent).toContain('"voteCount":7');
-    state.locale = 'ko';
-    view.rerender(
-      <ClientRootProvider>
-        <Product />
-      </ClientRootProvider>
-    );
-    expect(screen.getByRole('status').textContent).toContain('한글 기능');
+
+    view.rerender(page());
+    expect(currentClient).toBe(original);
+    await act(async () => write(original, 'ko', 4));
     expect(screen.getByRole('status').textContent).toContain('"voteCount":4');
-    await act(async () => {
-      write('ko', 9);
-    });
+
+    state.pathname = '/ko/ranking';
+    view.rerender(page());
+    expect(currentClient).not.toBe(original);
+    expect(screen.getByRole('status').textContent).toBe('');
+
+    state.locale = 'en';
+    state.pathname = '/en';
+    view.rerender(page());
+    await act(async () => write(currentClient, 'en', 7));
+    expect(screen.getByRole('status').textContent).toContain('English feature');
+
+    state.locale = 'ko';
+    state.pathname = '/ko';
+    view.rerender(page());
+    expect(currentClient).not.toBe(original);
+    await act(async () => write(original, 'ko', 8));
+    expect(screen.getByRole('status').textContent).toBe('');
+    await act(async () => write(currentClient, 'ko', 9));
+    expect(screen.getByRole('status').textContent).toContain('한글 기능');
     expect(screen.getByRole('status').textContent).toContain('"voteCount":9');
+    expect(mountCount).toBe(1);
   });
 });

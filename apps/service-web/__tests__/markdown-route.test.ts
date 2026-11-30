@@ -39,20 +39,6 @@ const magazineSlugs = [
   ['review.md', 'review%2Emd'],
 ] as const;
 
-it.each([
-  ['/ko/magazines/design', '1'],
-  ['/en/magazines/c%252B%252B', '1'],
-  ['/ko/magazines', null],
-  ['/ko/products/design', null],
-])('%s에 서버 Apollo 분리를 위한 매거진 상세 경로 신호를 전달한다', (path, expected) => {
-  intlMiddleware.mockImplementationOnce((request: NextRequest) =>
-    NextResponse.next({ request: { headers: request.headers } })
-  );
-  const response = middleware(
-    new NextRequest(`http://localhost${path}`, { headers: { 'x-darun-magazine-detail': 'incoming' } })
-  );
-  expect(response.headers.get('x-middleware-request-x-darun-magazine-detail')).toBe(expected);
-});
 let failRelations = false;
 let companyName = 'Alpha Labs';
 const fieldReads: string[] = [];

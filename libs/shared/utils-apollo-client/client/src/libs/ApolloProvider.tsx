@@ -10,6 +10,7 @@ type ApolloProviderProps = {
   cookies: Cookies;
   children: ReactNode;
   makeClient: () => ApolloClient;
+  scopeKey?: string;
 };
 
 const AUTH_LINK_ATTACHED = Symbol.for('@darun/auth-link-attached');
@@ -21,8 +22,8 @@ type LinkableApolloClient = ApolloClient & {
   [AUTH_LINK_ATTACHED]?: boolean;
 };
 
-export function ApolloProvider({ cookies, children, makeClient }: ApolloProviderProps) {
-  const [client] = useState(() => {
+export function ApolloProvider({ cookies, children, makeClient, scopeKey }: ApolloProviderProps) {
+  const createScopedClient = () => {
     const apolloClient = makeClient() as LinkableApolloClient;
     clientCookiesMap.set(apolloClient, cookies);
 
@@ -44,7 +45,10 @@ export function ApolloProvider({ cookies, children, makeClient }: ApolloProvider
     apolloClient.setLink(ApolloLink.from([authLink, apolloClient.link]));
     apolloClient[AUTH_LINK_ATTACHED] = true;
     return apolloClient;
-  });
+  };
+  const [scope, setScope] = useState(() => ({ key: scopeKey, client: createScopedClient() }));
+  if (scope.key !== scopeKey) setScope({ key: scopeKey, client: createScopedClient() });
+  const { client } = scope;
 
   useEffect(() => {
     clientCookiesMap.set(client, cookies);

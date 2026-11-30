@@ -6,12 +6,24 @@ import { ProductCard } from '@darun/products-shell';
 import { CompactTrendingPreviewForSearchProductListDocument } from '@darun/provider-graphql';
 import { TrendingUp } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
+import { Suspense, useId, type ReactNode } from 'react';
 
-export const TrendingProductPreview = () => {
+export function TrendingProductPreview({ fallback }: { fallback: ReactNode }) {
+  const requestId = useId();
+  return (
+    <Suspense fallback={fallback}>
+      <TrendingProducts requestId={requestId} />
+    </Suspense>
+  );
+}
+
+function TrendingProducts({ requestId }: { requestId: string }) {
   const locale = useLocale();
   const t = useTranslations('Search');
   const { data } = useSuspenseQuery(CompactTrendingPreviewForSearchProductListDocument, {
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'no-cache',
+    queryKey: requestId,
+    context: { queryDeduplication: false },
     variables: { first: 8, locale },
   });
 
@@ -57,4 +69,4 @@ export const TrendingProductPreview = () => {
       </div>
     </div>
   );
-};
+}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { SearchProductPage } from '@darun/pages-shell';
 import { SearchProductsOnSearchProductListDocument } from '@darun/provider-graphql';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -61,6 +62,119 @@ describe('route error recovery', () => {
       })
     );
     expect(retry).toHaveBeenCalledOnce();
+  });
+
+  it.each(['CompactCategoriesForSearchProductList', 'CompactTrendingPreviewForSearchProductList'])(
+    '검색어가 없는 화면에서 %s 실패 후 새 요청으로 복구한다',
+    async operationName => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const requests: Array<() => void> = [];
+      const client = new ApolloClient({
+        cache: new InMemoryCache(),
+        link: new ApolloLink(
+          operation =>
+            new Observable(observer => {
+              const succeed = () => {
+                observer.next({ data: { categories: [], rankedProducts: [] } });
+                observer.complete();
+              };
+              if (operation.operationName === operationName && operation.variables.first === 8) {
+                requests.push(succeed);
+                if (requests.length === 1) {
+                  observer.next({ errors: [{ message: 'initial discovery failed' }] });
+                  observer.complete();
+                }
+              } else succeed();
+            })
+        ),
+      });
+
+      try {
+        await act(async () =>
+          render(
+            <NextIntlClientProvider locale="ko" messages={ko}>
+              <ApolloProvider client={client}>
+                <SearchBoundary>
+                  <SearchProductPage searchParams={{}} />
+                </SearchBoundary>
+              </ApolloProvider>
+            </NextIntlClientProvider>
+          )
+        );
+        expect(screen.getByTestId('error-search')).toBeTruthy();
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '다시 시도' })));
+        expect(requests).toHaveLength(2);
+        await act(async () => requests[1]());
+        expect(screen.queryByTestId('error-search')).toBeNull();
+        expect(screen.getByTestId('category-shortcut-grid')).toBeTruthy();
+        expect(screen.getByTestId('trending-preview')).toBeTruthy();
+      } finally {
+        cleanup();
+        client.stop();
+      }
+    }
+  );
+
+  it('검색어가 없는 화면을 다시 열면 보류된 인기 상품 응답과 별도로 조회한다', async () => {
+    const requests: Array<(includeOldProduct: boolean) => void> = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            if (
+              operation.operationName === 'CompactTrendingPreviewForSearchProductList' &&
+              operation.variables.first === 8
+            ) {
+              requests.push(includeOldProduct => {
+                observer.next({
+                  data: {
+                    rankedProducts: includeOldProduct
+                      ? [
+                          {
+                            __typename: 'Product',
+                            id: 'paused',
+                            name: '이전 인기 상품',
+                            slug: 'paused',
+                            logoUrl: null,
+                            summary: '',
+                            voteCount: 1,
+                            tags: [],
+                          },
+                        ]
+                      : [],
+                  },
+                });
+                observer.complete();
+              });
+              return;
+            }
+            observer.next({ data: { categories: [], rankedProducts: [], searchProducts: [] } });
+            observer.complete();
+          })
+      ),
+    });
+    const page = (query?: string) => (
+      <NextIntlClientProvider locale="ko" messages={ko}>
+        <ApolloProvider client={client}>
+          <SearchProductPage searchParams={{ query }} />
+        </ApolloProvider>
+      </NextIntlClientProvider>
+    );
+    try {
+      const view = render(page());
+      expect(requests).toHaveLength(1);
+      await act(async () => view.rerender(page('other')));
+      await act(async () => view.rerender(page()));
+      expect(requests).toHaveLength(2);
+      await act(async () => requests[1](false));
+      expect(screen.getByTestId('trending-preview')).toBeTruthy();
+      await act(async () => requests[0](true));
+      expect(screen.queryByText('이전 인기 상품')).toBeNull();
+    } finally {
+      cleanup();
+      client.stop();
+    }
   });
 
   it.each([
