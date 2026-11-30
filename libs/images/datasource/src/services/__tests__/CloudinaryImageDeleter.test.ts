@@ -78,9 +78,12 @@ describe('CloudinaryImageDeleter', () => {
       expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/v2/shoe');
     });
 
-    it('변환 URL로 원본 자산을 삭제하지 않는다', async () => {
-      const transformed = validUrl.replace('/v1234/', '/w_200/v1234/');
-      await expect(deleter.delete(transformed)).resolves.toBeUndefined();
+    it.each([
+      validUrl.replace('/v1234/', '/w_200/v1234/'),
+      validUrl.replace('/image/upload/', '/'),
+      validUrl.replace('/image/upload/', '/images/').replace('/shoe.jpg', '/shoe/alias.jpg'),
+    ])('원본 주소가 아닌 URL로 자산을 삭제하지 않는다', async alias => {
+      await expect(deleter.delete(alias)).resolves.toBeUndefined();
       expect(mockDestroy).not.toHaveBeenCalled();
     });
   });

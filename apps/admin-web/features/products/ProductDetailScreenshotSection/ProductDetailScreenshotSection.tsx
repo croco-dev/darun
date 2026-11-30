@@ -435,7 +435,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const [savingOrder, setSavingOrder] = useState(false);
   const [unreadSavedOrder, setUnreadSavedOrder] = useState<string | null>(null);
   const moveFocus = useRef<HTMLButtonElement | null>(null);
-  const restoreReplacementFocus = useRef<string | null>(null);
+  const restoreReplacementFocus = useRef<{ id: string; slug: string } | null>(null);
+  const galleryRef = useRef<HTMLOListElement>(null);
   const addScreenshotId = useId();
 
   const { client, data, loading, error, observable } = useQuery(GetProductScreenshotsOnDetailSectionDocument, {
@@ -558,6 +559,21 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const coverId = orderChanged ? draft.rows[0]?.id : savedCoverId;
   const orderControlsDisabled = savingOrder || loading || Boolean(error) || deletingId !== null || orderConflict;
 
+  useLayoutEffect(() => {
+    const target = restoreReplacementFocus.current;
+    if (!target || replacingId !== null) return;
+    restoreReplacementFocus.current = null;
+    if (target.slug !== slug) return;
+
+    const gallery = galleryRef.current;
+    const controls =
+      gallery && !gallery.hidden
+        ? Array.from(gallery.querySelectorAll<HTMLButtonElement>('button[data-replace-image]:enabled'))
+        : [];
+    const action = controls.find(button => button.dataset.replaceImage === target.id) ?? controls[0];
+    (action ?? document.getElementById(addScreenshotId))?.focus();
+  });
+
   const moveScreenshot = (from: number, to: number, button: HTMLButtonElement) => {
     if (!product?.id || orderControlsDisabled || to < 0 || to >= displayedScreenshots.length) return;
     if (from === to && displayedScreenshots[to].id === coverId) return;
@@ -611,13 +627,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   };
 
   const closeReplacement = (id: string) => {
-    const availableRows =
-      hideUnverifiedOrder || deletingId !== null
-        ? []
-        : displayedScreenshots.filter(screenshot => currentRows.has(screenshot.id) && screenshot.id !== editingId);
-    restoreReplacementFocus.current =
-      availableRows.find(screenshot => screenshot.id === id)?.id ?? availableRows[0]?.id ?? null;
-    if (restoreReplacementFocus.current === null) document.getElementById(addScreenshotId)?.focus();
+    restoreReplacementFocus.current = { id, slug };
     setReplacement(current => (current?.id === id ? null : current));
   };
 
@@ -718,6 +728,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           />
         ) : (
           <ol
+            ref={galleryRef}
             hidden={hideUnverifiedOrder}
             className={hideUnverifiedOrder ? 'hidden' : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3'}
             aria-label="스크린샷 순서"
@@ -830,12 +841,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     <button
                       type="button"
                       disabled={replacingId !== null || deletingId !== null}
-                      ref={button => {
-                        if (button && restoreReplacementFocus.current === screenshot.id) {
-                          restoreReplacementFocus.current = null;
-                          button.focus();
-                        }
-                      }}
+                      data-replace-image={screenshot.id}
                       onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
                       className="mt-1 min-h-8 self-start rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
                     >

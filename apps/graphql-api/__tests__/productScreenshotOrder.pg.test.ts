@@ -284,9 +284,14 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(await sql`select id from screenshot_cleanup_intents`).toHaveLength(0);
   });
 
-  it('retains assets referenced with an old transformation or a different delivery version', async () => {
+  it.each([
+    (url: string) => url.replace('/v51/', '/w_360/f_auto/'),
+    (url: string) => url.replace('/image/upload/v51/', '/w_360/f_auto/'),
+    (url: string) => url.replace('/image/upload/', '/images/').replace('/old.png', '/old/legacy-title.png'),
+  ])('retains assets referenced by a legacy delivery URL (%#)', async aliasFor => {
+    deleteAsset.mockClear();
     const previous = replacementUrl.replace('new.png', 'old.png');
-    const historicalAlias = previous.replace('/v51/', '/w_360/f_auto/');
+    const historicalAlias = aliasFor(previous);
     await sql`update product_screenshots set image_url = ${historicalAlias} where id = 'a'`;
     const result = await execute(replacementMutation, { input: replacementInput });
     expect(result.errors).toBeUndefined();
