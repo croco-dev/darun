@@ -22,6 +22,7 @@ const visibilityMutations = new Set([
   'indexProduct',
   'registerProductCompany',
   'reorderProductScreenshots',
+  'replaceProductScreenshotImage',
   'replaceFeatureScreenshotReferences',
   'retryProductContentSync',
   'setProductAlternativeExclusion',

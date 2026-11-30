@@ -4,6 +4,7 @@ export class ProductScreenshot {
   public id: string;
   public imageUrl: string;
   public imageAlt: string;
+  public imageRevision: number;
   public productId: string;
   public title?: string | null;
   public platform?: VisualPlatform | null;
@@ -13,6 +14,7 @@ export class ProductScreenshot {
     id,
     imageUrl,
     imageAlt,
+    imageRevision = 1,
     productId,
     title,
     platform,
@@ -21,6 +23,7 @@ export class ProductScreenshot {
     id?: string;
     imageUrl: string;
     imageAlt: string;
+    imageRevision?: number;
     productId: string;
     title?: string | null;
     platform?: VisualPlatform | null;
@@ -28,6 +31,7 @@ export class ProductScreenshot {
   }) {
     this.imageUrl = imageUrl;
     this.imageAlt = imageAlt;
+    this.imageRevision = imageRevision;
     this.productId = productId;
     this.title = title ?? null;
     this.platform = platform ?? null;

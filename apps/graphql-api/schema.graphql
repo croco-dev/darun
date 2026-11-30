@@ -540,6 +540,7 @@ type Mutation {
   registerProductCompany(input: RegisterProductCompanyInput!, slug: String!): RegisterProductCompanyPayload!
   reorderProductScreenshots(expectedCoverId: ID, expectedOrderIds: [ID!]!, orderedIds: [ID!]!, productId: ID!): Boolean!
   replaceFeatureScreenshotReferences(featureId: ID!, screenshotIds: [ID!]!): Boolean!
+  replaceProductScreenshotImage(input: ReplaceProductScreenshotImageInput!): Screenshot!
   requestProductResearch(input: RequestProductResearchInput!): ProductResearchJob!
   requestProductTranslation(productId: String, slug: String): TranslationJob!
   requestTranslation(entityId: String!, entityType: String!, fields: [String!]!): TranslationJob!
@@ -824,6 +825,7 @@ type Query {
   publishedProductsForSitemap(after: String, first: Int! = 100, lowerBoundId: String, upperBoundId: String): [Product!]!
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentProducts(first: Int!, locale: String! = "ko"): [Product!]!
+  screenshotImageReplacementReview(id: ID!, productId: ID!): ScreenshotImageReplacementReview!
   searchCompanies(first: Int, query: String!): [Company!]!
   searchProducts(locale: String! = "ko", query: String!): [Product!]!
   tempAllMagazines(page: Int!): MagazinePagination!
@@ -862,6 +864,14 @@ input RegisterProductCompanyInput {
 
 type RegisterProductCompanyPayload {
   product: Product
+}
+
+input ReplaceProductScreenshotImageInput {
+  expectedImageRevision: Int!
+  id: ID!
+  imageAlt: String!
+  imageUrl: String!
+  productId: ID!
 }
 
 input RequestProductResearchInput {
@@ -934,6 +944,28 @@ type Screenshot {
   screenType: VisualScreenType
   title: String
   uiElements: [VisualUiElement!]!
+}
+
+type ScreenshotImageReplacementFlowStep {
+  caption: String!
+  flowId: ID!
+  position: Int!
+  title: String!
+}
+
+type ScreenshotImageReplacementRecord {
+  actorId: ID!
+  imageRevision: Int!
+  imageUrl: String!
+  previousImageUrl: String!
+  replacedAt: DateTimeISO!
+}
+
+type ScreenshotImageReplacementReview {
+  flowSteps: [ScreenshotImageReplacementFlowStep!]!
+  history: [ScreenshotImageReplacementRecord!]!
+  imageRevision: Int!
+  screenshot: Screenshot!
 }
 
 input SetAdminProductVisibilityInput {
@@ -1090,6 +1122,7 @@ type UpdateProductLinkPayload {
 }
 
 input UpdateProductScreenshotInput {
+  expectedImageUrl: String
   id: ID!
   imageAlt: String!
   platform: VisualPlatform

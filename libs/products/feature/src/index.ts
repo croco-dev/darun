@@ -15,6 +15,7 @@ export { ExistingProductCandidatesPanel, useExistingProductCandidates } from './
 export { NewProductLinkForm } from './NewProductLinkForm';
 export { NewProductScreenForm } from './NewProductScreenshotForm';
 export { queueProductScreenshotRefresh } from './queueProductScreenshotRefresh';
+export { getReusableCreationUploadUrl, type CompletedCreationUpload } from './creationUpload';
 export { ProductListRefreshButton } from './ProductListRefreshButton';
 export { ProductTagsForm } from './ProductTagsForm';
 export { PublishProductButton } from './PublishProductButton';

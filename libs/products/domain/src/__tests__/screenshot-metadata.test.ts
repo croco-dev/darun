@@ -24,6 +24,31 @@ const createMockRepository = () => ({
 });
 
 describe('screenshot metadata normalization', () => {
+  it('rejects metadata prepared for the image that was replaced', async () => {
+    const repository = createMockRepository();
+    const current = new ProductScreenshot({
+      id: 'screen-1',
+      productId: 'product-1',
+      imageUrl: 'https://example.com/replacement.png',
+      imageAlt: '교체 이미지',
+      imageRevision: 2,
+    });
+    repository.updateById.mockImplementation(async (_id, modifier, validateLocked) => {
+      await validateLocked(current, async () => []);
+      return modifier(current);
+    });
+
+    const useCase = new UpdateProductScreenshot(repository as unknown as ProductScreenshotRepository);
+    await expect(
+      useCase.execute({ id: current.id, expectedImageUrl: 'https://example.com/original.png', imageAlt: '이전 이미지' })
+    ).rejects.toMatchObject({ code: 'product-screenshot/image-changed' });
+    await expect(useCase.execute({ id: current.id, imageAlt: '기존 API 호출' })).resolves.toMatchObject({
+      imageUrl: current.imageUrl,
+      imageAlt: '기존 API 호출',
+      imageRevision: 2,
+    });
+  });
+
   it.each([
     {
       name: '생략',

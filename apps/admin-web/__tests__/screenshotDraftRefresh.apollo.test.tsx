@@ -416,6 +416,7 @@ it.each([false, true])('preserves draft A while deletion B refreshes, including 
         id: 'A',
         title: 'Unsaved title A',
         imageAlt: 'Unsaved alt A',
+        expectedImageUrl: 'https://fixture.invalid/A.png',
         platform: 'IOS',
         screenType: 'DETAIL',
       },

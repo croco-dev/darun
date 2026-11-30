@@ -3,6 +3,7 @@ import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, asc, eq, gt, lte, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
+import { productScreenshotImageReplacements } from '../../../../libs/products/datasource/src/entities/ProductScreenshotImageReplacementsSchema';
 import { productScreenshots } from '../../../../libs/products/datasource/src/entities/ProductScreenshotsSchema';
 import { screenshotCleanupIntents as intents } from '../../../../libs/products/datasource/src/entities/ScreenshotCleanupIntentSchema';
 import { ScreenshotCleanupQueueService } from '../../../../libs/products/service/src/ScreenshotCleanupQueueService';
@@ -77,6 +78,12 @@ export class PostgresqlScreenshotCleanup {
         .select({ id: productScreenshots.id })
         .from(productScreenshots)
         .where(eq(productScreenshots.imageUrl, claimed.imageUrl))
+        .unionAll(
+          this.db
+            .select({ id: productScreenshotImageReplacements.screenshotId })
+            .from(productScreenshotImageReplacements)
+            .where(eq(productScreenshotImageReplacements.previousImageUrl, claimed.imageUrl))
+        )
         .limit(1);
       if (!remaining) {
         // No transaction or Product/screenshot lock is held during provider I/O.

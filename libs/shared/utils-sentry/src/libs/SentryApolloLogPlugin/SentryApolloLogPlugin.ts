@@ -19,6 +19,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['setAdminProductVisibility', ['reason', 'requestId']],
   ['setProductFeatureArchived', ['note']],
   ['updateManualAlternativeDescription', ['reasonKo', 'differenceKo', 'reasonEn', 'differenceEn']],
+  ['replaceProductScreenshotImage', ['imageUrl', 'imageAlt']],
   ['createProduct', ['officialUrl']],
 ]);
 const PRIVATE_SCREENSHOT_ORDER_ARGUMENTS = new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId']);

@@ -27,6 +27,7 @@ import {
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { ScreenshotImageReplacementEditor } from './ScreenshotImageReplacementEditor';
 
 gql`
   query GetProductScreenshotsOnDetailSection($slug: String!) {
@@ -70,6 +71,7 @@ gql`
   mutation UpdateProductScreenshotOnDetailSection(
     $id: ID!
     $imageAlt: String!
+    $expectedImageUrl: String
     $title: String
     $platform: VisualPlatform
     $screenType: VisualScreenType
@@ -79,6 +81,7 @@ gql`
       input: {
         id: $id
         imageAlt: $imageAlt
+        expectedImageUrl: $expectedImageUrl
         title: $title
         platform: $platform
         screenType: $screenType
@@ -221,6 +224,7 @@ function ScreenshotMetadataEditor({
   refreshScreenshots: () => Promise<unknown>;
   onClose: () => void;
 }) {
+  const [expectedImageUrl] = useState(screenshot.imageUrl);
   const [draft, setDraft] = useState<ScreenshotMetadataDraft>({
     imageAlt: screenshot.imageAlt,
     title: screenshot.title ?? '',
@@ -257,6 +261,7 @@ function ScreenshotMetadataEditor({
         variables: {
           id: screenshot.id,
           imageAlt: trimmedAlt,
+          expectedImageUrl,
           title: trimmedTitle.length > 0 ? trimmedTitle : null,
           platform: draft.platform || null,
           screenType: draft.screenType || null,
@@ -424,11 +429,13 @@ function ScreenshotMetadataEditor({
 export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshotSectionProps) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [replacingId, setReplacingId] = useState<string | null>(null);
   const [orderDraft, setOrderDraft] = useState<ScreenshotOrderDraft | null>(null);
   const [orderFailure, setOrderFailure] = useState<{ draft: ScreenshotOrderDraft; conflict: boolean } | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
   const [unreadSavedOrder, setUnreadSavedOrder] = useState<string | null>(null);
   const moveFocus = useRef<HTMLButtonElement | null>(null);
+  const restoreReplacementFocus = useRef<string | null>(null);
 
   const { client, data, loading, error, observable } = useQuery(GetProductScreenshotsOnDetailSectionDocument, {
     variables: { slug },
@@ -593,6 +600,11 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     }
   };
 
+  const closeReplacement = (id: string) => {
+    restoreReplacementFocus.current = id;
+    setReplacingId(current => (current === id ? null : current));
+  };
+
   return (
     <AdminPanel>
       <AdminSectionHeader
@@ -705,7 +717,11 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                   className="aspect-video w-full overflow-hidden rounded-md bg-dark-100 block cursor-zoom-in group/img relative"
                   title="원본 이미지 보기 (새 창)"
                 >
-                  <ScreenshotImage src={screenshot.imageUrl} alt={screenshot.imageAlt || '서비스 스크린샷'} />
+                  <ScreenshotImage
+                    key={screenshot.imageUrl}
+                    src={screenshot.imageUrl}
+                    alt={screenshot.imageAlt || '서비스 스크린샷'}
+                  />
                 </a>
                 <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
                   <span className="truncate text-xs font-medium text-dark-700" title={screenshot.imageAlt}>
@@ -715,7 +731,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     <button
                       type="button"
                       onClick={() => setEditingId(current => (current === screenshot.id ? null : screenshot.id))}
-                      disabled={deletingId !== null || !currentRows.has(screenshot.id)}
+                      disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
                       className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
                       title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
                       aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
@@ -726,7 +742,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     <button
                       type="button"
                       onClick={() => handleDelete(screenshot.id)}
-                      disabled={deletingId !== null || !currentRows.has(screenshot.id)}
+                      disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
                       className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-cherry-50 hover:text-cherry-600 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cherry-600/60"
                       title={deletingId === screenshot.id ? '삭제 중...' : '스크린샷 삭제'}
                       aria-label={deletingId === screenshot.id ? '삭제 중' : '스크린샷 삭제'}
@@ -790,6 +806,39 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     onClose={() => setEditingId(current => (current === screenshot.id ? null : current))}
                   />
                 )}
+                {product?.id &&
+                  currentRows.has(screenshot.id) &&
+                  editingId !== screenshot.id &&
+                  (replacingId === screenshot.id ? (
+                    <ScreenshotImageReplacementEditor
+                      id={screenshot.id}
+                      productId={product.id}
+                      slug={slug}
+                      onClose={() => closeReplacement(screenshot.id)}
+                      onSaved={() => {
+                        closeReplacement(screenshot.id);
+                        void refreshScreenshots(true, product.id);
+                        notifications.show({ message: '스크린샷 이미지를 교체했습니다.', color: 'teal' });
+                      }}
+                    />
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="text"
+                      type="button"
+                      disabled={replacingId !== null || deletingId !== null}
+                      ref={button => {
+                        if (button && restoreReplacementFocus.current === screenshot.id) {
+                          restoreReplacementFocus.current = null;
+                          button.focus();
+                        }
+                      }}
+                      onClick={() => setReplacingId(screenshot.id)}
+                      className="mt-1 self-start"
+                    >
+                      이미지 교체 및 기록
+                    </Button>
+                  ))}
               </li>
             ))}
           </ol>

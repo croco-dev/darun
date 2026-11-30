@@ -10,6 +10,7 @@ const createScreenshot = (overrides: Partial<VisualScreenshotWithProduct> = {}):
   id: '01HW0000000000000000000000',
   imageUrl: 'https://example.com/a.png',
   imageAlt: 'alt',
+  imageRevision: 1,
   productId: 'product-1',
   title: null,
   platform: null,

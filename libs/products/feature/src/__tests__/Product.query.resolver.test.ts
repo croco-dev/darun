@@ -152,6 +152,8 @@ const createProductTagRepository = (): ProductTagRepository => ({
 
 const createProductScreenshotRepository = (): ProductScreenshotRepository => ({
   reorder: vi.fn<ProductScreenshotRepository['reorder']>(),
+  findImageReplacementReview: vi.fn<ProductScreenshotRepository['findImageReplacementReview']>(),
+  replaceImage: vi.fn<ProductScreenshotRepository['replaceImage']>(),
   findManyByProductIdSortByPriorityDesc: vi
     .fn<ProductScreenshotRepository['findManyByProductIdSortByPriorityDesc']>()
     .mockResolvedValue([]),

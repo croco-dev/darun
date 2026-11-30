@@ -7,8 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { products } from '../entities/ProductSchema';
-import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { PostgresqlProductScreenshotRepository } from '../repositories/PostgresqlProductScreenshotRepository';
 
 const url = process.env.SCREENSHOT_URL_TEST_DATABASE_URL;
@@ -53,20 +51,11 @@ suite('스크린샷 URL 저장 (격리 PostgreSQL 필요)', () => {
         await copyFile(join(migrationsFolder, `${entry.tag}.sql`), join(previousMigrations, `${entry.tag}.sql`));
       }
       await migrate(db, { migrationsFolder: previousMigrations });
-      await db.insert(products).values({
-        id: productId,
-        slug,
-        name: 'Long URL',
-        summary: 'Fixture',
-        logoUrl: '',
-      });
+      await sql`insert into products (id, slug, name, summary, logo_url)
+        values (${productId}, ${slug}, 'Long URL', 'Fixture', '')`;
       fixturesInserted = true;
-      await db.insert(productScreenshots).values({
-        id: legacyId,
-        productId,
-        imageUrl: legacyUrl,
-        imageAlt: '기존 화면',
-      });
+      await sql`insert into product_screenshots (id, product_id, image_url, image_alt)
+        values (${legacyId}, ${productId}, ${legacyUrl}, '기존 화면')`;
     } finally {
       await rm(previousMigrations, { recursive: true, force: true });
     }
@@ -95,6 +84,7 @@ suite('스크린샷 URL 저장 (격리 PostgreSQL 필요)', () => {
     expect(await repo.findById(legacyId)).toMatchObject({
       imageUrl: legacyUrl,
       imageAlt: '기존 화면',
+      imageRevision: 1,
     });
   });
 

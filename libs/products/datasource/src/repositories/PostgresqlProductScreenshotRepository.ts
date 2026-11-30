@@ -2,6 +2,7 @@ import {
   type VisualSaveCursor,
   ProductScreenshot,
   ProductScreenshotRepository,
+  type ScreenshotImageReplacement,
   VisualScreenshotFilter,
   VisualScreenshotWithProduct,
   VisualUiElement,
@@ -10,6 +11,8 @@ import {
   productScreenshotNotFound,
   productScreenshotUsedByFeatures,
   productScreenshotOrderChanged,
+  productScreenshotImageChanged,
+  productInvalidArgs,
 } from '@darun/products-domain';
 import { ProductScreenshotRepositoryToken, productScreenshotInsertFailed } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
@@ -20,8 +23,9 @@ import { Inject, Service } from 'typedi';
 import { createHash } from 'node:crypto';
 import { productFeatureScreenshotRefs } from '../entities/ProductFeatureScreenshotRefsSchema';
 import { productFeatures } from '../entities/ProductFeaturesSchema';
-import { productFlowSteps } from '../entities/ProductFlowsSchema';
+import { productFlows, productFlowSteps } from '../entities/ProductFlowsSchema';
 import { products } from '../entities/ProductSchema';
+import { productScreenshotImageReplacements } from '../entities/ProductScreenshotImageReplacementsSchema';
 import { productScreenshotRegistrations } from '../entities/ProductScreenshotRegistrationSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElementsSchema';
@@ -50,6 +54,7 @@ function toDomain(row: ScreenshotRow): ProductScreenshot {
     id: row.id,
     imageUrl: row.imageUrl,
     imageAlt: row.imageAlt,
+    imageRevision: row.imageRevision,
     productId: row.productId,
     title: row.title,
     platform: row.platform as ProductScreenshot['platform'],
@@ -111,6 +116,7 @@ const visualScreenshotColumns = {
   productId: productScreenshots.productId,
   imageUrl: productScreenshots.imageUrl,
   imageAlt: productScreenshots.imageAlt,
+  imageRevision: productScreenshots.imageRevision,
   title: productScreenshots.title,
   platform: productScreenshots.platform,
   screenType: productScreenshots.screenType,
@@ -268,6 +274,82 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     const result = await this.db.select().from(productScreenshots).where(eq(productScreenshots.id, id)).limit(1);
 
     return result[0] ? toDomain(result[0]) : null;
+  }
+
+  async findImageReplacementReview(productId: string, id: string) {
+    return this.db.transaction(
+      async tx => {
+        const [row] = await tx
+          .select()
+          .from(productScreenshots)
+          .where(and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId)));
+        if (!row) throw productScreenshotNotFound();
+
+        const flowSteps = await tx
+          .select({
+            flowId: productFlows.id,
+            title: productFlows.title,
+            position: productFlowSteps.position,
+            caption: productFlowSteps.caption,
+          })
+          .from(productFlowSteps)
+          .innerJoin(productFlows, eq(productFlows.id, productFlowSteps.flowId))
+          .where(eq(productFlowSteps.screenshotId, id))
+          .orderBy(asc(productFlows.title), asc(productFlows.id));
+        const history = await tx
+          .select({
+            imageRevision: productScreenshotImageReplacements.imageRevision,
+            previousImageUrl: productScreenshotImageReplacements.previousImageUrl,
+            imageUrl: productScreenshotImageReplacements.imageUrl,
+            actorId: productScreenshotImageReplacements.actorId,
+            replacedAt: productScreenshotImageReplacements.replacedAt,
+          })
+          .from(productScreenshotImageReplacements)
+          .where(eq(productScreenshotImageReplacements.screenshotId, id))
+          .orderBy(desc(productScreenshotImageReplacements.imageRevision));
+        return { screenshot: toDomain(row), flowSteps, history };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' }
+    );
+  }
+
+  async replaceImage({
+    id,
+    productId,
+    expectedImageRevision,
+    imageUrl,
+    imageAlt,
+    actorId,
+  }: ScreenshotImageReplacement) {
+    return this.db.transaction(async tx => {
+      const owner = and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId));
+      const [owned] = await tx.select({ id: productScreenshots.id }).from(productScreenshots).where(owner);
+      if (!owned) throw productScreenshotNotFound();
+
+      const finishContentWrite = await beginProductContentWrite(tx, productId);
+      const [current] = await tx.select().from(productScreenshots).where(owner).for('update');
+      if (!current) throw productScreenshotNotFound();
+      if (current.imageRevision !== expectedImageRevision) throw productScreenshotImageChanged();
+      if (current.imageUrl === imageUrl) throw productInvalidArgs('교체할 새 이미지를 업로드해 주세요.');
+
+      const imageRevision = current.imageRevision + 1;
+      const [updated] = await tx
+        .update(productScreenshots)
+        .set({ imageUrl, imageAlt, imageRevision })
+        .where(owner)
+        .returning();
+      if (!updated) throw productScreenshotNotFound();
+
+      await tx.insert(productScreenshotImageReplacements).values({
+        screenshotId: id,
+        imageRevision,
+        previousImageUrl: current.imageUrl,
+        imageUrl,
+        actorId,
+      });
+      await finishContentWrite();
+      return toDomain(updated);
+    });
   }
 
   updateById(
