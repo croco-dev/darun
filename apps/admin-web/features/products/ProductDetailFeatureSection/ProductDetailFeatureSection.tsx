@@ -1,6 +1,6 @@
 'use client';
 
-import { EditProductFeatureItem, ProductFeatureTable } from '@darun/products-feature';
+import { EditProductFeatureItem, ProductFeatureTable, type ProductFeatureArchiveTarget } from '@darun/products-feature';
 import { Button } from '@darun/ui';
 import { AdminModal, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
@@ -8,6 +8,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
 import { TranslationRecovery } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import { ProductFeatureArchiveDialog } from './ProductFeatureArchiveDialog';
 import { ProductFeatureScreenshotEditor } from './ProductFeatureScreenshotEditor';
 
 type ProductDetailFeatureSectionProps = {
@@ -16,13 +17,14 @@ type ProductDetailFeatureSectionProps = {
 
 export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectionProps) => {
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
-  const [featureId, setFeatureId] = useState<string | null>(null);
+  const [editTarget, setEditTarget] = useState<{ featureId: string; productId: string } | null>(null);
   const [screenshotFeatureId, setScreenshotFeatureId] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<ProductFeatureArchiveTarget | null>(null);
   const refreshTranslation = useRefreshTranslationFreshness();
 
   const editFeature = useCallback(
-    (id: string) => {
-      setFeatureId(id);
+    (featureId: string, productId: string) => {
+      setEditTarget({ featureId, productId });
       openEditModal();
     },
     [openEditModal]
@@ -51,6 +53,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
             slug={slug}
             editFeature={editFeature}
             editScreenshots={setScreenshotFeatureId}
+            changeArchive={setArchiveTarget}
             translationAction={id => (
               <TranslationRecovery entityType="ProductFeature" entityId={id} fields={['name', 'summary']} />
             )}
@@ -58,9 +61,10 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
         </AdminSectionBody>
       </AdminPanel>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="기능 정보 수정">
-        {isEditModalOpened && featureId ? (
+        {isEditModalOpened && editTarget ? (
           <EditProductFeatureItem
-            featureId={featureId}
+            key={editTarget.featureId}
+            {...editTarget}
             onSaved={savedId => refreshTranslation({ productSlug: slug, featureId: savedId })}
             onSubmit={closeEditModal}
             onCancel={closeEditModal}
@@ -76,6 +80,13 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
           key={screenshotFeatureId}
           featureId={screenshotFeatureId}
           onClose={() => setScreenshotFeatureId(null)}
+        />
+      )}
+      {archiveTarget && (
+        <ProductFeatureArchiveDialog
+          target={archiveTarget}
+          onClose={() => setArchiveTarget(null)}
+          onChanged={() => refreshTranslation({ productId: archiveTarget.productId })}
         />
       )}
     </>

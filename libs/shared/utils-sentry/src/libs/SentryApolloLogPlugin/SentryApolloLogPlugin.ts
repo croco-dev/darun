@@ -7,6 +7,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['recordAdminProductContentReview', ['memo', 'referenceUrl']],
   ['correctAdminCompany', ['memo', 'referenceUrl']],
   ['setAdminProductVisibility', ['reason', 'requestId']],
+  ['setProductFeatureArchived', ['note']],
   ['createProduct', ['officialUrl']],
 ]);
 const ADMIN_JOB_PAGE_FIELDS = new Set(['translationJobPage', 'productDescriptionJobPage']);

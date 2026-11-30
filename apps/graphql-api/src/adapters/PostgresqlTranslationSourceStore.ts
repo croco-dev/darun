@@ -16,7 +16,10 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazines } from '../../../../libs/magazines/datasource/src/entities/MagazineSchema';
 import { productContentSyncIntents } from '../../../../libs/products/datasource/src/entities/ProductContentSyncIntentSchema';
-import { productFeatures } from '../../../../libs/products/datasource/src/entities/ProductFeaturesSchema';
+import {
+  activeProductFeature,
+  productFeatures,
+} from '../../../../libs/products/datasource/src/entities/ProductFeaturesSchema';
 import { lockProductSource } from '../../../../libs/products/datasource/src/repositories/productSourceMutex';
 import { translationJobs } from '../../../../libs/translation/datasource/src/entities/TranslationJobSchema';
 import { translations } from '../../../../libs/translation/datasource/src/entities/TranslationSchema';
@@ -105,6 +108,7 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
   private async readLocked(tx: Tx, request: TranslationSourceRequest): Promise<TranslationSourceSnapshot> {
     const fields = translationFields(request);
     const values: TranslationSourceSnapshot['values'] = [];
+    const featureArchiveRevisions: Array<[string, number]> = [];
     let productContext: TranslationSourceSnapshot['product'];
     const append = (
       entityType: TranslationSourceRequest['entityType'],
@@ -123,9 +127,11 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
           const features = await tx
             .select()
             .from(productFeatures)
-            .where(eq(productFeatures.productId, product.id))
+            .where(and(eq(productFeatures.productId, product.id), activeProductFeature))
             .orderBy(asc(productFeatures.id));
           for (const feature of features) {
+            if (feature.lastArchiveRevision !== null)
+              featureArchiveRevisions.push([feature.id, feature.lastArchiveRevision]);
             append('ProductFeature', feature.id, 'name', feature.name);
             append('ProductFeature', feature.id, 'summary', feature.summary);
           }
@@ -145,6 +151,10 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
       await lockProductSource(tx, owner.productId);
       const [feature] = await tx.select().from(productFeatures).where(eq(productFeatures.id, request.entityId));
       if (!feature || feature.productId !== owner.productId) throw new Error('ProductFeature source changed owner');
+      if (feature.archivedAt) {
+        return { ...request, archived: true, values: [], sourceHash: computeSourceHash('archived') };
+      }
+      if (feature.lastArchiveRevision !== null) featureArchiveRevisions.push([feature.id, feature.lastArchiveRevision]);
       for (const field of fields) {
         if (field !== 'name' && field !== 'summary') throw new Error('Invalid ProductFeature field');
         append('ProductFeature', feature.id, field, feature[field]);
@@ -165,7 +175,13 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
     return {
       ...request,
       ...(productContext ? { product: productContext } : {}),
-      sourceHash: computeSourceHash(JSON.stringify({ values, product: productContext })),
+      sourceHash: computeSourceHash(
+        JSON.stringify({
+          values,
+          product: productContext,
+          ...(featureArchiveRevisions.length ? { featureArchiveRevisions } : {}),
+        })
+      ),
       values,
     };
   }
@@ -195,20 +211,21 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
       ) {
         throw new Error('Translation job and source snapshot disagree');
       }
-      if (current.sourceHash !== input.snapshot.sourceHash) {
+      if (current.archived || input.snapshot.archived || current.sourceHash !== input.snapshot.sourceHash) {
         await tx
           .update(translationJobs)
           .set({ status: 'superseded', message: '원문이 변경되어 번역 결과를 폐기했습니다.', updatedAt: new Date() })
           .where(eq(translationJobs.id, job.id));
         return 'superseded';
       }
-      if (!input.model.trim() || !input.promptVersion.trim() || input.rows.length !== current.values.length) {
+      const { model, promptVersion, rows: resultRows } = input;
+      if (!model?.trim() || !promptVersion?.trim() || resultRows?.length !== current.values.length) {
         throw new Error('Incomplete translation commit');
       }
       const key = (row: { entityType: string; entityId: string; field: string }) =>
         JSON.stringify([row.entityType, row.entityId, row.field]);
-      const rows = new Map(input.rows.map(row => [key(row), row]));
-      if (rows.size !== input.rows.length) throw new Error('Duplicate translation commit row');
+      const rows = new Map(resultRows.map(row => [key(row), row]));
+      if (rows.size !== resultRows.length) throw new Error('Duplicate translation commit row');
       const writes = current.values.map(source => {
         const row = rows.get(key(source));
         if (
@@ -221,8 +238,8 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
         return {
           ...row,
           sourceHash: computeSourceHash(source.value, source.field),
-          model: input.model,
-          promptVersion: input.promptVersion,
+          model,
+          promptVersion,
         };
       });
       if (writes.length)

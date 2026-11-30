@@ -8,11 +8,21 @@ export enum ProductFeatureErrorCode {
   NameTooLong = 'product-feature/name-too-long',
   SummaryTooLong = 'product-feature/summary-too-long',
   InvalidScreenshots = 'product-feature/invalid-screenshots',
+  Changed = 'product-feature/changed',
+  Archived = 'product-feature/archived',
+  InvalidArchiveNote = 'product-feature/invalid-archive-note',
 }
 
 export const productFeatureCreateFailed = () => createDomainError(ProductFeatureErrorCode.CreateFailed);
 export const productFeatureNotFound = () => createDomainError(ProductFeatureErrorCode.NotFound);
 export const productFeatureUpdateFailed = () => createDomainError(ProductFeatureErrorCode.UpdateFailed);
+export const productFeatureChanged = () =>
+  createDomainError(
+    ProductFeatureErrorCode.Changed,
+    '기능이 변경되었습니다. 최신 정보를 확인한 뒤 다시 시도해 주세요.'
+  );
+export const productFeatureArchived = () =>
+  createDomainError(ProductFeatureErrorCode.Archived, '보관된 기능을 복원한 뒤 번역을 요청해 주세요.');
 export const productFeatureScreenshotsInvalid = (message: string) =>
   createDomainError(ProductFeatureErrorCode.InvalidScreenshots, message);
 

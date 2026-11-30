@@ -53,6 +53,7 @@ export {
 } from './errors/productError';
 export {
   ProductFeatureErrorCode,
+  productFeatureArchived,
   productFeatureCreateFailed,
   productFeatureNotFound,
   productFeatureScreenshotsInvalid,

@@ -20,6 +20,7 @@ gql`
       emoji
       name
       summary
+      revision
     }
   }
 
@@ -34,6 +35,7 @@ gql`
 
 export type EditProductFeatureItemProps = {
   featureId: string;
+  productId: string;
   onSaved?: (featureId: string) => void;
   onSubmit?: () => void;
   onCancel?: () => void;
@@ -45,9 +47,16 @@ type FormValues = {
   summary?: string;
 };
 
-export function useEditProductFeatureItem({ featureId, onSaved, onSubmit, onCancel }: EditProductFeatureItemProps) {
+export function useEditProductFeatureItem({
+  featureId,
+  productId,
+  onSaved,
+  onSubmit,
+  onCancel,
+}: EditProductFeatureItemProps) {
   const apolloClient = useApolloClient();
   const isMounted = useRef(false);
+  const editedRevision = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     isMounted.current = true;
@@ -56,8 +65,13 @@ export function useEditProductFeatureItem({ featureId, onSaved, onSubmit, onCanc
     };
   }, []);
 
-  const { data, loading: queryLoading } = useQuery(FeatureOnEditProductFeatureItemDocument, {
+  const {
+    data,
+    error: queryError,
+    loading: queryLoading,
+  } = useQuery(FeatureOnEditProductFeatureItemDocument, {
     variables: { id: featureId },
+    fetchPolicy: 'network-only',
   });
   const [updateFeature, { loading: mutationLoading }] = useMutation(
     UpdateProductFeatureOnEditProductFeatureItemDocument,
@@ -77,7 +91,7 @@ export function useEditProductFeatureItem({ featureId, onSaved, onSubmit, onCanc
         }
       },
       onCompleted: () => {
-        apolloClient.cache.evict({ fieldName: 'feature' });
+        apolloClient.cache.evict({ fieldName: 'feature', args: { id: featureId } });
         if (!isMounted.current) return;
         notifications.show({ message: '수정되었습니다.', color: 'teal' });
         onSubmit?.();
@@ -113,7 +127,8 @@ export function useEditProductFeatureItem({ featureId, onSaved, onSubmit, onCanc
   });
 
   useEffect(() => {
-    if (!data?.feature) return;
+    if (data?.feature?.id !== featureId || editedRevision.current !== undefined) return;
+    editedRevision.current = data.feature.revision;
     const values = {
       emoji: data.feature.emoji ?? '',
       name: data.feature.name ?? '',
@@ -126,6 +141,7 @@ export function useEditProductFeatureItem({ featureId, onSaved, onSubmit, onCanc
 
   const submit = async (values: FormValues) => {
     if (mutationLoading) return;
+    if (queryError || data?.feature?.id !== featureId || editedRevision.current === undefined) return;
     if (!values.emoji?.trim() || !values.name?.trim()) {
       notifications.show({ message: '기능 정보를 모두 입력해주세요.', color: 'red' });
       return;
@@ -139,6 +155,8 @@ export function useEditProductFeatureItem({ featureId, onSaved, onSubmit, onCanc
             emoji: values.emoji.trim(),
             name: values.name.trim(),
             summary: values.summary?.trim() || null,
+            expectedRevision: editedRevision.current,
+            productId,
           },
         },
       });
@@ -147,5 +165,6 @@ export function useEditProductFeatureItem({ featureId, onSaved, onSubmit, onCanc
     }
   };
 
-  return { loading: queryLoading || mutationLoading, form, submit, onCancel };
+  const unavailable = !queryLoading && Boolean(queryError || data?.feature?.id !== featureId);
+  return { loading: queryLoading || mutationLoading, unavailable, form, submit, onCancel };
 }

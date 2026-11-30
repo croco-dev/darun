@@ -3,7 +3,7 @@ import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { productContentReviews } from '../entities/ProductContentReviewSchema';
-import { productFeatures } from '../entities/ProductFeaturesSchema';
+import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { lockProductSource } from './productSourceMutex';
 
@@ -49,7 +49,7 @@ export class PostgresqlProductContentReviews {
             summary: productFeatures.summary,
           })
           .from(productFeatures)
-          .where(eq(productFeatures.productId, product.id))
+          .where(and(eq(productFeatures.productId, product.id), activeProductFeature))
           .orderBy(asc(productFeatures.id));
         const [latest] = await tx
           .select({

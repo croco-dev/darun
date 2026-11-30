@@ -7,10 +7,10 @@ import {
   type ProductResearchDraftV1,
 } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { categories } from '../entities/CategorySchema';
-import { productFeatures } from '../entities/ProductFeaturesSchema';
+import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
 import { productFlows, productFlowSteps } from '../entities/ProductFlowsSchema';
 import { productLinks } from '../entities/ProductLinksSchema';
 import { productResearchJobs } from '../entities/ProductResearchJobSchema';
@@ -47,7 +47,10 @@ export async function readProductDescriptionEvidenceSources(
         .orderBy(asc(categories.id))
         .for('share')
     : [];
-  const features = await tx.select().from(productFeatures).where(eq(productFeatures.productId, productId));
+  const features = await tx
+    .select()
+    .from(productFeatures)
+    .where(and(eq(productFeatures.productId, productId), activeProductFeature));
   const tagRows = await tx
     .select({ name: tags.name })
     .from(productTags)

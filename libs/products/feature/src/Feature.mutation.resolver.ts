@@ -6,7 +6,7 @@ import { Service } from 'typedi';
 import { CreateProductFeatureInput } from './graphs/CreateProductFeature';
 import { CreateProductFeaturePayload } from './graphs/CreateProductFeature';
 import { Feature } from './graphs/Feature';
-import { UpdateProductFeatureInput } from './graphs/UpdateProductFeature';
+import { SetProductFeatureArchivedInput, UpdateProductFeatureInput } from './graphs/UpdateProductFeature';
 import { UpdateProductFeaturePayload } from './graphs/UpdateProductFeature';
 
 @Resolver(() => Feature)
@@ -50,11 +50,8 @@ export class FeatureMutationResolver {
     @Arg('id') id: string,
     @Arg('input', () => UpdateProductFeatureInput) input: UpdateProductFeatureInput
   ): Promise<UpdateProductFeaturePayload> {
-    const product = await this.getProductFeatureUseCase.execute({ id });
-
-    if (!product) {
-      throw productNotFound();
-    }
+    const feature = await this.getProductFeatureUseCase.execute({ id });
+    if (!feature) throw productNotFound();
 
     return {
       feature: await this.updateProductFeatureUseCase.execute({
@@ -62,5 +59,13 @@ export class FeatureMutationResolver {
         featureId: id,
       }),
     };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Mutation(() => UpdateProductFeaturePayload, { name: 'setProductFeatureArchived' })
+  async setProductFeatureArchived(
+    @Arg('input', () => SetProductFeatureArchivedInput) input: SetProductFeatureArchivedInput
+  ) {
+    return { feature: await this.updateProductFeatureUseCase.setArchived(input) };
   }
 }

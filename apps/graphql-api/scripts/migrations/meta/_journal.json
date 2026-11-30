@@ -239,6 +239,13 @@
       "when": 1796031168887,
       "tag": "0033_talented_supernaut",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796053797405,
+      "tag": "0034_archive_product_features",
+      "breakpoints": true
     }
   ]
 }

@@ -1,13 +1,14 @@
 import 'reflect-metadata';
 import { HeaderMap, type ApolloServer } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
-import type { CreateProduct } from '@darun/products-domain';
+import type { CreateProduct, UpdateProductFeature } from '@darun/products-domain';
 import type { Drizzle } from '@darun/provider-database';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { createSentryApolloLogPlugin, sentryRequestRedaction } from '@darun/utils-sentry';
 import * as Sentry from '@sentry/node';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { FeatureMutationResolver } from '../../../libs/products/feature/src/Feature.mutation.resolver';
 import { ProductCoreMutationResolver } from '../../../libs/products/feature/src/ProductCoreMutationResolver';
 import { PostgresqlCompanyCorrections } from '../src/adapters/PostgresqlCompanyCorrections';
 import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
@@ -59,6 +60,16 @@ beforeAll(async () => {
       } as unknown as Drizzle)
     )
   );
+  const feature = new FeatureMutationResolver(
+    undefined as never,
+    undefined as never,
+    undefined as never,
+    {
+      async setArchived({ note }) {
+        throw new Error(`Synthetic archive storage failure: ${note?.trim()}`);
+      },
+    } as UpdateProductFeature
+  );
   const resolvers = new Map<Function, object>([
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
@@ -66,6 +77,7 @@ beforeAll(async () => {
     [ExistingProductCandidatesResolver, candidates],
     [ProductCoreMutationResolver, product],
     [AdminCompanyCorrectionsResolver, corrections],
+    [FeatureMutationResolver, feature],
   ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
@@ -89,6 +101,7 @@ beforeAll(async () => {
         ExistingProductCandidatesResolver,
         ProductCoreMutationResolver,
         AdminCompanyCorrectionsResolver,
+        FeatureMutationResolver,
       ],
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
@@ -96,6 +109,36 @@ beforeAll(async () => {
     config: { playground: false, plugins: [createSentryApolloLogPlugin()] },
   });
   await server.start();
+});
+
+it.each(['variables', 'inline'] as const)('기능 보관 메모의 %s 입력이 오류 전송에 남지 않는다', async encoding => {
+  const memo = `private-feature-${randomUUID()} 내부 메모`;
+  const note = `  ${memo}\n`;
+  const input = { featureId: 'feature', productId: 'product', archived: true, expectedRevision: 0, note };
+  const query =
+    encoding === 'variables'
+      ? 'mutation FeatureArchiveTelemetry($input: SetProductFeatureArchivedInput!) { setProductFeatureArchived(input: $input) { feature { id } } }'
+      : `mutation FeatureArchiveTelemetry { setProductFeatureArchived(input: { featureId: "feature", productId: "product", archived: true, expectedRevision: 0, note: ${JSON.stringify(note)} }) { feature { id } } }`;
+  const body = { query, ...(encoding === 'variables' ? { variables: { input } } : {}) };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+      message: 'Internal server error',
+      path: ['setProductFeatureArchived'],
+    });
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].exception?.values?.[0].value).toContain('Synthetic archive storage failure');
+  expect(JSON.stringify(events[0])).not.toContain(memo);
 });
 
 it.each([

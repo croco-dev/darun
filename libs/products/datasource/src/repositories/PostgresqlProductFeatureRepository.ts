@@ -8,10 +8,10 @@ import {
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, eq, exists, inArray } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
-import { productFeatures } from '../entities/ProductFeaturesSchema';
+import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { beginProductContentWrite } from './productContentSync';
 import { productNotPaused } from './publicProduct';
@@ -25,7 +25,7 @@ export class PostgresqlProductFeatureRepository implements ProductFeatureReposit
         const docs = await this.db
           .select()
           .from(productFeatures)
-          .where(inArray(productFeatures.productId, [...productIds]));
+          .where(and(inArray(productFeatures.productId, [...productIds]), activeProductFeature));
 
         const groupByDocs = groupBy(
           docs.map(doc => this.mapper(doc)),
@@ -68,21 +68,38 @@ export class PostgresqlProductFeatureRepository implements ProductFeatureReposit
           .where(eq(productFeatures.id, featureId));
         if (!owner) throw productFeatureNotFound();
         const finishContentWrite = await beginProductContentWrite(tx, owner.productId);
-        const prevFeature = await tx
+        const [previous] = await tx
           .select()
           .from(productFeatures)
-          .where(eq(productFeatures.id, featureId))
-          .limit(1)
-          .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
+          .where(and(eq(productFeatures.id, featureId), eq(productFeatures.productId, owner.productId)))
+          .limit(1);
 
-        if (!prevFeature) {
+        if (!previous) {
           throw productFeatureNotFound();
         }
 
-        const next = modifier(prevFeature);
+        const next = modifier(this.mapper(previous));
+        const summary = next.summary ?? null;
+        if (
+          next.name === previous.name &&
+          summary === previous.summary &&
+          next.emoji === previous.emoji &&
+          next.archivedAt?.getTime() === previous.archivedAt?.getTime() &&
+          next.archiveNote === previous.archiveNote
+        ) {
+          return this.mapper(previous);
+        }
         const updated = await tx
           .update(productFeatures)
-          .set({ name: next.name, summary: next.summary ?? null, emoji: next.emoji })
+          .set({
+            name: next.name,
+            summary,
+            emoji: next.emoji,
+            archivedAt: next.archivedAt,
+            archiveNote: next.archiveNote,
+            lastArchiveRevision: next.lastArchiveRevision,
+            revision: previous.revision + 1,
+          })
           .where(eq(productFeatures.id, featureId))
           .returning();
         if (!updated[0]) {
@@ -110,12 +127,20 @@ export class PostgresqlProductFeatureRepository implements ProductFeatureReposit
     return this.db
       .select()
       .from(productFeatures)
-      .where(and(eq(productFeatures.id, id), notPaused))
+      .where(and(eq(productFeatures.id, id), activeProductFeature, notPaused))
       .limit(1)
       .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
   }
 
-  async findManyByProductId(productId: string): Promise<ProductFeature[]> {
+  async findManyByProductId(productId: string, options?: { includeArchived: boolean }): Promise<ProductFeature[]> {
+    if (options?.includeArchived) {
+      const rows = await this.db
+        .select()
+        .from(productFeatures)
+        .where(eq(productFeatures.productId, productId))
+        .orderBy(asc(productFeatures.id));
+      return rows.map(row => this.mapper(row));
+    }
     return this.productIdLoader.load(productId);
   }
 

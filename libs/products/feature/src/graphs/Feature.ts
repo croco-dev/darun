@@ -1,4 +1,4 @@
-import { Field, ID, ObjectType } from 'type-graphql';
+import { Field, ID, Int, ObjectType } from 'type-graphql';
 
 @ObjectType('Feature')
 export class Feature {
@@ -13,4 +13,13 @@ export class Feature {
 
   @Field(() => String, { nullable: true })
   summary?: string;
+
+  @Field(() => Int)
+  revision: number;
+
+  @Field(() => Date, { nullable: true })
+  archivedAt: Date | null;
+
+  @Field(() => String, { nullable: true })
+  archiveNote: string | null;
 }

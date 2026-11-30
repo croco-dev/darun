@@ -63,8 +63,26 @@ function mount() {
     logoUrl: null,
     description: '<p>Original introduction</p>',
     features: [
-      { __typename: 'Feature', id: 'feature-a', emoji: '🔎', name: 'Lookup', summary: 'Original summary' },
-      { __typename: 'Feature', id: 'feature-b', emoji: '🔔', name: 'Alerts', summary: 'Original summary' },
+      {
+        __typename: 'Feature',
+        id: 'feature-a',
+        emoji: '🔎',
+        name: 'Lookup',
+        summary: 'Original summary',
+        revision: 0,
+        archivedAt: null,
+        archiveNote: null,
+      },
+      {
+        __typename: 'Feature',
+        id: 'feature-b',
+        emoji: '🔔',
+        name: 'Alerts',
+        summary: 'Original summary',
+        revision: 0,
+        archivedAt: null,
+        archiveNote: null,
+      },
     ],
   };
   const staleFields = new Set<string>();

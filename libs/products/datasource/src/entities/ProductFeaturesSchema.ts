@@ -1,6 +1,6 @@
 import { PRODUCT_FEATURE_TEXT_LIMITS } from '@darun/products-domain/feature-text';
 import { sql } from 'drizzle-orm';
-import { pgTable, varchar, timestamp } from 'drizzle-orm/pg-core';
+import { integer, pgTable, varchar, timestamp } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
 export const productFeatures = pgTable('product_features', {
@@ -9,7 +9,13 @@ export const productFeatures = pgTable('product_features', {
   name: varchar('name', { length: PRODUCT_FEATURE_TEXT_LIMITS.name }).notNull(),
   emoji: varchar('emoji', { length: 30 }).notNull(),
   summary: varchar('summary', { length: PRODUCT_FEATURE_TEXT_LIMITS.summary }),
+  revision: integer('revision').notNull().default(0),
+  lastArchiveRevision: integer('last_archive_revision'),
+  archivedAt: timestamp('archived_at'),
+  archiveNote: varchar('archive_note', { length: 500 }),
   createdAt: timestamp('created_at')
     .notNull()
     .default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const activeProductFeature = sql`${productFeatures.archivedAt} is null`;
