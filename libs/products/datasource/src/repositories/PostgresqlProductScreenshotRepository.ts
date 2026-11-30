@@ -27,6 +27,7 @@ import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElem
 import { screenshotCleanupIntents } from '../entities/ScreenshotCleanupIntentSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { beginProductContentWrite } from './productContentSync';
+import { publicProduct } from './publicProduct';
 import { recordVisualView } from './recordVisualView';
 import { writeVisualSave } from './writeVisualSave';
 
@@ -64,7 +65,7 @@ function toVisualWithProduct(row: VisualScreenshotRow): VisualScreenshotWithProd
 const escapeLikeLiteral = (value: string) => value.replace(/([\\%_])/g, '\\$1');
 
 function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
-  const conditions = [isNotNull(products.publishedAt)];
+  const conditions = [publicProduct];
 
   if (filter.platform) {
     conditions.push(eq(productScreenshots.platform, filter.platform));
@@ -395,7 +396,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       .select(visualScreenshotColumns)
       .from(productScreenshots)
       .innerJoin(products, eq(products.id, productScreenshots.productId))
-      .where(and(isNotNull(products.publishedAt), eq(productScreenshots.id, id)))
+      .where(and(publicProduct, eq(productScreenshots.id, id)))
       .limit(1);
 
     return rows[0] ? toVisualWithProduct(rows[0]) : null;
@@ -511,7 +512,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         .where(
           and(
             ...baseConditions,
-            isNotNull(products.publishedAt),
+            publicProduct,
             params.after
               ? sql`(${visualSaves.createdAt}, ${visualSaves.id}) < (${params.after.savedAt}::timestamp, ${params.after.saveId})`
               : undefined

@@ -20,6 +20,7 @@ import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { beginProductContentWrite } from './productContentSync';
+import { publicProduct } from './publicProduct';
 import { recordVisualView } from './recordVisualView';
 import { writeVisualSave } from './writeVisualSave';
 
@@ -59,7 +60,7 @@ function toScreenshotDomain(row: ScreenshotRow): ProductScreenshot {
 }
 
 function buildVisualFlowFilterConditions(filter: VisualFlowFilter) {
-  const conditions = [isNotNull(products.publishedAt)];
+  const conditions = [publicProduct];
 
   if (filter.platform) {
     conditions.push(eq(productFlows.platform, filter.platform));
@@ -511,7 +512,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       .innerJoin(products, eq(products.id, productFlows.productId))
       .leftJoin(productFlowSteps, eq(productFlowSteps.flowId, productFlows.id))
       .leftJoin(productScreenshots, eq(productScreenshots.id, productFlowSteps.screenshotId))
-      .where(publishedOnly ? and(isNotNull(products.publishedAt), eq(productFlows.id, id)) : eq(productFlows.id, id))
+      .where(publishedOnly ? and(publicProduct, eq(productFlows.id, id)) : eq(productFlows.id, id))
       .orderBy(asc(productFlowSteps.position));
 
     const first = rows[0];
@@ -560,7 +561,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       .where(
         and(
           eq(productFlowSteps.screenshotId, screenshotId),
-          isNotNull(products.publishedAt),
+          publicProduct,
           ne(products.name, ''),
           ne(products.slug, ''),
           ne(productScreenshots.imageUrl, ''),
@@ -638,7 +639,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         .where(
           and(
             ...baseConditions,
-            isNotNull(products.publishedAt),
+            publicProduct,
             params.after
               ? sql`(${visualSaves.createdAt}, ${visualSaves.id}) < (${params.after.savedAt}::timestamp, ${params.after.saveId})`
               : undefined

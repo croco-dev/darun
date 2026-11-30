@@ -43,6 +43,9 @@ export class SearchableProductSchema {
 
   @prop({ type: () => Date })
   public publishedAt?: Date;
+
+  @prop({ type: () => Boolean })
+  public visibilityPaused?: boolean;
 }
 
 export const SearchableProductModel = getModelForClass(SearchableProductSchema);

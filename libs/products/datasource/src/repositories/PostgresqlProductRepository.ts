@@ -15,23 +15,7 @@ import { ProductLinkRole } from '@darun/products-domain/link';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  gte,
-  ilike,
-  inArray,
-  isNotNull,
-  lt,
-  lte,
-  or,
-  getTableColumns,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lt, lte, or, getTableColumns, sql } from 'drizzle-orm';
 import { keyBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { categories } from '../entities/CategorySchema';
@@ -43,10 +27,11 @@ import { beginProductContentWrite } from './productContentSync';
 import { productPublishReviewToken } from './productPublishReviewToken';
 import { isProductSlugConflict } from './productSlugConflict';
 import { lockCategoryMembership, lockProductSource } from './productSourceMutex';
+import { publicProduct } from './publicProduct';
 
 const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
 const visualAppEligibility = and(
-  isNotNull(products.publishedAt),
+  publicProduct,
   sql`exists (select 1 from ${productScreenshots} where ${productScreenshots.productId} = ${products.id})`
 );
 
@@ -143,33 +128,33 @@ export class PostgresqlProductRepository implements ProductRepository {
       const byRecency = sql.join(newestProductsFirst, sql`, `);
       const rows = await this.db.execute<{ id: string; value: boolean }>(sql`
         with source_products as materialized (
-          select id, published_at, category_ids,
+          select id, ${publicProduct} as is_public, category_ids,
             exists (select 1 from alternative_product_exclusions e where e.product_id = ${products.id}) as has_exclusions
           from ${products} where ${inArray(products.id, [...ids])}
         ), source_categories as materialized (
           select source.id as source_id, category.id as category_id
           from source_products source
           cross join lateral jsonb_array_elements_text(source.category_ids::jsonb) as category(id)
-          where source.published_at is not null and source.has_exclusions
+          where source.is_public and source.has_exclusions
         ), category_candidates as materialized (
           select category.category_id, candidate.id
           from (select distinct category_id from source_categories) category
           cross join lateral (
             select id from ${products}
-            where published_at is not null and category_ids::jsonb @> jsonb_build_array(category.category_id)
+            where ${publicProduct} and category_ids::jsonb @> jsonb_build_array(category.category_id)
             order by ${byRecency} limit ${PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS.perCategory}
           ) candidate
         ), recent_candidates as materialized (
-          select id from ${products} where published_at is not null
+          select id from ${products} where ${publicProduct}
           order by ${byRecency} limit ${PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS.recent}
         )
         select source.id, (
-          exists (select 1 from alternative_products a join products p on p.id = a.alternative_product_id
-            where a.product_id = source.id and p.id <> source.id and p.published_at is not null)
-          or (source.published_at is not null and (
-            (not source.has_exclusions and exists (select 1 from products p
-              where p.published_at is not null and p.id <> source.id
-                and p.category_ids::jsonb ?| array(select jsonb_array_elements_text(source.category_ids::jsonb))))
+          exists (select 1 from alternative_products a join ${products} on ${products.id} = a.alternative_product_id
+            where a.product_id = source.id and ${products.id} <> source.id and ${publicProduct})
+          or (source.is_public and (
+            (not source.has_exclusions and exists (select 1 from ${products}
+              where ${publicProduct} and ${products.id} <> source.id
+                and ${products.categoryIds}::jsonb ?| array(select jsonb_array_elements_text(source.category_ids::jsonb))))
             or (source.has_exclusions and exists (select 1 from source_categories sc
               join category_candidates p on p.category_id = sc.category_id
               where sc.source_id = source.id and p.id <> source.id
@@ -296,23 +281,23 @@ export class PostgresqlProductRepository implements ProductRepository {
     });
   }
 
-  async findAllByBeforeIdAndLimit(limit: number, id?: string): Promise<Product[]> {
+  async findAllByBeforeIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]> {
     return (
       await this.db
         .select()
         .from(products)
-        .where(id ? and(gt(products.id, id)) : undefined)
+        .where(and(id ? gt(products.id, id) : undefined, pausedOnly ? eq(products.visibilityPaused, true) : undefined))
         .limit(limit)
         .orderBy(asc(products.id))
         .then(rows => rows.map(row => this.mapper(row)))
     ).reverse();
   }
 
-  async findAllByAfterIdAndLimit(limit: number, id?: string): Promise<Product[]> {
+  async findAllByAfterIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]> {
     return this.db
       .select()
       .from(products)
-      .where(id ? and(lt(products.id, id)) : undefined)
+      .where(and(id ? lt(products.id, id) : undefined, pausedOnly ? eq(products.visibilityPaused, true) : undefined))
       .limit(limit)
       .orderBy(desc(products.id))
       .then(rows => rows.map(row => this.mapper(row)));
@@ -328,7 +313,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .from(products)
       .where(
         and(
-          isNotNull(products.publishedAt),
+          publicProduct,
           id ? lt(products.id, id) : undefined,
           range?.lowerBoundId ? gte(products.id, range.lowerBoundId) : undefined,
           range?.upperBoundId ? lte(products.id, range.upperBoundId) : undefined
@@ -339,10 +324,11 @@ export class PostgresqlProductRepository implements ProductRepository {
       .then(rows => rows.map(row => this.mapper(row)));
   }
 
-  async countAll(): Promise<number> {
+  async countAll(pausedOnly?: boolean): Promise<number> {
     return this.db
       .select({ value: count() })
       .from(products)
+      .where(pausedOnly ? eq(products.visibilityPaused, true) : undefined)
       .then(rows => Number(rows[0]?.value ?? 0));
   }
 
@@ -379,7 +365,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     return this.db
       .select({ value: count() })
       .from(products)
-      .where(isNotNull(products.publishedAt))
+      .where(publicProduct)
       .then(rows => Number(rows[0]?.value ?? 0));
   }
 
@@ -406,7 +392,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     return this.db
       .select()
       .from(products)
-      .where(and(eq(products.slug, slug), isNotNull(products.publishedAt)))
+      .where(and(eq(products.slug, slug), publicProduct))
       .limit(1)
       .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
   }
@@ -419,7 +405,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     return this.db
       .select()
       .from(products)
-      .where(isNotNull(products.publishedAt))
+      .where(publicProduct)
       .orderBy(...newestProductsFirst)
       .limit(n)
       .then(rows => rows.map(row => this.mapper(row)));
@@ -431,7 +417,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .from(products)
       .where(
         and(
-          isNotNull(products.publishedAt),
+          publicProduct,
           sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`,
           afterId ? lt(products.id, afterId) : undefined
         )
@@ -449,9 +435,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     const rows = await this.db
       .select({ value: count() })
       .from(products)
-      .where(
-        and(isNotNull(products.publishedAt), sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`)
-      );
+      .where(and(publicProduct, sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`));
     return Number(rows[0]?.value ?? 0);
   }
 
@@ -516,9 +500,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     return this.db
       .select()
       .from(products)
-      .where(
-        and(isNotNull(products.publishedAt), sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`)
-      )
+      .where(and(publicProduct, sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`))
       .orderBy(...newestProductsFirst)
       .limit(limit)
       .then(rows => rows.map(row => this.mapper(row)));
@@ -532,7 +514,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     const docs = await this.db
       .select()
       .from(products)
-      .where(and(inArray(products.id, [...ids]), isNotNull(products.publishedAt)));
+      .where(and(inArray(products.id, [...ids]), publicProduct));
 
     const groupByDocs = keyBy(docs, doc => doc.id);
 

@@ -24,7 +24,7 @@ import {
 } from '@darun/products-domain';
 import { DrizzleToken } from '@darun/provider-database';
 import { MongodbSearchableProductRepository } from '@darun/search-datasource';
-import { SearchableProduct } from '@darun/search-domain';
+import { SearchableProduct, SearchableProductRepositoryToken } from '@darun/search-domain';
 import {
   LlmTranslationProvider,
   PostgresqlTranslationJobRepository,
@@ -62,6 +62,7 @@ import { products } from '../../../libs/products/datasource/src/entities/Product
 import { productScreenshots } from '../../../libs/products/datasource/src/entities/ProductScreenshotsSchema';
 import { productScreenshotUiElements } from '../../../libs/products/datasource/src/entities/ProductScreenshotUiElementsSchema';
 import { productTags } from '../../../libs/products/datasource/src/entities/ProductTagsSchema';
+import { productVisibilityChanges } from '../../../libs/products/datasource/src/entities/ProductVisibilityChangeSchema';
 import { screenshotCleanupIntents } from '../../../libs/products/datasource/src/entities/ScreenshotCleanupIntentSchema';
 import { tags } from '../../../libs/products/datasource/src/entities/TagSchema';
 import { PostgresqlCategoryRepository } from '../../../libs/products/datasource/src/repositories/PostgresqlCategoryRepository';
@@ -79,6 +80,7 @@ import { ProductMutationResolver } from '../../../libs/products/feature/src/Prod
 import { ProductDescriptionQueryResolver } from '../../../libs/products/feature/src/ProductDescription.query.resolver';
 import { ProductContentSyncQueueService } from '../../../libs/products/service/src/ProductContentSyncQueueService';
 import { ScreenshotCleanupQueueService } from '../../../libs/products/service/src/ScreenshotCleanupQueueService';
+import { alternativeProducts } from '../../../libs/recommendation/datasource/src/entities/AlternativeProductSchema';
 import { SearchableProductModel } from '../../../libs/search/datasource/src/entities/SearchableProductSchema';
 import {
   meaningChanges,
@@ -90,6 +92,7 @@ import { translations } from '../../../libs/translation/datasource/src/entities/
 import { TRANSLATION_PROMPT_VERSION } from '../../../libs/translation/datasource/src/prompts/translationPrompt';
 import { TranslationQueueService } from '../../../libs/translation/service/src/TranslationQueueService';
 import { PostgresqlProductContentSync, registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
+import { PostgresqlProductVisibility } from '../src/adapters/PostgresqlProductVisibility';
 import { PostgresqlScreenshotCleanup } from '../src/adapters/PostgresqlScreenshotCleanup';
 import { PostgresqlTranslationSourceStore } from '../src/adapters/PostgresqlTranslationSourceStore';
 
@@ -196,7 +199,8 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     Container.set(ProductContentSyncToken, sync);
     // Authentication is the only API fixture seam; all canonical writes and sync paths below are real.
     Container.set(GetAccount, {
-      execute: async () => ({ id: 'offline-admin', roles: ['admin'] }),
+      execute: async ({ token }: { token?: string }) =>
+        token === 'offline-fixture' ? { id: 'offline-admin', roles: ['admin'] } : null,
     } as never);
     const apply = new ApplyProductDescriptionCandidate(new PostgresqlProductDescriptionApplyStore(db as never));
     const resolver = new ProductMutationResolver(
@@ -480,7 +484,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     callbackWaitsForEmptyEventLoop: false,
   } as never;
   type GraphQLRequestBody = { query: string; variables: Record<string, unknown>; extensions?: Record<string, unknown> };
-  async function requestGraphQL(body: GraphQLRequestBody | GraphQLRequestBody[]) {
+  async function requestGraphQL(body: GraphQLRequestBody | GraphQLRequestBody[], admin = true) {
     const response = await api(
       {
         version: '2.0',
@@ -489,7 +493,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         rawQueryString: '',
         headers: {
           'content-type': 'application/json',
-          authorization: 'Bearer offline-fixture',
+          ...(admin && { authorization: 'Bearer offline-fixture' }),
         },
         requestContext: {
           requestId: 'sync-test',
@@ -938,21 +942,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     expect(replay.data.applyProductDescriptionCandidate.alreadyApplied).toBe(true);
     expect((await db.select().from(products).where(eq(products.id, product.id)))[0]!.contentRevision).toBe(revision);
     // Restore the same URI after failed cold-start connection; the lazy connector must retry.
-    const target = new URL(mongodbUrl!);
-    proxy = createServer(inbound => {
-      const outbound = connect({
-        host: target.hostname,
-        port: Number(target.port || '27017'),
-      });
-      for (const socket of [inbound, outbound]) {
-        sockets.add(socket);
-        socket.on('close', () => sockets.delete(socket));
-      }
-      inbound.on('error', () => outbound.destroy());
-      outbound.on('error', () => inbound.destroy());
-      inbound.pipe(outbound).pipe(inbound);
-    });
-    await new Promise<void>(resolve => proxy.listen(proxyPort, '127.0.0.1', resolve));
+    await startMongoProxy();
     await db
       .update(productContentSyncIntents)
       .set({ retryAfter: new Date(0) })
@@ -973,6 +963,288 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       row
     );
   }, 25_000);
+
+  async function startMongoProxy() {
+    if (proxy?.listening) return;
+    const target = new URL(mongodbUrl!);
+    proxy = createServer(inbound => {
+      const outbound = connect({
+        host: target.hostname,
+        port: Number(target.port || '27017'),
+      });
+      for (const socket of [inbound, outbound]) {
+        sockets.add(socket);
+        socket.on('close', () => sockets.delete(socket));
+      }
+      inbound.on('error', () => outbound.destroy());
+      outbound.on('error', () => inbound.destroy());
+      inbound.pipe(outbound).pipe(inbound);
+    });
+    await new Promise<void>(resolve => proxy.listen(proxyPort, '127.0.0.1', resolve));
+  }
+
+  const changeVisibility = `mutation Visibility($input: SetAdminProductVisibilityInput!) {
+    setAdminProductVisibility(input: $input) { productId revision publishedAt paused pauseReason searchStatus }
+  }`;
+
+  it('visibility changes hide and restore public rows while preserving admin reads', async () => {
+    const product = await seed();
+    const [{ id: featureId }] = await db
+      .insert(productFeatures)
+      .values({
+        productId: product.id,
+        name: 'Feature',
+        emoji: 'F',
+      })
+      .returning();
+    const [{ id: screenId }] = await db
+      .insert(productScreenshots)
+      .values({
+        productId: product.id,
+        imageUrl: 'https://fixture.invalid/screen.png',
+        imageAlt: 'Screen',
+        platform: 'WEB',
+      })
+      .returning();
+    const [{ id: flowId }] = await db
+      .insert(productFlows)
+      .values({
+        productId: product.id,
+        title: 'Fixture flow',
+        platform: 'WEB',
+        flowType: 'OTHER',
+      })
+      .returning();
+    await db.insert(productFlowSteps).values({ flowId, screenshotId: screenId, position: 0 });
+    const publicQuery = `query VisibilityReaders($slug: String!, $feature: ID!, $screen: String!, $flow: String!) {
+      productBySlug(slug: $slug) { id publishedAt }
+      feature(id: $feature) { id screenshots { id } }
+      visualScreenshot(id: $screen) { id }
+      visualFlow(id: $flow) { id }
+      publishedProductsForSitemap(first: 100) { id }
+      searchProducts(query: "Fixture") { id }
+    }`;
+    const read = () =>
+      requestGraphQL(
+        {
+          query: publicQuery,
+          variables: { slug: product.slug, feature: featureId, screen: screenId, flow: flowId },
+        },
+        false
+      );
+    const mongoCandidates = vi
+      .spyOn(Container.get(SearchableProductRepositoryToken), 'searchProduct')
+      .mockResolvedValue([
+        new SearchableProduct({ id: product.id, slug: product.slug, name: product.name, summary: '' }),
+      ]);
+    const input = {
+      productId: product.id,
+      visible: false,
+      expectedRevision: '0',
+      requestId: randomUUID(),
+      reason: '  확인 중  ',
+    };
+    try {
+      const visible = await read();
+      expect(visible.errors).toBeUndefined();
+      expect(visible.data).toMatchObject({
+        productBySlug: { id: product.id, publishedAt: product.publishedAt?.toISOString() },
+        feature: { id: featureId },
+        visualScreenshot: { id: screenId },
+        visualFlow: { id: flowId },
+        searchProducts: [{ id: product.id }],
+      });
+      expect(visible.data.publishedProductsForSitemap).toContainEqual({ id: product.id });
+      vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'true');
+      const paused = await mutate(changeVisibility, { input });
+      expect(paused.errors).toBeUndefined();
+      expect(paused.data.setAdminProductVisibility).toMatchObject({
+        revision: '1',
+        paused: true,
+        pauseReason: '확인 중',
+        searchStatus: 'pending',
+      });
+      const [hidden, admin] = await Promise.all([
+        read(),
+        mutate(
+          `query($slug: String!) {
+          tempProductBySlug(slug: $slug) { id screenshots { id } }
+          allProducts(first: 10, pausedOnly: true) { edges { node { id } } }
+        }`,
+          { slug: product.slug }
+        ),
+      ]);
+      expect(hidden.errors).toBeUndefined();
+      expect(hidden.data).toMatchObject({
+        productBySlug: null,
+        feature: null,
+        visualScreenshot: null,
+        visualFlow: null,
+        searchProducts: [],
+      });
+      expect(hidden.data.publishedProductsForSitemap).not.toContainEqual({ id: product.id });
+      expect(admin.errors).toBeUndefined();
+      expect(admin.data.tempProductBySlug).toEqual({ id: product.id, screenshots: [{ id: screenId }] });
+      expect(admin.data.allProducts.edges).toContainEqual({ node: { id: product.id } });
+
+      const restored = await mutate(changeVisibility, {
+        input: {
+          ...input,
+          visible: true,
+          reason: null,
+          expectedRevision: '1',
+          requestId: randomUUID(),
+        },
+      });
+      expect(restored.errors).toBeUndefined();
+      expect(restored.data.setAdminProductVisibility).toMatchObject({
+        revision: '2',
+        paused: false,
+        pauseReason: null,
+        publishedAt: product.publishedAt?.toISOString(),
+      });
+      expect((await read()).data).toEqual(visible.data);
+    } finally {
+      mongoCandidates.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('visibility fences old search writes and registers one search-only intent per change', async () => {
+    await startMongoProxy();
+    const product = await seed();
+    const visibility = new PostgresqlProductVisibility(db);
+    const input = {
+      productId: product.id,
+      visible: false,
+      expectedRevision: 0n,
+      requestId: randomUUID(),
+      reason: null,
+      editorId: 'offline-admin',
+    };
+    const paused = await visibility.change(input);
+    expect(await visibility.change(input)).toEqual(paused);
+    await expect(visibility.change({ ...input, reason: '다른 사유' })).rejects.toMatchObject({
+      extensions: { code: 'PRODUCT_VISIBILITY_REQUEST_CONFLICT' },
+    });
+    const pending = (await intents(product.id)).filter(row => row.sourceRevision > 0n);
+    expect(pending.map(({ kind, sourceRevision }) => ({ kind, sourceRevision }))).toEqual([
+      { kind: 'search', sourceRevision: 1n },
+    ]);
+    await runSearch(pending[0]!.id);
+    await search.index(
+      product.id,
+      new SearchableProduct({
+        ...product,
+        description: undefined,
+        publishedAt: product.publishedAt ?? undefined,
+        sourceRevision: '0',
+      })
+    );
+    expect(await SearchableProductModel.collection.findOne({ productId: product.id })).toMatchObject({
+      name: '',
+      visibilityPaused: true,
+    });
+    expect(
+      await db.select().from(productVisibilityChanges).where(eq(productVisibilityChanges.productId, product.id))
+    ).toHaveLength(1);
+  });
+
+  it('visibility restores the search document through the registered worker', async () => {
+    await startMongoProxy();
+    const product = await seed();
+    await db.update(products).set({ visibilityPaused: true }).where(eq(products.id, product.id));
+    const visibility = new PostgresqlProductVisibility(db);
+    await visibility.change({
+      productId: product.id,
+      requestId: randomUUID(),
+      expectedRevision: 0n,
+      visible: true,
+      reason: null,
+      editorId: 'offline-admin',
+    });
+    const latest = await intents(product.id);
+    expect(latest).toHaveLength(1);
+    expect(latest[0]).toMatchObject({ kind: 'search', sourceRevision: 1n });
+    await runSearch(latest[0]!.id);
+    expect(await SearchableProductModel.collection.findOne({ productId: product.id })).toMatchObject({
+      name: product.name,
+      visibilityPaused: false,
+    });
+  });
+
+  it('visibility rejects an edited revision and rolls back when registering the search intent fails', async () => {
+    const product = await seed();
+    const input = { productId: product.id, visible: false, expectedRevision: '0', requestId: randomUUID() };
+    await repository.updateById(product.id, value => {
+      value.update({ name: '새 이름' });
+      return value;
+    });
+    const previousIntents = await intents(product.id);
+    try {
+      vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'false');
+      expect((await mutate(changeVisibility, { input })).errors?.[0]?.extensions?.code).toBe(
+        'PRODUCT_VISIBILITY_DISABLED'
+      );
+      vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'true');
+      expect(
+        (await requestGraphQL({ query: changeVisibility, variables: { input } }, false)).errors?.[0]?.extensions?.code
+      ).toBe('UNAUTHORIZED');
+      const stale = await mutate(changeVisibility, { input });
+      expect(stale.errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
+      Container.set(ProductContentSyncRegistrarToken, {
+        async register(tx, registration) {
+          await registerProductContentSync(tx, registration);
+          throw new Error('isolated rollback fixture');
+        },
+      });
+      const failed = await mutate(changeVisibility, { input: { ...input, expectedRevision: '1' } });
+      expect(failed.errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_WRITE_FAILED');
+      expect(await repository.findPublishedOneBySlug(product.slug)).toMatchObject({ name: '새 이름' });
+      expect(await intents(product.id)).toEqual(previousIntents);
+      expect(
+        await db.select().from(productVisibilityChanges).where(eq(productVisibilityChanges.productId, product.id))
+      ).toEqual([]);
+    } finally {
+      Container.set(ProductContentSyncRegistrarToken, { register: registerProductContentSync });
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('visibility excludes paused products from category, ranking candidates, and alternatives', async () => {
+    const product = await seed();
+    const source = await seed();
+    const [category] = await db
+      .insert(categories)
+      .values({
+        slug: randomUUID(),
+        labelKo: '공개 검증',
+        labelEn: 'Visibility fixture',
+      })
+      .returning();
+    await db
+      .update(products)
+      .set({ categoryIds: [category!.id] })
+      .where(eq(products.id, product.id));
+    await db.insert(alternativeProducts).values({ productId: source.id, alternativeProductId: product.id });
+    const getCategory = () => repository.findPublishedByCategoryId(category!.id, 10);
+    const getRanked = () => repository.findTopNSortByPublishedAtDesc(10);
+    expect((await getCategory()).map(row => row.id)).toEqual([product.id]);
+    expect((await getRanked()).map(row => row.id)).toContain(product.id);
+    expect(await repository.hasPublishedAlternatives(source.id)).toBe(true);
+    await new PostgresqlProductVisibility(db).change({
+      productId: product.id,
+      requestId: randomUUID(),
+      expectedRevision: 0n,
+      visible: false,
+      reason: null,
+      editorId: 'offline-admin',
+    });
+    expect(await getCategory()).toEqual([]);
+    expect(await repository.countPublishedByCategoryId(category!.id)).toBe(0);
+    expect((await getRanked()).map(row => row.id)).not.toContain(product.id);
+    expect(await repository.hasPublishedAlternatives(source.id)).toBe(false);
+  });
 
   it('name N 뒤 Tag N+1은 N translation을 대체하지 않고 현재 원문을 한 번 번역한다', async () => {
     const product = await seed();

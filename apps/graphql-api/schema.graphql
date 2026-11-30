@@ -222,6 +222,16 @@ type AdminProductUsageConditions {
   revision: String
 }
 
+type AdminProductVisibility {
+  canChange: Boolean!
+  pauseReason: String
+  paused: Boolean!
+  productId: ID!
+  publishedAt: DateTimeISO
+  revision: String!
+  searchStatus: String
+}
+
 type ApplyProductDescriptionCandidatePayload {
   alreadyApplied: Boolean!
   job: ProductDescriptionJob!
@@ -529,6 +539,7 @@ type Mutation {
   retryProductResearch(input: RetryProductResearchInput, jobId: String!): ProductResearchJob
   retryTranslationJob(id: String!): TranslationJob!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
+  setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
   setVisualFlowSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   setVisualScreenshotSave(input: SetVisualSaveInput!): SetVisualSavePayload!
@@ -757,8 +768,9 @@ type Query {
   adminProductPublishReview(slug: String!): AdminProductPublishReview
   adminProductResearchJobs(after: String, first: Int! = 20): AdminProductResearchJobPage!
   adminProductUsageConditions(slug: String!): AdminProductUsageConditions
+  adminProductVisibility(slug: String!): AdminProductVisibility
   allCompanies(page: Int!): CompanyPagination!
-  allProducts(after: String, before: String, first: Int, last: Int): ProductConnection!
+  allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
   categoryBySlug(slug: String!): Category
   existingProductCandidates(name: String, officialUrl: String): ExistingProductCandidateResults!
@@ -898,6 +910,14 @@ type Screenshot {
   screenType: VisualScreenType
   title: String
   uiElements: [VisualUiElement!]!
+}
+
+input SetAdminProductVisibilityInput {
+  expectedRevision: String!
+  productId: ID!
+  reason: String
+  requestId: String!
+  visible: Boolean!
 }
 
 input SetProductAlternativeExclusionInput {

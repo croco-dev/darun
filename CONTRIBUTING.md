@@ -586,6 +586,19 @@ PR CI는 MongoDB 8 이미지의 Linux 6.19 기동 호환 문제를 피하려고 
 CONTENT_SYNC_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55447/darun_content_sync CONTENT_SYNC_TEST_MONGODB_URI=mongodb://127.0.0.1:27047 CONTENT_SYNC_TEST_PROXY_PORT=27048 pnpm --filter graphql-api exec vitest run __tests__/contentSync.mongodb.test.ts __tests__/contentSyncMigration.test.ts
 ```
 
+## 상품 공개 중지와 재공개
+
+`PRODUCT_VISIBILITY_WRITES_ENABLED`는 기본값이 `false`입니다. DB migration,
+GraphQL API와 검색 worker, 서비스 웹과 Visual이 모두 새 읽기 계약으로 배포되고
+이전 CDN 캐시가 만료되거나 제거된 뒤에만 운영 배포 변수로 `true`를 설정합니다.
+중지된 상품이 있는 동안에는 공개 상태를 확인하는 버전으로 롤백해야 합니다.
+플래그를 끄면 새 상태 변경만 막으며 중지된 상품은 계속 숨깁니다.
+
+중지와 재공개는 최초 발행일과 주소를 그대로 유지합니다. 중지가 저장되면
+GraphQL 공개 조회에서 즉시 제외됩니다. 검색 worker는 같은 revision으로
+검색 문서를 비활성화합니다. 색인 반영 상태는 관리자에서 별도로 확인하고,
+실패 시 기존 검색 색인 다시 요청으로 최신 revision을 다시 처리할 수 있습니다.
+
 ## UX 플로 기능 출시 절차 (VISUAL_FLOW_WRITES_ENABLED)
 
 UX 플로 API는 `VISUAL_FLOW_WRITES_ENABLED` 환경 변수로 쓰기를 제어합니다. 값이 정확히 `true`일 때만 플로 생성·수정·삭제 mutation이 동작하고, 값이 없거나 `false`, 그 외 어떤 값이어도 Admin 권한 검사를 통과한 뒤 DB 작업 전에 `product-flow/writes-disabled` 오류로 거절합니다. 조회와 "플로가 참조 중인 스크린샷 삭제·플랫폼 변경 거절" 방어는 flag 값과 무관하게 항상 동작합니다. 기본값은 `false`입니다.

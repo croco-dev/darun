@@ -6,6 +6,7 @@ const SECRET_ARGUMENTS: Record<string, true> = { apiKey: true, braveApiKey: true
 const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['recordAdminProductContentReview', ['memo', 'referenceUrl']],
   ['correctAdminCompany', ['memo', 'referenceUrl']],
+  ['setAdminProductVisibility', ['reason']],
   ['createProduct', ['officialUrl']],
 ]);
 const ADMIN_JOB_PAGE_FIELDS = new Set(['translationJobPage', 'productDescriptionJobPage']);

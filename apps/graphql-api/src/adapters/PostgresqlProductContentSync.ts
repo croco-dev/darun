@@ -497,16 +497,17 @@ export class PostgresqlProductContentSync implements ProductContentSync {
         product.id,
         new SearchableProduct({
           id: product.id,
-          name: product.name,
+          name: product.visibilityPaused ? '' : product.name,
           slug: product.slug,
-          summary: product.summary,
-          description: product.description,
-          tags: claimed.tags,
-          category: product.categoryIds[0] ?? '',
-          categoryText: claimed.categoryText,
+          summary: product.visibilityPaused ? '' : product.summary,
+          description: product.visibilityPaused ? '' : product.description,
+          tags: product.visibilityPaused ? [] : claimed.tags,
+          category: product.visibilityPaused ? '' : (product.categoryIds[0] ?? ''),
+          categoryText: product.visibilityPaused ? [] : claimed.categoryText,
           createdAt: product.createdAt,
           publishedAt: product.publishedAt ?? undefined,
           sourceRevision: product.contentRevision.toString(),
+          visibilityPaused: product.visibilityPaused,
         })
       );
       if (!indexed) throw new Error('SEARCH_WRITE_FAILED');

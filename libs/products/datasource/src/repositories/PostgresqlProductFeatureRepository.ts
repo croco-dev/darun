@@ -8,11 +8,13 @@ import {
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, exists, inArray } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { productFeatures } from '../entities/ProductFeaturesSchema';
+import { products } from '../entities/ProductSchema';
 import { beginProductContentWrite } from './productContentSync';
+import { productNotPaused } from './publicProduct';
 
 @Service(ProductFeatureRepositoryToken)
 export class PostgresqlProductFeatureRepository implements ProductFeatureRepository {
@@ -96,11 +98,19 @@ export class PostgresqlProductFeatureRepository implements ProductFeatureReposit
       });
   }
 
-  async findOneById(id: string): Promise<ProductFeature | null> {
+  async findOneById(id: string, options?: { excludePaused?: boolean }): Promise<ProductFeature | null> {
+    const notPaused = options?.excludePaused
+      ? exists(
+          this.db
+            .select({ id: products.id })
+            .from(products)
+            .where(and(eq(products.id, productFeatures.productId), productNotPaused))
+        )
+      : undefined;
     return this.db
       .select()
       .from(productFeatures)
-      .where(eq(productFeatures.id, id))
+      .where(and(eq(productFeatures.id, id), notPaused))
       .limit(1)
       .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
   }

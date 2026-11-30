@@ -33,6 +33,7 @@ import { AdminProductContentReviewsResolver } from './graphql/AdminProductConten
 import { AdminProductPublishReviewFieldResolver } from './graphql/AdminProductPublishReview.field.resolver';
 import { AdminProductPublishReviewQueryResolver } from './graphql/AdminProductPublishReview.query.resolver';
 import { AdminProductUsageConditionsResolver } from './graphql/AdminProductUsageConditions.resolver';
+import { AdminProductVisibilityResolver } from './graphql/AdminProductVisibility.resolver';
 import { ExistingProductCandidatesResolver } from './graphql/ExistingProductCandidates.resolver';
 import { HealthResolver } from './graphql/Health.resolver';
 import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
@@ -42,6 +43,7 @@ export const resolvers: NonEmptyArray<Function> = [
   AdminCompanyCorrectionsResolver,
   AdminProductContentReviewsResolver,
   AdminProductUsageConditionsResolver,
+  AdminProductVisibilityResolver,
   AdminProductCategoriesResolver,
   AdminFeatureScreenshotsResolver,
   ExistingProductCandidatesResolver,

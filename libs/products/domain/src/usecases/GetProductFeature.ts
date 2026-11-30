@@ -9,7 +9,9 @@ export class GetProductFeature {
     private readonly productFeatureRepository: ProductFeatureRepository
   ) {}
 
-  async execute({ id }: { id: string }) {
-    return this.productFeatureRepository.findOneById(id);
+  async execute({ id, excludePaused }: { id: string; excludePaused?: boolean }) {
+    return excludePaused
+      ? this.productFeatureRepository.findOneById(id, { excludePaused: true })
+      : this.productFeatureRepository.findOneById(id);
   }
 }

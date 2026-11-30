@@ -12,6 +12,7 @@ export class SearchableProduct {
   public createdAt?: Date;
   public publishedAt?: Date;
   public sourceRevision?: string;
+  public visibilityPaused?: boolean;
 
   constructor({
     id,
@@ -27,6 +28,7 @@ export class SearchableProduct {
     createdAt,
     publishedAt,
     sourceRevision,
+    visibilityPaused,
   }: {
     id?: string;
     slug: string;
@@ -41,6 +43,7 @@ export class SearchableProduct {
     createdAt?: Date;
     publishedAt?: Date;
     sourceRevision?: string;
+    visibilityPaused?: boolean;
   }) {
     this.slug = slug;
     this.name = name;
@@ -54,6 +57,7 @@ export class SearchableProduct {
     this.createdAt = createdAt;
     this.publishedAt = publishedAt;
     this.sourceRevision = sourceRevision;
+    this.visibilityPaused = visibilityPaused;
 
     if (id) {
       this.id = id;

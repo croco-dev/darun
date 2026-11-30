@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, ChevronLeft, ChevronRight, LogoImage } from '@darun/ui';
-import { AdminPanel, AdminEmptyState } from '@darun/ui-admin';
+import { AdminPanel, AdminEmptyState, AdminErrorState } from '@darun/ui-admin';
 import { useReactTable, getCoreRowModel, createColumnHelper, flexRender } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { useProductListTable } from './useProductListTable';
@@ -65,8 +65,9 @@ const columns = [
   }),
 ];
 
-export function ProductListTable() {
+export function ProductListTable({ pausedOnly = false }: { pausedOnly?: boolean }) {
   const {
+    error,
     products,
     totalCount,
     hasPreviousPage,
@@ -75,7 +76,7 @@ export function ProductListTable() {
     isNavigating,
     loadNextPage,
     loadPreviousPage,
-  } = useProductListTable();
+  } = useProductListTable(pausedOnly);
 
   const rows = useMemo(() => products.map(product => product.node), [products]);
   const table = useReactTable({
@@ -84,10 +85,18 @@ export function ProductListTable() {
     getCoreRowModel: getCoreRowModel(),
   });
 
+  if (error) {
+    return <AdminErrorState title="서비스 목록을 불러오지 못했습니다." />;
+  }
+
   if (products.length === 0) {
     return (
       <AdminPanel className="p-8">
-        <AdminEmptyState title="등록된 서비스가 없습니다." description="새로운 서비스를 추가해보세요." />
+        {pausedOnly ? (
+          <AdminEmptyState title="공개 중지된 서비스가 없습니다." />
+        ) : (
+          <AdminEmptyState title="등록된 서비스가 없습니다." description="새로운 서비스를 추가해보세요." />
+        )}
       </AdminPanel>
     );
   }

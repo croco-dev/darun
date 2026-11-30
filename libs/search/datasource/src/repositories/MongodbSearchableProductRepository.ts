@@ -128,6 +128,7 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
           },
         },
       },
+      { $match: { visibilityPaused: { $ne: true } } },
       ...(eligibleProductIds === undefined ? [] : [{ $match: { productId: { $in: eligibleProductIds } } }]),
       { $addFields: { searchScore: { $meta: 'searchScore' } } },
       { $limit: effectiveLimit },
@@ -157,6 +158,7 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
       createdAt: product.createdAt,
       publishedAt: product.publishedAt,
       sourceRevision: revision,
+      visibilityPaused: product.visibilityPaused === true,
     };
     // Missing is the only legacy form. The invalid branch deliberately aborts the
     // atomic pipeline, so malformed revisions cannot be overwritten after a race.

@@ -19,6 +19,6 @@ export class FeatureQueryResolver {
 
   @Query(() => Feature, { nullable: true })
   public feature(@Arg('id', () => ID) id: string) {
-    return this.getProductFeature.execute({ id });
+    return this.getProductFeature.execute({ id, excludePaused: true });
   }
 }

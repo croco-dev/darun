@@ -1,6 +1,7 @@
 'use client';
 
 import { useApolloClient } from '@apollo/client/react';
+import { PausedProductsOnProductListTableDocument } from '@darun/provider-graphql';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useState } from 'react';
 import { AllProductsOnProductListTableDocument } from '../ProductListTable';
@@ -14,7 +15,7 @@ export function useProductListRefreshButton() {
     setIsRefreshing(true);
     try {
       await apolloClient.refetchQueries({
-        include: [AllProductsOnProductListTableDocument],
+        include: [AllProductsOnProductListTableDocument, PausedProductsOnProductListTableDocument],
       });
       notifications.show({ message: '서비스 목록을 새로 불러왔어요.', color: 'teal' });
     } catch (error) {

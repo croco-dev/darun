@@ -273,7 +273,10 @@ export class ProductQueryResolver {
 
   @Authorized([AuthRole.Admin])
   @Query(() => ProductConnection)
-  public async allProducts(@Args(() => ConnectionArgs) connectionArgs: ConnectionArgs): Promise<ProductConnection> {
+  public async allProducts(
+    @Args(() => ConnectionArgs) connectionArgs: ConnectionArgs,
+    @Arg('pausedOnly', () => Boolean, { nullable: true }) pausedOnly?: boolean
+  ): Promise<ProductConnection> {
     const { cursor, limit, type } = Connection.verifyArgs(connectionArgs);
     const decoded = cursor ? Cursor.decode(cursor, ['id'] as const) : undefined;
 
@@ -281,6 +284,7 @@ export class ProductQueryResolver {
       cursor: decoded,
       limit,
       type,
+      pausedOnly,
     });
 
     return Connection.create({

@@ -11,7 +11,7 @@ import {
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { productFeatureScreenshotRefs } from '../entities/ProductFeatureScreenshotRefsSchema';
@@ -20,6 +20,7 @@ import { productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { lockProductSource } from './productSourceMutex';
+import { productNotPaused, publicProduct } from './publicProduct';
 
 const refs = productFeatureScreenshotRefs;
 const screenshotFields = {
@@ -50,7 +51,7 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
             productScreenshots,
             and(eq(productScreenshots.id, refs.productScreenshotId), eq(productScreenshots.productId, products.id))
           )
-          .where(and(inArray(refs.featureId, featureIds), isNotNull(products.publishedAt)))
+          .where(and(inArray(refs.featureId, featureIds), publicProduct))
           .unionAll(
             this.db
               .select({
@@ -63,7 +64,8 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
                 priority: legacy.priority,
               })
               .from(legacy)
-              .where(inArray(legacy.featureId, featureIds))
+              .innerJoin(products, eq(products.id, legacy.productId))
+              .where(and(inArray(legacy.featureId, featureIds), productNotPaused))
           )
           .orderBy(({ source, position, priority, id }) => [asc(source), asc(position), desc(priority), asc(id)]);
         const byFeature = groupBy(rows, row => row.featureId);

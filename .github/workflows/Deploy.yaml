@@ -116,6 +116,7 @@ jobs:
           OPEN_ROUTER_API_KEY: ${{ secrets.OPEN_ROUTER_API_KEY }}
           CURSOR_SIGNATURE_SECRET: ${{ secrets.CURSOR_SIGNATURE_SECRET }}
           VISUAL_FLOW_WRITES_ENABLED: ${{ vars.VISUAL_FLOW_WRITES_ENABLED || 'false' }}
+          PRODUCT_VISIBILITY_WRITES_ENABLED: ${{ vars.PRODUCT_VISIBILITY_WRITES_ENABLED || 'false' }}
           VOTE_IP_SALT: ${{ secrets.VOTE_IP_SALT }}
       - name: Verify deployed GraphQL
         if: steps.revision.outputs.deploy == 'true'

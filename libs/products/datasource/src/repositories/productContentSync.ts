@@ -31,6 +31,7 @@ function canonical(source: ProductContentSource): string {
       description: source.product.description,
       categoryIds: [...source.product.categoryIds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       publishedAt: source.product.publishedAt,
+      visibilityPaused: source.product.visibilityPaused,
     },
     features: sorted(source.features).map(({ id, name, summary }) => ({
       id,

@@ -6,6 +6,7 @@ import { AdminModal, AdminPanel } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
 import { ProductTranslationRecovery } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import { ProductVisibilityControl } from './ProductVisibilityControl';
 
 type ProductDetailInfoSectionProps = {
   slug: string;
@@ -55,6 +56,7 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
             <PublishProductButton slug={slug} />
           </div>
         </div>
+        <ProductVisibilityControl slug={slug} />
       </AdminPanel>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="기본 정보 수정">
         <EditProductInfo
