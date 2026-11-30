@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@apollo/client": "catalog:",
-    "@croco/utils-next-font-pretendard": "0.0.2",
+    "@croco/utils-next-font-pretendard": "0.0.6",
     "@darun/provider-auth/client": "workspace:*",
     "@darun/provider-auth/server": "workspace:*",
     "@darun/provider-graphql": "workspace:*",
@@ -23,7 +23,7 @@
     "@darun/utils-router": "workspace:*",
     "@darun/utils-structure-react": "workspace:*",
     "date-fns": "3.6.0",
-    "isomorphic-dompurify": "3.8.0",
+    "isomorphic-dompurify": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "next-client-cookies": "catalog:",

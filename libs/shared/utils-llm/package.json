@@ -19,7 +19,7 @@
     "typecheck": "tsrs --noEmit --incremental false"
   },
   "dependencies": {
-    "openai": "5.20.2"
+    "openai": "5.23.2"
   },
   "devDependencies": {
     "@darun/utils-tsconfig": "workspace:*",

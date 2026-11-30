@@ -12,9 +12,9 @@
     "@darun/products-feature": "workspace:*",
     "@darun/ui": "workspace:*",
     "@darun/utils-router": "workspace:*",
-    "isomorphic-dompurify": "3.8.0",
+    "isomorphic-dompurify": "catalog:",
     "lucide-react": "catalog:",
-    "react-medium-image-zoom": "5.2.10"
+    "react-medium-image-zoom": "5.4.9"
   },
   "peerDependencies": {
     "@apollo/client": "catalog:",

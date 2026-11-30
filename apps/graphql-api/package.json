@@ -58,24 +58,24 @@
     "@sentry/profiling-node": "catalog:",
     "@typegoose/typegoose": "catalog:",
     "cloudinary": "catalog:",
-    "dataloader": "2.2.2",
-    "drizzle-kit": "0.31.10",
+    "dataloader": "2.2.3",
+    "drizzle-kit": "0.31.11",
     "drizzle-orm": "catalog:",
     "firebase-admin": "catalog:",
     "graphql": "catalog:",
-    "graphql-scalars": "1.25.0",
+    "graphql-scalars": "1.26.0",
     "mongoose": "catalog:",
-    "parse5": "8.0.0",
-    "postgres": "3.4.8",
+    "parse5": "8.1.1",
+    "postgres": "3.4.9",
     "reflect-metadata": "catalog:",
     "type-graphql": "catalog:",
     "typedi": "catalog:"
   },
   "devDependencies": {
     "@darun/utils-vitest-config": "workspace:*",
-    "@types/aws-lambda": "8.10.134",
+    "@types/aws-lambda": "8.10.164",
     "esbuild": "catalog:",
-    "sst": "4.17.1",
+    "sst": "4.17.2",
     "vitest": "catalog:"
   }
 }

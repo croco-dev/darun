@@ -11,12 +11,13 @@
   "dependencies": {
     "@darun/products-domain": "workspace:*",
     "@darun/utils-llm": "workspace:*",
-    "dataloader": "2.2.2"
+    "dataloader": "2.2.3"
   },
   "peerDependencies": {
     "@darun/provider-database": "workspace:*",
     "@typegoose/typegoose": "catalog:",
     "drizzle-orm": "catalog:",
+    "mongoose": "catalog:",
     "reflect-metadata": "catalog:",
     "typedi": "catalog:"
   },

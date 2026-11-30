@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@apollo/client": "catalog:",
-    "@croco/utils-next-font-pretendard": "0.0.2",
+    "@croco/utils-next-font-pretendard": "0.0.6",
     "@darun/companies-feature": "workspace:*",
     "@darun/magazines-feature": "workspace:*",
     "@darun/magazines-shell": "workspace:*",
@@ -38,7 +38,7 @@
     "@mantine/form": "catalog:",
     "@mantine/hooks": "catalog:",
     "@mantine/notifications": "catalog:",
-    "dayjs": "1.11.19",
+    "dayjs": "1.11.23",
     "ipaddr.js": "2.5.0",
     "lucide-react": "catalog:",
     "next": "catalog:",
@@ -50,9 +50,9 @@
     "@darun/utils-vitest-config": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "postcss": "8.5.6",
+    "postcss": "8.5.33",
     "postcss-simple-vars": "7.0.1",
-    "sass": "1.97.3",
+    "sass": "1.108.2",
     "vitest": "catalog:"
   }
 }

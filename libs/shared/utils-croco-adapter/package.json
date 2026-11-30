@@ -19,7 +19,7 @@
   "dependencies": {
     "@croco/framework-context": "0.0.2",
     "@croco/problems-core": "0.0.2",
-    "@croco/utils-next-font-pretendard": "0.0.2",
+    "@croco/utils-next-font-pretendard": "0.0.6",
     "@darun/utils-structure-react": "workspace:*"
   },
   "peerDependencies": {

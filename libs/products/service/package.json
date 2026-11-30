@@ -9,7 +9,7 @@
     "typecheck": "tsrs --noEmit --incremental false"
   },
   "dependencies": {
-    "@aws-sdk/client-sqs": "3.1133.0",
+    "@aws-sdk/client-sqs": "3.1175.0",
     "@darun/products-domain": "workspace:*",
     "@darun/utils-llm": "workspace:*",
     "typedi": "catalog:"

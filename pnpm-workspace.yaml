@@ -21,7 +21,7 @@ overrides:
   shell-quote: ">=1.11.0"
   velocityjs: ">=2.1.7"
   websocket-driver: ">=0.7.5"
-  next: "16.4.1"
+  next: "16.4.6"
   handlebars: ">=4.7.10"
   '@opentelemetry/api': 1.9.1
 
@@ -29,8 +29,8 @@ allowBuilds:
   '@apollo/protobufjs': true
   '@firebase/util': true
   '@parcel/watcher': true
-  '@sentry-internal/node-cpu-profiler': true
   '@sentry/cli': true
+  '@sentry/node-cpu-profiler': true
   '@swc/core': true
   core-js: true
   esbuild: true
@@ -46,28 +46,28 @@ allowBuilds:
 catalog:
   # Toolchain
   typescript: 6.0.3
-  vitest: 4.1.10
-  '@vitest/coverage-v8': 4.1.10
-  '@vitest/ui': 4.1.10
-  turbo: 2.10.7
-  lefthook: 1.12.3
+  vitest: 4.1.12
+  '@vitest/coverage-v8': 4.1.12
+  '@vitest/ui': 4.1.12
+  turbo: 2.11.13
+  lefthook: 1.13.6
   oxfmt: 0.80.0
   oxlint: 1.95.0
 
   # React / Next
-  react: 19.2.6
-  react-dom: 19.2.6
-  '@types/react': 19.2.14
-  '@types/react-dom': 19.2.4
-  next: 16.4.1
-  next-intl: 4.8.2
-  next-client-cookies: 2.1.0
+  react: 19.3.1
+  react-dom: 19.3.1
+  '@types/react': 19.3.0
+  '@types/react-dom': 19.3.0
+  next: 16.4.6
+  next-intl: 4.15.3
+  next-client-cookies: 2.1.3
 
   # Apollo / GraphQL
-  '@apollo/client': 4.2.0
-  '@apollo/server': 5.5.1
-  graphql: 16.12.0
-  type-graphql: 2.0.0-rc.2
+  '@apollo/client': 4.3.8
+  '@apollo/server': 5.5.2
+  graphql: 16.15.0
+  type-graphql: 2.0.0-rc.4
 
   # DI / reflect
   reflect-metadata: 0.2.2
@@ -75,7 +75,7 @@ catalog:
 
   # DB / ORM
   '@typegoose/typegoose': 13.5.0
-  drizzle-orm: 0.45.2
+  drizzle-orm: 0.45.4
   mongoose: 9.9.5
 
   # Serverless / Backend tools
@@ -83,44 +83,49 @@ catalog:
   serverless-esbuild: 1.55.1
   serverless-offline: 14.4.0
   serverless-prune-plugin: 2.1.0
-  '@as-integrations/aws-lambda': 4.0.1
-  cloudinary: 2.10.0
-  firebase: 10.8.1
-  firebase-admin: 13.6.1
+  '@as-integrations/aws-lambda': 4.1.0
+  cloudinary: 2.11.0
+  firebase: 10.14.1
+  firebase-admin: 13.10.0
 
   # Sentry
-  '@sentry/nextjs': 10.75.2
-  '@sentry/aws-serverless': 10.38.0
+  '@sentry/nextjs': 10.78.0
+  '@sentry/aws-serverless': 10.78.0
   '@sentry/esbuild-plugin': 4.9.1
-  '@sentry/profiling-node': 10.38.0
+  '@sentry/profiling-node': 10.78.0
 
   # Styling / UI primitives
-  tailwindcss: 4.3.3
-  '@tailwindcss/postcss': 4.3.3
-  autoprefixer: 10.4.21
+  tailwindcss: 4.3.5
+  '@tailwindcss/postcss': 4.3.5
+  autoprefixer: 10.7.0
   class-variance-authority: 0.7.1
   clsx: 2.1.1
-  tailwind-merge: 2.6.0
+  tailwind-merge: 2.6.2
   lucide-react: 0.468.0
 
   # Mantine
-  '@mantine/core': 9.5.1
-  '@mantine/hooks': 9.5.1
-  '@mantine/form': 9.5.1
-  '@mantine/dropzone': 9.5.1
-  '@mantine/notifications': 9.5.1
+  '@mantine/core': 9.8.2
+  '@mantine/hooks': 9.8.2
+  '@mantine/form': 9.8.2
+  '@mantine/dropzone': 9.8.2
+  '@mantine/notifications': 9.8.2
 
   # React form / date
-  react-hook-form: 7.71.2
+  react-hook-form: 7.92.0
   react-day-picker: 9.14.0
   react-dropzone: 15.0.0
-  sonner: 2.0.7
+  sonner: 2.0.8
 
   # Testing
-  '@testing-library/jest-dom': 6.9.1
-  '@playwright/test': 1.59.1
+  '@testing-library/jest-dom': 6.10.0
+  '@playwright/test': 1.65.1
 
   # Build tools
-  esbuild: 0.27.3
+  esbuild: 0.27.7
   babel-plugin-react-compiler: 1.0.0
-  graphql-tag-swc-plugin: 1.1.0
+  graphql-tag-swc-plugin: 1.1.1
+
+  # Analytics / sanitize (shared across packages; one copy each)
+  posthog-js: 1.453.2
+  # 3.20+ pulls jsdom 30, which becomes the vitest jsdom environment and breaks URL.createObjectURL.
+  isomorphic-dompurify: 3.19.0

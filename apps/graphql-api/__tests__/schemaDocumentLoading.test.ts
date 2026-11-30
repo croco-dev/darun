@@ -22,7 +22,7 @@ async function loadFixtureDocuments(includeMalformedDocument: boolean) {
     writeFileSync(path.join(directory, 'invalid.ts'), 'const document = gql`query Malformed {`;');
   }
   const context = await loadContext(path.join(providerRoot, 'codegen.ts'));
-  context.updateConfig({ cwd: providerRoot });
+  context.cwd = providerRoot;
   return context.loadDocuments(path.join(directory, '*.ts'));
 }
 

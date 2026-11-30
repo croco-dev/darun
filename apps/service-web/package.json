@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@apollo/client": "catalog:",
-    "@croco/utils-next-font-pretendard": "0.0.2",
+    "@croco/utils-next-font-pretendard": "0.0.6",
     "@darun/analytics-client": "workspace:*",
     "@darun/magazines-shell": "workspace:*",
     "@darun/opengraph-shell": "workspace:*",
@@ -33,24 +33,24 @@
     "@darun/utils-structure-react": "workspace:*",
     "@sentry/nextjs": "catalog:",
     "date-fns": "3.6.0",
-    "framer-motion": "12.38.0",
+    "framer-motion": "12.43.0",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "next-client-cookies": "catalog:",
     "next-intl": "catalog:",
     "normalize.css": "8.0.1",
-    "parse5": "8.0.0",
+    "parse5": "8.1.1",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@next/bundle-analyzer": "16.2.12",
+    "@next/bundle-analyzer": "16.4.6",
     "@playwright/test": "catalog:",
-    "@types/markdown-it": "14.1.2",
+    "@types/markdown-it": "14.2.0",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "graphql-tag-swc-plugin": "catalog:",
-    "markdown-it": "14.1.1",
+    "markdown-it": "14.3.3",
     "vitest": "catalog:"
   }
 }

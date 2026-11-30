@@ -10,8 +10,8 @@
     "typecheck": "tsrs --noEmit --incremental false"
   },
   "dependencies": {
-    "@graphql-codegen/cli": "6.0.0",
-    "@graphql-codegen/client-preset": "6.1.2",
+    "@graphql-codegen/cli": "6.3.1",
+    "@graphql-codegen/client-preset": "6.2.3",
     "@graphql-typed-document-node/core": "3.2.0"
   },
   "devDependencies": {
