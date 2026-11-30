@@ -16,8 +16,9 @@ export function escapeMarkdown(text: string): string {
 }
 
 function escapeCategoryLabel(label: string): string {
-  return escapeMarkdown(label)
-    .replace(/[~.+!-]/g, '\\$&')
+  return label
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[\\[\]()`*_#~.+!-]/g, '\\$&')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');

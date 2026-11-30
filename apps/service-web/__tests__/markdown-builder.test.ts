@@ -265,9 +265,9 @@ describe('buildCategoryMarkdown', () => {
   });
 
   it('Markdown 문법 모양의 이름도 홈과 상세에서 그대로 표시한다', () => {
-    const category = { slug: 'fixture', label: '1. A &copy; <b>B</b> ~~C~~' };
+    const category = { slug: 'fixture', label: String.raw`1. A \~ &copy; <b>B</b> ~~C~~` };
     const renderer = new MarkdownIt({ html: true });
-    const literalLabel = '1. A &amp;copy; &lt;b&gt;B&lt;/b&gt; ~~C~~';
+    const literalLabel = String.raw`1. A \~ &amp;copy; &lt;b&gt;B&lt;/b&gt; ~~C~~`;
 
     const home = renderer.render(buildHomeMarkdown({ locale: 'ko', categories: [category], featuredProducts: [] }));
     const detail = renderer.render(buildCategoryMarkdown({ locale: 'ko', category, products: [] }));
