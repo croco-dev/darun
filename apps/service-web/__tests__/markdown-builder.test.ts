@@ -218,6 +218,26 @@ describe('buildProductMarkdown', () => {
 });
 
 describe('buildProductAlternativesMarkdown', () => {
+  it.each([buildProductMarkdown, buildProductAlternativesMarkdown])('escapes editorial descriptions in %s', build => {
+    const markdown = build({
+      locale: 'en',
+      product: { name: 'Figma', slug: 'figma' },
+      alternatives: [
+        {
+          name: 'Penpot',
+          slug: 'penpot',
+          summary: 'Open source design',
+          reason: '<example> & overview',
+          difference: 'One workspace\n[Separate file](example)',
+        },
+        { name: 'Another product', slug: 'another' },
+      ],
+    });
+    expect(markdown).toContain('**Why we recommend it:** &lt;example&gt; &amp; overview');
+    expect(markdown).toContain(String.raw`**How it differs:** One workspace \[Separate file\]\(example\)`);
+    expect(markdown.match(/Why we recommend it/g)).toHaveLength(1);
+  });
+
   it('대안 서비스 목록과 canonical URL을 생성한다', () => {
     const md = buildProductAlternativesMarkdown({
       locale: 'en',

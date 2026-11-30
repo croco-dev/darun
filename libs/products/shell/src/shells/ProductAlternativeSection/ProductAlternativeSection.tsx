@@ -42,7 +42,11 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
 
   return (
     <ProductSectionContent error={error} refetch={refetch}>
-      <ProductAlternativesContent slug={slug} locale={locale} alternatives={data?.productBySlug?.alternatives ?? []} />
+      <ProductAlternativesContent
+        slug={slug}
+        locale={locale}
+        alternatives={data?.productBySlug?.alternativeDetails ?? []}
+      />
     </ProductSectionContent>
   );
 }

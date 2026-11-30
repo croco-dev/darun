@@ -4,6 +4,7 @@ import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions 
 import type { CreateProduct, ReorderProductScreenshots, UpdateProductFeature } from '@darun/products-domain';
 import { ProductMutationResolver, ProductScreenshotOrderMutationResolver } from '@darun/products-feature/server';
 import type { Drizzle } from '@darun/provider-database';
+import type { AlternativeProductDescription } from '@darun/recommendation-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { createSentryApolloLogPlugin, sentryRequestRedaction } from '@darun/utils-sentry';
 import * as Sentry from '@sentry/node';
@@ -60,6 +61,21 @@ beforeAll(async () => {
         throw new Error(`Synthetic creation failure: ${officialUrl?.trim()}`);
       },
     } satisfies Pick<CreateProduct, 'execute'>,
+    getProductUseCase: {
+      async execute() {
+        return { id: 'fixture-product' };
+      },
+    },
+    updateAlternativeProductUseCase: {
+      async updateDescription(
+        _productId: string,
+        _relationId: string,
+        _version: number,
+        copy: AlternativeProductDescription
+      ) {
+        throw Object.assign(new Error('Synthetic alternative description storage failure'), { params: copy });
+      },
+    },
   });
   const corrections = new AdminCompanyCorrectionsResolver(
     new CorrectCompany(
@@ -150,6 +166,45 @@ it.each(['variables', 'inline'] as const)('기능 보관 메모의 %s 입력이 
   expect(events).toHaveLength(1);
   expect(events[0].exception?.values?.[0].value).toContain('Synthetic archive storage failure');
   expect(JSON.stringify(events[0])).not.toContain(memo);
+});
+
+it.each(['variables', 'inline'] as const)('공개하지 못한 대안 문구를 %s 오류 진단에서 가린다', async encoding => {
+  const descriptions = {
+    reasonKo: `alternative-copy-1-${randomUUID()}`,
+    differenceKo: `alternative-copy-2-${randomUUID()}`,
+    reasonEn: `alternative-copy-3-${randomUUID()}`,
+    differenceEn: `alternative-copy-4-${randomUUID()}`,
+  };
+  const input = { relationId: 'fixture-relation', expectedVersion: 0, ...descriptions };
+  const inline = Object.entries(input)
+    .map(([field, value]) => `${field}: ${JSON.stringify(value)}`)
+    .join(', ');
+  const query =
+    encoding === 'variables'
+      ? 'mutation AlternativeDescriptionTelemetry($input: UpdateManualAlternativeDescriptionInput!) { updateManualAlternativeDescription(slug: "source", input: $input) }'
+      : `mutation AlternativeDescriptionTelemetry { updateManualAlternativeDescription(slug: "source", input: { ${inline} }) }`;
+  const body = { query, ...(encoding === 'variables' ? { variables: { input } } : {}) };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+      message: 'Internal server error',
+      path: ['updateManualAlternativeDescription'],
+    });
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].exception?.values?.[0].value).toContain('Synthetic alternative description storage failure');
+  expect(events[0].extra?.query).toContain('AlternativeDescriptionTelemetry');
+  const sent = JSON.stringify(events[0]);
+  for (const value of Object.values(descriptions)) expect(sent.includes(value)).toBe(false);
 });
 
 it.each([

@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import React, { act, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { serializeAlternativeDetails } from '../../utils/alternativeSnapshot';
 import { AlternativeProductSection } from './AlternativeProductSection';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -20,7 +21,7 @@ const messages = {
       description: 'Explore the catalog',
       button: 'Search',
     },
-    list: { feature: { title: 'Key features' }, browseMore: 'Browse more' },
+    list: { feature: { title: 'Key features' }, browseMore: 'Browse more', reason: 'Reason', difference: 'Difference' },
   },
   ProductDetail: { compareButton: { add: 'Add to comparison' } },
 };
@@ -57,7 +58,12 @@ it.each([
         },
       ],
     })).reverse();
-    let currentAlternatives = alternatives;
+    let currentAlternatives = alternatives.map(product => ({
+      __typename: 'ProductAlternative',
+      product,
+      reason: null as string | null,
+      difference: null,
+    }));
     const operations: {
       name: string | undefined;
       variables: Record<string, unknown>;
@@ -78,7 +84,7 @@ it.each([
                 productBySlug: {
                   __typename: 'Product',
                   id: 'source',
-                  alternatives: currentAlternatives,
+                  alternativeDetails: currentAlternatives,
                 },
               },
             });
@@ -98,7 +104,7 @@ it.each([
                 <AlternativeProductSection
                   key={key}
                   slug="source"
-                  alternativeIds={currentAlternatives.map(p => p.id)}
+                  alternativeSnapshot={serializeAlternativeDetails(currentAlternatives)}
                 />
               </Suspense>
             </ApolloProvider>
@@ -130,15 +136,25 @@ it.each([
       await renderSection('warm');
       expect(operations).toHaveLength(1);
       if (count > 0) {
-        const removedProduct = currentAlternatives[0];
+        const example = '<example> Reason for choosing this product';
+        currentAlternatives = [{ ...currentAlternatives[0], reason: example }, ...currentAlternatives.slice(1)];
+        await renderSection('after-description-edit');
+        expect(operations).toHaveLength(2);
+        expect(container.querySelector('dl')?.textContent).toContain(example);
+        expect(container.querySelector('example')).toBeNull();
+        const removedProduct = currentAlternatives[0].product;
         currentAlternatives = currentAlternatives.slice(1);
         await renderSection('after-exclusion');
-        expect(operations.map(operation => operation.name)).toEqual([featureOperation, featureOperation]);
+        expect(operations.map(operation => operation.name)).toEqual([
+          featureOperation,
+          featureOperation,
+          featureOperation,
+        ]);
         expect(container.textContent).not.toContain(removedProduct.name);
         expect(!!container.querySelector('[data-testid="alt-empty"]')).toBe(count === 1);
         expect(container.querySelectorAll('[data-testid="compare-button"]')).toHaveLength(count - 1);
         await renderSection('after-exclusion-warm');
-        expect(operations).toHaveLength(2);
+        expect(operations).toHaveLength(3);
       }
     } finally {
       await act(async () => root.unmount());

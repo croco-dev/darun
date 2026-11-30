@@ -59,7 +59,11 @@ describe('AlternativeProductList', () => {
 
     act(() => {
       root?.render(
-        <AlternativeProductList.ViewComponent slug="base-slug" alternatives={mockAlternatives} locale="ko" />
+        <AlternativeProductList.ViewComponent
+          slug="base-slug"
+          alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
+          locale="ko"
+        />
       );
     });
 

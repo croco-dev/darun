@@ -8,6 +8,7 @@ import { AlternativeProduct, GetAlternativeProducts, UpdateAlternativeProduct } 
 import { PostgresqlTranslationRepository } from '@darun/translation-datasource';
 import { TranslationService, computeSourceHash } from '@darun/translation-domain';
 import { AuthRole, createAuthChecker } from '@darun/utils-apollo-server';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres, { type Sql } from 'postgres';
@@ -30,6 +31,12 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
     });
   const rows = () =>
     client`select id, alternative_product_id from alternative_products where product_id = 'source' order by alternative_product_id`;
+  const koreanDescription = {
+    reasonKo: '초대 없이 함께 편집할 수 있어요.',
+    differenceKo: '오프라인 편집은 지원하지 않아요.',
+    reasonEn: null,
+    differenceEn: null,
+  };
 
   beforeAll(async () => {
     const target = new URL(url!);
@@ -65,6 +72,76 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
       await client`drop function if exists reject_alternative_write()`;
       await client.end({ timeout: 5 });
     }
+  });
+
+  it('대안 교체와 같은 잠금에서 설명을 저장하고, 롤백·오래된 편집·삭제 후 재연결을 구별한다', async () => {
+    const descriptionConnection = postgres(url!, { max: 1, connect_timeout: 5 });
+    const [{ pid }] = await descriptionConnection<{ pid: number }[]>`select pg_backend_pid() as pid`;
+    const writer = new PostgresqlAlternativeProductRepository(drizzle(descriptionConnection));
+    const reader = new PostgresqlAlternativeProductRepository(drizzle(client));
+    const kept = () =>
+      reader.findManyByProductId('source').then(items => items.find(item => item.alternativeProductId === 'keep'));
+    expect((await kept())?.description).toEqual({
+      reasonKo: null,
+      differenceKo: null,
+      reasonEn: null,
+      differenceEn: null,
+      version: 0,
+    });
+    const blocked = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const listWriter = new PostgresqlAlternativeProductRepository(drizzle(client), async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('alternative-products:source', 0))`);
+      blocked.resolve();
+      await release.promise;
+      return async () => {};
+    });
+    const replacement = listWriter.replaceByProductId('source', ['keep', 'added']);
+    await blocked.promise;
+    const edit = writer.updateDescription('source', 'kept-id', 0, koreanDescription);
+    try {
+      await expect
+        .poll(async () => {
+          const [activity] = await client<
+            { wait_event: string | null }[]
+          >`select wait_event from pg_stat_activity where pid = ${pid}`;
+          return activity?.wait_event;
+        })
+        .toBe('advisory');
+    } finally {
+      release.resolve();
+      try {
+        await Promise.all([replacement, edit]);
+      } finally {
+        await descriptionConnection.end({ timeout: 5 });
+      }
+    }
+    expect(await kept()).toMatchObject({ id: 'kept-id', description: { ...koreanDescription, version: 1 } });
+    await expect(repository.updateDescription('source', 'kept-id', 0, koreanDescription)).rejects.toMatchObject({
+      code: 'alternative-product/conflict',
+    });
+    await expect(repository.updateDescription('other', 'kept-id', 1, koreanDescription)).rejects.toMatchObject({
+      code: 'alternative-product/conflict',
+    });
+
+    const badWrite = { ...koreanDescription, reasonKo: '이 변경은 롤백됩니다.' };
+    await client`create function reject_alternative_description() returns trigger language plpgsql as $$ begin raise exception 'synthetic description failure'; end $$`;
+    await client`create trigger reject_description_edit after update on alternative_products for each row when (new.reason_ko = '이 변경은 롤백됩니다.') execute function reject_alternative_description()`;
+    try {
+      await expect(repository.updateDescription('source', 'kept-id', 1, badWrite)).rejects.toThrow();
+      expect((await kept())?.description).toEqual({ ...koreanDescription, version: 1 });
+    } finally {
+      await client`drop trigger reject_description_edit on alternative_products`;
+      await client`drop function reject_alternative_description()`;
+    }
+
+    await repository.replaceByProductId('source', []);
+    await repository.replaceByProductId('source', ['keep']);
+    await expect(repository.updateDescription('source', 'kept-id', 0, koreanDescription)).rejects.toMatchObject({
+      code: 'alternative-product/conflict',
+    });
+    expect(await kept()).toMatchObject({ description: { reasonKo: null, version: 0 } });
+    expect((await kept())?.id).not.toBe('kept-id');
   });
 
   describe('공개 대안 정원', () => {
@@ -117,6 +194,7 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         getAlternativeProductsUseCase,
         getProductUseCase: new GetProduct(productRepository),
         getPublishedProductUseCase: new GetPublishedProduct(productRepository),
+        translationService: new TranslationService(new PostgresqlTranslationRepository(drizzle(client))),
       });
     });
 
@@ -188,7 +266,7 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
       expect(await productRepository.hasPublishedAlternatives('source')).toBe(false);
     });
 
-    it('관리자만 제외를 기록하며 공개 대안과 수동 저장이 같은 편집 판단을 반영한다', async () => {
+    function alternativeServer() {
       const mutationResolver = Object.assign(Object.create(ProductMutationResolver.prototype), {
         getProductUseCase: new GetProduct(productRepository),
         updateAlternativeProductUseCase: new UpdateAlternativeProduct(repository),
@@ -213,6 +291,11 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         if (response.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
         return response.body.singleResult;
       };
+      return { server, run };
+    }
+
+    it('관리자만 제외를 기록하며 공개 대안과 수동 저장이 같은 편집 판단을 반영한다', async () => {
+      const { server, run } = alternativeServer();
       const management = `{ tempProductBySlug(slug: "source") {
         alternativeManagement { automatic { id } exclusions { alternativeProductId alternativeProductName note } }
       } }`;
@@ -307,6 +390,147 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         });
         expect((await run(write, { input })).errors?.[0].extensions?.code).toBe('alternative-product/conflict');
         expect(await repository.findExclusionsByProductId('source')).toEqual([]);
+      } finally {
+        await server.stop();
+      }
+    });
+
+    it('관리자 설명을 공개 가능한 방향의 수동 대안에만 해당 언어로 반환한다', async () => {
+      const { server, run } = alternativeServer();
+      const admin = `{
+        tempProductBySlug(slug: "source") {
+          manualAlternativeDescription(alternativeProductId: "manual-3") {
+            id version reasonKo differenceKo reasonEn differenceEn
+          }
+          automatic: manualAlternativeDescription(alternativeProductId: "auto-1") { id }
+        }
+      }`;
+      const write = `mutation($slug: String!, $input: UpdateManualAlternativeDescriptionInput!) {
+        updateManualAlternativeDescription(slug: $slug, input: $input)
+      }`;
+      const read = `query($slug: String!, $locale: String!) {
+        productBySlug(slug: $slug, locale: $locale) {
+          alternatives { id }
+          alternativeDetails { product { id summary } reason difference }
+        }
+      }`;
+      const input = {
+        relationId: 'row-manual-3',
+        expectedVersion: 0,
+        reasonKo: '<example> 팀 초대 가능\n공동 편집',
+        differenceKo: '로컬 저장만 지원',
+        differenceEn: 'Files stay on this device',
+      };
+      try {
+        await client`update products set published_at = '2026-01-01' where id in ('manual-3', 'manual-1')`;
+        await client`update products set summary = '기존 요약' where id = 'manual-3'`;
+        await client`insert into alternative_products (id, product_id, alternative_product_id)
+          values ('reverse-relation', 'manual-3', 'source')`;
+        expect((await run(admin)).data).toMatchObject({
+          tempProductBySlug: {
+            manualAlternativeDescription: { id: input.relationId, version: 0, reasonKo: null, differenceEn: null },
+            automatic: null,
+          },
+        });
+        expect(
+          (
+            await run(
+              `{ productBySlug(slug: "source") {
+          manualAlternativeDescription(alternativeProductId: "manual-3") { id }
+        } }`,
+              {},
+              []
+            )
+          ).errors?.[0].path
+        ).toEqual(['productBySlug', 'manualAlternativeDescription']);
+        expect((await run(write, { slug: 'source', input }, [])).errors?.[0].path).toEqual([
+          'updateManualAlternativeDescription',
+        ]);
+        expect((await run(write, { slug: 'manual-3', input })).errors?.[0].extensions?.code).toBe(
+          'alternative-product/conflict'
+        );
+        expect(
+          (await run(write, { slug: 'source', input: { ...input, reasonKo: 'x'.repeat(501) } })).errors?.[0].extensions
+            ?.code
+        ).toBe('alternative-product/invalid-args');
+        expect((await run(write, { slug: 'source', input })).data).toEqual({
+          updateManualAlternativeDescription: true,
+        });
+        expect((await run(admin)).data).toMatchObject({
+          tempProductBySlug: {
+            manualAlternativeDescription: {
+              id: input.relationId,
+              reasonKo: input.reasonKo,
+              differenceKo: input.differenceKo,
+              reasonEn: null,
+              differenceEn: input.differenceEn,
+              version: 1,
+            },
+          },
+        });
+
+        const ko = (await run(read, { slug: 'source', locale: 'ko' }, [])).data?.productBySlug;
+        expect(ko).toEqual({
+          alternatives: ['manual-3', 'manual-1', ...autoIds.slice(0, 3)].map(id => ({ id })),
+          alternativeDetails: [
+            {
+              product: { id: 'manual-3', summary: '기존 요약' },
+              reason: input.reasonKo,
+              difference: input.differenceKo,
+            },
+            ...['manual-1', ...autoIds.slice(0, 3)].map(id => ({
+              product: { id, summary: '' },
+              reason: null,
+              difference: null,
+            })),
+          ],
+        });
+        expect((await run(read, { slug: 'source', locale: 'en' }, [])).data?.productBySlug).toMatchObject({
+          alternativeDetails: expect.arrayContaining([
+            { product: { id: 'manual-3', summary: '기존 요약' }, reason: null, difference: input.differenceEn },
+          ]),
+        });
+        expect((await run(read, { slug: 'manual-3', locale: 'ko' }, [])).data?.productBySlug).toMatchObject({
+          alternativeDetails: [{ product: { id: 'source', summary: '' }, reason: null, difference: null }],
+        });
+        await client`update products set visibility_paused = true where id = 'manual-3'`;
+        const paused = (await run(read, { slug: 'source', locale: 'ko' }, [])).data?.productBySlug;
+        expect(paused).toMatchObject({
+          alternativeDetails: expect.not.arrayContaining([
+            expect.objectContaining({ product: expect.objectContaining({ id: 'manual-3' }) }),
+          ]),
+        });
+        expect((await run('{ tempProductBySlug(slug: "manual-3") { alternativeDetails { reason } } }')).data).toEqual({
+          tempProductBySlug: { alternativeDetails: [] },
+        });
+
+        const fullLength = '🌐'.repeat(500);
+        expect(
+          (
+            await run(write, {
+              slug: 'source',
+              input: { relationId: input.relationId, expectedVersion: 1, reasonEn: fullLength },
+            })
+          ).data
+        ).toEqual({ updateManualAlternativeDescription: true });
+        expect((await run(admin)).data).toMatchObject({
+          tempProductBySlug: { manualAlternativeDescription: { version: 2, reasonEn: fullLength } },
+        });
+        expect(
+          (await run(write, { slug: 'source', input: { relationId: input.relationId, expectedVersion: 2 } })).data
+        ).toEqual({ updateManualAlternativeDescription: true });
+        expect((await run(admin)).data).toMatchObject({
+          tempProductBySlug: {
+            manualAlternativeDescription: {
+              id: input.relationId,
+              version: 3,
+              reasonKo: null,
+              differenceKo: null,
+              reasonEn: null,
+              differenceEn: null,
+            },
+          },
+        });
       } finally {
         await server.stop();
       }

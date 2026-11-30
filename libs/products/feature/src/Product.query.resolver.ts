@@ -31,6 +31,7 @@ import { Inject, Service } from 'typedi';
 import { Feature } from './graphs/Feature';
 import { Link } from './graphs/Link';
 import { Product } from './graphs/Product';
+import { ManualAlternativeDescription, ProductAlternative } from './graphs/ProductAlternativeDescription';
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
 import { ProductConnection } from './graphs/ProductPagination';
 import { Screenshot } from './graphs/Screenshot';
@@ -418,6 +419,17 @@ export class ProductQueryResolver {
   }
 
   @Authorized([AuthRole.Admin])
+  @FieldResolver(() => ManualAlternativeDescription, { name: 'manualAlternativeDescription', nullable: true })
+  public async manualAlternativeDescription(
+    @Root() product: Product,
+    @Arg('alternativeProductId', () => ID) alternativeProductId: string
+  ): Promise<ManualAlternativeDescription | null> {
+    const rows = await this.getAlternativeProductsUseCase.executeManual({ productId: product.id });
+    const relation = rows.find(row => row.alternativeProductId === alternativeProductId);
+    return relation?.description ? { id: relation.id, ...relation.description } : null;
+  }
+
+  @Authorized([AuthRole.Admin])
   @FieldResolver(() => ProductAlternativeManagement)
   public async alternativeManagement(@Root() product: Product): Promise<ProductAlternativeManagement> {
     const source = await this.getProductUseCase.execute({ id: product.id, fresh: true });
@@ -441,6 +453,21 @@ export class ProductQueryResolver {
 
   @FieldResolver(() => [Product])
   public async alternatives(@Root() product: ProductRead) {
+    return (await this.readPublicAlternativeProducts(product)).map(alternative => alternative.product);
+  }
+
+  @FieldResolver(() => [ProductAlternative], { name: 'alternativeDetails' })
+  public async alternativeDetails(@Root() product: ProductRead): Promise<ProductAlternative[]> {
+    if (!(await this.getPublishedProductUseCase.execute({ id: product.id }))) return [];
+    const locale = this.normalizeLocale(product.locale ?? 'ko');
+    return (await this.readPublicAlternativeProducts(product)).map(({ product, description }) => ({
+      product,
+      reason: (locale === 'en' ? description?.reasonEn : description?.reasonKo) ?? null,
+      difference: (locale === 'en' ? description?.differenceEn : description?.differenceKo) ?? null,
+    }));
+  }
+
+  private async readPublicAlternativeProducts(product: ProductRead) {
     const alternativeProducts = await this.getAlternativeProductsUseCase.execute({
       productId: product.id,
     });
@@ -449,7 +476,11 @@ export class ProductQueryResolver {
     });
     const products = results.filter((product): product is PublishedProduct => product !== null);
 
-    return this.translateProducts(products, product.locale ?? 'ko');
+    const descriptions = new Map(alternativeProducts.map(row => [row.alternativeProductId, row.description]));
+    return (await this.translateProducts(products, product.locale ?? 'ko')).map(product => ({
+      product,
+      description: descriptions.get(product.id),
+    }));
   }
 
   @FieldResolver(() => Int, { nullable: true })

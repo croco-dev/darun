@@ -60,9 +60,17 @@ const product = (slug: string) => ({
   features: () => readField(slug, 'features', [{ name: '기능', emoji: '📋', summary: '기능 요약' }]),
   ownedCompany: () => readField(slug, 'ownedCompany', slug === 'alpha' ? { name: companyName } : null),
   links: () => readField(slug, 'links', [{ title: '공식 사이트', link: 'https://alpha.example/start' }]),
-  alternatives: () => {
-    fieldReads.push(`${slug}.alternatives`);
-    return slug === 'empty' ? [] : [{ id: 'beta', slug: 'beta', name: 'Beta 도구', summary: '대안 요약' }];
+  alternativeDetails: () => {
+    fieldReads.push(`${slug}.alternativeDetails`);
+    return slug === 'empty'
+      ? []
+      : [
+          {
+            product: { id: 'beta', slug: 'beta', name: 'Beta 도구', summary: '대안 요약' },
+            reason: '<example> 팀에 적합',
+            difference: null,
+          },
+        ];
   },
 });
 
@@ -451,7 +459,8 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       expect(body).toContain('Alpha 도구');
       expect(body).toContain(`[Beta 도구](https://www.darun.io/${locale}/products/beta) — 대안 요약`);
       expect(body).not.toContain('alpha 공개 본문');
-      expect(fieldReads).toEqual(['alpha.alternatives']);
+      expect(body).toContain(`${locale === 'ko' ? '추천 이유' : 'Why we recommend it'}:** &lt;example&gt; 팀에 적합`);
+      expect(fieldReads).toEqual(['alpha.alternativeDetails']);
       const head = await HEAD(...request([locale, 'products', 'alpha', 'alternatives'], true));
       expect(head.status).toBe(200);
       expect([...head.headers]).toEqual([...response.headers]);

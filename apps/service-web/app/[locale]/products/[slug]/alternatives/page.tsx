@@ -1,5 +1,6 @@
 import { gql } from '@apollo/client';
 import { ProductAlternativePage } from '@darun/pages-shell';
+import { serializeAlternativeDetails } from '@darun/products-shell';
 import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { cache } from 'react';
@@ -18,11 +19,11 @@ const productQuery = gql`
       tags {
         name
       }
-      alternatives {
-        id
-        name
-        tags {
-          name
+      alternativeDetails {
+        reason
+        difference
+        product {
+          id
         }
       }
     }
@@ -35,7 +36,7 @@ type ProductQueryData = {
     summary?: string;
     logoUrl?: string;
     tags: { name: string }[];
-    alternatives?: { id: string; name: string; tags: { name: string }[] }[];
+    alternativeDetails: { product: { id: string }; reason: string | null; difference: string | null }[];
   };
 };
 
@@ -47,6 +48,8 @@ const getProduct = cache(async (slug: string, locale: string) => {
   const { data } = await getClient().query<ProductQueryData>({
     query: productQuery,
     variables: { slug, locale },
+    fetchPolicy: 'no-cache',
+    context: { fetchOptions: { cache: 'no-store' } },
   });
   return data;
 });
@@ -62,8 +65,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 
   const { name, summary, logoUrl } = data.productBySlug;
-  const alternatives = data.productBySlug.alternatives ?? [];
-  const hasAlternatives = alternatives.length > 0;
+  const hasAlternatives = data.productBySlug.alternativeDetails.length > 0;
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
   const pageTitle =
@@ -183,7 +185,7 @@ export default async function ProductAlternativePageWrapper({ params }: Props) {
       <ProductAlternativePage
         params={resolvedParams}
         productName={productName}
-        alternativeIds={data.productBySlug.alternatives?.map(product => product.id)}
+        alternativeSnapshot={serializeAlternativeDetails(data.productBySlug.alternativeDetails)}
         faqItems={faqItems}
       />
     </>

@@ -1,5 +1,6 @@
 import { HttpLink, InMemoryCache } from '@apollo/client';
 import { magazineProductSchemaCompatibility } from '@darun/magazines-shell/schema-compatibility';
+import { alternativeDetailsSchemaCompatibility } from '@darun/products-shell';
 
 import { createApolloClient, createTimeoutLink } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
@@ -37,7 +38,7 @@ class Container {
   }
   get serverApolloClient() {
     return createApolloClient(
-      [createTimeoutLink(), magazineProductSchemaCompatibility, this.httpLink],
+      [createTimeoutLink(), magazineProductSchemaCompatibility, alternativeDetailsSchemaCompatibility, this.httpLink],
       new InMemoryCache()
     );
   }

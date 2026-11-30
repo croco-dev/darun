@@ -8,12 +8,12 @@ import { useLocale, useTranslations } from 'next-intl';
 export const ProductAlternativePage = ({
   params: { slug },
   productName,
-  alternativeIds,
+  alternativeSnapshot,
   faqItems,
 }: {
   params: { slug: string };
   productName: string;
-  alternativeIds?: string[];
+  alternativeSnapshot?: string;
   faqItems?: FAQItem[];
 }) => {
   const locale = useLocale();
@@ -37,7 +37,7 @@ export const ProductAlternativePage = ({
           </ContentArea>
         </div>
         <ContentArea className="flex flex-col gap-10 pt-6 pb-16 sm:gap-12 md:gap-14 md:pt-8 md:pb-24">
-          <AlternativeProductSection slug={slug} alternativeIds={alternativeIds} />
+          <AlternativeProductSection slug={slug} alternativeSnapshot={alternativeSnapshot} />
           {faqItems && faqItems.length > 0 && <FAQSection items={faqItems} />}
         </ContentArea>
       </main>

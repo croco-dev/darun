@@ -4,7 +4,7 @@ import { ErrorLink } from '@apollo/client/link/error';
 import { HttpLink } from '@apollo/client/link/http';
 import { RetryLink } from '@apollo/client/link/retry';
 import { magazineProductSchemaCompatibility } from '@darun/magazines-shell/schema-compatibility';
-import { productLinkSchemaCompatibility } from '@darun/products-shell';
+import { alternativeDetailsSchemaCompatibility, productLinkSchemaCompatibility } from '@darun/products-shell';
 import { createTimeoutLink, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
 
@@ -35,7 +35,7 @@ function createApolloClient() {
   return new ApolloClient({
     cache: new InMemoryCache({
       typePolicies: {
-        Product: { fields: { alternatives: { merge: false } } },
+        Product: { fields: { alternatives: { merge: false }, alternativeDetails: { merge: false } } },
         Query: {
           fields: {
             searchProducts: { merge: false },
@@ -59,6 +59,7 @@ function createApolloClient() {
       httpErrorLink,
       createTimeoutLink(),
       productLinkSchemaCompatibility,
+      alternativeDetailsSchemaCompatibility,
       magazineProductSchemaCompatibility,
       httpLink,
     ]),

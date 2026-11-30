@@ -202,6 +202,7 @@ const createAlternativeProductRepository = (
   overrides: Partial<AlternativeProductRepository> = {}
 ): AlternativeProductRepository => ({
   replaceByProductId: vi.fn<AlternativeProductRepository['replaceByProductId']>(),
+  updateDescription: vi.fn(),
   findManyByProductId: vi.fn<AlternativeProductRepository['findManyByProductId']>().mockResolvedValue([]),
   findExclusionsByProductId: vi.fn().mockResolvedValue([]),
   exclude: vi.fn(),

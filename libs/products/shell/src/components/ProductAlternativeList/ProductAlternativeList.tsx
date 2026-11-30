@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductFeatureGridList, ProductItem } from '../../uis';
+import { AlternativeDescription } from '../AlternativeDescription';
 import { CompareButton } from '../CompareButton';
 import { useProductAlternativeList } from './useProductAlternativeList';
 
@@ -12,10 +13,10 @@ type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeLi
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,
-  ({ products, locale }: ProductAlternativeListViewProps & { locale?: string }) => {
+  ({ alternatives, locale }: ProductAlternativeListViewProps & { locale?: string }) => {
     const t = useTranslations('Alternative');
 
-    if (!products) return <></>;
+    if (!alternatives) return <></>;
 
     return (
       <div
@@ -23,7 +24,7 @@ export const ProductAlternativeList = bind(
         aria-label={locale === 'ko' ? '대체 서비스 비교 목록' : 'Alternative products comparison'}
         className="flex flex-col gap-5"
       >
-        {products.map(product => (
+        {alternatives.map(({ product, reason, difference }) => (
           <div
             key={product.id}
             className="rounded-card-lg border border-dark-150 bg-white p-5 shadow-card transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-dark-300 hover:shadow-card-hover motion-reduce:transform-none motion-reduce:transition-none"
@@ -47,6 +48,7 @@ export const ProductAlternativeList = bind(
                   <CompareButton slug={product.slug} source="related" />
                 </div>
               </div>
+              <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
               {product.features && product.features.length > 0 && (
                 <>
                   <div className="w-full border-t border-dashed border-dark-200/80" />

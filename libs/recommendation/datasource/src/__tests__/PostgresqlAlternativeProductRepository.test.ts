@@ -14,7 +14,7 @@ type MockTransaction = {
   insert: (...args: unknown[]) => { values: (...args: unknown[]) => { returning: ReturnType<typeof vi.fn> } };
 };
 
-type MockWhere = (() => Promise<unknown[]>) & ReturnType<typeof vi.fn>;
+type MockWhere = () => { orderBy: () => Promise<unknown[]> };
 type MockFrom = (() => { where: MockWhere }) & ReturnType<typeof vi.fn>;
 type MockSelect = (() => { from: MockFrom }) & ReturnType<typeof vi.fn>;
 
@@ -57,18 +57,14 @@ describe('PostgresqlAlternativeProductRepository', () => {
       })),
     };
 
-    const mockWhere = vi.fn() as MockWhere;
     mockSelect = vi
       .fn()
-      .mockResolvedValue([
-        { id: '1', productId: 'p1', alternativeProductId: 'alt-1', createdAt: new Date() },
-      ]) as MockWhere;
-    mockWhere.mockImplementation(() => (mockSelect as MockWhere)());
+      .mockResolvedValue([{ id: '1', productId: 'p1', alternativeProductId: 'alt-1', createdAt: new Date() }]);
 
     mockDb = {
       select: (() => ({
         from: () => ({
-          where: mockWhere,
+          where: () => ({ orderBy: () => mockSelect() as Promise<unknown[]> }),
         }),
       })) as MockSelect,
       transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(mockTx as unknown as MockTransaction)),

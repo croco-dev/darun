@@ -1,5 +1,5 @@
 import { Token } from 'typedi';
-import { AlternativeProduct } from '../entities/AlternativeProduct';
+import { AlternativeProduct, type AlternativeProductDescription } from '../entities/AlternativeProduct';
 
 export type AlternativeProductExclusion = {
   productId: string;
@@ -10,6 +10,12 @@ export type AlternativeProductExclusion = {
 export interface AlternativeProductRepository {
   replaceByProductId(productId: string, alternativeProductIds: string[]): Promise<void>;
   findManyByProductId(productId: string): Promise<AlternativeProduct[]>;
+  updateDescription(
+    productId: string,
+    relationId: string,
+    expectedVersion: number,
+    description: AlternativeProductDescription
+  ): Promise<void>;
   findExclusionsByProductId(productId: string): Promise<AlternativeProductExclusion[]>;
   exclude(exclusion: AlternativeProductExclusion): Promise<void>;
   restore(productId: string, alternativeProductId: string): Promise<void>;

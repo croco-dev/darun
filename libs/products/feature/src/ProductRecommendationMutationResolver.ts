@@ -4,6 +4,7 @@ import { UpdateAlternativeProduct } from '@darun/recommendation-domain';
 import { AuthRole } from '@darun/utils-apollo-server';
 import { Arg, Authorized, Mutation, Resolver } from 'type-graphql';
 import { Product } from './graphs/Product';
+import { UpdateManualAlternativeDescriptionInput } from './graphs/ProductAlternativeDescription';
 import { SetProductAlternativeExclusionInput } from './graphs/ProductAlternativeManagement';
 import { UpdateAlternativeProductInput } from './graphs/UpdateAlternativeProduct';
 import { UpdateAlternativeProductPayload } from './graphs/UpdateAlternativeProduct';
@@ -72,6 +73,24 @@ export class ProductRecommendationMutationResolver extends ProductPublishMutatio
     return {
       product: await this.getProductUseCase.execute({ slug }),
     };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Mutation(() => Boolean, { name: 'updateManualAlternativeDescription' })
+  async updateManualAlternativeDescription(
+    @Arg('slug', () => String) slug: string,
+    @Arg('input', () => UpdateManualAlternativeDescriptionInput) input: UpdateManualAlternativeDescriptionInput
+  ): Promise<boolean> {
+    const source = await this.getProductUseCase.execute({ slug, fresh: true });
+    if (!source) throw productNotFound();
+
+    await this.updateAlternativeProductUseCase.updateDescription(source.id, input.relationId, input.expectedVersion, {
+      reasonKo: input.reasonKo ?? null,
+      differenceKo: input.differenceKo ?? null,
+      reasonEn: input.reasonEn ?? null,
+      differenceEn: input.differenceEn ?? null,
+    });
+    return true;
   }
 
   @Authorized([AuthRole.Admin])
