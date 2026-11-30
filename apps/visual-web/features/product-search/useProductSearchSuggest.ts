@@ -35,8 +35,9 @@ export function useProductSearchSuggest(scope: 'products' | 'visualApps' = 'prod
   const searchCatalogApps = useCallback(
     async (query: string) => {
       const variables = { query, first: MAX_RESULTS };
+      const context = { queryDeduplication: false };
       try {
-        return (await searchVisualApps({ variables })).data?.visualAppSuggestions;
+        return (await searchVisualApps({ variables, context })).data?.visualAppSuggestions;
       } catch (error) {
         // The Visual build can reach the previous API while the Lambda deploy is still running.
         if (
@@ -51,6 +52,7 @@ export function useProductSearchSuggest(scope: 'products' | 'visualApps' = 'prod
           query: VisualAppsOnCatalogDocument,
           variables,
           fetchPolicy: 'no-cache',
+          context,
         });
         return data?.visualApps.edges.map(edge => edge.node);
       }
@@ -109,7 +111,12 @@ export function useProductSearchSuggest(scope: 'products' | 'visualApps' = 'prod
           const products =
             scope === 'visualApps'
               ? await searchCatalogApps(trimmed)
-              : (await searchProducts({ variables: { query: trimmed } })).data?.searchProducts?.slice(0, MAX_RESULTS);
+              : (
+                  await searchProducts({
+                    variables: { query: trimmed },
+                    context: { queryDeduplication: false },
+                  })
+                ).data?.searchProducts?.slice(0, MAX_RESULTS);
 
           if (requestId !== latestSearchRequestId.current) {
             return;

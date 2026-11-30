@@ -545,7 +545,7 @@ it.each(suggestionConsumers)(
 );
 
 it.each(suggestionConsumers)(
-  '$consumer at $path: an in-flight response stays closed after focus leaves',
+  '$consumer at $path: refocusing starts a new suggestion request before the old one responds',
   async ({ consumer, path, label }) => {
     const pending: Array<() => void> = [];
     mount(path, consumer, <button type="button">외부 영역</button>, pending);
@@ -560,17 +560,18 @@ it.each(suggestionConsumers)(
 
     const outside = screen.getByRole('button', { name: '외부 영역' });
     act(() => outside.focus());
-    const showingLoadingAfterBlur = screen.queryByText('검색 중...') !== null;
-    await act(async () => pending[0]());
     expect(document.activeElement).toBe(outside);
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(showingLoadingAfterBlur).toBe(false);
+    expect(screen.queryByText('검색 중...')).toBeNull();
     expect(search.getAttribute('aria-expanded')).toBe('false');
     expect(search.value).toBe('합성');
 
     act(() => search.focus());
     await act(() => vi.advanceTimersByTimeAsync(300));
     expect(pending).toHaveLength(2);
+    await act(async () => pending[0]());
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByText('검색 중...')).toBeTruthy();
     await act(async () => pending[1]());
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
   }
