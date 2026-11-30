@@ -74,6 +74,7 @@ export function ProductListTable({ pausedOnly = false }: { pausedOnly?: boolean 
     hasNextPage,
     pageCount,
     isNavigating,
+    loadFirstPage,
     loadNextPage,
     loadPreviousPage,
   } = useProductListTable(pausedOnly);
@@ -92,7 +93,16 @@ export function ProductListTable({ pausedOnly = false }: { pausedOnly?: boolean 
   if (products.length === 0) {
     return (
       <AdminPanel className="p-8">
-        {pausedOnly ? (
+        {pausedOnly && !!totalCount ? (
+          <AdminEmptyState
+            title="현재 페이지에 표시할 서비스가 없습니다."
+            action={
+              <Button type="button" size="sm" onClick={loadFirstPage} disabled={isNavigating}>
+                첫 페이지로
+              </Button>
+            }
+          />
+        ) : pausedOnly ? (
           <AdminEmptyState title="공개 중지된 서비스가 없습니다." />
         ) : (
           <AdminEmptyState title="등록된 서비스가 없습니다." description="새로운 서비스를 추가해보세요." />

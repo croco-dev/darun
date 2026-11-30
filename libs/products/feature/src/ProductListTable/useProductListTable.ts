@@ -77,6 +77,14 @@ export function useProductListTable(pausedOnly = false) {
     startCursorRef.current = data?.allProducts?.pageInfo?.startCursor;
   }, [data]);
 
+  const loadFirstPage = () => {
+    setIsNavigating(true);
+    setPageCount(1);
+    void refetch({ first: defaultViewCount, after: undefined, last: undefined, before: undefined })
+      .catch(() => {})
+      .finally(() => setIsNavigating(false));
+  };
+
   const loadNextPage = () => {
     if (!data?.allProducts?.pageInfo?.hasNextPage || !endCursorRef.current) {
       return;
@@ -125,6 +133,7 @@ export function useProductListTable(pausedOnly = false) {
     hasPreviousPage: data?.allProducts?.pageInfo?.hasPreviousPage,
     pageCount,
     isNavigating,
+    loadFirstPage,
     loadNextPage,
     loadPreviousPage,
   };
