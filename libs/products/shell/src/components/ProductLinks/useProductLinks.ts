@@ -26,6 +26,7 @@ type ProductLinksProps = { slug: string };
 export function useProductLinks({ slug }: ProductLinksProps) {
   const locale = useLocale();
   const { data, error, refetch } = useSuspenseQuery(ProductOnProductLinksDocument, {
+    fetchPolicy: 'network-only',
     ...productSectionQueryOptions,
     variables: { slug, locale },
   });

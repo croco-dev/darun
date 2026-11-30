@@ -51,7 +51,7 @@ export const useProductAlternativeList = ({ slug, alternativeIds }: ProductAlter
   const { data } = useSuspenseQuery(ProductWithFeaturesOnProductAlternativeListDocument, {
     variables,
     queryKey: alternativeIds,
-    fetchPolicy: membershipChanged ? 'network-only' : 'cache-first',
+    fetchPolicy: !alternativeIds || membershipChanged ? 'network-only' : 'cache-first',
   });
   return {
     products: data?.productBySlug?.alternatives,

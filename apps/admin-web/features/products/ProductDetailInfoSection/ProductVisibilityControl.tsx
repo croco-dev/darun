@@ -5,6 +5,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   AdminProductVisibilityDocument,
+  type AdminProductVisibilityFieldsFragment,
   AdminProductVisibilityFieldsFragmentDoc,
   SetAdminProductVisibilityDocument,
   type SetAdminProductVisibilityInput,
@@ -38,6 +39,14 @@ gql`
   }
 `;
 
+function latestVisibility(
+  observed: AdminProductVisibilityFieldsFragment | null | undefined,
+  committed: AdminProductVisibilityFieldsFragment | undefined
+) {
+  if (committed && (!observed || BigInt(committed.revision) > BigInt(observed.revision))) return committed;
+  return observed;
+}
+
 export function ProductVisibilityControl({ slug }: { slug: string }) {
   const { data, refetch, startPolling, stopPolling } = useQuery(AdminProductVisibilityDocument, {
     variables: { slug },
@@ -47,7 +56,11 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
   const [draft, setDraft] = useState<SetAdminProductVisibilityInput | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const visibility = readFragment(AdminProductVisibilityFieldsFragmentDoc, data?.adminProductVisibility);
+  const [committed, setCommitted] = useState<AdminProductVisibilityFieldsFragment>();
+  const visibility = latestVisibility(
+    readFragment(AdminProductVisibilityFieldsFragmentDoc, data?.adminProductVisibility),
+    committed
+  );
   const searchPending = ['pending', 'in_progress'].includes(visibility?.searchStatus ?? '');
   const searchFailed = visibility?.searchStatus === 'failed';
   const searchPollInterval = searchPending ? 5_000 : searchFailed ? 30_000 : 0;
@@ -70,20 +83,10 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
     if (!draft || loading) return;
     setError('');
     try {
-      const result = await save({
-        variables: { input: draft },
-        update(cache, { data: saved }) {
-          if (saved?.setAdminProductVisibility) {
-            cache.writeQuery({
-              query: AdminProductVisibilityDocument,
-              variables: { slug },
-              data: { adminProductVisibility: saved.setAdminProductVisibility },
-            });
-          }
-        },
-      });
+      const result = await save({ variables: { input: draft } });
       const saved = readFragment(AdminProductVisibilityFieldsFragmentDoc, result.data?.setAdminProductVisibility);
       if (!saved) throw new Error('Visibility response missing');
+      setCommitted(saved);
       if (saved.paused === draft.visible) {
         setNotice(saved.paused ? '현재 상품은 공개 중지 상태입니다.' : '현재 상품은 공개 중입니다.');
       } else {
@@ -106,7 +109,10 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
     if (!draft) return;
     try {
       const { data: latest } = await refetch();
-      const state = readFragment(AdminProductVisibilityFieldsFragmentDoc, latest?.adminProductVisibility);
+      const state = latestVisibility(
+        readFragment(AdminProductVisibilityFieldsFragmentDoc, latest?.adminProductVisibility),
+        committed
+      );
       if (!state || !state.canChange) {
         setError('현재 공개 상태를 변경할 수 없습니다.');
         return;

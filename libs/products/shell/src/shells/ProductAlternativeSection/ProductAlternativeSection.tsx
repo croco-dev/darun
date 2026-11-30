@@ -36,6 +36,7 @@ export const ProductAlternativeSection = ({ slug }: ProductAlternativeSectionPro
 function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
   const locale = useLocale();
   const { data, error, refetch } = useSuspenseQuery(ProductBySlugOnAlternativeProductListDocument, {
+    fetchPolicy: 'network-only',
     ...productSectionQueryOptions,
     variables: { slug, locale },
   });

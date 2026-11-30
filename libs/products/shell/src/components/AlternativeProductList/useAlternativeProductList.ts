@@ -29,6 +29,7 @@ type AlternativeProductListProps = {
 export function useAlternativeProductList({ slug }: AlternativeProductListProps) {
   const locale = useLocale();
   const { data } = useSuspenseQuery(ProductBySlugOnAlternativeProductListDocument, {
+    fetchPolicy: 'network-only',
     variables: { slug, locale },
   });
 

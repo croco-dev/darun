@@ -161,6 +161,19 @@ describe('검색 완료 분석', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it('검색어를 다시 열면 이전 카드 대신 현재 공개 상품을 요청한다', async () => {
+    await render('repeat');
+    await act(async () => requests[0].resolve(1));
+    expect(container.textContent).toContain('Product 1');
+    await render('other');
+    await act(async () => requests[1].resolve(0));
+
+    await render('repeat');
+    expect(requests.map(request => request.query)).toEqual(['repeat', 'other', 'repeat']);
+    await act(async () => requests[2].resolve(0));
+    expect(container.textContent).not.toContain('Product 1');
+  });
+
   it.each([false, true])('조회 실패를 정상 0건으로 기록하지 않는다 (GraphQL: %s)', async graphql => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
@@ -193,7 +206,14 @@ describe('검색 완료 분석', () => {
       resultCount: 1,
     });
     expect(track).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() =>
+      expect([...client.getObservableQueries('all')].some(observer => observer.variables.query === 'second')).toBe(
+        false
+      )
+    );
     await render('second');
+    expect(track).toHaveBeenCalledTimes(2);
+    await act(async () => requests[3].resolve(0));
     expect(track).toHaveBeenLastCalledWith('search_performed', {
       query: 'second',
       resultCount: 0,

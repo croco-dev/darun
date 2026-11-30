@@ -24,7 +24,7 @@ export type ProductSuggestion = {
 
 export function useProductSearchSuggest(scope: 'products' | 'visualApps' = 'products') {
   const client = useApolloClient();
-  const [searchProducts] = useLazyQuery(SearchProductsOnVisualExplorerDocument);
+  const [searchProducts] = useLazyQuery(SearchProductsOnVisualExplorerDocument, { fetchPolicy: 'no-cache' });
   const [searchVisualApps] = useLazyQuery(VisualAppSuggestionsOnAppExplorerDocument, { fetchPolicy: 'no-cache' });
   const [suggestions, setSuggestions] = useState<ProductSuggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);

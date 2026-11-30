@@ -98,6 +98,7 @@ function EmptySearchResults({ query }: { query: string }) {
     variables: { first: 4, locale },
   });
   const trendingQuery = useQuery(CompactTrendingPreviewForSearchProductListDocument, {
+    fetchPolicy: 'network-only',
     variables: { first: 3, locale },
   });
 

@@ -74,6 +74,7 @@ type ProductUserActionProps = {
 export function useProductUserAction({ slug }: ProductUserActionProps) {
   const locale = useLocale();
   const { data, error: countError } = useQuery(ProductBySlugOnProductUserActionDocument, {
+    fetchPolicy: 'network-only',
     variables: {
       slug,
       locale,

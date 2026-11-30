@@ -37,6 +37,13 @@ function createApolloClient() {
     cache: new InMemoryCache({
       typePolicies: {
         Product: { fields: { alternatives: { merge: false } } },
+        Query: {
+          fields: {
+            searchProducts: { merge: false },
+            rankedProducts: { merge: false },
+            recentProducts: { merge: false },
+          },
+        },
       },
     }),
     link: ApolloLink.from([

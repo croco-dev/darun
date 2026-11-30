@@ -204,7 +204,7 @@ export function useExplorerQuery<TNode, TCard>(
               after,
             },
             notifyOnNetworkStatusChange: true,
-            fetchPolicy: options.boundedPagination ? 'no-cache' : 'cache-first',
+            fetchPolicy: options.boundedPagination ? 'no-cache' : 'network-only',
           }),
     [apolloClient, options, query, platform, secondary, product, element, queryLengthError, after]
   );

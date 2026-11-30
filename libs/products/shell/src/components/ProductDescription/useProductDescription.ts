@@ -19,6 +19,7 @@ type ProductSummaryProps = {
 export function useProductDescription({ slug }: ProductSummaryProps) {
   const locale = useLocale();
   const { data } = useSuspenseQuery(ProductBySlugOnProductSummaryDocument, {
+    fetchPolicy: 'network-only',
     variables: {
       slug,
       locale,

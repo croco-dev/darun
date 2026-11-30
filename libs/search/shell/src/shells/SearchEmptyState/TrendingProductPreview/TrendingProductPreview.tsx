@@ -11,6 +11,7 @@ export const TrendingProductPreview = () => {
   const locale = useLocale();
   const t = useTranslations('Search');
   const { data } = useSuspenseQuery(CompactTrendingPreviewForSearchProductListDocument, {
+    fetchPolicy: 'network-only',
     variables: { first: 8, locale },
   });
 

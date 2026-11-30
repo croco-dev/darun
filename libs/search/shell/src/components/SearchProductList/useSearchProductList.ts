@@ -31,6 +31,7 @@ export type SearchProduct = NonNullable<SearchProductsOnSearchProductListQuery['
 export function useSearchProductList({ query }: SearchProductListProps) {
   const locale = useLocale();
   const { data, dataState, error, networkStatus } = useSuspenseQuery(SearchProductsOnSearchProductListDocument, {
+    fetchPolicy: 'network-only',
     variables: { query, locale },
   });
   const lastTrackedSearch = useRef<{

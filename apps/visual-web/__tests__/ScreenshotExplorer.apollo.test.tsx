@@ -570,10 +570,8 @@ it.each(suggestionConsumers)(
 
     act(() => search.focus());
     await act(() => vi.advanceTimersByTimeAsync(300));
-    if (consumer === 'apps') {
-      expect(pending).toHaveLength(2);
-      await act(async () => pending[1]());
-    }
+    expect(pending).toHaveLength(2);
+    await act(async () => pending[1]());
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
   }
 );

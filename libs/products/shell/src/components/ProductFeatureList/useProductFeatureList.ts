@@ -30,6 +30,7 @@ type ProductFeatureListProps = {
 export function useProductFeatureList({ slug }: ProductFeatureListProps) {
   const locale = useLocale();
   const { data, error, refetch } = useSuspenseQuery(ProductWithFeaturesOnProductFeatureListDocument, {
+    fetchPolicy: 'network-only',
     ...productSectionQueryOptions,
     variables: { slug, locale },
   });
