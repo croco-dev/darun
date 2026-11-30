@@ -188,6 +188,7 @@ describe('SearchProductList', () => {
     });
     expect(useQuery).toHaveBeenCalledWith(CompactTrendingPreviewForSearchProductListDocument, {
       variables: { first: 3, locale: 'ko' },
+      fetchPolicy: 'network-only',
     });
     expect(container.querySelector('[aria-label="추천 10"]')).not.toBeNull();
   });
