@@ -28,7 +28,7 @@ import { getDirectiveValues, GraphQLIncludeDirective, GraphQLSkipDirective, Kind
 import type { GraphQLResolveInfo, SelectionSetNode } from 'graphql';
 import { Arg, Args, Authorized, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
 import { Inject, Service } from 'typedi';
-import { Feature } from './graphs/Feature';
+import { adminFeatureRead, Feature } from './graphs/Feature';
 import { Link } from './graphs/Link';
 import { Product } from './graphs/Product';
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
@@ -344,9 +344,17 @@ export class ProductQueryResolver {
 
   @FieldResolver(() => [Feature])
   public async features(@Root() product: ProductRead) {
-    const features = await this.getProductFeaturesUseCase
+    const source = await this.getProductFeaturesUseCase
       .execute({ productId: product.id })
       .catch(() => this.handleRelationReadFailure(product, 'features'));
+    const features = source.map(({ id, productId, name, emoji, summary }) => ({
+      id,
+      productId,
+      name,
+      emoji,
+      summary,
+      ...(product[adminProductRead] && { [adminFeatureRead]: true as const }),
+    }));
 
     const locale = this.normalizeLocale(product.locale ?? 'ko');
 
@@ -412,7 +420,8 @@ export class ProductQueryResolver {
   @Authorized([AuthRole.Admin])
   @FieldResolver(() => ProductAlternativeManagement)
   public async alternativeManagement(@Root() product: Product): Promise<ProductAlternativeManagement> {
-    const { automatic, exclusions } = await this.getAlternativeProductsUseCase.executeForManagement(product.id);
+    const source = await this.getProductUseCase.execute({ id: product.id, fresh: true });
+    const { automatic, exclusions } = await this.getAlternativeProductsUseCase.executeForManagement(product.id, source);
     const [recommended, namedExclusions] = await Promise.all([
       this.getPublishedProductUseCase.execute({ ids: automatic.map(item => item.alternativeProductId) }),
       Promise.all(

@@ -2,7 +2,7 @@ import { GetProductFeature, GetProductFeatureScreenshots } from '@darun/products
 import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
 import { Arg, Ctx, FieldResolver, ID, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
-import { Feature } from './graphs/Feature';
+import { adminFeatureRead, Feature } from './graphs/Feature';
 import { FeatureScreenshot } from './graphs/FeatureScreenshot';
 
 @Resolver(() => Feature)
@@ -15,13 +15,17 @@ export class FeatureQueryResolver {
 
   @FieldResolver(() => [FeatureScreenshot])
   public screenshots(@Root() feature: Feature) {
-    return this.getProductFeatureScreenshots.execute({ featureId: feature.id });
+    return this.getProductFeatureScreenshots.execute({
+      featureId: feature.id,
+      includePaused: feature[adminFeatureRead],
+    });
   }
 
   @Query(() => Feature, { nullable: true })
   public async feature(@Arg('id', () => ID) id: string, @Ctx() context: GraphQLContext) {
     const visible = await this.getProductFeature.execute({ id, excludePaused: true });
     if (visible || !context.authToken || !(await context.getRoles()).includes(AuthRole.Admin)) return visible;
-    return this.getProductFeature.execute({ id });
+    const feature = await this.getProductFeature.execute({ id });
+    return feature && ({ ...feature, [adminFeatureRead]: true } satisfies Feature);
   }
 }

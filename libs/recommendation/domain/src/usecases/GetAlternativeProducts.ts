@@ -1,4 +1,4 @@
-import type { ProductRepository } from '@darun/products-domain';
+import type { Product, ProductRepository } from '@darun/products-domain';
 import { ProductRepositoryToken } from '@darun/products-domain';
 import { Inject, Service } from 'typedi';
 import type {
@@ -29,13 +29,16 @@ export class GetAlternativeProducts {
     return [...manual, ...automatic];
   }
 
-  async executeForManagement(productId: string) {
+  async executeForManagement(productId: string, source: Product | null) {
     const exclusions = await this.alternativeProductRepository.findExclusionsByProductId(productId);
-    const { automatic } = await this.recommendations(productId, exclusions);
+    const { automatic } = await this.recommendations(productId, { exclusions, source });
     return { exclusions, automatic };
   }
 
-  private async recommendations(productId: string, exclusions?: AlternativeProductExclusion[]) {
+  private async recommendations(
+    productId: string,
+    management?: { exclusions: AlternativeProductExclusion[]; source: Product | null }
+  ) {
     const manualRows = (await this.executeManual({ productId })).filter(row => row.alternativeProductId !== productId);
     const publishedProducts = await this.productRepository.findPublishedByIds(
       manualRows.map(alternative => alternative.alternativeProductId)
@@ -54,13 +57,19 @@ export class GetAlternativeProducts {
       return { manual: manualAlternatives, automatic: [] };
     }
 
-    const excluded = exclusions ?? (await this.alternativeProductRepository.findExclusionsByProductId(productId));
-    const automaticAlternatives = await this.autoRecommender.recommend({
-      productId,
+    const excluded =
+      management?.exclusions ?? (await this.alternativeProductRepository.findExclusionsByProductId(productId));
+    const options = {
       excludeProductIds: [...manualAlternatives, ...excluded].map(alternative => alternative.alternativeProductId),
       limit: DEFAULT_ALTERNATIVE_LIMIT - manualAlternatives.length,
-    });
-
-    return { manual: manualAlternatives, automatic: automaticAlternatives };
+    };
+    if (management) {
+      const automatic = management.source
+        ? await this.autoRecommender.recommendFromPublishedSource(management.source, options)
+        : [];
+      return { manual: manualAlternatives, automatic };
+    }
+    const automatic = await this.autoRecommender.recommend({ productId, ...options });
+    return { manual: manualAlternatives, automatic };
   }
 }

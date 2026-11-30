@@ -1253,9 +1253,9 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         read(),
         mutate(
           `query($slug: String!, $featureId: ID!) {
-          tempProductBySlug(slug: $slug) { id screenshots { id } }
+          tempProductBySlug(slug: $slug) { id screenshots { id } features { id screenshots { id } } }
           allProducts(first: 10, pausedOnly: true) { edges { node { id } } }
-          feature(id: $featureId) { id name emoji summary }
+          feature(id: $featureId) { id name emoji summary screenshots { id } }
           adminFeatureScreenshotEditor(featureId: $featureId) { selectedScreenshotIds }
         }`,
           { slug: product.slug, featureId }
@@ -1289,9 +1289,20 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         visualFlowSaveStatus: { saved: false },
       });
       expect(admin.errors).toBeUndefined();
-      expect(admin.data.tempProductBySlug).toEqual({ id: product.id, screenshots: [{ id: screenId }] });
+      const featureImages = [{ id: `${featureId}:${screenId}` }];
+      expect(admin.data.tempProductBySlug).toEqual({
+        id: product.id,
+        screenshots: [{ id: screenId }],
+        features: [{ id: featureId, screenshots: featureImages }],
+      });
       expect(admin.data.allProducts.edges).toContainEqual({ node: { id: product.id } });
-      expect(admin.data.feature).toEqual({ id: featureId, name: 'Feature', emoji: 'F', summary: 'Feature summary' });
+      expect(admin.data.feature).toEqual({
+        id: featureId,
+        name: 'Feature',
+        emoji: 'F',
+        summary: 'Feature summary',
+        screenshots: featureImages,
+      });
       expect(admin.data.adminFeatureScreenshotEditor.selectedScreenshotIds).toEqual([screenId]);
 
       const restored = await mutate(changeVisibility, {
@@ -1478,6 +1489,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
   it('visibility excludes paused products from category, ranking candidates, and alternatives', async () => {
     const product = await seed();
     const source = await seed();
+    const alternate = await seed();
     const [category] = await db
       .insert(categories)
       .values({
@@ -1490,10 +1502,14 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       .update(products)
       .set({ categoryIds: [category!.id] })
       .where(eq(products.id, product.id));
+    await db
+      .update(products)
+      .set({ categoryIds: [category!.id] })
+      .where(eq(products.id, alternate.id));
     await db.insert(alternativeProducts).values({ productId: source.id, alternativeProductId: product.id });
     const getCategory = () => repository.findPublishedByCategoryId(category!.id, 10);
     const getRanked = () => repository.findTopNSortByPublishedAtDesc(10);
-    expect((await getCategory()).map(row => row.id)).toEqual([product.id]);
+    expect(new Set((await getCategory()).map(row => row.id))).toEqual(new Set([product.id, alternate.id]));
     expect((await getRanked()).map(row => row.id)).toContain(product.id);
     expect(await repository.hasPublishedAlternatives(source.id)).toBe(true);
     await new PostgresqlProductVisibility(db).change({
@@ -1504,10 +1520,22 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       reason: null,
       editorId: 'offline-admin',
     });
-    expect(await getCategory()).toEqual([]);
-    expect(await repository.countPublishedByCategoryId(category!.id)).toBe(0);
+    expect((await getCategory()).map(row => row.id)).toEqual([alternate.id]);
+    expect(await repository.countPublishedByCategoryId(category!.id)).toBe(1);
     expect((await getRanked()).map(row => row.id)).not.toContain(product.id);
     expect(await repository.hasPublishedAlternatives(source.id)).toBe(false);
+    const management = await mutate(
+      `query Management($slug: String!) {
+        productBySlug(slug: $slug) { id }
+        tempProductBySlug(slug: $slug) { alternativeManagement { automatic { id } } }
+      }`,
+      { slug: product.slug }
+    );
+    expect(management.errors).toBeUndefined();
+    expect(management.data).toEqual({
+      productBySlug: null,
+      tempProductBySlug: { alternativeManagement: { automatic: [{ id: alternate.id }] } },
+    });
   });
 
   it('visibility hides and restores saved Visual cards and totals together', async () => {

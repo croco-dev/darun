@@ -44,18 +44,22 @@ export class AutoRecommender {
     }
 
     const product = await this.productRepository.findPublishedOneById(productId);
-    if (!product) {
-      return [];
-    }
+    return product ? this.recommendFromPublishedSource(product, { excludeProductIds, limit }) : [];
+  }
 
-    const excludedIds = new Set([productId, ...excludeProductIds]);
+  async recommendFromPublishedSource(
+    product: Product,
+    { excludeProductIds, limit }: { excludeProductIds: string[]; limit: number }
+  ): Promise<AlternativeProduct[]> {
+    if (!product.publishedAt || limit <= 0) return [];
+    const excludedIds = new Set([product.id, ...excludeProductIds]);
     const startTime = Date.now();
     const candidates = await this.collectCandidates(product, excludedIds, startTime);
 
     return candidates.slice(0, limit).map(
       candidate =>
         new AlternativeProduct({
-          productId,
+          productId: product.id,
           alternativeProductId: candidate.productId,
         })
     );
