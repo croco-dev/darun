@@ -66,7 +66,7 @@ export const SearchProductList = bind(useSearchProductList, ({ products, query }
   const t = useTranslations('Search');
   const locale = useLocale();
 
-  if (products.length === 0) return <EmptySearchResults query={query} />;
+  if (products.length === 0) return <EmptySearchResults key={query} query={query} />;
   return (
     <div className="flex flex-col gap-4">
       <span role="status" aria-live="polite" className="text-sm text-dark-700">

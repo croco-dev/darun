@@ -54,6 +54,7 @@ describe('검색 완료 분석', () => {
   let root: Root;
   let container: HTMLDivElement;
   let client: ApolloClient;
+  let rankedProducts: Array<ReturnType<typeof product> & { voteCount: number }>;
   const requests: {
     query: string;
     resolve: (count: number) => void;
@@ -63,6 +64,7 @@ describe('검색 완료 분석', () => {
   beforeEach(() => {
     vi.mocked(track).mockClear();
     requests.length = 0;
+    rankedProducts = [];
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -72,7 +74,7 @@ describe('검색 완료 분석', () => {
         operation =>
           new Observable(observer => {
             if (operation.operationName !== 'SearchProductsOnSearchProductList') {
-              observer.next({ data: { categories: [], rankedProducts: [] } });
+              observer.next({ data: { categories: [], rankedProducts } });
               observer.complete();
               return;
             }
@@ -172,6 +174,19 @@ describe('검색 완료 분석', () => {
     expect(requests.map(request => request.query)).toEqual(['repeat', 'other', 'repeat']);
     await act(async () => requests[2].resolve(0));
     expect(container.textContent).not.toContain('Product 1');
+  });
+
+  it('결과가 없는 다른 검색으로 이동하면 인기 상품을 다시 읽는다', async () => {
+    rankedProducts = [{ ...product(42), voteCount: 10 }];
+    await render('first empty');
+    await act(async () => requests[0].resolve(0));
+    expect(container.textContent).toContain('Product 42');
+
+    rankedProducts = [{ ...product(43), voteCount: 5 }];
+    await render('second empty');
+    await act(async () => requests[1].resolve(0));
+    expect(container.textContent).toContain('Product 43');
+    expect(container.textContent).not.toContain('Product 42');
   });
 
   it.each([false, true])('조회 실패를 정상 0건으로 기록하지 않는다 (GraphQL: %s)', async graphql => {
