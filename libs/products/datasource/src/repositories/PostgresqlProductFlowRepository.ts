@@ -12,7 +12,7 @@ import {
   productFlowNotFound,
 } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, lt, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Inject, Service } from 'typedi';
 import { productFlowSteps, productFlows } from '../entities/ProductFlowsSchema';
@@ -20,6 +20,8 @@ import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { beginProductContentWrite } from './productContentSync';
+import { publicProduct } from './publicProduct';
+import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
 import { writeVisualSave } from './writeVisualSave';
 
@@ -59,7 +61,7 @@ function toScreenshotDomain(row: ScreenshotRow): ProductScreenshot {
 }
 
 function buildVisualFlowFilterConditions(filter: VisualFlowFilter) {
-  const conditions = [isNotNull(products.publishedAt)];
+  const conditions = [publicProduct];
 
   if (filter.platform) {
     conditions.push(eq(productFlows.platform, filter.platform));
@@ -511,7 +513,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       .innerJoin(products, eq(products.id, productFlows.productId))
       .leftJoin(productFlowSteps, eq(productFlowSteps.flowId, productFlows.id))
       .leftJoin(productScreenshots, eq(productScreenshots.id, productFlowSteps.screenshotId))
-      .where(publishedOnly ? and(isNotNull(products.publishedAt), eq(productFlows.id, id)) : eq(productFlows.id, id))
+      .where(publishedOnly ? and(publicProduct, eq(productFlows.id, id)) : eq(productFlows.id, id))
       .orderBy(asc(productFlowSteps.position));
 
     const first = rows[0];
@@ -560,7 +562,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       .where(
         and(
           eq(productFlowSteps.screenshotId, screenshotId),
-          isNotNull(products.publishedAt),
+          publicProduct,
           ne(products.name, ''),
           ne(products.slug, ''),
           ne(productScreenshots.imageUrl, ''),
@@ -589,14 +591,20 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
     const existing = await this.db
       .select({ id: visualSaves.id })
       .from(visualSaves)
-      .where(and(eq(visualSaves.userId, params.userId), eq(visualSaves.flowId, params.flowId)))
+      .where(
+        and(
+          eq(visualSaves.userId, params.userId),
+          eq(visualSaves.flowId, params.flowId),
+          publicVisualSaveTarget(this.db, 'flow')
+        )
+      )
       .limit(1);
     return existing.length > 0;
   }
 
   /**
    * M4 내 저장 플로 카드 목록. 저장 시각 내림차순 + id 내림차순.
-   * 공개 제품(publishedAt IS NOT NULL)만 반환한다.
+   * 공개 제품만 반환하고 집계한다.
    */
   async findManyVisualSavedFlowsByUser(params: {
     userId: string;
@@ -607,12 +615,14 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
     flows: (VisualFlowSummary & { saveCursor: VisualSaveCursor })[];
     totalCount: number;
   }> {
-    const baseConditions = [eq(visualSaves.userId, params.userId), isNotNull(visualSaves.flowId)];
+    const visibleSaves = and(eq(visualSaves.userId, params.userId), publicProduct);
     const [countRows, rows] = await Promise.all([
       this.db
         .select({ value: count() })
         .from(visualSaves)
-        .where(and(...baseConditions)),
+        .innerJoin(productFlows, eq(productFlows.id, visualSaves.flowId))
+        .innerJoin(products, eq(products.id, productFlows.productId))
+        .where(visibleSaves),
       this.db
         .select({
           saveId: visualSaves.id,
@@ -637,8 +647,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         .innerJoin(products, eq(products.id, productFlows.productId))
         .where(
           and(
-            ...baseConditions,
-            isNotNull(products.publishedAt),
+            visibleSaves,
             params.after
               ? sql`(${visualSaves.createdAt}, ${visualSaves.id}) < (${params.after.savedAt}::timestamp, ${params.after.saveId})`
               : undefined

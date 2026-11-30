@@ -28,7 +28,7 @@ function ProductPublishControl({ slug }: { slug: string }) {
         aria-controls={showReview ? reviewId : undefined}
         onClick={() => setOpen(value => !value)}
       >
-        {publish.isPublished ? '노출 중' : '발행 전 확인'}
+        {publish.isPublished ? '발행 완료' : '발행 전 확인'}
       </Button>
       {showReview && <ProductPublishReview id={reviewId} slug={slug} publication={publish} />}
     </>

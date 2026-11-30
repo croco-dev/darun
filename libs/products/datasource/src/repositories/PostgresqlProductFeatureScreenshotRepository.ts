@@ -11,7 +11,7 @@ import {
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { productFeatureScreenshotRefs } from '../entities/ProductFeatureScreenshotRefsSchema';
@@ -19,7 +19,9 @@ import { productFeatureScreenshots } from '../entities/ProductFeatureScreenshots
 import { productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
+import { nextProductPresentationRevision } from './productPublicRevision';
 import { lockProductSource } from './productSourceMutex';
+import { productNotPaused, publicProduct } from './publicProduct';
 
 const refs = productFeatureScreenshotRefs;
 const screenshotFields = {
@@ -30,9 +32,16 @@ const screenshotFields = {
 
 @Service(ProductFeatureScreenshotRepositoryToken)
 export class PostgresqlProductFeatureScreenshotRepository implements ProductFeatureScreenshotRepository {
-  private featureIdLoader: DataLoader<string, ProductFeatureScreenshot[]>;
+  private readonly publicFeatureIdLoader: DataLoader<string, ProductFeatureScreenshot[]>;
+  private readonly adminFeatureIdLoader: DataLoader<string, ProductFeatureScreenshot[]>;
+
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {
-    this.featureIdLoader = new DataLoader(
+    this.publicFeatureIdLoader = this.createFeatureIdLoader(false);
+    this.adminFeatureIdLoader = this.createFeatureIdLoader(true);
+  }
+
+  private createFeatureIdLoader(includePaused: boolean) {
+    return new DataLoader(
       async (featureIds: readonly string[]) => {
         const legacy = productFeatureScreenshots;
         const rows = await this.db
@@ -50,7 +59,9 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
             productScreenshots,
             and(eq(productScreenshots.id, refs.productScreenshotId), eq(productScreenshots.productId, products.id))
           )
-          .where(and(inArray(refs.featureId, featureIds), isNotNull(products.publishedAt)))
+          .where(
+            and(inArray(refs.featureId, featureIds), includePaused ? isNotNull(products.publishedAt) : publicProduct)
+          )
           .unionAll(
             this.db
               .select({
@@ -63,7 +74,15 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
                 priority: legacy.priority,
               })
               .from(legacy)
-              .where(inArray(legacy.featureId, featureIds))
+              .leftJoin(productFeatures, eq(productFeatures.id, legacy.featureId))
+              // Legacy rows were keyed by feature ID and can outlive their denormalized product link.
+              .leftJoin(products, eq(products.id, sql`coalesce(${productFeatures.productId}, ${legacy.productId})`))
+              .where(
+                and(
+                  inArray(legacy.featureId, featureIds),
+                  includePaused ? undefined : or(isNull(products.id), productNotPaused)
+                )
+              )
           )
           .orderBy(({ source, position, priority, id }) => [asc(source), asc(position), desc(priority), asc(id)]);
         const byFeature = groupBy(rows, row => row.featureId);
@@ -82,8 +101,8 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
     );
   }
 
-  findManyByFeatureId(featureId: string): Promise<ProductFeatureScreenshot[]> {
-    return this.featureIdLoader.load(featureId);
+  findManyByFeatureId(featureId: string, { includePaused = false } = {}): Promise<ProductFeatureScreenshot[]> {
+    return (includePaused ? this.adminFeatureIdLoader : this.publicFeatureIdLoader).load(featureId);
   }
 
   private findLegacy(featureIds: readonly string[]) {
@@ -159,12 +178,27 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
         }
       }
 
+      const current = await tx
+        .select({ id: refs.productScreenshotId, position: refs.position })
+        .from(refs)
+        .where(eq(refs.featureId, featureId))
+        .orderBy(asc(refs.position));
+      if (
+        current.length === screenshotIds.length &&
+        current.every(({ id, position }, index) => id === screenshotIds[index] && position === index)
+      )
+        return;
+
       await tx.delete(refs).where(eq(refs.featureId, featureId));
       if (screenshotIds.length > 0) {
         await tx
           .insert(refs)
           .values(screenshotIds.map((productScreenshotId, position) => ({ featureId, productScreenshotId, position })));
       }
+      await tx
+        .update(products)
+        .set({ presentationRevision: nextProductPresentationRevision })
+        .where(eq(products.id, owner.productId));
     });
   }
 }

@@ -6,6 +6,7 @@ const SECRET_ARGUMENTS: Record<string, true> = { apiKey: true, braveApiKey: true
 const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['recordAdminProductContentReview', ['memo', 'referenceUrl']],
   ['correctAdminCompany', ['memo', 'referenceUrl']],
+  ['setAdminProductVisibility', ['reason', 'requestId']],
   ['createProduct', ['officialUrl']],
 ]);
 const ADMIN_JOB_PAGE_FIELDS = new Set(['translationJobPage', 'productDescriptionJobPage']);
@@ -34,6 +35,8 @@ function redactSensitiveArguments(document: DocumentNode, variables?: Record<str
     if (typeof value === 'string' && value) {
       secrets.add(value);
       secrets.add(JSON.stringify(value).slice(1, -1));
+    } else if (typeof value === 'number' || typeof value === 'boolean') {
+      secrets.add(String(value));
     } else if (value && typeof value === 'object') {
       // Object keys belong to rejected input echoes, not the SDK's protocol vocabulary.
       for (const [key, nestedValue] of Object.entries(value)) {

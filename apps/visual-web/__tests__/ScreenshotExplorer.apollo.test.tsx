@@ -68,7 +68,7 @@ async function mountFlowPagination() {
   window.history.replaceState(null, '', '/flows?q=A');
   const pending: Array<{
     query: string;
-    succeed: () => void;
+    succeed: (title?: string) => void;
     fail: () => void;
   }> = [];
   const client = new ApolloClient({
@@ -79,7 +79,7 @@ async function mountFlowPagination() {
           const query = String(operation.variables.query);
           const more = operation.variables.after != null;
           const id = `${query}-${more ? '2' : '1'}`;
-          const succeed = () => {
+          const succeed = (title = `플로 ${id}`) => {
             observer.next({
               data: {
                 visualFlows: {
@@ -90,7 +90,7 @@ async function mountFlowPagination() {
                       node: {
                         __typename: 'ProductFlow',
                         id,
-                        title: `플로 ${id}`,
+                        title,
                         description: '',
                         platform: 'WEB',
                         flowType: 'SIGN_UP',
@@ -180,6 +180,30 @@ it.each(['succeed', 'fail'] as const)('이전 조건의 %s 완료가 현재 더�
   expect(screen.getByText('플로 B-1')).toBeTruthy();
   expect(screen.queryByText('플로 A-2')).toBeNull();
   expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
+});
+
+it('같은 플로 검색으로 돌아오면 이전 더보기 응답이 새 목록을 바꾸지 않는다', async () => {
+  const pending = await mountFlowPagination();
+  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  await switchFlowSearch('B');
+  await switchFlowSearch('A');
+  await act(async () => pending[0].succeed());
+  expect(screen.queryByText('플로 A-2')).toBeNull();
+  expect(screen.getByText('플로 A-1')).toBeTruthy();
+});
+
+it('같은 플로 검색으로 돌아온 뒤 더 보기는 새 요청의 결과만 표시한다', async () => {
+  const pending = await mountFlowPagination();
+  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  await switchFlowSearch('B');
+  await switchFlowSearch('A');
+  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  expect(pending.map(request => request.query)).toEqual(['A', 'A']);
+  await act(async () => pending[1].succeed('현재 공개 플로'));
+  expect(screen.getByText('현재 공개 플로')).toBeTruthy();
+  await act(async () => pending[0].succeed());
+  expect(screen.queryByText('플로 A-2')).toBeNull();
+  expect(screen.getByText('현재 공개 플로')).toBeTruthy();
 });
 
 it('현재 조건의 오류는 표시하고 같은 커서로 재시도해 누적 결과를 보존한다', async () => {
@@ -343,6 +367,89 @@ const variables = {
   first: 24,
   after: null,
 };
+
+it.each([
+  { from: '/apps?q=first', away: '/apps?q=other', settleFirst: false },
+  { from: '/apps?q=first', away: '/apps?q=other', settleFirst: true },
+  { from: '/', away: '/?after=older', settleFirst: false },
+  { from: '/', away: '/?after=older', settleFirst: true },
+])('returning to $from reads current catalog pages, old response settled: $settleFirst', async options => {
+  window.history.replaceState(null, '', options.from);
+  const requests: Array<(name?: string) => void> = [];
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName !== 'VisualAppsOnCatalog') {
+            observer.next({
+              data: { visualScreenshots: { edges: [], pageInfo: { endCursor: null, hasNextPage: false } } },
+            });
+            observer.complete();
+            return;
+          }
+          requests.push(name => {
+            const node = {
+              __typename: 'Product',
+              id: 'original',
+              name,
+              slug: 'original',
+              summary: '',
+              logoUrl: '',
+              screenshotCount: 1,
+              previewScreenshots: [
+                {
+                  __typename: 'ProductScreenshot',
+                  id: 'screen',
+                  imageUrl: '/fixture.svg',
+                  imageAlt: '',
+                  title: '화면',
+                  platform: 'WEB',
+                  screenType: 'HOME',
+                },
+              ],
+            };
+            observer.next({
+              data: {
+                visualApps: {
+                  edges: name ? [{ cursor: 'first', node }] : [],
+                  pageInfo: { endCursor: null, hasNextPage: false, startCursor: null, hasPreviousPage: false },
+                  totalCount: name ? 1 : 0,
+                },
+              },
+            });
+            observer.complete();
+          });
+        })
+    ),
+  });
+  clients.push(client);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={client}>
+        {options.from.startsWith('/apps') ? <AppExplorer /> : <ScreenshotExplorer />}
+      </ApolloProvider>
+    </RouteFixture>
+  );
+  expect(requests).toHaveLength(1);
+  if (options.settleFirst) {
+    await act(async () => requests[0]('이전 공개 앱'));
+    expect(screen.getAllByText('이전 공개 앱').length).toBeGreaterThan(0);
+  }
+
+  await act(async () => navigate(options.away));
+  await act(async () => navigate(options.from));
+  expect(screen.queryByText('이전 공개 앱')).toBeNull();
+  expect(requests).toHaveLength(3);
+  if (!options.settleFirst) await act(async () => requests[0]('이전 공개 앱'));
+  expect(screen.queryByText('이전 공개 앱')).toBeNull();
+  await act(async () => requests[2]('현재 공개 앱'));
+  expect(screen.getByText('현재 공개 앱')).toBeTruthy();
+  await act(async () => requests[1]('이전 공개 앱'));
+  expect(screen.queryByText('이전 공개 앱')).toBeNull();
+  expect(screen.getByText('현재 공개 앱')).toBeTruthy();
+});
+
 const filterCases = [
   { label: '플랫폼', value: 'IOS', param: 'platform', variables: { platform: 'IOS' } },
   { label: '화면 유형', value: 'SIGN_IN', param: 'screenType', variables: { screenType: 'SIGN_IN' } },
@@ -545,7 +652,7 @@ it.each(suggestionConsumers)(
 );
 
 it.each(suggestionConsumers)(
-  '$consumer at $path: an in-flight response stays closed after focus leaves',
+  '$consumer at $path: refocusing starts a new suggestion request before the old one responds',
   async ({ consumer, path, label }) => {
     const pending: Array<() => void> = [];
     mount(path, consumer, <button type="button">외부 영역</button>, pending);
@@ -560,20 +667,19 @@ it.each(suggestionConsumers)(
 
     const outside = screen.getByRole('button', { name: '외부 영역' });
     act(() => outside.focus());
-    const showingLoadingAfterBlur = screen.queryByText('검색 중...') !== null;
-    await act(async () => pending[0]());
     expect(document.activeElement).toBe(outside);
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(showingLoadingAfterBlur).toBe(false);
+    expect(screen.queryByText('검색 중...')).toBeNull();
     expect(search.getAttribute('aria-expanded')).toBe('false');
     expect(search.value).toBe('합성');
 
     act(() => search.focus());
     await act(() => vi.advanceTimersByTimeAsync(300));
-    if (consumer === 'apps') {
-      expect(pending).toHaveLength(2);
-      await act(async () => pending[1]());
-    }
+    expect(pending).toHaveLength(2);
+    await act(async () => pending[0]());
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByText('검색 중...')).toBeTruthy();
+    await act(async () => pending[1]());
     expect(screen.getByRole('option', { name: '합성 서비스' })).toBeTruthy();
   }
 );

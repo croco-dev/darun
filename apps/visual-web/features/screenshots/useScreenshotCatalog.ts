@@ -4,7 +4,7 @@ import type { ApolloClient } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { VisualAppsOnCatalogDocument, type VisualAppsOnCatalogQuery } from '@darun/provider-graphql';
 import { useSearchParams } from '@darun/utils-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { VISUAL_APPS_PAGE_SIZE } from '../apps/documents';
 import type { ScreenshotCard } from './useScreenshotExplorer';
 
@@ -37,6 +37,7 @@ export async function loadScreenshotCatalog(
     query: VisualAppsOnCatalogDocument,
     variables: { first: VISUAL_APPS_PAGE_SIZE, after, query, productSlug },
     fetchPolicy: 'no-cache',
+    context: { queryDeduplication: false },
   });
   const connection = result.data?.visualApps;
   if (!connection) {
@@ -79,31 +80,30 @@ export function useScreenshotCatalog(query: string | null = null, productSlug: s
   const searchParams = useSearchParams();
   const after = searchParams.get('after');
   const [requestKey, setRequestKey] = useState(0);
-  const key = JSON.stringify([after, query, productSlug, requestKey]);
-  const [state, setState] = useState<{ key: string; page: CatalogPage | null; networkError: boolean }>({
-    key: '',
-    page: null,
-    networkError: false,
-  });
+  const request = useMemo(
+    () => ({ client, after, query, productSlug, requestKey, enabled }),
+    [client, after, query, productSlug, requestKey, enabled]
+  );
+  const [state, setState] = useState<{ request: typeof request; page: CatalogPage | null; networkError: boolean }>();
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!request.enabled) return;
     let active = true;
-    loadScreenshotCatalog(client, after, query, productSlug).then(
+    loadScreenshotCatalog(request.client, request.after, request.query, request.productSlug).then(
       page => {
-        if (active) setState({ key, page, networkError: false });
+        if (active) setState({ request, page, networkError: false });
       },
       () => {
-        if (active) setState({ key, page: null, networkError: true });
+        if (active) setState({ request, page: null, networkError: true });
       }
     );
     return () => {
       active = false;
     };
-  }, [client, after, query, productSlug, key, enabled]);
+  }, [request]);
 
-  const current = state.key === key;
-  const page = enabled && current ? state.page : null;
+  const current = state?.request === request ? state : undefined;
+  const page = current?.page;
   return {
     cards: page?.cards ?? [],
     apps: page?.apps ?? [],
@@ -112,7 +112,7 @@ export function useScreenshotCatalog(query: string | null = null, productSlug: s
     endCursor: page?.pageInfo.endCursor ?? null,
     isFirstPage: after === null,
     loading: enabled && !current,
-    networkError: enabled && current && state.networkError,
+    networkError: current?.networkError ?? false,
     retry: () => {
       if (enabled) setRequestKey(value => value + 1);
     },

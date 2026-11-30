@@ -8,8 +8,8 @@ export interface ProductRepository {
   registerCompanyById(id: string, companyId: string): Promise<Product>;
   updateById(id: string, modifier: (product: Product) => Product): Promise<Product>;
   replaceCategoryIds(id: string, categoryIds: string[]): Promise<string[]>;
-  findAllByBeforeIdAndLimit(limit: number, id?: string): Promise<Product[]>;
-  findAllByAfterIdAndLimit(limit: number, id?: string): Promise<Product[]>;
+  findAllByBeforeIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]>;
+  findAllByAfterIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]>;
   findPublishedByAfterIdAndLimit(
     limit: number,
     id?: string,
@@ -38,7 +38,7 @@ export interface ProductRepository {
   hasPublishedAlternatives(productId: string): Promise<boolean>;
   findPublishedByCategoryIdAndLimit(categoryId: string, limit: number): Promise<Product[]>;
   countPublishedAll(): Promise<number>;
-  countAll(): Promise<number>;
+  countAll(pausedOnly?: boolean): Promise<number>;
   insert(values: Product, officialSite?: { url: string; hostname: string }): Promise<Product | null>;
 }
 

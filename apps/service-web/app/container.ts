@@ -7,7 +7,6 @@ import { magazineProductSchemaCompatibility } from '@darun/magazines-shell/schem
 import { productLinkSchemaCompatibility } from '@darun/products-shell';
 import { createTimeoutLink, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
-import { normalizeLocale, type PublicLocale } from '../lib/seo/url';
 
 const httpErrorLink = new ErrorLink(({ error }) => {
   if (CombinedGraphQLErrors.is(error)) {
@@ -37,6 +36,13 @@ function createApolloClient() {
     cache: new InMemoryCache({
       typePolicies: {
         Product: { fields: { alternatives: { merge: false } } },
+        Query: {
+          fields: {
+            searchProducts: { merge: false },
+            rankedProducts: { merge: false },
+            recentProducts: { merge: false },
+          },
+        },
       },
     }),
     link: ApolloLink.from([
@@ -59,18 +65,6 @@ function createApolloClient() {
   });
 }
 
-const apolloClients = new Map<PublicLocale, ApolloClient>();
-
-function getApolloClient(locale: string): ApolloClient {
-  const key = normalizeLocale(locale);
-  let client = apolloClients.get(key);
-  if (!client) {
-    client = createApolloClient();
-    apolloClients.set(key, client);
-  }
-  return client;
-}
-
 const authService = new FirebaseAuthService({
   projectId: process.env['NEXT_PUBLIC_FIREBASE_PROJECT_ID'] ?? 'darun-io',
   authDomain: process.env['NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN'] ?? 'darun-io.firebaseapp.com',
@@ -83,5 +77,4 @@ export const container = {
   authService,
   httpLink,
   createApolloClient,
-  getApolloClient,
 };

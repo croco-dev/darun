@@ -1,2 +1,5 @@
 export { alternativeProducts } from './entities/AlternativeProductSchema';
-export { PostgresqlAlternativeProductRepository } from './repositories/PostgresqlAlternativeProductRepository';
+export {
+  BeginAlternativePresentationEditToken,
+  PostgresqlAlternativeProductRepository,
+} from './repositories/PostgresqlAlternativeProductRepository';

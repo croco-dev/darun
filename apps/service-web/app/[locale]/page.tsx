@@ -48,7 +48,7 @@ async function HomeHeroHeadline({
   return t('headline', { count: data.productsCount });
 }
 
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic';
 
 type HomePageProps = {
   params: Promise<{ locale: string }>;

@@ -3,13 +3,11 @@ import { container } from '../app/container';
 
 describe('service-web smoke', () => {
   it('Apollo Client가 초기화된다', () => {
-    expect(container.getApolloClient('ko')).toBeDefined();
-    expect(typeof container.getApolloClient('ko').query).toBe('function');
+    expect(typeof container.createApolloClient().query).toBe('function');
   });
 
-  it('container는 singleton을 반환한다', () => {
-    expect(container.getApolloClient('ko')).toBe(container.getApolloClient('ko'));
-    expect(container.authService).toBe(container.authService);
+  it('Apollo Client는 화면별로 다른 인스턴스를 생성한다', () => {
+    expect(container.createApolloClient()).not.toBe(container.createApolloClient());
   });
 
   it('authService에 필수 메서드가 존재한다', () => {

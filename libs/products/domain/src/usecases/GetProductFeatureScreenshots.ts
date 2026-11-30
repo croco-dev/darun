@@ -9,7 +9,7 @@ export class GetProductFeatureScreenshots {
     private readonly productFeatureScreenshotRepository: ProductFeatureScreenshotRepository
   ) {}
 
-  async execute({ featureId }: { featureId: string }) {
-    return this.productFeatureScreenshotRepository.findManyByFeatureId(featureId);
+  async execute({ featureId, includePaused }: { featureId: string; includePaused?: boolean }) {
+    return this.productFeatureScreenshotRepository.findManyByFeatureId(featureId, { includePaused });
   }
 }

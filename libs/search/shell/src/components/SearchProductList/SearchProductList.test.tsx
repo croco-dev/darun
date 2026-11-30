@@ -88,6 +88,7 @@ vi.mock('@darun/utils-structure-react', () => ({
 
 vi.mock('./useSearchProductList', () => ({
   useSearchProductList: vi.fn(),
+  useSearchProductListQuery: vi.fn(),
 }));
 
 vi.mock('@apollo/client/react', async importOriginal => ({
@@ -188,6 +189,8 @@ describe('SearchProductList', () => {
     });
     expect(useQuery).toHaveBeenCalledWith(CompactTrendingPreviewForSearchProductListDocument, {
       variables: { first: 3, locale: 'ko' },
+      fetchPolicy: 'no-cache',
+      context: { queryDeduplication: false },
     });
     expect(container.querySelector('[aria-label="추천 10"]')).not.toBeNull();
   });

@@ -24,6 +24,7 @@ type ProductInformationProps = { slug: string };
 export function useProductInformation({ slug }: ProductInformationProps) {
   const locale = useLocale();
   const { data } = useSuspenseQuery(ProductBySlugOnProductInformationDocument, {
+    fetchPolicy: 'network-only',
     variables: { slug, locale },
   });
 

@@ -1,0 +1,221 @@
+'use client';
+
+import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { useMutation, useQuery } from '@apollo/client/react';
+import {
+  AdminProductVisibilityDocument,
+  type AdminProductVisibilityFieldsFragment,
+  AdminProductVisibilityFieldsFragmentDoc,
+  SetAdminProductVisibilityDocument,
+  type SetAdminProductVisibilityInput,
+  useFragment as readFragment,
+} from '@darun/provider-graphql';
+import { Button } from '@darun/ui';
+import { AdminModal } from '@darun/ui-admin';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+
+gql`
+  fragment AdminProductVisibilityFields on AdminProductVisibility {
+    productId
+    revision
+    publishedAt
+    paused
+    canChange
+    pauseReason
+    searchStatus
+  }
+
+  query AdminProductVisibility($slug: String!) {
+    adminProductVisibility(slug: $slug) {
+      ...AdminProductVisibilityFields
+    }
+  }
+
+  mutation SetAdminProductVisibility($input: SetAdminProductVisibilityInput!) {
+    setAdminProductVisibility(input: $input) {
+      ...AdminProductVisibilityFields
+    }
+  }
+`;
+
+function latestVisibility(
+  observed: AdminProductVisibilityFieldsFragment | null | undefined,
+  committed: AdminProductVisibilityFieldsFragment | undefined
+) {
+  if (committed && (!observed || BigInt(committed.revision) > BigInt(observed.revision))) return committed;
+  return observed;
+}
+
+export function ProductVisibilityControl({ slug, onChanged }: { slug: string; onChanged?: () => void }) {
+  const { data, refetch, startPolling, stopPolling } = useQuery(AdminProductVisibilityDocument, {
+    variables: { slug },
+    fetchPolicy: 'network-only',
+  });
+  const [save, { loading }] = useMutation(SetAdminProductVisibilityDocument);
+  const [draft, setDraft] = useState<SetAdminProductVisibilityInput | null>(null);
+  const refreshRequest = useRef<symbol | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [committed, setCommitted] = useState<AdminProductVisibilityFieldsFragment>();
+  const visibility = latestVisibility(
+    readFragment(AdminProductVisibilityFieldsFragmentDoc, data?.adminProductVisibility),
+    committed
+  );
+  const searchPending = ['pending', 'in_progress'].includes(visibility?.searchStatus ?? '');
+  const searchFailed = visibility?.searchStatus === 'failed';
+  const searchPollInterval = searchPending ? 5_000 : searchFailed ? 30_000 : 0;
+
+  useEffect(() => {
+    if (searchPollInterval) startPolling(searchPollInterval);
+    return stopPolling;
+  }, [searchPollInterval, startPolling, stopPolling]);
+
+  if (!visibility) return null;
+
+  function replaceDraft(value: SetAdminProductVisibilityInput | null) {
+    refreshRequest.current = null;
+    setDraft(value);
+  }
+
+  function close() {
+    if (loading) return;
+    replaceDraft(null);
+    setError('');
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || loading) return;
+    refreshRequest.current = null;
+    setError('');
+    try {
+      const result = await save({ variables: { input: draft } });
+      const saved = readFragment(AdminProductVisibilityFieldsFragmentDoc, result.data?.setAdminProductVisibility);
+      if (!saved) throw new Error('Visibility response missing');
+      setCommitted(saved);
+      if (saved.paused === draft.visible) {
+        setNotice(saved.paused ? '현재 상품은 공개 중지 상태입니다.' : '현재 상품은 공개 중입니다.');
+      } else {
+        setNotice(saved.paused ? '상품 공개가 중지되었습니다.' : '상품을 다시 공개했습니다.');
+      }
+      replaceDraft(null);
+      onChanged?.();
+    } catch (failure) {
+      const stale =
+        CombinedGraphQLErrors.is(failure) &&
+        failure.errors.some(item => item.extensions?.code === 'PRODUCT_VISIBILITY_STALE');
+      setError(
+        stale
+          ? '상품이 변경되었습니다. 최신 상태를 확인한 뒤 다시 저장해 주세요.'
+          : '공개 상태를 확인하지 못했습니다. 다시 시도해 주세요.'
+      );
+    }
+  }
+
+  async function refreshDraft() {
+    if (!draft || loading) return;
+    const request = Symbol();
+    refreshRequest.current = request;
+    try {
+      const { data: latest } = await refetch();
+      if (refreshRequest.current !== request) return;
+      const state = latestVisibility(
+        readFragment(AdminProductVisibilityFieldsFragmentDoc, latest?.adminProductVisibility),
+        committed
+      );
+      if (!state || !state.canChange) {
+        setError('현재 공개 상태를 변경할 수 없습니다.');
+        return;
+      }
+      if (draft.visible !== state.paused) {
+        setNotice(state.paused ? '현재 상품은 공개 중지 상태입니다.' : '현재 상품은 공개 중입니다.');
+        close();
+        return;
+      }
+      replaceDraft({ ...draft, expectedRevision: state.revision, requestId: crypto.randomUUID() });
+      setError('');
+    } catch {
+      if (refreshRequest.current === request) {
+        setError('최신 공개 상태를 불러오지 못했습니다. 다시 시도해 주세요.');
+      }
+    } finally {
+      if (refreshRequest.current === request) refreshRequest.current = null;
+    }
+  }
+
+  return (
+    <section className="border-t border-dark-200 px-5 py-3 text-sm" aria-label="상품 공개 상태">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p>
+          <strong>{visibility.publishedAt ? (visibility.paused ? '공개 중지' : '공개 중') : '미발행'}</strong>
+          {visibility.pauseReason && <span className="ml-2 break-words">{visibility.pauseReason}</span>}
+        </p>
+        {visibility.canChange && (
+          <Button
+            variant="base"
+            color="secondary"
+            size="sm"
+            onClick={() =>
+              replaceDraft({
+                productId: visibility.productId,
+                visible: visibility.paused,
+                expectedRevision: visibility.revision,
+                requestId: crypto.randomUUID(),
+                reason: '',
+              })
+            }
+          >
+            {visibility.paused ? '다시 공개' : '공개 중지'}
+          </Button>
+        )}
+      </div>
+      <p aria-live="polite">
+        {notice}
+        {searchPending && ' 검색 색인 반영을 기다리고 있습니다.'}
+        {searchFailed && ' 검색 색인 반영에 실패했습니다. 검색 색인을 다시 요청할 수 있습니다.'}
+      </p>
+      <AdminModal opened={draft !== null} onClose={close} title={draft?.visible ? '상품 다시 공개' : '상품 공개 중지'}>
+        {draft && (
+          <form onSubmit={submit} className="grid gap-4">
+            <p>
+              {draft.visible
+                ? '기존 주소와 최초 발행일로 상품을 다시 공개합니다.'
+                : '공개 목록과 상세에서 상품을 숨깁니다. 상품 원문, 기능, 스크린샷과 플로는 관리자에서 계속 편집할 수 있습니다.'}
+            </p>
+            {!draft.visible && (
+              <label className="grid gap-1">
+                중지 사유 (선택)
+                <textarea
+                  className="w-full rounded border border-dark-200 p-2"
+                  maxLength={500}
+                  value={draft.reason ?? ''}
+                  disabled={loading}
+                  onChange={event =>
+                    replaceDraft({ ...draft, reason: event.target.value, requestId: crypto.randomUUID() })
+                  }
+                />
+              </label>
+            )}
+            {error && (
+              <div className="grid justify-items-start gap-2">
+                <p role="alert">{error}</p>
+                <Button type="button" variant="base" color="secondary" size="sm" onClick={() => void refreshDraft()}>
+                  최신 상태 확인
+                </Button>
+              </div>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="base" color="secondary" disabled={loading} onClick={close}>
+                취소
+              </Button>
+              <Button type="submit" variant="contained" color="primary" disabled={loading}>
+                {loading ? '저장 중…' : draft.visible ? '다시 공개' : '공개 중지'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </AdminModal>
+    </section>
+  );
+}

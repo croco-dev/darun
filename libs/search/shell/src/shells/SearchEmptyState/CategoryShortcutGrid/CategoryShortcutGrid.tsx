@@ -3,10 +3,21 @@ import { getCategoryIcon } from '@darun/products-shell';
 import { CompactCategoriesForSearchProductListDocument } from '@darun/provider-graphql';
 import { Link } from '@darun/utils-router';
 import { useLocale } from 'next-intl';
+import { Suspense, useId, type ReactNode } from 'react';
 
-export const CategoryShortcutGrid = () => {
+export function CategoryShortcutGrid({ fallback }: { fallback: ReactNode }) {
+  const requestId = useId();
+  return (
+    <Suspense fallback={fallback}>
+      <CategoryShortcuts requestId={requestId} />
+    </Suspense>
+  );
+}
+
+function CategoryShortcuts({ requestId }: { requestId: string }) {
   const locale = useLocale();
   const { data } = useSuspenseQuery(CompactCategoriesForSearchProductListDocument, {
+    queryKey: requestId,
     variables: { first: 8, locale },
   });
 
@@ -36,4 +47,4 @@ export const CategoryShortcutGrid = () => {
       ))}
     </div>
   );
-};
+}

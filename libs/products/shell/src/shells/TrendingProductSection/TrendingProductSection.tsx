@@ -57,6 +57,7 @@ function useTrendingProducts(): TrendingProductsViewProps {
   const locale = useLocale();
   const t = useTranslations('home');
   const { data } = useSuspenseQuery<TrendingProductsQueryData>(TRENDING_PRODUCTS_QUERY, {
+    fetchPolicy: 'network-only',
     variables: {
       locale,
     },

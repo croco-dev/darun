@@ -57,9 +57,8 @@ export default async function RootLayout({ children, params }: LayoutProps) {
 
   setRequestLocale(locale);
   const messages = await getMessages();
-  const freshServerApollo = Boolean(categorySlug) || requestHeaders.get('x-darun-magazine-detail') === '1';
   const content = ServerRootProvider({
-    children: <ClientRootProvider freshServerApollo={freshServerApollo}>{children}</ClientRootProvider>,
+    children: <ClientRootProvider>{children}</ClientRootProvider>,
   });
 
   return (

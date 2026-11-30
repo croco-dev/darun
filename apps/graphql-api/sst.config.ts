@@ -33,6 +33,7 @@ export default $config({
       VOTE_IP_SALT: process.env.VOTE_IP_SALT!,
       VISUAL_VIEW_IP_SALT: process.env.VISUAL_VIEW_IP_SALT ?? process.env.VOTE_IP_SALT ?? '',
       VISUAL_FLOW_WRITES_ENABLED: process.env.VISUAL_FLOW_WRITES_ENABLED ?? 'false',
+      PRODUCT_VISIBILITY_WRITES_ENABLED: process.env.PRODUCT_VISIBILITY_WRITES_ENABLED ?? 'false',
     };
 
     function createJobQueue(name: string, workerTimeoutMinutes: number) {

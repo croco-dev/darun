@@ -1,6 +1,9 @@
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { AllProductsOnProductListTableDocument } from '@darun/provider-graphql';
+import {
+  AllProductsOnProductListTableDocument,
+  PausedProductsOnProductListTableDocument,
+} from '@darun/provider-graphql';
 import { useEffect, useRef, useState } from 'react';
 
 gql`
@@ -27,14 +30,43 @@ gql`
   }
 `;
 
+gql`
+  query PausedProductsOnProductListTable($first: Int, $after: String, $last: Int, $before: String) {
+    allProducts(first: $first, after: $after, last: $last, before: $before, pausedOnly: true) {
+      edges {
+        cursor
+        node {
+          id
+          logoUrl
+          slug
+          name
+          summary
+        }
+      }
+      pageInfo {
+        endCursor
+        hasNextPage
+        startCursor
+        hasPreviousPage
+      }
+      totalCount
+    }
+  }
+`;
+
 const defaultViewCount = 50;
 
-export function useProductListTable() {
+export function useProductListTable(pausedOnly = false) {
   const [pageCount, setPageCount] = useState(1);
   const [isNavigating, setIsNavigating] = useState(false);
-  const { data, refetch } = useSuspenseQuery(AllProductsOnProductListTableDocument, {
-    variables: { first: defaultViewCount },
-  });
+  const { data, error, refetch } = useSuspenseQuery(
+    pausedOnly ? PausedProductsOnProductListTableDocument : AllProductsOnProductListTableDocument,
+    pausedOnly
+      ? { variables: { first: defaultViewCount }, fetchPolicy: 'network-only', errorPolicy: 'all' }
+      : {
+          variables: { first: defaultViewCount },
+        }
+  );
 
   // Refs to prevent stale closure in callbacks
   const endCursorRef = useRef(data?.allProducts?.pageInfo?.endCursor);
@@ -44,6 +76,14 @@ export function useProductListTable() {
     endCursorRef.current = data?.allProducts?.pageInfo?.endCursor;
     startCursorRef.current = data?.allProducts?.pageInfo?.startCursor;
   }, [data]);
+
+  const loadFirstPage = () => {
+    setIsNavigating(true);
+    setPageCount(1);
+    void refetch({ first: defaultViewCount, after: undefined, last: undefined, before: undefined })
+      .catch(() => {})
+      .finally(() => setIsNavigating(false));
+  };
 
   const loadNextPage = () => {
     if (!data?.allProducts?.pageInfo?.hasNextPage || !endCursorRef.current) {
@@ -86,12 +126,14 @@ export function useProductListTable() {
   };
 
   return {
+    error,
     products: data?.allProducts?.edges ?? [],
     totalCount: data?.allProducts?.totalCount,
     hasNextPage: data?.allProducts?.pageInfo?.hasNextPage,
     hasPreviousPage: data?.allProducts?.pageInfo?.hasPreviousPage,
     pageCount,
     isNavigating,
+    loadFirstPage,
     loadNextPage,
     loadPreviousPage,
   };

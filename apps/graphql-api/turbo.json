@@ -30,6 +30,7 @@
         "VOTE_IP_SALT",
         "VISUAL_VIEW_IP_SALT",
         "VISUAL_FLOW_WRITES_ENABLED",
+        "PRODUCT_VISIBILITY_WRITES_ENABLED",
         "ALLOW_LEGACY_CURSOR"
       ]
     }

@@ -23,6 +23,7 @@ gql`
 export function useRankedProductList() {
   const locale = useLocale();
   const { data } = useSuspenseQuery(RankedProductsOnRankedProductListDocument, {
+    fetchPolicy: 'network-only',
     variables: {
       locale,
     },

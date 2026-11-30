@@ -21,8 +21,6 @@ function routeHtml(request: NextRequest, isHeadOrGet: boolean) {
   const { pathname } = request.nextUrl;
   const requestHeaders = new Headers(request.headers);
   const isMagazineDetail = isHeadOrGet && magazineDetailPath.test(pathname);
-  requestHeaders.delete('x-darun-magazine-detail');
-  if (isMagazineDetail) requestHeaders.set('x-darun-magazine-detail', '1');
   // The layout checks existence before loading boundaries start streaming a 200 response.
   // Overwrite the internal route hint so a caller cannot select another category to check.
   requestHeaders.delete('x-darun-category-slug');

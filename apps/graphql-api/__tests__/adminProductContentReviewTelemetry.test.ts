@@ -14,6 +14,7 @@ import type { PostgresqlExistingProductCandidates } from '../src/adapters/Postgr
 import { AdminCompanyCorrectionsResolver } from '../src/app/graphql/AdminCompanyCorrections.resolver';
 import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProductContentReviews.resolver';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
+import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
 
@@ -61,6 +62,7 @@ beforeAll(async () => {
   const resolvers = new Map<Function, object>([
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
+    [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
     [ProductCoreMutationResolver, product],
     [AdminCompanyCorrectionsResolver, corrections],
@@ -83,6 +85,7 @@ beforeAll(async () => {
       resolvers: [
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
+        AdminProductVisibilityResolver,
         ExistingProductCandidatesResolver,
         ProductCoreMutationResolver,
         AdminCompanyCorrectionsResolver,
@@ -326,3 +329,49 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
     expect(serialized.includes(encodeURIComponent(value))).toBe(false);
   }
 });
+
+it.each(['필수 필드 누락', '숫자 입력'] as const)(
+  '공개 상태 입력 오류(%s)에서 요청 ID와 중지 사유를 가린다',
+  async kind => {
+    const requestId = kind === '숫자 입력' ? 921773864 : randomUUID();
+    const reason = kind === '숫자 입력' ? 816992763 : `중지 사유 ${randomUUID()}`;
+    const expectedError = kind === '숫자 입력' ? 'cannot represent a non string value' : 'expectedRevision';
+    const body = {
+      query: `mutation VisibilityTelemetry($input: SetAdminProductVisibilityInput!) {
+      setAdminProductVisibility(input: $input) { productId }
+    }`,
+      variables: {
+        input: {
+          productId: 'fixture-product',
+          requestId,
+          reason,
+          visible: false,
+          ...(kind === '숫자 입력' && { expectedRevision: '0' }),
+        },
+      },
+    };
+    events.length = 0;
+    await Sentry.withIsolationScope(async scope => {
+      scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+      const headers = new HeaderMap();
+      headers.set('content-type', 'application/json');
+      const response = await server.executeHTTPGraphQLRequest({
+        httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+        context: async () => ({
+          getRoles: async () => [AuthRole.Admin],
+          getUserIdOrThrow: async () => 'fixture-editor',
+        }),
+      });
+      if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+      expect(JSON.parse(response.body.string).errors[0].message).toContain(expectedError);
+      await Sentry.flush(2000);
+    });
+    expect(events).toHaveLength(kind === '숫자 입력' ? 2 : 1);
+    for (const event of events) {
+      expect(event.exception?.values?.[0].value).toContain(expectedError);
+      const sent = JSON.stringify(event);
+      expect(sent).not.toContain(String(requestId));
+      expect(sent).not.toContain(String(reason));
+    }
+  }
+);

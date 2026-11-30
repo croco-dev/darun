@@ -1,7 +1,8 @@
 import { ApolloClient, ApolloLink, gql, InMemoryCache, Observable } from '@apollo/client';
+import { useApolloClient } from '@apollo/client/react';
 import { render } from '@testing-library/react';
 import type { Cookies } from 'next-client-cookies';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { ApolloProvider } from '../ApolloProvider';
 
@@ -97,6 +98,42 @@ describe('ApolloProvider', () => {
 
     const thirdCount = countLinks(client.link as ChainedLink);
     expect(thirdCount).toBe(2);
+  });
+
+  it('authenticates requests with the current cookies after a scope change', async () => {
+    const authorization: Array<string | undefined> = [];
+    const makeClient = () =>
+      new ApolloClient({
+        cache: new InMemoryCache(),
+        link: new ApolloLink(
+          operation =>
+            new Observable(observer => {
+              authorization.push(operation.getContext().headers?.Authorization);
+              observer.next({ data: { probe: true } });
+              observer.complete();
+            })
+        ),
+      });
+    let client!: ApolloClient;
+    function Probe() {
+      const current = useApolloClient();
+      useEffect(() => {
+        client = current;
+      }, [current]);
+      return null;
+    }
+    const page = (scopeKey: string, token: string) => (
+      <ApolloProvider scopeKey={scopeKey} makeClient={makeClient} cookies={createMockCookies(() => token)}>
+        <Probe />
+      </ApolloProvider>
+    );
+    const view = render(page('/first', 'initial'));
+    const first = client;
+    await first.query({ query: TEST_QUERY });
+    view.rerender(page('/next', 'current'));
+    expect(client).not.toBe(first);
+    await client.query({ query: TEST_QUERY });
+    expect(authorization).toEqual(['Bearer initial', 'Bearer current']);
   });
 
   it('reads current cookies even when cookies reference changes dynamically', async () => {

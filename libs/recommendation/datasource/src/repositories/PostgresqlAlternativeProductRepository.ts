@@ -10,10 +10,12 @@ import { AlternativeProductRepositoryToken } from '@darun/recommendation-domain'
 import DataLoader from 'dataloader';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
-import { Inject, Service } from 'typedi';
+import { Inject, Service, Token } from 'typedi';
 import { alternativeProducts, alternativeProductExclusions } from '../entities/AlternativeProductSchema';
 
 type Transaction = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
+type BeginAlternativePresentationEdit = (tx: Transaction, productId: string) => Promise<() => Promise<void>>;
+export const BeginAlternativePresentationEditToken = new Token<BeginAlternativePresentationEdit>();
 
 const lockProduct = (tx: Transaction, productId: string) => {
   const lockKey = `alternative-products:${productId}`;
@@ -35,7 +37,11 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
     },
     { cache: false }
   );
-  constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {
+  constructor(
+    @Inject(DrizzleToken) private readonly db: Drizzle,
+    @Inject(BeginAlternativePresentationEditToken)
+    private readonly beginPresentationEdit?: BeginAlternativePresentationEdit
+  ) {
     this.productIdLoader = new DataLoader(
       async (productIds: readonly string[]) => {
         const docs = await this.db
@@ -66,6 +72,7 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
   async replaceByProductId(productId: string, alternativeProductIds: string[]): Promise<void> {
     const nextIds = [...new Set(alternativeProductIds.filter(Boolean))];
     await this.db.transaction(async tx => {
+      const recordEdit = await this.beginPresentationEdit?.(tx, productId);
       // Manual selection and exclusion must see each other's committed state.
       await lockProduct(tx, productId);
       await this.assertNotExcluded(tx, productId, nextIds);
@@ -88,6 +95,7 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
           .insert(alternativeProducts)
           .values(added.map(alternativeProductId => ({ productId, alternativeProductId })));
       }
+      if (removed.length > 0 || added.length > 0) await recordEdit?.();
     });
     this.productIdLoader.clear(productId);
   }
@@ -99,6 +107,7 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
   async exclude(exclusion: AlternativeProductExclusion): Promise<void> {
     const { productId, alternativeProductId } = exclusion;
     await this.db.transaction(async tx => {
+      const recordEdit = await this.beginPresentationEdit?.(tx, productId);
       await lockProduct(tx, productId);
       const [manual] = await tx
         .select({ id: alternativeProducts.id })
@@ -113,14 +122,16 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
       if (manual) {
         throw alternativeProductConflict('수동 대안에서 연결을 해제한 뒤 자동 대안에서 제외해 주세요.');
       }
-      await tx.insert(alternativeProductExclusions).values(exclusion).onConflictDoNothing();
+      const inserted = await tx.insert(alternativeProductExclusions).values(exclusion).onConflictDoNothing();
+      if (inserted.count > 0) await recordEdit?.();
     });
   }
 
   async restore(productId: string, alternativeProductId: string): Promise<void> {
     await this.db.transaction(async tx => {
+      const recordEdit = await this.beginPresentationEdit?.(tx, productId);
       await lockProduct(tx, productId);
-      await tx
+      const removed = await tx
         .delete(alternativeProductExclusions)
         .where(
           and(
@@ -128,6 +139,7 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
             eq(alternativeProductExclusions.alternativeProductId, alternativeProductId)
           )
         );
+      if (removed.count > 0) await recordEdit?.();
     });
   }
 

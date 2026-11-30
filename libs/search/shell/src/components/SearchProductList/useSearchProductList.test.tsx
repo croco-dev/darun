@@ -3,10 +3,10 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { Component, StrictMode, Suspense, act, type ReactNode } from 'react';
+import { Component, StrictMode, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SearchProductList } from './SearchProductList';
+import { SearchProductResult } from '../../shells/SearchProductResult';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -54,6 +54,9 @@ describe('검색 완료 분석', () => {
   let root: Root;
   let container: HTMLDivElement;
   let client: ApolloClient;
+  let rankedProducts: Array<ReturnType<typeof product> & { voteCount: number }>;
+  let holdRanking: boolean;
+  let releaseRanking: (() => void) | undefined;
   const requests: {
     query: string;
     resolve: (count: number) => void;
@@ -63,6 +66,9 @@ describe('검색 완료 분석', () => {
   beforeEach(() => {
     vi.mocked(track).mockClear();
     requests.length = 0;
+    rankedProducts = [];
+    holdRanking = false;
+    releaseRanking = undefined;
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -71,8 +77,18 @@ describe('검색 완료 분석', () => {
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
+            if (operation.operationName === 'CompactTrendingPreviewForSearchProductList') {
+              const result = rankedProducts;
+              const reply = () => {
+                observer.next({ data: { rankedProducts: result } });
+                observer.complete();
+              };
+              if (holdRanking) releaseRanking = reply;
+              else reply();
+              return;
+            }
             if (operation.operationName !== 'SearchProductsOnSearchProductList') {
-              observer.next({ data: { categories: [], rankedProducts: [] } });
+              observer.next({ data: { categories: [] } });
               observer.complete();
               return;
             }
@@ -113,9 +129,7 @@ describe('검색 완료 분석', () => {
         <StrictMode>
           <ApolloProvider client={client}>
             <ErrorBoundary>
-              <Suspense fallback={<p>loading</p>}>
-                <SearchProductList query={query} />
-              </Suspense>
+              <SearchProductResult query={query} />
             </ErrorBoundary>
           </ApolloProvider>
         </StrictMode>
@@ -161,6 +175,67 @@ describe('검색 완료 분석', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
+  it('검색어를 다시 열면 이전 카드 대신 현재 공개 상품을 요청한다', async () => {
+    await render('repeat');
+    await act(async () => requests[0].resolve(1));
+    expect(container.textContent).toContain('Product 1');
+    await render('other');
+    await act(async () => requests[1].resolve(0));
+
+    await render('repeat');
+    expect(requests.map(request => request.query)).toEqual(['repeat', 'other', 'repeat']);
+    await act(async () => requests[2].resolve(0));
+    expect(container.textContent).not.toContain('Product 1');
+  });
+
+  it.each([true, false])('이전 응답이 보류된 검색어로 돌아오면 새로운 공개 상태를 요청한다 (%s)', async settleOther => {
+    await render('repeat');
+    await render('other');
+    if (settleOther) await act(async () => requests[1].resolve(0));
+
+    await render('repeat');
+    expect(requests.map(request => request.query)).toEqual(['repeat', 'other', 'repeat']);
+    await act(async () => requests[2].resolve(0));
+    expect(container.textContent).toContain('list.empty.noResults');
+
+    await act(async () => requests[0].resolve(1));
+    if (!settleOther) await act(async () => requests[1].resolve(2));
+    expect(container.textContent).toContain('list.empty.noResults');
+    expect(container.textContent).not.toContain('Product 1');
+    expect(track).toHaveBeenLastCalledWith('search_performed', { query: 'repeat', resultCount: 0 });
+  });
+
+  it('결과가 없는 다른 검색으로 이동하면 인기 상품을 다시 읽는다', async () => {
+    rankedProducts = [{ ...product(42), voteCount: 10 }];
+    await render('first empty');
+    await act(async () => requests[0].resolve(0));
+    expect(container.textContent).toContain('Product 42');
+
+    rankedProducts = [{ ...product(43), voteCount: 5 }];
+    await render('second empty');
+    await act(async () => requests[1].resolve(0));
+    expect(container.textContent).toContain('Product 43');
+    expect(container.textContent).not.toContain('Product 42');
+  });
+
+  it('이전 인기 상품 조회가 끝나기 전에도 새 빈 검색은 최신 결과를 받는다', async () => {
+    rankedProducts = [{ ...product(42), voteCount: 10 }];
+    holdRanking = true;
+    await render('first empty');
+    await act(async () => requests[0].resolve(0));
+    expect(releaseRanking).toBeDefined();
+
+    rankedProducts = [{ ...product(43), voteCount: 5 }];
+    holdRanking = false;
+    await render('second empty');
+    await act(async () => requests[1].resolve(0));
+    expect(container.textContent).toContain('Product 43');
+
+    await act(async () => releaseRanking?.());
+    expect(container.textContent).toContain('Product 43');
+    expect(container.textContent).not.toContain('Product 42');
+  });
+
   it.each([false, true])('조회 실패를 정상 0건으로 기록하지 않는다 (GraphQL: %s)', async graphql => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
@@ -193,7 +268,14 @@ describe('검색 완료 분석', () => {
       resultCount: 1,
     });
     expect(track).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() =>
+      expect([...client.getObservableQueries('all')].some(observer => observer.variables.query === 'second')).toBe(
+        false
+      )
+    );
     await render('second');
+    expect(track).toHaveBeenCalledTimes(2);
+    await act(async () => requests[3].resolve(0));
     expect(track).toHaveBeenLastCalledWith('search_performed', {
       query: 'second',
       resultCount: 0,

@@ -5,6 +5,7 @@ import {
   readProductDescriptionEvidenceSources,
   type ProductDescriptionSourceRows,
 } from './PostgresqlProductDescriptionEvidenceAssembler';
+import { nextProductPresentationRevision, productPublicRevision } from './productPublicRevision';
 import type { ProductSourceTransaction } from './productSourceMutex';
 
 export type ProductContentSource = ProductDescriptionSourceRows;
@@ -14,15 +15,19 @@ export interface ProductContentSyncRegistrar {
     input: {
       before: ProductContentSource;
       after: ProductContentSource;
-      sourceRevision: bigint;
+      contentRevision: bigint;
+      publicRevision: bigint;
     }
   ): Promise<void>;
 }
 // App composition owns cross-domain search/translation registration. No post-commit hook.
 export const ProductContentSyncRegistrarToken = new Token<ProductContentSyncRegistrar>('ProductContentSyncRegistrar');
 
+function sorted<T extends { id: string }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => a.id.localeCompare(b.id));
+}
+
 function canonical(source: ProductContentSource): string {
-  const sorted = <T extends { id: string }>(rows: T[]) => [...rows].sort((a, b) => a.id.localeCompare(b.id));
   return JSON.stringify({
     product: {
       name: source.product.name,
@@ -69,32 +74,53 @@ function canonical(source: ProductContentSource): string {
       title,
       description,
       platform,
-      steps,
+      steps: steps.map(({ caption }) => ({ caption })),
     })),
     researchSources: source.researchSources,
+  });
+}
+
+function presentation(source: ProductContentSource): string {
+  return JSON.stringify({
+    logoUrl: source.product.logoUrl,
+    features: sorted(source.features).map(({ id, emoji }) => [id, emoji]),
+    links: sorted(source.links).map(({ id, iconUrl }) => [id, iconUrl]),
+    flows: sorted(source.flows).map(flow => [flow.id, flow.flowType, flow.steps.map(step => step.screenshotId)]),
   });
 }
 
 /** Capture under the Product-first mutex; finish must run before the owning transaction returns. */
 export async function beginProductContentWrite(tx: ProductSourceTransaction, productId: string) {
   const before = await readProductDescriptionEvidenceSources(tx, productId);
-  return async () => {
+  return async (presentationEdited = false) => {
     const after = await readProductDescriptionEvidenceSources(tx, productId);
-    if (canonical(before) === canonical(after)) return;
+    const contentChanged = canonical(before) !== canonical(after);
+    const visibilityChanged = before.product.visibilityPaused !== after.product.visibilityPaused;
+    const presentationChanged = presentationEdited || visibilityChanged || presentation(before) !== presentation(after);
+    if (!contentChanged && !presentationChanged) return;
     const [row] = await tx
       .update(products)
-      .set({
-        contentRevision: sql`${products.contentRevision} + 1`,
-        updatedAt: new Date(),
-      })
+      .set(
+        contentChanged
+          ? { contentRevision: sql`${products.contentRevision} + 1`, updatedAt: new Date() }
+          : {
+              presentationRevision: nextProductPresentationRevision,
+              ...(visibilityChanged && { updatedAt: new Date() }),
+            }
+      )
       .where(eq(products.id, productId))
-      .returning({ contentRevision: products.contentRevision, updatedAt: products.updatedAt });
+      .returning({
+        contentRevision: products.contentRevision,
+        publicRevision: productPublicRevision,
+        updatedAt: products.updatedAt,
+      });
     if (!row) throw new Error('Product content revision write failed');
-    if (after.product.publishedAt)
+    if (after.product.publishedAt && (contentChanged || visibilityChanged))
       await Container.get(ProductContentSyncRegistrarToken).register(tx, {
         before,
         after,
-        sourceRevision: row.contentRevision,
+        contentRevision: row.contentRevision,
+        publicRevision: row.publicRevision,
       });
     return row;
   };

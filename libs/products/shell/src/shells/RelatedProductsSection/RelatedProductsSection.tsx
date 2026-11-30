@@ -47,6 +47,7 @@ export const RelatedProductsSection = ({ slug }: { slug: string }) => {
   const locale = useLocale();
   const t = useTranslations('ProductDetail');
   const { data } = useSuspenseQuery<QueryResult>(RELATED_PRODUCTS_QUERY, {
+    fetchPolicy: 'network-only',
     variables: { slug, locale },
   });
 

@@ -9,7 +9,7 @@ gql`
 `;
 
 export function useProductsCount() {
-  const { data } = useSuspenseQuery(ProductsCountOnProductsCountDocument);
+  const { data } = useSuspenseQuery(ProductsCountOnProductsCountDocument, { fetchPolicy: 'network-only' });
   return {
     count: data?.productsCount,
   };

@@ -23,7 +23,7 @@ import {
   PublicLocale,
 } from '../../../../lib/seo/url';
 
-export const revalidate = 3600; // 1 hour
+export const dynamic = 'force-dynamic';
 
 const PRODUCT_QUERY = graphql(`
   query ProductOnMarkdown($slug: String!, $locale: String!) {
@@ -258,6 +258,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
   const createResponse = (body: string, status = 200, options: { noindex?: boolean; noStore?: boolean } = {}) => {
     const headers = new Headers();
     headers.set('Content-Type', 'text/markdown; charset=utf-8');
+    headers.set('Cache-Control', 'no-store');
     headers.set('Vary', appendVary(req.headers.get('Vary'), 'Accept'));
     if (options.noStore) headers.set('Cache-Control', 'no-store');
 

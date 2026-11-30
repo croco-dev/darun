@@ -13,7 +13,7 @@ import {
 import { ProductScreenshotRepositoryToken, productScreenshotInsertFailed } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, count, desc, eq, inArray, isNotNull, lt, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { createHash } from 'node:crypto';
@@ -27,6 +27,8 @@ import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElem
 import { screenshotCleanupIntents } from '../entities/ScreenshotCleanupIntentSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { beginProductContentWrite } from './productContentSync';
+import { publicProduct } from './publicProduct';
+import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
 import { writeVisualSave } from './writeVisualSave';
 
@@ -64,7 +66,7 @@ function toVisualWithProduct(row: VisualScreenshotRow): VisualScreenshotWithProd
 const escapeLikeLiteral = (value: string) => value.replace(/([\\%_])/g, '\\$1');
 
 function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
-  const conditions = [isNotNull(products.publishedAt)];
+  const conditions = [publicProduct];
 
   if (filter.platform) {
     conditions.push(eq(productScreenshots.platform, filter.platform));
@@ -269,18 +271,26 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         if (!updated[0]) {
           throw productScreenshotNotFound();
         }
+        let uiElementsChanged = false;
         if (normalizedUiElements !== undefined) {
-          await tx.delete(productScreenshotUiElements).where(eq(productScreenshotUiElements.screenshotId, id));
-          if (normalizedUiElements.length > 0) {
-            await tx.insert(productScreenshotUiElements).values(
-              normalizedUiElements.map(element => ({
-                screenshotId: id,
-                element,
-              }))
-            );
+          const current = await tx
+            .select({ element: productScreenshotUiElements.element })
+            .from(productScreenshotUiElements)
+            .where(eq(productScreenshotUiElements.screenshotId, id));
+          const currentElements = new Set(current.map(row => row.element));
+          uiElementsChanged =
+            currentElements.size !== normalizedUiElements.length ||
+            normalizedUiElements.some(element => !currentElements.has(element));
+          if (uiElementsChanged) {
+            await tx.delete(productScreenshotUiElements).where(eq(productScreenshotUiElements.screenshotId, id));
+            if (normalizedUiElements.length > 0) {
+              await tx
+                .insert(productScreenshotUiElements)
+                .values(normalizedUiElements.map(element => ({ screenshotId: id, element })));
+            }
           }
         }
-        await finishContentWrite();
+        await finishContentWrite(uiElementsChanged);
         return toDomain(updated[0]);
       })
       .then(result => {
@@ -395,7 +405,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       .select(visualScreenshotColumns)
       .from(productScreenshots)
       .innerJoin(products, eq(products.id, productScreenshots.productId))
-      .where(and(isNotNull(products.publishedAt), eq(productScreenshots.id, id)))
+      .where(and(publicProduct, eq(productScreenshots.id, id)))
       .limit(1);
 
     return rows[0] ? toVisualWithProduct(rows[0]) : null;
@@ -439,11 +449,12 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
   async isVisualSaved(params: { screenshotId?: string; flowId?: string; userId: string }): Promise<boolean> {
     const conditions = [eq(visualSaves.userId, params.userId)];
     if (params.screenshotId) {
-      conditions.push(eq(visualSaves.screenshotId, params.screenshotId));
+      conditions.push(eq(visualSaves.screenshotId, params.screenshotId), publicVisualSaveTarget(this.db, 'screenshot'));
     }
     if (params.flowId) {
-      conditions.push(eq(visualSaves.flowId, params.flowId));
+      conditions.push(eq(visualSaves.flowId, params.flowId), publicVisualSaveTarget(this.db, 'flow'));
     }
+    if (!params.screenshotId && !params.flowId) return false;
     const existing = await this.db
       .select({ id: visualSaves.id })
       .from(visualSaves)
@@ -458,16 +469,12 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     limit: number;
     offset: number;
   }): Promise<{ screenshotIds: string[]; flowIds: string[]; totalCount: number }> {
-    const targetColumn = params.kind === 'screenshot' ? visualSaves.screenshotId : visualSaves.flowId;
-    const baseConditions = [eq(visualSaves.userId, params.userId), isNotNull(targetColumn)];
-    const countRows = await this.db
-      .select({ value: count() })
-      .from(visualSaves)
-      .where(and(...baseConditions));
+    const visibleSaves = and(eq(visualSaves.userId, params.userId), publicVisualSaveTarget(this.db, params.kind));
+    const countRows = await this.db.select({ value: count() }).from(visualSaves).where(visibleSaves);
     const rows = await this.db
       .select({ screenshotId: visualSaves.screenshotId, flowId: visualSaves.flowId })
       .from(visualSaves)
-      .where(and(...baseConditions))
+      .where(visibleSaves)
       .orderBy(sql`${visualSaves.createdAt} DESC`, sql`${visualSaves.id} DESC`)
       .limit(params.limit)
       .offset(params.offset);
@@ -480,7 +487,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
 
   /**
    * M4 내 저장 화면 카드 목록. 저장 시각 내림차순 + id 내림차순.
-   * 공개 제품(publishedAt IS NOT NULL)만 반환한다.
+   * 공개 제품만 반환하고 집계한다.
    */
   async findManyVisualSavedScreenshotsByUser(params: {
     userId: string;
@@ -493,12 +500,14 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     })[];
     totalCount: number;
   }> {
-    const baseConditions = [eq(visualSaves.userId, params.userId), isNotNull(visualSaves.screenshotId)];
+    const visibleSaves = and(eq(visualSaves.userId, params.userId), publicProduct);
     const [countRows, rows] = await Promise.all([
       this.db
         .select({ value: count() })
         .from(visualSaves)
-        .where(and(...baseConditions)),
+        .innerJoin(productScreenshots, eq(productScreenshots.id, visualSaves.screenshotId))
+        .innerJoin(products, eq(products.id, productScreenshots.productId))
+        .where(visibleSaves),
       this.db
         .select({
           ...visualScreenshotColumns,
@@ -510,8 +519,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         .innerJoin(products, eq(products.id, productScreenshots.productId))
         .where(
           and(
-            ...baseConditions,
-            isNotNull(products.publishedAt),
+            visibleSaves,
             params.after
               ? sql`(${visualSaves.createdAt}, ${visualSaves.id}) < (${params.after.savedAt}::timestamp, ${params.after.saveId})`
               : undefined

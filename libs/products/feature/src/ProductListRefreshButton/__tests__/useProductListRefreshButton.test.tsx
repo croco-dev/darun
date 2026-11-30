@@ -2,6 +2,7 @@ import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/cli
 import { ApolloProvider, useQuery } from '@apollo/client/react';
 import {
   AllProductsOnProductListTableDocument,
+  PausedProductsOnProductListTableDocument,
   type AllProductsOnProductListTableQuery,
   type AllProductsOnProductListTableQueryVariables,
 } from '@darun/provider-graphql';
@@ -39,7 +40,7 @@ function productList(name: string): AllProductsOnProductListTableQuery {
   };
 }
 
-function setup(variables: AllProductsOnProductListTableQueryVariables, secondPage = false) {
+function setup(variables: AllProductsOnProductListTableQueryVariables, secondPage = false, pausedOnly = false) {
   const requests: {
     variables: AllProductsOnProductListTableQueryVariables;
     succeed: (name: string) => void;
@@ -71,7 +72,10 @@ function setup(variables: AllProductsOnProductListTableQueryVariables, secondPag
   const hook = renderHook(
     () => ({
       ...useProductListRefreshButton(),
-      list: useQuery(AllProductsOnProductListTableDocument, { variables }),
+      list: useQuery(pausedOnly ? PausedProductsOnProductListTableDocument : AllProductsOnProductListTableDocument, {
+        variables,
+        errorPolicy: pausedOnly ? 'all' : 'none',
+      }),
     }),
     { wrapper }
   );
@@ -136,9 +140,14 @@ describe('product list refresh through real Apollo client and link', () => {
     client.stop();
   });
 
-  it.each(['network', 'graphql'] as const)('reports %s failure without success and allows retry', async kind => {
+  it.each([
+    ['network', false],
+    ['graphql', false],
+    ['network', true],
+    ['graphql', true],
+  ] as const)('reports %s failure and allows retry (paused only: %s)', async (kind, pausedOnly) => {
     const variables = { first: 50, after: 'cursor-50' };
-    const { result, requests, client } = setup(variables);
+    const { result, requests, client } = setup(variables, false, pausedOnly);
     await flush(() => requests[0].succeed('기존 서비스'));
     let pending!: Promise<void>;
     await flush(() => {

@@ -22,6 +22,7 @@ gql`
 export function useRecentProductList() {
   const locale = useLocale();
   const { data } = useSuspenseQuery(RecentProductsOnRecentProductListDocument, {
+    fetchPolicy: 'network-only',
     variables: {
       locale,
     },

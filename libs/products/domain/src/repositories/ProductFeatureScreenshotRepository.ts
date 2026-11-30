@@ -11,7 +11,7 @@ export type FeatureScreenshotEditor = {
 };
 
 export interface ProductFeatureScreenshotRepository {
-  findManyByFeatureId(featureId: string): Promise<ProductFeatureScreenshot[]>;
+  findManyByFeatureId(featureId: string, options?: { includePaused?: boolean }): Promise<ProductFeatureScreenshot[]>;
   getEditor(featureId: string): Promise<FeatureScreenshotEditor>;
   replaceReferences(featureId: string, screenshotIds: readonly string[]): Promise<void>;
 }

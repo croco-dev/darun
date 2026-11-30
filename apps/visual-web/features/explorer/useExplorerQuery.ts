@@ -204,7 +204,9 @@ export function useExplorerQuery<TNode, TCard>(
               after,
             },
             notifyOnNetworkStatusChange: true,
-            fetchPolicy: options.boundedPagination ? 'no-cache' : 'cache-first',
+            // Keep an earlier fetchMore from writing into a new view of the same filters.
+            fetchPolicy: 'no-cache',
+            context: { queryDeduplication: false },
           }),
     [apolloClient, options, query, platform, secondary, product, element, queryLengthError, after]
   );

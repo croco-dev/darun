@@ -12,8 +12,9 @@ import { Button, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
-import type { MouseEvent } from 'react';
-import { SearchProduct, useSearchProductList } from './useSearchProductList';
+import { Suspense, useRef, type MouseEvent } from 'react';
+import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
+import { SearchProduct, useSearchProductList, useSearchProductListQuery } from './useSearchProductList';
 
 const POPULAR_QUERIES: Record<string, string[]> = {
   ko: ['프로덕트헌트', '노션', '피그마'],
@@ -62,11 +63,26 @@ type SearchProductListViewProps = {
   query: string;
 };
 
-export const SearchProductList = bind(useSearchProductList, ({ products, query }: SearchProductListViewProps) => {
+export function SearchProductList({ query }: { query: string }) {
+  const locale = useLocale();
+  return <SearchProductRequest key={JSON.stringify([locale, query])} query={query} locale={locale} />;
+}
+
+function SearchProductRequest({ query, locale }: { query: string; locale: string }) {
+  // Keep the request mounted while Suspense is showing the skeleton so leaving the page releases it.
+  const result = useSearchProductListQuery(query, locale);
+  return (
+    <Suspense fallback={<SearchProductListSkeleton />}>
+      <SearchProductListContent query={query} result={result} />
+    </Suspense>
+  );
+}
+
+const SearchProductListContent = bind(useSearchProductList, ({ products, query }: SearchProductListViewProps) => {
   const t = useTranslations('Search');
   const locale = useLocale();
 
-  if (products.length === 0) return <EmptySearchResults query={query} />;
+  if (products.length === 0) return <EmptySearchResults key={query} query={query} />;
   return (
     <div className="flex flex-col gap-4">
       <span role="status" aria-live="polite" className="text-sm text-dark-700">
@@ -98,6 +114,8 @@ function EmptySearchResults({ query }: { query: string }) {
     variables: { first: 4, locale },
   });
   const trendingQuery = useQuery(CompactTrendingPreviewForSearchProductListDocument, {
+    fetchPolicy: 'no-cache',
+    context: { queryDeduplication: false },
     variables: { first: 3, locale },
   });
 
@@ -173,7 +191,7 @@ function EmptySearchResults({ query }: { query: string }) {
               loading={categoriesQuery.loading}
               errorMessage={categoriesQuery.error ? t('list.empty.categoriesError') : undefined}
               emptyMessage={categories.length === 0 ? t('list.empty.categoriesEmpty') : undefined}
-              retry={() => void categoriesQuery.refetch().catch(() => {})}
+              retry={() => categoriesQuery.refetch()}
             />
             {!categoriesQuery.loading &&
               !categoriesQuery.error &&
@@ -214,7 +232,7 @@ function EmptySearchResults({ query }: { query: string }) {
               loading={trendingQuery.loading}
               errorMessage={trendingQuery.error ? t('list.empty.trendingError') : undefined}
               emptyMessage={trendingProducts.length === 0 ? t('list.empty.trendingEmpty') : undefined}
-              retry={() => void trendingQuery.refetch().catch(() => {})}
+              retry={() => trendingQuery.refetch()}
             />
             {!trendingQuery.loading &&
               !trendingQuery.error &&
@@ -250,9 +268,10 @@ function SuggestionStatus({
   loading: boolean;
   errorMessage?: string;
   emptyMessage?: string;
-  retry: () => void;
+  retry: () => Promise<unknown>;
 }>) {
   const t = useTranslations('Search');
+  const retrying = useRef(false);
   if (loading) {
     return <output className="col-span-full text-sm text-dark-600">{t('list.empty.loading')}</output>;
   }
@@ -264,7 +283,19 @@ function SuggestionStatus({
       <p role="alert" className="text-sm text-dark-600">
         {errorMessage}
       </p>
-      <Button type="button" size="sm" onClick={retry}>
+      <Button
+        type="button"
+        size="sm"
+        onClick={() => {
+          if (retrying.current) return;
+          retrying.current = true;
+          void retry()
+            .catch(() => {})
+            .finally(() => {
+              retrying.current = false;
+            });
+        }}
+      >
         {t('list.empty.retry')}
       </Button>
     </div>
