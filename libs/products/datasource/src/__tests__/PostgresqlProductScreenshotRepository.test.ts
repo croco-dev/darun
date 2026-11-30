@@ -53,6 +53,7 @@ describe('PostgresqlProductScreenshotRepository', () => {
       productId: 'product-1',
       imageUrl: 'https://example.com/img.png',
       imageAlt: 'Test image',
+      imageRevision: 1,
       title: null,
       platform: null,
       screenType: null,
