@@ -319,7 +319,7 @@ export function buildProductMarkdown(params: {
 
   if (product.company) {
     lines.push('', isKo ? '## 회사 정보' : '## Company', '');
-    lines.push(`- ${isKo ? '회사명' : 'Company'}: ${escapeMarkdown(product.company.name)}`);
+    lines.push(`- ${isKo ? '회사명' : 'Company'}: ${markdownText(product.company.name)}`);
     const verifiedUrl = safeUrl(product.company.websiteUrl);
     if (verifiedUrl) {
       lines.push(`- ${isKo ? '웹사이트' : 'Website'}: [${escapeMarkdown(verifiedUrl)}](${verifiedUrl})`);

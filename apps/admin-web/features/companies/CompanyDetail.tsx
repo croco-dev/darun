@@ -1,0 +1,406 @@
+'use client';
+
+import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { useMutation, useQuery } from '@apollo/client/react';
+import {
+  AdminCompanyDetailOnCompanyDetailDocument,
+  CompanyCorrectionFieldsFragmentDoc,
+  CorrectAdminCompanyOnCompanyDetailDocument,
+  useFragment as readCorrection,
+  type AdminCompanyDetailOnCompanyDetailQuery,
+} from '@darun/provider-graphql';
+import { Button, formatCalendarDate, formatDate } from '@darun/ui';
+import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel } from '@darun/ui-admin';
+import { Link } from '@darun/utils-router';
+import { useRef, useState, type FormEvent } from 'react';
+
+gql`
+  fragment CompanyCorrectionFields on AdminCompanyCorrection {
+    version
+    actorId
+    memo
+    referenceUrl
+    correctedAt
+    previous {
+      name
+      type
+      address
+      startAt
+    }
+    current {
+      name
+      type
+      address
+      startAt
+    }
+  }
+
+  query AdminCompanyDetailOnCompanyDetail($id: ID!) {
+    adminCompanyDetail(id: $id) {
+      company {
+        id
+        name
+        type
+        address
+        startAt
+      }
+      version
+      linkedProductRevision
+      linkedProducts {
+        id
+        slug
+        name
+        publishedAt
+      }
+      corrections {
+        ...CompanyCorrectionFields
+      }
+    }
+  }
+
+  mutation CorrectAdminCompanyOnCompanyDetail($input: CorrectAdminCompanyInput!) {
+    correctAdminCompany(input: $input) {
+      company {
+        id
+        name
+        type
+        address
+        startAt
+      }
+      version
+      correction {
+        ...CompanyCorrectionFields
+      }
+    }
+  }
+`;
+
+type Detail = NonNullable<AdminCompanyDetailOnCompanyDetailQuery['adminCompanyDetail']>;
+type Fields = { name: string; type: string; address: string; startAt: string };
+type CompanyValues = Omit<Fields, 'startAt'> & { startAt?: string | null };
+const labels = { name: '회사 이름', type: '유형', address: '주소', startAt: '설립일' } as const;
+const fields = ['name', 'type', 'address', 'startAt'] as const;
+const staleMessage = '다른 관리자가 먼저 수정했습니다. 입력한 내용은 보관했습니다.';
+const impactChangedMessage = '연결된 서비스 목록이 바뀌었습니다. 목록을 확인한 뒤 다시 저장해 주세요.';
+const impactReadError = '연결된 서비스를 다시 확인하지 못했습니다. 다시 시도해 주세요.';
+
+function formValues(company: CompanyValues): Fields {
+  return {
+    name: company.name,
+    type: company.type,
+    address: company.address,
+    startAt: company.startAt?.slice(0, 10) ?? '',
+  };
+}
+
+function CompanyChanges({ before, after }: { before: CompanyValues; after: CompanyValues }) {
+  const changes = fields.filter(field => before[field] !== after[field]);
+  if (changes.length === 0) return <p>변경된 항목이 없습니다.</p>;
+  return (
+    <dl className="space-y-2">
+      {changes.map(field => {
+        const current = before[field] ?? '';
+        const next = after[field] ?? '';
+        const format =
+          field === 'startAt' && ![current, next].some(value => value.length > 10 && !value.endsWith('T00:00:00.000Z'))
+            ? formatCalendarDate
+            : (value: string) => value || '—';
+        return (
+          <div key={field} className="rounded border border-dark-200 p-3 break-words">
+            <dt className="font-medium">{labels[field]}</dt>
+            <dd>변경 전 {format(current)}</dd>
+            <dd>변경 후 {format(next)}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function CompanyDetail({ id }: { id: string }) {
+  const { data, previousData, loading, error, refetch } = useQuery(AdminCompanyDetailOnCompanyDetailDocument, {
+    variables: { id },
+    fetchPolicy: 'network-only',
+  });
+  const result = data ?? previousData;
+  if (!result && loading) return <AdminLoadingState />;
+  if (!result && error) {
+    return (
+      <AdminErrorState
+        error={error}
+        action={
+          <Button type="button" onClick={() => refetch()}>
+            다시 시도
+          </Button>
+        }
+      />
+    );
+  }
+  if (!result?.adminCompanyDetail) return <AdminEmptyState title="회사를 찾을 수 없습니다." />;
+  return (
+    <CompanyCorrectionForm
+      detail={result.adminCompanyDetail}
+      refresh={async () => (await refetch()).data?.adminCompanyDetail}
+    />
+  );
+}
+
+function CompanyCorrectionForm({
+  detail,
+  refresh,
+}: {
+  detail: Detail;
+  refresh: () => Promise<Detail | null | undefined>;
+}) {
+  const [baseline, setBaseline] = useState(() => formValues(detail.company));
+  const [draft, setDraft] = useState(baseline);
+  const [expectedVersion, setExpectedVersion] = useState(detail.version);
+  const [memo, setMemo] = useState('');
+  const [referenceUrl, setReferenceUrl] = useState('');
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const submitting = useRef(false);
+  const [correct, { loading }] = useMutation(CorrectAdminCompanyOnCompanyDetailDocument);
+  const before = formValues(detail.company);
+  const after = { ...before };
+  const editedFields: (typeof fields)[number][] = [];
+  for (const field of fields) {
+    const value = field === 'startAt' ? draft[field] : draft[field].trim();
+    const original = field === 'startAt' ? baseline[field] : baseline[field].trim();
+    if (value !== original) {
+      editedFields.push(field);
+      after[field] = value;
+    }
+  }
+  const changed = fields.some(field => before[field] !== after[field]);
+  const needsReview = stale || expectedVersion !== detail.version;
+
+  async function reviewLatest() {
+    setRefreshing(true);
+    setError('');
+    try {
+      const latest = await refresh();
+      if (!latest) {
+        setError('회사를 찾을 수 없습니다.');
+        return;
+      }
+      const latestValues = formValues(latest.company);
+      const updatedDraft = { ...latestValues };
+      for (const field of editedFields) updatedDraft[field] = draft[field];
+      setBaseline(latestValues);
+      setDraft(updatedDraft);
+      setExpectedVersion(latest.version);
+      setStale(false);
+    } catch {
+      setError('최신 회사 정보를 불러오지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!changed || needsReview || submitting.current || refreshing) return;
+    submitting.current = true;
+    setRefreshing(true);
+    setError('');
+    setSaved(false);
+    const id = detail.company.id;
+    try {
+      const latest = await refresh().catch(() => {
+        throw new Error(impactReadError);
+      });
+      if (!latest) throw new Error('회사를 찾을 수 없습니다.');
+      if (latest.version !== expectedVersion) {
+        setStale(true);
+        setError(staleMessage);
+        return;
+      }
+      if (latest.linkedProductRevision !== detail.linkedProductRevision) {
+        setError(impactChangedMessage);
+        return;
+      }
+      const result = await correct({
+        variables: {
+          input: {
+            id,
+            expectedVersion,
+            expectedLinkedProductRevision: latest.linkedProductRevision,
+            name: after.name,
+            type: after.type,
+            address: after.address,
+            memo,
+            referenceUrl,
+            startAt:
+              after.startAt === before.startAt ? undefined : after.startAt ? `${after.startAt}T00:00:00.000Z` : null,
+          },
+        },
+        update(cache, { data }) {
+          if (!data) return;
+          const { company, version, correction } = data.correctAdminCompany;
+          cache.updateQuery({ query: AdminCompanyDetailOnCompanyDetailDocument, variables: { id } }, existing => {
+            if (!existing?.adminCompanyDetail) return existing;
+            return {
+              adminCompanyDetail: {
+                ...existing.adminCompanyDetail,
+                company,
+                version,
+                corrections: [correction, ...existing.adminCompanyDetail.corrections].slice(0, 50),
+              },
+            };
+          });
+        },
+      });
+      if (!result.data) throw new Error('Company correction response is empty');
+      const { company, version } = result.data.correctAdminCompany;
+      setExpectedVersion(version);
+      const savedValues = formValues(company);
+      setBaseline(savedValues);
+      setDraft(savedValues);
+      setMemo('');
+      setReferenceUrl('');
+      setSaved(true);
+    } catch (cause) {
+      if (
+        CombinedGraphQLErrors.is(cause) &&
+        cause.errors.some(item => item.extensions?.['code'] === 'COMPANY_CORRECTION_IMPACT_CHANGED')
+      ) {
+        try {
+          if (!(await refresh())) throw new Error(impactReadError);
+          setError(impactChangedMessage);
+        } catch {
+          setError(impactReadError);
+        }
+        return;
+      }
+      const conflict =
+        CombinedGraphQLErrors.is(cause) &&
+        cause.errors.some(item => item.extensions?.['code'] === 'COMPANY_CORRECTION_STALE');
+      setStale(conflict);
+      setError(conflict ? staleMessage : cause instanceof Error ? cause.message : '회사 정보를 저장하지 못했습니다.');
+    } finally {
+      setRefreshing(false);
+      submitting.current = false;
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <AdminPanel className="space-y-3 p-4">
+        <h2 className="text-lg font-semibold">연결된 서비스 {detail.linkedProducts.length}개</h2>
+        {detail.linkedProducts.length === 0 ? (
+          <p>연결된 서비스가 없습니다.</p>
+        ) : (
+          <ul className="space-y-2">
+            {detail.linkedProducts.map(product => (
+              <li key={product.id} className="flex flex-wrap gap-x-2">
+                <Link className="break-all underline" href={`/products/${encodeURIComponent(product.slug)}`}>
+                  {product.name}
+                </Link>
+                <span>{product.publishedAt ? '발행' : '미발행'}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </AdminPanel>
+      <AdminPanel className="p-4">
+        <form className="grid gap-4" onSubmit={save}>
+          <fieldset className="grid gap-3" disabled={loading || refreshing}>
+            <legend className="mb-3 text-lg font-semibold">회사 정보</legend>
+            {fields.map(field => (
+              <label key={field} className="grid gap-1">
+                {labels[field]}
+                <input
+                  className="min-w-0 rounded border border-dark-200 px-3 py-2"
+                  type={field === 'startAt' ? 'date' : 'text'}
+                  required={field !== 'startAt' && baseline[field].trim().length > 0}
+                  max={field === 'startAt' ? '9999-12-31' : undefined}
+                  value={draft[field]}
+                  onChange={event => {
+                    setDraft({ ...draft, [field]: event.target.value });
+                    setSaved(false);
+                  }}
+                />
+              </label>
+            ))}
+            <label className="grid gap-1">
+              정정 근거 URL (선택)
+              <input
+                className="min-w-0 rounded border border-dark-200 px-3 py-2"
+                type="url"
+                maxLength={2048}
+                value={referenceUrl}
+                onChange={event => setReferenceUrl(event.target.value)}
+              />
+            </label>
+            <label className="grid gap-1">
+              정정 메모 (선택)
+              <textarea
+                className="min-w-0 rounded border border-dark-200 px-3 py-2"
+                maxLength={1000}
+                value={memo}
+                onChange={event => setMemo(event.target.value)}
+              />
+            </label>
+          </fieldset>
+          <section className="space-y-2">
+            <h2 className="text-lg font-semibold">공개 정보 변경 미리보기</h2>
+            <CompanyChanges before={before} after={after} />
+          </section>
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+          {saved && <p role="status">회사 정보를 정정했습니다.</p>}
+          <div className="flex flex-wrap gap-2">
+            {needsReview && (
+              <Button type="button" disabled={refreshing} onClick={() => void reviewLatest()}>
+                최신 정보 확인
+              </Button>
+            )}
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              disabled={!changed || loading || refreshing || needsReview}
+            >
+              {loading ? '저장 중…' : '정정 저장'}
+            </Button>
+          </div>
+        </form>
+      </AdminPanel>
+      <AdminPanel className="space-y-3 p-4">
+        <h2 className="text-lg font-semibold">최근 정정 이력</h2>
+        {detail.corrections.length === 0 ? (
+          <p>정정 이력이 없습니다.</p>
+        ) : (
+          <ol className="space-y-4">
+            {detail.corrections.map(record => {
+              const correction = readCorrection(CompanyCorrectionFieldsFragmentDoc, record);
+              return (
+                <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
+                  <p className="font-medium">
+                    {formatDate(correction.correctedAt)} ·{' '}
+                    {new Intl.DateTimeFormat('ko', { timeStyle: 'short' }).format(new Date(correction.correctedAt))}
+                  </p>
+                  <p className="break-all text-sm">관리자 {correction.actorId}</p>
+                  <CompanyChanges before={correction.previous} after={correction.current} />
+                  {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
+                  {correction.referenceUrl && (
+                    <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
+                      정정 근거
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </AdminPanel>
+    </div>
+  );
+}

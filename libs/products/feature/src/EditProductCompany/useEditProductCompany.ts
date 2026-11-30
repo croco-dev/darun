@@ -82,7 +82,7 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     },
   });
 
-  const [search] = useLazyQuery(SearchCompaniesOnEditProductCompanyDocument);
+  const [search] = useLazyQuery(SearchCompaniesOnEditProductCompanyDocument, { fetchPolicy: 'network-only' });
   const [companies, setCompanies] = useState<{ label: string; value: string }[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<{
     label: string;

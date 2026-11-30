@@ -24,6 +24,7 @@ const groups = {
     '__tests__/alternativeReplacement.pg.test.ts': 'ALTERNATIVE_TEST_DATABASE_URL',
     '__tests__/productDetailFreshness.pg.test.ts': 'PRODUCT_DETAIL_TEST_DATABASE_URL',
     '__tests__/adminJobHistory.pg.test.ts': 'ADMIN_JOB_HISTORY_TEST_DATABASE_URL',
+    '__tests__/adminCompanyCorrections.pg.test.ts': 'COMPANY_CORRECTION_TEST_DATABASE_URL',
     '__tests__/adminProductContentReview.pg.test.ts': 'PRODUCT_CONTENT_REVIEW_TEST_DATABASE_URL',
     '__tests__/adminProductUsageConditions.pg.test.ts': 'PRODUCT_USAGE_CONDITIONS_TEST_DATABASE_URL',
     '__tests__/existingProductCandidates.pg.test.ts': 'PRODUCT_CANDIDATES_TEST_DATABASE_URL',

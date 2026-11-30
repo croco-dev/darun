@@ -25,6 +25,7 @@ export function useAllCompanyListTable() {
   const [page, setPage] = useState(1);
   const { data, loading, error, refetch } = useQuery(AllCompaniesOnAllCompanyListTableDocument, {
     variables: { page },
+    fetchPolicy: 'cache-and-network',
   });
 
   const handlePage = (p: number) => {

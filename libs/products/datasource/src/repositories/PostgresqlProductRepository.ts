@@ -50,6 +50,19 @@ const visualAppEligibility = and(
   sql`exists (select 1 from ${productScreenshots} where ${productScreenshots.productId} = ${products.id})`
 );
 
+export async function findProductsLinkedToCompany(companyId: string, reader: Pick<Drizzle, 'select'>) {
+  return reader
+    .select({
+      id: products.id,
+      slug: products.slug,
+      name: products.name,
+      publishedAt: products.publishedAt,
+    })
+    .from(products)
+    .where(eq(products.ownedCompanyId, companyId))
+    .orderBy(asc(products.name), asc(products.id));
+}
+
 @Service(ProductRepositoryToken)
 export class PostgresqlProductRepository implements ProductRepository {
   private idLoader: DataLoader<string, Product | null>;
