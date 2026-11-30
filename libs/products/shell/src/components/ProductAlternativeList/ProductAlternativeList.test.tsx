@@ -66,7 +66,12 @@ describe('ProductAlternativeList', () => {
     ];
 
     act(() => {
-      root?.render(<ProductAlternativeList.ViewComponent products={mockProducts} locale="ko" />);
+      root?.render(
+        <ProductAlternativeList.ViewComponent
+          alternatives={mockProducts.map(product => ({ product, reason: null, difference: null }))}
+          locale="ko"
+        />
+      );
     });
 
     const compareButton = container.querySelector('[data-testid="compare-button"]');

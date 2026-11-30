@@ -263,6 +263,28 @@ export function buildHomeMarkdown(params: {
   return lines.join('\n');
 }
 
+type MarkdownAlternative = {
+  name: string;
+  slug: string;
+  summary?: string | null;
+  reason?: string | null;
+  difference?: string | null;
+};
+
+function markdownAlternative(locale: PublicLocale, alternative: MarkdownAlternative): string[] {
+  const url = absolutePublicUrl(locale, `/products/${alternative.slug}`);
+  const summary = alternative.summary ? ` — ${escapeMarkdown(alternative.summary)}` : '';
+  const lines = [`- [${escapeMarkdown(alternative.name)}](${url})${summary}`];
+  const fields = [
+    [locale === 'ko' ? '추천 이유' : 'Why we recommend it', alternative.reason],
+    [locale === 'ko' ? '차이점' : 'How it differs', alternative.difference],
+  ];
+  for (const [label, value] of fields) {
+    if (value) lines.push(`  - **${label}:** ${markdownText(value, { keepNonBreakingSpaces: true })}`);
+  }
+  return lines;
+}
+
 export function buildProductMarkdown(params: {
   locale: PublicLocale;
   product: {
@@ -277,7 +299,7 @@ export function buildProductMarkdown(params: {
     company?: { name: string; websiteUrl?: string | null } | null;
     links?: Array<{ title?: string | null; url: string; isPrimary?: boolean }>;
   };
-  alternatives?: Array<{ name: string; slug: string; summary?: string | null }>;
+  alternatives?: MarkdownAlternative[];
 }): string {
   const { locale, product, alternatives = [] } = params;
   const isKo = locale === 'ko';
@@ -309,9 +331,7 @@ export function buildProductMarkdown(params: {
   if (alternatives.length > 0) {
     lines.push('', isKo ? '## 대안 서비스' : '## Alternatives', '');
     for (const alt of alternatives) {
-      const altUrl = absolutePublicUrl(locale, `/products/${alt.slug}`);
-      const summaryText = alt.summary ? ` — ${escapeMarkdown(alt.summary)}` : '';
-      lines.push(`- [${escapeMarkdown(alt.name)}](${altUrl})${summaryText}`);
+      lines.push(...markdownAlternative(locale, alt));
     }
     const allAltsUrl = absolutePublicUrl(locale, `/products/${product.slug}/alternatives`);
     lines.push('', `[${isKo ? '대안 서비스 전체보기' : 'View all alternatives'}](${allAltsUrl})`);
@@ -352,7 +372,7 @@ export function buildProductMarkdown(params: {
 export function buildProductAlternativesMarkdown(params: {
   locale: PublicLocale;
   product: { name: string; slug: string };
-  alternatives: Array<{ name: string; slug: string; summary?: string | null }>;
+  alternatives: MarkdownAlternative[];
 }): string {
   const { locale, product, alternatives } = params;
   const isKo = locale === 'ko';
@@ -374,9 +394,7 @@ export function buildProductAlternativesMarkdown(params: {
     lines.push(isKo ? '등록된 대안 서비스가 없습니다.' : 'No alternatives available.');
   } else {
     for (const alt of alternatives) {
-      const url = absolutePublicUrl(locale, `/products/${alt.slug}`);
-      const summaryText = alt.summary ? ` — ${escapeMarkdown(alt.summary)}` : '';
-      lines.push(`- [${escapeMarkdown(alt.name)}](${url})${summaryText}`);
+      lines.push(...markdownAlternative(locale, alt));
     }
   }
 

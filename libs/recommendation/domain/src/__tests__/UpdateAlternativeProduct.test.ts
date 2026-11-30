@@ -7,6 +7,7 @@ describe('UpdateAlternativeProduct', () => {
   it('자기 상품이 포함된 요청은 기존 목록을 교체하지 않고 입력 오류로 거절한다', async () => {
     const repository: AlternativeProductRepository = {
       replaceByProductId: vi.fn(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn(),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),
@@ -29,6 +30,7 @@ describe('UpdateAlternativeProduct', () => {
     const replaceByProductId = vi.fn<AlternativeProductRepository['replaceByProductId']>().mockResolvedValue();
     const repository: AlternativeProductRepository = {
       replaceByProductId,
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn(),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),

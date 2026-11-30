@@ -14,6 +14,8 @@ import {
   AdminSectionHeader,
 } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
+import { useState } from 'react';
+import { EditManualAlternativeDescription } from './EditManualAlternativeDescription';
 import { ProductAlternativeManagement } from './ProductAlternativeManagement';
 import { refreshProductAlternativeManagement } from './refreshProductAlternativeManagement';
 
@@ -24,6 +26,7 @@ type ProductDetailAlternativeSectionProps = {
 export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternativeSectionProps) => {
   const client = useApolloClient();
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
+  const [descriptionTarget, setDescriptionTarget] = useState<{ slug: string; id: string; name: string }>();
   const { data, loading, error, refetch } = useQuery(TempProductBySlugOnEditAlternativeProductsDocument, {
     variables: { slug },
   });
@@ -87,13 +90,17 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
               </p>
               <div className="flex flex-wrap gap-2.5">
                 {alternatives.map(alt => (
-                  <div
+                  <button
                     key={alt.id}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-dark-200 bg-surface-100/50 hover:bg-surface-100 hover:border-dark-300 transition shadow-sm"
+                    type="button"
+                    aria-label={`${alt.name} 대안 설명 편집`}
+                    onClick={() => setDescriptionTarget({ slug, id: alt.id, name: alt.name })}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-dark-200 bg-surface-100/50 hover:bg-surface-100 hover:border-dark-300 transition shadow-sm focus-visible:ring-2 focus-visible:ring-dark-900/60"
                   >
                     <Layers size={14} className="text-brown-500" />
                     <span className="text-sm font-semibold text-dark-900">{alt.name}</span>
-                  </div>
+                    <span className="text-xs text-dark-600">설명 편집</span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -117,6 +124,14 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
           onCancel={closeEditModal}
         />
       </AdminModal>
+      {descriptionTarget?.slug === slug && (
+        <EditManualAlternativeDescription
+          key={descriptionTarget.id}
+          slug={slug}
+          alternative={descriptionTarget}
+          onClose={() => setDescriptionTarget(undefined)}
+        />
+      )}
     </>
   );
 };

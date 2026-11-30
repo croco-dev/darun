@@ -50,11 +50,14 @@ const PRODUCT_QUERY = graphql(`
         title
         url: link
       }
-      alternatives {
-        id
-        name
-        slug
-        summary
+      alternativeDetails {
+        reason
+        difference
+        product {
+          name
+          slug
+          summary
+        }
       }
     }
   }
@@ -65,10 +68,14 @@ const PRODUCT_ALTERNATIVES_QUERY = graphql(`
     productBySlug(slug: $slug, locale: $locale) {
       name
       slug
-      alternatives {
-        name
-        slug
-        summary
+      alternativeDetails {
+        reason
+        difference
+        product {
+          name
+          slug
+          summary
+        }
       }
     }
   }
@@ -350,6 +357,8 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         const result = await client.query({
           query: PRODUCT_ALTERNATIVES_QUERY,
           variables: { slug, locale },
+          fetchPolicy: 'no-cache',
+          context: { fetchOptions: { cache: 'no-store' } },
         });
         const product = result.data?.productBySlug;
         if (!product) {
@@ -358,10 +367,13 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         const body = buildProductAlternativesMarkdown({
           locale,
           product: { name: product.name, slug: product.slug },
-          alternatives: product.alternatives ?? [],
+          alternatives: product.alternativeDetails.map(({ product, reason, difference }) => ({
+            ...product,
+            reason,
+            difference,
+          })),
         });
-        const noindex = (product.alternatives ?? []).length === 0;
-        return createResponse(body, 200, { noindex });
+        return createResponse(body, 200, { noindex: product.alternativeDetails.length === 0, noStore: true });
       }
 
       const result = await client.query({
@@ -380,7 +392,11 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         const body = buildProductMarkdown({
           locale,
           product,
-          alternatives: product.alternatives ?? [],
+          alternatives: product.alternativeDetails.map(({ product, reason, difference }) => ({
+            ...product,
+            reason,
+            difference,
+          })),
         });
         return createResponse(body, 200, { noStore: true });
       }

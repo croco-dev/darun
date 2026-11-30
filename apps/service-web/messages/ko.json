@@ -159,6 +159,8 @@
     },
     "list": {
       "browseMore": "더 많은 서비스 탐색하기",
+      "reason": "추천 이유",
+      "difference": "차이점",
       "feature": {
         "title": "기능"
       }

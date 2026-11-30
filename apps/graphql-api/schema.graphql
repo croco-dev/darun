@@ -495,6 +495,15 @@ type MagazinePagination {
   totalPages: Int!
 }
 
+type ManualAlternativeDescription {
+  differenceEn: String
+  differenceKo: String
+  id: ID!
+  reasonEn: String
+  reasonKo: String
+  version: Int!
+}
+
 input MaterializeResearchedProductInput {
   categoryIds: [String!]!
   features: [ReviewedResearchFeatureInput!]!
@@ -555,6 +564,7 @@ type Mutation {
   trackVisualScreenshotView(id: String!): TrackVisualViewPayload!
   updateAlternativeProduct(input: UpdateAlternativeProductInput!, slug: String!): UpdateAlternativeProductPayload!
   updateLlmSetting(apiKey: String, braveApiKey: String, endpoint: String, model: String, thinkingLevel: String): LlmSetting!
+  updateManualAlternativeDescription(input: UpdateManualAlternativeDescriptionInput!, slug: String!): Boolean!
   updateProductCategories(categoryIds: [ID!]!, productId: ID!): [ID!]!
   updateProductFeature(id: String!, input: UpdateProductFeatureInput!): UpdateProductFeaturePayload!
   updateProductFlow(input: UpdateProductFlowInput!): UpdateProductFlowPayload!
@@ -574,6 +584,7 @@ type PageInfo {
 """서비스 정보와 관련 콘텐츠를 조회하는 Product."""
 type Product {
   adminFeatures: [Feature!]!
+  alternativeDetails: [ProductAlternative!]!
   alternativeManagement: ProductAlternativeManagement!
   alternatives: [Product!]!
   coverScreenshot: Screenshot
@@ -583,6 +594,7 @@ type Product {
   id: ID!
   links: [Link!]!
   logoUrl: String!
+  manualAlternativeDescription(alternativeProductId: ID!): ManualAlternativeDescription
   manualAlternatives: [Product!]!
   name: String!
   ownedCompany: Company
@@ -596,6 +608,12 @@ type Product {
   tags: [Tag!]!
   updatedAt: DateTimeISO
   voteCount: Int
+}
+
+type ProductAlternative {
+  difference: String
+  product: Product!
+  reason: String
 }
 
 type ProductAlternativeExclusion {
@@ -1022,6 +1040,15 @@ input UpdateAlternativeProductInput {
 
 type UpdateAlternativeProductPayload {
   product: Product
+}
+
+input UpdateManualAlternativeDescriptionInput {
+  differenceEn: String
+  differenceKo: String
+  expectedVersion: Int!
+  reasonEn: String
+  reasonKo: String
+  relationId: ID!
 }
 
 input UpdateProductFeatureInput {

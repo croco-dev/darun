@@ -40,6 +40,7 @@ describe('GetAlternativeProducts', () => {
     ];
     const alternativeRepository = {
       replaceByProductId: vi.fn<AlternativeProductRepository['replaceByProductId']>(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn<AlternativeProductRepository['findManyByProductId']>().mockResolvedValue(manual),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),
@@ -88,6 +89,7 @@ describe('GetAlternativeProducts', () => {
     const ids = Array.from({ length: count }, (_, i) => `manual-${i + 1}`);
     const repository: AlternativeProductRepository = {
       replaceByProductId: vi.fn(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn().mockResolvedValue(
         [ids[0], 'source', ...ids.slice(1)].map(
           alternativeProductId =>
@@ -117,6 +119,7 @@ describe('GetAlternativeProducts', () => {
   it('ranks category matches before tag-only matches', async () => {
     const alternativeRepository = {
       replaceByProductId: vi.fn<AlternativeProductRepository['replaceByProductId']>(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn<AlternativeProductRepository['findManyByProductId']>().mockResolvedValue([]),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),
@@ -202,6 +205,7 @@ describe('GetAlternativeProducts', () => {
   it('batches tag lookup into a single call', async () => {
     const alternativeRepository = {
       replaceByProductId: vi.fn<AlternativeProductRepository['replaceByProductId']>(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn<AlternativeProductRepository['findManyByProductId']>().mockResolvedValue([]),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),
@@ -239,6 +243,7 @@ describe('GetAlternativeProducts', () => {
   it('deduplicates products appearing in multiple categories', async () => {
     const alternativeRepository = {
       replaceByProductId: vi.fn<AlternativeProductRepository['replaceByProductId']>(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn<AlternativeProductRepository['findManyByProductId']>().mockResolvedValue([]),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),
@@ -277,6 +282,7 @@ describe('GetAlternativeProducts', () => {
   it('calls bounded category fetch with the candidate cap', async () => {
     const alternativeRepository = {
       replaceByProductId: vi.fn<AlternativeProductRepository['replaceByProductId']>(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn<AlternativeProductRepository['findManyByProductId']>().mockResolvedValue([]),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),
@@ -309,6 +315,7 @@ describe('GetAlternativeProducts', () => {
   it('uses tag overlap and latestness as tie-breakers without overriding category match', async () => {
     const alternativeRepository = {
       replaceByProductId: vi.fn<AlternativeProductRepository['replaceByProductId']>(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn<AlternativeProductRepository['findManyByProductId']>().mockResolvedValue([]),
       findExclusionsByProductId: vi.fn().mockResolvedValue([]),
       exclude: vi.fn(),
@@ -347,6 +354,7 @@ describe('GetAlternativeProducts', () => {
   it('수동 대상을 한 번에 확인하고 중복·미발행 항목을 정원에서 제외한다', async () => {
     const repository: AlternativeProductRepository = {
       replaceByProductId: vi.fn(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn().mockResolvedValue(
         ['hidden', 'manual-2', 'source', 'manual-2', 'manual-1'].map(
           alternativeProductId =>
@@ -379,6 +387,7 @@ describe('GetAlternativeProducts', () => {
   it('공개 대상 확인 실패를 정상 빈 목록으로 숨기지 않는다', async () => {
     const repository: AlternativeProductRepository = {
       replaceByProductId: vi.fn(),
+      updateDescription: vi.fn(),
       findManyByProductId: vi.fn().mockResolvedValue([
         new AlternativeProduct({
           productId: 'source',

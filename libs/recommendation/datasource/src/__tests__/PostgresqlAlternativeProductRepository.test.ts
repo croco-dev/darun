@@ -1,6 +1,6 @@
 import { AlternativeProduct } from '@darun/recommendation-domain';
 import DataLoader from 'dataloader';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { PostgresqlAlternativeProductRepository } from '../repositories/PostgresqlAlternativeProductRepository';
 
 type DrizzleDb = ConstructorParameters<typeof PostgresqlAlternativeProductRepository>[0];
@@ -14,7 +14,7 @@ type MockTransaction = {
   insert: (...args: unknown[]) => { values: (...args: unknown[]) => { returning: ReturnType<typeof vi.fn> } };
 };
 
-type MockWhere = (() => Promise<unknown[]>) & ReturnType<typeof vi.fn>;
+type MockWhere = () => { orderBy: () => Promise<unknown[]> };
 type MockFrom = (() => { where: MockWhere }) & ReturnType<typeof vi.fn>;
 type MockSelect = (() => { from: MockFrom }) & ReturnType<typeof vi.fn>;
 
@@ -36,7 +36,7 @@ describe('PostgresqlAlternativeProductRepository', () => {
     select: ReturnType<typeof vi.fn>;
   };
   let mockDb: MockedDb;
-  let mockSelect: ReturnType<typeof vi.fn>;
+  let mockSelect: Mock<() => Promise<unknown[]>>;
   let clearAllSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
@@ -57,18 +57,14 @@ describe('PostgresqlAlternativeProductRepository', () => {
       })),
     };
 
-    const mockWhere = vi.fn() as MockWhere;
     mockSelect = vi
-      .fn()
-      .mockResolvedValue([
-        { id: '1', productId: 'p1', alternativeProductId: 'alt-1', createdAt: new Date() },
-      ]) as MockWhere;
-    mockWhere.mockImplementation(() => (mockSelect as MockWhere)());
+      .fn<() => Promise<unknown[]>>()
+      .mockResolvedValue([{ id: '1', productId: 'p1', alternativeProductId: 'alt-1', createdAt: new Date() }]);
 
     mockDb = {
       select: (() => ({
         from: () => ({
-          where: mockWhere,
+          where: () => ({ orderBy: () => mockSelect() }),
         }),
       })) as MockSelect,
       transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(mockTx as unknown as MockTransaction)),

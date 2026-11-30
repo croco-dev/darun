@@ -2,6 +2,7 @@ import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import {
   AlternativeProduct,
+  type AlternativeProductDescription,
   type AlternativeProductRepository,
   type AlternativeProductExclusion,
   alternativeProductConflict,
@@ -47,7 +48,8 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
         const docs = await this.db
           .select()
           .from(alternativeProducts)
-          .where(inArray(alternativeProducts.productId, [...productIds]));
+          .where(inArray(alternativeProducts.productId, [...productIds]))
+          .orderBy(alternativeProducts.createdAt, alternativeProducts.id);
 
         const groupByDocs = groupBy(docs, doc => doc.productId);
         return productIds.map(productId => (groupByDocs[productId] || []).map(doc => this.toDomain(doc)));
@@ -59,13 +61,42 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
     );
   }
 
-  private toDomain(
-    doc: Pick<typeof alternativeProducts.$inferSelect, 'id' | 'productId' | 'alternativeProductId'>
-  ): AlternativeProduct {
+  private toDomain(doc: typeof alternativeProducts.$inferSelect): AlternativeProduct {
     return new AlternativeProduct({
       id: doc.id,
       productId: doc.productId,
       alternativeProductId: doc.alternativeProductId,
+      description: {
+        reasonKo: doc.reasonKo,
+        differenceKo: doc.differenceKo,
+        reasonEn: doc.reasonEn,
+        differenceEn: doc.differenceEn,
+        version: doc.descriptionVersion,
+      },
+    });
+  }
+
+  async updateDescription(
+    productId: string,
+    relationId: string,
+    expectedVersion: number,
+    description: AlternativeProductDescription
+  ): Promise<void> {
+    await this.db.transaction(async tx => {
+      await lockProduct(tx, productId);
+      const updated = await tx
+        .update(alternativeProducts)
+        .set({ ...description, descriptionVersion: sql`${alternativeProducts.descriptionVersion} + 1` })
+        .where(
+          and(
+            eq(alternativeProducts.productId, productId),
+            eq(alternativeProducts.id, relationId),
+            eq(alternativeProducts.descriptionVersion, expectedVersion)
+          )
+        );
+      if (updated.count === 0) {
+        throw alternativeProductConflict('대안 설명이 바뀌었거나 연결이 해제되었습니다. 현재 설명을 확인해 주세요.');
+      }
     });
   }
 

@@ -31,6 +31,62 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+for (const [locale, width, label, description] of [
+  ['ko', 390, '추천 이유', '초대 없이 <example> 공동 편집'],
+  ['en', 1280, 'How it differs', 'Only local files are supported'],
+] as const) {
+  test(`${locale} alternative descriptions stay with the manual product on both public surfaces`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    const base = `/${locale}/products/manual-alternative-fixture`;
+    for (const [suffix, name] of [
+      ['', locale === 'ko' ? '비슷한 서비스 목록' : 'Alternative products'],
+      ['/alternatives', locale === 'ko' ? '대체 서비스 비교 목록' : 'Alternative products comparison'],
+    ] as const) {
+      await page.goto(base + suffix);
+      await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+      const group = page.getByRole('group', { name, exact: true });
+      await expect(group.getByText(label, { exact: true })).toBeVisible();
+      await expect(group.locator('dl')).toHaveCount(1);
+      await expect(group.getByText(description, { exact: true })).toBeVisible();
+      await expect(group.locator('example')).toHaveCount(0);
+      if (locale === 'en') await expect(group.getByText('Why we recommend it')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await group.screenshot({
+        path: info.outputPath(suffix ? 'all-alternatives.png' : 'detail-alternatives.png'),
+        caret: 'initial',
+      });
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+for (const [suffix, groupName] of [
+  ['', 'Alternative products'],
+  ['/alternatives', 'Alternative products comparison'],
+] as const) {
+  const url = '/en/products/legacy-alternative-fixture' + suffix;
+  test(`older API keeps the existing alternatives in ${groupName} HTML`, async ({ page }) => {
+    await page.goto(url);
+    const group = page.getByRole('group', { name: groupName, exact: true });
+    await expect(group.getByRole('link', { name: /Recent Fixture/ })).toBeVisible();
+    await expect(group.locator('dl')).toHaveCount(0);
+  });
+
+  test(`older API keeps the existing alternatives in ${groupName} Markdown`, async ({ request }) => {
+    const response = await request.get(url, { headers: { Accept: 'text/markdown' } });
+    expect(response.ok()).toBe(true);
+    expect(response.headers()['content-type']).toContain('text/markdown');
+    expect(await response.text()).toContain('[Recent Fixture](https://www.darun.io/en/products/recent-fixture)');
+  });
+}
+
 for (const [locale, width, groupName, labels] of [
   ['ko', 1280, '상품 링크', ['문서', '공식 홈페이지', 'Linear 공식 사이트']],
   ['en', 390, 'Product links', ['Documentation', 'Official Website', 'Linear 공식 사이트']],
@@ -147,15 +203,20 @@ for (const [messages, sectionId, operation, heading, recoveredText] of scenarios
         };
       }
       if (scenario.section === 'alternatives') {
-        payload.data.productBySlug.alternatives = [
+        payload.data.productBySlug.alternativeDetails = [
           {
-            __typename: 'Product',
-            id: 'fixture-alternative',
-            slug: 'fixture-alternative',
-            name: scenario.recovered,
-            logoUrl: '/images/default-product-icon.svg',
-            summary: 'Alternate fixture',
-            tags: [],
+            __typename: 'ProductAlternative',
+            reason: null,
+            difference: null,
+            product: {
+              __typename: 'Product',
+              id: 'fixture-alternative',
+              slug: 'fixture-alternative',
+              name: scenario.recovered,
+              logoUrl: '/images/default-product-icon.svg',
+              summary: 'Alternate fixture',
+              tags: [],
+            },
           },
         ];
       }

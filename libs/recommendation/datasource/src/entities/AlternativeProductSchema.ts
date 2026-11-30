@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, pgTable, primaryKey, unique, varchar, timestamp } from 'drizzle-orm/pg-core';
+import { check, integer, pgTable, primaryKey, unique, varchar, timestamp } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
 export const alternativeProducts = pgTable(
@@ -8,6 +8,11 @@ export const alternativeProducts = pgTable(
     id: varchar('id', { length: 26 }).primaryKey().$default(ulid),
     productId: varchar('product_id', { length: 26 }).notNull(),
     alternativeProductId: varchar('alternative_product_id', { length: 26 }).notNull(),
+    reasonKo: varchar('reason_ko', { length: 500 }),
+    differenceKo: varchar('difference_ko', { length: 500 }),
+    reasonEn: varchar('reason_en', { length: 500 }),
+    differenceEn: varchar('difference_en', { length: 500 }),
+    descriptionVersion: integer('description_version').notNull().default(0),
     createdAt: timestamp('created_at')
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),

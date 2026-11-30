@@ -167,6 +167,8 @@
     },
     "list": {
       "browseMore": "Explore more services",
+      "reason": "Why we recommend it",
+      "difference": "How it differs",
       "feature": {
         "title": "Features"
       }

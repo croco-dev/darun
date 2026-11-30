@@ -37,6 +37,7 @@ const nativeTouchProduct = {
   ],
   links: [],
   alternatives: [],
+  alternativeDetails: [],
   hasAlternatives: false,
   ownedCompany: null,
   voteCount: 0,
@@ -79,6 +80,17 @@ const compareProduct = {
   summary: 'Overview of a shared workspace for planning releases and coordinating product design across teams.',
   logoUrl: null,
   voteCount: null,
+};
+const alternativeFixture = {
+  ...nativeTouchProduct,
+  id: 'manual-alternative-fixture',
+  slug: 'manual-alternative-fixture',
+};
+const legacyAlternativeFixture = {
+  ...nativeTouchProduct,
+  id: 'legacy-alternative-fixture',
+  slug: 'legacy-alternative-fixture',
+  alternatives: [homeRecentProduct],
 };
 const homeCategoryProducts = {
   __typename: 'ProductConnection',
@@ -134,6 +146,8 @@ const productWithDesignatedLink = {
 function getFixtureProduct(slug?: string) {
   if (slug === homeRecentProduct.slug) return homeRecentProduct;
   if (slug === compareProduct.slug) return compareProduct;
+  if (slug === alternativeFixture.slug) return alternativeFixture;
+  if (slug === legacyAlternativeFixture.slug) return legacyAlternativeFixture;
   if (slug === productWithDesignatedLink.slug) return productWithDesignatedLink;
   return nativeTouchProduct;
 }
@@ -166,6 +180,31 @@ createServer((request, response) => {
   request.on('end', async () => {
     const { operationName, query, variables } = body ? JSON.parse(body) : {};
     response.setHeader('Content-Type', 'application/json');
+    if (variables?.slug === legacyAlternativeFixture.slug) {
+      if (/\balternativeDetails\s*\{/.test(query ?? '')) {
+        response.writeHead(400).end(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "alternativeDetails" on type "Product". Did you mean "alternatives"?',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          })
+        );
+        return;
+      }
+      if (/\balternativeDetails\s*:\s*alternatives\s*\{/.test(query ?? '')) {
+        response.end(
+          JSON.stringify({
+            data: {
+              productBySlug: { ...legacyAlternativeFixture, alternativeDetails: legacyAlternativeFixture.alternatives },
+            },
+          })
+        );
+        return;
+      }
+    }
     if (operationName === 'ProductsForCompare') {
       response.end(
         JSON.stringify({
@@ -225,7 +264,22 @@ createServer((request, response) => {
     }
     const companyDelayed = variables?.slug === 'delayed-company' && readsCompany;
     if (companyDelayed) await companyRead.promise;
-    const product = getFixtureProduct(variables?.slug);
+    const selectedProduct = getFixtureProduct(variables?.slug);
+    const product =
+      selectedProduct.slug === alternativeFixture.slug
+        ? {
+            ...selectedProduct,
+            alternativeDetails: [
+              {
+                __typename: 'ProductAlternative',
+                product: homeRecentProduct,
+                reason: variables.locale === 'en' ? null : '초대 없이 <example> 공동 편집',
+                difference: variables.locale === 'en' ? 'Only local files are supported' : '로컬 파일만 지원',
+              },
+              { __typename: 'ProductAlternative', product: compareProduct, reason: null, difference: null },
+            ],
+          }
+        : selectedProduct;
     response.end(
       JSON.stringify({
         data: {

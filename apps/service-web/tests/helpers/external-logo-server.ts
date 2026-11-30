@@ -25,6 +25,7 @@ const product = {
   features: [],
   links: [],
   alternatives: [],
+  alternativeDetails: [],
   hasAlternatives: false,
   ownedCompany: null,
   voteCount: 0,

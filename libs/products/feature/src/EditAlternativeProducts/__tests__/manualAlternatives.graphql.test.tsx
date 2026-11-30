@@ -54,6 +54,7 @@ function setup(initialIds: string[] = []) {
     replaceByProductId: vi.fn(async (_productId: string, ids: string[]) => {
       storedIds = [...ids];
     }),
+    updateDescription: vi.fn(),
     findExclusionsByProductId: vi.fn().mockResolvedValue([]),
     exclude: vi.fn(),
     restore: vi.fn(),

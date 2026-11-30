@@ -8,14 +8,14 @@ import { useProductAlternativeList } from '../../components/ProductAlternativeLi
 
 type AlternativeProductSectionProps = {
   slug: string;
-  alternativeIds?: string[];
+  alternativeSnapshot?: string;
 };
 
-export const AlternativeProductSection = ({ slug, alternativeIds }: AlternativeProductSectionProps) => {
+export const AlternativeProductSection = ({ slug, alternativeSnapshot }: AlternativeProductSectionProps) => {
   const t = useTranslations('Alternative');
-  const { products, locale } = useProductAlternativeList({ slug, alternativeIds });
+  const { alternatives, locale } = useProductAlternativeList({ slug, alternativeSnapshot });
 
-  if (!products?.length) {
+  if (!alternatives?.length) {
     return (
       <section className="flex flex-col gap-4 md:gap-5">
         <SectionHeader title={t('more.title')} subtitle={t('more.description')} />
@@ -52,7 +52,7 @@ export const AlternativeProductSection = ({ slug, alternativeIds }: AlternativeP
   return (
     <section className="flex flex-col gap-4 md:gap-5">
       <SectionHeader title={t('more.title')} subtitle={t('more.description')} />
-      <ProductAlternativeList.ViewComponent products={products} locale={locale} />
+      <ProductAlternativeList.ViewComponent alternatives={alternatives} locale={locale} />
     </section>
   );
 };

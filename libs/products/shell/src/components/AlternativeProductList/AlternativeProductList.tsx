@@ -4,13 +4,13 @@ import type { ProductBySlugOnAlternativeProductListQuery } from '@darun/provider
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { ProductItem } from '../../uis';
+import { AlternativeDescription } from '../AlternativeDescription';
 import { CompareButton } from '../CompareButton';
 import { useAlternativeProductList } from './useAlternativeProductList';
 
 type AlternativeProduct = NonNullable<
   ProductBySlugOnAlternativeProductListQuery['productBySlug']
->['alternatives'][number];
-type Tag = AlternativeProduct['tags'][number];
+>['alternativeDetails'][number];
 
 type AlternativeProductListReturn = {
   slug: string;
@@ -31,7 +31,7 @@ export const AlternativeProductList = bind(
         aria-label={locale === 'ko' ? '비슷한 서비스 목록' : 'Alternative products'}
         className="grid w-full grid-cols-1 gap-3 md:grid-cols-2 md:gap-4"
       >
-        {alternatives.map((alternative: AlternativeProduct) => (
+        {alternatives.map(({ product: alternative, reason, difference }) => (
           <div
             key={alternative.id}
             className="flex h-full flex-wrap items-center justify-between gap-3.5 rounded-card-lg border border-dark-150 bg-white p-4 shadow-card transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-dark-300 hover:shadow-card-hover active:scale-[0.99] motion-reduce:transform-none motion-reduce:transition-none sm:gap-4 sm:p-5"
@@ -45,7 +45,7 @@ export const AlternativeProductList = bind(
                 logoUrl={alternative.logoUrl}
                 logoSize="small"
                 summary={alternative.summary}
-                tags={alternative.tags.map((tag: Tag) => tag.name)}
+                tags={alternative.tags.map(tag => tag.name)}
                 tagVariant="square"
                 maxTagItems={1}
               />
@@ -53,6 +53,7 @@ export const AlternativeProductList = bind(
             <div className="max-w-full shrink-0">
               <CompareButton slug={alternative.slug} source="related" />
             </div>
+            <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
           </div>
         ))}
       </div>
