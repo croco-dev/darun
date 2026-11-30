@@ -87,11 +87,15 @@ export { PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS, ProductRepositoryToken } from './
 export type {
   ProductScreenshotRepository,
   ScreenshotImageReplacement,
+  ScreenshotImageAssets,
   VisualScreenshotFilter,
   VisualScreenshotWithProduct,
   VisualSort,
 } from './repositories/ProductScreenshotRepository';
-export { ProductScreenshotRepositoryToken } from './repositories/ProductScreenshotRepository';
+export {
+  ProductScreenshotRepositoryToken,
+  ScreenshotImageAssetsToken,
+} from './repositories/ProductScreenshotRepository';
 export type { ProductTagRepository } from './repositories/ProductTagRepository';
 export { ProductTagRepositoryToken } from './repositories/ProductTagRepository';
 export type {

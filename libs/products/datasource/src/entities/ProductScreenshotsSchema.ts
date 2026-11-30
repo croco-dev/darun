@@ -11,6 +11,7 @@ export const productScreenshots = pgTable(
     imageUrl: text('image_url').notNull(),
     imageAlt: varchar('image_alt', { length: 100 }).notNull(),
     imageRevision: integer('image_revision').notNull().default(1),
+    imageAssetKey: text('image_asset_key'),
     title: varchar('title', { length: 100 }),
     platform: varchar('platform', { length: 16 }),
     screenType: varchar('screen_type', { length: 32 }),
@@ -21,6 +22,7 @@ export const productScreenshots = pgTable(
   },
   table => [
     index('product_screenshots_image_url_idx').using('hash', table.imageUrl),
+    index('product_screenshots_image_asset_key_idx').using('hash', table.imageAssetKey),
     check('product_screenshots_image_revision_check', sql`${table.imageRevision} >= 1`),
     check(
       'product_screenshots_platform_check',

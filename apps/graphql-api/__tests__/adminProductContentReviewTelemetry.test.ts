@@ -551,6 +551,32 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
   }
 });
 
+it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소를 가린다', async () => {
+  const expectedImageUrl = `https://fixture.invalid/image.png?private=${randomUUID()}`;
+  const body = {
+    query: `mutation ScreenshotMetadataTelemetry($input: UpdateProductScreenshotInput!) {
+      updateProductScreenshot(input: $input) { screenshot { id } }
+    }`,
+    variables: { input: { id: 'fixture-screen', expectedImageUrl } },
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0].message).toContain('imageAlt');
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('ScreenshotMetadataTelemetry');
+  expect(JSON.stringify(events[0])).not.toContain(expectedImageUrl);
+});
+
 it.each(['필수 필드 누락', '숫자 입력'] as const)(
   '공개 상태 입력 오류(%s)에서 요청 ID와 중지 사유를 가린다',
   async kind => {

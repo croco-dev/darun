@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('cloudinary', () => ({
   default: {
     v2: {
+      config: () => ({ cloud_name: 'demo' }),
       uploader: {
         destroy: vi.fn(),
       },
@@ -63,6 +64,12 @@ describe('CloudinaryImageDeleter', () => {
 
       await expect(deleter.delete(urlWithoutVersion)).resolves.toBeUndefined();
       expect(mockDestroy).toHaveBeenCalledWith('products/shoe');
+    });
+
+    it('같은 public ID라도 다른 Cloudinary 계정의 URL은 삭제하지 않는다', async () => {
+      const foreign = validUrl.replace('/demo/', '/foreign/');
+      await expect(deleter.delete(foreign)).rejects.toThrow('Cloudinary URL belongs to a different account');
+      expect(mockDestroy).not.toHaveBeenCalled();
     });
   });
 });

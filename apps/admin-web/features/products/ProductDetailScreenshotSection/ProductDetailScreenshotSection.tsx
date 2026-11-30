@@ -429,7 +429,7 @@ function ScreenshotMetadataEditor({
 export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshotSectionProps) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [replacingId, setReplacingId] = useState<string | null>(null);
+  const [replacement, setReplacement] = useState<{ id: string; productId: string; slug: string } | null>(null);
   const [orderDraft, setOrderDraft] = useState<ScreenshotOrderDraft | null>(null);
   const [orderFailure, setOrderFailure] = useState<{ draft: ScreenshotOrderDraft; conflict: boolean } | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
@@ -544,6 +544,15 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           screenshots.some(({ id }, index) => id !== draft.expectedOrderIds[index]))))
   );
   const currentRows = new Map(screenshots.map(screenshot => [screenshot.id, screenshot]));
+  const activeReplacement = replacement?.slug === slug ? replacement : null;
+  const replacingId = activeReplacement?.id ?? null;
+  const replacementTargetMissing = Boolean(
+    activeReplacement &&
+    data &&
+    !loading &&
+    !error &&
+    (product?.id !== activeReplacement.productId || !currentRows.has(activeReplacement.id))
+  );
   const displayedScreenshots = draft?.rows.map(row => currentRows.get(row.id) ?? row) ?? screenshots;
   const coverId = orderChanged ? draft.rows[0]?.id : savedCoverId;
   const orderControlsDisabled = savingOrder || loading || Boolean(error) || deletingId !== null || orderConflict;
@@ -601,8 +610,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   };
 
   const closeReplacement = (id: string) => {
-    restoreReplacementFocus.current = id;
-    setReplacingId(current => (current === id ? null : current));
+    restoreReplacementFocus.current = currentRows.has(id) ? id : (screenshots[0]?.id ?? null);
+    setReplacement(current => (current?.id === id ? null : current));
   };
 
   return (
@@ -809,22 +818,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                 {product?.id &&
                   currentRows.has(screenshot.id) &&
                   editingId !== screenshot.id &&
-                  (replacingId === screenshot.id ? (
-                    <ScreenshotImageReplacementEditor
-                      id={screenshot.id}
-                      productId={product.id}
-                      slug={slug}
-                      onClose={() => closeReplacement(screenshot.id)}
-                      onSaved={() => {
-                        closeReplacement(screenshot.id);
-                        void refreshScreenshots(true, product.id);
-                        notifications.show({ message: '스크린샷 이미지를 교체했습니다.', color: 'teal' });
-                      }}
-                    />
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="text"
+                  replacingId !== screenshot.id && (
+                    <button
                       type="button"
                       disabled={replacingId !== null || deletingId !== null}
                       ref={button => {
@@ -833,15 +828,30 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                           button.focus();
                         }
                       }}
-                      onClick={() => setReplacingId(screenshot.id)}
-                      className="mt-1 self-start"
+                      onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
+                      className="mt-1 min-h-8 self-start rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
                     >
                       이미지 교체 및 기록
-                    </Button>
-                  ))}
+                    </button>
+                  )}
               </li>
             ))}
           </ol>
+        )}
+        {activeReplacement && (
+          <ScreenshotImageReplacementEditor
+            key={activeReplacement.id}
+            id={activeReplacement.id}
+            productId={activeReplacement.productId}
+            slug={activeReplacement.slug}
+            targetMissing={replacementTargetMissing}
+            onClose={() => closeReplacement(activeReplacement.id)}
+            onSaved={() => {
+              closeReplacement(activeReplacement.id);
+              void refreshScreenshots(true, activeReplacement.productId);
+              notifications.show({ message: '스크린샷 이미지를 교체했습니다.', color: 'teal' });
+            }}
+          />
         )}
       </AdminSectionBody>
     </AdminPanel>

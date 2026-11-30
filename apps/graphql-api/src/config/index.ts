@@ -13,7 +13,7 @@ import '@darun/translation-datasource';
 import '@darun/products-datasource';
 import '../adapters/PostgresqlTranslationSourceStore';
 import { CloudinaryImageRepositoryConfig } from '@darun/images-datasource';
-import { ProductContentSyncToken } from '@darun/products-domain';
+import { ProductContentSyncToken, ScreenshotImageAssetsToken } from '@darun/products-domain';
 import { BeginAlternativePresentationEditToken } from '@darun/recommendation-datasource';
 import { MongodbSearchConnectionToken } from '@darun/search-datasource';
 import { eq } from 'drizzle-orm';
@@ -25,15 +25,17 @@ import {
   lockProductSource,
   type ProductSourceTransaction,
 } from '../../../../libs/products/datasource/src/repositories/productSourceMutex';
+import { createCloudinaryScreenshotImages } from '../adapters/cloudinaryScreenshotImages';
 import { PostgresqlProductContentSync, registerProductContentSync } from '../adapters/PostgresqlProductContentSync';
 import { createMongodbConnection } from './database';
-import { RUNNING_ENV } from './environment';
+import { CLOUDINARY_CLOUD_NAME, RUNNING_ENV } from './environment';
 import { registerLlmClient } from './llmClient';
 import { registerRepositoryAliases } from './repositoryAliases';
 
 registerRepositoryAliases();
 
 Container.set(CloudinaryImageRepositoryConfig, new CloudinaryImageRepositoryConfig(RUNNING_ENV));
+Container.set(ScreenshotImageAssetsToken, createCloudinaryScreenshotImages(CLOUDINARY_CLOUD_NAME, RUNNING_ENV));
 Container.set(MongodbSearchConnectionToken, createMongodbConnection);
 Container.set({
   id: ProductContentSyncToken,

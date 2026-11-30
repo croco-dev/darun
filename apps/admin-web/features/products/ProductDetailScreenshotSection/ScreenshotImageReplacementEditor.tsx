@@ -63,12 +63,14 @@ export function ScreenshotImageReplacementEditor({
   id,
   productId,
   slug,
+  targetMissing,
   onSaved,
   onClose,
 }: {
   id: string;
   productId: string;
   slug: string;
+  targetMissing: boolean;
   onSaved: () => void;
   onClose: () => void;
 }) {
@@ -111,7 +113,17 @@ export function ScreenshotImageReplacementEditor({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const alt = imageAlt.trim();
-    if (submitting.current || !review || !uploadFile || !alt || alt.length > 100 || conflict || loading) return;
+    if (
+      submitting.current ||
+      !review ||
+      !uploadFile ||
+      !alt ||
+      alt.length > 100 ||
+      conflict ||
+      loading ||
+      targetMissing
+    )
+      return;
     submitting.current = true;
     setBusy(true);
     setMessage('');
@@ -160,9 +172,14 @@ export function ScreenshotImageReplacementEditor({
       ref={formRef}
       tabIndex={-1}
       onSubmit={submit}
-      className="mt-3 grid min-w-0 gap-3 border-t border-dark-200 pt-3"
+      className="mt-4 grid min-w-0 max-w-3xl gap-3 border-t border-dark-200 pt-4"
     >
       {loading && <p role="status">스크린샷 정보를 불러오는 중입니다.</p>}
+      {targetMissing && (
+        <p role="alert" className="text-sm text-cherry-700">
+          이 스크린샷이 목록에서 사라졌습니다. 창을 닫기 전까지 선택한 파일과 입력을 확인할 수 있습니다.
+        </p>
+      )}
       {(message || (error && !loading)) && (
         <p role="alert" className="text-sm text-cherry-700">
           {message || '스크린샷 정보를 불러오지 못했습니다.'}
@@ -289,7 +306,7 @@ export function ScreenshotImageReplacementEditor({
         </>
       )}
       <div className="flex flex-wrap gap-2">
-        {(conflict || error) && (
+        {!targetMissing && (conflict || error) && (
           <Button type="button" size="sm" disabled={loading || busy} onClick={() => void loadLatest()}>
             최신 이미지 불러오기
           </Button>
@@ -298,7 +315,16 @@ export function ScreenshotImageReplacementEditor({
           <Button
             type="submit"
             size="sm"
-            disabled={!uploadFile || !imageAlt.trim() || !!configurationError || busy || conflict || loading || !!error}
+            disabled={
+              !uploadFile ||
+              !imageAlt.trim() ||
+              !!configurationError ||
+              busy ||
+              conflict ||
+              loading ||
+              !!error ||
+              targetMissing
+            }
           >
             {busy ? '교체 중…' : '이미지 교체'}
           </Button>

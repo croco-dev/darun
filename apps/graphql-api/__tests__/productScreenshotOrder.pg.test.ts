@@ -29,6 +29,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { resolve } from 'node:path';
 import { ProductContentSyncRegistrarToken } from '../../../libs/products/datasource/src/repositories/productContentSync';
 import { ScreenshotCleanupQueueService } from '../../../libs/products/service/src/ScreenshotCleanupQueueService';
+import { createCloudinaryScreenshotImages } from '../src/adapters/cloudinaryScreenshotImages';
 import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
 import { PostgresqlProductVisibility } from '../src/adapters/PostgresqlProductVisibility';
 import { PostgresqlScreenshotCleanup } from '../src/adapters/PostgresqlScreenshotCleanup';
@@ -97,7 +98,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     });
     const mutation = new ProductScreenshotOrderMutationResolver(new ReorderProductScreenshots(screenshotsRepository));
     const replacement = new ProductScreenshotImageReplacementResolver(
-      new ReplaceProductScreenshotImage(screenshotsRepository)
+      new ReplaceProductScreenshotImage(screenshotsRepository, createCloudinaryScreenshotImages('fixture', 'local'))
     );
     const visualScreenshot = Object.assign(Object.create(VisualScreenshotQueryResolver.prototype), {
       getVisualScreenshotByIdUseCase: new GetVisualScreenshotById(screenshotsRepository),
@@ -269,16 +270,32 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(await sql`select id from screenshot_cleanup_intents`).toHaveLength(0);
   });
 
-  it('retains the previous URL when an existing cleanup intent still references it', async () => {
+  it('retains both assets when deletion intents use other delivery versions of their public IDs', async () => {
+    const previous = replacementUrl.replace('new.png', 'old.png');
+    await sql`update product_screenshots set image_url = ${previous} where id = 'a'`;
     const result = await execute(replacementMutation, { input: replacementInput });
     expect(result.errors).toBeUndefined();
     await sql`insert into screenshot_cleanup_intents (id, screenshot_id, image_url)
-      values ('shared-old-asset', 'previously-deleted-screen', '/a.png'),
+      values ('shared-old-asset', 'previously-deleted-screen', ${previous.replace('/v51/', '/')}),
+             ('shared-new-asset', 'another-deleted-screen', ${replacementUrl.replace('/v51/', '/')}),
              ('unreferenced-asset', 'unrelated-deleted-screen', '/unreferenced.png')`;
-    await cleanup.execute('shared-old-asset');
+    await Promise.all([cleanup.execute('shared-old-asset'), cleanup.execute('shared-new-asset')]);
     expect(deleteAsset).not.toHaveBeenCalled();
     await cleanup.execute('unreferenced-asset');
     expect(deleteAsset).toHaveBeenCalledExactlyOnceWith('/unreferenced.png');
+  });
+
+  it.each([
+    replacementUrl.replace('/fixture/', '/other-cloud/'),
+    replacementUrl.replace('/gallery/', '/different-product/'),
+    replacementUrl.replace('/local/', '/prod/'),
+    replacementUrl.replace('/screenshots/gallery/', '/logos/'),
+  ])('rejects an uploaded URL outside the configured product folder (%s)', async imageUrl => {
+    const result = await execute(replacementMutation, { input: { ...replacementInput, imageUrl } });
+    expect(result.errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    expect(await sql`select image_url, image_revision from product_screenshots where id = 'a'`).toEqual([
+      { image_url: '/a.png', image_revision: 1 },
+    ]);
   });
 
   it('rejects unauthorized and foreign replacements and rolls back after intent registration fails', async () => {

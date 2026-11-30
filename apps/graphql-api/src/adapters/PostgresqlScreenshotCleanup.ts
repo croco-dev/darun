@@ -1,3 +1,4 @@
+import { readCloudinaryImageAsset } from '@darun/images-datasource';
 import { ImageDeleterToken, type ImageDeleter } from '@darun/images-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, asc, eq, gt, lte, or, sql } from 'drizzle-orm';
@@ -74,15 +75,26 @@ export class PostgresqlScreenshotCleanup {
 
     let error: string | null = null;
     try {
+      const asset = readCloudinaryImageAsset(claimed.imageUrl);
       const [remaining] = await this.db
         .select({ id: productScreenshots.id })
         .from(productScreenshots)
-        .where(eq(productScreenshots.imageUrl, claimed.imageUrl))
+        .where(
+          or(
+            eq(productScreenshots.imageUrl, claimed.imageUrl),
+            asset ? eq(productScreenshots.imageAssetKey, asset.key) : undefined
+          )
+        )
         .unionAll(
           this.db
             .select({ id: productScreenshotImageReplacements.screenshotId })
             .from(productScreenshotImageReplacements)
-            .where(eq(productScreenshotImageReplacements.previousImageUrl, claimed.imageUrl))
+            .where(
+              or(
+                eq(productScreenshotImageReplacements.previousImageUrl, claimed.imageUrl),
+                asset ? eq(productScreenshotImageReplacements.previousImageAssetKey, asset.key) : undefined
+              )
+            )
         )
         .limit(1);
       if (!remaining) {

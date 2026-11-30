@@ -3,6 +3,7 @@ import {
   ProductScreenshot,
   ProductScreenshotRepository,
   type ScreenshotImageReplacement,
+  type ScreenshotImageAssets,
   VisualScreenshotFilter,
   VisualScreenshotWithProduct,
   VisualUiElement,
@@ -39,7 +40,7 @@ import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
 import { writeVisualSave } from './writeVisualSave';
 
-type ScreenshotRow = typeof productScreenshots.$inferSelect;
+type ScreenshotRow = Omit<typeof productScreenshots.$inferSelect, 'imageAssetKey'>;
 const galleryOrder = [desc(productScreenshots.priority), asc(productScreenshots.id)];
 
 type VisualScreenshotRow = ScreenshotRow & {
@@ -313,14 +314,10 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     );
   }
 
-  async replaceImage({
-    id,
-    productId,
-    expectedImageRevision,
-    imageUrl,
-    imageAlt,
-    actorId,
-  }: ScreenshotImageReplacement) {
+  async replaceImage(
+    { id, productId, expectedImageRevision, imageUrl, imageAlt, actorId }: ScreenshotImageReplacement,
+    assets: ScreenshotImageAssets
+  ) {
     return this.db.transaction(async tx => {
       const owner = and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId));
       const [owned] = await tx.select({ id: productScreenshots.id }).from(productScreenshots).where(owner);
@@ -330,12 +327,21 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       const [current] = await tx.select().from(productScreenshots).where(owner).for('update');
       if (!current) throw productScreenshotNotFound();
       if (current.imageRevision !== expectedImageRevision) throw productScreenshotImageChanged();
-      if (current.imageUrl === imageUrl) throw productInvalidArgs('교체할 새 이미지를 업로드해 주세요.');
+      const [product] = await tx
+        .select({ id: products.id, slug: products.slug })
+        .from(products)
+        .where(eq(products.id, productId));
+      const imageAssetKey = product && assets.identifyUpload(imageUrl, product);
+      if (!imageAssetKey) throw productInvalidArgs('이 상품에 업로드한 스크린샷 이미지가 필요합니다.');
+      const previousImageAssetKey = current.imageAssetKey ?? assets.identify(current.imageUrl);
+      if (current.imageUrl === imageUrl || previousImageAssetKey === imageAssetKey) {
+        throw productInvalidArgs('교체할 새 이미지를 업로드해 주세요.');
+      }
 
       const imageRevision = current.imageRevision + 1;
       const [updated] = await tx
         .update(productScreenshots)
-        .set({ imageUrl, imageAlt, imageRevision })
+        .set({ imageUrl, imageAlt, imageRevision, imageAssetKey })
         .where(owner)
         .returning();
       if (!updated) throw productScreenshotNotFound();
@@ -344,6 +350,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         screenshotId: id,
         imageRevision,
         previousImageUrl: current.imageUrl,
+        previousImageAssetKey,
         imageUrl,
         actorId,
       });
