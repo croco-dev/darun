@@ -12,7 +12,7 @@
     "@darun/products-feature": "workspace:*",
     "@darun/ui": "workspace:*",
     "@darun/utils-router": "workspace:*",
-    "isomorphic-dompurify": "3.19.0",
+    "isomorphic-dompurify": "catalog:",
     "lucide-react": "catalog:",
     "react-medium-image-zoom": "5.4.9"
   },

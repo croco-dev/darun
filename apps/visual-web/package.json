@@ -23,7 +23,7 @@
     "@darun/utils-router": "workspace:*",
     "@darun/utils-structure-react": "workspace:*",
     "date-fns": "3.6.0",
-    "isomorphic-dompurify": "3.19.0",
+    "isomorphic-dompurify": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "next-client-cookies": "catalog:",

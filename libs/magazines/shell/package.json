@@ -16,7 +16,7 @@
     "@darun/magazines-feature": "workspace:*",
     "@darun/ui": "workspace:*",
     "@darun/utils-router": "workspace:*",
-    "isomorphic-dompurify": "3.19.0"
+    "isomorphic-dompurify": "catalog:"
   },
   "peerDependencies": {
     "next": "catalog:",
