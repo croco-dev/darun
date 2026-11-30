@@ -50,6 +50,7 @@ for (const [locale, width, label, description] of [
       ['/alternatives', locale === 'ko' ? '대체 서비스 비교 목록' : 'Alternative products comparison'],
     ] as const) {
       await page.goto(base + suffix);
+      await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
       const group = page.getByRole('group', { name, exact: true });
       await expect(group.getByText(label, { exact: true })).toBeVisible();
       await expect(group.locator('dl')).toHaveCount(1);
@@ -57,7 +58,10 @@ for (const [locale, width, label, description] of [
       await expect(group.locator('example')).toHaveCount(0);
       if (locale === 'en') await expect(group.getByText('Why we recommend it')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      await group.screenshot({ path: info.outputPath(suffix ? 'all-alternatives.png' : 'detail-alternatives.png') });
+      await group.screenshot({
+        path: info.outputPath(suffix ? 'all-alternatives.png' : 'detail-alternatives.png'),
+        caret: 'initial',
+      });
     }
     expect(errors).toEqual([]);
   });
