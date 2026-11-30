@@ -10,6 +10,9 @@ export const products = pgTable(
     contentRevision: bigint('content_revision', { mode: 'bigint' })
       .notNull()
       .default(sql`0`),
+    presentationRevision: bigint('presentation_revision', { mode: 'bigint' })
+      .notNull()
+      .default(sql`0`),
     name: varchar('name', { length: 255 }).notNull(),
     slug: varchar('slug', { length: 100 }).notNull().unique(),
     summary: varchar('summary', { length: 255 }).notNull(),

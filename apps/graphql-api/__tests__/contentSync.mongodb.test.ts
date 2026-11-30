@@ -989,6 +989,72 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     setAdminProductVisibility(input: $input) { productId revision publishedAt paused pauseReason searchStatus }
   }`;
 
+  it('visibility and feature image changes keep the existing content review current', async () => {
+    const product = await seed();
+    const [{ id: featureId }] = await db
+      .insert(productFeatures)
+      .values({ productId: product.id, name: 'Feature', emoji: 'F', summary: 'Feature summary' })
+      .returning();
+    const [{ id: screenshotId }] = await db
+      .insert(productScreenshots)
+      .values({ productId: product.id, imageUrl: 'https://fixture.invalid/screen.png', imageAlt: 'Screen' })
+      .returning();
+    const review = await mutate(
+      `mutation Review($input: RecordAdminProductContentReviewInput!) {
+        recordAdminProductContentReview(input: $input) { id reviewedRevision }
+      }`,
+      { input: { productId: product.id, expectedRevision: '0', requestId: randomUUID(), memo: '원문 확인' } }
+    );
+    expect(review.errors).toBeUndefined();
+    const recorded = review.data.recordAdminProductContentReview;
+    expect(recorded).toMatchObject({ reviewedRevision: '0' });
+    const readReview = () =>
+      mutate(
+        `query Review($slug: String!, $productId: ID!) {
+          adminProductContentReview(slug: $slug) { revision status }
+          adminProductContentReviewHistory(productId: $productId) { records { id reviewedRevision } }
+        }`,
+        { slug: product.slug, productId: product.id }
+      );
+    const change = async (visible: boolean, expectedRevision: string) =>
+      mutate(changeVisibility, {
+        input: { productId: product.id, requestId: randomUUID(), visible, expectedRevision },
+      });
+
+    vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'true');
+    try {
+      expect((await change(false, '0')).data).toMatchObject({
+        setAdminProductVisibility: { paused: true, revision: '1' },
+      });
+      const reviewCurrent = {
+        adminProductContentReview: { revision: '0', status: 'CURRENT' },
+        adminProductContentReviewHistory: { records: [recorded] },
+      };
+      expect((await readReview()).data).toEqual(reviewCurrent);
+
+      for (let retry = 0; retry < 2; retry++) {
+        const attached = await mutate(
+          `mutation Attach($featureId: ID!, $ids: [ID!]!) {
+            replaceFeatureScreenshotReferences(featureId: $featureId, screenshotIds: $ids)
+          }`,
+          { featureId, ids: [screenshotId] }
+        );
+        expect(attached.errors).toBeUndefined();
+        expect(attached.data).toEqual({ replaceFeatureScreenshotReferences: true });
+      }
+      expect((await change(true, '1')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
+      expect((await change(true, '2')).data).toMatchObject({
+        setAdminProductVisibility: { paused: false, revision: '3' },
+      });
+      expect((await readReview()).data).toEqual(reviewCurrent);
+      expect(
+        new Set((await intents(product.id)).map(row => `${row.kind}:${row.sourceRevision}:${row.status}`))
+      ).toEqual(new Set(['search:1:superseded', 'search:3:pending']));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('visibility changes hide and restore public rows while preserving admin reads', async () => {
     const product = await seed();
     const [{ id: featureId }] = await db
@@ -1144,6 +1210,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     expect(pending.map(({ kind, sourceRevision }) => ({ kind, sourceRevision }))).toEqual([
       { kind: 'search', sourceRevision: 1n },
     ]);
+    expect(await sync.requestSearch(product.slug)).toMatchObject({ intentId: pending[0]!.id, sourceRevision: '1' });
     await runSearch(pending[0]!.id);
     await search.index(
       product.id,

@@ -29,7 +29,7 @@ export interface ProductDescriptionSourceRows {
   tags: string[];
   links: Array<typeof productLinks.$inferSelect>;
   screenshots: Array<typeof productScreenshots.$inferSelect>;
-  flows: Array<typeof productFlows.$inferSelect & { steps: Array<{ caption: string }> }>;
+  flows: Array<typeof productFlows.$inferSelect & { steps: Array<{ caption: string; screenshotId: string }> }>;
   researchSources: ProductDescriptionEvidenceSources['researchSources'];
 }
 
@@ -82,10 +82,10 @@ export async function readProductDescriptionEvidenceSources(
     researchSources = draft.sources;
   }
   const categoryById = new Map(categoryRows.map(category => [category.id, category]));
-  const stepsByFlow = new Map<string, Array<{ caption: string }>>();
+  const stepsByFlow = new Map<string, Array<{ caption: string; screenshotId: string }>>();
   for (const step of steps) {
     const group = stepsByFlow.get(step.flowId) ?? [];
-    group.push({ caption: step.caption });
+    group.push({ caption: step.caption, screenshotId: step.screenshotId });
     stepsByFlow.set(step.flowId, group);
   }
   return {

@@ -5,6 +5,7 @@ import {
   readProductDescriptionEvidenceSources,
   type ProductDescriptionSourceRows,
 } from './PostgresqlProductDescriptionEvidenceAssembler';
+import { nextProductPresentationRevision, productPublicRevision } from './productPublicRevision';
 import type { ProductSourceTransaction } from './productSourceMutex';
 
 export type ProductContentSource = ProductDescriptionSourceRows;
@@ -14,7 +15,8 @@ export interface ProductContentSyncRegistrar {
     input: {
       before: ProductContentSource;
       after: ProductContentSource;
-      sourceRevision: bigint;
+      contentRevision: bigint;
+      publicRevision: bigint;
     }
   ): Promise<void>;
 }
@@ -31,7 +33,6 @@ function canonical(source: ProductContentSource): string {
       description: source.product.description,
       categoryIds: [...source.product.categoryIds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       publishedAt: source.product.publishedAt,
-      visibilityPaused: source.product.visibilityPaused,
     },
     features: sorted(source.features).map(({ id, name, summary }) => ({
       id,
@@ -70,10 +71,18 @@ function canonical(source: ProductContentSource): string {
       title,
       description,
       platform,
-      steps,
+      steps: steps.map(({ caption }) => ({ caption })),
     })),
     researchSources: source.researchSources,
   });
+}
+
+function flowPresentation(source: ProductContentSource): string {
+  return JSON.stringify(
+    [...source.flows]
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map(flow => [flow.id, flow.flowType, flow.steps.map(step => step.screenshotId)])
+  );
 }
 
 /** Capture under the Product-first mutex; finish must run before the owning transaction returns. */
@@ -81,21 +90,37 @@ export async function beginProductContentWrite(tx: ProductSourceTransaction, pro
   const before = await readProductDescriptionEvidenceSources(tx, productId);
   return async () => {
     const after = await readProductDescriptionEvidenceSources(tx, productId);
-    if (canonical(before) === canonical(after)) return;
+    const contentChanged = canonical(before) !== canonical(after);
+    const visibilityChanged = before.product.visibilityPaused !== after.product.visibilityPaused;
+    const presentationChanged =
+      visibilityChanged ||
+      before.product.logoUrl !== after.product.logoUrl ||
+      before.product.ownedCompanyId !== after.product.ownedCompanyId ||
+      flowPresentation(before) !== flowPresentation(after);
+    if (!contentChanged && !presentationChanged) return;
     const [row] = await tx
       .update(products)
-      .set({
-        contentRevision: sql`${products.contentRevision} + 1`,
-        updatedAt: new Date(),
-      })
+      .set(
+        contentChanged
+          ? { contentRevision: sql`${products.contentRevision} + 1`, updatedAt: new Date() }
+          : {
+              presentationRevision: nextProductPresentationRevision,
+              ...(visibilityChanged && { updatedAt: new Date() }),
+            }
+      )
       .where(eq(products.id, productId))
-      .returning({ contentRevision: products.contentRevision, updatedAt: products.updatedAt });
+      .returning({
+        contentRevision: products.contentRevision,
+        publicRevision: productPublicRevision,
+        updatedAt: products.updatedAt,
+      });
     if (!row) throw new Error('Product content revision write failed');
-    if (after.product.publishedAt)
+    if (after.product.publishedAt && (contentChanged || visibilityChanged))
       await Container.get(ProductContentSyncRegistrarToken).register(tx, {
         before,
         after,
-        sourceRevision: row.contentRevision,
+        contentRevision: row.contentRevision,
+        publicRevision: row.publicRevision,
       });
     return row;
   };

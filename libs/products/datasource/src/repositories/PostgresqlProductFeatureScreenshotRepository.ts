@@ -19,6 +19,7 @@ import { productFeatureScreenshots } from '../entities/ProductFeatureScreenshots
 import { productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
+import { nextProductPresentationRevision } from './productPublicRevision';
 import { lockProductSource } from './productSourceMutex';
 import { productNotPaused, publicProduct } from './publicProduct';
 
@@ -161,12 +162,27 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
         }
       }
 
+      const current = await tx
+        .select({ id: refs.productScreenshotId, position: refs.position })
+        .from(refs)
+        .where(eq(refs.featureId, featureId))
+        .orderBy(asc(refs.position));
+      if (
+        current.length === screenshotIds.length &&
+        current.every(({ id, position }, index) => id === screenshotIds[index] && position === index)
+      )
+        return;
+
       await tx.delete(refs).where(eq(refs.featureId, featureId));
       if (screenshotIds.length > 0) {
         await tx
           .insert(refs)
           .values(screenshotIds.map((productScreenshotId, position) => ({ featureId, productScreenshotId, position })));
       }
+      await tx
+        .update(products)
+        .set({ presentationRevision: nextProductPresentationRevision })
+        .where(eq(products.id, owner.productId));
     });
   }
 }

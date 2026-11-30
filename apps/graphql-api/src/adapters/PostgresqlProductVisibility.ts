@@ -7,6 +7,10 @@ import { products } from '../../../../libs/products/datasource/src/entities/Prod
 import { productVisibilityChanges } from '../../../../libs/products/datasource/src/entities/ProductVisibilityChangeSchema';
 import { beginProductContentWrite } from '../../../../libs/products/datasource/src/repositories/productContentSync';
 import {
+  getProductPublicRevision,
+  productPublicRevision,
+} from '../../../../libs/products/datasource/src/repositories/productPublicRevision';
+import {
   lockProductSource,
   type ProductSourceTransaction,
 } from '../../../../libs/products/datasource/src/repositories/productSourceMutex';
@@ -32,7 +36,7 @@ export class PostgresqlProductVisibility {
     const [row] = await db
       .select({
         productId: products.id,
-        revision: products.contentRevision,
+        revision: productPublicRevision,
         publishedAt: products.publishedAt,
         paused: products.visibilityPaused,
         searchStatus: sql<string | null>`(
@@ -96,7 +100,7 @@ export class PostgresqlProductVisibility {
         }
         return this.readState(tx, eq(products.id, product.id));
       }
-      if (product.contentRevision !== input.expectedRevision) {
+      if (getProductPublicRevision(product) !== input.expectedRevision) {
         throw conflict('상품이 변경되었습니다. 최신 정보를 확인한 뒤 다시 시도해 주세요.', 'PRODUCT_VISIBILITY_STALE');
       }
       if (!product.publishedAt) {
@@ -109,7 +113,7 @@ export class PostgresqlProductVisibility {
       await tx.update(products).set({ visibilityPaused: !input.visible }).where(eq(products.id, product.id));
       const revision = await finish();
       if (!revision) throw new Error('Product visibility revision was not recorded');
-      await tx.insert(productVisibilityChanges).values({ ...input, appliedRevision: revision.contentRevision });
+      await tx.insert(productVisibilityChanges).values({ ...input, appliedRevision: revision.publicRevision });
       return this.readState(tx, eq(products.id, product.id));
     });
   }

@@ -25,6 +25,7 @@ import {
   type ProductContentSource,
   type ProductContentSyncRegistrar,
 } from '../../../../libs/products/datasource/src/repositories/productContentSync';
+import { getProductPublicRevision } from '../../../../libs/products/datasource/src/repositories/productPublicRevision';
 import { lockProductSource } from '../../../../libs/products/datasource/src/repositories/productSourceMutex';
 import { ProductContentSyncQueueService } from '../../../../libs/products/service/src/ProductContentSyncQueueService';
 import { translationJobs } from '../../../../libs/translation/datasource/src/entities/TranslationJobSchema';
@@ -66,9 +67,10 @@ export const registerProductContentSync: ProductContentSyncRegistrar['register']
   if (!input.before.product.publishedAt || translationSource(input.before) !== translationSource(input.after))
     kinds.push('translation');
   for (const kind of kinds) {
+    const sourceRevision = kind === 'search' ? input.publicRevision : input.contentRevision;
     let translationJobId: string | undefined;
     if (kind === 'translation') {
-      const key = `sync:${productId}:${input.sourceRevision}:translation`;
+      const key = `sync:${productId}:${sourceRevision}:translation`;
       const [job] = await tx
         .insert(translationJobs)
         .values({
@@ -86,7 +88,7 @@ export const registerProductContentSync: ProductContentSyncRegistrar['register']
     }
     await tx
       .insert(productContentSyncIntents)
-      .values({ productId, sourceRevision: input.sourceRevision, kind, translationJobId })
+      .values({ productId, sourceRevision, kind, translationJobId })
       .onConflictDoNothing({
         target: [
           productContentSyncIntents.productId,
@@ -102,7 +104,7 @@ export const registerProductContentSync: ProductContentSyncRegistrar['register']
         and(
           eq(productContentSyncIntents.productId, productId),
           eq(productContentSyncIntents.kind, kind),
-          sql`${productContentSyncIntents.sourceRevision} < ${input.sourceRevision}`,
+          sql`${productContentSyncIntents.sourceRevision} < ${sourceRevision}`,
           inArray(productContentSyncIntents.status, ['pending', 'failed', 'in_progress'])
         )
       )
@@ -133,9 +135,10 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           throw new GraphQLError('발행되지 않은 Product는 색인할 수 없습니다.', {
             extensions: { code: 'PRODUCT_NOT_PUBLISHED' },
           });
+        const sourceRevision = getProductPublicRevision(product);
         const [intent] = await tx
           .insert(productContentSyncIntents)
-          .values({ productId: product.id, sourceRevision: product.contentRevision, kind: 'search' })
+          .values({ productId: product.id, sourceRevision, kind: 'search' })
           .onConflictDoUpdate({
             target: [
               productContentSyncIntents.productId,
@@ -163,7 +166,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           .where(
             and(
               eq(productContentSyncIntents.productId, product.id),
-              eq(productContentSyncIntents.sourceRevision, product.contentRevision),
+              eq(productContentSyncIntents.sourceRevision, sourceRevision),
               eq(productContentSyncIntents.kind, 'search')
             )
           );
@@ -506,7 +509,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           categoryText: product.visibilityPaused ? [] : claimed.categoryText,
           createdAt: product.createdAt,
           publishedAt: product.publishedAt ?? undefined,
-          sourceRevision: product.contentRevision.toString(),
+          sourceRevision: getProductPublicRevision(product).toString(),
           visibilityPaused: product.visibilityPaused,
         })
       );
