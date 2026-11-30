@@ -1,1 +1,0 @@
-ALTER TABLE "products" ADD COLUMN "presentation_revision" bigint DEFAULT 0 NOT NULL;
