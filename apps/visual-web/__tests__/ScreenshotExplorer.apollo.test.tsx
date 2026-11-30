@@ -417,10 +417,13 @@ it.each([
   await act(async () => navigate(options.from));
   expect(screen.queryByText('이전 공개 앱')).toBeNull();
   expect(requests).toHaveLength(3);
-  await act(async () => requests[2]());
   if (!options.settleFirst) await act(async () => requests[0]('이전 공개 앱'));
+  expect(screen.queryByText('이전 공개 앱')).toBeNull();
+  await act(async () => requests[2]('현재 공개 앱'));
+  expect(screen.getByText('현재 공개 앱')).toBeTruthy();
   await act(async () => requests[1]('이전 공개 앱'));
   expect(screen.queryByText('이전 공개 앱')).toBeNull();
+  expect(screen.getByText('현재 공개 앱')).toBeTruthy();
 });
 
 const filterCases = [
