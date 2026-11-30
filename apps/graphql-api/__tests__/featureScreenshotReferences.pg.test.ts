@@ -217,6 +217,34 @@ suite('feature screenshot references through Apollo and PostgreSQL', () => {
     });
   });
 
+  it('keeps public feature reads available when the optional Admin role lookup fails', async () => {
+    await client`update products set visibility_paused = true where id = 'product-a'`;
+    const result = await server.executeOperation(
+      {
+        query: `query {
+          missing: feature(id: "missing-feature") { id }
+          paused: feature(id: "feature-a") { id screenshots { id } }
+          draft: feature(id: "feature-draft") { id screenshots { id } }
+        }`,
+      },
+      {
+        contextValue: {
+          authToken: 'fixture-token',
+          getRoles: async () => {
+            throw new Error('fixture role lookup unavailable');
+          },
+        },
+      }
+    );
+    if (result.body.kind !== 'single') throw new Error('Expected one GraphQL response');
+    expect(result.body.singleResult.errors).toBeUndefined();
+    expect(result.body.singleResult.data).toEqual({
+      missing: null,
+      paused: null,
+      draft: { id: 'feature-draft', screenshots: [] },
+    });
+  });
+
   it('unlinks one feature while preserving other feature references, the source, and legacy images', async () => {
     expect((await replace('feature-a', ['screen-a', 'screen-b'])).errors).toBeUndefined();
     expect((await replace('feature-b', ['screen-b'])).errors).toBeUndefined();
