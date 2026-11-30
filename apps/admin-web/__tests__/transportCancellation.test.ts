@@ -128,7 +128,7 @@ for (const [name, container] of [
 ] as const) {
   describe(`${name} actual transport`, () => {
     it('does not retry a mutation whose transport fails after submission', async () => {
-      const client = 'getApolloClient' in container ? container.getApolloClient('ko') : container.apolloClient;
+      const client = 'createApolloClient' in container ? container.createApolloClient() : container.apolloClient;
       const f = fixture(client.link, true);
       const log = vi.spyOn(console, 'error').mockImplementation(() => {});
       const operation = f.start(gql`
