@@ -68,7 +68,7 @@ async function mountFlowPagination() {
   window.history.replaceState(null, '', '/flows?q=A');
   const pending: Array<{
     query: string;
-    succeed: () => void;
+    succeed: (title?: string) => void;
     fail: () => void;
   }> = [];
   const client = new ApolloClient({
@@ -79,7 +79,7 @@ async function mountFlowPagination() {
           const query = String(operation.variables.query);
           const more = operation.variables.after != null;
           const id = `${query}-${more ? '2' : '1'}`;
-          const succeed = () => {
+          const succeed = (title = `플로 ${id}`) => {
             observer.next({
               data: {
                 visualFlows: {
@@ -90,7 +90,7 @@ async function mountFlowPagination() {
                       node: {
                         __typename: 'ProductFlow',
                         id,
-                        title: `플로 ${id}`,
+                        title,
                         description: '',
                         platform: 'WEB',
                         flowType: 'SIGN_UP',
@@ -180,6 +180,30 @@ it.each(['succeed', 'fail'] as const)('이전 조건의 %s 완료가 현재 더�
   expect(screen.getByText('플로 B-1')).toBeTruthy();
   expect(screen.queryByText('플로 A-2')).toBeNull();
   expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
+});
+
+it('같은 플로 검색으로 돌아오면 이전 더보기 응답이 새 목록을 바꾸지 않는다', async () => {
+  const pending = await mountFlowPagination();
+  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  await switchFlowSearch('B');
+  await switchFlowSearch('A');
+  await act(async () => pending[0].succeed());
+  expect(screen.queryByText('플로 A-2')).toBeNull();
+  expect(screen.getByText('플로 A-1')).toBeTruthy();
+});
+
+it('같은 플로 검색으로 돌아온 뒤 더 보기는 새 요청의 결과만 표시한다', async () => {
+  const pending = await mountFlowPagination();
+  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  await switchFlowSearch('B');
+  await switchFlowSearch('A');
+  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  expect(pending.map(request => request.query)).toEqual(['A', 'A']);
+  await act(async () => pending[1].succeed('현재 공개 플로'));
+  expect(screen.getByText('현재 공개 플로')).toBeTruthy();
+  await act(async () => pending[0].succeed());
+  expect(screen.queryByText('플로 A-2')).toBeNull();
+  expect(screen.getByText('현재 공개 플로')).toBeTruthy();
 });
 
 it('현재 조건의 오류는 표시하고 같은 커서로 재시도해 누적 결과를 보존한다', async () => {
