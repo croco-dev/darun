@@ -343,6 +343,86 @@ const variables = {
   first: 24,
   after: null,
 };
+
+it.each([
+  { from: '/apps?q=first', away: '/apps?q=other', settleFirst: false },
+  { from: '/apps?q=first', away: '/apps?q=other', settleFirst: true },
+  { from: '/', away: '/?after=older', settleFirst: false },
+  { from: '/', away: '/?after=older', settleFirst: true },
+])('returning to $from reads current catalog pages, old response settled: $settleFirst', async options => {
+  window.history.replaceState(null, '', options.from);
+  const requests: Array<(name?: string) => void> = [];
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName !== 'VisualAppsOnCatalog') {
+            observer.next({
+              data: { visualScreenshots: { edges: [], pageInfo: { endCursor: null, hasNextPage: false } } },
+            });
+            observer.complete();
+            return;
+          }
+          requests.push(name => {
+            const node = {
+              __typename: 'Product',
+              id: 'original',
+              name,
+              slug: 'original',
+              summary: '',
+              logoUrl: '',
+              screenshotCount: 1,
+              previewScreenshots: [
+                {
+                  __typename: 'ProductScreenshot',
+                  id: 'screen',
+                  imageUrl: '/fixture.svg',
+                  imageAlt: '',
+                  title: '화면',
+                  platform: 'WEB',
+                  screenType: 'HOME',
+                },
+              ],
+            };
+            observer.next({
+              data: {
+                visualApps: {
+                  edges: name ? [{ cursor: 'first', node }] : [],
+                  pageInfo: { endCursor: null, hasNextPage: false, startCursor: null, hasPreviousPage: false },
+                  totalCount: name ? 1 : 0,
+                },
+              },
+            });
+            observer.complete();
+          });
+        })
+    ),
+  });
+  clients.push(client);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={client}>
+        {options.from.startsWith('/apps') ? <AppExplorer /> : <ScreenshotExplorer />}
+      </ApolloProvider>
+    </RouteFixture>
+  );
+  expect(requests).toHaveLength(1);
+  if (options.settleFirst) {
+    await act(async () => requests[0]('이전 공개 앱'));
+    expect(screen.getAllByText('이전 공개 앱').length).toBeGreaterThan(0);
+  }
+
+  await act(async () => navigate(options.away));
+  await act(async () => navigate(options.from));
+  expect(screen.queryByText('이전 공개 앱')).toBeNull();
+  expect(requests).toHaveLength(3);
+  await act(async () => requests[2]());
+  if (!options.settleFirst) await act(async () => requests[0]('이전 공개 앱'));
+  await act(async () => requests[1]('이전 공개 앱'));
+  expect(screen.queryByText('이전 공개 앱')).toBeNull();
+});
+
 const filterCases = [
   { label: '플랫폼', value: 'IOS', param: 'platform', variables: { platform: 'IOS' } },
   { label: '화면 유형', value: 'SIGN_IN', param: 'screenType', variables: { screenType: 'SIGN_IN' } },
