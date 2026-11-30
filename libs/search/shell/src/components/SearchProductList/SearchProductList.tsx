@@ -12,7 +12,7 @@ import { Button, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent } from 'react';
 import { SearchProduct, useSearchProductList } from './useSearchProductList';
 
 const POPULAR_QUERIES: Record<string, string[]> = {
@@ -98,7 +98,8 @@ function EmptySearchResults({ query }: { query: string }) {
     variables: { first: 4, locale },
   });
   const trendingQuery = useQuery(CompactTrendingPreviewForSearchProductListDocument, {
-    fetchPolicy: 'network-only',
+    fetchPolicy: 'no-cache',
+    context: { queryDeduplication: false },
     variables: { first: 3, locale },
   });
 
@@ -174,7 +175,7 @@ function EmptySearchResults({ query }: { query: string }) {
               loading={categoriesQuery.loading}
               errorMessage={categoriesQuery.error ? t('list.empty.categoriesError') : undefined}
               emptyMessage={categories.length === 0 ? t('list.empty.categoriesEmpty') : undefined}
-              retry={() => void categoriesQuery.refetch().catch(() => {})}
+              retry={() => categoriesQuery.refetch()}
             />
             {!categoriesQuery.loading &&
               !categoriesQuery.error &&
@@ -215,7 +216,7 @@ function EmptySearchResults({ query }: { query: string }) {
               loading={trendingQuery.loading}
               errorMessage={trendingQuery.error ? t('list.empty.trendingError') : undefined}
               emptyMessage={trendingProducts.length === 0 ? t('list.empty.trendingEmpty') : undefined}
-              retry={() => void trendingQuery.refetch().catch(() => {})}
+              retry={() => trendingQuery.refetch()}
             />
             {!trendingQuery.loading &&
               !trendingQuery.error &&
@@ -251,9 +252,10 @@ function SuggestionStatus({
   loading: boolean;
   errorMessage?: string;
   emptyMessage?: string;
-  retry: () => void;
+  retry: () => Promise<unknown>;
 }>) {
   const t = useTranslations('Search');
+  const retrying = useRef(false);
   if (loading) {
     return <output className="col-span-full text-sm text-dark-600">{t('list.empty.loading')}</output>;
   }
@@ -265,7 +267,19 @@ function SuggestionStatus({
       <p role="alert" className="text-sm text-dark-600">
         {errorMessage}
       </p>
-      <Button type="button" size="sm" onClick={retry}>
+      <Button
+        type="button"
+        size="sm"
+        onClick={() => {
+          if (retrying.current) return;
+          retrying.current = true;
+          void retry()
+            .catch(() => {})
+            .finally(() => {
+              retrying.current = false;
+            });
+        }}
+      >
         {t('list.empty.retry')}
       </Button>
     </div>

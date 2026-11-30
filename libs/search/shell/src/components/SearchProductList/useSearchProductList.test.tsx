@@ -55,6 +55,8 @@ describe('검색 완료 분석', () => {
   let container: HTMLDivElement;
   let client: ApolloClient;
   let rankedProducts: Array<ReturnType<typeof product> & { voteCount: number }>;
+  let holdRanking: boolean;
+  let releaseRanking: (() => void) | undefined;
   const requests: {
     query: string;
     resolve: (count: number) => void;
@@ -65,6 +67,8 @@ describe('검색 완료 분석', () => {
     vi.mocked(track).mockClear();
     requests.length = 0;
     rankedProducts = [];
+    holdRanking = false;
+    releaseRanking = undefined;
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -73,8 +77,18 @@ describe('검색 완료 분석', () => {
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
+            if (operation.operationName === 'CompactTrendingPreviewForSearchProductList') {
+              const result = rankedProducts;
+              const reply = () => {
+                observer.next({ data: { rankedProducts: result } });
+                observer.complete();
+              };
+              if (holdRanking) releaseRanking = reply;
+              else reply();
+              return;
+            }
             if (operation.operationName !== 'SearchProductsOnSearchProductList') {
-              observer.next({ data: { categories: [], rankedProducts } });
+              observer.next({ data: { categories: [] } });
               observer.complete();
               return;
             }
@@ -185,6 +199,24 @@ describe('검색 완료 분석', () => {
     rankedProducts = [{ ...product(43), voteCount: 5 }];
     await render('second empty');
     await act(async () => requests[1].resolve(0));
+    expect(container.textContent).toContain('Product 43');
+    expect(container.textContent).not.toContain('Product 42');
+  });
+
+  it('이전 인기 상품 조회가 끝나기 전에도 새 빈 검색은 최신 결과를 받는다', async () => {
+    rankedProducts = [{ ...product(42), voteCount: 10 }];
+    holdRanking = true;
+    await render('first empty');
+    await act(async () => requests[0].resolve(0));
+    expect(releaseRanking).toBeDefined();
+
+    rankedProducts = [{ ...product(43), voteCount: 5 }];
+    holdRanking = false;
+    await render('second empty');
+    await act(async () => requests[1].resolve(0));
+    expect(container.textContent).toContain('Product 43');
+
+    await act(async () => releaseRanking?.());
     expect(container.textContent).toContain('Product 43');
     expect(container.textContent).not.toContain('Product 42');
   });
