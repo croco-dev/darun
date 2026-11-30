@@ -253,6 +253,13 @@
       "when": 1796073526042,
       "tag": "0035_manual_alternative_descriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796078505649,
+      "tag": "0036_screenshot_image_replacements",
+      "breakpoints": true
     }
   ]
 }
