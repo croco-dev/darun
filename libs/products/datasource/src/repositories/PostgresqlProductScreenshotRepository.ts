@@ -481,7 +481,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
 
   /**
    * M4 내 저장 화면 카드 목록. 저장 시각 내림차순 + id 내림차순.
-   * 공개 제품(publishedAt IS NOT NULL)만 반환한다.
+   * 공개 제품만 반환하고 집계한다.
    */
   async findManyVisualSavedScreenshotsByUser(params: {
     userId: string;
@@ -494,12 +494,14 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     })[];
     totalCount: number;
   }> {
-    const baseConditions = [eq(visualSaves.userId, params.userId), isNotNull(visualSaves.screenshotId)];
+    const visibleSaves = and(eq(visualSaves.userId, params.userId), publicProduct);
     const [countRows, rows] = await Promise.all([
       this.db
         .select({ value: count() })
         .from(visualSaves)
-        .where(and(...baseConditions)),
+        .innerJoin(productScreenshots, eq(productScreenshots.id, visualSaves.screenshotId))
+        .innerJoin(products, eq(products.id, productScreenshots.productId))
+        .where(visibleSaves),
       this.db
         .select({
           ...visualScreenshotColumns,
@@ -511,8 +513,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         .innerJoin(products, eq(products.id, productScreenshots.productId))
         .where(
           and(
-            ...baseConditions,
-            publicProduct,
+            visibleSaves,
             params.after
               ? sql`(${visualSaves.createdAt}, ${visualSaves.id}) < (${params.after.savedAt}::timestamp, ${params.after.saveId})`
               : undefined

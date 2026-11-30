@@ -588,11 +588,16 @@ CONTENT_SYNC_TEST_DATABASE_URL=postgresql://sync:sync@127.0.0.1:55447/darun_cont
 
 ## 상품 공개 중지와 재공개
 
-`PRODUCT_VISIBILITY_WRITES_ENABLED`는 기본값이 `false`입니다. DB migration,
-GraphQL API와 검색 worker, 서비스 웹과 Visual이 모두 새 읽기 계약으로 배포되고
-이전 CDN 캐시가 만료되거나 제거된 뒤에만 운영 배포 변수로 `true`를 설정합니다.
-중지된 상품이 있는 동안에는 공개 상태를 확인하는 버전으로 롤백해야 합니다.
-플래그를 끄면 새 상태 변경만 막으며 중지된 상품은 계속 숨깁니다.
+`PRODUCT_VISIBILITY_WRITES_ENABLED`는 기본값이 `false`입니다.
+
+1. DB migration, GraphQL API와 검색 worker, 관리자 웹, 서비스 웹과 Visual을 배포합니다.
+   이전 공개 응답의 CDN 캐시가 만료되거나 제거될 때까지 쓰기를 비활성 상태로 유지합니다.
+2. GitHub `prod-graphql` 환경 변수 `PRODUCT_VISIBILITY_WRITES_ENABLED`를 `true`로
+   설정하고 현재 `trunk`의 `Production Deploy`를 수동 실행합니다. 배포와 운영 GraphQL
+   검증이 통과한 뒤 발행된 상품의 관리자 상세에 공개 상태 변경 버튼이 나타나는지 확인합니다.
+3. 쓰기를 중단할 때는 같은 변수를 `false`로 바꾸고 현재 `trunk`를 다시 배포합니다.
+   운영 GraphQL 검증이 통과하고 변경 버튼이 사라지는지 확인합니다.
+   중지된 상품은 계속 숨겨지므로 롤백할 때도 공개 상태를 확인하는 버전을 사용합니다.
 
 중지와 재공개는 최초 발행일과 주소를 그대로 유지합니다. 중지가 저장되면
 GraphQL 공개 조회에서 즉시 제외됩니다. 검색 worker는 같은 revision으로

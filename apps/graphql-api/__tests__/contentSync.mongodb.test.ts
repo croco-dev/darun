@@ -65,6 +65,7 @@ import { productTags } from '../../../libs/products/datasource/src/entities/Prod
 import { productVisibilityChanges } from '../../../libs/products/datasource/src/entities/ProductVisibilityChangeSchema';
 import { screenshotCleanupIntents } from '../../../libs/products/datasource/src/entities/ScreenshotCleanupIntentSchema';
 import { tags } from '../../../libs/products/datasource/src/entities/TagSchema';
+import { visualSaves } from '../../../libs/products/datasource/src/entities/VisualPopularitySchema';
 import { PostgresqlCategoryRepository } from '../../../libs/products/datasource/src/repositories/PostgresqlCategoryRepository';
 import { PostgresqlProductFlowRepository } from '../../../libs/products/datasource/src/repositories/PostgresqlProductFlowRepository';
 import { PostgresqlProductScreenshotRepository } from '../../../libs/products/datasource/src/repositories/PostgresqlProductScreenshotRepository';
@@ -995,6 +996,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         productId: product.id,
         name: 'Feature',
         emoji: 'F',
+        summary: 'Feature summary',
       })
       .returning();
     const [{ id: screenId }] = await db
@@ -1067,11 +1069,12 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       const [hidden, admin] = await Promise.all([
         read(),
         mutate(
-          `query($slug: String!) {
+          `query($slug: String!, $featureId: ID!) {
           tempProductBySlug(slug: $slug) { id screenshots { id } }
           allProducts(first: 10, pausedOnly: true) { edges { node { id } } }
+          feature(id: $featureId) { id name emoji summary }
         }`,
-          { slug: product.slug }
+          { slug: product.slug, featureId }
         ),
       ]);
       expect(hidden.errors).toBeUndefined();
@@ -1086,6 +1089,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       expect(admin.errors).toBeUndefined();
       expect(admin.data.tempProductBySlug).toEqual({ id: product.id, screenshots: [{ id: screenId }] });
       expect(admin.data.allProducts.edges).toContainEqual({ node: { id: product.id } });
+      expect(admin.data.feature).toEqual({ id: featureId, name: 'Feature', emoji: 'F', summary: 'Feature summary' });
 
       const restored = await mutate(changeVisibility, {
         input: {
@@ -1244,6 +1248,57 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     expect(await repository.countPublishedByCategoryId(category!.id)).toBe(0);
     expect((await getRanked()).map(row => row.id)).not.toContain(product.id);
     expect(await repository.hasPublishedAlternatives(source.id)).toBe(false);
+  });
+
+  it('visibility hides and restores saved Visual cards and totals together', async () => {
+    const product = await seed();
+    const [shot] = await db
+      .insert(productScreenshots)
+      .values({
+        productId: product.id,
+        imageUrl: 'https://fixture.invalid/visibility.png',
+        imageAlt: 'Screen',
+        platform: 'WEB',
+      })
+      .returning();
+    const [flow] = await db
+      .insert(productFlows)
+      .values({
+        productId: product.id,
+        title: 'Saved flow',
+        platform: 'WEB',
+        flowType: 'OTHER',
+      })
+      .returning();
+    await db.insert(productFlowSteps).values({ flowId: flow!.id, screenshotId: shot!.id, position: 0 });
+    const userId = randomUUID();
+    await db.insert(visualSaves).values([
+      { userId, screenshotId: shot!.id },
+      { userId, flowId: flow!.id },
+    ]);
+    const screenshots = new PostgresqlProductScreenshotRepository(db);
+    const flows = new PostgresqlProductFlowRepository(db);
+    const visibility = new PostgresqlProductVisibility(db);
+    const read = () =>
+      Promise.all([
+        screenshots.findManyVisualSavedScreenshotsByUser({ userId, limit: 10, offset: 0 }),
+        flows.findManyVisualSavedFlowsByUser({ userId, limit: 10, offset: 0 }),
+      ]);
+    expect(await read()).toEqual([
+      { totalCount: 1, screenshots: [expect.objectContaining({ id: shot!.id })] },
+      { totalCount: 1, flows: [expect.objectContaining({ id: flow!.id })] },
+    ]);
+    const base = { productId: product.id, reason: null, editorId: 'offline-admin' };
+    await visibility.change({ ...base, visible: false, expectedRevision: 0n, requestId: randomUUID() });
+    expect(await read()).toEqual([
+      { totalCount: 0, screenshots: [] },
+      { totalCount: 0, flows: [] },
+    ]);
+    await visibility.change({ ...base, visible: true, expectedRevision: 1n, requestId: randomUUID() });
+    expect(await read()).toEqual([
+      { totalCount: 1, screenshots: [expect.objectContaining({ id: shot!.id })] },
+      { totalCount: 1, flows: [expect.objectContaining({ id: flow!.id })] },
+    ]);
   });
 
   it('name N 뒤 Tag N+1은 N translation을 대체하지 않고 현재 원문을 한 번 번역한다', async () => {

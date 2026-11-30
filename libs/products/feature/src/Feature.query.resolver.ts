@@ -1,5 +1,6 @@
 import { GetProductFeature, GetProductFeatureScreenshots } from '@darun/products-domain';
-import { Arg, FieldResolver, ID, Query, Resolver, Root } from 'type-graphql';
+import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
+import { Arg, Ctx, FieldResolver, ID, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
 import { Feature } from './graphs/Feature';
 import { FeatureScreenshot } from './graphs/FeatureScreenshot';
@@ -18,7 +19,8 @@ export class FeatureQueryResolver {
   }
 
   @Query(() => Feature, { nullable: true })
-  public feature(@Arg('id', () => ID) id: string) {
-    return this.getProductFeature.execute({ id, excludePaused: true });
+  public async feature(@Arg('id', () => ID) id: string, @Ctx() context: GraphQLContext) {
+    const isAdmin = Boolean(context.authToken) && (await context.getRoles()).includes(AuthRole.Admin);
+    return this.getProductFeature.execute({ id, excludePaused: !isAdmin });
   }
 }

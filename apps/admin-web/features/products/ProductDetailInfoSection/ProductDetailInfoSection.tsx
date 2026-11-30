@@ -56,7 +56,7 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
             <PublishProductButton slug={slug} />
           </div>
         </div>
-        <ProductVisibilityControl slug={slug} />
+        <ProductVisibilityControl key={slug} slug={slug} />
       </AdminPanel>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="기본 정보 수정">
         <EditProductInfo

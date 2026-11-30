@@ -1,5 +1,10 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable, gql } from '@apollo/client';
-import { AdminProductContentReviewDetailDocument } from '@darun/provider-graphql';
+import {
+  AdminProductContentReviewDetailDocument,
+  AdminProductVisibilityDocument,
+  AdminProductVisibilityFieldsFragmentDoc,
+  useFragment as readFragment,
+} from '@darun/provider-graphql';
 import { expect, it, vi } from 'vitest';
 import { productContentReviewRefreshLink } from '../features/products/productContentReviewRefreshLink';
 
@@ -80,6 +85,79 @@ it('원문 저장 성공 뒤 열린 검토의 상태를 다시 읽고 실패 또
     expect(reads).toHaveBeenCalledTimes(2);
   } finally {
     query.unsubscribe();
+    client.stop();
+  }
+});
+
+it('최초 발행과 검색 재시도 결과를 열린 공개 상태 화면에서 다시 읽는다', async () => {
+  const publishedAt = '2025-01-01T00:00:00.000Z';
+  const states = [
+    { publishedAt: null, canChange: false, searchStatus: null },
+    { publishedAt, canChange: true, searchStatus: 'failed' },
+    { publishedAt, canChange: true, searchStatus: 'pending' },
+  ];
+  let revision = 0;
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: ApolloLink.from([
+      productContentReviewRefreshLink,
+      new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            if (operation.operationType === 'query') {
+              observer.next({
+                data: {
+                  adminProductVisibility: {
+                    __typename: 'AdminProductVisibility',
+                    productId: 'product',
+                    revision: String(revision),
+                    paused: false,
+                    pauseReason: null,
+                    ...states[revision],
+                  },
+                },
+              });
+            } else {
+              revision += 1;
+              observer.next({ data: { saved: { __typename: 'FixtureMutationResult' } } });
+            }
+            observer.complete();
+          })
+      ),
+    ]),
+  });
+  const visible = vi.fn();
+  const subscription = client
+    .watchQuery({ query: AdminProductVisibilityDocument, variables: { slug: 'fixture' }, fetchPolicy: 'no-cache' })
+    .subscribe(result => {
+      if (result.dataState !== 'complete') return;
+      const data = readFragment(AdminProductVisibilityFieldsFragmentDoc, result.data?.adminProductVisibility);
+      if (data) visible(data.canChange, data.searchStatus);
+    });
+  try {
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(false, null));
+    await client.mutate({
+      mutation: gql`
+        mutation FixturePublish {
+          saved: publishProduct(input: { slug: "fixture" }) {
+            __typename
+          }
+        }
+      `,
+    });
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'failed'));
+    await client.mutate({
+      mutation: gql`
+        mutation FixtureRetry {
+          saved: retryProductContentSync(slug: "fixture") {
+            __typename
+          }
+        }
+      `,
+    });
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending'));
+  } finally {
+    subscription.unsubscribe();
     client.stop();
   }
 });

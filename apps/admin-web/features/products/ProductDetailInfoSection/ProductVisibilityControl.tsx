@@ -5,8 +5,10 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   AdminProductVisibilityDocument,
+  AdminProductVisibilityFieldsFragmentDoc,
   SetAdminProductVisibilityDocument,
   type SetAdminProductVisibilityInput,
+  useFragment as readFragment,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
 import { AdminModal } from '@darun/ui-admin';
@@ -45,13 +47,15 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
   const [draft, setDraft] = useState<SetAdminProductVisibilityInput | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const visibility = data?.adminProductVisibility;
-  const searchPending = Boolean(visibility?.searchStatus && !['completed', 'failed'].includes(visibility.searchStatus));
+  const visibility = readFragment(AdminProductVisibilityFieldsFragmentDoc, data?.adminProductVisibility);
+  const searchPending = ['pending', 'in_progress'].includes(visibility?.searchStatus ?? '');
+  const searchFailed = visibility?.searchStatus === 'failed';
+  const searchPollInterval = searchPending ? 5_000 : searchFailed ? 30_000 : 0;
 
   useEffect(() => {
-    if (searchPending) startPolling(5_000);
+    if (searchPollInterval) startPolling(searchPollInterval);
     return stopPolling;
-  }, [searchPending, startPolling, stopPolling]);
+  }, [searchPollInterval, startPolling, stopPolling]);
 
   if (!visibility) return null;
 
@@ -78,9 +82,13 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
           }
         },
       });
-      const saved = result.data?.setAdminProductVisibility;
+      const saved = readFragment(AdminProductVisibilityFieldsFragmentDoc, result.data?.setAdminProductVisibility);
       if (!saved) throw new Error('Visibility response missing');
-      setNotice(saved.paused ? '상품 공개가 중지되었습니다.' : '상품을 다시 공개했습니다.');
+      if (saved.paused === draft.visible) {
+        setNotice(saved.paused ? '현재 상품은 공개 중지 상태입니다.' : '현재 상품은 공개 중입니다.');
+      } else {
+        setNotice(saved.paused ? '상품 공개가 중지되었습니다.' : '상품을 다시 공개했습니다.');
+      }
       setDraft(null);
     } catch (failure) {
       const stale =
@@ -98,7 +106,7 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
     if (!draft) return;
     try {
       const { data: latest } = await refetch();
-      const state = latest?.adminProductVisibility;
+      const state = readFragment(AdminProductVisibilityFieldsFragmentDoc, latest?.adminProductVisibility);
       if (!state || !state.canChange) {
         setError('현재 공개 상태를 변경할 수 없습니다.');
         return;
@@ -144,7 +152,7 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
       <p aria-live="polite">
         {notice}
         {searchPending && ' 검색 색인 반영을 기다리고 있습니다.'}
-        {visibility.searchStatus === 'failed' && ' 검색 색인 반영에 실패했습니다. 검색 색인을 다시 요청할 수 있습니다.'}
+        {searchFailed && ' 검색 색인 반영에 실패했습니다. 검색 색인을 다시 요청할 수 있습니다.'}
       </p>
       <AdminModal opened={draft !== null} onClose={close} title={draft?.visible ? '상품 다시 공개' : '상품 공개 중지'}>
         {draft && (
