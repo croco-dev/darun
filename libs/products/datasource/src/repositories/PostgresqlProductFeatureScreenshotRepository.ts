@@ -11,7 +11,7 @@ import {
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { productFeatureScreenshotRefs } from '../entities/ProductFeatureScreenshotRefsSchema';
@@ -65,8 +65,10 @@ export class PostgresqlProductFeatureScreenshotRepository implements ProductFeat
                 priority: legacy.priority,
               })
               .from(legacy)
-              .innerJoin(products, eq(products.id, legacy.productId))
-              .where(and(inArray(legacy.featureId, featureIds), productNotPaused))
+              .leftJoin(productFeatures, eq(productFeatures.id, legacy.featureId))
+              // Legacy rows were keyed by feature ID and can outlive their denormalized product link.
+              .leftJoin(products, eq(products.id, sql`coalesce(${productFeatures.productId}, ${legacy.productId})`))
+              .where(and(inArray(legacy.featureId, featureIds), or(isNull(products.id), productNotPaused)))
           )
           .orderBy(({ source, position, priority, id }) => [asc(source), asc(position), desc(priority), asc(id)]);
         const byFeature = groupBy(rows, row => row.featureId);

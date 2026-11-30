@@ -204,6 +204,19 @@ suite('feature screenshot references through Apollo and PostgreSQL', () => {
     });
   });
 
+  it('uses the current feature owner for legacy images when their product ID is stale', async () => {
+    await client`update product_feature_screenshots set product_id = 'missing-product' where feature_id = 'feature-a'`;
+    const repository = new PostgresqlProductFeatureScreenshotRepository(drizzle(client));
+    const images = () => repository.findManyByFeatureId('feature-a');
+    expect((await images()).map(image => image.id)).toEqual(['legacy-high', 'legacy-low']);
+
+    await client`update products set visibility_paused = true where id = 'product-a'`;
+    expect(await images()).toEqual([]);
+    expect((await editor('feature-a')).data).toMatchObject({
+      adminFeatureScreenshotEditor: { legacyScreenshots: [{ id: 'legacy-high' }, { id: 'legacy-low' }] },
+    });
+  });
+
   it('unlinks one feature while preserving other feature references, the source, and legacy images', async () => {
     expect((await replace('feature-a', ['screen-a', 'screen-b'])).errors).toBeUndefined();
     expect((await replace('feature-b', ['screen-b'])).errors).toBeUndefined();
