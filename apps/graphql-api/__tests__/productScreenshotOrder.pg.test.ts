@@ -168,6 +168,31 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(await priorities()).toEqual(before);
   });
 
+  it('keeps a paused gallery private after an admin changes the order', async () => {
+    await sql`update products set visibility_paused = true where id = ${productId}`;
+
+    const saved = await reorder();
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toEqual({ reorderProductScreenshots: true });
+
+    const admin = await execute('{ tempProductBySlug(slug: "gallery") { screenshots { id } coverScreenshot { id } } }');
+    expect(admin.errors).toBeUndefined();
+    expect(admin.data).toEqual({
+      tempProductBySlug: { screenshots: reordered.map(id => ({ id })), coverScreenshot: { id: reordered[0] } },
+    });
+
+    const publicRead = await execute(
+      `{
+        productBySlug(slug: "gallery") { screenshots { id } }
+        visualApps(productSlug: "gallery", first: 3) { edges { node { coverScreenshot { id } } } }
+      }`,
+      {},
+      false
+    );
+    expect(publicRead.errors).toBeUndefined();
+    expect(publicRead.data).toEqual({ productBySlug: null, visualApps: { edges: [] } });
+  });
+
   it('rejects a stale draft after a cover-only change leaves the legacy gallery ID order intact', async () => {
     const saved = await reorder(original);
     expect(saved.errors).toBeUndefined();
