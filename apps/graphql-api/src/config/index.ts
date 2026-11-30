@@ -16,8 +16,6 @@ import { CloudinaryImageRepositoryConfig } from '@darun/images-datasource';
 import { ProductContentSyncToken } from '@darun/products-domain';
 import { BeginAlternativePresentationEditToken } from '@darun/recommendation-datasource';
 import { MongodbSearchConnectionToken } from '@darun/search-datasource';
-import { LlmSettingService } from '@darun/translation-service';
-import { LlmClient } from '@darun/utils-llm';
 import { eq } from 'drizzle-orm';
 import { Container, type ContainerInstance } from 'typedi';
 import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
@@ -30,6 +28,7 @@ import {
 import { PostgresqlProductContentSync, registerProductContentSync } from '../adapters/PostgresqlProductContentSync';
 import { createMongodbConnection } from './database';
 import { RUNNING_ENV } from './environment';
+import { registerLlmClient } from './llmClient';
 import { registerRepositoryAliases } from './repositoryAliases';
 
 registerRepositoryAliases();
@@ -51,12 +50,4 @@ Container.set(BeginAlternativePresentationEditToken, async (tx: ProductSourceTra
   };
 });
 
-// LLM 서비스 등록 (DB 설정 연동 - lazy factory).
-// LlmSettingService.getConfig의 설정 조회 장애는 LLM_CONFIG_READ_FAILED로 그대로 전파된다.
-Container.set({
-  id: LlmClient,
-  factory: (container: ContainerInstance) =>
-    new LlmClient({
-      getConfig: () => container.get(LlmSettingService).getConfig(),
-    }),
-});
+registerLlmClient();

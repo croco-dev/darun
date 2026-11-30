@@ -9,6 +9,7 @@ export enum ProductError {
   DeleteFailed = 'product/delete-failed',
   ScreenshotNotFound = 'product-screenshot/not-found',
   ScreenshotUsedByFeatures = 'product-screenshot/used-by-features',
+  ScreenshotOrderChanged = 'product-screenshot/order-changed',
   InvalidArgs = 'product/invalid-args',
   IdempotencyKeyConflict = 'IDEMPOTENCY_KEY_CONFLICT',
   CompanyNotFound = 'product/company-not-found',
@@ -31,6 +32,8 @@ export const productScreenshotUsedByFeatures = (featureNames: readonly string[])
     ProductError.ScreenshotUsedByFeatures,
     `연결된 기능에서 화면을 먼저 해제해 주세요. 연결된 기능: ${featureNames.join(', ')}`
   );
+export const productScreenshotOrderChanged = () =>
+  createDomainError(ProductError.ScreenshotOrderChanged, '스크린샷 목록이나 순서가 바뀌었습니다.');
 export const productInvalidArgs = (message?: string) => createDomainError(ProductError.InvalidArgs, message);
 export const productIdempotencyKeyConflict = (message?: string) =>
   createDomainError(ProductError.IdempotencyKeyConflict, message);

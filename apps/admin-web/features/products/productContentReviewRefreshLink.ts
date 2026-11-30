@@ -21,6 +21,7 @@ const sourceMutations = new Set([
 const visibilityMutations = new Set([
   'indexProduct',
   'registerProductCompany',
+  'reorderProductScreenshots',
   'replaceFeatureScreenshotReferences',
   'retryProductContentSync',
   'setProductAlternativeExclusion',

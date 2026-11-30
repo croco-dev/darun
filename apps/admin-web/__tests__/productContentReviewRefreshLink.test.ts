@@ -101,13 +101,14 @@ it.each([edit, archive])(
   }
 );
 
-it('최초 발행, 검색 재시도, 기능 이미지 저장 결과를 열린 공개 상태 화면에서 다시 읽는다', async () => {
+it('발행, 검색 재시도, 기능 이미지와 갤러리 변경 결과를 열린 공개 상태 화면에서 다시 읽는다', async () => {
   const publishedAt = '2025-01-01T00:00:00.000Z';
   const states = [
     { publishedAt: null, canChange: false, searchStatus: null },
     { publishedAt, canChange: true, searchStatus: 'failed' },
     { publishedAt, canChange: true, searchStatus: 'pending' },
     { publishedAt, canChange: true, searchStatus: 'completed' },
+    { publishedAt, canChange: true, searchStatus: 'pending' },
     { publishedAt, canChange: true, searchStatus: 'pending' },
   ];
   let revision = 0;
@@ -180,6 +181,19 @@ it('최초 발행, 검색 재시도, 기능 이미지 저장 결과를 열린 �
     await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'completed', '3'));
     await client.mutate({ mutation: archive });
     await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending', '4'));
+    await client.mutate({
+      mutation: gql`
+        mutation FixtureReorder {
+          saved: reorderProductScreenshots(
+            productId: "product"
+            orderedIds: ["b", "a"]
+            expectedOrderIds: ["a", "b"]
+            expectedCoverId: "a"
+          )
+        }
+      `,
+    });
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending', '5'));
   } finally {
     subscription.unsubscribe();
     client.stop();
