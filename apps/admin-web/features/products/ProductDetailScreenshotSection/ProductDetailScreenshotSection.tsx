@@ -611,9 +611,12 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   };
 
   const closeReplacement = (id: string) => {
-    restoreReplacementFocus.current = currentRows.has(id)
-      ? id
-      : (screenshots.find(screenshot => screenshot.id !== editingId)?.id ?? null);
+    const availableRows =
+      hideUnverifiedOrder || deletingId !== null
+        ? []
+        : displayedScreenshots.filter(screenshot => currentRows.has(screenshot.id) && screenshot.id !== editingId);
+    restoreReplacementFocus.current =
+      availableRows.find(screenshot => screenshot.id === id)?.id ?? availableRows[0]?.id ?? null;
     if (restoreReplacementFocus.current === null) document.getElementById(addScreenshotId)?.focus();
     setReplacement(current => (current?.id === id ? null : current));
   };

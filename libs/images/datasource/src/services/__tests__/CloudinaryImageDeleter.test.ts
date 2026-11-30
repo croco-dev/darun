@@ -68,7 +68,7 @@ describe('CloudinaryImageDeleter', () => {
 
     it('같은 public ID라도 다른 Cloudinary 계정의 URL은 삭제하지 않는다', async () => {
       const foreign = validUrl.replace('/demo/', '/foreign/');
-      await expect(deleter.delete(foreign)).rejects.toThrow('Cloudinary URL belongs to a different account');
+      await expect(deleter.delete(foreign)).resolves.toBeUndefined();
       expect(mockDestroy).not.toHaveBeenCalled();
     });
 
@@ -80,7 +80,7 @@ describe('CloudinaryImageDeleter', () => {
 
     it('변환 URL로 원본 자산을 삭제하지 않는다', async () => {
       const transformed = validUrl.replace('/v1234/', '/w_200/v1234/');
-      await expect(deleter.delete(transformed)).rejects.toThrow('Cloudinary cleanup requires a direct image URL');
+      await expect(deleter.delete(transformed)).resolves.toBeUndefined();
       expect(mockDestroy).not.toHaveBeenCalled();
     });
   });

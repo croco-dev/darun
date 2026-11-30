@@ -302,7 +302,12 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
 
   it('cannot restore a previous image through the replacement upload under another delivery URL', async () => {
     const previousImageUrl = replacementUrl.replace('new.png', 'old.png');
-    await sql`update product_screenshots set image_url = ${previousImageUrl} where id = 'a'`;
+    const alias = previousImageUrl.replace('/v51/', '/w_300/v51/');
+    await sql`update product_screenshots set image_url = ${alias} where id = 'a'`;
+    const sameAsset = await execute(replacementMutation, {
+      input: { ...replacementInput, imageUrl: previousImageUrl },
+    });
+    expect(sameAsset.errors?.[0]?.extensions.code).toBe('product/invalid-args');
     expect((await execute(replacementMutation, { input: replacementInput })).errors).toBeUndefined();
     const result = await execute(replacementMutation, {
       input: { ...replacementInput, expectedImageRevision: 2, imageUrl: previousImageUrl.replace('/v51/', '/v1/') },
@@ -313,24 +318,35 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     ]);
   });
 
-  it('keeps the legacy image URL and the acting account out of an audit insert error', async () => {
-    const previousImageUrl = 'https://fixture.invalid/old.png?token=fixture-history-access';
-    const actor = 'fixture-audit-rejected';
-    await sql`update product_screenshots set image_url = ${previousImageUrl} where id = 'a'`;
-    await sql`alter table product_screenshot_image_replacements add constraint fixture_actor_check
-      check (actor_id <> 'fixture-audit-rejected')`;
-    try {
-      diagnosticError.mockClear();
-      const result = await execute(replacementMutation, { input: replacementInput }, true, actor);
-      expect(result.errors?.[0]?.extensions.code).toBe('product/update-failed');
-      expect(diagnosticError).toHaveBeenCalledExactlyOnceWith('product/update-failed');
-      expect(await sql`select image_url, image_revision from product_screenshots where id = 'a'`).toEqual([
-        { image_url: previousImageUrl, image_revision: 1 },
-      ]);
-    } finally {
-      await sql`alter table product_screenshot_image_replacements drop constraint fixture_actor_check`;
+  it.each(['audit insert', 'screenshot update'] as const)(
+    'keeps bound image values and actor out of a failed %s',
+    async stage => {
+      const previousImageUrl = 'https://fixture.invalid/old.png?token=fixture-history-access';
+      const actor = 'fixture-audit-rejected';
+      await sql`update product_screenshots set image_url = ${previousImageUrl} where id = 'a'`;
+      if (stage === 'audit insert') {
+        await sql`alter table product_screenshot_image_replacements add constraint fixture_actor_check
+        check (actor_id <> 'fixture-audit-rejected')`;
+      } else {
+        await sql`alter table product_screenshots add constraint fixture_asset_check check (image_asset_key is null)`;
+      }
+      try {
+        diagnosticError.mockClear();
+        const result = await execute(replacementMutation, { input: replacementInput }, true, actor);
+        expect(result.errors?.[0]?.extensions.code).toBe('product/update-failed');
+        expect(diagnosticError).toHaveBeenCalledExactlyOnceWith('product/update-failed');
+        expect(await sql`select image_url, image_revision from product_screenshots where id = 'a'`).toEqual([
+          { image_url: previousImageUrl, image_revision: 1 },
+        ]);
+      } finally {
+        if (stage === 'audit insert') {
+          await sql`alter table product_screenshot_image_replacements drop constraint fixture_actor_check`;
+        } else {
+          await sql`alter table product_screenshots drop constraint fixture_asset_check`;
+        }
+      }
     }
-  });
+  );
 
   it.each([
     replacementUrl.replace('/fixture/', '/other-cloud/'),

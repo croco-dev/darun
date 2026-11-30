@@ -11,12 +11,7 @@ export class CloudinaryImageDeleter implements ImageDeleter {
     if (!asset) {
       throw new Error('Invalid Cloudinary URL: cannot extract publicId');
     }
-    if (!asset.direct) {
-      throw new Error('Cloudinary cleanup requires a direct image URL');
-    }
-    if (asset.cloud !== cloudinary.v2.config().cloud_name) {
-      throw new Error('Cloudinary URL belongs to a different account');
-    }
+    if (!asset.direct || asset.cloud !== cloudinary.v2.config().cloud_name) return;
 
     const result = await cloudinary.v2.uploader.destroy(asset.publicId);
 

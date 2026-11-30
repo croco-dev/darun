@@ -19,7 +19,7 @@ import {
 import { ProductScreenshotRepositoryToken, productScreenshotInsertFailed } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, count, desc, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, DrizzleQueryError, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { createHash } from 'node:crypto';
@@ -39,6 +39,7 @@ import { lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
 import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
+import { matchesScreenshotAssetReference } from './screenshotAssetReference';
 import { writeVisualSave } from './writeVisualSave';
 
 type ScreenshotRow = Omit<typeof productScreenshots.$inferSelect, 'imageAssetKey'>;
@@ -319,49 +320,45 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     { id, productId, expectedImageRevision, imageUrl, imageAlt, actorId }: ScreenshotImageReplacement,
     assets: ScreenshotImageAssets
   ) {
-    return this.db.transaction(async tx => {
-      const owner = and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId));
-      const [owned] = await tx.select({ id: productScreenshots.id }).from(productScreenshots).where(owner);
-      if (!owned) throw productScreenshotNotFound();
+    return this.db
+      .transaction(async tx => {
+        const owner = and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId));
+        const [owned] = await tx.select({ id: productScreenshots.id }).from(productScreenshots).where(owner);
+        if (!owned) throw productScreenshotNotFound();
 
-      const finishContentWrite = await beginProductContentWrite(tx, productId);
-      const [current] = await tx.select().from(productScreenshots).where(owner).for('update');
-      if (!current) throw productScreenshotNotFound();
-      if (current.imageRevision !== expectedImageRevision) throw productScreenshotImageChanged();
-      const [product] = await tx
-        .select({ id: products.id, slug: products.slug })
-        .from(products)
-        .where(eq(products.id, productId));
-      const imageAssetKey = product && assets.identifyUpload(imageUrl, product);
-      if (!imageAssetKey) throw productInvalidArgs('이 상품에 업로드한 스크린샷 이미지가 필요합니다.');
-      const previousImageAssetKey = current.imageAssetKey ?? assets.identify(current.imageUrl);
-      if (current.imageUrl === imageUrl || previousImageAssetKey === imageAssetKey) {
-        throw productInvalidArgs('교체할 새 이미지를 업로드해 주세요.');
-      }
-      const [alreadyUsed] = await tx
-        .select({ imageRevision: productScreenshotImageReplacements.imageRevision })
-        .from(productScreenshotImageReplacements)
-        .where(
-          and(
-            eq(productScreenshotImageReplacements.screenshotId, id),
-            or(
-              eq(productScreenshotImageReplacements.previousImageUrl, imageUrl),
-              eq(productScreenshotImageReplacements.previousImageAssetKey, imageAssetKey)
-            )
-          )
-        )
-        .limit(1);
-      if (alreadyUsed) throw productInvalidArgs('이전 교체 기록에 있는 이미지입니다. 새 파일을 업로드해 주세요.');
+        const finishContentWrite = await beginProductContentWrite(tx, productId);
+        const [current] = await tx.select().from(productScreenshots).where(owner).for('update');
+        if (!current) throw productScreenshotNotFound();
+        if (current.imageRevision !== expectedImageRevision) throw productScreenshotImageChanged();
+        const [product] = await tx
+          .select({ id: products.id, slug: products.slug })
+          .from(products)
+          .where(eq(products.id, productId));
+        const imageAssetKey = product && assets.identifyUpload(imageUrl, product);
+        if (!imageAssetKey) throw productInvalidArgs('이 상품에 업로드한 스크린샷 이미지가 필요합니다.');
+        const previousImageAssetKey = current.imageAssetKey ?? assets.identify(current.imageUrl);
+        if (current.imageUrl === imageUrl) {
+          throw productInvalidArgs('교체할 새 이미지를 업로드해 주세요.');
+        }
+        const [usage] = await tx.execute<{ used: boolean }>(sql`
+        SELECT COALESCE(${matchesScreenshotAssetReference(sql`${previousImageAssetKey}::text`, imageAssetKey)}, false)
+          OR EXISTS (
+            SELECT 1 FROM ${productScreenshotImageReplacements}
+            WHERE ${productScreenshotImageReplacements.screenshotId} = ${id}
+              AND (${productScreenshotImageReplacements.previousImageUrl} = ${imageUrl}
+                OR ${matchesScreenshotAssetReference(productScreenshotImageReplacements.previousImageAssetKey, imageAssetKey)})
+          ) AS used
+      `);
+        if (usage.used) throw productInvalidArgs('이미 이 스크린샷에 사용한 이미지입니다. 새 파일을 업로드해 주세요.');
 
-      const imageRevision = current.imageRevision + 1;
-      const [updated] = await tx
-        .update(productScreenshots)
-        .set({ imageUrl, imageAlt, imageRevision, imageAssetKey })
-        .where(owner)
-        .returning();
-      if (!updated) throw productScreenshotNotFound();
+        const imageRevision = current.imageRevision + 1;
+        const [updated] = await tx
+          .update(productScreenshots)
+          .set({ imageUrl, imageAlt, imageRevision, imageAssetKey })
+          .where(owner)
+          .returning();
+        if (!updated) throw productScreenshotNotFound();
 
-      try {
         await tx.insert(productScreenshotImageReplacements).values({
           screenshotId: id,
           imageRevision,
@@ -370,12 +367,13 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
           imageUrl,
           actorId,
         });
-      } catch {
-        throw productUpdateFailed();
-      }
-      await finishContentWrite();
-      return toDomain(updated);
-    });
+        await finishContentWrite();
+        return toDomain(updated);
+      })
+      .catch(error => {
+        if (error instanceof DrizzleQueryError) throw productUpdateFailed();
+        throw error;
+      });
   }
 
   updateById(

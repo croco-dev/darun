@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { productScreenshotImageReplacements } from '../../../../libs/products/datasource/src/entities/ProductScreenshotImageReplacementsSchema';
 import { productScreenshots } from '../../../../libs/products/datasource/src/entities/ProductScreenshotsSchema';
 import { screenshotCleanupIntents as intents } from '../../../../libs/products/datasource/src/entities/ScreenshotCleanupIntentSchema';
+import { matchesScreenshotAssetReference } from '../../../../libs/products/datasource/src/repositories/screenshotAssetReference';
 import { ScreenshotCleanupQueueService } from '../../../../libs/products/service/src/ScreenshotCleanupQueueService';
 
 // Longer than the deployed worker's one-minute timeout. Expiry recovers abrupt worker termination.
@@ -76,10 +77,8 @@ export class PostgresqlScreenshotCleanup {
     let error: string | null = null;
     try {
       const asset = readCloudinaryImageAsset(claimed.imageUrl);
-      const previousAssetKey = productScreenshotImageReplacements.previousImageAssetKey;
       const historicalAlias = asset?.direct
-        ? sql`starts_with(${previousAssetKey}, ${`${asset.cloud}/`})
-            AND right(${previousAssetKey}, char_length(${`/${asset.publicId}`})) = ${`/${asset.publicId}`}`
+        ? matchesScreenshotAssetReference(productScreenshotImageReplacements.previousImageAssetKey, asset.key)
         : undefined;
       const [remaining] = await this.db
         .select({ id: productScreenshots.id })
@@ -94,13 +93,7 @@ export class PostgresqlScreenshotCleanup {
           this.db
             .select({ id: productScreenshotImageReplacements.screenshotId })
             .from(productScreenshotImageReplacements)
-            .where(
-              or(
-                eq(productScreenshotImageReplacements.previousImageUrl, claimed.imageUrl),
-                asset ? eq(previousAssetKey, asset.key) : undefined,
-                historicalAlias
-              )
-            )
+            .where(or(eq(productScreenshotImageReplacements.previousImageUrl, claimed.imageUrl), historicalAlias))
         )
         .limit(1);
       if (!remaining) {
