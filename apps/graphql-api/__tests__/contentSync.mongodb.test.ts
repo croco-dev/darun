@@ -55,6 +55,7 @@ import { magazines } from '../../../libs/magazines/datasource/src/entities/Magaz
 import { categories } from '../../../libs/products/datasource/src/entities/CategorySchema';
 import { productContentSyncIntents } from '../../../libs/products/datasource/src/entities/ProductContentSyncIntentSchema';
 import { productDescriptionJobs } from '../../../libs/products/datasource/src/entities/ProductDescriptionJobSchema';
+import { productFeatureScreenshotRefs } from '../../../libs/products/datasource/src/entities/ProductFeatureScreenshotRefsSchema';
 import { productFeatures } from '../../../libs/products/datasource/src/entities/ProductFeaturesSchema';
 import { productFlows, productFlowSteps } from '../../../libs/products/datasource/src/entities/ProductFlowsSchema';
 import { productLinks } from '../../../libs/products/datasource/src/entities/ProductLinksSchema';
@@ -1018,9 +1019,10 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       })
       .returning();
     await db.insert(productFlowSteps).values({ flowId, screenshotId: screenId, position: 0 });
+    await db.insert(productFeatureScreenshotRefs).values({ featureId, productScreenshotId: screenId, position: 0 });
     const publicQuery = `query VisibilityReaders($slug: String!, $feature: ID!, $screen: String!, $flow: String!) {
       productBySlug(slug: $slug) { id publishedAt }
-      feature(id: $feature) { id screenshots { id } }
+      feature(id: $feature) { id screenshots { id imageAlt imageUrl } }
       visualScreenshot(id: $screen) { id }
       visualFlow(id: $flow) { id }
       publishedProductsForSitemap(first: 100) { id }
@@ -1051,7 +1053,12 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       expect(visible.errors).toBeUndefined();
       expect(visible.data).toMatchObject({
         productBySlug: { id: product.id, publishedAt: product.publishedAt?.toISOString() },
-        feature: { id: featureId },
+        feature: {
+          id: featureId,
+          screenshots: [
+            { id: `${featureId}:${screenId}`, imageAlt: 'Screen', imageUrl: 'https://fixture.invalid/screen.png' },
+          ],
+        },
         visualScreenshot: { id: screenId },
         visualFlow: { id: flowId },
         searchProducts: [{ id: product.id }],
@@ -1073,6 +1080,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
           tempProductBySlug(slug: $slug) { id screenshots { id } }
           allProducts(first: 10, pausedOnly: true) { edges { node { id } } }
           feature(id: $featureId) { id name emoji summary }
+          adminFeatureScreenshotEditor(featureId: $featureId) { selectedScreenshotIds }
         }`,
           { slug: product.slug, featureId }
         ),
@@ -1090,6 +1098,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       expect(admin.data.tempProductBySlug).toEqual({ id: product.id, screenshots: [{ id: screenId }] });
       expect(admin.data.allProducts.edges).toContainEqual({ node: { id: product.id } });
       expect(admin.data.feature).toEqual({ id: featureId, name: 'Feature', emoji: 'F', summary: 'Feature summary' });
+      expect(admin.data.adminFeatureScreenshotEditor.selectedScreenshotIds).toEqual([screenId]);
 
       const restored = await mutate(changeVisibility, {
         input: {
@@ -1126,8 +1135,8 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       reason: null,
       editorId: 'offline-admin',
     };
-    const paused = await visibility.change(input);
-    expect(await visibility.change(input)).toEqual(paused);
+    const [paused, replayed] = await Promise.all([visibility.change(input), visibility.change(input)]);
+    expect(replayed).toEqual(paused);
     await expect(visibility.change({ ...input, reason: '다른 사유' })).rejects.toMatchObject({
       extensions: { code: 'PRODUCT_VISIBILITY_REQUEST_CONFLICT' },
     });
@@ -1212,6 +1221,50 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     } finally {
       Container.set(ProductContentSyncRegistrarToken, { register: registerProductContentSync });
       vi.unstubAllEnvs();
+    }
+  });
+
+  it('visibility checks the content revision after a concurrent editor releases the product lock', async () => {
+    const product = await seed();
+    const waitingName = `visibility-writer-${randomUUID()}`;
+    const waitingConnection = postgres(databaseUrl!, {
+      max: 1,
+      prepare: false,
+      connection: { application_name: waitingName },
+    });
+    const visibility = new PostgresqlProductVisibility(drizzle(waitingConnection));
+    let pending: Promise<unknown> | undefined;
+    try {
+      await db.transaction(async tx => {
+        await lockProductSource(tx, product.id);
+        const finish = await beginProductContentWrite(tx, product.id);
+        await tx.update(products).set({ name: 'Concurrent edit' }).where(eq(products.id, product.id));
+        await finish();
+        pending = visibility
+          .change({
+            productId: product.id,
+            expectedRevision: 0n,
+            requestId: randomUUID(),
+            visible: false,
+            reason: null,
+            editorId: 'offline-admin',
+          })
+          .catch((error: unknown) => error);
+        await vi.waitFor(async () => {
+          const [waiting] = await connection`select 1 from pg_stat_activity
+            where application_name = ${waitingName} and wait_event_type = 'Lock'`;
+          expect(waiting).toBeDefined();
+        });
+      });
+      expect(await pending).toMatchObject({ extensions: { code: 'PRODUCT_VISIBILITY_STALE' } });
+      expect(await repository.findPublishedOneById(product.id)).toMatchObject({ name: 'Concurrent edit' });
+      expect((await intents(product.id)).map(row => row.sourceRevision)).toEqual([1n, 1n]);
+      expect(
+        await db.select().from(productVisibilityChanges).where(eq(productVisibilityChanges.productId, product.id))
+      ).toEqual([]);
+    } finally {
+      await pending;
+      await waitingConnection.end({ timeout: 5 });
     }
   });
 

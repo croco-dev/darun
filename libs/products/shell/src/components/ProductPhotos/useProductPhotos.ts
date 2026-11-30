@@ -21,7 +21,6 @@ type ProductPhotosProps = { slug: string };
 export function useProductPhotos({ slug }: ProductPhotosProps) {
   const locale = useLocale();
   const { data, error, refetch } = useSuspenseQuery(GetPhotosOnProductPhotosDocument, {
-    fetchPolicy: 'network-only',
     ...productSectionQueryOptions,
     variables: { slug, locale },
   });

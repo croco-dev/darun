@@ -26,7 +26,6 @@ type ProductCompanyProps = {
 export function useProductCompany({ slug }: ProductCompanyProps) {
   const locale = useLocale();
   const { data, error, refetch } = useSuspenseQuery(ProductBySlugOnProductCompanyDocument, {
-    fetchPolicy: 'network-only',
     ...productSectionQueryOptions,
     variables: {
       slug,

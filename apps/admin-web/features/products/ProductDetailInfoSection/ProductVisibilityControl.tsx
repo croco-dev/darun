@@ -13,7 +13,7 @@ import {
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
 import { AdminModal } from '@darun/ui-admin';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 gql`
   fragment AdminProductVisibilityFields on AdminProductVisibility {
@@ -54,6 +54,7 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
   });
   const [save, { loading }] = useMutation(SetAdminProductVisibilityDocument);
   const [draft, setDraft] = useState<SetAdminProductVisibilityInput | null>(null);
+  const refreshRequest = useRef<symbol | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [committed, setCommitted] = useState<AdminProductVisibilityFieldsFragment>();
@@ -72,15 +73,21 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
 
   if (!visibility) return null;
 
+  function replaceDraft(value: SetAdminProductVisibilityInput | null) {
+    refreshRequest.current = null;
+    setDraft(value);
+  }
+
   function close() {
     if (loading) return;
-    setDraft(null);
+    replaceDraft(null);
     setError('');
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || loading) return;
+    refreshRequest.current = null;
     setError('');
     try {
       const result = await save({ variables: { input: draft } });
@@ -92,7 +99,7 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
       } else {
         setNotice(saved.paused ? '상품 공개가 중지되었습니다.' : '상품을 다시 공개했습니다.');
       }
-      setDraft(null);
+      replaceDraft(null);
     } catch (failure) {
       const stale =
         CombinedGraphQLErrors.is(failure) &&
@@ -106,9 +113,12 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
   }
 
   async function refreshDraft() {
-    if (!draft) return;
+    if (!draft || loading) return;
+    const request = Symbol();
+    refreshRequest.current = request;
     try {
       const { data: latest } = await refetch();
+      if (refreshRequest.current !== request) return;
       const state = latestVisibility(
         readFragment(AdminProductVisibilityFieldsFragmentDoc, latest?.adminProductVisibility),
         committed
@@ -122,10 +132,14 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
         close();
         return;
       }
-      setDraft({ ...draft, expectedRevision: state.revision, requestId: crypto.randomUUID() });
+      replaceDraft({ ...draft, expectedRevision: state.revision, requestId: crypto.randomUUID() });
       setError('');
     } catch {
-      setError('최신 공개 상태를 불러오지 못했습니다. 다시 시도해 주세요.');
+      if (refreshRequest.current === request) {
+        setError('최신 공개 상태를 불러오지 못했습니다. 다시 시도해 주세요.');
+      }
+    } finally {
+      if (refreshRequest.current === request) refreshRequest.current = null;
     }
   }
 
@@ -142,7 +156,7 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
             color="secondary"
             size="sm"
             onClick={() =>
-              setDraft({
+              replaceDraft({
                 productId: visibility.productId,
                 visible: visibility.paused,
                 expectedRevision: visibility.revision,
@@ -176,7 +190,9 @@ export function ProductVisibilityControl({ slug }: { slug: string }) {
                   maxLength={500}
                   value={draft.reason ?? ''}
                   disabled={loading}
-                  onChange={event => setDraft({ ...draft, reason: event.target.value, requestId: crypto.randomUUID() })}
+                  onChange={event =>
+                    replaceDraft({ ...draft, reason: event.target.value, requestId: crypto.randomUUID() })
+                  }
                 />
               </label>
             )}
