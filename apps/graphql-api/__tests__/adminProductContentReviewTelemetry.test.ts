@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { HeaderMap, type ApolloServer } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
 import type { CreateProduct, ReorderProductScreenshots, UpdateProductFeature } from '@darun/products-domain';
-import { ProductScreenshotOrderMutationResolver } from '@darun/products-feature/server';
+import { ProductMutationResolver, ProductScreenshotOrderMutationResolver } from '@darun/products-feature/server';
 import type { Drizzle } from '@darun/provider-database';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { createSentryApolloLogPlugin, sentryRequestRedaction } from '@darun/utils-sentry';
@@ -10,7 +10,6 @@ import * as Sentry from '@sentry/node';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { FeatureMutationResolver } from '../../../libs/products/feature/src/Feature.mutation.resolver';
-import { ProductCoreMutationResolver } from '../../../libs/products/feature/src/ProductCoreMutationResolver';
 import { PostgresqlCompanyCorrections } from '../src/adapters/PostgresqlCompanyCorrections';
 import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
 import { AdminCompanyCorrectionsResolver } from '../src/app/graphql/AdminCompanyCorrections.resolver';
@@ -55,17 +54,13 @@ beforeAll(async () => {
       throw new Error(`Synthetic lookup failure: ${officialUrl}`);
     },
   } as PostgresqlExistingProductCandidates);
-  const product = new ProductCoreMutationResolver(
-    {
+  const product = Object.assign(Object.create(ProductMutationResolver.prototype) as ProductMutationResolver, {
+    createProductUseCase: {
       async execute({ officialUrl }) {
         throw new Error(`Synthetic creation failure: ${officialUrl?.trim()}`);
       },
-    } as CreateProduct,
-    undefined as never,
-    undefined as never,
-    undefined as never,
-    undefined as never
-  );
+    } satisfies Pick<CreateProduct, 'execute'>,
+  });
   const corrections = new AdminCompanyCorrectionsResolver(
     new CorrectCompany(
       new PostgresqlCompanyCorrections({
@@ -88,7 +83,7 @@ beforeAll(async () => {
     [AdminProductUsageConditionsResolver, conditions],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
-    [ProductCoreMutationResolver, product],
+    [ProductMutationResolver, product],
     [AdminCompanyCorrectionsResolver, corrections],
     [FeatureMutationResolver, feature],
     [ProductScreenshotOrderMutationResolver, order],
@@ -114,7 +109,7 @@ beforeAll(async () => {
         AdminProductUsageConditionsResolver,
         AdminProductVisibilityResolver,
         ExistingProductCandidatesResolver,
-        ProductCoreMutationResolver,
+        ProductMutationResolver,
         AdminCompanyCorrectionsResolver,
         FeatureMutationResolver,
         ProductScreenshotOrderMutationResolver,

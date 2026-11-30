@@ -248,13 +248,14 @@ function redactSensitiveArguments(
       const isSecret = secretVariables.has(name);
       const isScreenshotOrder = screenshotOrderVariables.has(name);
       if ((!isSecret && !isScreenshotOrder) || !node.defaultValue) return;
+      const privateFields = privateInputVariables.get(name);
       let type = node.type;
       while (type.kind !== Kind.NAMED_TYPE) type = type.type;
       // A name used solely for screenshot ordering is bounded even in another operation's default.
       if (isScreenshotOrder && (type.name.value === 'ID' || !isSecret)) {
         collectLiteralOccurrences(node.defaultValue, collectScreenshotOrderId, true);
-      } else if (privateInputVariables.has(name)) {
-        collectPrivateLiteral(node.defaultValue, privateInputVariables.get(name)!);
+      } else if (privateFields) {
+        collectPrivateLiteral(node.defaultValue, privateFields);
       } else {
         const collectFieldValue = trimmedFieldVariables.has(name) ? collectTrimmedValue : collectSecret;
         const collect = lookupUrlVariables.has(name) ? collectLookupUrl : collectFieldValue;
