@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@apollo/client": "catalog:",
-    "@croco/utils-next-font-pretendard": "0.0.2",
+    "@croco/utils-next-font-pretendard": "0.0.6",
     "@darun/analytics-client": "workspace:*",
     "@darun/magazines-shell": "workspace:*",
     "@darun/opengraph-shell": "workspace:*",
@@ -33,7 +33,7 @@
     "@darun/utils-structure-react": "workspace:*",
     "@sentry/nextjs": "catalog:",
     "date-fns": "3.6.0",
-    "framer-motion": "12.38.0",
+    "framer-motion": "12.43.0",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "next-client-cookies": "catalog:",
@@ -50,7 +50,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "graphql-tag-swc-plugin": "catalog:",
-    "markdown-it": "14.1.1",
+    "markdown-it": "14.3.3",
     "vitest": "catalog:"
   }
 }

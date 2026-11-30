@@ -63,10 +63,10 @@
     "drizzle-orm": "catalog:",
     "firebase-admin": "catalog:",
     "graphql": "catalog:",
-    "graphql-scalars": "1.25.0",
+    "graphql-scalars": "1.26.0",
     "mongoose": "catalog:",
     "parse5": "8.1.1",
-    "postgres": "3.4.8",
+    "postgres": "3.4.9",
     "reflect-metadata": "catalog:",
     "type-graphql": "catalog:",
     "typedi": "catalog:"

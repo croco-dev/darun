@@ -85,7 +85,7 @@ async function main() {
     const { loadContext } = providerRequire('@graphql-codegen/cli');
     const { print } = require('graphql');
     const context = await loadContext(path.join(providerRoot, 'codegen.ts'));
-    context.updateConfig({ cwd: providerRoot });
+    context.cwd = providerRoot;
     const documents = await context.loadDocuments(context.getConfig().documents);
     const consumerDocuments = JSON.stringify(
       documents.map(({ location, document }) => {

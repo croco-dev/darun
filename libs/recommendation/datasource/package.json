@@ -12,7 +12,7 @@
     "@darun/recommendation-domain": "workspace:*",
     "dataloader": "2.2.3",
     "es-toolkit": "1.53.2",
-    "ulid": "2.3.0"
+    "ulid": "2.4.0"
   },
   "peerDependencies": {
     "@darun/provider-database": "workspace:*",

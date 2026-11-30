@@ -34,7 +34,7 @@
     "@emoji-mart/react": "^1.1.1",
     "@mantine/core": "catalog:",
     "dataloader": "2.2.3",
-    "dompurify": "3.4.18"
+    "dompurify": "3.5.0"
   },
   "devDependencies": {
     "@darun/utils-tsconfig": "workspace:*",
