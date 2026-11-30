@@ -287,10 +287,11 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   it.each([
     (url: string) => url.replace('/v51/', '/w_360/f_auto/'),
     (url: string) => url.replace('/image/upload/v51/', '/w_360/f_auto/'),
-    (url: string) => url.replace('/image/upload/', '/images/').replace('/old.png', '/old/legacy-title.png'),
+    (url: string) => url.replace('/image/upload/', '/images/').replace(/\.png$/, '/legacy-title.png'),
+    (url: string) => url.replace(/\.png$/, ''),
   ])('retains assets referenced by a legacy delivery URL (%#)', async aliasFor => {
     deleteAsset.mockClear();
-    const previous = replacementUrl.replace('new.png', 'old.png');
+    const previous = replacementUrl.replace('new.png', 'old.png-a1b2c3d4e5f6.png');
     const historicalAlias = aliasFor(previous);
     await sql`update product_screenshots set image_url = ${historicalAlias} where id = 'a'`;
     const result = await execute(replacementMutation, { input: replacementInput });

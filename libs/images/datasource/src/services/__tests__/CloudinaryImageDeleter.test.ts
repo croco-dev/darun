@@ -78,6 +78,12 @@ describe('CloudinaryImageDeleter', () => {
       expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/v2/shoe');
     });
 
+    it.each(['', '.png'])('전송 포맷 %j 유무와 관계없이 확장자가 포함된 public ID를 보존한다', async format => {
+      mockDestroy.mockResolvedValue({ result: 'ok' });
+      await deleter.delete(`https://res.cloudinary.com/demo/image/upload/v1234/products/checkout.png-a1b2c3${format}`);
+      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/checkout.png-a1b2c3');
+    });
+
     it.each([
       validUrl.replace('/v1234/', '/w_200/v1234/'),
       validUrl.replace('/image/upload/', '/'),
