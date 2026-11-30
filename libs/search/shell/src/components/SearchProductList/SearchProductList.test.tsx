@@ -88,6 +88,7 @@ vi.mock('@darun/utils-structure-react', () => ({
 
 vi.mock('./useSearchProductList', () => ({
   useSearchProductList: vi.fn(),
+  useSearchProductListQuery: vi.fn(),
 }));
 
 vi.mock('@apollo/client/react', async importOriginal => ({

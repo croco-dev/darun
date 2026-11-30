@@ -169,7 +169,7 @@ describe('route error recovery', () => {
       });
       expect(requests).toHaveLength(2);
       if (isMainSearch) {
-        expect(screen.getByRole('button', { name: retryName }).getAttribute('disabled')).not.toBeNull();
+        expect(document.querySelector('[aria-busy="true"][aria-live="polite"]')).toBeTruthy();
       } else {
         expectZeroResults();
         expect(screen.queryByRole('button', { name: retryName })).toBeNull();

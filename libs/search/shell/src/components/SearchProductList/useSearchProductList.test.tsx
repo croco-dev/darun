@@ -3,10 +3,10 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { Component, StrictMode, Suspense, act, type ReactNode } from 'react';
+import { Component, StrictMode, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SearchProductList } from './SearchProductList';
+import { SearchProductResult } from '../../shells/SearchProductResult';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -129,9 +129,7 @@ describe('검색 완료 분석', () => {
         <StrictMode>
           <ApolloProvider client={client}>
             <ErrorBoundary>
-              <Suspense fallback={<p>loading</p>}>
-                <SearchProductList query={query} />
-              </Suspense>
+              <SearchProductResult query={query} />
             </ErrorBoundary>
           </ApolloProvider>
         </StrictMode>
@@ -188,6 +186,23 @@ describe('검색 완료 분석', () => {
     expect(requests.map(request => request.query)).toEqual(['repeat', 'other', 'repeat']);
     await act(async () => requests[2].resolve(0));
     expect(container.textContent).not.toContain('Product 1');
+  });
+
+  it.each([true, false])('이전 응답이 보류된 검색어로 돌아오면 새로운 공개 상태를 요청한다 (%s)', async settleOther => {
+    await render('repeat');
+    await render('other');
+    if (settleOther) await act(async () => requests[1].resolve(0));
+
+    await render('repeat');
+    expect(requests.map(request => request.query)).toEqual(['repeat', 'other', 'repeat']);
+    await act(async () => requests[2].resolve(0));
+    expect(container.textContent).toContain('list.empty.noResults');
+
+    await act(async () => requests[0].resolve(1));
+    if (!settleOther) await act(async () => requests[1].resolve(2));
+    expect(container.textContent).toContain('list.empty.noResults');
+    expect(container.textContent).not.toContain('Product 1');
+    expect(track).toHaveBeenLastCalledWith('search_performed', { query: 'repeat', resultCount: 0 });
   });
 
   it('결과가 없는 다른 검색으로 이동하면 인기 상품을 다시 읽는다', async () => {

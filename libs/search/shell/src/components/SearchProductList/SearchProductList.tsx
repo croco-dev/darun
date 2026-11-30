@@ -12,8 +12,9 @@ import { Button, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRef, type MouseEvent } from 'react';
-import { SearchProduct, useSearchProductList } from './useSearchProductList';
+import { Suspense, useRef, type MouseEvent } from 'react';
+import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
+import { SearchProduct, useSearchProductList, useSearchProductListQuery } from './useSearchProductList';
 
 const POPULAR_QUERIES: Record<string, string[]> = {
   ko: ['프로덕트헌트', '노션', '피그마'],
@@ -62,7 +63,22 @@ type SearchProductListViewProps = {
   query: string;
 };
 
-export const SearchProductList = bind(useSearchProductList, ({ products, query }: SearchProductListViewProps) => {
+export function SearchProductList({ query }: { query: string }) {
+  const locale = useLocale();
+  return <SearchProductRequest key={JSON.stringify([locale, query])} query={query} locale={locale} />;
+}
+
+function SearchProductRequest({ query, locale }: { query: string; locale: string }) {
+  // Keep the request mounted while Suspense is showing the skeleton so leaving the page releases it.
+  const result = useSearchProductListQuery(query, locale);
+  return (
+    <Suspense fallback={<SearchProductListSkeleton />}>
+      <SearchProductListContent query={query} result={result} />
+    </Suspense>
+  );
+}
+
+const SearchProductListContent = bind(useSearchProductList, ({ products, query }: SearchProductListViewProps) => {
   const t = useTranslations('Search');
   const locale = useLocale();
 
