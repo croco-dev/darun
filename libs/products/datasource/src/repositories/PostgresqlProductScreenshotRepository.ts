@@ -28,6 +28,7 @@ import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElem
 import { screenshotCleanupIntents } from '../entities/ScreenshotCleanupIntentSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { beginProductContentWrite } from './productContentSync';
+import { nextProductPresentationRevision } from './productPublicRevision';
 import { lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
 import { publicVisualSaveTarget } from './publicVisualSaveTarget';
@@ -251,6 +252,12 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
           WITH ORDINALITY AS ordered(id, position)
         WHERE screenshot.product_id = ${productId} AND screenshot.id = ordered.id
       `);
+      if (orderedIds[0] !== currentCoverId || current.some(({ id }, index) => id !== orderedIds[index])) {
+        await tx
+          .update(products)
+          .set({ presentationRevision: nextProductPresentationRevision })
+          .where(eq(products.id, productId));
+      }
     });
   }
 

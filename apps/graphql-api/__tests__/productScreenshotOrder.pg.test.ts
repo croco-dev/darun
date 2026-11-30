@@ -13,6 +13,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
+import { PostgresqlProductVisibility } from '../src/adapters/PostgresqlProductVisibility';
 
 const url = process.env.PRODUCT_SCREENSHOT_ORDER_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -32,6 +33,7 @@ const reorderMutation = `
 suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   let sql: ReturnType<typeof postgres>;
   let server: ReturnType<typeof createServer>;
+  let visibility: PostgresqlProductVisibility;
 
   beforeAll(async () => {
     vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'screenshot-order-fixture-only');
@@ -42,6 +44,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     sql = postgres(url!, { connect_timeout: 5 });
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
+    visibility = new PostgresqlProductVisibility(db);
     const productRepository = new PostgresqlProductRepository(db);
     const screenshotsRepository = new PostgresqlProductScreenshotRepository(db);
     const query = Object.assign(Object.create(ProductQueryResolver.prototype), {
@@ -63,6 +66,8 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   }, 30_000);
 
   beforeEach(async () => {
+    await sql`delete from product_flows`;
+    await sql`delete from product_features`;
     await sql`delete from product_screenshots`;
     await sql`delete from products`;
     await sql`insert into products (id, slug, name, summary, description, logo_url, published_at)
@@ -100,6 +105,15 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
 
   it('publishes the new reading order, cover and previews while retaining screenshot metadata and content revision', async () => {
     await sql`update product_screenshots set priority = 1 where id = 'a'`;
+    await sql`update product_screenshots set title = 'Checkout', platform = 'IOS', screen_type = 'CHECKOUT' where id = 'c'`;
+    await sql`insert into product_screenshot_ui_elements (id, screenshot_id, element) values ('component', 'c', 'CARD')`;
+    await sql`insert into product_features (id, product_id, name, emoji) values ('feature', 'gallery', 'Checkout', '💳')`;
+    await sql`insert into product_feature_screenshot_refs (feature_id, product_screenshot_id, position)
+      values ('feature', 'a', 0), ('feature', 'c', 1)`;
+    await sql`insert into product_flows (id, product_id, title, platform, flow_type)
+      values ('flow', 'gallery', 'Checkout', 'IOS', 'CHECKOUT')`;
+    await sql`insert into product_flow_steps (flow_id, screenshot_id, position, caption)
+      values ('flow', 'a', 0, 'Start'), ('flow', 'c', 1, 'Pay')`;
     const adminQuery = '{ tempProductBySlug(slug: "gallery") { screenshots { id } coverScreenshot { id } } }';
     const initial = await execute(adminQuery);
     expect(initial.errors).toBeUndefined();
@@ -107,7 +121,9 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
       tempProductBySlug: { screenshots: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], coverScreenshot: { id: 'a' } },
     });
     const before = await sql`select content_revision from products where id = ${productId}`;
-    const beforeMetadata = await sql`select id, image_url, image_alt, created_at from product_screenshots order by id`;
+    const metadata = () => sql`select to_jsonb(screenshot) - 'priority' as metadata
+      from product_screenshots as screenshot order by id`;
+    const beforeMetadata = await metadata();
 
     const result = await reorder(reordered, original, 'a');
     expect(result.errors).toBeUndefined();
@@ -138,9 +154,22 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
       { id: 'c', priority: 3 },
       { id: 'x', priority: 9 },
     ]);
-    expect(await sql`select id, image_url, image_alt, created_at from product_screenshots order by id`).toEqual(
-      beforeMetadata
-    );
+    expect(await metadata()).toEqual(beforeMetadata);
+    expect(await sql`select screenshot_id, element from product_screenshot_ui_elements`).toEqual([
+      { screenshot_id: 'c', element: 'CARD' },
+    ]);
+    expect(
+      await sql`select feature_id, product_screenshot_id, position from product_feature_screenshot_refs order by position`
+    ).toEqual([
+      { feature_id: 'feature', product_screenshot_id: 'a', position: 0 },
+      { feature_id: 'feature', product_screenshot_id: 'c', position: 1 },
+    ]);
+    expect(
+      await sql`select flow_id, screenshot_id, position, caption from product_flow_steps order by position`
+    ).toEqual([
+      { flow_id: 'flow', screenshot_id: 'a', position: 0, caption: 'Start' },
+      { flow_id: 'flow', screenshot_id: 'c', position: 1, caption: 'Pay' },
+    ]);
     expect(await sql`select content_revision from products where id = ${productId}`).toEqual(before);
     expect(await sql`select id from product_content_sync_intents where product_id = ${productId}`).toHaveLength(0);
   });
@@ -170,10 +199,23 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
 
   it('keeps a paused gallery private after an admin changes the order', async () => {
     await sql`update products set visibility_paused = true where id = ${productId}`;
+    const before = await visibility.findBySlug('gallery');
+    expect(before).toMatchObject({ paused: true, revision: '0' });
 
     const saved = await reorder();
     expect(saved.errors).toBeUndefined();
     expect(saved.data).toEqual({ reorderProductScreenshots: true });
+    expect(await visibility.findBySlug('gallery')).toMatchObject({ paused: true, revision: '1' });
+    await expect(
+      visibility.change({
+        productId,
+        expectedRevision: BigInt(before!.revision),
+        requestId: 'resume-old-gallery',
+        visible: true,
+        reason: null,
+        editorId: 'fixture-admin',
+      })
+    ).rejects.toMatchObject({ extensions: { code: 'PRODUCT_VISIBILITY_STALE' } });
 
     const admin = await execute('{ tempProductBySlug(slug: "gallery") { screenshots { id } coverScreenshot { id } } }');
     expect(admin.errors).toBeUndefined();
@@ -191,6 +233,20 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     );
     expect(publicRead.errors).toBeUndefined();
     expect(publicRead.data).toEqual({ productBySlug: null, visualApps: { edges: [] } });
+  });
+
+  it('rejects a stale tail order while cover and gallery membership stay the same', async () => {
+    expect((await reorder()).errors).toBeUndefined();
+    const revised = ['c', 'b', 'a'];
+    expect((await reorder(revised, reordered, 'c')).errors).toBeUndefined();
+    const afterSave = await priorities();
+    expect((await reorder(reordered, reordered, 'c')).errors?.[0]?.extensions?.code).toBe(
+      'product-screenshot/order-changed'
+    );
+    expect(await priorities()).toEqual(afterSave);
+    expect(await visibility.findBySlug('gallery')).toMatchObject({ revision: '2' });
+    expect((await reorder(revised, revised, 'c')).errors).toBeUndefined();
+    expect(await visibility.findBySlug('gallery')).toMatchObject({ revision: '2' });
   });
 
   it('rejects a stale draft after a cover-only change leaves the legacy gallery ID order intact', async () => {
