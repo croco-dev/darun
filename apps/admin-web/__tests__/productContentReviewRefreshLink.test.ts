@@ -89,12 +89,13 @@ it('원문 저장 성공 뒤 열린 검토의 상태를 다시 읽고 실패 또
   }
 });
 
-it('최초 발행과 검색 재시도 결과를 열린 공개 상태 화면에서 다시 읽는다', async () => {
+it('최초 발행, 검색 재시도, 기능 이미지 저장 결과를 열린 공개 상태 화면에서 다시 읽는다', async () => {
   const publishedAt = '2025-01-01T00:00:00.000Z';
   const states = [
     { publishedAt: null, canChange: false, searchStatus: null },
     { publishedAt, canChange: true, searchStatus: 'failed' },
     { publishedAt, canChange: true, searchStatus: 'pending' },
+    { publishedAt, canChange: true, searchStatus: 'completed' },
   ];
   let revision = 0;
   const client = new ApolloClient({
@@ -132,10 +133,10 @@ it('최초 발행과 검색 재시도 결과를 열린 공개 상태 화면에�
     .subscribe(result => {
       if (result.dataState !== 'complete') return;
       const data = readFragment(AdminProductVisibilityFieldsFragmentDoc, result.data?.adminProductVisibility);
-      if (data) visible(data.canChange, data.searchStatus);
+      if (data) visible(data.canChange, data.searchStatus, data.revision);
     });
   try {
-    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(false, null));
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(false, null, '0'));
     await client.mutate({
       mutation: gql`
         mutation FixturePublish {
@@ -145,7 +146,7 @@ it('최초 발행과 검색 재시도 결과를 열린 공개 상태 화면에�
         }
       `,
     });
-    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'failed'));
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'failed', '1'));
     await client.mutate({
       mutation: gql`
         mutation FixtureRetry {
@@ -155,7 +156,15 @@ it('최초 발행과 검색 재시도 결과를 열린 공개 상태 화면에�
         }
       `,
     });
-    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending'));
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending', '2'));
+    await client.mutate({
+      mutation: gql`
+        mutation FixtureAttach {
+          saved: replaceFeatureScreenshotReferences(featureId: "fixture-feature", screenshotIds: ["fixture-screen"])
+        }
+      `,
+    });
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'completed', '3'));
   } finally {
     subscription.unsubscribe();
     client.stop();

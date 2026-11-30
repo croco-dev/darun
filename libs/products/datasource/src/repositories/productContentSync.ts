@@ -23,8 +23,11 @@ export interface ProductContentSyncRegistrar {
 // App composition owns cross-domain search/translation registration. No post-commit hook.
 export const ProductContentSyncRegistrarToken = new Token<ProductContentSyncRegistrar>('ProductContentSyncRegistrar');
 
+function sorted<T extends { id: string }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => a.id.localeCompare(b.id));
+}
+
 function canonical(source: ProductContentSource): string {
-  const sorted = <T extends { id: string }>(rows: T[]) => [...rows].sort((a, b) => a.id.localeCompare(b.id));
   return JSON.stringify({
     product: {
       name: source.product.name,
@@ -77,26 +80,23 @@ function canonical(source: ProductContentSource): string {
   });
 }
 
-function flowPresentation(source: ProductContentSource): string {
-  return JSON.stringify(
-    [...source.flows]
-      .sort((left, right) => left.id.localeCompare(right.id))
-      .map(flow => [flow.id, flow.flowType, flow.steps.map(step => step.screenshotId)])
-  );
+function presentation(source: ProductContentSource): string {
+  return JSON.stringify({
+    logoUrl: source.product.logoUrl,
+    features: sorted(source.features).map(({ id, emoji }) => [id, emoji]),
+    links: sorted(source.links).map(({ id, iconUrl }) => [id, iconUrl]),
+    flows: sorted(source.flows).map(flow => [flow.id, flow.flowType, flow.steps.map(step => step.screenshotId)]),
+  });
 }
 
 /** Capture under the Product-first mutex; finish must run before the owning transaction returns. */
 export async function beginProductContentWrite(tx: ProductSourceTransaction, productId: string) {
   const before = await readProductDescriptionEvidenceSources(tx, productId);
-  return async () => {
+  return async (presentationEdited = false) => {
     const after = await readProductDescriptionEvidenceSources(tx, productId);
     const contentChanged = canonical(before) !== canonical(after);
     const visibilityChanged = before.product.visibilityPaused !== after.product.visibilityPaused;
-    const presentationChanged =
-      visibilityChanged ||
-      before.product.logoUrl !== after.product.logoUrl ||
-      before.product.ownedCompanyId !== after.product.ownedCompanyId ||
-      flowPresentation(before) !== flowPresentation(after);
+    const presentationChanged = presentationEdited || visibilityChanged || presentation(before) !== presentation(after);
     if (!contentChanged && !presentationChanged) return;
     const [row] = await tx
       .update(products)

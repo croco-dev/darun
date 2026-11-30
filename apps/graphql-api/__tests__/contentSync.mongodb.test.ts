@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import { GetAccount } from '@darun/accounts-domain';
+import { companies, PostgresqlCompanyRepository } from '@darun/companies-datasource';
+import { GetCompany } from '@darun/companies-domain';
 import { PostgresqlMagazineRepository } from '@darun/magazines-datasource';
 import { Magazine, PublishMagazine } from '@darun/magazines-domain';
 import {
@@ -20,6 +22,7 @@ import {
   GetPublishedProduct,
   ProductContentSyncToken,
   ProductTag,
+  RegisterProductCompany,
   Tag,
 } from '@darun/products-domain';
 import { DrizzleToken } from '@darun/provider-database';
@@ -201,12 +204,15 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     Container.set(ProductContentSyncToken, sync);
     // Authentication is the only API fixture seam; all canonical writes and sync paths below are real.
     Container.set(GetAccount, {
-      execute: async ({ token }: { token?: string }) =>
-        token === 'offline-fixture' ? { id: 'offline-admin', roles: ['admin'] } : null,
+      execute: async ({ token }: { token?: string }) => {
+        if (token === 'offline-fixture') return { id: 'offline-admin', roles: ['admin'] };
+        if (token === 'offline-user-fixture') return { id: 'offline-user', roles: ['user'] };
+        return null;
+      },
     } as never);
     const apply = new ApplyProductDescriptionCandidate(new PostgresqlProductDescriptionApplyStore(db as never));
     const resolver = new ProductMutationResolver(
-      {} as never,
+      new GetCompany(new PostgresqlCompanyRepository(db)),
       {} as never,
       new EditProduct(repository),
       {} as never,
@@ -217,7 +223,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       {} as never,
       {} as never,
       new UpdateProductScreenshot(new PostgresqlProductScreenshotRepository(db as never)),
-      {} as never,
+      new RegisterProductCompany(repository),
       {} as never,
       {} as never,
       {} as never,
@@ -486,7 +492,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     callbackWaitsForEmptyEventLoop: false,
   } as never;
   type GraphQLRequestBody = { query: string; variables: Record<string, unknown>; extensions?: Record<string, unknown> };
-  async function requestGraphQL(body: GraphQLRequestBody | GraphQLRequestBody[], admin = true) {
+  async function requestGraphQL(body: GraphQLRequestBody | GraphQLRequestBody[], actor: boolean | 'user' = true) {
     const response = await api(
       {
         version: '2.0',
@@ -495,7 +501,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         rawQueryString: '',
         headers: {
           'content-type': 'application/json',
-          ...(admin && { authorization: 'Bearer offline-fixture' }),
+          ...(actor && { authorization: actor === 'user' ? 'Bearer offline-user-fixture' : 'Bearer offline-fixture' }),
         },
         requestContext: {
           requestId: 'sync-test',
@@ -989,7 +995,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     setAdminProductVisibility(input: $input) { productId revision publishedAt paused pauseReason searchStatus }
   }`;
 
-  it('visibility and feature image changes keep the existing content review current', async () => {
+  it('visibility and public presentation edits keep the existing content review current', async () => {
     const product = await seed();
     const [{ id: featureId }] = await db
       .insert(productFeatures)
@@ -998,6 +1004,10 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     const [{ id: screenshotId }] = await db
       .insert(productScreenshots)
       .values({ productId: product.id, imageUrl: 'https://fixture.invalid/screen.png', imageAlt: 'Screen' })
+      .returning();
+    const [{ id: companyId }] = await db
+      .insert(companies)
+      .values({ name: 'Fixture company', address: '서울', type: 'startup' })
       .returning();
     const review = await mutate(
       `mutation Review($input: RecordAdminProductContentReviewInput!) {
@@ -1043,13 +1053,36 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         expect(attached.data).toEqual({ replaceFeatureScreenshotReferences: true });
       }
       expect((await change(true, '1')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
-      expect((await change(true, '2')).data).toMatchObject({
-        setAdminProductVisibility: { paused: false, revision: '3' },
+      const company = await mutate(
+        `mutation Company($slug: String!, $input: RegisterProductCompanyInput!) {
+          registerProductCompany(slug: $slug, input: $input) { product { id } }
+        }`,
+        { slug: product.slug, input: { companyId } }
+      );
+      expect(company.errors).toBeUndefined();
+      expect((await change(true, '2')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
+      const feature = await mutate(
+        `mutation Feature($id: String!, $input: UpdateProductFeatureInput!) {
+          updateProductFeature(id: $id, input: $input) { feature { emoji } }
+        }`,
+        { id: featureId, input: { emoji: '📷' } }
+      );
+      expect(feature.errors).toBeUndefined();
+      expect(feature.data.updateProductFeature.feature.emoji).toBe('📷');
+      expect((await change(true, '3')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
+      const screenshot = await mutate(
+        `mutation Screen($input: UpdateProductScreenshotInput!) { updateProductScreenshot(input: $input) { screenshot { id } } }`,
+        { input: { id: screenshotId, imageAlt: 'Screen', uiElements: ['CARD'] } }
+      );
+      expect(screenshot.errors).toBeUndefined();
+      expect((await change(true, '4')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
+      expect((await change(true, '5')).data).toMatchObject({
+        setAdminProductVisibility: { paused: false, revision: '6' },
       });
       expect((await readReview()).data).toEqual(reviewCurrent);
       expect(
         new Set((await intents(product.id)).map(row => `${row.kind}:${row.sourceRevision}:${row.status}`))
-      ).toEqual(new Set(['search:1:superseded', 'search:3:pending']));
+      ).toEqual(new Set(['search:1:superseded', 'search:6:pending']));
     } finally {
       vi.unstubAllEnvs();
     }
@@ -1086,6 +1119,10 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       .returning();
     await db.insert(productFlowSteps).values({ flowId, screenshotId: screenId, position: 0 });
     await db.insert(productFeatureScreenshotRefs).values({ featureId, productScreenshotId: screenId, position: 0 });
+    await db.insert(visualSaves).values([
+      { userId: 'offline-user', screenshotId: screenId },
+      { userId: 'offline-user', flowId },
+    ]);
     const publicQuery = `query VisibilityReaders($slug: String!, $feature: ID!, $screen: String!, $flow: String!) {
       productBySlug(slug: $slug) { id publishedAt }
       feature(id: $feature) { id screenshots { id imageAlt imageUrl } }
@@ -1101,6 +1138,19 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
           variables: { slug: product.slug, feature: featureId, screen: screenId, flow: flowId },
         },
         false
+      );
+    const readSaves = () =>
+      requestGraphQL(
+        {
+          query: `query SavedVisuals($screen: String!, $flow: String!) {
+            myVisualScreenshotSaves
+            myVisualFlowSaves
+            visualScreenshotSaveStatus(id: $screen) { saved }
+            visualFlowSaveStatus(id: $flow) { saved }
+          }`,
+          variables: { screen: screenId, flow: flowId },
+        },
+        'user'
       );
     const mongoCandidates = vi
       .spyOn(Container.get(SearchableProductRepositoryToken), 'searchProduct')
@@ -1130,6 +1180,14 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         searchProducts: [{ id: product.id }],
       });
       expect(visible.data.publishedProductsForSitemap).toContainEqual({ id: product.id });
+      const saved = await readSaves();
+      expect(saved.errors).toBeUndefined();
+      expect(saved.data).toEqual({
+        myVisualScreenshotSaves: [screenId],
+        myVisualFlowSaves: [flowId],
+        visualScreenshotSaveStatus: { saved: true },
+        visualFlowSaveStatus: { saved: true },
+      });
       vi.stubEnv('PRODUCT_VISIBILITY_WRITES_ENABLED', 'true');
       const paused = await mutate(changeVisibility, { input });
       expect(paused.errors).toBeUndefined();
@@ -1160,6 +1218,14 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         searchProducts: [],
       });
       expect(hidden.data.publishedProductsForSitemap).not.toContainEqual({ id: product.id });
+      const hiddenSaves = await readSaves();
+      expect(hiddenSaves.errors).toBeUndefined();
+      expect(hiddenSaves.data).toEqual({
+        myVisualScreenshotSaves: [],
+        myVisualFlowSaves: [],
+        visualScreenshotSaveStatus: { saved: false },
+        visualFlowSaveStatus: { saved: false },
+      });
       expect(admin.errors).toBeUndefined();
       expect(admin.data.tempProductBySlug).toEqual({ id: product.id, screenshots: [{ id: screenId }] });
       expect(admin.data.allProducts.edges).toContainEqual({ node: { id: product.id } });
@@ -1183,16 +1249,29 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         publishedAt: product.publishedAt?.toISOString(),
       });
       expect((await read()).data).toEqual(visible.data);
+      expect((await readSaves()).data).toEqual(saved.data);
     } finally {
       mongoCandidates.mockRestore();
       vi.unstubAllEnvs();
+      await db.delete(visualSaves).where(eq(visualSaves.userId, 'offline-user'));
     }
   });
 
-  it('visibility fences old search writes and registers one search-only intent per change', async () => {
+  it('visibility fences old writes across pause and restore of the same search document', async () => {
     await startMongoProxy();
     const product = await seed();
     const visibility = new PostgresqlProductVisibility(db);
+    const projection = async () => {
+      const indexed = await SearchableProductModel.collection.findOne({ productId: product.id });
+      return {
+        name: indexed?.name,
+        paused: indexed?.visibilityPaused,
+        revision: indexed?.sourceRevision.toString(),
+      };
+    };
+    const initial = await sync.requestSearch(product.slug);
+    await runSearch(initial.intentId);
+    expect(await projection()).toEqual({ name: product.name, paused: false, revision: '0' });
     const input = {
       productId: product.id,
       visible: false,
@@ -1212,6 +1291,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     ]);
     expect(await sync.requestSearch(product.slug)).toMatchObject({ intentId: pending[0]!.id, sourceRevision: '1' });
     await runSearch(pending[0]!.id);
+    expect(await projection()).toEqual({ name: '', paused: true, revision: '1' });
     await search.index(
       product.id,
       new SearchableProduct({
@@ -1221,36 +1301,25 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         sourceRevision: '0',
       })
     );
-    expect(await SearchableProductModel.collection.findOne({ productId: product.id })).toMatchObject({
-      name: '',
-      visibilityPaused: true,
-    });
+    expect(await projection()).toEqual({ name: '', paused: true, revision: '1' });
     expect(
       await db.select().from(productVisibilityChanges).where(eq(productVisibilityChanges.productId, product.id))
     ).toHaveLength(1);
-  });
-
-  it('visibility restores the search document through the registered worker', async () => {
-    await startMongoProxy();
-    const product = await seed();
-    await db.update(products).set({ visibilityPaused: true }).where(eq(products.id, product.id));
-    const visibility = new PostgresqlProductVisibility(db);
     await visibility.change({
-      productId: product.id,
+      ...input,
       requestId: randomUUID(),
-      expectedRevision: 0n,
+      expectedRevision: 1n,
       visible: true,
-      reason: null,
-      editorId: 'offline-admin',
     });
-    const latest = await intents(product.id);
-    expect(latest).toHaveLength(1);
-    expect(latest[0]).toMatchObject({ kind: 'search', sourceRevision: 1n });
-    await runSearch(latest[0]!.id);
-    expect(await SearchableProductModel.collection.findOne({ productId: product.id })).toMatchObject({
-      name: product.name,
-      visibilityPaused: false,
-    });
+    const requested = await intents(product.id);
+    expect(requested.map(row => `${row.kind}:${row.sourceRevision}`).sort()).toEqual([
+      'search:0',
+      'search:1',
+      'search:2',
+    ]);
+    const resumed = requested.find(row => row.sourceRevision === 2n)!;
+    await runSearch(resumed.id);
+    expect(await projection()).toEqual({ name: product.name, paused: false, revision: '2' });
   });
 
   it('visibility rejects an edited revision and rolls back when registering the search intent fails', async () => {

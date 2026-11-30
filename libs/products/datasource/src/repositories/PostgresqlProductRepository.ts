@@ -24,6 +24,7 @@ import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 
 import { beginProductContentWrite } from './productContentSync';
+import { nextProductPresentationRevision } from './productPublicRevision';
 import { productPublishReviewToken } from './productPublishReviewToken';
 import { isProductSlugConflict } from './productSlugConflict';
 import { lockCategoryMembership, lockProductSource } from './productSourceMutex';
@@ -210,10 +211,14 @@ export class PostgresqlProductRepository implements ProductRepository {
 
   registerCompanyById(id: string, companyId: string): Promise<Product> {
     return this.db.transaction(async tx => {
-      await lockProductSource(tx, id);
+      const product = await lockProductSource(tx, id);
       const [updated] = await tx
         .update(products)
-        .set({ ownedCompanyId: companyId, updatedAt: new Date() })
+        .set({
+          ownedCompanyId: companyId,
+          updatedAt: new Date(),
+          presentationRevision: product.ownedCompanyId !== companyId ? nextProductPresentationRevision : undefined,
+        })
         .where(eq(products.id, id))
         .returning();
       if (!updated) throw productUpdateFailed();

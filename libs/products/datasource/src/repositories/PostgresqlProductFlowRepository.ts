@@ -21,6 +21,7 @@ import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { beginProductContentWrite } from './productContentSync';
 import { publicProduct } from './publicProduct';
+import { publicVisualSaveTarget } from './publicVisualSaveTarget';
 import { recordVisualView } from './recordVisualView';
 import { writeVisualSave } from './writeVisualSave';
 
@@ -590,7 +591,13 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
     const existing = await this.db
       .select({ id: visualSaves.id })
       .from(visualSaves)
-      .where(and(eq(visualSaves.userId, params.userId), eq(visualSaves.flowId, params.flowId)))
+      .where(
+        and(
+          eq(visualSaves.userId, params.userId),
+          eq(visualSaves.flowId, params.flowId),
+          publicVisualSaveTarget(this.db, 'flow')
+        )
+      )
       .limit(1);
     return existing.length > 0;
   }

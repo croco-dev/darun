@@ -14,6 +14,7 @@ import type { PostgresqlExistingProductCandidates } from '../src/adapters/Postgr
 import { AdminCompanyCorrectionsResolver } from '../src/app/graphql/AdminCompanyCorrections.resolver';
 import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProductContentReviews.resolver';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
+import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
 
@@ -61,6 +62,7 @@ beforeAll(async () => {
   const resolvers = new Map<Function, object>([
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
+    [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
     [ProductCoreMutationResolver, product],
     [AdminCompanyCorrectionsResolver, corrections],
@@ -83,6 +85,7 @@ beforeAll(async () => {
       resolvers: [
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
+        AdminProductVisibilityResolver,
         ExistingProductCandidatesResolver,
         ProductCoreMutationResolver,
         AdminCompanyCorrectionsResolver,
@@ -325,4 +328,33 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
     expect(serialized.includes(value)).toBe(false);
     expect(serialized.includes(encodeURIComponent(value))).toBe(false);
   }
+});
+
+it('공개 상태 입력을 변환하다 실패해도 진단에서 요청 ID와 중지 사유를 가린다', async () => {
+  const requestId = randomUUID();
+  const reason = `중지 사유 ${randomUUID()}`;
+  const body = {
+    query: `mutation VisibilityTelemetry($input: SetAdminProductVisibilityInput!) {
+      setAdminProductVisibility(input: $input) { productId }
+    }`,
+    variables: { input: { productId: 'fixture-product', requestId, reason, visible: false } },
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin], getUserIdOrThrow: async () => 'fixture-editor' }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0].message).toContain('expectedRevision');
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].exception?.values?.[0].value).toContain('expectedRevision');
+  const event = JSON.stringify(events[0]);
+  expect(event).not.toContain(requestId);
+  expect(event).not.toContain(reason);
 });

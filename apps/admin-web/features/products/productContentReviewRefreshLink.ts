@@ -17,7 +17,12 @@ const sourceMutations = new Set([
   'updateProductScreenshot',
   'updateProductTags',
 ]);
-const searchMutations = new Set(['indexProduct', 'retryProductContentSync']);
+const visibilityMutations = new Set([
+  'indexProduct',
+  'registerProductCompany',
+  'replaceFeatureScreenshotReferences',
+  'retryProductContentSync',
+]);
 
 export const productContentReviewRefreshLink = new ApolloLink((operation, forward) => {
   if (operation.operationType !== 'mutation') return forward(operation);
@@ -29,10 +34,10 @@ export const productContentReviewRefreshLink = new ApolloLink((operation, forwar
   const updatesSource = definition.selectionSet.selections.some(
     selection => selection.kind === 'Field' && sourceMutations.has(selection.name.value)
   );
-  const updatesSearch = definition.selectionSet.selections.some(
-    selection => selection.kind === 'Field' && searchMutations.has(selection.name.value)
+  const updatesVisibility = definition.selectionSet.selections.some(
+    selection => selection.kind === 'Field' && visibilityMutations.has(selection.name.value)
   );
-  if (!updatesSource && !updatesSearch) return forward(operation);
+  if (!updatesSource && !updatesVisibility) return forward(operation);
 
   return new Observable(observer =>
     forward(operation).subscribe({
