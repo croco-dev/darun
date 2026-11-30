@@ -19,6 +19,9 @@ export class UpdateProductScreenshotInput {
   imageAlt: string;
 
   @Field(() => String, { nullable: true })
+  expectedImageUrl?: string | null;
+
+  @Field(() => String, { nullable: true })
   title?: string | null;
 
   @Field(() => VisualPlatformGraph, { nullable: true })

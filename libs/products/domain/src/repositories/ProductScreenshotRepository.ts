@@ -21,6 +21,36 @@ export type VisualScreenshotFilter = {
 
 export type VisualSort = 'LATEST' | 'POPULAR';
 
+export type ScreenshotImageReplacement = {
+  id: string;
+  productId: string;
+  expectedImageRevision: number;
+  imageUrl: string;
+  imageAlt: string;
+  actorId: string;
+};
+
+export interface ScreenshotImageAssets {
+  identify(url: string): string | null;
+  identifyUpload(url: string, product: { id: string; slug: string }): string | null;
+}
+
+export const ScreenshotImageAssetsToken = new Token<ScreenshotImageAssets>('ScreenshotImageAssets');
+
+export type ScreenshotImageReplacementRecord = {
+  imageRevision: number;
+  previousImageUrl: string;
+  imageUrl: string;
+  actorId: string;
+  replacedAt: Date;
+};
+
+export type ScreenshotImageReplacementReview = {
+  screenshot: ProductScreenshot;
+  flowSteps: { flowId: string; title: string; position: number; caption: string }[];
+  history: ScreenshotImageReplacementRecord[];
+};
+
 export interface ProductScreenshotRepository {
   findManyByProductIdSortByPriorityDesc(productId: string): Promise<ProductScreenshot[]>;
   reorder(
@@ -31,6 +61,8 @@ export interface ProductScreenshotRepository {
   ): Promise<void>;
   findById(id: string): Promise<ProductScreenshot | null>;
   insert(productScreenshot: ProductScreenshot, requestId?: string): Promise<ProductScreenshot>;
+  findImageReplacementReview(productId: string, id: string): Promise<ScreenshotImageReplacementReview>;
+  replaceImage(replacement: ScreenshotImageReplacement, assets: ScreenshotImageAssets): Promise<ProductScreenshot>;
   deleteById(id: string): Promise<void>;
   /** Locked validation reads references through the supplied transaction-scoped reader. */
   updateById(

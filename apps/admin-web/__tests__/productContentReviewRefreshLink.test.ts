@@ -31,8 +31,23 @@ const unrelated = gql`
     }
   }
 `;
+const replaceScreenshot = gql`
+  mutation ReviewFixtureReplaceScreenshot {
+    saved: replaceProductScreenshotImage(
+      input: {
+        id: "screenshot"
+        productId: "product"
+        imageUrl: "https://fixture.invalid/replacement.png"
+        imageAlt: "Replacement"
+        expectedImageRevision: 1
+      }
+    ) {
+      __typename
+    }
+  }
+`;
 
-it.each([edit, archive])(
+it.each([edit, archive, replaceScreenshot])(
   '원문 변경 성공 뒤 열린 검토의 상태를 다시 읽고 실패 또는 무관한 작업에서는 재조회하지 않는다 (%#)',
   async mutation => {
     let revision = '1';

@@ -1,6 +1,7 @@
 import { Inject, Service } from 'typedi';
 import { ProductScreenshot } from '../entities/ProductScreenshot';
 import { normalizeVisualUiElements } from '../entities/VisualUiElement';
+import { productScreenshotImageChanged } from '../errors/productError';
 import { productScreenshotInUse } from '../errors/productFlowError';
 import type { ProductScreenshotRepository } from '../repositories/ProductScreenshotRepository';
 import { ProductScreenshotRepositoryToken } from '../repositories/ProductScreenshotRepository';
@@ -25,6 +26,7 @@ export class UpdateProductScreenshot {
     platform,
     screenType,
     uiElements,
+    expectedImageUrl,
   }: {
     id: string;
     imageAlt: string;
@@ -32,6 +34,7 @@ export class UpdateProductScreenshot {
     platform?: string | null;
     screenType?: string | null;
     uiElements?: readonly string[] | null;
+    expectedImageUrl?: string | null;
   }): Promise<ProductScreenshot> {
     const normalizedTitle = title === undefined ? undefined : normalizeScreenshotTitle(title);
     const normalizedImageAlt = normalizeScreenshotImageAlt(imageAlt);
@@ -47,6 +50,7 @@ export class UpdateProductScreenshot {
           imageUrl: current.imageUrl,
           productId: current.productId,
           imageAlt: normalizedImageAlt,
+          imageRevision: current.imageRevision,
           title: normalizedTitle === undefined ? current.title : normalizedTitle,
           platform: normalizedPlatform === undefined ? current.platform : normalizedPlatform,
           screenType: normalizedScreenType === undefined ? current.screenType : normalizedScreenType,
@@ -54,6 +58,9 @@ export class UpdateProductScreenshot {
       // 잠금 규약(접근 2): 참조 중인 화면의 플랫폼 변경은 screenshot row를
       // FOR UPDATE로 잠근 뒤 검증한다. 같은 플랫폼 유지 시 제목/alt/유형 수정은 허용한다.
       async (lockedCurrent, findReferencingFlowIds) => {
+        if (expectedImageUrl != null && expectedImageUrl !== lockedCurrent.imageUrl) {
+          throw productScreenshotImageChanged();
+        }
         if (normalizedPlatform !== undefined && lockedCurrent.platform !== normalizedPlatform) {
           const lockedFlowIds = await findReferencingFlowIds();
           if (lockedFlowIds.length > 0) {

@@ -99,6 +99,7 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
       id: input.id,
       imageAlt: input.imageAlt,
       title: input.title,
+      ...(input.expectedImageUrl != null ? { expectedImageUrl: input.expectedImageUrl } : {}),
       platform: input.platform,
       screenType: input.screenType,
       ...(input.uiElements !== undefined ? { uiElements: input.uiElements ?? null } : {}),

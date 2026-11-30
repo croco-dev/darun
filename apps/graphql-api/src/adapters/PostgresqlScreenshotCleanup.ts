@@ -1,10 +1,13 @@
+import { readCloudinaryImageAsset } from '@darun/images-datasource';
 import { ImageDeleterToken, type ImageDeleter } from '@darun/images-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, asc, eq, gt, lte, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
+import { productScreenshotImageReplacements } from '../../../../libs/products/datasource/src/entities/ProductScreenshotImageReplacementsSchema';
 import { productScreenshots } from '../../../../libs/products/datasource/src/entities/ProductScreenshotsSchema';
 import { screenshotCleanupIntents as intents } from '../../../../libs/products/datasource/src/entities/ScreenshotCleanupIntentSchema';
+import { matchesScreenshotAssetReference } from '../../../../libs/products/datasource/src/repositories/screenshotAssetReference';
 import { ScreenshotCleanupQueueService } from '../../../../libs/products/service/src/ScreenshotCleanupQueueService';
 
 // Longer than the deployed worker's one-minute timeout. Expiry recovers abrupt worker termination.
@@ -73,10 +76,25 @@ export class PostgresqlScreenshotCleanup {
 
     let error: string | null = null;
     try {
+      const asset = readCloudinaryImageAsset(claimed.imageUrl);
+      const historicalAlias = asset?.direct
+        ? matchesScreenshotAssetReference(productScreenshotImageReplacements.previousImageAssetKey, asset.key)
+        : undefined;
       const [remaining] = await this.db
         .select({ id: productScreenshots.id })
         .from(productScreenshots)
-        .where(eq(productScreenshots.imageUrl, claimed.imageUrl))
+        .where(
+          or(
+            eq(productScreenshots.imageUrl, claimed.imageUrl),
+            asset ? eq(productScreenshots.imageAssetKey, asset.key) : undefined
+          )
+        )
+        .unionAll(
+          this.db
+            .select({ id: productScreenshotImageReplacements.screenshotId })
+            .from(productScreenshotImageReplacements)
+            .where(or(eq(productScreenshotImageReplacements.previousImageUrl, claimed.imageUrl), historicalAlias))
+        )
         .limit(1);
       if (!remaining) {
         // No transaction or Product/screenshot lock is held during provider I/O.

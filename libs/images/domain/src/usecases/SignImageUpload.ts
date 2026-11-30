@@ -9,6 +9,17 @@ const ALLOWED_STATIC_FOLDERS = ['images/magazines', 'images/editor', 'images/log
 const SCREENSHOT_FOLDER_PREFIX = 'images/screenshots/';
 const SCREENSHOT_SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+function screenshotUploadFolderByProductId(id: string) {
+  return `images/screenshots-by-product/${id}`;
+}
+
+export function isProductScreenshotUploadFolder(folder: string, product: { id: string; slug: string }) {
+  return (
+    (SCREENSHOT_SLUG_REGEX.test(product.slug) && folder === `${SCREENSHOT_FOLDER_PREFIX}${product.slug}`) ||
+    folder === screenshotUploadFolderByProductId(product.id)
+  );
+}
+
 export class InvalidFolderError extends Error {
   constructor(folder: string) {
     super(`Invalid folder: ${folder}`);
@@ -78,7 +89,7 @@ export class SignImageUpload {
       if (!slug || /[\\/\x00-\x1f\x7f]/.test(slug)) throw new InvalidFolderError(folder);
       const product = await this.productReader.findOneBySlug(slug);
       if (!product || !/^[a-zA-Z0-9_-]{1,26}$/.test(product.id)) throw new InvalidFolderError(folder);
-      uploadFolder = `images/screenshots-by-product/${product.id}`;
+      uploadFolder = screenshotUploadFolderByProductId(product.id);
     }
 
     return this.imageRepository.signImageUpload({

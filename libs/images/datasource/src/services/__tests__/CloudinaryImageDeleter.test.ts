@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('cloudinary', () => ({
   default: {
     v2: {
+      config: () => ({ cloud_name: 'demo' }),
       uploader: {
         destroy: vi.fn(),
       },
@@ -63,6 +64,33 @@ describe('CloudinaryImageDeleter', () => {
 
       await expect(deleter.delete(urlWithoutVersion)).resolves.toBeUndefined();
       expect(mockDestroy).toHaveBeenCalledWith('products/shoe');
+    });
+
+    it('같은 public ID라도 다른 Cloudinary 계정의 URL은 삭제하지 않는다', async () => {
+      const foreign = validUrl.replace('/demo/', '/foreign/');
+      await expect(deleter.delete(foreign)).resolves.toBeUndefined();
+      expect(mockDestroy).not.toHaveBeenCalled();
+    });
+
+    it('public ID 중간에 있는 버전 숫자 모양의 폴더를 보존한다', async () => {
+      mockDestroy.mockResolvedValue({ result: 'ok' });
+      await deleter.delete('https://res.cloudinary.com/demo/image/upload/products/v2/shoe.jpg');
+      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/v2/shoe');
+    });
+
+    it.each(['', '.png'])('전송 포맷 %j 유무와 관계없이 확장자가 포함된 public ID를 보존한다', async format => {
+      mockDestroy.mockResolvedValue({ result: 'ok' });
+      await deleter.delete(`https://res.cloudinary.com/demo/image/upload/v1234/products/checkout.png-a1b2c3${format}`);
+      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/checkout.png-a1b2c3');
+    });
+
+    it.each([
+      validUrl.replace('/v1234/', '/w_200/v1234/'),
+      validUrl.replace('/image/upload/', '/'),
+      validUrl.replace('/image/upload/', '/images/').replace('/shoe.jpg', '/shoe/alias.jpg'),
+    ])('원본 주소가 아닌 URL로 자산을 삭제하지 않는다', async alias => {
+      await expect(deleter.delete(alias)).resolves.toBeUndefined();
+      expect(mockDestroy).not.toHaveBeenCalled();
     });
   });
 });
