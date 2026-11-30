@@ -1,6 +1,6 @@
 import { AlternativeProduct } from '@darun/recommendation-domain';
 import DataLoader from 'dataloader';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { PostgresqlAlternativeProductRepository } from '../repositories/PostgresqlAlternativeProductRepository';
 
 type DrizzleDb = ConstructorParameters<typeof PostgresqlAlternativeProductRepository>[0];
@@ -36,7 +36,7 @@ describe('PostgresqlAlternativeProductRepository', () => {
     select: ReturnType<typeof vi.fn>;
   };
   let mockDb: MockedDb;
-  let mockSelect: ReturnType<typeof vi.fn>;
+  let mockSelect: Mock<() => Promise<unknown[]>>;
   let clearAllSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
@@ -58,13 +58,13 @@ describe('PostgresqlAlternativeProductRepository', () => {
     };
 
     mockSelect = vi
-      .fn()
+      .fn<() => Promise<unknown[]>>()
       .mockResolvedValue([{ id: '1', productId: 'p1', alternativeProductId: 'alt-1', createdAt: new Date() }]);
 
     mockDb = {
       select: (() => ({
         from: () => ({
-          where: () => ({ orderBy: () => mockSelect() as Promise<unknown[]> }),
+          where: () => ({ orderBy: () => mockSelect() }),
         }),
       })) as MockSelect,
       transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(mockTx as unknown as MockTransaction)),
