@@ -2881,11 +2881,18 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     try {
       const request = await sync.requestSearch(product.slug);
       expect(request.status).toBe('pending');
+      // Earlier cases share this database. Put this intent in the tick's oldest-first batch.
+      const overdue = new Date(0);
+      await db
+        .update(productContentSyncIntents)
+        .set({ createdAt: overdue, retryAfter: overdue, dispatchAfter: overdue })
+        .where(eq(productContentSyncIntents.id, request.intentId));
       await db
         .update(productContentSyncIntents)
         .set({ retryAfter: new Date(0) })
         .where(eq(productContentSyncIntents.id, translation.id));
       await recoveryTick({}, context, () => {});
+      expect(send).toHaveBeenCalledWith(request.intentId, expect.any(AbortSignal));
       expect(await sync.status(request.intentId)).toMatchObject({
         status: 'pending',
         error: 'CONTENT_SYNC_QUEUE_FAILED',
@@ -2895,7 +2902,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         (await db.select().from(translationJobs).where(eq(translationJobs.id, translation.translationJobId!)))[0]
           ?.status
       ).toBe('failed');
-      send.mockResolvedValue(true);
+      send.mockClear().mockResolvedValue(true);
       await db
         .update(productContentSyncIntents)
         .set({ dispatchAfter: new Date(0) })
@@ -4332,9 +4339,16 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
       'BUTTON',
       'CARD',
     ]);
-    expect(await state(product.id)).toEqual(before);
+    expect(await state(product.id)).toEqual({
+      ...before,
+      product: { ...before.product!, presentationRevision: before.product!.presentationRevision + BigInt(1) },
+    });
     expect(await repository.replaceScreenshotUiElements(screenshot.id, [])).toEqual([]);
     expect((await repository.findScreenshotUiElementsByScreenshotIds([screenshot.id]))[screenshot.id]).toEqual([]);
+    expect(await state(product.id)).toEqual({
+      ...before,
+      product: { ...before.product!, presentationRevision: before.product!.presentationRevision + BigInt(2) },
+    });
   });
 
   it('DB commit 실패는 원격 이미지를 삭제하지 않는다', async () => {

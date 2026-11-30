@@ -172,7 +172,7 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     return product!;
   }
   it.each([false, true])(
-    '발행 여부 %s인 회사 연결은 소개 근거를 조회하지 않고 연결과 수정 시각만 저장한다',
+    '발행 여부 %s인 회사 연결은 소개 근거를 조회하지 않고 연결과 표시 revision을 저장한다',
     async published => {
       const product = published ? await publishedOwner([]) : await seed();
       await db
@@ -192,6 +192,7 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
       expect(after.products[0]).toEqual({
         ...before.products[0],
         ownedCompanyId: 'company-722',
+        presentationRevision: before.products[0]!.presentationRevision + BigInt(1),
         updatedAt: after.products[0]!.updatedAt,
       });
       expect(after.search).toEqual(before.search);
