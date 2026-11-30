@@ -76,6 +76,11 @@ export class PostgresqlScreenshotCleanup {
     let error: string | null = null;
     try {
       const asset = readCloudinaryImageAsset(claimed.imageUrl);
+      const previousAssetKey = productScreenshotImageReplacements.previousImageAssetKey;
+      const historicalAlias = asset?.direct
+        ? sql`starts_with(${previousAssetKey}, ${`${asset.cloud}/`})
+            AND right(${previousAssetKey}, char_length(${`/${asset.publicId}`})) = ${`/${asset.publicId}`}`
+        : undefined;
       const [remaining] = await this.db
         .select({ id: productScreenshots.id })
         .from(productScreenshots)
@@ -92,7 +97,8 @@ export class PostgresqlScreenshotCleanup {
             .where(
               or(
                 eq(productScreenshotImageReplacements.previousImageUrl, claimed.imageUrl),
-                asset ? eq(productScreenshotImageReplacements.previousImageAssetKey, asset.key) : undefined
+                asset ? eq(previousAssetKey, asset.key) : undefined,
+                historicalAlias
               )
             )
         )

@@ -71,5 +71,17 @@ describe('CloudinaryImageDeleter', () => {
       await expect(deleter.delete(foreign)).rejects.toThrow('Cloudinary URL belongs to a different account');
       expect(mockDestroy).not.toHaveBeenCalled();
     });
+
+    it('public ID 중간에 있는 버전 숫자 모양의 폴더를 보존한다', async () => {
+      mockDestroy.mockResolvedValue({ result: 'ok' });
+      await deleter.delete('https://res.cloudinary.com/demo/image/upload/products/v2/shoe.jpg');
+      expect(mockDestroy).toHaveBeenCalledExactlyOnceWith('products/v2/shoe');
+    });
+
+    it('변환 URL로 원본 자산을 삭제하지 않는다', async () => {
+      const transformed = validUrl.replace('/v1234/', '/w_200/v1234/');
+      await expect(deleter.delete(transformed)).rejects.toThrow('Cloudinary cleanup requires a direct image URL');
+      expect(mockDestroy).not.toHaveBeenCalled();
+    });
   });
 });

@@ -436,6 +436,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const [unreadSavedOrder, setUnreadSavedOrder] = useState<string | null>(null);
   const moveFocus = useRef<HTMLButtonElement | null>(null);
   const restoreReplacementFocus = useRef<string | null>(null);
+  const addScreenshotId = useId();
 
   const { client, data, loading, error, observable } = useQuery(GetProductScreenshotsOnDetailSectionDocument, {
     variables: { slug },
@@ -610,7 +611,10 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   };
 
   const closeReplacement = (id: string) => {
-    restoreReplacementFocus.current = currentRows.has(id) ? id : (screenshots[0]?.id ?? null);
+    restoreReplacementFocus.current = currentRows.has(id)
+      ? id
+      : (screenshots.find(screenshot => screenshot.id !== editingId)?.id ?? null);
+    if (restoreReplacementFocus.current === null) document.getElementById(addScreenshotId)?.focus();
     setReplacement(current => (current?.id === id ? null : current));
   };
 
@@ -621,6 +625,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         rightSide={
           <Button
             as={Link}
+            id={addScreenshotId}
             href={`/products/${encodeURIComponent(slug)}/screenshots/new`}
             variant="contained"
             color="primary"

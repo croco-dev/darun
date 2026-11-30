@@ -14,6 +14,7 @@ import {
   productScreenshotOrderChanged,
   productScreenshotImageChanged,
   productInvalidArgs,
+  productUpdateFailed,
 } from '@darun/products-domain';
 import { ProductScreenshotRepositoryToken, productScreenshotInsertFailed } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
@@ -337,6 +338,20 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       if (current.imageUrl === imageUrl || previousImageAssetKey === imageAssetKey) {
         throw productInvalidArgs('교체할 새 이미지를 업로드해 주세요.');
       }
+      const [alreadyUsed] = await tx
+        .select({ imageRevision: productScreenshotImageReplacements.imageRevision })
+        .from(productScreenshotImageReplacements)
+        .where(
+          and(
+            eq(productScreenshotImageReplacements.screenshotId, id),
+            or(
+              eq(productScreenshotImageReplacements.previousImageUrl, imageUrl),
+              eq(productScreenshotImageReplacements.previousImageAssetKey, imageAssetKey)
+            )
+          )
+        )
+        .limit(1);
+      if (alreadyUsed) throw productInvalidArgs('이전 교체 기록에 있는 이미지입니다. 새 파일을 업로드해 주세요.');
 
       const imageRevision = current.imageRevision + 1;
       const [updated] = await tx
@@ -346,14 +361,18 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         .returning();
       if (!updated) throw productScreenshotNotFound();
 
-      await tx.insert(productScreenshotImageReplacements).values({
-        screenshotId: id,
-        imageRevision,
-        previousImageUrl: current.imageUrl,
-        previousImageAssetKey,
-        imageUrl,
-        actorId,
-      });
+      try {
+        await tx.insert(productScreenshotImageReplacements).values({
+          screenshotId: id,
+          imageRevision,
+          previousImageUrl: current.imageUrl,
+          previousImageAssetKey,
+          imageUrl,
+          actorId,
+        });
+      } catch {
+        throw productUpdateFailed();
+      }
       await finishContentWrite();
       return toDomain(updated);
     });

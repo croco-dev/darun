@@ -75,6 +75,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   let server: ReturnType<typeof createServer>;
   let visibility: PostgresqlProductVisibility;
   const deleteAsset = vi.fn<(imageUrl: string) => Promise<void>>();
+  const diagnosticError = vi.fn<(message: string) => void>();
   let cleanup: PostgresqlScreenshotCleanup;
 
   beforeAll(async () => {
@@ -125,7 +126,20 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
         container: { get: type => resolverInstances.get(type) },
         authChecker: createAuthChecker(),
       },
-      config: { playground: false },
+      config: {
+        playground: false,
+        plugins: [
+          {
+            async requestDidStart() {
+              return {
+                async didEncounterErrors({ errors }) {
+                  for (const error of errors) diagnosticError(error.originalError?.message ?? error.message);
+                },
+              };
+            },
+          },
+        ],
+      },
     });
     await server.start();
   }, 30_000);
@@ -270,9 +284,10 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(await sql`select id from screenshot_cleanup_intents`).toHaveLength(0);
   });
 
-  it('retains both assets when deletion intents use other delivery versions of their public IDs', async () => {
+  it('retains assets referenced with an old transformation or a different delivery version', async () => {
     const previous = replacementUrl.replace('new.png', 'old.png');
-    await sql`update product_screenshots set image_url = ${previous} where id = 'a'`;
+    const historicalAlias = previous.replace('/v51/', '/w_360/f_auto/');
+    await sql`update product_screenshots set image_url = ${historicalAlias} where id = 'a'`;
     const result = await execute(replacementMutation, { input: replacementInput });
     expect(result.errors).toBeUndefined();
     await sql`insert into screenshot_cleanup_intents (id, screenshot_id, image_url)
@@ -283,6 +298,38 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(deleteAsset).not.toHaveBeenCalled();
     await cleanup.execute('unreferenced-asset');
     expect(deleteAsset).toHaveBeenCalledExactlyOnceWith('/unreferenced.png');
+  });
+
+  it('cannot restore a previous image through the replacement upload under another delivery URL', async () => {
+    const previousImageUrl = replacementUrl.replace('new.png', 'old.png');
+    await sql`update product_screenshots set image_url = ${previousImageUrl} where id = 'a'`;
+    expect((await execute(replacementMutation, { input: replacementInput })).errors).toBeUndefined();
+    const result = await execute(replacementMutation, {
+      input: { ...replacementInput, expectedImageRevision: 2, imageUrl: previousImageUrl.replace('/v51/', '/v1/') },
+    });
+    expect(result.errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    expect(await sql`select image_url, image_revision from product_screenshots where id = 'a'`).toEqual([
+      { image_url: replacementUrl, image_revision: 2 },
+    ]);
+  });
+
+  it('keeps the legacy image URL and the acting account out of an audit insert error', async () => {
+    const previousImageUrl = 'https://fixture.invalid/old.png?token=fixture-history-access';
+    const actor = 'fixture-audit-rejected';
+    await sql`update product_screenshots set image_url = ${previousImageUrl} where id = 'a'`;
+    await sql`alter table product_screenshot_image_replacements add constraint fixture_actor_check
+      check (actor_id <> 'fixture-audit-rejected')`;
+    try {
+      diagnosticError.mockClear();
+      const result = await execute(replacementMutation, { input: replacementInput }, true, actor);
+      expect(result.errors?.[0]?.extensions.code).toBe('product/update-failed');
+      expect(diagnosticError).toHaveBeenCalledExactlyOnceWith('product/update-failed');
+      expect(await sql`select image_url, image_revision from product_screenshots where id = 'a'`).toEqual([
+        { image_url: previousImageUrl, image_revision: 1 },
+      ]);
+    } finally {
+      await sql`alter table product_screenshot_image_replacements drop constraint fixture_actor_check`;
+    }
   });
 
   it.each([

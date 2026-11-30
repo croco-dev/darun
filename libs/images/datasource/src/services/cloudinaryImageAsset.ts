@@ -11,8 +11,8 @@ export function readCloudinaryImageAsset(imageUrl: string) {
   }
   const [, cloud, resource, delivery, ...deliveryPath] = url.pathname.split('/');
   if (!cloud || resource !== 'image' || delivery !== 'upload') return null;
-  const versionIndex = deliveryPath.findIndex(part => /^v\d+$/.test(part));
-  const parts = deliveryPath.slice(versionIndex + 1);
+  const hasLeadingVersion = /^v\d+$/.test(deliveryPath[0] ?? '');
+  const parts = hasLeadingVersion ? deliveryPath.slice(1) : deliveryPath;
   const filename = parts.pop();
   if (!filename) return null;
   const extension = filename.lastIndexOf('.');
@@ -22,7 +22,8 @@ export function readCloudinaryImageAsset(imageUrl: string) {
     const decoded = parts.map(part => decodeURIComponent(part));
     if (decoded.some(part => !part || part === '.' || part === '..' || /[\/\\\x00-\x1f\x7f]/.test(part))) return null;
     const publicId = decoded.join('/');
-    return { cloud, publicId, key: `${cloud}/${publicId}`, direct: versionIndex <= 0 };
+    const direct = hasLeadingVersion || !/^(?:[a-z]{1,4}_|s--)/.test(decoded[0] ?? '');
+    return { cloud, publicId, key: `${cloud}/${publicId}`, direct };
   } catch {
     return null;
   }
