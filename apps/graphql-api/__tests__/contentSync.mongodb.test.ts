@@ -1069,12 +1069,15 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       expect((await change(true, '2')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
       const feature = await mutate(
         `mutation Feature($id: String!, $input: UpdateProductFeatureInput!) {
-          updateProductFeature(id: $id, input: $input) { feature { emoji } }
+          updateProductFeature(id: $id, input: $input) { feature { emoji screenshots { id } } }
         }`,
         { id: featureId, input: { emoji: '📷' } }
       );
       expect(feature.errors).toBeUndefined();
-      expect(feature.data.updateProductFeature.feature.emoji).toBe('📷');
+      expect(feature.data.updateProductFeature.feature).toEqual({
+        emoji: '📷',
+        screenshots: [{ id: `${featureId}:${screenshotId}` }],
+      });
       expect((await change(true, '3')).errors?.[0]?.extensions?.code).toBe('PRODUCT_VISIBILITY_STALE');
       const screenshot = await mutate(
         `mutation Screen($input: UpdateProductScreenshotInput!) { updateProductScreenshot(input: $input) { screenshot { id } } }`,
@@ -1134,6 +1137,11 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
 
   it('visibility changes hide and restore public rows while preserving admin reads', async () => {
     const product = await seed();
+    const otherProduct = await seed();
+    const [{ id: emptyFeatureId }] = await db
+      .insert(productFeatures)
+      .values({ productId: otherProduct.id, name: 'Feature without screenshots', emoji: 'F' })
+      .returning();
     const [{ id: featureId }] = await db
       .insert(productFeatures)
       .values({
@@ -1226,10 +1234,15 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       });
       expect(visible.data.publishedProductsForSitemap).toContainEqual({ id: product.id });
       const featureQuery = {
-        query: 'query Feature($id: ID!) { feature(id: $id) { id } }',
+        query: 'query Feature($id: ID!) { feature(id: $id) { id screenshots { id } } }',
         variables: { id: featureId },
       };
-      expect((await requestGraphQL(featureQuery, 'auth-unavailable')).data).toEqual({ feature: { id: featureId } });
+      const emptyFeature = await requestGraphQL(
+        { ...featureQuery, variables: { id: emptyFeatureId } },
+        'auth-unavailable'
+      );
+      expect(emptyFeature.errors).toBeUndefined();
+      expect(emptyFeature.data).toEqual({ feature: { id: emptyFeatureId, screenshots: [] } });
       const saved = await readSaves();
       expect(saved.errors).toBeUndefined();
       expect(saved.data).toEqual({
@@ -1254,7 +1267,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         mutate(
           `query($slug: String!, $featureId: ID!) {
           tempProductBySlug(slug: $slug) { id screenshots { id } features { id screenshots { id } } }
-          allProducts(first: 10, pausedOnly: true) { edges { node { id } } }
+          allProducts(first: 10, pausedOnly: true) { edges { node { id features { id screenshots { id } } } } }
           feature(id: $featureId) { id name emoji summary screenshots { id } }
           adminFeatureScreenshotEditor(featureId: $featureId) { selectedScreenshotIds }
         }`,
@@ -1295,7 +1308,9 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         screenshots: [{ id: screenId }],
         features: [{ id: featureId, screenshots: featureImages }],
       });
-      expect(admin.data.allProducts.edges).toContainEqual({ node: { id: product.id } });
+      expect(admin.data.allProducts.edges).toContainEqual({
+        node: { id: product.id, features: [{ id: featureId, screenshots: featureImages }] },
+      });
       expect(admin.data.feature).toEqual({
         id: featureId,
         name: 'Feature',
