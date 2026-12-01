@@ -226,6 +226,7 @@ const createCategoryRepository = (): CategoryRepository => ({
   findOneBySlug: vi.fn<CategoryRepository['findOneBySlug']>().mockResolvedValue(null),
   findOneById: vi.fn<CategoryRepository['findOneById']>().mockResolvedValue(null),
   findAll: vi.fn<CategoryRepository['findAll']>().mockResolvedValue([]),
+  listWithProductCounts: vi.fn<CategoryRepository['listWithProductCounts']>(),
   insert: vi.fn<CategoryRepository['insert']>().mockResolvedValue(null),
   updateById: vi.fn<CategoryRepository['updateById']>(),
 });

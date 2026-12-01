@@ -252,6 +252,31 @@ describe('buildProductAlternativesMarkdown', () => {
 });
 
 describe('buildCategoryMarkdown', () => {
+  it('관리자가 입력한 카테고리 이름을 두 위치에서 텍스트로 표시한다', () => {
+    const md = buildCategoryMarkdown({
+      locale: 'en',
+      category: { slug: 'a-b', label: 'A & <b>B</b>' },
+      products: [],
+    });
+
+    expect(md).toContain('# A &amp; &lt;b&gt;B&lt;/b&gt;');
+    expect(md).toContain('in the A &amp; &lt;b&gt;B&lt;/b&gt; category.');
+    expect(md).toContain('No services in this category.');
+  });
+
+  it('Markdown 문법 모양의 이름도 홈과 상세에서 그대로 표시한다', () => {
+    const category = { slug: 'fixture', label: String.raw`1. A \~ &copy; <b>B</b> ~~C~~` };
+    const renderer = new MarkdownIt({ html: true });
+    const literalLabel = String.raw`1. A \~ &amp;copy; &lt;b&gt;B&lt;/b&gt; ~~C~~`;
+
+    const home = renderer.render(buildHomeMarkdown({ locale: 'ko', categories: [category], featuredProducts: [] }));
+    const detail = renderer.render(buildCategoryMarkdown({ locale: 'ko', category, products: [] }));
+
+    expect(home).toContain(`<a href="https://www.darun.io/ko/categories/fixture">${literalLabel}</a>`);
+    expect(detail).toContain(`<h1>${literalLabel}</h1>`);
+    expect(detail).toContain(`<p>${literalLabel} 카테고리에 속한 서비스 목록입니다.</p>`);
+  });
+
   it('카테고리 서비스 목록과 canonical URL을 생성한다', () => {
     const md = buildCategoryMarkdown({
       locale: 'ko',

@@ -164,6 +164,7 @@ const CATEGORIES = gql`
     }
   }
 `;
+const MAX_GRAPHQL_INT = 2_147_483_647;
 
 const MATERIALIZE_RESEARCHED_PRODUCT = gql`
   mutation MaterializeResearchedProductWorkspace($input: MaterializeResearchedProductInput!) {
@@ -326,7 +327,8 @@ export const ProductResearchSection = () => {
     error: categoriesError,
     refetch: refetchCategories,
   } = useQuery<{ categories?: CategoryOption[] }>(CATEGORIES, {
-    variables: { first: 100, locale: 'ko' },
+    variables: { first: MAX_GRAPHQL_INT, locale: 'ko' },
+    fetchPolicy: 'network-only',
     notifyOnNetworkStatusChange: true,
   });
 
@@ -1292,7 +1294,7 @@ export const ProductResearchSection = () => {
                               onChange={() => toggleCategory(category.id)}
                               aria-describedby={reasons.size > 0 ? reasonId : undefined}
                             />
-                            {category.labelKo}
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{category.labelKo}</span>
                           </label>
                           {reasons.size > 0 && (
                             <div id={reasonId} className="mt-1 [overflow-wrap:anywhere]">

@@ -164,9 +164,9 @@ function CategoryProducts({ slug, locale }: { slug: string; locale: string }) {
               {categoryIcon}
             </span>
           </div>
-          <div className="flex flex-1 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 break-words [word-break:keep-all] sm:text-3xl">
+              <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 [overflow-wrap:anywhere] [word-break:keep-all] sm:text-3xl">
                 {categoryLabel}
               </h1>
               {products.length > 0 && (
@@ -181,7 +181,7 @@ function CategoryProducts({ slug, locale }: { slug: string; locale: string }) {
                 </span>
               )}
             </div>
-            <p className="text-sm text-dark-600 break-words [word-break:keep-all] sm:text-base">
+            <p className="text-sm text-dark-600 [overflow-wrap:anywhere] [word-break:keep-all] sm:text-base">
               {t('subtitle', { category: categoryLabel })}
             </p>
           </div>

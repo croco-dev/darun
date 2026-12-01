@@ -20,6 +20,7 @@ import {
   EditProduct,
   GetAllProducts,
   GetCategories,
+  GetCategoryBySlug,
   GetProduct,
   GetProductFeatures,
   GetProductLinks,
@@ -29,13 +30,16 @@ import {
   GetProductScreenshots,
   GetProductsByCategory,
   GetVisualScreenshots,
+  ManageCategoryDictionary,
   PublishProduct,
   UpdateProductCategories,
   UpdateProductLink,
   UpdateProductScreenshot,
 } from '@darun/products-domain';
 import {
+  AdminCategoryDictionaryResolver,
   AdminProductCategoriesResolver,
+  CategoryQueryResolver,
   ProductMutationResolver,
   ProductQueryResolver,
   ScreenshotFieldResolver,
@@ -74,7 +78,7 @@ import {
   type GetProductDescriptionJobsOnAdminQuery,
   PublishProductOnPublishProductButtonDocument,
 } from '../../../libs/__generated__/graphql';
-import { ProductContentSyncRegistrarToken } from '../../../libs/products/datasource/src/repositories/productContentSync';
+import * as productContentSync from '../../../libs/products/datasource/src/repositories/productContentSync';
 import { ProductCoreMutationResolver } from '../../../libs/products/feature/src/ProductCoreMutationResolver';
 import { ProductDescriptionQueryResolver } from '../../../libs/products/feature/src/ProductDescription.query.resolver';
 import { SearchRanker } from '../../../libs/search/domain/src/services/SearchRanker';
@@ -87,6 +91,7 @@ import { AdminProductPublishReviewQueryResolver } from '../src/app/graphql/Admin
 import { createGraphQLDescriptionPrecondition } from '../src/app/graphqlDescriptionPrecondition';
 
 const { execute, graphql, print } = createRequire(`${process.cwd()}/package.json`)('graphql') as typeof GraphQL;
+const { ProductContentSyncRegistrarToken } = productContentSync;
 
 const url = process.env.PRODUCT_DETAIL_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -542,6 +547,188 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       await Promise.allSettled([logoEdit]);
       await writer`delete from products where id = ${id}`;
     }
+  });
+
+  describe('카테고리 사전', () => {
+    let server: ApolloServer<{ getRoles: () => Promise<string[]> }>;
+    const create =
+      'mutation($input: AdminCreateCategoryInput!) { adminCreateCategory(input: $input) { id slug labelKo labelEn } }';
+    const rename =
+      'mutation($input: AdminRenameCategoryInput!) { adminRenameCategory(input: $input) { id slug labelKo labelEn } }';
+    const dictionary = '{ adminCategoryDictionary { id slug labelKo labelEn version productCount } }';
+    const lookup = 'query($slug: String!) { categoryBySlug(slug: $slug) { id slug labelKo labelEn } }';
+
+    beforeAll(async () => {
+      const repository = new PostgresqlCategoryRepository(db);
+      const getCategories = new GetCategories(repository);
+      const admin = new AdminCategoryDictionaryResolver(new ManageCategoryDictionary(repository));
+      const publicResolver = new CategoryQueryResolver(getCategories, new GetCategoryBySlug(repository));
+      server = new ApolloServer({
+        schema: buildSchemaSync({
+          resolvers: [AdminCategoryDictionaryResolver, CategoryQueryResolver],
+          authChecker: createAuthChecker(),
+          container: { get: resolver => (resolver === AdminCategoryDictionaryResolver ? admin : publicResolver) },
+        }),
+        formatError: (formatted, error) => formatServerError(formatted, error, false),
+      });
+      await server.start();
+    });
+
+    afterAll(async () => {
+      await server.stop();
+    });
+
+    async function execute(query: string, variables: Record<string, unknown> = {}, roles: string[] = ['admin']) {
+      const response = await server.executeOperation(
+        { query, variables },
+        { contextValue: { getRoles: async () => roles } }
+      );
+      if (response.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
+      return response.body.singleResult;
+    }
+
+    it('관리자가 만든 빈 카테고리를 100개 이후에도 관리 목록, 조사 선택기와 공개 주소에서 읽는다', async () => {
+      const slug = '806-category-dictionary';
+      const input = { slug, labelKo: 'Zulu 테스트 분류', labelEn: 'Test category' };
+      try {
+        for (const response of [
+          await execute(create, { input }, []),
+          await execute(rename, { input: { id: 'unknown', labelKo: '이름', labelEn: 'Name', expectedVersion: 1 } }, []),
+          await execute(dictionary, {}, []),
+        ]) {
+          expect(response.errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+        }
+        const created = await execute(create, { input });
+        expect(created.errors).toBeUndefined();
+        const id = (created.data?.adminCreateCategory as { id: string }).id;
+        expect(
+          (await execute(create, { input: { ...input, labelKo: '다른 이름' } })).errors?.[0]?.extensions?.code
+        ).toBe('product/category-slug-already-exists');
+        for (const invalid of [
+          { ...input, slug: 'invalid/slug' },
+          { ...input, slug: '806-empty-label', labelEn: ' ' },
+          { ...input, slug: '806-long-label', labelKo: '가'.repeat(101) },
+        ]) {
+          expect((await execute(create, { input: invalid })).errors?.[0]?.extensions?.code).toBe(
+            'product/invalid-args'
+          );
+        }
+        await writer`insert into categories (id, slug, label_ko, label_en)
+          select '806-before-' || i, '806-before-' || i, 'Alpha ' || i, 'Earlier category ' || i
+          from generate_series(1, 100) as i`;
+        expect((await execute('{ categories(first: 100) { id } }', {}, [])).data?.categories).not.toContainEqual({
+          id,
+        });
+        expect((await execute(dictionary)).data?.adminCategoryDictionary).toContainEqual({
+          id,
+          ...input,
+          version: 1,
+          productCount: 0,
+        });
+        expect((await execute('{ categories(first: 2147483647) { id } }', {}, [])).data?.categories).toContainEqual({
+          id,
+        });
+        expect((await execute(lookup, { slug }, [])).data?.categoryBySlug).toEqual({ id, ...input });
+      } finally {
+        await writer`delete from categories where slug = ${slug} or slug like '806-before-%'`;
+      }
+    });
+
+    it('이름과 연결 서비스 revision을 원자 저장하고 오래되거나 동일한 쓰기를 구분한다', async () => {
+      const id = '806-rename-category';
+      const slug = id;
+      const owners = ['806-category-owner-a', '806-category-owner-b'];
+      const storedProducts = () => writer`select id, category_ids, content_revision
+        from products where id in ${writer(owners)} order by id`;
+      const intents = () => writer`select product_id, kind, source_revision
+        from product_content_sync_intents where product_id in ${writer(owners)} order by product_id, source_revision`;
+      const previousRegistrar = Container.has(ProductContentSyncRegistrarToken)
+        ? Container.get(ProductContentSyncRegistrarToken)
+        : undefined;
+      Container.set(ProductContentSyncRegistrarToken, { register: registerProductContentSync });
+      try {
+        await writer`insert into categories (id, slug, label_ko, label_en)
+          values (${id}, ${slug}, '이전 분류', 'Old category')`;
+        await writer`insert into products (id, slug, name, summary, description, logo_url, category_ids, published_at)
+          select owner, owner, 'Category owner', 'summary', 'description', '', ${JSON.stringify([id])}::json, now()
+          from unnest(${writer.array(owners)}::text[]) as owner`;
+        const input = { id, labelKo: '정정된 분류', labelEn: 'Revised category', expectedVersion: 1 };
+        const before = await storedProducts();
+        const renamed = await execute(rename, { input });
+        expect(renamed.errors).toBeUndefined();
+        expect(renamed.data?.adminRenameCategory).toEqual({ id, slug, labelKo: input.labelKo, labelEn: input.labelEn });
+        expect((await execute(rename, { input })).errors?.[0]?.extensions?.code).toBe(
+          'product/category-version-conflict'
+        );
+        expect((await execute(rename, { input: { ...input, expectedVersion: 2 } })).errors).toBeUndefined();
+        expect(await storedProducts()).toEqual(before.map(product => ({ ...product, content_revision: '1' })));
+        expect(await intents()).toEqual(
+          owners.map(product_id => ({ product_id, kind: 'search', source_revision: '1' }))
+        );
+        expect((await execute(dictionary)).data?.adminCategoryDictionary).toContainEqual({
+          id,
+          slug,
+          labelKo: input.labelKo,
+          labelEn: input.labelEn,
+          version: 2,
+          productCount: 2,
+        });
+        expect((await execute(lookup, { slug }, [])).data?.categoryBySlug).toEqual(renamed.data?.adminRenameCategory);
+      } finally {
+        if (previousRegistrar) Container.set(ProductContentSyncRegistrarToken, previousRegistrar);
+        else Container.remove(ProductContentSyncRegistrarToken);
+        await writer`delete from product_content_sync_intents where product_id in ${writer(owners)}`;
+        await writer`delete from products where id in ${writer(owners)}`;
+        await writer`delete from categories where id = ${id}`;
+      }
+    });
+
+    it('연결 서비스가 101개면 거절하고 100개면 이름과 version을 바꾼다', async () => {
+      const id = '806-cap-category';
+      try {
+        await writer`insert into categories (id, slug, label_ko, label_en)
+          values (${id}, ${id}, '이전 이름', 'Previous name')`;
+        await writer`insert into products (id, slug, name, summary, description, logo_url, category_ids)
+          select '806-cap-' || i, '806-cap-' || i, 'Additional owner', '', '', '', ${JSON.stringify([id])}::json
+          from generate_series(1, 101) as i`;
+        const denied = await execute(rename, {
+          input: { id, labelKo: '새 이름', labelEn: 'Above the limit', expectedVersion: 1 },
+        });
+        expect(denied.errors?.[0]?.extensions?.code).toBe('product/category-owner-limit');
+        expect((await execute(dictionary)).data?.adminCategoryDictionary).toContainEqual({
+          id,
+          slug: id,
+          labelKo: '이전 이름',
+          labelEn: 'Previous name',
+          version: 1,
+          productCount: 101,
+        });
+        await writer`delete from products where id = '806-cap-101'`;
+        const input = { id, labelKo: '새 이름', labelEn: 'At the limit', expectedVersion: 1 };
+        // The smaller ownership tests exercise real content writes. Isolate the owner limit here.
+        const checkpoints = vi
+          .spyOn(productContentSync, 'beginProductContentWrite')
+          .mockResolvedValue(async () => undefined);
+        try {
+          const accepted = await execute(rename, { input });
+          expect(accepted.errors).toBeUndefined();
+          expect(checkpoints).toHaveBeenCalledTimes(100);
+        } finally {
+          checkpoints.mockRestore();
+        }
+        expect((await execute(dictionary)).data?.adminCategoryDictionary).toContainEqual({
+          id,
+          slug: id,
+          labelKo: input.labelKo,
+          labelEn: input.labelEn,
+          version: 2,
+          productCount: 100,
+        });
+      } finally {
+        await writer`delete from products where id like '806-cap-%'`;
+        await writer`delete from categories where id = ${id}`;
+      }
+    });
   });
 
   it('관리자 분류 변경을 공개 목록과 추천 후보에 반영하고 실패 시 원자적으로 되돌린다', async () => {

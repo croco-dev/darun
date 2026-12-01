@@ -156,11 +156,14 @@ describe('canonical Product source transactions reserve publication sync checkpo
 
   it('Category label updates finish a checkpoint for every referenced Product in sorted order', async () => {
     const categoryFixture = fixture([{ id: 'product-1' }]);
-    const category = { id: 'category-1', labelKo: '기존', labelEn: 'Previous' };
+    const category = { id: 'category-1', labelKo: '기존', labelEn: 'Previous', version: 1 };
     const categoryQuery = transaction([category]).query;
-    categoryFixture.tx.select.mockReturnValueOnce(categoryFixture.tx.query).mockReturnValueOnce(categoryQuery);
+    categoryFixture.tx.select.mockReturnValueOnce(categoryQuery).mockReturnValueOnce(categoryFixture.tx.query);
     categoryFixture.tx.query.returning.mockResolvedValue([category]);
-    await new PostgresqlCategoryRepository(categoryFixture.db as never).updateById('category-1', value => value);
+    await new PostgresqlCategoryRepository(categoryFixture.db as never).updateById('category-1', value => {
+      value.update({ labelEn: 'Revised' });
+      return value;
+    });
     expect(finish).toHaveBeenCalledOnce();
   });
 

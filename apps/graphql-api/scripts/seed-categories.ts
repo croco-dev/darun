@@ -57,25 +57,12 @@ async function main() {
 
   // --- 1. categories 테이블 시드 ---
   console.log('🌱 categories 테이블 시드 시작...');
-  const existingCategories = await db.select().from(categories);
-  const existingSlugs = new Set(existingCategories.map(c => c.slug));
-
-  const toInsert = TAG_TO_CATEGORY.filter(c => !existingSlugs.has(c.slug));
-  if (toInsert.length > 0) {
-    await db
-      .insert(categories)
-      .values(
-        toInsert.map(c => ({
-          slug: c.slug,
-          labelKo: c.labelKo,
-          labelEn: c.labelEn,
-        }))
-      )
-      .returning();
-    console.log(`  ✓ ${toInsert.length}개 카테고리 삽입`);
-  } else {
-    console.log('  ℹ️ 모든 카테고리가 이미 존재');
-  }
+  const inserted = await db
+    .insert(categories)
+    .values(TAG_TO_CATEGORY.map(({ slug, labelKo, labelEn }) => ({ slug, labelKo, labelEn })))
+    .onConflictDoNothing({ target: categories.slug })
+    .returning({ id: categories.id });
+  console.log(`  ✓ ${inserted.length}개 카테고리 삽입`);
 
   // category slug → id 매핑
   const allCategories = await db.select().from(categories);

@@ -1,7 +1,12 @@
 import 'reflect-metadata';
 import { HeaderMap, type ApolloServer } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
-import type { CreateProduct, ReorderProductScreenshots, UpdateProductFeature } from '@darun/products-domain';
+import type {
+  CreateProduct,
+  ManageCategoryDictionary,
+  ReorderProductScreenshots,
+  UpdateProductFeature,
+} from '@darun/products-domain';
 import { ProductMutationResolver, ProductScreenshotOrderMutationResolver } from '@darun/products-feature/server';
 import type { Drizzle } from '@darun/provider-database';
 import type { AlternativeProductDescription } from '@darun/recommendation-domain';
@@ -10,6 +15,7 @@ import { createSentryApolloLogPlugin, sentryRequestRedaction } from '@darun/util
 import * as Sentry from '@sentry/node';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { AdminCategoryDictionaryResolver } from '../../../libs/products/feature/src/AdminCategoryDictionary.resolver';
 import { FeatureMutationResolver } from '../../../libs/products/feature/src/Feature.mutation.resolver';
 import { PostgresqlCompanyCorrections } from '../src/adapters/PostgresqlCompanyCorrections';
 import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
@@ -94,7 +100,16 @@ beforeAll(async () => {
       },
     } as UpdateProductFeature
   );
+  const dictionary = new AdminCategoryDictionaryResolver({
+    async create(input) {
+      throw new Error(`Synthetic create failure: ${JSON.stringify(input)}`);
+    },
+    async rename(input) {
+      throw new Error(`Synthetic rename failure: ${JSON.stringify(input)}`);
+    },
+  } as ManageCategoryDictionary);
   const resolvers = new Map<Function, object>([
+    [AdminCategoryDictionaryResolver, dictionary],
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
@@ -121,6 +136,7 @@ beforeAll(async () => {
   server = createServer({
     options: {
       resolvers: [
+        AdminCategoryDictionaryResolver,
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
         AdminProductVisibilityResolver,
@@ -281,6 +297,42 @@ it.each([
   ]) {
     expect(serialized).not.toContain(value);
   }
+});
+
+it.each([
+  ['adminCreateCategory', 'AdminCreateCategoryInput', { slug: 'prod' }],
+  ['adminRenameCategory', 'AdminRenameCategoryInput', { id: 'fixture', expectedVersion: 1 }],
+] as const)('실패한 %s 요청의 미저장 이름을 Sentry에 보내지 않는다', async (field, inputType, extra) => {
+  const names = { labelKo: `한글-${randomUUID()}`, labelEn: `English-${randomUUID()}` };
+  const body = {
+    query: `mutation CategoryTelemetry($value: ${inputType}!) { ${field}(input: $value) { id } }`,
+    variables: { value: { ...extra, ...names } },
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({
+      ...event,
+      environment: 'prod',
+      release: 'category-admin-prod-123',
+      request: { method: 'POST', data: body },
+    }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const result = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (result.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(result.body.string).errors[0].path).toEqual([field]);
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('CategoryTelemetry');
+  expect(events[0].request?.data).toBeUndefined();
+  expect(events[0].environment).toBe('prod');
+  expect(events[0].release).toBe('category-admin-prod-123');
+  if ('slug' in extra) expect(events[0].exception?.values?.[0].value).toContain('"slug":"[REDACTED]"');
+  for (const name of Object.values(names)) expect(JSON.stringify(events[0])).not.toContain(name);
 });
 
 afterAll(async () => {

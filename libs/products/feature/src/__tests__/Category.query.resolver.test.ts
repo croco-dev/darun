@@ -16,6 +16,7 @@ const createRepository = (): CategoryRepository => ({
   findAll: vi
     .fn<CategoryRepository['findAll']>()
     .mockResolvedValue([new Category({ id: 'category-1', slug: 'ai', labelKo: '인공지능', labelEn: 'AI' })]),
+  listWithProductCounts: vi.fn<CategoryRepository['listWithProductCounts']>(),
   insert: vi.fn<CategoryRepository['insert']>().mockResolvedValue(null),
   updateById: vi.fn<CategoryRepository['updateById']>(),
 });

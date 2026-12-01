@@ -208,10 +208,11 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                     <label key={category.id} className="flex items-start gap-2 text-sm">
                       <input
                         type="checkbox"
+                        className="shrink-0"
                         checked={draft.has(category.id)}
                         onChange={event => toggle(category.id, event.target.checked)}
                       />
-                      {category.labelKo}
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{category.labelKo}</span>
                     </label>
                   ))}
                   {missing

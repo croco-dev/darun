@@ -833,8 +833,8 @@ describe('research category query recovery with real Apollo', () => {
       'review-logo.png'
     );
     expect(scenario.categoryQueries).toEqual([
-      { first: 100, locale: 'ko' },
-      { first: 100, locale: 'ko' },
+      { first: 2_147_483_647, locale: 'ko' },
+      { first: 2_147_483_647, locale: 'ko' },
     ]);
     expect(scenario.jobQueries).toEqual(['job-1']);
     expect(scenario.requestInputs).toEqual([]);

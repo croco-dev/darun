@@ -584,6 +584,8 @@ describe('ProductResearchService.executeResearch', () => {
   it('후속 검색의 같은 출처 발췌를 실제 프롬프트와 검증된 초안에 함께 보존한다', async () => {
     const fixture = stableFixture({ payload: llmPayload() });
     const deps = executeDeps(fixture);
+    const label = '제품 운영: "업무 도구"';
+    deps.categoryRepository.findAll.mockResolvedValue([{ id: 'category-fixture', labelKo: label }]);
     deps.searchClient.search.mockReset();
     deps.searchClient.search
       .mockResolvedValueOnce({
@@ -610,6 +612,8 @@ describe('ProductResearchService.executeResearch', () => {
     expect(deps.llm.complete).toHaveBeenCalledTimes(1);
     const calls = deps.llm.complete.mock.calls as unknown as Array<[string, string]>;
     const prompt = JSON.parse(calls[0][1].split('\n반드시 JSON 객체 하나만 출력하십시오.')[0]);
+    expect(calls[0][0]).not.toContain(label);
+    expect(prompt.categoryOptions).toEqual([{ id: 'category-fixture', label }]);
     expect(prompt.sources).toEqual([
       {
         id: 's1',

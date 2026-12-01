@@ -260,6 +260,13 @@
       "when": 1796078505649,
       "tag": "0036_screenshot_image_replacements",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796081481604,
+      "tag": "0037_admin_category_version",
+      "breakpoints": true
     }
   ]
 }
