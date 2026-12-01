@@ -1,5 +1,5 @@
-import type { ProductUsageConditionsSnapshot } from '@darun/products-domain';
-import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import type { ProductDescriptionReviewSnapshot, ProductUsageConditionsSnapshot } from '@darun/products-domain';
+import { index, integer, json, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const productDescriptionJobs = pgTable(
   'product_description_jobs',
@@ -17,6 +17,8 @@ export const productDescriptionJobs = pgTable(
     baseDescriptionHash: text('base_description_hash'),
     candidateDocument: text('candidate_document'),
     candidateHtml: text('candidate_html'),
+    // PostgreSQL json keeps the exact Unicode escapes emitted by the evidence projector.
+    reviewSnapshot: json('review_snapshot').$type<ProductDescriptionReviewSnapshot>(),
     usageConditions: jsonb('usage_conditions_snapshot').$type<ProductUsageConditionsSnapshot>(),
     writerModel: text('writer_model'),
     reviewerModel: text('reviewer_model'),

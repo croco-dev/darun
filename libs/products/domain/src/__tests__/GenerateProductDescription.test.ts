@@ -37,13 +37,17 @@ describe('GenerateProductDescriptionCandidate', () => {
     const assembler = createMockAssembler();
     const generator = createMockGenerator();
 
-    mockedMethods(assembler).assemble.mockResolvedValue({
+    const startSnapshot = {
       evidence: mockEvidence,
       evidenceHash: 'hash-ev-1',
-      evidenceHashVersion: 'v2',
+      evidenceHashVersion: 'v2' as const,
       legacyEvidenceHash: 'legacy-1',
       baseDescriptionHash: 'hash-desc-1',
-    });
+      baseDescriptionHtml: '<p>생성 시점의 소개</p>\r\n',
+    };
+    mockedMethods(assembler)
+      .assemble.mockResolvedValueOnce(startSnapshot)
+      .mockResolvedValueOnce({ ...startSnapshot, baseDescriptionHtml: '<p>생성 시점의 소개</p>\n' });
 
     mockedMethods(generator).generate.mockResolvedValue({
       document: mockDoc,
@@ -63,6 +67,11 @@ describe('GenerateProductDescriptionCandidate', () => {
     expect(result.candidateHtml).toBe('<p>도입</p><p>마무리</p>');
     expect(result.evidenceHash).toBe('hash-ev-1');
     expect(result.baseDescriptionHash).toBe('hash-desc-1');
+    expect(result.reviewSnapshot).toEqual({
+      version: 1,
+      evidence: mockEvidence,
+      baseDescriptionHtml: '<p>생성 시점의 소개</p>\r\n',
+    });
   });
 
   it('throws stale error if evidence or description changes during generation', async () => {
@@ -76,6 +85,7 @@ describe('GenerateProductDescriptionCandidate', () => {
         evidenceHashVersion: 'v2',
         legacyEvidenceHash: 'legacy-1',
         baseDescriptionHash: 'hash-desc-1',
+        baseDescriptionHtml: '<p>기존 소개</p>',
       })
       .mockResolvedValueOnce({
         evidence: mockEvidence,
@@ -83,6 +93,7 @@ describe('GenerateProductDescriptionCandidate', () => {
         evidenceHashVersion: 'v2',
         legacyEvidenceHash: 'legacy-2',
         baseDescriptionHash: 'hash-desc-1',
+        baseDescriptionHtml: '<p>기존 소개</p>',
       });
 
     mockedMethods(generator).generate.mockResolvedValue({
@@ -108,6 +119,7 @@ describe('GenerateProductDescriptionCandidate', () => {
       evidenceHash: 'evidence',
       legacyEvidenceHash: 'legacy',
       baseDescriptionHash: 'base',
+      baseDescriptionHtml: '<p>기존 소개</p>',
       usageConditions: {
         version: 1 as const,
         revision: 'revision-1',

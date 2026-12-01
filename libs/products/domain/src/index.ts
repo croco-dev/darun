@@ -193,6 +193,7 @@ export type { IProductDescriptionEvidenceAssembler } from './services/ProductDes
 export type {
   AssembledProductDescriptionEvidence,
   ProductDescriptionEvidence,
+  ProductDescriptionReviewSnapshot,
   ProductDescriptionEvidenceItem,
   ProductDescriptionEvidenceHashVersion,
   ProductDescriptionEvidenceSources,

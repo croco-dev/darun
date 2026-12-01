@@ -4,7 +4,10 @@ import {
   type IProductDescriptionEvidenceAssembler,
   ProductDescriptionEvidenceAssemblerToken,
 } from '../services/ProductDescriptionEvidenceAssembler';
-import type { ProductDescriptionEvidenceHashVersion } from '../services/ProductDescriptionEvidenceProjector';
+import type {
+  ProductDescriptionEvidenceHashVersion,
+  ProductDescriptionReviewSnapshot,
+} from '../services/ProductDescriptionEvidenceProjector';
 import {
   type ProductDescriptionGenerator,
   ProductDescriptionGeneratorToken,
@@ -15,6 +18,7 @@ export type GenerateProductDescriptionCandidateResult = {
   candidateDocument: ProductDescriptionDocument;
   candidateHtml: string;
   usageConditions?: ProductUsageConditionsSnapshot | null;
+  reviewSnapshot: ProductDescriptionReviewSnapshot;
   evidenceHashVersion: ProductDescriptionEvidenceHashVersion;
   evidenceHash: string;
   baseDescriptionHash: string;
@@ -64,6 +68,11 @@ export class GenerateProductDescriptionCandidate {
       candidateDocument: generationResult.document,
       candidateHtml: generationResult.candidateHtml + renderProductUsageConditions(startSnapshot.usageConditions),
       usageConditions: startSnapshot.usageConditions,
+      reviewSnapshot: {
+        version: 1,
+        baseDescriptionHtml: startSnapshot.baseDescriptionHtml,
+        evidence: startSnapshot.evidence,
+      },
       evidenceHashVersion: startSnapshot.evidenceHashVersion,
       evidenceHash: startSnapshot.evidenceHash,
       baseDescriptionHash: startSnapshot.baseDescriptionHash,

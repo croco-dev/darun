@@ -99,6 +99,7 @@ describe('ProductDescriptionGeneratorImpl', () => {
       evidenceHash: 'evidence',
       legacyEvidenceHash: 'legacy',
       baseDescriptionHash: 'base',
+      baseDescriptionHtml: '<p>저장된 소개</p>',
     };
     const generated = await new GenerateProductDescriptionCandidate(
       { assemble: vi.fn().mockResolvedValue(snapshot) },

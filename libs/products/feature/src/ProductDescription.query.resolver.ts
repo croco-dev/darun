@@ -1,10 +1,16 @@
 import { ProductContentSyncToken, type ProductContentSync } from '@darun/products-domain';
-import { GetProduct, productInvalidArgs, type ProductDescriptionJobSummary } from '@darun/products-domain';
+import {
+  GetProduct,
+  productInvalidArgs,
+  type ProductDescriptionDocument,
+  type ProductDescriptionJobSummary,
+} from '@darun/products-domain';
 import { ProductDescriptionJobService, type ProductDescriptionJobStatus } from '@darun/products-service';
 import { AuthRole, decodeTimestampCursor, encodeTimestampCursor } from '@darun/utils-apollo-server';
 import { Arg, Authorized, Int, Query, Resolver, FieldResolver, Root } from 'type-graphql';
 import { Inject, Service } from 'typedi';
 import { ProductContentSyncOverview } from './graphs/IndexProduct';
+import { ProductDescriptionCandidateReview } from './graphs/ProductDescriptionCandidateReview';
 import { ProductDescriptionJob } from './graphs/ProductDescriptionJob';
 import { ProductDescriptionJobPage } from './graphs/ProductDescriptionJobPage';
 
@@ -77,6 +83,38 @@ export class ProductDescriptionQueryResolver {
     return {
       ...toGraphJob(job),
       candidateHtml: job.candidateHtml ?? undefined,
+    };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => ProductDescriptionCandidateReview, { nullable: true })
+  async productDescriptionCandidateReview(
+    @Arg('jobId') jobId: string,
+    @Arg('slug') slug: string
+  ): Promise<ProductDescriptionCandidateReview | null> {
+    const job = await this.productDescriptionJobService.getJob(jobId);
+    if (job?.status !== 'completed' || !job.candidateHtml) return null;
+
+    const product = await this.getProduct.execute({ id: job.productId, fresh: true });
+    if (!product || product.slug !== slug) return null;
+
+    const currentDescriptionHtml = product.description ?? '';
+    if (!job.reviewSnapshot) return { currentDescriptionHtml, snapshot: null };
+
+    const { version, evidence, baseDescriptionHtml } = job.reviewSnapshot;
+    if (version !== 1 || evidence.productId !== product.id || !job.candidateDocument) {
+      throw new Error('소개 후보의 생성 당시 자료를 읽을 수 없습니다.');
+    }
+
+    let candidateDocument: ProductDescriptionDocument;
+    try {
+      candidateDocument = JSON.parse(job.candidateDocument) as ProductDescriptionDocument;
+    } catch {
+      throw new Error('소개 후보의 구조화된 본문을 읽을 수 없습니다.');
+    }
+    return {
+      currentDescriptionHtml,
+      snapshot: { baseDescriptionHtml, productName: evidence.productName, evidence: evidence.items, candidateDocument },
     };
   }
 

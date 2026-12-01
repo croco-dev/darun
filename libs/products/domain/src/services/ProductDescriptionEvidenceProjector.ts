@@ -63,6 +63,12 @@ export type ProductDescriptionEvidence = {
   items: ProductDescriptionEvidenceItem[];
 };
 
+export type ProductDescriptionReviewSnapshot = {
+  version: 1;
+  baseDescriptionHtml: string;
+  evidence: ProductDescriptionEvidence;
+};
+
 /**
  * 근거 해시 형식 버전.
  * - v2: links.displayText를 포함해 모델이 실제로 읽은 확장 근거 입력 전체를 반영한다.
@@ -79,6 +85,7 @@ export type AssembledProductDescriptionEvidence = {
   /** v1 canonical 입력의 sha256. legacy 미적용 후보 비교 전용이며 v2 입력에서 displayText를 제외해 계산한다. */
   legacyEvidenceHash: string;
   baseDescriptionHash: string;
+  baseDescriptionHtml: string;
 };
 
 export function normalizeString(text: string): string {
@@ -369,6 +376,7 @@ export function projectProductDescriptionEvidence(
     links: canonicalEvidenceData.links.map(({ displayText: _displayText, ...link }) => link),
   };
 
+  const baseDescriptionHtml = sources.product.description || '';
   return {
     evidence: {
       productId: sources.product.id,
@@ -379,7 +387,8 @@ export function projectProductDescriptionEvidence(
     usageConditions: sources.product.usageConditions,
     evidenceHash: computeSha256(JSON.stringify(canonicalEvidenceData)),
     legacyEvidenceHash: computeSha256(JSON.stringify(legacyCanonicalEvidenceData)),
-    baseDescriptionHash: `document:v1:${computeSha256((sources.product.description || '').replace(/\r\n/g, '\n'))}`,
+    baseDescriptionHash: `document:v1:${computeSha256(baseDescriptionHtml.replace(/\r\n/g, '\n'))}`,
+    baseDescriptionHtml,
   };
 }
 

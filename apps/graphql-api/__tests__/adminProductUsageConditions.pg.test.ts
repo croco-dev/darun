@@ -12,6 +12,7 @@ import {
   GenerateProductDescriptionCandidate,
   GetProduct,
 } from '@darun/products-domain';
+import { ProductDescriptionQueryResolver } from '@darun/products-feature/server';
 import { ProductDescriptionJobService, ProductDescriptionQueueService } from '@darun/products-service';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -36,6 +37,17 @@ const query = `{ conditions: adminProductUsageConditions(slug: "conditions-test"
 const mutation = `mutation ($input: SaveAdminProductUsageConditionsInput!) {
   conditions: saveAdminProductUsageConditions(input: $input) { ${fields} }
 }`;
+const candidateReview = `query ($jobId: String!, $slug: String!) {
+  productDescriptionCandidateReview(jobId: $jobId, slug: $slug) {
+    currentDescriptionHtml
+    snapshot {
+      baseDescriptionHtml
+      productName
+      evidence { id kind text title }
+      candidateDocument { intro { text evidenceRefs } }
+    }
+  }
+}`;
 
 suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
   let sql: ReturnType<typeof postgres>;
@@ -53,10 +65,21 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
       migrationsFolder: resolve(__dirname, '../scripts/migrations'),
     });
     const resolver = new AdminProductUsageConditionsResolver(new PostgresqlProductUsageConditions(db));
+    const products = new GetProduct(new PostgresqlProductRepository(db));
+    const description = new ProductDescriptionQueryResolver(
+      new ProductDescriptionJobService(
+        products,
+        {} as GenerateProductDescriptionCandidate,
+        new PostgresqlProductDescriptionJobRepository(db),
+        new ProductDescriptionQueueService()
+      ),
+      {} as never,
+      products
+    );
     server = createServer({
       options: {
-        resolvers: [AdminProductUsageConditionsResolver],
-        container: { get: () => resolver },
+        resolvers: [AdminProductUsageConditionsResolver, ProductDescriptionQueryResolver],
+        container: { get: target => (target === AdminProductUsageConditionsResolver ? resolver : description) },
         authChecker: createAuthChecker(),
       },
       config: { playground: false },
@@ -66,6 +89,7 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
 
   beforeEach(async () => {
     await sql`delete from product_description_jobs`;
+    await sql`delete from product_research_jobs where materialized_product_id = ${productId}`;
     await sql`delete from products`;
     await sql`insert into products (id, slug, name, summary, description, logo_url, content_revision)
       values (${productId}, 'conditions-test', '서비스', '요약', ${oldBody}, '', 3),
@@ -139,6 +163,81 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
     expect(stored?.candidateHtml).toBeTruthy();
     return { id: job.id, jobs, html: stored!.candidateHtml! };
   }
+
+  it('현재 본문이 바뀌어도 검토에는 생성 시점의 본문과 근거가 남고 오래된 후보는 적용할 수 없다', async () => {
+    const job = await candidate();
+    const currentBody = '<p>검토 중 보충한 지원 조건</p>';
+    await sql`update products set description = ${currentBody} where id = ${productId}`;
+    const apply = new ApplyProductDescriptionCandidate(new PostgresqlProductDescriptionApplyStore(db));
+    await expect(apply.execute({ jobId: job.id })).rejects.toMatchObject({ code: 'STALE_CANDIDATE' });
+    expect((await job.jobs.findJobById(job.id))?.appliedAt).toBeNull();
+    expect((await sql`select description from products where id = ${productId}`)[0].description).toBe(currentBody);
+    await sql`update products set summary = '새 요약' where id = ${productId}`;
+    const variables = { jobId: job.id, slug: 'conditions-test' };
+
+    expect((await run(candidateReview, variables, false)).errors).toHaveLength(1);
+    expect((await run(candidateReview, { ...variables, slug: 'another-test' })).data).toEqual({
+      productDescriptionCandidateReview: null,
+    });
+    const reviewed = await run(candidateReview, variables);
+    expect(reviewed.errors).toBeUndefined();
+    expect(reviewed.data).toEqual({
+      productDescriptionCandidateReview: {
+        currentDescriptionHtml: currentBody,
+        snapshot: {
+          baseDescriptionHtml: oldBody,
+          productName: '서비스',
+          evidence: [{ id: 'product:summary', kind: 'product_summary', text: '요약', title: null }],
+          candidateDocument: { intro: { text: '새 소개', evidenceRefs: ['product:summary'] } },
+        },
+      },
+    });
+    expect((await job.jobs.findJobById(job.id))?.appliedAt).toBeNull();
+    expect((await sql`select description from products where id = ${productId}`)[0].description).toBe(currentBody);
+    expect((await run(candidateReview, variables)).data).toEqual(reviewed.data);
+  });
+
+  it('검색 근거의 길이 제한에서 잘린 유니코드도 생성 당시 값 그대로 저장하고 조회한다', async () => {
+    const prefix = '가'.repeat(119);
+    const result = JSON.stringify({
+      version: 1,
+      sources: [
+        {
+          id: 'unicode',
+          title: prefix + '😀',
+          snippet: '검토에 사용한 검색 결과',
+          hostname: 'example.test',
+          url: 'https://example.test/research',
+        },
+      ],
+    });
+    await sql`insert into product_research_jobs (id, request_key, official_url, status, materialized_product_id, result_json)
+      values ('unicode', 'unicode', 'https://example.test', 'completed', ${productId}, ${result})`;
+
+    const job = await candidate();
+    const reviewed = await run(candidateReview, { jobId: job.id, slug: 'conditions-test' });
+    expect(reviewed.errors).toBeUndefined();
+    expect(reviewed.data).toMatchObject({
+      productDescriptionCandidateReview: {
+        snapshot: {
+          evidence: expect.arrayContaining([
+            { id: 'research:unicode', kind: 'research', text: null, title: prefix + '\ud83d' },
+          ]),
+        },
+      },
+    });
+  });
+
+  it('이전 작업은 현재 본문을 비교할 수 있고 생성 당시 자료는 없는 상태로 반환한다', async () => {
+    const jobId = 'legacy-candidate';
+    await sql`insert into product_description_jobs (id, product_id, status, candidate_html)
+      values (${jobId}, ${productId}, 'completed', '<p>이전 후보</p>')`;
+    const reviewed = await run(candidateReview, { jobId, slug: 'conditions-test' });
+    expect(reviewed.errors).toBeUndefined();
+    expect(reviewed.data).toEqual({
+      productDescriptionCandidateReview: { currentDescriptionHtml: oldBody, snapshot: null },
+    });
+  });
 
   it('관리자만 조건을 읽고 저장하며 잘못된 입력으로 공개 본문이나 원본을 변경하지 않는다', async () => {
     expect((await run(query, {}, false)).errors).toHaveLength(1);
