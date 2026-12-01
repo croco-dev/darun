@@ -870,7 +870,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         )}
         {textEdit?.slug === slug && (
           <ScreenshotVisibleTextEditor
-            key={textEdit.id}
+            key={`visible-text-${textEdit.id}`}
             id={textEdit.id}
             productId={textEdit.productId}
             onClose={() => {
