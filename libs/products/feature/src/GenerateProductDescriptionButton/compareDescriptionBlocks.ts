@@ -55,11 +55,13 @@ function readContent(root: Node): DescriptionContent[] {
       const link = node.cloneNode(true) as Element;
       for (const lineBreak of link.querySelectorAll('br')) lineBreak.replaceWith('\n');
       const text = link.textContent ?? '';
-      const label = text.trim();
+      const withoutLeadingWhitespace = text.trimStart();
+      const label = withoutLeadingWhitespace.trimEnd();
       if (label) {
-        append(text.match(/^\s+/)?.[0] ?? '');
+        const labelStart = text.length - withoutLeadingWhitespace.length;
+        append(text.slice(0, labelStart));
         append(label, url);
-        append(text.match(/\s+$/)?.[0] ?? '');
+        append(text.slice(labelStart + label.length));
       } else {
         append(text, url);
       }

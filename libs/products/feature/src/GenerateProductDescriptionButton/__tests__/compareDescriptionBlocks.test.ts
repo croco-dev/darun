@@ -92,8 +92,8 @@ describe('상품 소개 비교', () => {
   });
 
   it('같은 링크의 경계에서 공백만 옮겨지면 서식 변경으로 본다', () => {
-    const saved = '<p>빠른<a href="/guide"> 안내</a>를 읽어보세요.</p>';
-    const candidate = '<p>빠른 <a href="/guide">안내</a>를 읽어보세요.</p>';
+    const saved = '<p>빠른<a href="/guide"> 안내 </a>후 돌아갑니다.</p>';
+    const candidate = '<p>빠른 <a href="/guide">안내</a> 후 돌아갑니다.</p>';
     expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([{ type: 'format' }]);
   });
 
