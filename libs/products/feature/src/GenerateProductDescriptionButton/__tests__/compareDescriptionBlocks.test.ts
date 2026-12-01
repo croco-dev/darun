@@ -96,4 +96,13 @@ describe('상품 소개 비교', () => {
     const candidate = '<p>빠른 <a href="/guide">안내</a>를 읽어보세요.</p>';
     expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([{ type: 'format' }]);
   });
+
+  it('링크 문구 안에서 줄바꿈이 나누던 단어를 합치면 실질 변경으로 본다', () => {
+    const saved = '<p>지원 기기 <a href="/guide">웹<br>앱</a></p>';
+    const candidate = '<p>지원 기기 <a href="/guide">웹앱</a></p>';
+    expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([
+      { type: 'removed', before: { content: [{ text: '지원 기기 ' }, { text: '웹\n앱', url: '/guide' }] } },
+      { type: 'added', after: { content: [{ text: '지원 기기 ' }, { text: '웹앱', url: '/guide' }] } },
+    ]);
+  });
 });

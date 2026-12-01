@@ -52,7 +52,9 @@ function readContent(root: Node): DescriptionContent[] {
     }
     const url = tag === 'A' && node.getAttribute('href');
     if (url) {
-      const text = node.textContent ?? '';
+      const link = node.cloneNode(true) as Element;
+      for (const lineBreak of link.querySelectorAll('br')) lineBreak.replaceWith('\n');
+      const text = link.textContent ?? '';
       const label = text.trim();
       if (label) {
         append(text.match(/^\s+/)?.[0] ?? '');
