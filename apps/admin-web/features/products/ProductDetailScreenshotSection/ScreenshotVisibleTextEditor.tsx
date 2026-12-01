@@ -155,15 +155,14 @@ export function ScreenshotVisibleTextEditor({
           닫기
         </Button>
       </div>
-      {loading && <output className="text-sm">이미지와 문구를 불러오는 중입니다.</output>}
-      {feedback &&
-        (feedback.kind === 'success' ? (
-          <output className="text-sm">{feedback.message}</output>
-        ) : (
-          <p role="alert" className="text-sm">
-            {feedback.message}
-          </p>
-        ))}
+      <output className="text-sm empty:sr-only">
+        {loading ? '이미지와 문구를 불러오는 중입니다.' : feedback?.kind === 'success' && feedback.message}
+      </output>
+      {feedback && feedback.kind !== 'success' && (
+        <p role="alert" className="text-sm">
+          {feedback.message}
+        </p>
+      )}
       {(queryError || conflicted) && (
         <div className="grid justify-items-start gap-2">
           {queryError && !feedback && (

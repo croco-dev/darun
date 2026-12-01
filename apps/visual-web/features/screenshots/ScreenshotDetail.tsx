@@ -223,7 +223,7 @@ const View = ({
                 className="min-w-0 rounded-xl border border-dark-150 bg-white p-4"
               >
                 <h2 id="screenshot-visible-text-heading" className="mb-2 text-lg font-bold text-dark-900">
-                  화면 속 문구
+                  작성자가 확인한 화면 속 문구
                 </h2>
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-dark-800">
                   {visibleText}
