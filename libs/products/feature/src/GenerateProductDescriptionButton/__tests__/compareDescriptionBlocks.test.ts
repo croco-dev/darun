@@ -44,9 +44,41 @@ describe('상품 소개 비교', () => {
       '<blockquote><p>기업 계정만 지원합니다.</p><p>선결제가 필요합니다.</p><ul><li>웹</li></ul></blockquote>';
     const candidate = '<blockquote><p>기업 계정만 지원합니다.</p></blockquote><ul><li>웹</li></ul>';
     expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([
-      { type: 'same', before: { content: [{ text: '기업 계정만 지원합니다.' }] } },
+      { type: 'format', before: { content: [{ text: '기업 계정만 지원합니다.' }] } },
       { type: 'removed', before: { content: [{ text: '선결제가 필요합니다.' }] } },
       { type: 'format', before: { kind: '목록' }, after: { kind: '목록' } },
+    ]);
+  });
+
+  it('목록 항목의 본문 사이에 있는 하위 목록의 위치를 유지한다', () => {
+    const saved = '<ul><li><p>계약 조건</p><ul><li>월 결제</li></ul><p>연 결제는 별도 문의</p></li></ul>';
+    const candidate = '<ul><li>계약 조건 연 결제는 별도 문의<ul><li>월 결제</li></ul></li></ul>';
+    expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([
+      {
+        type: 'removed',
+        before: {
+          list: {
+            items: [
+              { content: [{ text: '계약 조건' }, { list: { ordered: false } }, { text: '연 결제는 별도 문의' }] },
+            ],
+          },
+        },
+      },
+      {
+        type: 'added',
+        after: {
+          list: { items: [{ content: [{ text: '계약 조건 연 결제는 별도 문의' }, { list: { ordered: false } }] }] },
+        },
+      },
+    ]);
+  });
+
+  it('하나로 묶인 인용문이 둘로 나뉘면 인용 경계 변경으로 본다', () => {
+    const saved = '<blockquote><p>공유 링크</p><p>웹 전용</p></blockquote>';
+    const candidate = '<blockquote><p>공유 링크</p></blockquote><blockquote><p>웹 전용</p></blockquote>';
+    expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([
+      { type: 'format', before: { quoteBoundaries: ['start'] }, after: { quoteBoundaries: ['single'] } },
+      { type: 'format', before: { quoteBoundaries: ['end'] }, after: { quoteBoundaries: ['single'] } },
     ]);
   });
 });

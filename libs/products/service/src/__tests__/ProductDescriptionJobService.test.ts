@@ -202,7 +202,7 @@ describe('ProductDescriptionJobService durable attempts', () => {
   it('본문에 들어간 단어가 DB 오류를 중단이나 재시도로 바꾸지 않는다', async () => {
     const f = fixture();
     f.repository.completeJobLease.mockRejectedValueOnce(
-      new Error('Failed query with private parameters: an aborted request with a timeout', {
+      Object.assign(new Error('Failed query with private parameters: an aborted request with a timeout'), {
         cause: new Error('constraint violation'),
       })
     );

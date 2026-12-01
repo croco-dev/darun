@@ -4,7 +4,7 @@ import {
   useFragment,
 } from '@darun/provider-graphql';
 import { useMemo } from 'react';
-import { compareDescriptionBlocks, type DescriptionList, type DescriptionText } from './compareDescriptionBlocks';
+import { compareDescriptionBlocks, type DescriptionContent, type DescriptionList } from './compareDescriptionBlocks';
 
 type Review = NonNullable<GetProductDescriptionCandidateReviewQuery['productDescriptionCandidateReview']>;
 type Snapshot = NonNullable<Review['snapshot']>;
@@ -29,30 +29,36 @@ const evidenceLabels: Record<string, string> = {
   research: '검색 결과 스니펫',
 };
 
-function ComparisonText({ content }: { content: DescriptionText[] }) {
+const quoteLabels = {
+  single: '인용',
+  start: '인용 시작',
+  middle: '인용 계속',
+  end: '인용 끝',
+};
+
+function ComparisonContent({ content }: { content: DescriptionContent[] }) {
   return (
-    <span className="whitespace-pre-line">
-      {content.map(({ text, url }, index) =>
-        url ? (
+    <div className="whitespace-pre-line">
+      {content.map((part, index) =>
+        'list' in part ? (
+          <ComparisonList key={index} list={part.list} />
+        ) : part.url ? (
           <span key={index}>
-            <span className="underline underline-offset-2">{text}</span>{' '}
-            <span className="text-xs text-dark-600">({url})</span>
+            <span className="underline underline-offset-2">{part.text}</span>{' '}
+            <span className="text-xs text-dark-600">({part.url})</span>
           </span>
         ) : (
-          text
+          part.text
         )
       )}
-    </span>
+    </div>
   );
 }
 
 function ComparisonList({ list }: { list: DescriptionList }) {
-  const items = list.items.map(({ content, value, lists }, index) => (
+  const items = list.items.map(({ content, value }, index) => (
     <li key={index} value={value}>
-      <ComparisonText content={content} />
-      {lists.map((nested, position) => (
-        <ComparisonList key={position} list={nested} />
-      ))}
+      <ComparisonContent content={content} />
     </li>
   ));
   return list.ordered ? (
@@ -68,8 +74,10 @@ function ComparisonBlock({ block }: { block: Block | undefined }) {
   if (!block) return <span className="text-dark-400">—</span>;
   return (
     <div className="min-w-0 space-y-1">
-      <p className="text-xs font-medium text-dark-600">{block.kind}</p>
-      {block.list ? <ComparisonList list={block.list} /> : <ComparisonText content={block.content} />}
+      <p className="text-xs font-medium text-dark-600">
+        {[block.kind, ...block.quoteBoundaries.map(boundary => quoteLabels[boundary])].join(' · ')}
+      </p>
+      {block.list ? <ComparisonList list={block.list} /> : <ComparisonContent content={block.content} />}
       {block.media.map((image, index) => (
         <p key={index}>{image}</p>
       ))}

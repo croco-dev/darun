@@ -176,7 +176,8 @@ export class ProductDescriptionJobService {
           rendererVersion: candidateResult.rendererVersion,
         })
         .catch((error: unknown) => {
-          const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+          const cause =
+            error instanceof Error && 'cause' in error && error.cause instanceof Error ? error.cause : error;
           if (cause instanceof Error && cause.name === 'AbortError') throw cause;
           throw Object.assign(new Error('소개 후보를 저장하지 못했습니다.'), { retryable: isRetryableError(cause) });
         });

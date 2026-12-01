@@ -1,19 +1,22 @@
 import DOMPurify from 'dompurify';
 
-export type DescriptionText = { text: string; url?: string };
+export type DescriptionContent = { text: string; url?: string } | { list: DescriptionList };
 
 export type DescriptionList = {
   ordered: boolean;
   start?: number;
   reversed?: boolean;
-  items: { content: DescriptionText[]; value?: number; lists: DescriptionList[] }[];
+  items: { content: DescriptionContent[]; value?: number }[];
 };
+
+type QuoteBoundary = 'single' | 'start' | 'middle' | 'end';
 
 type DescriptionBlock = {
   kind: string;
-  content: DescriptionText[];
+  content: DescriptionContent[];
   list: DescriptionList | null;
   media: string[];
+  quoteBoundaries: QuoteBoundary[];
   markup: string;
   meaning: string;
 };
@@ -27,12 +30,12 @@ const groupTags = new Set(['ARTICLE', 'BLOCKQUOTE', 'DIV', 'SECTION', 'MAIN']);
 const listTags = new Set(['UL', 'OL']);
 const breaks = new Set(['BR', 'LI', 'P', 'TR', 'TD', 'TH']);
 
-function readText(root: Node): DescriptionText[] {
-  const content: DescriptionText[] = [];
+function readContent(root: Node): DescriptionContent[] {
+  const content: DescriptionContent[] = [];
 
   function append(text: string, url?: string) {
-    const previous = content.at(-1);
-    if (previous && !previous.url && !url) previous.text += text;
+    const previous = content[content.length - 1];
+    if (previous && 'text' in previous && !previous.url && !url) previous.text += text;
     else content.push({ text, url });
   }
 
@@ -43,6 +46,10 @@ function readText(root: Node): DescriptionText[] {
     }
     if (!(node instanceof Element)) return;
     const tag = node.tagName;
+    if (listTags.has(tag)) {
+      content.push({ list: describeList(node) });
+      return;
+    }
     const url = tag === 'A' && node.getAttribute('href');
     if (url) {
       append(node.textContent ?? '', url);
@@ -55,13 +62,17 @@ function readText(root: Node): DescriptionText[] {
 
   visit(root);
   return content
-    .map(({ text, url }, index) => {
+    .map((part, index) => {
+      if ('list' in part) return part;
+      const { text, url } = part;
       let condensed = text.replace(/[^\S\n]+/g, ' ').replace(/\n{2,}/g, '\n');
-      if (index === 0) condensed = condensed.trimStart();
-      if (index === content.length - 1) condensed = condensed.trimEnd();
+      const previous = content[index - 1];
+      const next = content[index + 1];
+      if (!previous || 'list' in previous) condensed = condensed.trimStart();
+      if (!next || 'list' in next) condensed = condensed.trimEnd();
       return { text: condensed, url };
     })
-    .filter(({ text, url }) => text || url);
+    .filter(part => 'list' in part || part.text || part.url);
 }
 
 function describeList(element: Element): DescriptionList {
@@ -69,17 +80,10 @@ function describeList(element: Element): DescriptionList {
     ordered: element.tagName === 'OL',
     start: element instanceof HTMLOListElement && element.hasAttribute('start') ? element.start : undefined,
     reversed: element instanceof HTMLOListElement && element.reversed,
-    items: Array.from(element.children, item => {
-      const inline = item.cloneNode(true) as Element;
-      for (const nestedList of inline.querySelectorAll('ol, ul')) nestedList.remove();
-      return {
-        content: readText(inline),
-        value: item instanceof HTMLLIElement && item.hasAttribute('value') ? item.value : undefined,
-        lists: Array.from(item.querySelectorAll('ol, ul'))
-          .filter(list => list.parentElement?.closest('li') === item)
-          .map(describeList),
-      };
-    }),
+    items: Array.from(element.children, item => ({
+      content: readContent(item),
+      value: item instanceof HTMLLIElement && item.hasAttribute('value') ? item.value : undefined,
+    })),
   };
 }
 
@@ -89,11 +93,17 @@ function describeMeaning(key: string, value: unknown): unknown {
 
 function readBlocks(html: string): DescriptionBlock[] {
   const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
-  function read(node: Node, insideQuote = false): DescriptionBlock[] {
+  function read(node: Node): DescriptionBlock[] {
     const element = node instanceof Element ? node : null;
     const tag = element?.tagName ?? '';
     if (element && groupTags.has(tag) && element.querySelector('p, h1, h2, h3, h4, h5, h6, ol, ul, table')) {
-      return Array.from(element.childNodes).flatMap(child => read(child, insideQuote || tag === 'BLOCKQUOTE'));
+      const blocks = Array.from(element.childNodes).flatMap(read);
+      if (tag !== 'BLOCKQUOTE') return blocks;
+      return blocks.map((block, index) => {
+        const boundary =
+          blocks.length === 1 ? 'single' : index === 0 ? 'start' : index === blocks.length - 1 ? 'end' : 'middle';
+        return { ...block, quoteBoundaries: [boundary, ...block.quoteBoundaries] };
+      });
     }
 
     const media = element
@@ -102,7 +112,7 @@ function readBlocks(html: string): DescriptionBlock[] {
         )
       : [];
     const list = element && listTags.has(tag) ? describeList(element) : null;
-    const content = list ? [] : readText(node);
+    const content = list ? [] : readContent(node);
     if (!content.length && !list?.items.length && !media.length) return [];
     const kind = /^H[1-6]$/.test(tag) ? `제목 ${tag[1]}` : list ? '목록' : tag === 'TABLE' ? '표' : '문단';
 
@@ -112,7 +122,8 @@ function readBlocks(html: string): DescriptionBlock[] {
         content,
         list,
         media,
-        markup: JSON.stringify([insideQuote, element?.outerHTML ?? content]),
+        quoteBoundaries: tag === 'BLOCKQUOTE' ? ['single'] : [],
+        markup: element?.outerHTML ?? JSON.stringify(content),
         meaning: JSON.stringify([kind, content, list, media], describeMeaning),
       },
     ];
@@ -140,7 +151,9 @@ export function compareDescriptionBlocks(currentHtml: string, candidateHtml: str
     const before = current[i];
     const after = candidate[j];
     if (before && after && before.meaning === after.meaning) {
-      changes.push({ type: before.markup === after.markup ? 'same' : 'format', before, after });
+      const sameFormat =
+        before.markup === after.markup && before.quoteBoundaries.join() === after.quoteBoundaries.join();
+      changes.push({ type: sameFormat ? 'same' : 'format', before, after });
       i++;
       j++;
     } else if (before && (!after || remainingMatches[i + 1][j] >= remainingMatches[i][j + 1])) {
