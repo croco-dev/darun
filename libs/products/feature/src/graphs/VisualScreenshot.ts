@@ -16,6 +16,9 @@ export class VisualScreenshot {
   imageAlt: string;
 
   @Field(() => String, { nullable: true })
+  visibleText?: string | null;
+
+  @Field(() => String, { nullable: true })
   title?: string | null;
 
   @Field(() => VisualPlatformGraph, { nullable: true })

@@ -4,6 +4,7 @@ import {
   ProductScreenshotRepository,
   type ScreenshotImageReplacement,
   type ScreenshotImageAssets,
+  type ScreenshotVisibleTextEdit,
   VisualScreenshotFilter,
   VisualScreenshotWithProduct,
   VisualUiElement,
@@ -13,6 +14,7 @@ import {
   productScreenshotUsedByFeatures,
   productScreenshotOrderChanged,
   productScreenshotImageChanged,
+  productScreenshotTextChanged,
   productInvalidArgs,
   productUpdateFailed,
 } from '@darun/products-domain';
@@ -42,10 +44,14 @@ import { recordVisualView } from './recordVisualView';
 import { matchesScreenshotAssetReference } from './screenshotAssetReference';
 import { writeVisualSave } from './writeVisualSave';
 
-type ScreenshotRow = Omit<typeof productScreenshots.$inferSelect, 'imageAssetKey'>;
+type ScreenshotRow = Omit<
+  typeof productScreenshots.$inferSelect,
+  'imageAssetKey' | 'visibleText' | 'basedOnImageRevision' | 'textVersion'
+>;
 const galleryOrder = [desc(productScreenshots.priority), asc(productScreenshots.id)];
 
 type VisualScreenshotRow = ScreenshotRow & {
+  visibleText: string | null;
   productName: string | null;
   productSlug: string | null;
   productSummary: string | null;
@@ -68,6 +74,7 @@ function toDomain(row: ScreenshotRow): ProductScreenshot {
 function toVisualWithProduct(row: VisualScreenshotRow): VisualScreenshotWithProduct {
   return {
     ...toDomain(row),
+    visibleText: row.visibleText,
     productName: row.productName ?? '',
     productSlug: row.productSlug ?? '',
     productSummary: row.productSummary ?? '',
@@ -76,6 +83,11 @@ function toVisualWithProduct(row: VisualScreenshotRow): VisualScreenshotWithProd
 }
 
 const escapeLikeLiteral = (value: string) => value.replace(/([\\%_])/g, '\\$1');
+
+const confirmedVisibleText = sql<string | null>`CASE
+  WHEN ${productScreenshots.basedOnImageRevision} = ${productScreenshots.imageRevision}
+  THEN ${productScreenshots.visibleText}
+END`;
 
 function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
   const conditions = [publicProduct];
@@ -106,7 +118,8 @@ function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
         sql`${products.name} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${products.slug} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${productScreenshots.title} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${productScreenshots.imageAlt} ILIKE ${pattern} ESCAPE '\\'`
+        sql`${productScreenshots.imageAlt} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${confirmedVisibleText} ILIKE ${pattern} ESCAPE '\\'`
       )!
     );
   }
@@ -120,6 +133,7 @@ const visualScreenshotColumns = {
   imageUrl: productScreenshots.imageUrl,
   imageAlt: productScreenshots.imageAlt,
   imageRevision: productScreenshots.imageRevision,
+  visibleText: confirmedVisibleText,
   title: productScreenshots.title,
   platform: productScreenshots.platform,
   screenType: productScreenshots.screenType,
@@ -129,6 +143,16 @@ const visualScreenshotColumns = {
   productSlug: products.slug,
   productSummary: products.summary,
   productLogoUrl: products.logoUrl,
+};
+
+const screenshotVisibleTextColumns = {
+  id: productScreenshots.id,
+  imageUrl: productScreenshots.imageUrl,
+  imageAlt: productScreenshots.imageAlt,
+  imageRevision: productScreenshots.imageRevision,
+  visibleText: productScreenshots.visibleText,
+  basedOnImageRevision: productScreenshots.basedOnImageRevision,
+  textVersion: productScreenshots.textVersion,
 };
 
 /**
@@ -277,6 +301,46 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     const result = await this.db.select().from(productScreenshots).where(eq(productScreenshots.id, id)).limit(1);
 
     return result[0] ? toDomain(result[0]) : null;
+  }
+
+  async findVisibleText(productId: string, id: string) {
+    const [snapshot] = await this.db
+      .select(screenshotVisibleTextColumns)
+      .from(productScreenshots)
+      .where(and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId)));
+    if (!snapshot) throw productScreenshotNotFound();
+    return snapshot;
+  }
+
+  updateVisibleText({
+    id,
+    productId,
+    expectedImageRevision,
+    expectedTextVersion,
+    visibleText,
+  }: ScreenshotVisibleTextEdit) {
+    return this.db.transaction(async tx => {
+      const owner = and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId));
+      const [current] = await tx
+        .select(screenshotVisibleTextColumns)
+        .from(productScreenshots)
+        .where(owner)
+        .for('update');
+      if (!current) throw productScreenshotNotFound();
+      if (current.imageRevision !== expectedImageRevision) throw productScreenshotImageChanged();
+      if (current.textVersion !== expectedTextVersion) throw productScreenshotTextChanged();
+
+      const basedOnImageRevision = visibleText === null ? null : current.imageRevision;
+      if (visibleText === current.visibleText && basedOnImageRevision === current.basedOnImageRevision) return current;
+
+      const [updated] = await tx
+        .update(productScreenshots)
+        .set({ visibleText, basedOnImageRevision, textVersion: current.textVersion + 1 })
+        .where(owner)
+        .returning(screenshotVisibleTextColumns);
+      if (!updated) throw productScreenshotNotFound();
+      return updated;
+    });
   }
 
   async findImageReplacementReview(productId: string, id: string) {

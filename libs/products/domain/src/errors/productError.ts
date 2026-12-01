@@ -11,6 +11,7 @@ export enum ProductError {
   ScreenshotUsedByFeatures = 'product-screenshot/used-by-features',
   ScreenshotOrderChanged = 'product-screenshot/order-changed',
   ScreenshotImageChanged = 'product-screenshot/image-changed',
+  ScreenshotTextChanged = 'product-screenshot/text-changed',
   InvalidArgs = 'product/invalid-args',
   IdempotencyKeyConflict = 'IDEMPOTENCY_KEY_CONFLICT',
   CompanyNotFound = 'product/company-not-found',
@@ -42,6 +43,11 @@ export const productScreenshotImageChanged = () =>
   createDomainError(
     ProductError.ScreenshotImageChanged,
     '스크린샷 이미지가 바뀌었습니다. 최신 이미지를 다시 확인해 주세요.'
+  );
+export const productScreenshotTextChanged = () =>
+  createDomainError(
+    ProductError.ScreenshotTextChanged,
+    '저장된 화면 문구가 바뀌었습니다. 최신 문구를 다시 확인해 주세요.'
   );
 export const productInvalidArgs = (message?: string) => createDomainError(ProductError.InvalidArgs, message);
 export const productIdempotencyKeyConflict = (message?: string) =>

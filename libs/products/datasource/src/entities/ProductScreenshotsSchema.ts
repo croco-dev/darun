@@ -12,6 +12,9 @@ export const productScreenshots = pgTable(
     imageAlt: varchar('image_alt', { length: 100 }).notNull(),
     imageRevision: integer('image_revision').notNull().default(1),
     imageAssetKey: text('image_asset_key'),
+    visibleText: text('visible_text'),
+    basedOnImageRevision: integer('based_on_image_revision'),
+    textVersion: integer('text_version').notNull().default(0),
     title: varchar('title', { length: 100 }),
     platform: varchar('platform', { length: 16 }),
     screenType: varchar('screen_type', { length: 32 }),
@@ -24,6 +27,16 @@ export const productScreenshots = pgTable(
     index('product_screenshots_image_url_idx').using('hash', table.imageUrl),
     index('product_screenshots_image_asset_key_idx').using('hash', table.imageAssetKey),
     check('product_screenshots_image_revision_check', sql`${table.imageRevision} >= 1`),
+    check(
+      'product_screenshots_visible_text_check',
+      sql`${table.textVersion} >= 0 AND (
+        (${table.visibleText} IS NULL AND ${table.basedOnImageRevision} IS NULL)
+        OR (${table.visibleText} IS NOT NULL AND ${table.basedOnImageRevision} IS NOT NULL
+          AND char_length(${table.visibleText}) BETWEEN 1 AND 5000
+          AND ${table.basedOnImageRevision} BETWEEN 1 AND ${table.imageRevision}
+          AND ${table.textVersion} >= 1)
+      )`
+    ),
     check(
       'product_screenshots_platform_check',
       sql`${table.platform} IS NULL OR ${table.platform} IN ('WEB', 'IOS', 'ANDROID')`

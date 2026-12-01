@@ -91,6 +91,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/service-web/app/container.ts',
       'apps/service-web/lib/seo/url.ts',
       'apps/visual-web/app/container.ts',
+      'apps/visual-web/features/screenshots/visibleTextSchemaCompatibility.ts',
     ])
       copy(relative);
 
@@ -124,7 +125,11 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       assert.equal(task().hash, baseline.hash, 'restoring the source should restore the successful cache');
     }
 
-    for (const relative of ['apps/service-web/lib/seo/url.ts', 'apps/admin-web/app/container.ts']) {
+    for (const relative of [
+      'apps/service-web/lib/seo/url.ts',
+      'apps/admin-web/app/container.ts',
+      'apps/visual-web/features/screenshots/visibleTextSchemaCompatibility.ts',
+    ]) {
       const target = path.join(fixture, relative);
       const original = readFileSync(target, 'utf8');
       writeFileSync(target, `${original}\n// cache invalidation probe\n`);

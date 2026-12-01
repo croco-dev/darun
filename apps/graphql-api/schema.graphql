@@ -254,6 +254,16 @@ input AdminRenameCategoryInput {
   labelKo: String!
 }
 
+type AdminScreenshotVisibleText {
+  basedOnImageRevision: Int
+  id: ID!
+  imageAlt: String!
+  imageRevision: Int!
+  imageUrl: String!
+  textVersion: Int!
+  visibleText: String
+}
+
 type ApplyProductDescriptionCandidatePayload {
   alreadyApplied: Boolean!
   job: ProductDescriptionJob!
@@ -596,6 +606,7 @@ type Mutation {
   updateProductLink(id: String!, input: UpdateProductLinkInput!, slug: String!): UpdateProductLinkPayload!
   updateProductScreenshot(input: UpdateProductScreenshotInput!): UpdateProductScreenshotPayload!
   updateProductTags(input: UpdateProductTagsInput!, slug: String!): UpdateProductTagsPayload!
+  updateScreenshotVisibleText(input: UpdateScreenshotVisibleTextInput!): AdminScreenshotVisibleText!
   upvoteProduct(slug: String!): UpvoteProductPayload!
 }
 
@@ -819,6 +830,7 @@ type Query {
   adminProductResearchJobs(after: String, first: Int! = 20): AdminProductResearchJobPage!
   adminProductUsageConditions(slug: String!): AdminProductUsageConditions
   adminProductVisibility(slug: String!): AdminProductVisibility
+  adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
   allCompanies(page: Int!): CompanyPagination!
   allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
@@ -1168,6 +1180,14 @@ type UpdateProductTagsPayload {
   product: Product
 }
 
+input UpdateScreenshotVisibleTextInput {
+  expectedImageRevision: Int!
+  expectedTextVersion: Int!
+  id: ID!
+  productId: ID!
+  visibleText: String
+}
+
 type UpvoteProductPayload {
   product: Product
 }
@@ -1249,6 +1269,7 @@ type VisualScreenshot {
   product: Product!
   screenType: VisualScreenType
   title: String
+  visibleText: String
 }
 
 type VisualScreenshotConnection {

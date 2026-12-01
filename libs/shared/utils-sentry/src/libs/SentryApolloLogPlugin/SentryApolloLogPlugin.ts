@@ -22,6 +22,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['setProductFeatureArchived', ['note']],
   ['updateManualAlternativeDescription', ['reasonKo', 'differenceKo', 'reasonEn', 'differenceEn']],
   ['replaceProductScreenshotImage', ['imageUrl', 'imageAlt']],
+  ['updateScreenshotVisibleText', ['visibleText']],
   ['updateProductScreenshot', ['expectedImageUrl']],
   ['createProduct', ['officialUrl']],
 ]);
