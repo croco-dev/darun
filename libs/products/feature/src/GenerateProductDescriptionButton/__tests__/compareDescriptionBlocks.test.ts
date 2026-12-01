@@ -81,4 +81,19 @@ describe('상품 소개 비교', () => {
       { type: 'format', before: { quoteBoundaries: ['end'] }, after: { quoteBoundaries: ['single'] } },
     ]);
   });
+
+  it('같은 문장이 반복되면 서식까지 일치하는 문단을 유지한다', () => {
+    const saved = '<p>웹에서 지원합니다.</p><blockquote><p>웹에서 지원합니다.</p></blockquote>';
+    const candidate = '<blockquote><p>웹에서 지원합니다.</p></blockquote>';
+    expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([
+      { type: 'removed', before: { quoteBoundaries: [] } },
+      { type: 'same', before: { quoteBoundaries: ['single'] } },
+    ]);
+  });
+
+  it('같은 링크의 경계에서 공백만 옮겨지면 서식 변경으로 본다', () => {
+    const saved = '<p>빠른<a href="/guide"> 안내</a>를 읽어보세요.</p>';
+    const candidate = '<p>빠른 <a href="/guide">안내</a>를 읽어보세요.</p>';
+    expect(compareDescriptionBlocks(saved, candidate)).toMatchObject([{ type: 'format' }]);
+  });
 });

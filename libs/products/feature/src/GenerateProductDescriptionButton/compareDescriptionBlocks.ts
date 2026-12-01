@@ -52,7 +52,15 @@ function readContent(root: Node): DescriptionContent[] {
     }
     const url = tag === 'A' && node.getAttribute('href');
     if (url) {
-      append(node.textContent ?? '', url);
+      const text = node.textContent ?? '';
+      const label = text.trim();
+      if (label) {
+        append(text.match(/^\s+/)?.[0] ?? '');
+        append(label, url);
+        append(text.match(/\s+$/)?.[0] ?? '');
+      } else {
+        append(text, url);
+      }
       return;
     }
     if (breaks.has(tag)) append('\n');
@@ -131,16 +139,23 @@ function readBlocks(html: string): DescriptionBlock[] {
   return Array.from(fragment.childNodes).flatMap(node => read(node));
 }
 
+function sameFormatting(before: DescriptionBlock, after: DescriptionBlock): boolean {
+  return before.markup === after.markup && before.quoteBoundaries.join() === after.quoteBoundaries.join();
+}
+
 export function compareDescriptionBlocks(currentHtml: string, candidateHtml: string): DescriptionChange[] {
   const current = readBlocks(currentHtml);
   const candidate = readBlocks(candidateHtml);
-  const remainingMatches = Array.from({ length: current.length + 1 }, () => new Uint32Array(candidate.length + 1));
+  const matchScore = Math.min(current.length, candidate.length) + 1;
+  const remainingScores = Array.from({ length: current.length + 1 }, () => new Float64Array(candidate.length + 1));
   for (let i = current.length - 1; i >= 0; i--) {
     for (let j = candidate.length - 1; j >= 0; j--) {
-      remainingMatches[i][j] =
+      const skip = Math.max(remainingScores[i + 1][j], remainingScores[i][j + 1]);
+      const paired =
         current[i].meaning === candidate[j].meaning
-          ? remainingMatches[i + 1][j + 1] + 1
-          : Math.max(remainingMatches[i + 1][j], remainingMatches[i][j + 1]);
+          ? remainingScores[i + 1][j + 1] + matchScore + Number(sameFormatting(current[i], candidate[j]))
+          : 0;
+      remainingScores[i][j] = Math.max(skip, paired);
     }
   }
 
@@ -150,13 +165,16 @@ export function compareDescriptionBlocks(currentHtml: string, candidateHtml: str
   while (i < current.length || j < candidate.length) {
     const before = current[i];
     const after = candidate[j];
-    if (before && after && before.meaning === after.meaning) {
-      const sameFormat =
-        before.markup === after.markup && before.quoteBoundaries.join() === after.quoteBoundaries.join();
-      changes.push({ type: sameFormat ? 'same' : 'format', before, after });
+    if (
+      before &&
+      after &&
+      before.meaning === after.meaning &&
+      remainingScores[i][j] === remainingScores[i + 1][j + 1] + matchScore + Number(sameFormatting(before, after))
+    ) {
+      changes.push({ type: sameFormatting(before, after) ? 'same' : 'format', before, after });
       i++;
       j++;
-    } else if (before && (!after || remainingMatches[i + 1][j] >= remainingMatches[i][j + 1])) {
+    } else if (before && (!after || remainingScores[i + 1][j] >= remainingScores[i][j + 1])) {
       changes.push({ type: 'removed', before });
       i++;
     } else {
