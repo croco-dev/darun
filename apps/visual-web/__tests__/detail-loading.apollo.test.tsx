@@ -24,6 +24,7 @@ const screenshot = {
   title: '검색 화면',
   imageUrl: '/search.svg',
   imageAlt: '검색',
+  visibleText: '저장된 검색 50%_\\\n<em>다시 열기</em>',
   platform: 'WEB' as const,
   screenType: 'SEARCH' as const,
   product,
@@ -206,6 +207,9 @@ it('다른 상세로 이동하면 이전 연관 응답과 오류는 현재 상�
 it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공 후 새 카드에서 키보드 탐색을 이어간다', async () => {
   const f = fixture();
   render(<ScreenshotDetail id="shot" initialDetail={screenshot} />, { wrapper: f.wrapper });
+  const transcript = screen.getByRole('region', { name: '화면 속 문구' });
+  expect(transcript.querySelector('p')?.textContent).toBe(screenshot.visibleText);
+  expect(transcript.querySelector('em')).toBeNull();
   const edge = (id: number) => ({
     node: { ...flow, id: `flow-${id}`, title: `플로 ${id}` },
   });

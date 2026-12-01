@@ -143,6 +143,7 @@ const View = ({
     id,
     imageUrl,
     imageAlt,
+    visibleText,
     title,
     platform,
     screenType,
@@ -207,9 +208,29 @@ const View = ({
         </div>
 
         <div className="grid w-full grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_220px]">
-          <section aria-label="스크린샷 크게 보기" className="min-w-0 bg-surface-100 p-3 md:p-5">
-            <ScreenshotImage src={imageUrl} alt={imageAlt} variant="detail" onZoom={() => setZoomedScreenshotId(id)} />
-          </section>
+          <div className="grid min-w-0 gap-4">
+            <section aria-label="스크린샷 크게 보기" className="min-w-0 bg-surface-100 p-3 md:p-5">
+              <ScreenshotImage
+                src={imageUrl}
+                alt={imageAlt}
+                variant="detail"
+                onZoom={() => setZoomedScreenshotId(id)}
+              />
+            </section>
+            {visibleText && (
+              <section
+                aria-labelledby="screenshot-visible-text-heading"
+                className="min-w-0 rounded-xl border border-dark-150 bg-white p-4"
+              >
+                <h2 id="screenshot-visible-text-heading" className="mb-2 text-lg font-bold text-dark-900">
+                  화면 속 문구
+                </h2>
+                <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-dark-800">
+                  {visibleText}
+                </p>
+              </section>
+            )}
+          </div>
 
           <aside className="flex min-w-0 flex-col gap-5 self-start border-t border-dark-150 pt-5 lg:sticky lg:top-20">
             <div className="flex flex-col gap-2">

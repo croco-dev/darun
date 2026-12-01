@@ -28,6 +28,7 @@ import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ScreenshotImageReplacementEditor } from './ScreenshotImageReplacementEditor';
+import { ScreenshotVisibleTextEditor } from './ScreenshotVisibleTextEditor';
 
 gql`
   query GetProductScreenshotsOnDetailSection($slug: String!) {
@@ -430,6 +431,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [replacement, setReplacement] = useState<{ id: string; productId: string; slug: string } | null>(null);
+  const [textEdit, setTextEdit] = useState<{ id: string; productId: string; slug: string } | null>(null);
+  const textEditTrigger = useRef<HTMLButtonElement>(null);
   const [orderDraft, setOrderDraft] = useState<ScreenshotOrderDraft | null>(null);
   const [orderFailure, setOrderFailure] = useState<{ draft: ScreenshotOrderDraft; conflict: boolean } | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
@@ -848,9 +851,33 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                       이미지 교체 및 기록
                     </button>
                   )}
+                {product?.id && currentRows.has(screenshot.id) && (
+                  <button
+                    type="button"
+                    disabled={textEdit?.slug === slug || deletingId !== null}
+                    onClick={event => {
+                      textEditTrigger.current = event.currentTarget;
+                      setTextEdit({ id: screenshot.id, productId: product.id, slug });
+                    }}
+                    className="mt-1 min-h-8 self-start rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                  >
+                    화면 속 문구 편집
+                  </button>
+                )}
               </li>
             ))}
           </ol>
+        )}
+        {textEdit?.slug === slug && (
+          <ScreenshotVisibleTextEditor
+            key={textEdit.id}
+            id={textEdit.id}
+            productId={textEdit.productId}
+            onClose={() => {
+              setTextEdit(null);
+              requestAnimationFrame(() => textEditTrigger.current?.focus());
+            }}
+          />
         )}
         {activeReplacement && (
           <ScreenshotImageReplacementEditor

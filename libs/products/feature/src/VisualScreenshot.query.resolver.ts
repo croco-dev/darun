@@ -29,6 +29,7 @@ export function toGraphVisualScreenshot(screenshot: VisualScreenshotWithProduct)
     id: screenshot.id,
     imageUrl: screenshot.imageUrl,
     imageAlt: screenshot.imageAlt,
+    visibleText: screenshot.visibleText ?? null,
     title: screenshot.title ?? null,
     platform: screenshot.platform ?? null,
     screenType: screenshot.screenType ?? null,

@@ -10,6 +10,8 @@ import {
   GetPublishedProduct,
   GetVisualFlowById,
   GetVisualScreenshotById,
+  GetVisualScreenshots,
+  ManageScreenshotVisibleText,
   ReorderProductScreenshots,
   ReplaceProductScreenshotImage,
 } from '@darun/products-domain';
@@ -17,6 +19,7 @@ import {
   ProductQueryResolver,
   ProductScreenshotImageReplacementResolver,
   ProductScreenshotOrderMutationResolver,
+  ScreenshotVisibleTextResolver,
   VisualFlowQueryResolver,
   VisualScreenshotQueryResolver,
 } from '@darun/products-feature/server';
@@ -62,6 +65,31 @@ const replacementReview = `{
   }
 }`;
 
+const textMutation = `
+  mutation EditText($input: UpdateScreenshotVisibleTextInput!) {
+    updateScreenshotVisibleText(input: $input) {
+      id imageAlt imageRevision visibleText basedOnImageRevision textVersion
+    }
+  }
+`;
+const textReview = `
+  query ReviewText($productId: ID!, $id: ID!) {
+    adminScreenshotVisibleText(productId: $productId, id: $id) {
+      id imageAlt imageRevision visibleText basedOnImageRevision textVersion
+    }
+  }
+`;
+const publicText = `query ReadText($id: String!) { visualScreenshot(id: $id) { imageAlt visibleText } }`;
+const textSearch = `
+  query FindText($query: String!, $platform: VisualPlatform, $sort: VisualSort, $after: String, $page: Int) {
+    visualScreenshots(query: $query, platform: $platform, sort: $sort, after: $after, page: $page, first: 1) {
+      totalCount
+      edges { node { id } }
+      pageInfo { endCursor hasNextPage }
+    }
+  }
+`;
+
 const reorderMutation = `
   mutation Reorder($productId: ID!, $orderedIds: [ID!]!, $expectedOrderIds: [ID!]!, $expectedCoverId: ID) {
     reorderProductScreenshots(
@@ -101,8 +129,10 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     const replacement = new ProductScreenshotImageReplacementResolver(
       new ReplaceProductScreenshotImage(screenshotsRepository, createCloudinaryScreenshotImages('fixture', 'local'))
     );
+    const text = new ScreenshotVisibleTextResolver(new ManageScreenshotVisibleText(screenshotsRepository));
     const visualScreenshot = Object.assign(Object.create(VisualScreenshotQueryResolver.prototype), {
       getVisualScreenshotByIdUseCase: new GetVisualScreenshotById(screenshotsRepository),
+      getVisualScreenshotsUseCase: new GetVisualScreenshots(screenshotsRepository),
     });
     const visualFlow = Object.assign(Object.create(VisualFlowQueryResolver.prototype), {
       getVisualFlowByIdUseCase: new GetVisualFlowById(new PostgresqlProductFlowRepository(db)),
@@ -111,6 +141,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
       [ProductQueryResolver, query],
       [ProductScreenshotOrderMutationResolver, mutation],
       [ProductScreenshotImageReplacementResolver, replacement],
+      [ScreenshotVisibleTextResolver, text],
       [VisualScreenshotQueryResolver, visualScreenshot],
       [VisualFlowQueryResolver, visualFlow],
     ]);
@@ -120,6 +151,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
           ProductQueryResolver,
           ProductScreenshotOrderMutationResolver,
           ProductScreenshotImageReplacementResolver,
+          ScreenshotVisibleTextResolver,
           VisualScreenshotQueryResolver,
           VisualFlowQueryResolver,
         ],
@@ -196,6 +228,142 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   }
 
   const priorities = () => sql`select id, priority from product_screenshots order by id`;
+
+  const editText = (visibleText: string | null | undefined, overrides: Record<string, unknown> = {}, admin = true) =>
+    execute(
+      textMutation,
+      { input: { productId, id: 'a', expectedImageRevision: 1, expectedTextVersion: 0, visibleText, ...overrides } },
+      admin
+    );
+
+  async function findText(query: string, overrides: Record<string, unknown> = {}) {
+    const result = await execute(textSearch, { query, ...overrides }, false);
+    expect(result.errors).toBeUndefined();
+    return result.data?.visualScreenshots as {
+      totalCount: number;
+      edges: { node: { id: string } }[];
+      pageInfo: { endCursor: string; hasNextPage: boolean };
+    };
+  }
+
+  it('keeps text with its confirmed image, allows reconfirming and clearing it, and preserves alt', async () => {
+    const phrase = '정기 결제 안내';
+    const visibleText = `  ${phrase}\nRenewal <em>details</em> \\%_  `;
+    const review = () => execute(textReview, { productId, id: 'a' });
+    const read = () => execute(publicText, { id: 'a' }, false);
+    expect((await review()).data?.adminScreenshotVisibleText).toMatchObject({
+      visibleText: null,
+      basedOnImageRevision: null,
+      textVersion: 0,
+    });
+    expect((await editText(visibleText)).data?.updateScreenshotVisibleText).toEqual({
+      id: 'a',
+      imageAlt: 'A',
+      imageRevision: 1,
+      visibleText,
+      basedOnImageRevision: 1,
+      textVersion: 1,
+    });
+    expect((await read()).data).toEqual({ visualScreenshot: { imageAlt: 'A', visibleText } });
+    expect((await findText(phrase)).edges).toEqual([{ node: { id: 'a' } }]);
+    expect(await sql`select * from product_content_sync_intents`).toHaveLength(0);
+
+    const replaced = await execute(replacementMutation, { input: replacementInput });
+    expect(replaced.errors).toBeUndefined();
+    expect((await editText(visibleText, { expectedTextVersion: 1 })).errors?.[0]?.extensions.code).toBe(
+      'product-screenshot/image-changed'
+    );
+    expect((await review()).data?.adminScreenshotVisibleText).toMatchObject({
+      visibleText,
+      imageRevision: 2,
+      basedOnImageRevision: 1,
+      textVersion: 1,
+    });
+    expect((await read()).data).toEqual({ visualScreenshot: { imageAlt: 'New checkout', visibleText: null } });
+    expect(await findText(phrase)).toMatchObject({ totalCount: 0, edges: [] });
+    expect(await findText(phrase, { sort: 'POPULAR' })).toMatchObject({ totalCount: 0, edges: [] });
+
+    const reconfirmed = await editText(visibleText, { expectedImageRevision: 2, expectedTextVersion: 1 });
+    expect(reconfirmed.data?.updateScreenshotVisibleText).toMatchObject({
+      visibleText,
+      basedOnImageRevision: 2,
+      textVersion: 2,
+    });
+    expect((await read()).data).toEqual({ visualScreenshot: { imageAlt: 'New checkout', visibleText } });
+    expect((await findText(phrase)).totalCount).toBe(1);
+    const cleared = await editText(null, { expectedImageRevision: 2, expectedTextVersion: 2 });
+    expect(cleared.data?.updateScreenshotVisibleText).toMatchObject({
+      visibleText: null,
+      basedOnImageRevision: null,
+      textVersion: 3,
+    });
+    expect((await read()).data).toEqual({ visualScreenshot: { imageAlt: 'New checkout', visibleText: null } });
+    expect((await findText(phrase)).totalCount).toBe(0);
+  });
+
+  it('uses literal search and the same public filters for count, latest cursors and popular pages', async () => {
+    const first = '01JAAAAAAAAAAAAAAAAAAAAAAA';
+    const second = '01JBBBBBBBBBBBBBBBBBBBBBBB';
+    const phrase = '할인 50%_\\done';
+    await sql`update products set visibility_paused = true where id = 'other'`;
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, platform)
+      values (${first}, 'gallery', '/first.png', 'First', 'WEB'), (${second}, 'gallery', '/second.png', 'Second', 'WEB'),
+        ('decoy', 'gallery', '/decoy.png', 'Decoy', 'WEB')`;
+    const edits = await Promise.all([
+      editText(phrase, { id: first }),
+      editText(phrase, { id: second }),
+      editText(phrase, { id: 'b' }),
+      editText(phrase, { id: 'x', productId: 'other' }),
+      editText('할인 50AB_\\done'),
+      editText('할인 50%Z\\done', { id: 'decoy' }),
+    ]);
+    expect(edits.every(result => result.errors === undefined)).toBe(true);
+    expect((await execute(publicText, { id: 'x' }, false)).data).toEqual({ visualScreenshot: null });
+    expect((await findText(phrase)).totalCount).toBe(3);
+    const latest = await findText(phrase, { platform: 'WEB' });
+    expect(latest).toMatchObject({ totalCount: 2, edges: [{ node: { id: second } }], pageInfo: { hasNextPage: true } });
+    expect(await findText(phrase, { platform: 'WEB', after: latest.pageInfo.endCursor })).toMatchObject({
+      totalCount: 2,
+      edges: [{ node: { id: first } }],
+      pageInfo: { hasNextPage: false },
+    });
+    expect(await findText(phrase, { platform: 'WEB', sort: 'POPULAR', page: 2 })).toMatchObject({
+      totalCount: 2,
+      edges: [{ node: { id: first } }],
+      pageInfo: { hasNextPage: false },
+    });
+  });
+
+  it('requires an admin, the owning product and current text version before accepting an edit', async () => {
+    expect((await execute(textReview, { productId, id: 'a' }, false)).errors).toBeDefined();
+    expect((await editText('denied', {}, false)).errors).toBeDefined();
+    expect((await editText('wrong product', { productId: 'other' })).errors?.[0]?.extensions.code).toBe(
+      'product-screenshot/not-found'
+    );
+    for (const invalid of [undefined, ' ']) {
+      expect((await editText(invalid)).errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    }
+    const phrases = ['결제 승인', '사용자 등록'];
+    const outcomes = await Promise.all(phrases.map(phrase => editText(phrase)));
+    const winner = outcomes.findIndex(result => !result.errors);
+    expect(winner).toBeGreaterThanOrEqual(0);
+    expect(outcomes[1 - winner].errors?.[0]?.extensions.code).toBe('product-screenshot/text-changed');
+    expect((await execute(publicText, { id: 'a' }, false)).data).toEqual({
+      visualScreenshot: { imageAlt: 'A', visibleText: phrases[winner] },
+    });
+  });
+
+  it('stores 5,000 Unicode code points and leaves the saved text intact when the next edit exceeds the limit', async () => {
+    const visibleText = '가😀'.repeat(2500);
+    const saved = await editText(visibleText);
+    expect(saved.errors).toBeUndefined();
+    expect((await editText(`${visibleText}다`, { expectedTextVersion: 1 })).errors?.[0]?.extensions.code).toBe(
+      'product/invalid-args'
+    );
+    expect((await execute(publicText, { id: 'a' }, false)).data).toEqual({
+      visualScreenshot: { imageAlt: 'A', visibleText },
+    });
+  });
 
   it('updates public screenshot and both flow images without replacing their IDs, steps or account save', async () => {
     await sql`update product_screenshots set priority = 7, platform = 'WEB', title = 'Checkout' where id = 'a'`;

@@ -4,10 +4,15 @@ import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions 
 import type {
   CreateProduct,
   ManageCategoryDictionary,
+  ManageScreenshotVisibleText,
   ReorderProductScreenshots,
   UpdateProductFeature,
 } from '@darun/products-domain';
-import { ProductMutationResolver, ProductScreenshotOrderMutationResolver } from '@darun/products-feature/server';
+import {
+  ProductMutationResolver,
+  ProductScreenshotOrderMutationResolver,
+  ScreenshotVisibleTextResolver,
+} from '@darun/products-feature/server';
 import type { Drizzle } from '@darun/provider-database';
 import type { AlternativeProductDescription } from '@darun/recommendation-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
@@ -56,6 +61,13 @@ beforeAll(async () => {
       );
     },
   } as ReorderProductScreenshots);
+  const screenshotText = new ScreenshotVisibleTextResolver({
+    async update({ visibleText }) {
+      throw Object.assign(new Error(`Synthetic screenshot text write failure: ${visibleText}`), {
+        params: [visibleText],
+      });
+    },
+  } as ManageScreenshotVisibleText);
   const candidates = new ExistingProductCandidatesResolver({
     async find(_name, officialUrl) {
       throw new Error(`Synthetic lookup failure: ${officialUrl}`);
@@ -118,6 +130,7 @@ beforeAll(async () => {
     [AdminCompanyCorrectionsResolver, corrections],
     [FeatureMutationResolver, feature],
     [ProductScreenshotOrderMutationResolver, order],
+    [ScreenshotVisibleTextResolver, screenshotText],
   ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
@@ -145,6 +158,7 @@ beforeAll(async () => {
         AdminCompanyCorrectionsResolver,
         FeatureMutationResolver,
         ProductScreenshotOrderMutationResolver,
+        ScreenshotVisibleTextResolver,
       ],
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
@@ -627,6 +641,42 @@ it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소
   expect(events).toHaveLength(1);
   expect(events[0].extra?.query).toContain('ScreenshotMetadataTelemetry');
   expect(JSON.stringify(events[0])).not.toContain(expectedImageUrl);
+});
+
+it('화면 문구 저장이 실패하면 전송한 텍스트를 진단 이벤트에서 가린다', async () => {
+  const visibleText = `합성 화면 문구 ${randomUUID()}\n결제 안내`;
+  const body = {
+    query: `mutation ScreenshotVisibleTextTelemetry($input: UpdateScreenshotVisibleTextInput!) {
+      saved: updateScreenshotVisibleText(input: $input) { id }
+    }`,
+    variables: {
+      input: {
+        id: 'fixture-screen',
+        productId: 'fixture-product',
+        expectedImageRevision: 1,
+        expectedTextVersion: 0,
+        visibleText,
+      },
+    },
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0].extensions.code).toBe('INTERNAL_SERVER_ERROR');
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('ScreenshotVisibleTextTelemetry');
+  const serialized = JSON.stringify(events[0]);
+  expect(serialized).not.toContain(JSON.stringify(visibleText).slice(1, -1));
+  expect(serialized).not.toContain(encodeURIComponent(visibleText));
 });
 
 it.each(['필수 필드 누락', '숫자 입력'] as const)(

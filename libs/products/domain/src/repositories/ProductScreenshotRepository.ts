@@ -5,6 +5,7 @@ import type { VisualUiElement } from '../entities/VisualUiElement';
 import type { VisualSaveCursor } from './VisualSaveCursor';
 
 export type VisualScreenshotWithProduct = ProductScreenshot & {
+  visibleText?: string | null;
   productName: string;
   productSlug: string;
   productSummary: string;
@@ -51,6 +52,24 @@ export type ScreenshotImageReplacementReview = {
   history: ScreenshotImageReplacementRecord[];
 };
 
+export type ScreenshotVisibleText = {
+  id: string;
+  imageUrl: string;
+  imageAlt: string;
+  imageRevision: number;
+  visibleText: string | null;
+  basedOnImageRevision: number | null;
+  textVersion: number;
+};
+
+export type ScreenshotVisibleTextEdit = {
+  id: string;
+  productId: string;
+  expectedImageRevision: number;
+  expectedTextVersion: number;
+  visibleText: string | null;
+};
+
 export interface ProductScreenshotRepository {
   findManyByProductIdSortByPriorityDesc(productId: string): Promise<ProductScreenshot[]>;
   reorder(
@@ -63,6 +82,8 @@ export interface ProductScreenshotRepository {
   insert(productScreenshot: ProductScreenshot, requestId?: string): Promise<ProductScreenshot>;
   findImageReplacementReview(productId: string, id: string): Promise<ScreenshotImageReplacementReview>;
   replaceImage(replacement: ScreenshotImageReplacement, assets: ScreenshotImageAssets): Promise<ProductScreenshot>;
+  findVisibleText(productId: string, id: string): Promise<ScreenshotVisibleText>;
+  updateVisibleText(edit: ScreenshotVisibleTextEdit): Promise<ScreenshotVisibleText>;
   deleteById(id: string): Promise<void>;
   /** Locked validation reads references through the supplied transaction-scoped reader. */
   updateById(

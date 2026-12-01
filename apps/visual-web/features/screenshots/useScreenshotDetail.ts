@@ -31,6 +31,7 @@ export type ScreenshotDetailData = {
   id: string;
   imageUrl: string;
   imageAlt: string;
+  visibleText: string | null;
   title: string | null;
   platform: VisualPlatform | null;
   screenType: VisualScreenType | null;
@@ -145,6 +146,7 @@ export function useScreenshotDetail(id: string, initialDetail?: InitialScreensho
           id: screenshot.id,
           imageUrl: screenshot.imageUrl,
           imageAlt: screenshot.imageAlt,
+          visibleText: screenshot.visibleText ?? null,
           title: screenshot.title ?? null,
           platform: screenshot.platform ?? null,
           screenType: screenshot.screenType ?? null,

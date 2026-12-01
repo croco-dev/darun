@@ -6,6 +6,7 @@ gql`
       id
       imageUrl
       imageAlt
+      visibleText
       title
       platform
       screenType

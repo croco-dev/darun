@@ -267,6 +267,13 @@
       "when": 1796081481604,
       "tag": "0037_admin_category_version",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796089179091,
+      "tag": "0038_brief_micromacro",
+      "breakpoints": true
     }
   ]
 }
