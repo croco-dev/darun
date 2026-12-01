@@ -312,7 +312,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     return snapshot;
   }
 
-  async updateVisibleText({
+  updateVisibleText({
     id,
     productId,
     expectedImageRevision,

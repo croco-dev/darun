@@ -337,19 +337,39 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   it('requires an admin, the owning product and current text version before accepting an edit', async () => {
     expect((await execute(textReview, { productId, id: 'a' }, false)).errors).toBeDefined();
     expect((await editText('denied', {}, false)).errors).toBeDefined();
+    expect((await execute(textReview, { productId: 'other', id: 'a' })).errors?.[0]?.extensions.code).toBe(
+      'product-screenshot/not-found'
+    );
     expect((await editText('wrong product', { productId: 'other' })).errors?.[0]?.extensions.code).toBe(
       'product-screenshot/not-found'
     );
     for (const invalid of [undefined, ' ']) {
       expect((await editText(invalid)).errors?.[0]?.extensions.code).toBe('product/invalid-args');
     }
-    const phrases = ['결제 승인', '사용자 등록'];
-    const outcomes = await Promise.all(phrases.map(phrase => editText(phrase)));
-    const winner = outcomes.findIndex(result => !result.errors);
-    expect(winner).toBeGreaterThanOrEqual(0);
-    expect(outcomes[1 - winner].errors?.[0]?.extensions.code).toBe('product-screenshot/text-changed');
+    let pendingEdit: ReturnType<typeof editText> | undefined;
+    await sql.begin(async tx => {
+      const [owner] = await tx<{ pid: number }[]>`
+        select pg_backend_pid() as pid from product_screenshots where id = 'a' for update
+      `;
+      await tx`update product_screenshots
+        set visible_text = '결제 승인', based_on_image_revision = 1, text_version = 1
+        where id = 'a'`;
+      pendingEdit = editText('사용자 등록');
+      await vi.waitFor(
+        async () => {
+          const [row] = await sql<{ blocked: boolean }[]>`
+            select exists (
+              select 1 from pg_stat_activity where ${owner.pid} = any(pg_blocking_pids(pid))
+            ) as blocked
+          `;
+          expect(row.blocked).toBe(true);
+        },
+        { timeout: 2000, interval: 10 }
+      );
+    });
+    expect((await pendingEdit)?.errors?.[0]?.extensions.code).toBe('product-screenshot/text-changed');
     expect((await execute(publicText, { id: 'a' }, false)).data).toEqual({
-      visualScreenshot: { imageAlt: 'A', visibleText: phrases[winner] },
+      visualScreenshot: { imageAlt: 'A', visibleText: '결제 승인' },
     });
   });
 

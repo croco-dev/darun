@@ -23,7 +23,8 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/service-web/app/container.ts",
         "$TURBO_ROOT$/apps/service-web/lib/seo/**",
-        "$TURBO_ROOT$/apps/visual-web/app/container.ts"
+        "$TURBO_ROOT$/apps/visual-web/app/container.ts",
+        "$TURBO_ROOT$/apps/visual-web/features/screenshots/visibleTextSchemaCompatibility.ts"
       ]
     }
   }

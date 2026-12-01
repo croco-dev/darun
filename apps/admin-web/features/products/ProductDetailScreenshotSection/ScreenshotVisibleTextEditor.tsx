@@ -43,12 +43,17 @@ export function ScreenshotVisibleTextEditor({
   id,
   productId,
   onClose,
-}: {
+}: Readonly<{
   id: string;
   productId: string;
   onClose: () => void;
-}) {
-  const { data, loading, error, refetch } = useQuery(AdminScreenshotVisibleTextOnDetailSectionDocument, {
+}>) {
+  const {
+    data,
+    loading,
+    error: queryError,
+    refetch,
+  } = useQuery(AdminScreenshotVisibleTextOnDetailSectionDocument, {
     variables: { id, productId },
     fetchPolicy: 'no-cache',
   });
@@ -118,9 +123,9 @@ export function ScreenshotVisibleTextEditor({
         kind: 'success',
         message: visibleText === null ? '저장된 문구를 지웠습니다.' : '화면 속 문구를 저장했습니다.',
       });
-    } catch (failure) {
-      if (CombinedGraphQLErrors.is(failure)) {
-        const cause = failure.errors.find(({ extensions }) =>
+    } catch (error) {
+      if (CombinedGraphQLErrors.is(error)) {
+        const cause = error.errors.find(({ extensions }) =>
           ['product-screenshot/image-changed', 'product-screenshot/text-changed', 'product/invalid-args'].includes(
             String(extensions?.code)
           )
@@ -150,19 +155,18 @@ export function ScreenshotVisibleTextEditor({
           닫기
         </Button>
       </div>
-      {loading && (
-        <p role="status" className="text-sm">
-          이미지와 문구를 불러오는 중입니다.
-        </p>
-      )}
-      {feedback && (
-        <p role={feedback.kind === 'success' ? 'status' : 'alert'} className="text-sm">
-          {feedback.message}
-        </p>
-      )}
-      {(error || conflicted) && (
+      {loading && <output className="text-sm">이미지와 문구를 불러오는 중입니다.</output>}
+      {feedback &&
+        (feedback.kind === 'success' ? (
+          <output className="text-sm">{feedback.message}</output>
+        ) : (
+          <p role="alert" className="text-sm">
+            {feedback.message}
+          </p>
+        ))}
+      {(queryError || conflicted) && (
         <div className="grid justify-items-start gap-2">
-          {error && !feedback && (
+          {queryError && !feedback && (
             <p role="alert" className="text-sm">
               이미지와 문구를 불러오지 못했습니다.
             </p>
