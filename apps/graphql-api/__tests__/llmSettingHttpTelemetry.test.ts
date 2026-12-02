@@ -419,38 +419,72 @@ describe('HTTP batches through the registered Apollo Sentry boundary', () => {
   }
 
   function expectNoCredentials(value: unknown, secrets: readonly string[]) {
-    const serialized = JSON.stringify(value);
+    const decodedFragments = new Set<string>();
+    const serializedFragments = new Set<string>();
     for (const secret of secrets) {
-      expect(serialized).not.toContain(secret);
-      expect(serialized).not.toContain(JSON.stringify(secret).slice(1, -1));
-      expect(serialized).not.toContain(JSON.stringify(JSON.stringify(secret).slice(1, -1)).slice(1, -1));
-      expect(serialized).not.toContain(encodeURIComponent(secret));
-      expect(serialized).not.toContain(encodeURI(secret));
-      expect(serialized).not.toContain(new URLSearchParams({ value: secret }).toString().slice('value='.length));
-      // Decode the captured representation independently of production's replacement
-      // patterns, so full/mixed/lowercase percent encoding cannot fool the absence oracle.
-      const inspect = (value: unknown): void => {
-        if (typeof value === 'string') {
-          const candidates = [value, value.replace(/\+/g, ' ')];
-          for (const candidate of candidates) {
-            try {
-              const decoded = decodeURIComponent(candidate);
-              expect(decoded).not.toContain(secret);
-              expect(decoded).not.toContain(JSON.stringify(secret).slice(1, -1));
-            } catch (error) {
-              if (!(error instanceof URIError)) throw error;
-            }
-          }
-        } else if (value && typeof value === 'object') {
-          for (const [key, nested] of Object.entries(value)) {
-            inspect(key);
-            inspect(nested);
-          }
-        }
-      };
-      inspect(value);
+      const escaped = JSON.stringify(secret).slice(1, -1);
+      decodedFragments.add(secret).add(escaped);
+      serializedFragments
+        .add(secret)
+        .add(escaped)
+        .add(JSON.stringify(escaped).slice(1, -1))
+        .add(encodeURIComponent(secret))
+        .add(encodeURI(secret))
+        .add(new URLSearchParams({ value: secret }).toString().slice('value='.length));
     }
+    const check = (text: string, fragments: ReadonlySet<string>) => {
+      for (const fragment of fragments) {
+        if (text.includes(fragment)) throw new Error('Synthetic credential reached captured telemetry');
+      }
+    };
+    const checkDecoded = (candidate: string) => {
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(candidate);
+      } catch (error) {
+        if (error instanceof URIError) return;
+        throw error;
+      }
+      check(decoded, decodedFragments);
+    };
+    const inspect = (value: unknown): void => {
+      if (typeof value === 'string') {
+        checkDecoded(value);
+        if (value.includes('+')) checkDecoded(value.replace(/\+/g, ' '));
+      } else if (value && typeof value === 'object') {
+        for (const [key, nested] of Object.entries(value)) {
+          inspect(key);
+          inspect(nested);
+        }
+      }
+    };
+    // Scan keys and values once for all credentials, with percent decoding independent
+    // of the production replacement patterns. Avoid constructing matchers for each field.
+    check(JSON.stringify(value), serializedFragments);
+    inspect(value);
   }
+
+  it('detects serialized and decoded credential fragments in captured keys and values', () => {
+    const credential = 'synthetic-key +/"줄';
+    const escaped = JSON.stringify(credential).slice(1, -1);
+    const mixedPercent = encodeURIComponent(credential).replace(/%[A-F0-9]{2}/g, (octet, offset) =>
+      offset % 2 === 0 ? octet.toLowerCase() : octet
+    );
+    const form = new URLSearchParams({ value: credential }).toString().slice('value='.length);
+    const captures = [
+      { nested: [credential] },
+      { [escaped]: 'key' },
+      { nested: [escaped] },
+      { nested: { [mixedPercent]: 'key' } },
+      { nested: [form.replace(/%[A-F0-9]{2}/g, octet => octet.toLowerCase())] },
+    ];
+    for (const captured of captures) {
+      expect(() => expectNoCredentials(captured, ['other-synthetic-key', credential])).toThrow(
+        'Synthetic credential reached captured telemetry'
+      );
+    }
+    expect(() => expectNoCredentials({ nested: ['malformed% encoding', 'filtered'] }, [credential])).not.toThrow();
+  });
 
   it.each(['variable', 'inline', 'default'])('%s 방식의 비공개 제외 메모를 진단에서 가린다', async encoding => {
     const note = `synthetic-exclusion-note-${randomUUID()} +/한글`;

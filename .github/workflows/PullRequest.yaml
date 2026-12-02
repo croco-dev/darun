@@ -192,7 +192,7 @@ jobs:
           REQUIRED_POSTGRES_GROUP: feature-screenshots
         run: pnpm --filter graphql-api exec vitest run __tests__/featureScreenshotReferences.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify Tier CI prerequisites
-        run: pnpm --filter graphql-api exec vitest run __tests__/requiredPostgresReporter.test.ts __tests__/tierDedupeCi.test.ts
+        run: pnpm --filter graphql-api run test __tests__/requiredPostgresReporter.test.ts __tests__/tierDedupeCi.test.ts
       - name: Verify Tier duplicate cleanup without skipped tests
         env:
           REQUIRED_POSTGRES_GROUP: tier
