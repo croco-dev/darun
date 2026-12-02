@@ -1,0 +1,289 @@
+'use client';
+
+import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { useMutation, useQuery } from '@apollo/client/react';
+import {
+  ProductTranslationReviewOnAdminDocument,
+  RemoveProductTranslationOverrideOnAdminDocument,
+  SaveProductTranslationOverrideOnAdminDocument,
+  type ProductTranslationReviewOnAdminQuery,
+} from '@darun/provider-graphql';
+import { Button } from '@darun/ui';
+import { useEffect, useId, useRef, useState } from 'react';
+
+gql`
+  query ProductTranslationReviewOnAdmin($productId: String!) {
+    adminProductTranslationReview(productId: $productId) {
+      field
+      source
+      sourceHash
+      machineValue
+      machineStatus
+      manualValue
+      manualStatus
+      revision
+      publishedValue
+      publishedOrigin
+      fallbackReason
+    }
+  }
+  mutation SaveProductTranslationOverrideOnAdmin($input: SaveAdminProductTranslationOverrideInput!) {
+    saveAdminProductTranslationOverride(input: $input)
+  }
+  mutation RemoveProductTranslationOverrideOnAdmin($input: AdminProductTranslationOverrideInput!) {
+    removeAdminProductTranslationOverride(input: $input)
+  }
+`;
+
+const fieldNames: Record<string, string> = { name: '이름', summary: '요약', description: '본문' };
+const versionNames: Record<string, string> = { missing: '없음', current: '현재 원문 기준', stale: '이전 원문 기준' };
+const originNames: Record<string, string> = { source: '한국어 원문', machine: '자동 번역', manual: '수동 교정' };
+const fallbackReasons: Record<string, string> = {
+  empty_source: '입력된 원문이 없습니다.',
+  stale_machine: '현재 원문에 맞는 번역이 없습니다.',
+  missing_machine: '저장된 자동 번역이 없습니다.',
+};
+
+type ReviewField = ProductTranslationReviewOnAdminQuery['adminProductTranslationReview'][number];
+type Draft = Pick<ReviewField, 'field' | 'sourceHash' | 'revision'> & { value: string };
+
+export function ProductTranslationReview({ productId }: { productId: string }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
+  const [notification, setNotification] = useState<{ kind: 'success' | 'error' | 'conflict'; message: string }>();
+  const [busy, setBusy] = useState(false);
+  const editorId = useId();
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const activeField = draft?.field;
+  useEffect(() => {
+    if (open && activeField) editor.current?.focus();
+  }, [open, activeField]);
+  const query = useQuery(ProductTranslationReviewOnAdminDocument, {
+    variables: { productId },
+    skip: !open,
+    fetchPolicy: 'no-cache',
+    context: { queryDeduplication: false },
+  });
+  const [saveOverride] = useMutation(SaveProductTranslationOverrideOnAdminDocument);
+  const [removeOverride] = useMutation(RemoveProductTranslationOverrideOnAdminDocument);
+
+  async function update(field: ReviewField, edit?: Draft) {
+    const input = {
+      productId,
+      field: field.field,
+      sourceHash: edit?.sourceHash ?? field.sourceHash,
+      expectedRevision: edit ? edit.revision : field.revision,
+    };
+    setBusy(true);
+    setNotification(undefined);
+    try {
+      if (edit) {
+        const result = await saveOverride({ variables: { input: { ...input, value: edit.value } } });
+        if (!result.data?.saveAdminProductTranslationOverride) throw new Error();
+      } else {
+        const result = await removeOverride({ variables: { input } });
+        if (!result.data?.removeAdminProductTranslationOverride) throw new Error();
+      }
+      setDraft(undefined);
+      setNotification({
+        kind: 'success',
+        message: edit ? '교정본을 저장했습니다.' : '수동 교정을 해제했습니다.',
+      });
+      await query.observable.reobserve().catch(() => {
+        // The active query displays read errors. A newer refresh may have replaced this one.
+      });
+    } catch (error) {
+      const code = CombinedGraphQLErrors.is(error) ? error.errors[0]?.extensions?.['code'] : undefined;
+      if (code === 'PRODUCT_TRANSLATION_OVERRIDE_STALE') {
+        setNotification({ kind: 'conflict', message: '원문이나 교정본이 바뀌었습니다. 최신 내용을 확인해 주세요.' });
+      } else {
+        setNotification({
+          kind: 'error',
+          message:
+            code === 'BAD_USER_INPUT'
+              ? '번역문을 입력하고 원문의 본문 서식과 링크를 유지해 주세요.'
+              : '변경을 저장하지 못했습니다.',
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const refresh = async () => {
+    try {
+      await query.observable.reobserve();
+      setNotification(current => (current?.kind === 'conflict' ? undefined : current));
+    } catch {
+      // The query reports the read failure without replacing the draft.
+    }
+  };
+
+  return (
+    <details className="min-w-0" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="w-fit cursor-pointer text-sm font-medium">영어 번역 확인 및 교정</summary>
+      {open && (
+        <div className="mt-3 space-y-4">
+          <Button
+            type="button"
+            variant="contained"
+            color="secondary"
+            size="sm"
+            disabled={busy || query.loading}
+            onClick={refresh}
+          >
+            최신 번역 불러오기
+          </Button>
+          {query.loading && <p role="status">번역을 불러오는 중입니다.</p>}
+          {query.error && <p role="alert">번역을 불러오지 못했습니다.</p>}
+          {query.data?.adminProductTranslationReview[0]?.publishedOrigin === null && (
+            <p className="text-sm">현재 공개된 영어 페이지가 없습니다.</p>
+          )}
+          {notification && <p role={notification.kind === 'success' ? 'status' : 'alert'}>{notification.message}</p>}
+          {query.data?.adminProductTranslationReview.map(field => {
+            const label = fieldNames[field.field] ?? field.field;
+            const edit = draft?.field === field.field ? draft : undefined;
+            const outdated = edit && (edit.sourceHash !== field.sourceHash || edit.revision !== field.revision);
+            const disabled = busy || query.loading || Boolean(query.error);
+            return (
+              <section key={field.field} aria-label={label} className="space-y-2 rounded-md border border-dark-200 p-3">
+                <h3 className="text-sm font-medium">{label}</h3>
+                <dl className="grid min-w-0 gap-3 text-sm md:grid-cols-2">
+                  <div className="min-w-0">
+                    <dt className="font-medium">한국어 원문</dt>
+                    <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{field.source || '없음'}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="font-medium">
+                      자동 번역{field.machineValue ? ` · ${versionNames[field.machineStatus]}` : ''}
+                    </dt>
+                    <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                      {field.machineValue || '없음'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="font-medium">
+                      수동 교정{field.manualValue ? ` · ${versionNames[field.manualStatus]}` : ''}
+                    </dt>
+                    <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                      {field.manualValue || '없음'}
+                    </dd>
+                  </div>
+                  {field.publishedOrigin && (
+                    <div className="min-w-0">
+                      <dt className="font-medium">영어 페이지 적용값 · {originNames[field.publishedOrigin]}</dt>
+                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                        {field.publishedValue || '없음'}
+                      </dd>
+                      {field.fallbackReason && <dd>{fallbackReasons[field.fallbackReason]}</dd>}
+                    </div>
+                  )}
+                </dl>
+                {edit ? (
+                  <form
+                    className="space-y-2"
+                    onSubmit={event => {
+                      event.preventDefault();
+                      void update(field, edit);
+                    }}
+                  >
+                    <label className="block text-sm font-medium" htmlFor={editorId}>
+                      {label} 영어 교정문
+                    </label>
+                    {field.field === 'description' && (
+                      <p className="text-sm text-dark-600" id={`${editorId}-hint`}>
+                        원문의 본문 서식과 링크를 유지해 주세요.
+                      </p>
+                    )}
+                    <textarea
+                      className="block w-full rounded-md border border-dark-300 bg-white p-2 text-sm"
+                      ref={editor}
+                      id={editorId}
+                      aria-describedby={field.field === 'description' ? `${editorId}-hint` : undefined}
+                      rows={field.field === 'description' ? 7 : 2}
+                      maxLength={100_000}
+                      disabled={busy}
+                      value={edit.value}
+                      onChange={event => setDraft({ ...edit, value: event.target.value })}
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={
+                          disabled || Boolean(outdated) || notification?.kind === 'conflict' || !edit.value.trim()
+                        }
+                      >
+                        교정 저장
+                      </Button>
+                      {outdated && (
+                        <Button
+                          type="button"
+                          variant="contained"
+                          color="secondary"
+                          size="sm"
+                          disabled={disabled}
+                          onClick={() => {
+                            setDraft({ ...edit, sourceHash: field.sourceHash, revision: field.revision });
+                            setNotification(undefined);
+                          }}
+                        >
+                          최신 원문과 교정본 확인 완료
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="text"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setDraft(undefined);
+                          setNotification(undefined);
+                        }}
+                      >
+                        편집 취소
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="contained"
+                      color="secondary"
+                      disabled={disabled || Boolean(draft) || !field.source.trim()}
+                      onClick={() => {
+                        setNotification(undefined);
+                        setDraft({
+                          field: field.field,
+                          sourceHash: field.sourceHash,
+                          revision: field.revision,
+                          value: field.manualValue ?? field.machineValue ?? field.source,
+                        });
+                      }}
+                    >
+                      {label} 교정하기
+                    </Button>
+                    {field.manualValue && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="text"
+                        disabled={disabled || Boolean(draft)}
+                        onClick={() => void update(field)}
+                      >
+                        {label} 수동 교정 해제
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </details>
+  );
+}

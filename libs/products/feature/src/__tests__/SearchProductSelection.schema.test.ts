@@ -65,6 +65,7 @@ function fixture() {
   const translationRepository: TranslationRepository = {
     findOne,
     findMany,
+    findProductOverrides: vi.fn<TranslationRepository['findProductOverrides']>().mockResolvedValue([]),
     findByEntity: vi.fn(),
     upsert: vi.fn(),
     upsertMany: vi.fn(),

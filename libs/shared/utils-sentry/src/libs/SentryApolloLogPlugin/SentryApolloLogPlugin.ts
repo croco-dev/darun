@@ -17,6 +17,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['adminCreateCategory', ['slug', 'labelKo', 'labelEn']],
   ['adminRenameCategory', ['labelKo', 'labelEn']],
   ['recordAdminProductContentReview', ['memo', 'referenceUrl']],
+  ['saveAdminProductTranslationOverride', ['value']],
   ['correctAdminCompany', ['memo', 'referenceUrl']],
   ['setAdminProductVisibility', ['reason', 'requestId']],
   ['setProductFeatureArchived', ['note']],

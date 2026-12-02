@@ -2369,6 +2369,9 @@ importers:
 
   libs/translation/datasource:
     dependencies:
+      '@darun/products-datasource':
+        specifier: workspace:*
+        version: link:../../products/datasource
       '@darun/provider-database':
         specifier: workspace:*
         version: link:../../shared/provider-database

@@ -25,3 +25,4 @@ export {
   PRODUCT_DESCRIPTION_RENDERER_VERSION,
 } from './services/ProductDescriptionRenderer';
 export { validateProductDescriptionDocument } from './validators/productDescriptionDocumentValidator';
+export { isPublicProductId } from './repositories/publicProduct';

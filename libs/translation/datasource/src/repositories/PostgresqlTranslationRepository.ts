@@ -1,13 +1,16 @@
+import { isPublicProductId } from '@darun/products-datasource';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import {
   type TranslationRepository,
   type TranslationRow,
   type UpsertTranslationParams,
   TranslationRepositoryToken,
+  productTranslationFields,
 } from '@darun/translation-domain';
 import DataLoader from 'dataloader';
-import { and, eq, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
+import { translationOverrides } from '../entities/TranslationOverrideSchema';
 import { translations } from '../entities/TranslationSchema';
 
 type TranslationKey = Parameters<TranslationRepository['findOne']>[0];
@@ -88,6 +91,33 @@ export class PostgresqlTranslationRepository implements TranslationRepository {
       uniquePairs.map(({ entityId, field }) => this.translationLoader.load({ entityType, entityId, locale, field }))
     );
     return rows.filter((row): row is TranslationRow => row !== null);
+  }
+
+  async findProductOverrides(entities: Array<{ entityId: string; field: string }>) {
+    const selection = productTranslationFields.flatMap(field => {
+      const ids = [...new Set(entities.filter(entry => entry.field === field).map(entry => entry.entityId))];
+      if (!ids.length) return [];
+      return [and(eq(translationOverrides.field, field), inArray(translationOverrides.entityId, ids))];
+    });
+    if (!selection.length) return [];
+    return this.db
+      .select({
+        entityId: translationOverrides.entityId,
+        field: translationOverrides.field,
+        sourceHash: translationOverrides.sourceHash,
+        value: translationOverrides.value,
+        revision: translationOverrides.revision,
+      })
+      .from(translationOverrides)
+      .where(
+        and(
+          eq(translationOverrides.entityType, 'Product'),
+          eq(translationOverrides.locale, 'en'),
+          isNotNull(translationOverrides.value),
+          isPublicProductId(translationOverrides.entityId),
+          or(...selection)
+        )
+      );
   }
 
   async upsert(params: UpsertTranslationParams): Promise<TranslationRow> {

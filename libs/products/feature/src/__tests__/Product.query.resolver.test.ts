@@ -238,6 +238,7 @@ const createTranslationRepository = (overrides: Partial<TranslationRepository> =
   findMany: vi.fn<TranslationRepository['findMany']>().mockResolvedValue([]),
   upsert: vi.fn<TranslationRepository['upsert']>(),
   upsertMany: vi.fn<TranslationRepository['upsertMany']>().mockResolvedValue([]),
+  findProductOverrides: vi.fn<TranslationRepository['findProductOverrides']>().mockResolvedValue([]),
   findByEntity: vi.fn<TranslationRepository['findByEntity']>().mockResolvedValue([]),
   ...overrides,
 });

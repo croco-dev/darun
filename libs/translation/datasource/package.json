@@ -9,6 +9,7 @@
     "typecheck": "tsrs --noEmit --incremental false"
   },
   "dependencies": {
+    "@darun/products-datasource": "workspace:*",
     "@darun/translation-domain": "workspace:*",
     "@darun/utils-llm": "workspace:*",
     "dataloader": "2.2.3",

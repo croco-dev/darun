@@ -1,4 +1,5 @@
 import { Token } from 'typedi';
+import type { ProductTranslationOverride } from '../services/productTranslationReview';
 
 export interface TranslationRow {
   id: string;
@@ -40,6 +41,7 @@ export interface TranslationRepository {
       field: string;
     }>;
   }): Promise<TranslationRow[]>;
+  findProductOverrides(entities: Array<{ entityId: string; field: string }>): Promise<ProductTranslationOverride[]>;
   upsert(params: UpsertTranslationParams): Promise<TranslationRow>;
   upsertMany(rows: UpsertTranslationParams[]): Promise<TranslationRow[]>;
   findByEntity(params: { entityType: string; entityId: string; locale: string }): Promise<TranslationRow[]>;

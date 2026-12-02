@@ -1,7 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   TranslationFreshnessOnAdminRecoveryDocument,
   RequestTranslationOnAdminRecoveryDocument,
@@ -12,7 +12,8 @@ import {
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
 import { useEffect, useState } from 'react';
-import { refreshFreshnessQuery } from './useRefreshTranslationFreshness';
+import { ProductTranslationReview } from './ProductTranslationReview';
+import { refreshFreshnessQuery, refreshProductTranslationReview } from './useRefreshTranslationFreshness';
 
 gql`
   query TranslationFreshnessOnAdminRecovery($entityType: String!, $entityId: String!, $fields: [String!]!) {
@@ -64,6 +65,7 @@ export function TranslationRecovery({
   entityId: string;
   fields: string[];
 }) {
+  const client = useApolloClient();
   const [request, setRequest] = useState<{ entityId: string; id: string }>();
   const [failure, setFailure] = useState<string>();
   const [requestTranslation, { loading: requesting }] = useMutation(RequestTranslationOnAdminRecoveryDocument);
@@ -95,8 +97,11 @@ export function TranslationRecovery({
   useEffect(() => {
     if (!currentJob || ['pending', 'in_progress'].includes(currentJob.status)) return;
     stopPolling();
-    if (currentJob.status === 'completed') void refreshFreshnessQuery(freshness.observable);
-  }, [currentJob, stopPolling, freshness.observable]);
+    if (currentJob.status === 'completed') {
+      void refreshFreshnessQuery(freshness.observable);
+      if (entityType === 'Product') refreshProductTranslationReview(client, entityId);
+    }
+  }, [client, currentJob, entityId, entityType, stopPolling, freshness.observable]);
   const submit = async () => {
     setFailure(undefined);
     try {
@@ -161,11 +166,18 @@ export function ProductTranslationRecovery({ slug }: { slug: string }) {
   const product = useQuery(ProductOnAdminTranslationRecoveryDocument, { variables: { slug } });
   if (product.error) return <p role="alert">{product.error.message}</p>;
   if (!product.data?.tempProductBySlug) return <p>제품 번역 확인 중...</p>;
+  const productId = product.data.tempProductBySlug.id;
   return (
     <TranslationRecovery
       entityType="Product"
-      entityId={product.data.tempProductBySlug.id}
+      entityId={productId}
       fields={['name', 'summary', 'description', 'features']}
     />
   );
+}
+
+export function ProductTranslationReviewSection({ slug }: { slug: string }) {
+  const { data } = useQuery(ProductOnAdminTranslationRecoveryDocument, { variables: { slug } });
+  const productId = data?.tempProductBySlug?.id;
+  return productId ? <ProductTranslationReview key={productId} productId={productId} /> : null;
 }

@@ -184,6 +184,19 @@ describe('markdown-builder helpers', () => {
 });
 
 describe('buildProductMarkdown', () => {
+  it('treats localized product names and summaries as text', () => {
+    const md = buildProductMarkdown({
+      locale: 'en',
+      product: { name: 'Editor <Pro>', slug: 'editor', summary: '<strong>Draft</strong> & preview' },
+      alternatives: [{ name: 'Other <App>', slug: 'other', summary: '<em>Plain text</em>' }],
+    });
+
+    expect(md).toContain('# Editor &lt;Pro&gt;');
+    expect(md).toContain('\n&lt;strong&gt;Draft&lt;/strong&gt; &amp; preview\n');
+    expect(md).toContain('[Other &lt;App&gt;]');
+    expect(md).toContain('&lt;em&gt;Plain text&lt;/em&gt;');
+  });
+
   it('상품 정보와 canonical URL을 올바른 마크다운으로 구성한다', () => {
     const md = buildProductMarkdown({
       locale: 'ko',

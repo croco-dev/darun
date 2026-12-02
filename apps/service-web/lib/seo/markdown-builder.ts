@@ -256,8 +256,8 @@ export function buildHomeMarkdown(params: {
     lines.push('');
     for (const prod of featuredProducts) {
       const url = absolutePublicUrl(locale, `/products/${prod.slug}`);
-      const summaryText = prod.summary ? ` — ${escapeMarkdown(prod.summary)}` : '';
-      lines.push(`- [${escapeMarkdown(prod.name)}](${url})${summaryText}`);
+      const summaryText = prod.summary ? ` — ${markdownText(prod.summary)}` : '';
+      lines.push(`- [${markdownText(prod.name)}](${url})${summaryText}`);
     }
   }
 
@@ -282,8 +282,8 @@ type MarkdownAlternative = {
 
 function markdownAlternative(locale: PublicLocale, alternative: MarkdownAlternative): string[] {
   const url = absolutePublicUrl(locale, `/products/${alternative.slug}`);
-  const summary = alternative.summary ? ` — ${escapeMarkdown(alternative.summary)}` : '';
-  const lines = [`- [${escapeMarkdown(alternative.name)}](${url})${summary}`];
+  const summary = alternative.summary ? ` — ${markdownText(alternative.summary)}` : '';
+  const lines = [`- [${markdownText(alternative.name)}](${url})${summary}`];
   const fields = [
     [locale === 'ko' ? '추천 이유' : 'Why we recommend it', alternative.reason],
     [locale === 'ko' ? '차이점' : 'How it differs', alternative.difference],
@@ -314,10 +314,10 @@ export function buildProductMarkdown(params: {
   const isKo = locale === 'ko';
   const canonicalUrl = absolutePublicUrl(locale, `/products/${product.slug}`);
 
-  const lines: string[] = [`# ${escapeMarkdown(product.name)}`, '', `Canonical URL: ${canonicalUrl}`];
+  const lines: string[] = [`# ${markdownText(product.name)}`, '', `Canonical URL: ${canonicalUrl}`];
 
   if (product.summary) {
-    lines.push('', escapeMarkdown(product.summary));
+    lines.push('', markdownText(product.summary));
   }
 
   if (product.tags && product.tags.length > 0) {
@@ -389,13 +389,13 @@ export function buildProductAlternativesMarkdown(params: {
 
   const title = isKo ? `${product.name}의 대안 서비스` : `Alternatives to ${product.name}`;
   const lines: string[] = [
-    `# ${escapeMarkdown(title)}`,
+    `# ${markdownText(title)}`,
     '',
     `Canonical URL: ${canonicalUrl}`,
     '',
     isKo
-      ? `[${escapeMarkdown(product.name)}](${absolutePublicUrl(locale, `/products/${product.slug}`)}) 서비스와 유사한 기능을 제공하는 대안 소프트웨어 목록입니다.`
-      : `Alternative tools and software offering similar functionality to [${escapeMarkdown(product.name)}](${absolutePublicUrl(locale, `/products/${product.slug}`)}).`,
+      ? `[${markdownText(product.name)}](${absolutePublicUrl(locale, `/products/${product.slug}`)}) 서비스와 유사한 기능을 제공하는 대안 소프트웨어 목록입니다.`
+      : `Alternative tools and software offering similar functionality to [${markdownText(product.name)}](${absolutePublicUrl(locale, `/products/${product.slug}`)}).`,
     '',
   ];
 
@@ -436,8 +436,8 @@ export function buildCategoryMarkdown(params: {
   } else {
     for (const prod of products) {
       const url = absolutePublicUrl(locale, `/products/${prod.slug}`);
-      const summaryText = prod.summary ? ` — ${escapeMarkdown(prod.summary)}` : '';
-      lines.push(`- [${escapeMarkdown(prod.name)}](${url})${summaryText}`);
+      const summaryText = prod.summary ? ` — ${markdownText(prod.summary)}` : '';
+      lines.push(`- [${markdownText(prod.name)}](${url})${summaryText}`);
     }
   }
 
@@ -464,8 +464,8 @@ export function buildRankingMarkdown(params: {
   products.forEach((prod, index) => {
     const rank = index + 1;
     const url = absolutePublicUrl(locale, `/products/${prod.slug}`);
-    const summaryText = prod.summary ? ` — ${escapeMarkdown(prod.summary)}` : '';
-    lines.push(`${rank}. [${escapeMarkdown(prod.name)}](${url})${summaryText}`);
+    const summaryText = prod.summary ? ` — ${markdownText(prod.summary)}` : '';
+    lines.push(`${rank}. [${markdownText(prod.name)}](${url})${summaryText}`);
   });
 
   return lines.join('\n');
@@ -480,19 +480,19 @@ export function buildCompareMarkdown(params: {
   const canonicalUrl = absolutePublicUrl(locale, `/compare/${product1.slug}/${product2.slug}`);
 
   const lines: string[] = [
-    `# ${escapeMarkdown(product1.name)} vs ${escapeMarkdown(product2.name)}`,
+    `# ${markdownText(product1.name)} vs ${markdownText(product2.name)}`,
     '',
     `Canonical URL: ${canonicalUrl}`,
     '',
-    `## 1. [${escapeMarkdown(product1.name)}](${absolutePublicUrl(locale, `/products/${product1.slug}`)})`,
+    `## 1. [${markdownText(product1.name)}](${absolutePublicUrl(locale, `/products/${product1.slug}`)})`,
     '',
-    product1.summary ? escapeMarkdown(product1.summary) : '',
+    product1.summary ? markdownText(product1.summary) : '',
     '',
     product1.description ? htmlToMarkdown(product1.description) : '',
     '',
-    `## 2. [${escapeMarkdown(product2.name)}](${absolutePublicUrl(locale, `/products/${product2.slug}`)})`,
+    `## 2. [${markdownText(product2.name)}](${absolutePublicUrl(locale, `/products/${product2.slug}`)})`,
     '',
-    product2.summary ? escapeMarkdown(product2.summary) : '',
+    product2.summary ? markdownText(product2.summary) : '',
     '',
     product2.description ? htmlToMarkdown(product2.description) : '',
   ];

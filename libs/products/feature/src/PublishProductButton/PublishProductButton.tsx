@@ -4,16 +4,16 @@ import { Button } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { type ReactNode, useId, useState } from 'react';
 import { useProductPublishReview } from './useProductPublishReview';
-import { usePublishProductButton } from './usePublishProductButton';
+import { usePublishProductButton, type PublishProductButtonProps } from './usePublishProductButton';
 
-export function PublishProductButton({ slug }: { slug: string }) {
-  return <ProductPublishControl key={slug} slug={slug} />;
+export function PublishProductButton(props: PublishProductButtonProps) {
+  return <ProductPublishControl key={props.slug} {...props} />;
 }
 
-function ProductPublishControl({ slug }: { slug: string }) {
+function ProductPublishControl({ slug, onPublished }: PublishProductButtonProps) {
   const [open, setOpen] = useState(false);
   const reviewId = useId();
-  const publish = usePublishProductButton({ slug });
+  const publish = usePublishProductButton({ slug, onPublished });
   const showReview = open && !publish.isPublished;
 
   return (

@@ -242,27 +242,28 @@ export function decodeHtml(encodedText: string, encoded: HtmlCodecResult): strin
   return decoded + tail;
 }
 
+const htmlStructure = (node: DefaultTreeAdapterMap['node'], protectedParent = false): unknown => {
+  const tag = 'tagName' in node ? node.tagName : '';
+  const protectedNode = protectedParent || ['script', 'style', 'pre', 'code'].includes(tag);
+  return {
+    node: node.nodeName,
+    ...('attrs' in node
+      ? {
+          attrs: node.attrs.map(attr => (tag === 'img' && attr.name === 'alt' ? { ...attr, value: '' } : attr)),
+        }
+      : {}),
+    ...(protectedNode && 'value' in node ? { value: node.value } : {}),
+    ...('data' in node ? { data: node.data } : {}),
+    ...('childNodes' in node
+      ? {
+          children: node.childNodes.map(child => htmlStructure(child, protectedNode)),
+        }
+      : {}),
+  };
+};
+
 /** Compare parser structure, not translated words, so newly introduced Markdown cannot alter lists/quotes/links. */
 export function assertDocumentStructure(source: string, translated: string): void {
-  const htmlStructure = (node: DefaultTreeAdapterMap['node'], protectedParent = false): unknown => {
-    const tag = 'tagName' in node ? node.tagName : '';
-    const protectedNode = protectedParent || ['script', 'style', 'pre', 'code'].includes(tag);
-    return {
-      node: node.nodeName,
-      ...('attrs' in node
-        ? {
-            attrs: node.attrs.map(attr => (tag === 'img' && attr.name === 'alt' ? { ...attr, value: '' } : attr)),
-          }
-        : {}),
-      ...(protectedNode && 'value' in node ? { value: node.value } : {}),
-      ...('data' in node ? { data: node.data } : {}),
-      ...('childNodes' in node
-        ? {
-            children: node.childNodes.map(child => htmlStructure(child, protectedNode)),
-          }
-        : {}),
-    };
-  };
   const structure = (node: MarkdownNode): unknown => {
     const { position: _position, value: _value, children, ...properties } = node;
     if (node.type === 'image' || node.type === 'imageReference') delete properties['alt'];
@@ -288,4 +289,14 @@ export function assertDocumentStructure(source: string, translated: string): voi
   if (JSON.stringify(documentStructure(source)) !== JSON.stringify(documentStructure(translated))) {
     throw new Error('Translation changed Markdown structure');
   }
+}
+
+export function assertProductTranslationDocument(source: string, translated: string): void {
+  // The public product page also interprets the stored description as HTML.
+  if (
+    JSON.stringify(htmlStructure(parseFragment(source))) !== JSON.stringify(htmlStructure(parseFragment(translated)))
+  ) {
+    throw new Error('Translation changed product HTML structure');
+  }
+  assertDocumentStructure(source, translated);
 }

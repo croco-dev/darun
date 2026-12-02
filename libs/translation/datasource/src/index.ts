@@ -7,3 +7,6 @@ export { PostgresqlLlmSettingRepository } from './repositories/PostgresqlLlmSett
 export { PostgresqlTranslationJobRepository } from './repositories/PostgresqlTranslationJobRepository';
 export { LlmTranslationProvider } from './adapters/LlmTranslationProvider';
 export { translationMeaning } from './codecs/translationMeaning';
+
+export { translationOverrides } from './entities/TranslationOverrideSchema';
+export { assertProductTranslationDocument } from './codecs/htmlPlaceholderCodec';
