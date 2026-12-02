@@ -14,14 +14,21 @@ const passing = "it('passes', () => expect(2 + 3).toBe(5));";
 
 // Check the real CLI lifecycle and exit status on a bounded child process.
 // requiredPostgresReporter.test.ts exercises the full rule matrix in-process.
-function verify({ label, expectedStatus, expectedOutput, fixture = passing, missingDatabase = false }) {
+function verify({
+  label,
+  expectedStatus,
+  expectedOutput,
+  fixture = passing,
+  omitFixture = false,
+  missingDatabase = false,
+}) {
   const directory = mkdtempSync(join(tmpdir(), 'darun-required-postgres-'));
   try {
     writeFileSync(
       join(directory, 'vitest.config.mjs'),
       "export default {test: {include: ['**/*.test.ts'], passWithNoTests: true}};"
     );
-    if (fixture !== null) {
+    if (!omitFixture) {
       const fixturePath = join(directory, file);
       mkdirSync(dirname(fixturePath));
       writeFileSync(
@@ -32,7 +39,7 @@ function verify({ label, expectedStatus, expectedOutput, fixture = passing, miss
     const env = {
       ...process.env,
       REQUIRED_POSTGRES_GROUP: 'magazines',
-      MAGAZINE_TEST_DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:55437/fixture_magazine',
+      MAGAZINE_TEST_DATABASE_URL: 'postgresql://127.0.0.1:55437/fixture_magazine',
     };
     if (missingDatabase) delete env.MAGAZINE_TEST_DATABASE_URL;
     const result = spawnSync(
@@ -71,7 +78,7 @@ verify({
   label: 'rejects an empty collection despite passWithNoTests',
   expectedStatus: 1,
   expectedOutput: `Required PostgreSQL suite was not collected: ${file}`,
-  fixture: null,
+  omitFixture: true,
 });
 verify({
   label: 'rejects a partially skipped suite',
