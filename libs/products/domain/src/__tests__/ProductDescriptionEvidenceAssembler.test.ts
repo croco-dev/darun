@@ -150,6 +150,25 @@ describe('pure description evidence projection', () => {
     expect(() => projectProductDescriptionEvidence(sources, selection)).toThrow('선택한 소개 근거');
   });
 
+  it('keeps idempotent ordering for distinct IDs with the same locale collation', () => {
+    const sources = structuredClone(source);
+    const ids = ['é', 'e\u0301'];
+    sources.links = ids.map((id, index) => ({
+      id,
+      title: `링크 ${index}`,
+      link: `https://example.com/${index}`,
+      displayLink: '',
+    }));
+    const selectedIds = ids.map(id => `link:${id}`);
+    const first = projectProductDescriptionEvidence(sources, { version: 1, ids: selectedIds });
+    const reversed = projectProductDescriptionEvidence(sources, { version: 1, ids: [...selectedIds].reverse() });
+    expect(first.evidence.items.filter(item => item.kind === 'link').map(item => item.id)).toEqual([
+      'link:e\u0301',
+      'link:é',
+    ]);
+    expect(reversed.evidenceHash).toBe(first.evidenceHash);
+  });
+
   it('keeps mandatory input when all optional evidence is deselected', () => {
     const skipped = new Set(['link', 'screenshot', 'flow', 'research']);
     const defaults = projectProductDescriptionEvidence(source);

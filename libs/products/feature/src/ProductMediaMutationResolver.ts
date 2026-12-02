@@ -23,8 +23,8 @@ import { DeleteProductScreenshotPayload } from './graphs/DeleteProductScreenshot
 import {
   GenerateProductDescriptionFromEvidenceInput,
   GenerateProductDescriptionInput,
+  GenerateProductDescriptionPayload,
 } from './graphs/GenerateProductDescription';
-import { GenerateProductDescriptionPayload } from './graphs/GenerateProductDescription';
 import { Product } from './graphs/Product';
 import { RegisterProductCompanyInput } from './graphs/RegisterProductCompany';
 import { RegisterProductCompanyPayload } from './graphs/RegisterProductCompany';

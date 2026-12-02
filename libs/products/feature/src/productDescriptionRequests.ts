@@ -7,7 +7,10 @@ function storageKey(target: DescriptionRequest): string {
   if ('retryJobId' in target) return `darun:description-request:v1:retry:${encodeURIComponent(target.retryJobId)}`;
 
   const key = `darun:description-request:v1:generate:${encodeURIComponent(target.generationSlug)}`;
-  return target.evidenceIds ? `${key}:${encodeURIComponent(JSON.stringify([...target.evidenceIds].sort()))}` : key;
+  if (target.evidenceIds == null) return key;
+
+  const ids = [...target.evidenceIds].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  return `${key}:${encodeURIComponent(JSON.stringify(ids))}`;
 }
 
 export function getProductDescriptionRequestId(target: DescriptionRequest): string {

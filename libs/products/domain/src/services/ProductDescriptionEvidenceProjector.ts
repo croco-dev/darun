@@ -238,7 +238,7 @@ export function normalizeProductDescriptionEvidenceSelection(
     }
     seen.add(id);
   }
-  return { version: 1, ids: [...seen].sort() };
+  return { version: 1, ids: [...seen].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0)) };
 }
 
 function evidenceOptions(sources: ProductDescriptionEvidenceSources, explicit: boolean) {
