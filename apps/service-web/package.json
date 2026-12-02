@@ -9,7 +9,7 @@
     "e2e": "playwright test",
     "e2e:install": "playwright install --with-deps chromium",
     "start": "next start",
-    "test": "vitest run",
+    "test": "node scripts/check-vercel-sanitizer.mjs && vitest run",
     "typecheck": "tsrs --noEmit --incremental false"
   },
   "dependencies": {
