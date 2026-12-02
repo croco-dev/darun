@@ -197,7 +197,7 @@ export type ProductDescriptionEvidenceSources = {
     id: string;
     name: string;
     summary: string;
-    description: string;
+    description: string | null;
     usageConditions?: ProductUsageConditionsSnapshot | null;
     categoryIds: string[];
   };

@@ -59,8 +59,9 @@ describe('ProductCoreMutationResolver', () => {
       { execute: vi.fn().mockResolvedValue(product) } as never,
       {} as never
     );
-    await expect(resolver.editProduct('memo', { summary: '새 요약' })).resolves.toEqual({ product: updated });
-    expect(edit.execute).toHaveBeenCalledWith({ id: 'p1', summary: '새 요약' });
+    const context = { getUserIdOrThrow: async () => 'verified-editor' };
+    await expect(resolver.editProduct('memo', { summary: '새 요약' }, context)).resolves.toEqual({ product: updated });
+    expect(edit.execute).toHaveBeenCalledWith({ id: 'p1', summary: '새 요약', editorId: 'verified-editor' });
   });
 
   it('미존재 Product와 canonical commit 실패를 숨기지 않는다', async () => {
@@ -73,9 +74,12 @@ describe('ProductCoreMutationResolver', () => {
       get as never,
       {} as never
     );
-    await expect(resolver.editProduct('missing', { name: '새 이름' })).rejects.toThrow();
+    const context = { getUserIdOrThrow: async () => 'verified-editor' };
+    await expect(resolver.editProduct('missing', { name: '새 이름' }, context)).rejects.toThrow();
     expect(edit.execute).not.toHaveBeenCalled();
     get.execute.mockResolvedValue({ id: 'p1' });
-    await expect(resolver.editProduct('memo', { name: '새 이름' })).rejects.toThrow('intent transaction failed');
+    await expect(resolver.editProduct('memo', { name: '새 이름' }, context)).rejects.toThrow(
+      'intent transaction failed'
+    );
   });
 });

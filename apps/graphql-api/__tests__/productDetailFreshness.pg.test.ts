@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { ApolloServer } from '@apollo/server';
 import {
   PostgresqlCategoryRepository,
+  PostgresqlProductContentHistory,
   PostgresqlProductFeatureRepository,
   PostgresqlProductFeatureScreenshotRepository,
   PostgresqlProductDescriptionJobRepository,
@@ -86,6 +87,7 @@ import { SynonymExpander } from '../../../libs/search/domain/src/services/Synony
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { PostgresqlProductTranslationObservation } from '../../../libs/translation/datasource/src/repositories/PostgresqlProductTranslationObservation';
 import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
+import { AdminProductContentHistoryResolver } from '../src/app/graphql/AdminProductContentHistory.resolver';
 import { AdminProductPublishReviewFieldResolver } from '../src/app/graphql/AdminProductPublishReview.field.resolver';
 import { AdminProductPublishReviewQueryResolver } from '../src/app/graphql/AdminProductPublishReview.query.resolver';
 import { createGraphQLDescriptionPrecondition } from '../src/app/graphqlDescriptionPrecondition';
@@ -265,7 +267,7 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
     ) => {
       const result = await server.executeOperation(
         { query: print(document), variables },
-        { contextValue: { getRoles: async () => roles } }
+        { contextValue: { getRoles: async () => roles, getUserIdOrThrow: async () => 'fixture-editor' } }
       );
       if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
       return result.body.singleResult;
@@ -1114,11 +1116,17 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       query: string,
       variables: Record<string, unknown>,
       target = server,
-      extensions?: Record<string, unknown>
+      extensions?: Record<string, unknown>,
+      admin = true
     ) => {
       const result = await target.executeOperation(
         { query, variables, extensions },
-        { contextValue: { getRoles: async () => ['admin'] } }
+        {
+          contextValue: {
+            getRoles: async () => (admin ? ['admin'] : []),
+            getUserIdOrThrow: async () => 'fixture-editor',
+          },
+        }
       );
       if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
       return result.body.singleResult;
@@ -1134,11 +1142,18 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         undefined as never
       );
       const queries = Object.assign(Object.create(ProductQueryResolver.prototype), { getProductUseCase: getProduct });
+      const history = new AdminProductContentHistoryResolver(new PostgresqlProductContentHistory(database));
       return new ApolloServer({
         schema: buildSchemaSync({
-          resolvers: [ProductMutationResolver, ProductQueryResolver],
+          resolvers: [ProductMutationResolver, ProductQueryResolver, AdminProductContentHistoryResolver],
           authChecker: createAuthChecker(),
-          container: { get: type => (type === ProductQueryResolver ? queries : mutations) },
+          container: {
+            get: type => {
+              if (type === ProductQueryResolver) return queries;
+              if (type === AdminProductContentHistoryResolver) return history;
+              return mutations;
+            },
+          },
           skipCheck: true,
         }),
         formatError: (formatted, error) => formatServerError(formatted, error, false),
@@ -1167,6 +1182,240 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       if (server) await server.stop();
       if (previousRegistrar) Container.set(ProductContentSyncRegistrarToken, previousRegistrar);
       else Container.remove(ProductContentSyncRegistrarToken);
+    });
+
+    const historyQuery = `query ($slug: String!, $before: String) {
+      adminProductContentHistory(slug: $slug, before: $before) {
+        productId nextBefore entries { revision previousRevision reason editorId changedAt }
+      }
+    }`;
+    const snapshotQuery = `query ($productId: ID!, $sourceRevision: String, $before: Boolean!) {
+      adminProductContentSnapshot(productId: $productId, sourceRevision: $sourceRevision, before: $before) {
+        revision name summary description
+      }
+    }`;
+    const restorePreviewQuery = `query ($productId: ID!, $sourceRevision: String!, $before: Boolean!) {
+      adminProductContentRestorePreview(productId: $productId, sourceRevision: $sourceRevision, before: $before) {
+        revision name summary description
+      }
+    }`;
+    const restoreMutation = `mutation ($input: RestoreAdminProductContentInput!) {
+      restoreAdminProductContent(input: $input) { id name summary description }
+    }`;
+
+    async function contentHistoryFixture() {
+      const id = randomUUID().slice(0, 26);
+      const slug = `history-${id}`;
+      slugs.push(slug);
+      const original = {
+        name: '이전 이름',
+        summary: '이전 요약',
+        description: '<p>삭제된 본문 문장</p><ol><li>이전 항목</li></ol>',
+      };
+      const changed = { name: '새 이름', summary: '새 요약', description: '<p>새 문장</p>' };
+      await writer`insert into products (id, slug, name, summary, description, logo_url, published_at, content_revision)
+        values (${id}, ${slug}, ${original.name}, ${original.summary}, ${original.description}, '', now(), 5)`;
+      const query = (admin = true) => run(historyQuery, { slug }, server, undefined, admin);
+      const snapshot = (sourceRevision?: string, before = false, admin = true) =>
+        run(snapshotQuery, { productId: id, sourceRevision, before }, server, undefined, admin);
+      const edit = (input: Record<string, string>) =>
+        run(
+          'mutation($slug: String!, $input: EditProductInput!) { editProduct(slug: $slug, input: $input) { product { id } } }',
+          { slug, input }
+        );
+      const restore = (expectedRevision: string, admin = true) =>
+        run(
+          restoreMutation,
+          {
+            input: { productId: id, expectedRevision, sourceRevision: '6', restoreBefore: true },
+          },
+          server,
+          undefined,
+          admin
+        );
+      return { id, slug, original, changed, query, snapshot, edit, restore };
+    }
+
+    it('기존 상품의 실제 이전 내용과 확인된 편집자를 권한 있는 관리자에게만 보여 준다', async () => {
+      const { original, changed, edit, query, snapshot, restore } = await contentHistoryFixture();
+      expect((await query()).data?.adminProductContentHistory).toMatchObject({ entries: [] });
+      expect((await query(false)).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      expect((await snapshot(undefined, false, false)).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      expect((await edit(changed)).errors).toBeUndefined();
+      expect((await edit(changed)).errors).toBeUndefined();
+      expect((await query()).data?.adminProductContentHistory).toMatchObject({
+        entries: [
+          {
+            revision: '6',
+            previousRevision: '5',
+            reason: 'MANUAL',
+            editorId: 'fixture-editor',
+            changedAt: expect.any(String),
+          },
+        ],
+      });
+      expect((await snapshot('6', true)).data?.adminProductContentSnapshot).toMatchObject({
+        revision: '5',
+        ...original,
+      });
+      expect((await snapshot('6')).data?.adminProductContentSnapshot).toMatchObject({ revision: '6', ...changed });
+      expect((await restore('6', false)).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+    });
+
+    it('동기화 등록이 실패하면 복원 원문, revision, intent와 이력을 함께 되돌린다', async () => {
+      const { id, changed, edit, snapshot, restore } = await contentHistoryFixture();
+      expect((await edit(changed)).errors).toBeUndefined();
+      holdRegistration = () => Promise.reject(new Error('fixture registrar rollback'));
+      try {
+        expect((await restore('6')).errors?.[0]?.extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+      } finally {
+        holdRegistration = undefined;
+      }
+      expect((await snapshot()).data?.adminProductContentSnapshot).toMatchObject({
+        revision: '6',
+        ...changed,
+      });
+      expect(await writer`select revision from product_content_history where product_id = ${id}`).toEqual([
+        { revision: '6' },
+      ]);
+      expect(
+        await writer`select source_revision from product_content_sync_intents where product_id = ${id} order by kind`
+      ).toEqual([{ source_revision: '6' }, { source_revision: '6' }]);
+    });
+
+    it('다른 연결의 변경 이후 오래된 복원을 거절하고 새 복원을 한 번만 기록한다', async () => {
+      const { id, slug, original, changed, edit, query, snapshot, restore } = await contentHistoryFixture();
+      expect((await edit(changed)).errors).toBeUndefined();
+      const competingEditor = new EditProduct(new PostgresqlProductRepository(drizzle(writer)));
+      await competingEditor.execute({ id, summary: '동시에 변경된 요약' });
+      expect((await restore('6')).errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_HISTORY_CONFLICT');
+      expect((await restore('7')).data?.restoreAdminProductContent).toMatchObject(original);
+      expect((await restore('7')).errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_HISTORY_CONFLICT');
+      expect((await restore('8')).errors).toBeUndefined();
+      expect((await query()).data?.adminProductContentHistory).toMatchObject({
+        entries: [
+          { reason: 'RESTORE', revision: '8', editorId: 'fixture-editor' },
+          { reason: 'MANUAL', revision: '7', editorId: null },
+          { reason: 'MANUAL', revision: '6' },
+        ],
+      });
+      expect((await snapshot('8')).data?.adminProductContentSnapshot).toMatchObject({ revision: '8', ...original });
+      expect(
+        await new GetPublishedProduct(new PostgresqlProductRepository(drizzle(writer))).execute({ slug })
+      ).toMatchObject(original);
+      expect(
+        await writer`select kind from product_content_sync_intents where product_id = ${id} and source_revision = 8 order by kind`
+      ).toEqual([{ kind: 'search' }, { kind: 'translation' }]);
+    });
+
+    it('동시 쓰기가 잠금을 풀 때까지 복원이 기다린 뒤 오래된 revision을 거절한다', async () => {
+      const { id, changed, edit, restore } = await contentHistoryFixture();
+      expect((await edit(changed)).errors).toBeUndefined();
+      const [{ pid }] = await reader`select pg_backend_pid() as pid`;
+      let request: ReturnType<typeof restore> | undefined;
+      try {
+        await writer.begin(async tx => {
+          await tx`update products set summary = '동시 수정', content_revision = 7 where id = ${id}`;
+          request = restore('6');
+          await expect
+            .poll(async () => {
+              await tx`select pg_stat_clear_snapshot()`;
+              const [row] = await tx`select wait_event_type from pg_stat_activity where pid = ${pid}`;
+              return row?.wait_event_type;
+            })
+            .toBe('Lock');
+        });
+        expect((await request)?.errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_HISTORY_CONFLICT');
+        expect(await writer`select summary, content_revision from products where id = ${id}`).toEqual([
+          { summary: '동시 수정', content_revision: '7' },
+        ]);
+        expect(await writer`select revision from product_content_history where product_id = ${id}`).toEqual([
+          { revision: '6' },
+        ]);
+      } finally {
+        await request;
+      }
+    });
+
+    async function historyWithUsageConditions(body: string) {
+      const fixture = await contentHistoryFixture();
+      const { id, original, changed } = fixture;
+      const block = (statement: string) =>
+        `\n<!--darun:product-usage-conditions:v1-->\n<p>${statement}</p>\n<!--/darun:product-usage-conditions:v1-->`;
+      const historical = { ...original, description: body + block('예전 조건') };
+      const current = { ...changed, description: changed.description + block('최신 공개 조건') };
+      await writer`update products
+        set name = ${current.name}, summary = ${current.summary}, description = ${current.description}, content_revision = 6
+        where id = ${id}`;
+      await writer`insert into product_content_history (product_id, previous_revision, revision, "before", "after", reason, changed_at)
+        values (${id}, 5, 6, ${JSON.stringify(historical)}::text::jsonb, ${JSON.stringify(current)}::text::jsonb, 'CANDIDATE', now())`;
+      return { ...fixture, current, historical, block };
+    }
+
+    it.each([
+      ['<p>이전 본문</p>', '<p>이전 본문</p>'],
+      ['<div><p>닫히지 않은 본문</p>', '<div><p>닫히지 않은 본문</p></div>'],
+    ])('복원 미리보기와 실제 저장은 본문 %s 뒤에 최신 공개 사용 조건을 배치한다', async (body, restoredBody) => {
+      const { id, original, restore, snapshot, historical, block } = await historyWithUsageConditions(body);
+      expect((await snapshot('6', true)).data?.adminProductContentSnapshot).toMatchObject(historical);
+      const restored = { ...original, description: restoredBody + block('최신 공개 조건') };
+      const previewVariables = { productId: id, sourceRevision: '6', before: true };
+      expect(
+        (await run(restorePreviewQuery, previewVariables, server, undefined, false)).errors?.[0]?.extensions?.code
+      ).toBe('UNAUTHORIZED');
+      expect((await run(restorePreviewQuery, previewVariables)).data?.adminProductContentRestorePreview).toMatchObject({
+        revision: '6',
+        ...restored,
+      });
+      expect((await restore('6')).data?.restoreAdminProductContent).toMatchObject(restored);
+      expect((await snapshot('7')).data?.adminProductContentSnapshot).toMatchObject(restored);
+    });
+
+    it('과거 본문에서 현재 공개 사용 조건을 분리할 수 없으면 미리보기와 저장을 함께 거절한다', async () => {
+      const { id, current, restore, snapshot } = await historyWithUsageConditions('<plaintext>과거 본문');
+      const selection = { productId: id, sourceRevision: '6', before: true };
+      expect((await run(restorePreviewQuery, selection)).errors?.[0]?.extensions?.code).toBe(
+        'PRODUCT_CONTENT_HISTORY_UNRESTORABLE'
+      );
+      expect((await restore('6')).errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_HISTORY_UNRESTORABLE');
+      expect((await snapshot()).data?.adminProductContentSnapshot).toMatchObject({ revision: '6', ...current });
+      expect(await writer`select revision from product_content_history where product_id = ${id}`).toEqual([
+        { revision: '6' },
+      ]);
+      expect(await writer`select kind from product_content_sync_intents where product_id = ${id}`).toEqual([]);
+    });
+
+    it('이력을 revision 순서로 누락과 중복 없이 페이지로 조회하고 다른 상품의 이력으로 복원하지 않는다', async () => {
+      const id = randomUUID().slice(0, 26);
+      const otherId = randomUUID().slice(0, 26);
+      const slug = `history-${id}`;
+      const otherSlug = `history-${otherId}`;
+      slugs.push(slug, otherSlug);
+      await writer`insert into products (id, slug, name, summary, logo_url, content_revision)
+        values (${id}, ${slug}, '이름', '요약 12', '', 12), (${otherId}, ${otherSlug}, '다른 상품', '', '', 0)`;
+      await writer`insert into product_content_history (product_id, previous_revision, revision, "before", "after", reason, changed_at)
+        select ${id}, r - 1, r, jsonb_build_object('name', '이름', 'summary', '요약 ' || (r - 1), 'description', null),
+          jsonb_build_object('name', '이름', 'summary', '요약 ' || r, 'description', null), 'MANUAL', now()
+        from generate_series(1, 12) as r`;
+      const read = async (before?: string) =>
+        (await run(historyQuery, { slug, before })).data?.adminProductContentHistory;
+      expect(await read()).toMatchObject({
+        nextBefore: '3',
+        entries: Array.from({ length: 10 }, (_, index) => ({ revision: String(12 - index) })),
+      });
+      expect(await read('3')).toMatchObject({ nextBefore: null, entries: [{ revision: '2' }, { revision: '1' }] });
+      expect(
+        (await run(snapshotQuery, { productId: otherId, sourceRevision: '12', before: false })).data
+      ).toMatchObject({ adminProductContentSnapshot: null });
+      const rejected = await run(restoreMutation, {
+        input: {
+          productId: otherId,
+          expectedRevision: '0',
+          sourceRevision: '12',
+          restoreBefore: false,
+        },
+      });
+      expect(rejected.errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_HISTORY_NOT_FOUND');
     });
 
     it.each(['manual', 'candidate'] as const)(
@@ -1222,7 +1471,14 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
             baseDescriptionHash: evidence.baseDescriptionHash,
           });
           const apply = new ApplyProductDescriptionCandidate(new PostgresqlProductDescriptionApplyStore(candidateDb));
-          expect((await apply.execute({ jobId: job.id })).product.description).toBe(savedDescription);
+          expect((await apply.execute({ jobId: job.id, editorId: 'candidate-editor' })).product.description).toBe(
+            savedDescription
+          );
+          expect((await apply.execute({ jobId: job.id, editorId: 'retry-editor' })).alreadyApplied).toBe(true);
+          expect(
+            await writer`select reason, editor_id, "after"->>'description' as description
+            from product_content_history where product_id = ${id}`
+          ).toEqual([{ reason: 'CANDIDATE', editor_id: 'candidate-editor', description: savedDescription }]);
           staleSave = await save(staleDraft, base);
         } else {
           const applicationName = 'darun-description-competing-editor';

@@ -1,7 +1,67 @@
 import { describe, expect, it } from 'vitest';
-import { compareDescriptionBlocks } from '../compareDescriptionBlocks';
+import { compareDescriptionBlocks, compareDescriptionBlocksWithinBudget } from '../compareDescriptionBlocks';
 
 describe('상품 소개 비교', () => {
+  it.each([false, true])('긴 본문의 첫 문단을 끝으로 옮긴 부분만 표시한다 (반복 문단: %s)', repeated => {
+    const moved = '<p>옮긴 문단</p>';
+    const other = Array.from({ length: 1000 }, (_, index) => `<p>유지된 문단 ${repeated ? '' : index}</p>`).join('');
+    const changes = compareDescriptionBlocksWithinBudget(moved + other, other + moved);
+    expect(changes?.filter(change => change.type !== 'same')).toMatchObject([
+      { type: 'removed', before: { content: [{ text: '옮긴 문단' }] } },
+      { type: 'added', after: { content: [{ text: '옮긴 문단' }] } },
+    ]);
+  });
+
+  it('반복 문단을 앞에 한 번 더 쓰면 그 문단의 추가만 표시한다', () => {
+    const repeated = '<p>반복 설명</p>';
+    const before = '<p>시작 안내</p>' + repeated.repeat(1000);
+    expect(compareDescriptionBlocksWithinBudget(before, repeated + before)).toMatchObject([
+      { type: 'added', after: { content: [{ text: '반복 설명' }] } },
+    ]);
+  });
+
+  it('반복 문단 앞의 굵은 문장만 지우면 그 문장의 삭제만 표시한다', () => {
+    const before = '<p><strong>반복 설명</strong></p>';
+    const after = '<p>반복 설명</p>'.repeat(1000);
+    expect(compareDescriptionBlocksWithinBudget(before + after, after)).toMatchObject([
+      { type: 'removed', before: { markup: before } },
+    ]);
+  });
+
+  it('문단 비교 범위를 넘으면 전체 원문 표시를 요청한다', () => {
+    expect(compareDescriptionBlocksWithinBudget('<p>이전 본문</p>'.repeat(1000), '<p>다음 본문</p>'.repeat(1000))).toBe(
+      null
+    );
+  });
+
+  it('텍스트가 없어도 복원할 구분선과 빈 표를 표시한다', () => {
+    expect(compareDescriptionBlocks('', '<hr><table><tr><td></td></tr></table>')).toMatchObject([
+      { type: 'added', after: { kind: '구분선' } },
+      { type: 'added', after: { kind: '표' } },
+    ]);
+  });
+
+  it('긴 소개에서도 삭제한 문단과 바뀐 링크를 표시한다', () => {
+    const context = Array.from({ length: 1001 }, (_, index) => `<p>설명 ${index}</p>`);
+    const oldLink = '<ol><li><a href="https://example.test/old">안내</a></li></ol>';
+    const newLink = '<ol><li><a href="https://example.test/new">안내</a></li></ol>';
+    const before = [oldLink, ...context.slice(0, 500), '<p>삭제된 본문</p>', ...context.slice(500)].join('');
+    const after = [newLink, ...context].join('');
+    expect(compareDescriptionBlocksWithinBudget(before, after)?.filter(change => change.type !== 'same')).toMatchObject(
+      [
+        {
+          type: 'removed',
+          before: { list: { items: [{ content: [{ text: '안내', url: 'https://example.test/old' }] }] } },
+        },
+        {
+          type: 'added',
+          after: { list: { items: [{ content: [{ text: '안내', url: 'https://example.test/new' }] }] } },
+        },
+        { type: 'removed', before: { content: [{ text: '삭제된 본문' }] } },
+      ]
+    );
+  });
+
   it('사라진 조건을 보이고 글자 서식과 링크·목록의 변경을 구분한다', () => {
     const saved =
       '<h2>지원 조건</h2><p>기업 계정만 지원합니다.</p><p><strong>기능 설명</strong></p>' +

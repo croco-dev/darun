@@ -11,6 +11,7 @@ const sourceMutations = new Set([
   'editProduct',
   'publishProduct',
   'replaceProductScreenshotImage',
+  'restoreAdminProductContent',
   'setProductFeatureArchived',
   'updateProductCategories',
   'updateProductFeature',

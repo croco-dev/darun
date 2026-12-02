@@ -70,7 +70,7 @@ function ComparisonList({ list }: { list: DescriptionList }) {
   );
 }
 
-function ComparisonBlock({ block }: { block: Block | undefined }) {
+export function ComparisonBlock({ block }: { block: Block | undefined }) {
   if (!block) return <span className="text-dark-400">—</span>;
   return (
     <div className="min-w-0 space-y-1">

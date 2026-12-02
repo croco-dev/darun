@@ -44,3 +44,4 @@ export { TranslateProductButton } from './TranslateProductButton';
 export { getProductDescriptionRequestId, acknowledgeProductDescriptionRequest } from './productDescriptionRequests';
 export { ProductContentReviewPanel } from './ProductContentReview/ProductContentReviewPanel';
 export { ProductContentReviewList } from './ProductContentReview/ProductContentReviewList';
+export { ProductContentHistory } from './ProductContentHistory';

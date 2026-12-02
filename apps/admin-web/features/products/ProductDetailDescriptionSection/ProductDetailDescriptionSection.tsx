@@ -1,6 +1,11 @@
 'use client';
 
-import { EditProductDescription, GenerateProductDescriptionButton, ProductDescription } from '@darun/products-feature';
+import {
+  EditProductDescription,
+  GenerateProductDescriptionButton,
+  ProductContentHistory,
+  ProductDescription,
+} from '@darun/products-feature';
 import { ProductDescriptionContent } from '@darun/products-shell';
 import { Button, Pencil } from '@darun/ui';
 import { AdminModal, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
@@ -18,6 +23,7 @@ type ProductDetailDescriptionSectionProps = {
 export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescriptionSectionProps) => {
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
   const [isConditionsModalOpened, { open: openConditionsModal, close: closeConditionsModal }] = useDisclosure(false);
+  const [isHistoryOpened, { open: openHistory, close: closeHistory }] = useDisclosure(false);
   const refreshTranslation = useRefreshTranslationFreshness();
   const refreshProductTranslation = (productId: string) => refreshTranslation({ productId });
   const router = useRouter();
@@ -51,6 +57,9 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
               <Button type="button" onClick={openConditionsModal} variant="contained" color="secondary" size="sm">
                 사용 조건 편집
               </Button>
+              <Button type="button" onClick={openHistory} variant="base" color="secondary" size="sm">
+                변경 이력
+              </Button>
               <Button
                 type="button"
                 onClick={openEditModal}
@@ -72,6 +81,18 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
         </AdminSectionBody>
       </AdminPanel>
       {isConditionsModalOpened && <ProductUsageConditionsModal slug={slug} onClose={closeConditionsModal} />}
+      {isHistoryOpened && (
+        <AdminModal opened onClose={closeHistory} title="상품 소개 변경 이력" maxWidth="max-w-4xl">
+          <ProductContentHistory
+            key={slug}
+            slug={slug}
+            onSaved={productId => {
+              refreshProductTranslation(productId);
+              router.refresh();
+            }}
+          />
+        </AdminModal>
+      )}
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="설명 수정">
         <EditProductDescription
           slug={slug}

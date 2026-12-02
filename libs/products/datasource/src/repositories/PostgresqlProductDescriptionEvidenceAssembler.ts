@@ -23,7 +23,7 @@ import { lockProductSource } from './productSourceMutex';
 type EvidenceTransaction = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
 
 export interface ProductDescriptionSourceRows {
-  product: typeof products.$inferSelect & { description: string };
+  product: typeof products.$inferSelect;
   categories: Array<typeof categories.$inferSelect | null>;
   features: Array<typeof productFeatures.$inferSelect>;
   tags: string[];
@@ -92,7 +92,7 @@ export async function readProductDescriptionEvidenceSources(
     stepsByFlow.set(step.flowId, group);
   }
   return {
-    product: { ...product, description: product.description ?? '' },
+    product,
     categories: product.categoryIds.map(id => categoryById.get(id) ?? null),
     features,
     tags: tagRows.map(tag => tag.name),

@@ -34,7 +34,7 @@ function translationSource(source: ProductContentSource): string {
   return JSON.stringify({
     name: source.product.name.trim(),
     summary: source.product.summary.trim(),
-    description: translationMeaning(source.product.description),
+    description: translationMeaning(source.product.description ?? ''),
     features: [...source.features]
       .sort((a, b) => a.id.localeCompare(b.id))
       .map(({ id, name, summary }) => ({ id, name: name.trim(), summary: summary?.trim() ?? '' })),

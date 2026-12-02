@@ -226,9 +226,9 @@ export class PostgresqlProductRepository implements ProductRepository {
     });
   }
 
-  updateById(id: string, modifier: (product: Product) => Product): Promise<Product> {
+  updateById(id: string, modifier: (product: Product) => Product, editorId?: string): Promise<Product> {
     return this.db.transaction(async tx => {
-      const finishContentWrite = await beginProductContentWrite(tx, id);
+      const finishContentWrite = await beginProductContentWrite(tx, id, { reason: 'MANUAL', editorId });
       const prevProduct = await tx
         .select()
         .from(products)
