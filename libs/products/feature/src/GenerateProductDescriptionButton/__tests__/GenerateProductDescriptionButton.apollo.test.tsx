@@ -285,37 +285,64 @@ describe('candidate reopen authority through the shared component and real Apoll
     vi.useRealTimers();
   });
 
+  function evidenceOptions(labels: string[]) {
+    return {
+      productDescriptionEvidenceOptions: [
+        {
+          kind: 'link',
+          limit: 3,
+          options: labels.map((label, index) => ({
+            id: `link:${label}`,
+            label,
+            includedByDefault: index < 3,
+            evidence: {
+              title: label,
+              url: `https://example.test/${label}`,
+              displayText: label,
+              alt: null,
+              platform: null,
+              screenType: null,
+              description: null,
+              stepCount: null,
+              stepCaptions: null,
+              hostname: null,
+              snippet: null,
+            },
+          })),
+        },
+      ],
+    };
+  }
+
+  it('does not replace an already displayed default when a source disappears on refresh', async () => {
+    const fixture = setup('/products/sample');
+    await flush(() => fireEvent.click(screen.getByRole('button', { name: '생성 근거 선택' })));
+    await flush(() =>
+      fixture.take('GetProductDescriptionEvidenceOptions').resolve(evidenceOptions(['A', 'B', 'C', 'D']))
+    );
+    const picker = within(screen.getByRole('dialog', { name: 'AI 소개에 사용할 근거' }));
+    expect(picker.getByRole<HTMLInputElement>('checkbox', { name: 'A' }).checked).toBe(true);
+
+    await flush(() => fireEvent.click(picker.getByRole('button', { name: '근거 다시 조회' })));
+    await flush(() => fixture.take('GetProductDescriptionEvidenceOptions').resolve(evidenceOptions(['B', 'C', 'D'])));
+
+    expect(picker.getByRole<HTMLInputElement>('checkbox', { name: 'D' }).checked).toBe(false);
+    expect(picker.getByRole('alert').textContent).toContain('사용할 수 없게 된 근거가 1개 있습니다');
+    const submit = picker.getByRole<HTMLButtonElement>('button', { name: '선택한 근거로 생성' });
+    expect(submit.disabled).toBe(true);
+    await flush(() => fireEvent.click(picker.getByRole('button', { name: '사용할 수 없는 항목 제외' })));
+    await flush(() => fireEvent.click(submit));
+    expect(fixture.take('GenerateProductDescriptionFromEvidence').variables.input).toMatchObject({
+      evidenceIds: ['link:B', 'link:C'],
+    });
+  });
+
   it('submits the visible evidence selection and keeps it after a rejected request', async () => {
     const fixture = setup('/products/sample');
     await flush(() => fireEvent.click(screen.getByRole('button', { name: '생성 근거 선택' })));
     expect(screen.getByRole('status').textContent).toContain('근거를 불러오는 중');
     await flush(() =>
-      fixture.take('GetProductDescriptionEvidenceOptions').resolve({
-        productDescriptionEvidenceOptions: [
-          {
-            kind: 'link',
-            limit: 3,
-            options: ['A', 'B', 'C', 'D'].map((label, index) => ({
-              id: `link:${label}`,
-              label,
-              includedByDefault: index < 3,
-              evidence: {
-                title: label,
-                url: `https://example.test/${label}`,
-                displayText: label,
-                alt: null,
-                platform: null,
-                screenType: null,
-                description: null,
-                stepCount: null,
-                stepCaptions: null,
-                hostname: null,
-                snippet: null,
-              },
-            })),
-          },
-        ],
-      })
+      fixture.take('GetProductDescriptionEvidenceOptions').resolve(evidenceOptions(['A', 'B', 'C', 'D']))
     );
     const picker = within(screen.getByRole('dialog', { name: 'AI 소개에 사용할 근거' }));
     const first = picker.getByRole<HTMLInputElement>('checkbox', { name: 'A' });

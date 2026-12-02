@@ -169,7 +169,10 @@ export function ProductDescriptionEvidencePicker({
             type="button"
             variant="base"
             disabled={loading || submitting}
-            onClick={() => void refetch().catch(() => {})}
+            onClick={() => {
+              if (groups) setSelection(ids);
+              void refetch().catch(() => {});
+            }}
           >
             근거 다시 조회
           </Button>
