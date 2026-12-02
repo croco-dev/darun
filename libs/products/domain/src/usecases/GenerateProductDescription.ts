@@ -1,4 +1,5 @@
 import { Inject, Service } from 'typedi';
+import { ProductError } from '../errors/productError';
 import type { ProductDescriptionDocument } from '../services/ProductDescriptionDocument';
 import {
   type IProductDescriptionEvidenceAssembler,
@@ -7,6 +8,7 @@ import {
 import type {
   ProductDescriptionEvidenceHashVersion,
   ProductDescriptionReviewSnapshot,
+  ProductDescriptionEvidenceSelection,
 } from '../services/ProductDescriptionEvidenceProjector';
 import {
   type ProductDescriptionGenerator,
@@ -38,23 +40,36 @@ export class GenerateProductDescriptionCandidate {
     private readonly productDescriptionGenerator: ProductDescriptionGenerator
   ) {}
 
+  async prepare(productId: string) {
+    return this.evidenceAssembler.prepare(productId);
+  }
+
   async execute({
     productId,
+    evidenceSelection,
     signal,
     deadline,
   }: {
     productId: string;
+    evidenceSelection?: ProductDescriptionEvidenceSelection;
     signal?: AbortSignal;
     deadline?: Date;
   }): Promise<GenerateProductDescriptionCandidateResult> {
-    const startSnapshot = await this.evidenceAssembler.assemble(productId);
+    const startSnapshot = await this.evidenceAssembler.assemble(productId, evidenceSelection);
 
     const generationResult = await this.productDescriptionGenerator.generate(
       startSnapshot.evidence,
       signal || deadline ? { signal, deadline } : undefined
     );
 
-    const currentSnapshot = await this.evidenceAssembler.assemble(productId);
+    const currentSnapshot = await this.evidenceAssembler
+      .assemble(productId, evidenceSelection)
+      .catch((error: unknown) => {
+        if (evidenceSelection && error instanceof Error && 'code' in error && error.code === ProductError.InvalidArgs) {
+          throw new Error('stale: 선택한 소개 근거가 생성 도중 변경되었습니다.');
+        }
+        throw error;
+      });
     if (
       currentSnapshot.evidenceHashVersion !== startSnapshot.evidenceHashVersion ||
       currentSnapshot.evidenceHash !== startSnapshot.evidenceHash ||

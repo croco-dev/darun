@@ -5,7 +5,10 @@ import type { ProductDescriptionGenerator } from '../services/ProductDescription
 import { GenerateProductDescriptionCandidate } from '../usecases/GenerateProductDescription';
 
 function createMockAssembler(): IProductDescriptionEvidenceAssembler {
-  return { assemble: vi.fn() };
+  return {
+    prepare: vi.fn(),
+    assemble: vi.fn(),
+  };
 }
 
 function createMockGenerator(): ProductDescriptionGenerator {

@@ -318,7 +318,7 @@ describe('ProductMediaMutationResolver', () => {
       const fields = new ProductDescriptionQueryResolver({ getCandidateHtml: load } as never, {} as never, {} as never);
       expect(await fields.candidateHtml(result.job!)).toBeNull();
       expect(load).not.toHaveBeenCalled();
-      expect(mockJobService.requestProductDescriptionJob).toHaveBeenCalledWith({ slug: 'test' }, undefined);
+      expect(mockJobService.requestProductDescriptionJob).toHaveBeenCalledWith({ slug: 'test' }, undefined, undefined);
       expect(result.job).toEqual({
         id: 'job-1',
         productId: 'prod-1',

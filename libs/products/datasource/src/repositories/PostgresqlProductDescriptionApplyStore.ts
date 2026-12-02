@@ -55,8 +55,8 @@ export class PostgresqlProductDescriptionApplyStore implements ProductDescriptio
         return row ? toJobEntity(row) : null;
       },
       findLockedProduct: async productId => toProduct(await lockProductSource(tx, productId)),
-      assembleLocked: async productId =>
-        projectProductDescriptionEvidence(await readProductDescriptionEvidenceSources(tx, productId)),
+      assembleLocked: async (productId, selection) =>
+        projectProductDescriptionEvidence(await readProductDescriptionEvidenceSources(tx, productId), selection),
       applyLocked: async input => {
         const finishContentWrite = await beginProductContentWrite(tx, input.productId, {
           reason: 'CANDIDATE',

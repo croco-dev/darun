@@ -1,4 +1,8 @@
-import type { ProductDescriptionReviewSnapshot, ProductUsageConditionsSnapshot } from '@darun/products-domain';
+import type {
+  ProductDescriptionEvidenceSelection,
+  ProductDescriptionReviewSnapshot,
+  ProductUsageConditionsSnapshot,
+} from '@darun/products-domain';
 import { index, integer, json, jsonb, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 
 export const productDescriptionJobs = pgTable(
@@ -12,6 +16,7 @@ export const productDescriptionJobs = pgTable(
     status: text('status').notNull().default('pending'),
     message: text('message'),
     error: text('error'),
+    evidenceSelection: jsonb('evidence_selection').$type<ProductDescriptionEvidenceSelection>(),
     evidenceHash: text('evidence_hash'),
     evidenceHashVersion: text('evidence_hash_version'),
     baseDescriptionHash: text('base_description_hash'),

@@ -322,7 +322,7 @@ export function useGenerateProductDescriptionButton(
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (evidenceIds?: string[], onAccepted?: () => void) => {
     if (isSubmittingRef.current || loading) return;
 
     const notificationId = `generating-description-${slug}`;
@@ -353,11 +353,10 @@ export function useGenerateProductDescriptionButton(
         cancelDeadline = () => clearTimeout(deadlineTimer);
       });
 
-      const requestId = getProductDescriptionRequestId({
-        generationSlug: slug,
-      });
+      const target = { generationSlug: slug, evidenceIds };
+      const requestId = getProductDescriptionRequestId(target);
       const request = generateDescriptionMutation({
-        variables: { input: { slug, requestId } },
+        variables: { input: { slug, requestId, ...(evidenceIds ? { evidenceIds } : {}) } },
         context: { timeout: CLIENT_TIMEOUT_MS },
       });
       request.catch(() => {});
@@ -366,8 +365,10 @@ export function useGenerateProductDescriptionButton(
       cancelDeadline();
 
       const initialJob = result?.data?.generateProductDescription?.job;
-      if (initialJob?.id && generateRequestRef.current === generateRequest)
-        acknowledgeProductDescriptionRequest({ generationSlug: slug }, requestId);
+      if (initialJob?.id && generateRequestRef.current === generateRequest) {
+        acknowledgeProductDescriptionRequest(target, requestId);
+        onAccepted?.();
+      }
 
       if (!initialJob) {
         if (generateRequestRef.current !== generateRequest) return;

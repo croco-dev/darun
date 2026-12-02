@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { HeaderMap, type ApolloServer } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
+import { productInvalidArgs } from '@darun/products-domain';
 import type {
   CreateProduct,
   ManageCategoryDictionary,
@@ -74,6 +75,11 @@ beforeAll(async () => {
     },
   } as PostgresqlExistingProductCandidates);
   const product = Object.assign(Object.create(ProductMutationResolver.prototype) as ProductMutationResolver, {
+    productDescriptionJobService: {
+      async requestProductDescriptionJob() {
+        throw productInvalidArgs('선택한 소개 근거를 사용할 수 없습니다.');
+      },
+    },
     createProductUseCase: {
       async execute({ officialUrl }) {
         throw new Error(`Synthetic creation failure: ${officialUrl?.trim()}`);
@@ -196,6 +202,34 @@ it.each(['variables', 'inline'] as const)('기능 보관 메모의 %s 입력이 
   expect(events).toHaveLength(1);
   expect(events[0].exception?.values?.[0].value).toContain('Synthetic archive storage failure');
   expect(JSON.stringify(events[0])).not.toContain(memo);
+});
+
+it.each(['variables', 'inline'] as const)('소개 근거 ID의 %s 입력이 오류 전송에 남지 않는다', async encoding => {
+  const evidenceIds = [`link:${randomUUID()}`, `research:${randomUUID()}`];
+  const input = { slug: 'fixture-slug', evidenceIds };
+  const query =
+    encoding === 'variables'
+      ? 'mutation EvidenceTelemetry($input: GenerateProductDescriptionInput!) { generateProductDescription(input: $input) { job { id } } }'
+      : `mutation EvidenceTelemetry { generateProductDescription(input: { slug: "fixture-slug", evidenceIds: ${JSON.stringify(evidenceIds)} }) { job { id } } }`;
+  const body = { query, ...(encoding === 'variables' ? { variables: { input } } : {}) };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+      path: ['generateProductDescription'],
+      extensions: { code: 'product/invalid-args' },
+    });
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  for (const id of evidenceIds) expect(JSON.stringify(events[0])).not.toContain(id);
 });
 
 it.each(['variables', 'inline'] as const)('공개하지 못한 대안 문구를 %s 오류 진단에서 가린다', async encoding => {

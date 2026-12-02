@@ -1,12 +1,13 @@
 'use client';
 
 // Keep uncertain requests in this tab across reloads, independently for every target.
-type DescriptionRequest = { generationSlug: string } | { retryJobId: string };
+type DescriptionRequest = { generationSlug: string; evidenceIds?: string[] } | { retryJobId: string };
 
 function storageKey(target: DescriptionRequest): string {
-  return 'generationSlug' in target
-    ? `darun:description-request:v1:generate:${encodeURIComponent(target.generationSlug)}`
-    : `darun:description-request:v1:retry:${encodeURIComponent(target.retryJobId)}`;
+  if ('retryJobId' in target) return `darun:description-request:v1:retry:${encodeURIComponent(target.retryJobId)}`;
+
+  const key = `darun:description-request:v1:generate:${encodeURIComponent(target.generationSlug)}`;
+  return target.evidenceIds ? `${key}:${encodeURIComponent(JSON.stringify([...target.evidenceIds].sort()))}` : key;
 }
 
 export function getProductDescriptionRequestId(target: DescriptionRequest): string {

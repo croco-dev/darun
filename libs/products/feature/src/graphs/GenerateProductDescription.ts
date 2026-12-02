@@ -9,6 +9,9 @@ export class GenerateProductDescriptionInput {
 
   @Field(() => String, { nullable: true })
   requestId?: string | null;
+
+  @Field(() => [String], { nullable: true })
+  evidenceIds?: string[] | null;
 }
 
 @ObjectType('GenerateProductDescriptionPayload')

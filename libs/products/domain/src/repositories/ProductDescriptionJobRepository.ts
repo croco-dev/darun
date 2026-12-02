@@ -4,7 +4,10 @@ import type {
   ProductDescriptionJobSummary,
   ProductDescriptionJobStatus,
 } from '../entities/ProductDescriptionJobEntity';
-import type { ProductDescriptionReviewSnapshot } from '../services/ProductDescriptionEvidenceProjector';
+import type {
+  ProductDescriptionEvidenceSelection,
+  ProductDescriptionReviewSnapshot,
+} from '../services/ProductDescriptionEvidenceProjector';
 import type { ProductUsageConditionsSnapshot } from '../services/ProductUsageConditions';
 
 export const ProductDescriptionJobRepositoryToken = new Token<ProductDescriptionJobRepository>(
@@ -33,6 +36,7 @@ export type UpdateProductDescriptionJobOptions = {
 export interface ProductDescriptionJobRepository {
   createJob(job: {
     productId: string;
+    evidenceSelection?: ProductDescriptionEvidenceSelection;
     requestKey?: string;
     retryOfJobId?: string;
     status?: ProductDescriptionJobStatus;

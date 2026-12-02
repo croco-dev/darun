@@ -25,6 +25,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['updateScreenshotVisibleText', ['visibleText']],
   ['updateProductScreenshot', ['expectedImageUrl']],
   ['createProduct', ['officialUrl']],
+  ['generateProductDescription', ['evidenceIds']],
 ]);
 const PRIVATE_SCREENSHOT_ORDER_ARGUMENTS = new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId']);
 const SCREENSHOT_ORDER_ID_BUDGET = 256;

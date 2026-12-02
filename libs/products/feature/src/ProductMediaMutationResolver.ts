@@ -190,10 +190,12 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
   async generateProductDescription(
     @Arg('input') input: GenerateProductDescriptionInput
   ): Promise<GenerateProductDescriptionPayload> {
+    const evidenceSelection = input.evidenceIds == null ? undefined : { version: 1 as const, ids: input.evidenceIds };
     if (this.productDescriptionJobService) {
       const { product, job } = await this.productDescriptionJobService.requestProductDescriptionJob(
         { slug: input.slug },
-        input.requestId
+        input.requestId,
+        evidenceSelection
       );
 
       return {
@@ -222,6 +224,7 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
 
     const candidateResult = await this.generateProductDescriptionUseCase.execute({
       productId: product.id,
+      ...(evidenceSelection ? { evidenceSelection } : {}),
     });
 
     return {

@@ -478,6 +478,7 @@ type FeatureScreenshot {
 }
 
 input GenerateProductDescriptionInput {
+  evidenceIds: [String!]
   requestId: String
   slug: String!
 }
@@ -745,6 +746,19 @@ type ProductDescriptionCandidateReviewSnapshot {
   productName: String!
 }
 
+type ProductDescriptionEvidenceGroup {
+  kind: String!
+  limit: Int!
+  options: [ProductDescriptionEvidenceOption!]!
+}
+
+type ProductDescriptionEvidenceOption {
+  evidence: ProductDescriptionReviewEvidenceItem
+  id: String!
+  includedByDefault: Boolean!
+  label: String!
+}
+
 type ProductDescriptionJob {
   appliedAt: DateTimeISO
   baseDescriptionHash: String
@@ -938,6 +952,7 @@ type Query {
   """
   productContentSyncStatus(slug: String!): ProductContentSyncOverview!
   productDescriptionCandidateReview(jobId: String!, slug: String!): ProductDescriptionCandidateReview
+  productDescriptionEvidenceOptions(slug: String!): [ProductDescriptionEvidenceGroup!]!
   productDescriptionJob(id: String!): ProductDescriptionJob
   productDescriptionJobPage(after: String, first: Int, status: String): ProductDescriptionJobPage!
   productDescriptionJobs(limit: Int, offset: Int, status: String): [ProductDescriptionJob!]!

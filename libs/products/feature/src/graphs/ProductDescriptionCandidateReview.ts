@@ -53,7 +53,7 @@ class ProductDescriptionReviewDocument implements Omit<ProductDescriptionDocumen
 }
 
 @ObjectType('ProductDescriptionReviewEvidenceItem')
-class ProductDescriptionReviewEvidenceItem {
+export class ProductDescriptionReviewEvidenceItem {
   @Field(() => String)
   id: string;
 

@@ -11,6 +11,7 @@ import { Arg, Authorized, Int, Query, Resolver, FieldResolver, Root } from 'type
 import { Inject, Service } from 'typedi';
 import { ProductContentSyncOverview } from './graphs/IndexProduct';
 import { ProductDescriptionCandidateReview } from './graphs/ProductDescriptionCandidateReview';
+import { ProductDescriptionEvidenceGroup } from './graphs/ProductDescriptionEvidenceOptions';
 import { ProductDescriptionJob } from './graphs/ProductDescriptionJob';
 import { ProductDescriptionJobPage } from './graphs/ProductDescriptionJobPage';
 
@@ -84,6 +85,12 @@ export class ProductDescriptionQueryResolver {
       ...toGraphJob(job),
       candidateHtml: job.candidateHtml ?? undefined,
     };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => [ProductDescriptionEvidenceGroup])
+  productDescriptionEvidenceOptions(@Arg('slug') slug: string): Promise<ProductDescriptionEvidenceGroup[]> {
+    return this.productDescriptionJobService.prepareEvidence(slug);
   }
 
   @Authorized([AuthRole.Admin])

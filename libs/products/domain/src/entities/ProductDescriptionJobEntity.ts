@@ -1,4 +1,7 @@
-import type { ProductDescriptionReviewSnapshot } from '../services/ProductDescriptionEvidenceProjector';
+import type {
+  ProductDescriptionEvidenceSelection,
+  ProductDescriptionReviewSnapshot,
+} from '../services/ProductDescriptionEvidenceProjector';
 import type { ProductUsageConditionsSnapshot } from '../services/ProductUsageConditions';
 
 export type ProductDescriptionJobStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'superseded';
@@ -9,6 +12,7 @@ export type ProductDescriptionJobEntity = {
   status: ProductDescriptionJobStatus;
   message?: string | null;
   error?: string | null;
+  evidenceSelection?: ProductDescriptionEvidenceSelection | null;
   evidenceHash?: string | null;
   evidenceHashVersion?: string | null;
   baseDescriptionHash?: string | null;
@@ -35,5 +39,5 @@ export type ProductDescriptionJobEntity = {
 
 export type ProductDescriptionJobSummary = Omit<
   ProductDescriptionJobEntity,
-  'candidateDocument' | 'candidateHtml' | 'reviewSnapshot' | 'usageConditions'
+  'candidateDocument' | 'candidateHtml' | 'reviewSnapshot' | 'usageConditions' | 'evidenceSelection'
 >;

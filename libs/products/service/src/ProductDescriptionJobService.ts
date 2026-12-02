@@ -3,6 +3,7 @@ import {
   GetProduct,
   type Product,
   type ProductDescriptionJobEntity,
+  type ProductDescriptionEvidenceSelection,
   type ProductDescriptionJobSummary,
   type ProductDescriptionJobRepository,
   ProductDescriptionJobRepositoryToken,
@@ -44,7 +45,8 @@ export class ProductDescriptionJobService {
 
   async requestProductDescriptionJob(
     identifier: { id?: string; slug?: string } | string,
-    requestId?: string | null
+    requestId?: string | null,
+    evidenceSelection?: ProductDescriptionEvidenceSelection
   ): Promise<{
     product: Product;
     job: ProductDescriptionJobEntity;
@@ -61,6 +63,7 @@ export class ProductDescriptionJobService {
       productId: product.id,
       ...(requestKey ? { requestKey } : {}),
       status: 'pending',
+      ...(evidenceSelection ? { evidenceSelection } : {}),
       message: '소개 생성 작업이 대기열에 등록되었습니다.',
     });
 
@@ -73,6 +76,12 @@ export class ProductDescriptionJobService {
       job,
       queued,
     };
+  }
+
+  async prepareEvidence(slug: string) {
+    const product = await this.getProductUseCase.execute({ slug });
+    if (!product) throw productNotFound();
+    return this.generateProductDescriptionUseCase.prepare(product.id);
   }
 
   async getJob(id: string): Promise<ProductDescriptionJobEntity | null> {
@@ -109,6 +118,7 @@ export class ProductDescriptionJobService {
         ? await this.productDescriptionJobRepository.createJob({
             productId: job.productId,
             retryOfJobId: job.id,
+            ...(job.evidenceSelection ? { evidenceSelection: job.evidenceSelection } : {}),
             ...(requestKey ? { requestKey } : {}),
           })
         : job;
@@ -145,6 +155,7 @@ export class ProductDescriptionJobService {
           stageSignal = signal;
           const result = await this.generateProductDescriptionUseCase.execute({
             productId: claim.productId,
+            ...(claim.evidenceSelection ? { evidenceSelection: claim.evidenceSelection } : {}),
             signal,
             ...(options?.deadline ? { deadline: options.deadline } : {}),
           });
