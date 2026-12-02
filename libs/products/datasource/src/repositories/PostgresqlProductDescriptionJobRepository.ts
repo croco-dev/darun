@@ -1,6 +1,7 @@
 import {
   normalizeProductDescriptionEvidenceSelection,
   productIdempotencyKeyConflict,
+  productInvalidArgs,
   projectProductDescriptionEvidence,
   type ProductDescriptionJobEntity,
   type ProductDescriptionJobSummary,
@@ -51,23 +52,33 @@ const descriptionJobSummaryColumns = {
 
 type JobDbTx = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
 
-// An older worker on the shared queue only claims pending/in_progress. Keep explicit jobs
-// outside those stored states until a selection-aware worker can handle them.
-const selectionJobStatus = { pending: 'evidence_pending', in_progress: 'evidence_in_progress' } as const;
+// Keep explicit jobs out of the states that old workers claim or old APIs can retry.
+const selectionJobStatus = {
+  pending: 'evidence_pending',
+  in_progress: 'evidence_in_progress',
+  failed: 'evidence_failed',
+} as const;
 
 function readJobStatus(status: string): ProductDescriptionJobStatus {
   if (status === selectionJobStatus.pending) return 'pending';
   if (status === selectionJobStatus.in_progress) return 'in_progress';
+  if (status === selectionJobStatus.failed) return 'failed';
   return status as ProductDescriptionJobStatus;
 }
 
+function selectedJobStatus(status: ProductDescriptionJobStatus): string | undefined {
+  if (status === 'pending' || status === 'in_progress' || status === 'failed') return selectionJobStatus[status];
+  return undefined;
+}
+
 function writeJobStatus(status: ProductDescriptionJobStatus, hasSelection: boolean): string {
-  return hasSelection && (status === 'pending' || status === 'in_progress') ? selectionJobStatus[status] : status;
+  return (hasSelection ? selectedJobStatus(status) : undefined) ?? status;
 }
 
 function filterJobStatus(status: ProductDescriptionJobStatus) {
-  return status === 'pending' || status === 'in_progress'
-    ? inArray(productDescriptionJobs.status, [status, selectionJobStatus[status]])
+  const selected = selectedJobStatus(status);
+  return selected
+    ? inArray(productDescriptionJobs.status, [status, selected])
     : eq(productDescriptionJobs.status, status);
 }
 
@@ -222,8 +233,9 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
         .where(eq(productDescriptionJobs.id, id))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        return null;
+      if (!row) return null;
+      if (row.evidenceSelection == null && readJobStatus(row.status) !== row.status) {
+        throw productInvalidArgs('저장된 소개 근거 선택을 읽을 수 없습니다.');
       }
 
       return this.toEntity(row);
@@ -251,6 +263,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       const now = await this.dbNow(tx);
       if (
         (status !== 'pending' && status !== 'in_progress') ||
+        (status !== row.status && row.evidenceSelection == null) ||
         (status === 'pending' && row.runNotBefore > now) ||
         (status === 'in_progress' && row.leaseUntil && row.leaseUntil > now)
       )
@@ -258,7 +271,13 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       if (row.attemptCount >= JOB_MAX_ATTEMPTS) {
         await tx
           .update(productDescriptionJobs)
-          .set({ status: 'failed', error: 'RETRY_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
+          .set({
+            status: writeJobStatus('failed', row.evidenceSelection != null),
+            error: 'RETRY_EXHAUSTED',
+            leaseToken: null,
+            leaseUntil: null,
+            updatedAt: now,
+          })
           .where(eq(productDescriptionJobs.id, row.id));
         return null;
       }
@@ -285,9 +304,14 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
     options?: UpdateProductDescriptionJobOptions
   ): Promise<ProductDescriptionJobEntity | null> {
     const { commitBefore, ...payload } = options ?? {};
+    const status =
+      nextStatus === 'failed'
+        ? sql`case when ${productDescriptionJobs.evidenceSelection} is not null
+          or ${productDescriptionJobs.status} = ${selectionJobStatus.in_progress} then ${writeJobStatus('failed', true)} else ${nextStatus} end`
+        : nextStatus;
     const [row] = await this.db
       .update(productDescriptionJobs)
-      .set({ ...payload, status: nextStatus, updatedAt: new Date() })
+      .set({ ...payload, status, updatedAt: new Date() })
       .where(
         and(
           eq(productDescriptionJobs.id, jobId),
@@ -324,7 +348,10 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       const [updated] = await tx
         .update(productDescriptionJobs)
         .set({
-          status: exhausted ? 'failed' : writeJobStatus('pending', row.evidenceSelection != null),
+          status: writeJobStatus(
+            exhausted ? 'failed' : 'pending',
+            row.evidenceSelection != null || row.status === selectionJobStatus.in_progress
+          ),
           error,
           message: exhausted ? 'AI 소개 생성에 실패했습니다.' : 'AI 소개 생성 작업을 재시도합니다.',
           leaseToken: null,
@@ -362,10 +389,18 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
         .for('update', { skipLocked: true });
       const reserved: ProductDescriptionJobEntity[] = [];
       for (const row of rows) {
-        if (row.attemptCount >= JOB_MAX_ATTEMPTS) {
+        const selected = row.evidenceSelection != null;
+        const missingSelection = !selected && readJobStatus(row.status) !== row.status;
+        if (missingSelection || row.attemptCount >= JOB_MAX_ATTEMPTS) {
           await tx
             .update(productDescriptionJobs)
-            .set({ status: 'failed', error: 'RETRY_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
+            .set({
+              status: writeJobStatus('failed', selected || missingSelection),
+              error: missingSelection ? '저장된 소개 근거 선택을 읽을 수 없습니다.' : 'RETRY_EXHAUSTED',
+              leaseToken: null,
+              leaseUntil: null,
+              updatedAt: now,
+            })
             .where(eq(productDescriptionJobs.id, row.id));
           continue;
         }

@@ -66,7 +66,7 @@ export class ApplyProductDescriptionCandidate {
         .assembleLocked(product.id, job.evidenceSelection ?? undefined)
         .catch((error: unknown) => {
           if (
-            job.evidenceSelection &&
+            job.evidenceSelection != null &&
             error instanceof Error &&
             'code' in error &&
             error.code === ProductError.InvalidArgs

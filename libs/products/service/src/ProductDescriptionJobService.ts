@@ -7,6 +7,7 @@ import {
   type ProductDescriptionJobSummary,
   type ProductDescriptionJobRepository,
   ProductDescriptionJobRepositoryToken,
+  ProductError,
   type ProductDescriptionJobStatus,
   productNotFound,
   productInvalidArgs,
@@ -118,7 +119,7 @@ export class ProductDescriptionJobService {
         ? await this.productDescriptionJobRepository.createJob({
             productId: job.productId,
             retryOfJobId: job.id,
-            ...(job.evidenceSelection ? { evidenceSelection: job.evidenceSelection } : {}),
+            ...(job.evidenceSelection != null ? { evidenceSelection: job.evidenceSelection } : {}),
             ...(requestKey ? { requestKey } : {}),
           })
         : job;
@@ -155,7 +156,7 @@ export class ProductDescriptionJobService {
           stageSignal = signal;
           const result = await this.generateProductDescriptionUseCase.execute({
             productId: claim.productId,
-            ...(claim.evidenceSelection ? { evidenceSelection: claim.evidenceSelection } : {}),
+            ...(claim.evidenceSelection != null ? { evidenceSelection: claim.evidenceSelection } : {}),
             signal,
             ...(options?.deadline ? { deadline: options.deadline } : {}),
           });
@@ -195,7 +196,12 @@ export class ProductDescriptionJobService {
     } catch (error) {
       if (stageSignal?.aborted || isAbortError(error) || options?.signal?.aborted) return;
       const message = error instanceof Error ? error.message : '알 수 없는 오류';
-      if (isRetryableError(error)) {
+      const invalidSelection =
+        claim.evidenceSelection != null &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === ProductError.InvalidArgs;
+      if (!invalidSelection && isRetryableError(error)) {
         await repository.retryJobLease(jobId, leaseToken, message);
       } else {
         const status = message.includes('stale') ? 'superseded' : 'failed';

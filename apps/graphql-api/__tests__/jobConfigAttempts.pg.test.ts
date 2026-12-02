@@ -1465,13 +1465,33 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
         '도움말을 확인할 수 있습니다.'
       );
 
+      const failed = await run(generate, { input: { ...variables.input, requestId: randomUUID() } });
+      const failedId = failed.data!.generateProductDescription.job.id;
+      // An invalid persisted selection must fail before either external model request.
       await db
         .update(productDescriptionJobs)
-        .set({ status: 'failed' })
-        .where(eq(productDescriptionJobs.id, otherCandidateId));
-      const retried = await run(retry, { id: otherCandidateId });
+        .set({ evidenceSelection: false as never })
+        .where(eq(productDescriptionJobs.id, failedId));
+      const modelCalls = transport.create.mock.calls.length;
+      await deliver(descriptionWorker, { jobId: failedId, productId: product.id });
+      expect(transport.create).toHaveBeenCalledTimes(modelCalls);
+      const [failedRow] = await db.select().from(productDescriptionJobs).where(eq(productDescriptionJobs.id, failedId));
+      // The previous API only accepts pending or failed, and cannot copy a stored selection.
+      expect(['pending', 'failed']).not.toContain(failedRow!.status);
+      expect(await description.findJobs({ status: 'failed' })).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: failedId, status: 'failed' })])
+      );
+      expect((await run(retry, { id: failedId })).errors?.[0]?.extensions?.code).toBe('product/invalid-args');
+
+      await db
+        .update(productDescriptionJobs)
+        .set({ evidenceSelection: { version: 1, ids: [...ids].sort() } })
+        .where(eq(productDescriptionJobs.id, failedId));
+      const retried = await run(retry, { id: failedId });
       expect(retried.errors).toBeUndefined();
       expect(await description.findJobById(retried.data!.retryProductDescriptionJob.id)).toMatchObject({
+        status: 'pending',
+        retryOfJobId: failedId,
         evidenceSelection: { version: 1, ids: [...ids].sort() },
       });
       await db.delete(productLinks).where(eq(productLinks.id, linkD!.id));

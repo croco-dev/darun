@@ -65,7 +65,12 @@ export class GenerateProductDescriptionCandidate {
     const currentSnapshot = await this.evidenceAssembler
       .assemble(productId, evidenceSelection)
       .catch((error: unknown) => {
-        if (evidenceSelection && error instanceof Error && 'code' in error && error.code === ProductError.InvalidArgs) {
+        if (
+          evidenceSelection != null &&
+          error instanceof Error &&
+          'code' in error &&
+          error.code === ProductError.InvalidArgs
+        ) {
           throw new Error('stale: 선택한 소개 근거가 생성 도중 변경되었습니다.');
         }
         throw error;
