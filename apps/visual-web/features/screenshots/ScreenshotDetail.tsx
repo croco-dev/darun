@@ -147,6 +147,9 @@ const View = ({
     title,
     platform,
     screenType,
+    capturedOn,
+    appVersion,
+    screenLocale,
     product,
     flows,
     relatedScreenshots,
@@ -209,6 +212,30 @@ const View = ({
 
         <div className="grid w-full grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_220px]">
           <div className="grid min-w-0 gap-4">
+            {(capturedOn || appVersion || screenLocale) && (
+              <dl aria-label="캡처 정보" className="flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-sm">
+                {capturedOn && (
+                  <div>
+                    <dt className="text-xs font-semibold text-dark-600">캡처 날짜</dt>
+                    <dd>
+                      <time dateTime={capturedOn}>{capturedOn}</time>
+                    </dd>
+                  </div>
+                )}
+                {appVersion && (
+                  <div className="min-w-0">
+                    <dt className="text-xs font-semibold text-dark-600">앱 버전</dt>
+                    <dd className="[overflow-wrap:anywhere]">{appVersion}</dd>
+                  </div>
+                )}
+                {screenLocale && (
+                  <div className="min-w-0">
+                    <dt className="text-xs font-semibold text-dark-600">화면 언어</dt>
+                    <dd className="[overflow-wrap:anywhere]">{screenLocale}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
             <section aria-label="스크린샷 크게 보기" className="min-w-0 bg-surface-100 p-3 md:p-5">
               <ScreenshotImage
                 src={imageUrl}

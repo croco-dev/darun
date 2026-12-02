@@ -57,6 +57,9 @@ function toScreenshotDomain(row: ScreenshotRow): ProductScreenshot {
     title: row.title,
     platform: row.platform as ProductScreenshot['platform'],
     screenType: row.screenType as ProductScreenshot['screenType'],
+    capturedOn: row.capturedOn,
+    appVersion: row.appVersion,
+    screenLocale: row.screenLocale,
   });
 }
 

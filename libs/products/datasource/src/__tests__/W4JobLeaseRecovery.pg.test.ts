@@ -1,15 +1,6 @@
-import 'reflect-metadata';
-import { eq, inArray } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { productDescriptionJobs } from '../entities/ProductDescriptionJobSchema';
-import { productResearchJobs } from '../entities/ProductResearchJobSchema';
-import { PostgresqlProductDescriptionJobRepository } from '../repositories/PostgresqlProductDescriptionJobRepository';
-import { PostgresqlProductResearchJobRepository } from '../repositories/PostgresqlProductResearchJobRepository';
 
 const databaseUrl = process.env['W4_DATABASE_URL'];
 
@@ -19,9 +10,36 @@ function unique(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6)}`;
 }
 
+async function loadLeaseTestDependencies() {
+  await import('reflect-metadata');
+  const [operators, client, migrator, driver, descriptionSchema, researchSchema, description, research] =
+    await Promise.all([
+      import('drizzle-orm'),
+      import('drizzle-orm/postgres-js'),
+      import('drizzle-orm/postgres-js/migrator'),
+      import('postgres'),
+      import('../entities/ProductDescriptionJobSchema'),
+      import('../entities/ProductResearchJobSchema'),
+      import('../repositories/PostgresqlProductDescriptionJobRepository'),
+      import('../repositories/PostgresqlProductResearchJobRepository'),
+    ]);
+  return {
+    eq: operators.eq,
+    inArray: operators.inArray,
+    drizzle: client.drizzle,
+    migrate: migrator.migrate,
+    postgres: driver.default,
+    productDescriptionJobs: descriptionSchema.productDescriptionJobs,
+    productResearchJobs: researchSchema.productResearchJobs,
+    PostgresqlProductDescriptionJobRepository: description.PostgresqlProductDescriptionJobRepository,
+    PostgresqlProductResearchJobRepository: research.PostgresqlProductResearchJobRepository,
+  };
+}
+
 maybeDescribe('W4 job lease recovery (isolated PG)', () => {
-  let sql: ReturnType<typeof postgres>;
-  let db: ReturnType<typeof drizzle>;
+  let dependencies: Awaited<ReturnType<typeof loadLeaseTestDependencies>>;
+  let sql: ReturnType<typeof dependencies.postgres>;
+  let db: ReturnType<typeof dependencies.drizzle>;
   let createdIds: { descJobs: string[]; researchJobs: string[] };
 
   beforeAll(async () => {
@@ -36,26 +54,30 @@ maybeDescribe('W4 job lease recovery (isolated PG)', () => {
     ) {
       throw new Error('Requires the isolated local darun_lease_integrity database');
     }
+    dependencies = await loadLeaseTestDependencies();
+    const { postgres, drizzle, migrate } = dependencies;
+    createdIds = { descJobs: [], researchJobs: [] };
     sql = postgres(databaseUrl, {
       prepare: false,
       max: 10,
       connect_timeout: 5,
     });
     db = drizzle(sql);
-    createdIds = { descJobs: [], researchJobs: [] };
     await migrate(db, {
       migrationsFolder: resolve(__dirname, '../../../../../apps/graphql-api/scripts/migrations'),
     });
   }, 30_000);
 
   afterAll(async () => {
-    for (const id of createdIds?.descJobs ?? []) {
+    if (!createdIds) return;
+    const { eq, productDescriptionJobs, productResearchJobs } = dependencies;
+    for (const id of createdIds.descJobs) {
       await db
         .delete(productDescriptionJobs)
         .where(eq(productDescriptionJobs.id, id))
         .catch(() => {});
     }
-    for (const id of createdIds?.researchJobs ?? []) {
+    for (const id of createdIds.researchJobs) {
       await db
         .delete(productResearchJobs)
         .where(eq(productResearchJobs.id, id))
@@ -65,6 +87,7 @@ maybeDescribe('W4 job lease recovery (isolated PG)', () => {
   });
 
   it('같은 시각의 소개 작업 251건을 ID 내림차순으로 100건씩 빠짐없이 읽는다', async () => {
+    const { inArray, productDescriptionJobs, PostgresqlProductDescriptionJobRepository } = dependencies;
     const prefix = unique('page-order');
     const ids = Array.from({ length: 251 }, (_, index) => `${prefix}-${String(index).padStart(3, '0')}`);
     try {
@@ -100,6 +123,7 @@ maybeDescribe('W4 job lease recovery (isolated PG)', () => {
   });
 
   it('concurrent generation and failed-retry request keys create one runnable job across connections', async () => {
+    const { postgres, drizzle, eq, productDescriptionJobs, PostgresqlProductDescriptionJobRepository } = dependencies;
     const second = postgres(databaseUrl!, {
       max: 1,
       prepare: false,
@@ -163,6 +187,7 @@ maybeDescribe('W4 job lease recovery (isolated PG)', () => {
   });
 
   it('W4-A1: late older-attempt writes are rejected by the DB lease condition', async () => {
+    const { productDescriptionJobs, PostgresqlProductDescriptionJobRepository } = dependencies;
     const repo = new PostgresqlProductDescriptionJobRepository(db as never);
     const rows = await db
       .insert(productDescriptionJobs)
@@ -197,6 +222,7 @@ maybeDescribe('W4 job lease recovery (isolated PG)', () => {
   });
 
   it('W4-A2: expired-lease in_progress and enqueue-missed pending are rediscovered', async () => {
+    const { productResearchJobs, PostgresqlProductResearchJobRepository } = dependencies;
     const repo = new PostgresqlProductResearchJobRepository(db as never);
     const now = new Date();
     const pendingRows = await db

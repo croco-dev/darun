@@ -31,6 +31,9 @@ const screenshots = [1, 2, 3].map(index => ({
   title: `화면 ${index}`,
   platform: 'WEB',
   screenType: null,
+  capturedOn: null,
+  appVersion: null,
+  screenLocale: null,
 }));
 
 function makeFlow(id: string, slug: string) {
@@ -110,7 +113,7 @@ function setup({
               },
             };
           } else if (name === 'UpdateProductScreenshotOnDetailSection') {
-            const { id, imageAlt } = operation.variables;
+            const { id, imageAlt } = operation.variables.input;
             const screenshot = screenshots.find(shot => shot.id === id);
             data = { updateProductScreenshot: { screenshot: { ...screenshot, imageAlt } } };
           } else if (name === 'DeleteProductFlowOnDetailSection') {
@@ -372,7 +375,7 @@ it('같은 상품의 화면 대체 텍스트를 저장하면 불러온 모든 �
 
   await client.mutate({
     mutation: UpdateProductScreenshotOnDetailSectionDocument,
-    variables: { id: 'shot-1', imageAlt: '새 화면 설명' },
+    variables: { input: { id: 'shot-1', imageAlt: '새 화면 설명' } },
   });
   await waitFor(() => expect(screen.getAllByAltText('새 화면 설명', { exact: true })).toHaveLength(25));
   expect(screen.queryByAltText('화면 1', { exact: true })).toBeNull();

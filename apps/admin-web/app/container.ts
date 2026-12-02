@@ -13,6 +13,7 @@ import { createTimeoutLink, shouldRetryOperation } from '@darun/utils-apollo-cli
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
 import { llmJobHistoryCompatibility } from '../features/llm-jobs/llmJobHistoryCompatibility';
 import { productContentReviewRefreshLink } from '../features/products/productContentReviewRefreshLink';
+import { screenshotCaptureSchemaCompatibility } from '../features/products/screenshotCaptureSchemaCompatibility';
 
 function logGraphQLErrors(errors: CombinedGraphQLErrors['errors']) {
   for (const entry of errors) {
@@ -102,6 +103,7 @@ const apolloClient = new ApolloClient({
     llmJobHistoryCompatibility,
     magazineProductSchemaCompatibility,
     productContentReviewRefreshLink,
+    screenshotCaptureSchemaCompatibility,
     operationExtensionsLink,
     httpLink,
   ]),

@@ -34,7 +34,7 @@ import { Product } from './graphs/Product';
 import { ManualAlternativeDescription, ProductAlternative } from './graphs/ProductAlternativeDescription';
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
 import { ProductConnection } from './graphs/ProductPagination';
-import { Screenshot } from './graphs/Screenshot';
+import { Screenshot, withAdminScreenshotScope } from './graphs/Screenshot';
 import { Tag } from './graphs/Tag';
 
 const adminProductRead = Symbol('adminProductRead');
@@ -352,9 +352,10 @@ export class ProductQueryResolver {
 
   @FieldResolver(() => [Screenshot])
   public async screenshots(@Root() product: ProductRead) {
-    return this.getProductScreenshotsUseCase
+    const screenshots = await this.getProductScreenshotsUseCase
       .execute({ productId: product.id })
       .catch(() => this.handleRelationReadFailure(product, 'screenshots'));
+    return product[adminProductRead] ? screenshots.map(withAdminScreenshotScope) : screenshots;
   }
 
   @FieldResolver(() => [Feature])
@@ -598,13 +599,15 @@ export class ProductQueryResolver {
   }
 
   @FieldResolver(() => Screenshot, { nullable: true })
-  public coverScreenshot(@Root() product: Product) {
-    return this.productRepository.findVisualAppCover(product.id);
+  public async coverScreenshot(@Root() product: ProductRead) {
+    const screenshot = await this.productRepository.findVisualAppCover(product.id);
+    return product[adminProductRead] ? withAdminScreenshotScope(screenshot) : screenshot;
   }
 
   @FieldResolver(() => [Screenshot])
-  public previewScreenshots(@Root() product: Product) {
-    return this.productRepository.findVisualAppPreviews(product.id);
+  public async previewScreenshots(@Root() product: ProductRead) {
+    const screenshots = await this.productRepository.findVisualAppPreviews(product.id);
+    return product[adminProductRead] ? screenshots.map(withAdminScreenshotScope) : screenshots;
   }
 
   @FieldResolver(() => Int)

@@ -29,4 +29,13 @@ export class AddProductScreenshotInput {
 
   @Field(() => VisualScreenTypeGraph, { nullable: true })
   screenType?: string | null;
+
+  @Field(() => String, { nullable: true })
+  capturedOn?: string | null;
+
+  @Field(() => String, { nullable: true })
+  appVersion?: string | null;
+
+  @Field(() => String, { nullable: true })
+  screenLocale?: string | null;
 }

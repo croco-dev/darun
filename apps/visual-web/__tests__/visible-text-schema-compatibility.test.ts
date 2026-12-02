@@ -1,7 +1,7 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 import { VisualScreenshotOnDetailDocument } from '@darun/provider-graphql';
 import { expect, it, vi } from 'vitest';
-import { visibleTextSchemaCompatibility } from '../features/screenshots/visibleTextSchemaCompatibility';
+import { screenshotDetailSchemaCompatibility } from '../features/screenshots/screenshotDetailSchemaCompatibility';
 
 const screenshot = {
   __typename: 'VisualScreenshot',
@@ -26,10 +26,12 @@ const missingField = {
   extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
 };
 
+const captureFields = ['capturedOn', 'appVersion', 'screenLocale'] as const;
+
 function detailClient(fetch: typeof globalThis.fetch) {
   return new ApolloClient({
     cache: new InMemoryCache(),
-    link: visibleTextSchemaCompatibility.concat(new HttpLink({ uri: 'http://127.0.0.1/graphql', fetch })),
+    link: screenshotDetailSchemaCompatibility.concat(new HttpLink({ uri: 'http://127.0.0.1/graphql', fetch })),
   });
 }
 
@@ -40,13 +42,65 @@ it.each([400, 200])('응답 상태 %s에서 아직 문구 필드가 없는 API�
     expect(request.variables).toEqual({ id: screenshot.id });
     expect(request.operationName).toBe('VisualScreenshotOnDetail');
     return request.query.includes('visibleText')
-      ? Response.json({ errors: [missingField] }, { status })
+      ? Response.json(
+          {
+            errors: [
+              missingField,
+              ...captureFields.map(field => ({
+                ...missingField,
+                message: missingField.message.replace('visibleText', field),
+              })),
+            ],
+          },
+          { status }
+        )
       : Response.json({ data: { visualScreenshot: screenshot } });
   });
   const client = detailClient(fetch);
   try {
     const result = await client.query({ query: VisualScreenshotOnDetailDocument, variables: { id: screenshot.id } });
-    expect(result.data?.visualScreenshot).toEqual({ ...screenshot, visibleText: null });
+    expect(result.data?.visualScreenshot).toEqual({
+      ...screenshot,
+      visibleText: null,
+      capturedOn: null,
+      appVersion: null,
+      screenLocale: null,
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    client.stop();
+  }
+});
+
+it('캡처 정보만 모르는 API에 재요청할 때 화면 문구는 그대로 읽는다', async () => {
+  const visibleText = '다음 화면으로 계속';
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+    if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+    const { query } = JSON.parse(init.body);
+    if (captureFields.some(field => query.includes(field))) {
+      return Response.json(
+        {
+          errors: captureFields.map(field => ({
+            ...missingField,
+            message: missingField.message.replace('visibleText', field),
+          })),
+        },
+        { status: 400 }
+      );
+    }
+    expect(query).toContain('visibleText');
+    return Response.json({ data: { visualScreenshot: { ...screenshot, visibleText } } });
+  });
+  const client = detailClient(fetch);
+  try {
+    const result = await client.query({ query: VisualScreenshotOnDetailDocument, variables: { id: screenshot.id } });
+    expect(result.data?.visualScreenshot).toEqual({
+      ...screenshot,
+      visibleText,
+      capturedOn: null,
+      appVersion: null,
+      screenLocale: null,
+    });
     expect(fetch).toHaveBeenCalledTimes(2);
   } finally {
     client.stop();

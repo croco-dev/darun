@@ -302,6 +302,13 @@
       "when": 1796261150595,
       "tag": "0042_english_product_translation_overrides",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796263105123,
+      "tag": "0043_product_screenshot_capture_metadata",
+      "breakpoints": true
     }
   ]
 }

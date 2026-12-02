@@ -1,5 +1,5 @@
 import { Token } from 'typedi';
-import { ProductScreenshot } from '../entities/ProductScreenshot';
+import { ProductScreenshot, type ScreenshotCaptureSnapshot } from '../entities/ProductScreenshot';
 import type { VisualPlatform, VisualScreenType } from '../entities/VisualClassification';
 import type { VisualUiElement } from '../entities/VisualUiElement';
 import type { VisualSaveCursor } from './VisualSaveCursor';
@@ -79,6 +79,10 @@ export interface ProductScreenshotRepository {
     expectedCoverId: string | null
   ): Promise<void>;
   findById(id: string): Promise<ProductScreenshot | null>;
+  findCaptureMetadataByScreenshotIds(
+    ids: readonly string[],
+    scope: 'public' | 'admin'
+  ): Promise<Record<string, ScreenshotCaptureSnapshot>>;
   insert(productScreenshot: ProductScreenshot, requestId?: string): Promise<ProductScreenshot>;
   findImageReplacementReview(productId: string, id: string): Promise<ScreenshotImageReplacementReview>;
   replaceImage(replacement: ScreenshotImageReplacement, assets: ScreenshotImageAssets): Promise<ProductScreenshot>;

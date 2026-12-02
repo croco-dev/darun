@@ -160,6 +160,7 @@ const createProductScreenshotRepository = (): ProductScreenshotRepository => ({
     .fn<ProductScreenshotRepository['findManyByProductIdSortByPriorityDesc']>()
     .mockResolvedValue([]),
   findById: vi.fn<ProductScreenshotRepository['findById']>().mockResolvedValue(null),
+  findCaptureMetadataByScreenshotIds: vi.fn<ProductScreenshotRepository['findCaptureMetadataByScreenshotIds']>(),
   insert: vi.fn<ProductScreenshotRepository['insert']>(),
   deleteById: vi.fn<ProductScreenshotRepository['deleteById']>(),
   deleteWithLock: vi.fn<ProductScreenshotRepository['deleteWithLock']>(),

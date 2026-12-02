@@ -35,6 +35,9 @@ export type ScreenshotDetailData = {
   title: string | null;
   platform: VisualPlatform | null;
   screenType: VisualScreenType | null;
+  capturedOn?: string | null;
+  appVersion?: string | null;
+  screenLocale?: string | null;
   product: {
     id: string;
     name: string;
@@ -150,6 +153,9 @@ export function useScreenshotDetail(id: string, initialDetail?: InitialScreensho
           title: screenshot.title ?? null,
           platform: screenshot.platform ?? null,
           screenType: screenshot.screenType ?? null,
+          capturedOn: screenshot.capturedOn,
+          appVersion: screenshot.appVersion,
+          screenLocale: screenshot.screenLocale,
           product: {
             id: screenshot.product.id,
             name: screenshot.product.name,

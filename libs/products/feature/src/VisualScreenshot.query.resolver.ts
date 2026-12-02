@@ -33,6 +33,9 @@ export function toGraphVisualScreenshot(screenshot: VisualScreenshotWithProduct)
     title: screenshot.title ?? null,
     platform: screenshot.platform ?? null,
     screenType: screenshot.screenType ?? null,
+    capturedOn: screenshot.capturedOn ?? null,
+    appVersion: screenshot.appVersion ?? null,
+    screenLocale: screenshot.screenLocale ?? null,
     product: {
       id: screenshot.productId,
       name: screenshot.productName,

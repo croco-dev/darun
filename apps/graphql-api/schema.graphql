@@ -16,9 +16,12 @@ type AddProductLinkPayload {
 }
 
 input AddProductScreenshotInput {
+  appVersion: String
+  capturedOn: String
   imageAlt: String!
   imageUrl: String!
   platform: VisualPlatform
+  screenLocale: String
   screenType: VisualScreenType
   title: String
 }
@@ -1123,10 +1126,14 @@ input SaveAdminProductUsageConditionsInput {
 
 """제품 스크린샷"""
 type Screenshot {
+  appVersion: String
+  captureImageUrl: String
+  capturedOn: String
   id: ID!
   imageAlt: String!
   imageUrl: String!
   platform: VisualPlatform
+  screenLocale: String
   screenType: VisualScreenType
   title: String
   uiElements: [VisualUiElement!]!
@@ -1308,10 +1315,15 @@ type UpdateProductLinkPayload {
 }
 
 input UpdateProductScreenshotInput {
+  appVersion: String
+  capturedOn: String
+
+  """캡처 정보를 수정하거나 해제할 때 편집을 시작한 이미지 주소"""
   expectedImageUrl: String
   id: ID!
   imageAlt: String!
   platform: VisualPlatform
+  screenLocale: String
   screenType: VisualScreenType
   title: String
   uiElements: [VisualUiElement!]
@@ -1410,12 +1422,15 @@ enum VisualScreenType {
 
 """공개 제품에 속한 스크린샷과 제품 정보"""
 type VisualScreenshot {
+  appVersion: String
+  capturedOn: String
   flows(after: String, first: Int! = 8): VisualScreenshotFlowConnection!
   id: ID!
   imageAlt: String!
   imageUrl: String!
   platform: VisualPlatform
   product: Product!
+  screenLocale: String
   screenType: VisualScreenType
   title: String
   visibleText: String

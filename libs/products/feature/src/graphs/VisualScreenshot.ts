@@ -27,6 +27,15 @@ export class VisualScreenshot {
   @Field(() => VisualScreenTypeGraph, { nullable: true })
   screenType?: VisualScreenType | null;
 
+  @Field(() => String, { nullable: true })
+  capturedOn?: string | null;
+
+  @Field(() => String, { nullable: true })
+  appVersion?: string | null;
+
+  @Field(() => String, { nullable: true })
+  screenLocale?: string | null;
+
   @Field(() => Product)
   product: Product;
 }

@@ -2,27 +2,34 @@ import { Observable } from '@apollo/client';
 import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { ErrorLink } from '@apollo/client/link/error';
 
-function isMissingVisibleText(error: unknown) {
+function getMissingDetailFields(error: unknown): Set<string> | null {
   let errors: unknown;
   if (CombinedGraphQLErrors.is(error)) errors = error.errors;
   else if (ServerError.is(error) && error.statusCode === 400) {
     try {
       errors = JSON.parse(error.bodyText).errors;
     } catch {
-      return false;
+      return null;
     }
   }
-  return (
-    Array.isArray(errors) &&
-    errors.length === 1 &&
-    errors[0]?.extensions?.code === 'GRAPHQL_VALIDATION_FAILED' &&
-    typeof errors[0]?.message === 'string' &&
-    /^Cannot query field "visibleText" on type "VisualScreenshot"\.(?: Did you mean .+\?)?$/.test(errors[0].message)
-  );
+  if (!Array.isArray(errors) || errors.length === 0) return null;
+  const missing = new Set<string>();
+  for (const error of errors) {
+    if (error?.extensions?.code !== 'GRAPHQL_VALIDATION_FAILED' || typeof error?.message !== 'string') return null;
+    const field =
+      /^Cannot query field "(visibleText|capturedOn|appVersion|screenLocale)" on type "VisualScreenshot"\.(?: Did you mean .+\?)?$/.exec(
+        error.message
+      )?.[1];
+    if (!field) return null;
+    missing.add(field);
+  }
+  return missing;
 }
 
-export const visibleTextSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
-  if (operation.operationName !== 'VisualScreenshotOnDetail' || !isMissingVisibleText(error)) return;
+export const screenshotDetailSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
+  if (operation.operationName !== 'VisualScreenshotOnDetail') return;
+  const missing = getMissingDetailFields(error);
+  if (!missing) return;
 
   const retry = {
     ...operation,
@@ -46,7 +53,7 @@ export const visibleTextSchemaCompatibility = new ErrorLink(({ error, operation,
                 selectionSet: {
                   ...field.selectionSet,
                   selections: field.selectionSet.selections.filter(
-                    selection => selection.kind !== 'Field' || selection.name.value !== 'visibleText'
+                    selection => selection.kind !== 'Field' || !missing.has(selection.name.value)
                   ),
                 },
               };
@@ -64,7 +71,10 @@ export const visibleTextSchemaCompatibility = new ErrorLink(({ error, operation,
         if (screenshot && typeof screenshot === 'object') {
           observer.next({
             ...result,
-            data: { ...result.data, visualScreenshot: { ...screenshot, visibleText: null } },
+            data: {
+              ...result.data,
+              visualScreenshot: { ...screenshot, ...Object.fromEntries([...missing].map(field => [field, null])) },
+            },
           });
         } else {
           observer.next(result);

@@ -1,9 +1,10 @@
 import { Inject, Service } from 'typedi';
-import { ProductScreenshot } from '../entities/ProductScreenshot';
+import { ProductScreenshot, type ScreenshotCaptureMetadata } from '../entities/ProductScreenshot';
 import { productInvalidArgs } from '../errors/productError';
 import type { ProductScreenshotRepository } from '../repositories/ProductScreenshotRepository';
 import { ProductScreenshotRepositoryToken } from '../repositories/ProductScreenshotRepository';
 import {
+  normalizeScreenshotCaptureMetadata,
   normalizeScreenshotImageAlt,
   normalizeScreenshotTitle,
   normalizeVisualPlatform,
@@ -25,6 +26,7 @@ export class AddProductScreenshot {
     platform,
     screenType,
     requestId,
+    ...captureMetadata
   }: {
     productId: string;
     imageUrl: string;
@@ -33,7 +35,7 @@ export class AddProductScreenshot {
     platform?: string | null;
     screenType?: string | null;
     requestId?: unknown;
-  }) {
+  } & ScreenshotCaptureMetadata) {
     if (
       requestId !== undefined &&
       (typeof requestId !== 'string' ||
@@ -54,6 +56,7 @@ export class AddProductScreenshot {
         title: normalizedTitle,
         platform: normalizedPlatform,
         screenType: normalizedScreenType,
+        ...normalizeScreenshotCaptureMetadata(captureMetadata),
       }),
       requestId
     );

@@ -12,6 +12,7 @@ import { AuthRole, Cursor } from '@darun/utils-apollo-server';
 import { Arg, Authorized, Int, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
 import { AdminProductFlowConnection } from './graphs/AdminProductFlowConnection';
+import { withAdminScreenshotScope } from './graphs/Screenshot';
 import { VisualFlow } from './graphs/VisualFlow';
 import { VisualFlowConnection } from './graphs/VisualFlowConnection';
 import { VisualFlowTypeGraph } from './graphs/VisualFlowType';
@@ -95,22 +96,22 @@ export class VisualFlowQueryResolver {
         logoUrl: flow.productLogoUrl,
         summary: flow.productSummary,
       },
-      coverScreenshot: {
+      coverScreenshot: withAdminScreenshotScope({
         id: cover.id,
         imageUrl: cover.imageUrl,
         imageAlt: cover.imageAlt,
         title: cover.title,
-      },
+      }),
       stepCount: flow.steps.length,
       steps: flow.steps.map(step => ({
         position: step.position,
         caption: step.caption,
-        screenshot: {
+        screenshot: withAdminScreenshotScope({
           id: step.screenshot.id,
           imageUrl: step.screenshot.imageUrl,
           imageAlt: step.screenshot.imageAlt,
           title: step.screenshot.title,
-        },
+        }),
       })),
     };
   }
@@ -189,7 +190,7 @@ export class VisualFlowQueryResolver {
       afterId,
     });
     const edges = flows.map(node => ({
-      node,
+      node: { ...node, coverScreenshot: withAdminScreenshotScope(node.coverScreenshot) },
       cursor: Cursor.encode({ adminFlowId: node.id }, ['adminFlowId']),
     }));
     return {

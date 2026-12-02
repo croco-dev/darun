@@ -13,6 +13,7 @@ import {
 } from 'graphql';
 
 const SECRET_ARGUMENTS: Record<string, true> = { apiKey: true, braveApiKey: true, exclusionNote: true };
+const SCREENSHOT_CAPTURE_INPUT_FIELDS = ['capturedOn', 'appVersion', 'screenLocale'];
 const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['adminCreateCategory', ['slug', 'labelKo', 'labelEn']],
   ['adminRenameCategory', ['labelKo', 'labelEn']],
@@ -24,7 +25,8 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['updateManualAlternativeDescription', ['reasonKo', 'differenceKo', 'reasonEn', 'differenceEn']],
   ['replaceProductScreenshotImage', ['imageUrl', 'imageAlt']],
   ['updateScreenshotVisibleText', ['visibleText']],
-  ['updateProductScreenshot', ['expectedImageUrl']],
+  ['addProductScreenshot', SCREENSHOT_CAPTURE_INPUT_FIELDS],
+  ['updateProductScreenshot', ['expectedImageUrl', ...SCREENSHOT_CAPTURE_INPUT_FIELDS]],
   ['createProduct', ['officialUrl']],
   ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);

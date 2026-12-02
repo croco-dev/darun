@@ -5,7 +5,7 @@ import { HttpLink } from '@apollo/client/link/http';
 import { RetryLink } from '@apollo/client/link/retry';
 import { createTimeoutLink, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
-import { visibleTextSchemaCompatibility } from '../features/screenshots/visibleTextSchemaCompatibility';
+import { screenshotDetailSchemaCompatibility } from '../features/screenshots/screenshotDetailSchemaCompatibility';
 
 const httpErrorLink = new ErrorLink(({ error }) => {
   if (CombinedGraphQLErrors.is(error)) {
@@ -42,7 +42,7 @@ const apolloClient = new ApolloClient({
     }),
     httpErrorLink,
     createTimeoutLink(),
-    visibleTextSchemaCompatibility,
+    screenshotDetailSchemaCompatibility,
     httpLink,
   ]),
 });

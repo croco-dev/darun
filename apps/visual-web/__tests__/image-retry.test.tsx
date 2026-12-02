@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
+import { ApolloProvider } from '@apollo/client/react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { ScreenshotDetail } from '../features/screenshots/ScreenshotDetail';
 import { ScreenshotImage } from '../features/screenshots/ScreenshotImage';
 
 vi.mock('../features/saves/useVisualAccount', () => ({
@@ -108,9 +111,6 @@ it('loads a new source and ignores late events from the old source on A → B �
 });
 
 it('recovers the real screenshot detail without repeating GraphQL reads, view tracking or saves', async () => {
-  const { ApolloClient, ApolloLink, InMemoryCache, Observable } = await import('@apollo/client');
-  const { ApolloProvider } = await import('@apollo/client/react');
-  const { ScreenshotDetail } = await import('../features/screenshots/ScreenshotDetail');
   const operations: string[] = [];
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -127,6 +127,9 @@ it('recovers the real screenshot detail without repeating GraphQL reads, view tr
                   title: '검색',
                   platform: 'WEB',
                   screenType: 'SEARCH',
+                  capturedOn: null,
+                  appVersion: null,
+                  screenLocale: null,
                   product: {
                     id: 'sample',
                     name: '서비스',
