@@ -163,6 +163,7 @@ export class ProductDescriptionJobService {
           message: 'AI 소개 생성이 완료되었습니다.',
           commitBefore: options?.deadline ? new Date(options.deadline.getTime() - JOB_COMMIT_MARGIN_MS) : undefined,
           candidateHtml: candidateResult.candidateHtml,
+          reviewSnapshot: candidateResult.reviewSnapshot,
           usageConditions: candidateResult.usageConditions,
           candidateDocument: JSON.stringify(candidateResult.candidateDocument),
           evidenceHash: candidateResult.evidenceHash,
@@ -175,8 +176,10 @@ export class ProductDescriptionJobService {
           rendererVersion: candidateResult.rendererVersion,
         })
         .catch((error: unknown) => {
-          if (!candidateResult.usageConditions || isAbortError(error)) throw error;
-          throw Object.assign(new Error('소개 후보를 저장하지 못했습니다.'), { retryable: isRetryableError(error) });
+          const cause =
+            error instanceof Error && 'cause' in error && error.cause instanceof Error ? error.cause : error;
+          if (cause instanceof Error && cause.name === 'AbortError') throw cause;
+          throw Object.assign(new Error('소개 후보를 저장하지 못했습니다.'), { retryable: isRetryableError(cause) });
         });
     } catch (error) {
       if (stageSignal?.aborted || isAbortError(error) || options?.signal?.aborted) return;

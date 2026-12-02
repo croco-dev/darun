@@ -37,6 +37,7 @@ function fixture(overrides: Partial<ProductDescriptionJobEntity> = {}) {
       evidenceHash: 'v2-hash',
       legacyEvidenceHash: 'v1-hash',
       baseDescriptionHash: 'base',
+      baseDescriptionHtml: product.description!,
     }),
     applyLocked: vi.fn().mockResolvedValue(product),
     markAppliedLocked: vi.fn().mockResolvedValue({ ...job, appliedAt: new Date('2026-10-12') }),
@@ -107,6 +108,7 @@ describe('atomic candidate application', () => {
         evidenceHash: matches ? 'v2-hash' : 'changed',
         legacyEvidenceHash: matches ? 'v1-hash' : 'changed',
         baseDescriptionHash: 'base',
+        baseDescriptionHtml: '<p>사람 편집</p>',
       });
       if (accepted) expect((await usecase.execute({ jobId: 'j' })).alreadyApplied).toBe(false);
       else {

@@ -1291,7 +1291,7 @@ describe('candidate reopen authority through the shared component and real Apoll
       expect.objectContaining({ title: '적용 실패', message: messages[ending], color: 'red' })
     );
     if (ending === 'stale') {
-      expect(screen.getByRole('alert').textContent).toContain('적용 보류: 근거가 변경되었습니다.');
+      expect(screen.getByRole('alert').textContent).toContain('적용 보류 · 후보의 생성 기준이 변경되었습니다.');
       expect(screen.getByRole('alert').textContent).toContain('수동 편집은 유지됩니다.');
     } else {
       expect(screen.queryByRole('alert')).toBeNull();

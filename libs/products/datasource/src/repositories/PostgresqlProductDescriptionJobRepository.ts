@@ -76,12 +76,16 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       ...this.toSummary(row),
       candidateDocument: row.candidateDocument,
       candidateHtml: row.candidateHtml,
+      reviewSnapshot: row.reviewSnapshot,
       usageConditions: row.usageConditions,
     };
   }
 
   private toSummary(
-    row: Omit<ProductDescriptionJobRow, 'candidateDocument' | 'candidateHtml' | 'requestKey' | 'usageConditions'>
+    row: Omit<
+      ProductDescriptionJobRow,
+      'candidateDocument' | 'candidateHtml' | 'reviewSnapshot' | 'requestKey' | 'usageConditions'
+    >
   ): ProductDescriptionJobSummary {
     return {
       id: row.id,

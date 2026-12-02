@@ -32,6 +32,11 @@ function fixture(status: ProductDescriptionJobEntity['status'] = 'pending') {
   const candidate = {
     candidateHtml: '<p>Generated</p>',
     candidateDocument: { intro: { text: 'Intro', evidenceRefs: [] } },
+    reviewSnapshot: {
+      version: 1,
+      baseDescriptionHtml: '<p>Generated from this text.</p>',
+      evidence: { productId: 'product', productName: 'Before', items: [] },
+    },
     evidenceHash: 'evidence',
     evidenceHashVersion: 'v2',
     baseDescriptionHash: 'base',
@@ -179,23 +184,36 @@ describe('ProductDescriptionJobService durable attempts', () => {
       expect.objectContaining({
         candidateHtml: '<p>Generated</p>',
         candidateDocument: JSON.stringify(f.candidate.candidateDocument),
+        reviewSnapshot: f.candidate.reviewSnapshot,
         evidenceHashVersion: 'v2',
         error: null,
       })
     );
   });
-  it('조건 snapshot 저장 오류는 내용을 가리고 기존 재시도 판단을 적용한다', async () => {
+  it('검토 자료 저장 오류는 내용을 가리고 기존 재시도 판단을 적용한다', async () => {
     const f = fixture();
-    f.generate.execute.mockResolvedValueOnce({
-      ...f.candidate,
-      usageConditions: { version: 1, revision: 'revision', editorId: 'editor', items: [] },
-    });
     f.repository.completeJobLease.mockRejectedValueOnce(new RetryableError('private SQL parameter', 503));
 
     await f.service.executeJob('old-job', 'product', { leaseToken: 'attempt' });
 
     expect(f.repository.retryJobLease).toHaveBeenCalledWith('old-job', 'attempt', '소개 후보를 저장하지 못했습니다.');
     expect(f.repository.completeJobLease).toHaveBeenCalledTimes(1);
+  });
+  it('본문에 들어간 단어가 DB 오류를 중단이나 재시도로 바꾸지 않는다', async () => {
+    const f = fixture();
+    f.repository.completeJobLease.mockRejectedValueOnce(
+      Object.assign(new Error('Failed query with private parameters: an aborted request with a timeout'), {
+        cause: new Error('constraint violation'),
+      })
+    );
+
+    await f.service.executeJob('old-job', 'product', { leaseToken: 'attempt' });
+
+    expect(f.repository.retryJobLease).not.toHaveBeenCalled();
+    expect(f.repository.completeJobLease).toHaveBeenLastCalledWith('old-job', 'attempt', 'failed', {
+      error: '소개 후보를 저장하지 못했습니다.',
+      message: 'AI 소개 생성에 실패했습니다.',
+    });
   });
   it('중복 claim 거절은 공급자 호출을 만들지 않는다', async () => {
     const f = fixture();

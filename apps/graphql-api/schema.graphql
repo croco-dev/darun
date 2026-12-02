@@ -705,6 +705,18 @@ type ProductContentSyncOverview {
   translationJobStatus: String
 }
 
+type ProductDescriptionCandidateReview {
+  currentDescriptionHtml: String!
+  snapshot: ProductDescriptionCandidateReviewSnapshot
+}
+
+type ProductDescriptionCandidateReviewSnapshot {
+  baseDescriptionHtml: String!
+  candidateDocument: ProductDescriptionReviewDocument!
+  evidence: [ProductDescriptionReviewEvidenceItem!]!
+  productName: String!
+}
+
 type ProductDescriptionJob {
   appliedAt: DateTimeISO
   baseDescriptionHash: String
@@ -731,6 +743,48 @@ type ProductDescriptionJob {
 type ProductDescriptionJobPage {
   jobs: [ProductDescriptionJob!]!
   nextCursor: String
+}
+
+type ProductDescriptionReviewDocument {
+  closing: ProductDescriptionReviewParagraph!
+  intro: ProductDescriptionReviewParagraph!
+  recommendedIf: [ProductDescriptionReviewParagraph!]!
+  sections: [ProductDescriptionReviewSection!]!
+}
+
+type ProductDescriptionReviewEvidenceItem {
+  alt: String
+  description: String
+  displayText: String
+  hostname: String
+  id: String!
+  kind: String!
+  platform: String
+  screenType: String
+  snippet: String
+  stepCaptions: [String!]
+  stepCount: Int
+  text: String
+  title: String
+  url: String
+}
+
+type ProductDescriptionReviewLink {
+  label: String!
+  url: String!
+}
+
+type ProductDescriptionReviewParagraph {
+  bullets: [String!]
+  evidenceRefs: [String!]!
+  link: ProductDescriptionReviewLink
+  quote: Boolean
+  text: String!
+}
+
+type ProductDescriptionReviewSection {
+  paragraphs: [ProductDescriptionReviewParagraph!]!
+  title: String!
 }
 
 type ProductEdge {
@@ -852,6 +906,7 @@ type Query {
   관리자만 조회할 수 있는 Product별 최신 검색·번역 상태. 현재 전역 revision과 독립적으로 각 kind 최신 intent를 반환한다.
   """
   productContentSyncStatus(slug: String!): ProductContentSyncOverview!
+  productDescriptionCandidateReview(jobId: String!, slug: String!): ProductDescriptionCandidateReview
   productDescriptionJob(id: String!): ProductDescriptionJob
   productDescriptionJobPage(after: String, first: Int, status: String): ProductDescriptionJobPage!
   productDescriptionJobs(limit: Int, offset: Int, status: String): [ProductDescriptionJob!]!

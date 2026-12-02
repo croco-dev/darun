@@ -1,10 +1,41 @@
 'use client';
 
+import { gql } from '@apollo/client';
+import { skipToken, useQuery } from '@apollo/client/react';
 import { splitProductUsageConditions } from '@darun/products-domain/info';
+import { GetProductDescriptionCandidateReviewDocument } from '@darun/provider-graphql';
 import { Button, RefreshCw, Sparkles } from '@darun/ui';
 import { AdminInput, AdminModal } from '@darun/ui-admin';
 import DOMPurify from 'dompurify';
+import { ProductDescriptionCandidateComparison } from './ProductDescriptionCandidateComparison';
 import { useGenerateProductDescriptionButton } from './useGenerateProductDescriptionButton';
+
+gql(`
+  fragment ProductDescriptionReviewParagraphFields on ProductDescriptionReviewParagraph {
+    text
+    evidenceRefs
+    bullets
+    link { label url }
+  }
+
+  query GetProductDescriptionCandidateReview($jobId: String!, $slug: String!) {
+    productDescriptionCandidateReview(jobId: $jobId, slug: $slug) {
+      currentDescriptionHtml
+      snapshot {
+        baseDescriptionHtml
+        evidence {
+          id kind title text url displayText alt platform screenType description stepCount stepCaptions hostname snippet
+        }
+        candidateDocument {
+          intro { ...ProductDescriptionReviewParagraphFields }
+          sections { title paragraphs { ...ProductDescriptionReviewParagraphFields } }
+          recommendedIf { ...ProductDescriptionReviewParagraphFields }
+          closing { ...ProductDescriptionReviewParagraphFields }
+        }
+      }
+    }
+  }
+`);
 
 interface GenerateProductDescriptionButtonProps {
   slug: string;
@@ -35,7 +66,13 @@ export function GenerateProductDescriptionButton({
     handleReopenJob,
     staleApplyNotice,
   } = useGenerateProductDescriptionButton(slug, descriptionJobId, onJobChange, onSaved);
-  const { body, block } = splitProductUsageConditions(candidateJob?.candidateHtml ?? '');
+  const candidateHtml = candidateJob?.candidateHtml ?? '';
+  const { body, block } = splitProductUsageConditions(candidateHtml);
+  const { data, loading, refetch } = useQuery(
+    GetProductDescriptionCandidateReviewDocument,
+    isPreviewOpen && candidateJob ? { variables: { jobId: candidateJob.id, slug }, fetchPolicy: 'no-cache' } : skipToken
+  );
+  const review = data?.productDescriptionCandidateReview;
 
   const handleClick = () => {
     handleGenerate().catch(() => {});
@@ -58,7 +95,7 @@ export function GenerateProductDescriptionButton({
         <span className="whitespace-nowrap">{isGenerating ? 'AI 소개 생성 중...' : 'AI 소개 생성'}</span>
       </Button>
 
-      <AdminModal opened={isPreviewOpen} onClose={closePreview} title="AI 소개 초안 검토" maxWidth="max-w-2xl">
+      <AdminModal opened={isPreviewOpen} onClose={closePreview} title="AI 소개 초안 검토" maxWidth="max-w-4xl">
         <div className="space-y-4">
           <p className="text-xs text-dark-500 break-words [word-break:keep-all]">
             생성된 AI 소개 초안입니다. 사실에 부합하는지 검토 후 [적용하기]를 눌러 제품 소개로 반영하세요.
@@ -74,7 +111,7 @@ export function GenerateProductDescriptionButton({
           )}
           {staleApplyNotice && (
             <div className="rounded-lg border border-amber-300 bg-amber-50 p-3" role="alert">
-              <p className="text-xs font-semibold text-amber-800">적용 보류: 근거가 변경되었습니다.</p>
+              <p className="text-xs font-semibold text-amber-800">적용 보류 · 후보의 생성 기준이 변경되었습니다.</p>
               <p className="mt-1 text-xs text-amber-800">{staleApplyNotice}</p>
               <p className="mt-1 text-xs text-amber-800">
                 수동 편집은 유지됩니다. 새 근거로 다시 생성한 뒤 검토해 주세요.
@@ -83,34 +120,56 @@ export function GenerateProductDescriptionButton({
           )}
 
           {isPreviewOpen && (
-            <div className="max-h-[60vh] space-y-3 overflow-y-auto rounded-lg border border-dark-200 bg-surface-50 p-4 text-sm text-dark-800 [overflow-wrap:anywhere]">
-              <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(body) }} />
-              {block && (
-                <div className="space-y-2 border-t border-dark-200 pt-3 [&_a]:underline [&_a]:underline-offset-2">
-                  <p className="text-xs font-semibold text-dark-600">생성 당시 편집자가 작성한 문구</p>
-                  <div
-                    dangerouslySetInnerHTML={{
-                      __html: DOMPurify.sanitize(block),
-                    }}
-                  />
-                  {onEditUsageConditions && (
-                    <Button
-                      type="button"
-                      variant="base"
-                      color="secondary"
-                      size="sm"
-                      disabled={isApplying}
-                      onClick={() => {
-                        closePreview();
-                        onEditUsageConditions();
-                      }}
-                    >
-                      사용 조건 편집
-                    </Button>
-                  )}
+            <div className="space-y-2">
+              {loading ? (
+                <p role="status" className="text-sm text-dark-600">
+                  현재 저장 본문을 불러오는 중입니다.
+                </p>
+              ) : review ? (
+                <ProductDescriptionCandidateComparison review={review} candidateHtml={candidateHtml} />
+              ) : (
+                <div className="flex flex-wrap items-center gap-2" role="alert">
+                  <p className="text-sm text-dark-600">비교 자료를 불러오지 못했습니다.</p>
+                  <Button type="button" variant="base" size="sm" onClick={() => void refetch().catch(() => {})}>
+                    다시 불러오기
+                  </Button>
                 </div>
               )}
             </div>
+          )}
+
+          {isPreviewOpen && (
+            <details open={!review}>
+              <summary className="cursor-pointer text-sm font-medium">후보 본문 미리보기</summary>
+              <div className="max-h-[60vh] space-y-3 overflow-y-auto rounded-lg border border-dark-200 bg-surface-50 p-4 text-sm text-dark-800 [overflow-wrap:anywhere]">
+                <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(body) }} />
+                {block && (
+                  <div className="space-y-2 border-t border-dark-200 pt-3 [&_a]:underline [&_a]:underline-offset-2">
+                    <p className="text-xs font-semibold text-dark-600">생성 당시 편집자가 작성한 문구</p>
+                    <div
+                      dangerouslySetInnerHTML={{
+                        __html: DOMPurify.sanitize(block),
+                      }}
+                    />
+                    {onEditUsageConditions && (
+                      <Button
+                        type="button"
+                        variant="base"
+                        color="secondary"
+                        size="sm"
+                        disabled={isApplying}
+                        onClick={() => {
+                          closePreview();
+                          onEditUsageConditions();
+                        }}
+                      >
+                        사용 조건 편집
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </details>
           )}
 
           <div className="flex justify-end gap-2 pt-2 border-t border-dark-200">
