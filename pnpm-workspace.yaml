@@ -20,7 +20,8 @@ overrides:
   protobufjs: ">=7.5.5"
   shell-quote: ">=1.11.0"
   velocityjs: ">=2.1.7"
-  websocket-driver: ">=0.7.5"
+  websocket-driver: "^0.8.0"
+  cross-spawn@7: "^7.1.0"
   next: "16.4.6"
   handlebars: ">=4.7.10"
   '@opentelemetry/api': 1.9.1

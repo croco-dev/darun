@@ -220,7 +220,10 @@ jobs:
           path: .turbo/cache
           key: turbo-unit-${{ hashFiles('pnpm-lock.yaml', 'turbo.json', 'apps/*/turbo.json', 'libs/*/*/turbo.json', 'libs/shared/*/*/turbo.json', 'tsconfig.json', 'vitest.config.ts', 'vitest.workspace.ts') }}-${{ github.sha }}
           restore-keys: turbo-unit-${{ hashFiles('pnpm-lock.yaml', 'turbo.json', 'apps/*/turbo.json', 'libs/*/*/turbo.json', 'libs/shared/*/*/turbo.json', 'tsconfig.json', 'vitest.config.ts', 'vitest.workspace.ts') }}-
-      - run: pnpm run test:coverage
+      # Bound both layers of parallelism when a lockfile change leaves the test cache cold.
+      - run: pnpm run test:coverage --maxWorkers=2
+        env:
+          TURBO_CONCURRENCY: "2"
       - name: Save Turbo cache
         if: github.event_name == 'push'
         uses: actions/cache/save@v4
