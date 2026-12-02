@@ -1294,7 +1294,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
           limit: number;
           options: Array<{ id: string; includedByDefault: boolean; evidence: { alt?: string } | null }>;
         }>;
-        generateProductDescription: { job: { id: string } };
+        generateProductDescriptionFromEvidence: { job: { id: string } };
         applyProductDescriptionCandidate: { alreadyApplied: boolean; product: { description: string } };
         retryProductDescriptionJob: { id: string };
       }>(
@@ -1313,8 +1313,8 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     const prepare = `query ($slug: String!) { productDescriptionEvidenceOptions(slug: $slug) {
       kind limit options { id includedByDefault evidence { title alt url platform screenType description } }
     } }`;
-    const generate = `mutation ($input: GenerateProductDescriptionInput!) {
-      generateProductDescription(input: $input) { job { id } }
+    const generate = `mutation ($input: GenerateProductDescriptionFromEvidenceInput!) {
+      generateProductDescriptionFromEvidence(input: $input) { job { id } }
     }`;
     const apply = `mutation ($id: String!) {
       applyProductDescriptionCandidate(jobId: $id) { alreadyApplied product { description } }
@@ -1374,9 +1374,15 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
         await db.select().from(productDescriptionJobs).where(eq(productDescriptionJobs.productId, product.id))
       ).toHaveLength(0);
 
+      const empty = await run(generate, { input: { slug, requestId: randomUUID(), evidenceIds: [] } });
+      expect(empty.errors).toBeUndefined();
+      expect(await description.findJobById(empty.data!.generateProductDescriptionFromEvidence.job.id)).toMatchObject({
+        evidenceSelection: { version: 1, ids: [] },
+      });
+
       const result = await run(generate, variables);
       expect(result.errors).toBeUndefined();
-      const firstId = result.data!.generateProductDescription.job.id;
+      const firstId = result.data!.generateProductDescriptionFromEvidence.job.id;
       expect(await run(generate, { input: { ...variables.input, evidenceIds: [...ids].reverse() } })).toEqual(result);
       expect(
         (await run(generate, { input: { ...variables.input, evidenceIds: [] } })).errors?.[0]?.extensions?.code
@@ -1451,7 +1457,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       expect((await db.select().from(products).where(eq(products.id, product.id)))[0]?.description).toBe('<p>원문</p>');
 
       const otherCandidate = await run(generate, { input: { ...variables.input, requestId: randomUUID() } });
-      const otherCandidateId = otherCandidate.data!.generateProductDescription.job.id;
+      const otherCandidateId = otherCandidate.data!.generateProductDescriptionFromEvidence.job.id;
       await deliver(descriptionWorker, { jobId: otherCandidateId, productId: product.id });
       await db.update(productLinks).set({ title: 'changed selected source' }).where(eq(productLinks.id, linkD!.id));
       expect((await run(apply, { id: otherCandidateId })).errors?.[0]?.extensions?.code).toBe('STALE_CANDIDATE');
@@ -1466,7 +1472,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       );
 
       const failed = await run(generate, { input: { ...variables.input, requestId: randomUUID() } });
-      const failedId = failed.data!.generateProductDescription.job.id;
+      const failedId = failed.data!.generateProductDescriptionFromEvidence.job.id;
       // An invalid persisted selection must fail before either external model request.
       await db
         .update(productDescriptionJobs)
@@ -1500,7 +1506,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       ).toBe('product/invalid-args');
       const replay = await run(generate, variables);
       expect(replay.errors).toBeUndefined();
-      expect(replay.data?.generateProductDescription.job.id).toBe(firstId);
+      expect(replay.data?.generateProductDescriptionFromEvidence.job.id).toBe(firstId);
     } finally {
       await server.stop();
     }

@@ -25,11 +25,11 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['updateScreenshotVisibleText', ['visibleText']],
   ['updateProductScreenshot', ['expectedImageUrl']],
   ['createProduct', ['officialUrl']],
-  ['generateProductDescription', ['evidenceIds']],
+  ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);
 const PRIVATE_SCREENSHOT_ORDER_ARGUMENTS = new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId']);
-const SCREENSHOT_ORDER_ID_BUDGET = 256;
-const SCREENSHOT_ORDER_CHARACTER_BUDGET = 8192;
+const IDENTIFIER_REDACTION_COUNT_BUDGET = 256;
+const IDENTIFIER_REDACTION_CHARACTER_BUDGET = 8192;
 const ADMIN_JOB_PAGE_FIELDS = new Set(['translationJobPage', 'productDescriptionJobPage']);
 const REDACTED = '[REDACTED]';
 // Sentry names its protocol identity fields exactly where it uses them, so
@@ -45,7 +45,7 @@ const TRACE_IDENTITY_KEYS: Record<string, true> = {
 // Set-Cookie headers embed the cookie name, which is user input.
 const SPAN_COOKIE_ATTRIBUTE_PREFIXES = ['http.request.header.cookie.', 'http.request.header.set_cookie.'];
 
-const createScreenshotOrderBudget = () => ({ ids: 0, characters: 0, exceeded: false, integers: new Set<number>() });
+const createIdentifierRedactionBudget = () => ({ ids: 0, characters: 0, exceeded: false, integers: new Set<number>() });
 
 function collectActiveDefinitions(document: DocumentNode, operationName: string) {
   const active = new Set<DefinitionNode>();
@@ -73,7 +73,7 @@ function collectActiveDefinitions(document: DocumentNode, operationName: string)
 function redactSensitiveArguments(
   document: DocumentNode,
   variables: Record<string, unknown> | undefined,
-  screenshotOrderBudget: ReturnType<typeof createScreenshotOrderBudget>,
+  identifierBudget: ReturnType<typeof createIdentifierRedactionBudget>,
   operationName?: string
 ) {
   let activeDefinitions: Set<DefinitionNode> | undefined;
@@ -81,7 +81,7 @@ function redactSensitiveArguments(
   const privateInputVariables = new Map<string, Set<string>>();
   const trimmedFieldVariables = new Set<string>();
   const lookupUrlVariables = new Set<string>();
-  const screenshotOrderVariables = new Set<string>();
+  const boundedIdentifierVariables = new Set<string>();
   const secrets = new Set<string>();
   const propertyNames = new Set<string>();
   const collectSecret = (value: unknown) => {
@@ -103,29 +103,29 @@ function redactSensitiveArguments(
     propertyNames.add(name);
     propertyNames.add(JSON.stringify(name).slice(1, -1));
   };
-  const collectScreenshotOrderId = (value: unknown): void => {
-    if (screenshotOrderBudget.exceeded) return;
+  const collectBoundedIdentifier = (value: unknown): void => {
+    if (identifierBudget.exceeded) return;
     const ids = Array.isArray(value) ? value : [value];
-    screenshotOrderBudget.ids += ids.length;
-    if (screenshotOrderBudget.ids > SCREENSHOT_ORDER_ID_BUDGET) {
-      screenshotOrderBudget.exceeded = true;
+    identifierBudget.ids += ids.length;
+    if (identifierBudget.ids > IDENTIFIER_REDACTION_COUNT_BUDGET) {
+      identifierBudget.exceeded = true;
       return;
     }
     for (const raw of ids) {
       const id = typeof raw === 'number' && Number.isInteger(raw) ? String(raw) : raw;
       if (typeof id !== 'string') {
         if (id != null) {
-          screenshotOrderBudget.exceeded = true;
+          identifierBudget.exceeded = true;
           return;
         }
         continue;
       }
-      screenshotOrderBudget.characters += id.length;
-      if (screenshotOrderBudget.characters > SCREENSHOT_ORDER_CHARACTER_BUDGET) {
-        screenshotOrderBudget.exceeded = true;
+      identifierBudget.characters += id.length;
+      if (identifierBudget.characters > IDENTIFIER_REDACTION_CHARACTER_BUDGET) {
+        identifierBudget.exceeded = true;
         return;
       }
-      if (typeof raw === 'number') screenshotOrderBudget.integers.add(raw);
+      if (typeof raw === 'number') identifierBudget.integers.add(raw);
       collectSecret(id);
     }
   };
@@ -135,13 +135,13 @@ function redactSensitiveArguments(
   const collectLiteralOccurrences = (
     value: ValueNode,
     collectValue = collectSecret,
-    screenshotOrder = false,
+    boundedIdentifiers = false,
     collectVariables = true
   ) => {
     visit(value, {
       ObjectValue() {
-        if (!screenshotOrder) return;
-        screenshotOrderBudget.exceeded = true;
+        if (!boundedIdentifiers) return;
+        identifierBudget.exceeded = true;
         return false;
       },
       ObjectField(node) {
@@ -154,21 +154,21 @@ function redactSensitiveArguments(
         collectValue(node.value);
       },
       IntValue(node) {
-        if (!screenshotOrder) return;
+        if (!boundedIdentifiers) return;
         collectValue(node.value);
         const integer = Number(node.value);
-        if (Number.isSafeInteger(integer) && !screenshotOrderBudget.exceeded) {
-          screenshotOrderBudget.integers.add(integer);
+        if (Number.isSafeInteger(integer) && !identifierBudget.exceeded) {
+          identifierBudget.integers.add(integer);
         }
       },
       FloatValue() {
-        if (screenshotOrder) screenshotOrderBudget.exceeded = true;
+        if (boundedIdentifiers) identifierBudget.exceeded = true;
       },
       BooleanValue() {
-        if (screenshotOrder) screenshotOrderBudget.exceeded = true;
+        if (boundedIdentifiers) identifierBudget.exceeded = true;
       },
       Variable(node) {
-        (screenshotOrder ? screenshotOrderVariables : secretVariables).add(node.name.value);
+        (boundedIdentifiers ? boundedIdentifierVariables : secretVariables).add(node.name.value);
         if (collectVariables) collectValue(variables?.[node.name.value]);
       },
     });
@@ -183,21 +183,36 @@ function redactSensitiveArguments(
   };
   const collectPrivateInput = (value: unknown, fields: readonly string[]) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      collectSecret(value);
+      if (fields.includes('evidenceIds')) {
+        if (value != null && value !== REDACTED) identifierBudget.exceeded = true;
+      } else {
+        collectSecret(value);
+      }
       return;
     }
     const input = value as Record<string, unknown>;
-    for (const name of fields) collectTrimmedValue(input[name]);
+    for (const name of fields) {
+      if (name !== 'evidenceIds') collectTrimmedValue(input[name]);
+      else if (input[name] != null) collectBoundedIdentifier(input[name]);
+    }
   };
   const collectPrivateLiteral = (value: ValueNode, fields: ReadonlySet<string>) => {
     if (value.kind !== Kind.OBJECT) {
-      collectLiteralOccurrences(value);
+      if (fields.has('evidenceIds')) {
+        if (value.kind !== Kind.STRING || value.value !== REDACTED) identifierBudget.exceeded = true;
+      } else {
+        collectLiteralOccurrences(value);
+      }
       return;
     }
     for (const field of value.fields) {
       if (!fields.has(field.name.value)) continue;
-      if (field.value.kind === Kind.VARIABLE) trimmedFieldVariables.add(field.value.name.value);
-      collectLiteralOccurrences(field.value, collectTrimmedValue);
+      if (field.name.value === 'evidenceIds') {
+        collectLiteralOccurrences(field.value, collectBoundedIdentifier, true);
+      } else {
+        if (field.value.kind === Kind.VARIABLE) trimmedFieldVariables.add(field.value.name.value);
+        collectLiteralOccurrences(field.value, collectTrimmedValue);
+      }
     }
   };
   const collectArgumentVariable = (name: string, privateFields: readonly string[] | undefined, lookupUrl: boolean) => {
@@ -238,7 +253,7 @@ function redactSensitiveArguments(
         const active = operationName ? (activeDefinitions ??= collectActiveDefinitions(document, operationName)) : null;
         const inActiveOperation =
           !active || ancestors.some(ancestor => 'kind' in ancestor && active.has(ancestor as DefinitionNode));
-        collectLiteralOccurrences(node.value, collectScreenshotOrderId, true, inActiveOperation);
+        collectLiteralOccurrences(node.value, collectBoundedIdentifier, true, inActiveOperation);
       } else if (node.value.kind === Kind.VARIABLE) {
         collectArgumentVariable(node.value.name.value, privateFields, lookupUrl);
       } else if (privateFields) {
@@ -253,14 +268,20 @@ function redactSensitiveArguments(
     VariableDefinition(node) {
       const name = node.variable.name.value;
       const isSecret = secretVariables.has(name);
-      const isScreenshotOrder = screenshotOrderVariables.has(name);
-      if ((!isSecret && !isScreenshotOrder) || !node.defaultValue) return;
+      const isBoundedIdentifier = boundedIdentifierVariables.has(name);
+      if ((!isSecret && !isBoundedIdentifier) || !node.defaultValue) return;
       const privateFields = privateInputVariables.get(name);
       let type = node.type;
       while (type.kind !== Kind.NAMED_TYPE) type = type.type;
-      // A name used solely for screenshot ordering is bounded even in another operation's default.
-      if (isScreenshotOrder && (type.name.value === 'ID' || !isSecret)) {
-        collectLiteralOccurrences(node.defaultValue, collectScreenshotOrderId, true);
+      // A variable used for identifiers remains bounded when reading its default.
+      if (
+        isBoundedIdentifier &&
+        (type.name.value === 'ID' ||
+          node.type.kind === Kind.LIST_TYPE ||
+          (node.type.kind === Kind.NON_NULL_TYPE && node.type.type.kind === Kind.LIST_TYPE) ||
+          !isSecret)
+      ) {
+        collectLiteralOccurrences(node.defaultValue, collectBoundedIdentifier, true);
       } else if (privateFields) {
         collectPrivateLiteral(node.defaultValue, privateFields);
       } else {
@@ -272,11 +293,11 @@ function redactSensitiveArguments(
     },
   });
   const redactedVariables = variables ? { ...variables } : undefined;
-  for (const name of [...secretVariables, ...screenshotOrderVariables]) {
+  for (const name of [...secretVariables, ...boundedIdentifierVariables]) {
     if (redactedVariables && name in redactedVariables) redactedVariables[name] = REDACTED;
   }
   return {
-    query: screenshotOrderBudget.exceeded ? '' : print(redactedDocument),
+    query: identifierBudget.exceeded ? '' : print(redactedDocument),
     variables: redactedVariables,
     secrets,
     propertyNames,
@@ -547,9 +568,9 @@ function redactSentryRequestCredentials<T extends Sentry.Event>(event: T): T | n
   delete sendingEvent.sdkProcessingMetadata.capturedSpanIsolationScope;
   const secrets = new Set<string>();
   const propertyNames = new Set<string>();
-  const screenshotOrderBudget = createScreenshotOrderBudget();
+  const identifierBudget = createIdentifierRedactionBudget();
   const collectOperation = (body: unknown): void => {
-    if (screenshotOrderBudget.exceeded) return;
+    if (identifierBudget.exceeded) return;
     if (Array.isArray(body)) {
       for (const operation of body) collectOperation(operation);
       return;
@@ -562,7 +583,7 @@ function redactSentryRequestCredentials<T extends Sentry.Event>(event: T): T | n
     try {
       const operationName =
         'operationName' in body && typeof body.operationName === 'string' ? body.operationName : undefined;
-      const redacted = redactSensitiveArguments(parse(body.query), variables, screenshotOrderBudget, operationName);
+      const redacted = redactSensitiveArguments(parse(body.query), variables, identifierBudget, operationName);
       for (const secret of redacted.secrets) secrets.add(secret);
       for (const name of redacted.propertyNames) propertyNames.add(name);
     } catch {
@@ -582,7 +603,7 @@ function redactSentryRequestCredentials<T extends Sentry.Event>(event: T): T | n
     collectOperation({ query, variables, operationName: params.get('operationName') });
   };
   const collect = (value: unknown): void => {
-    if (screenshotOrderBudget.exceeded) return;
+    if (identifierBudget.exceeded) return;
     if (typeof value === 'string') {
       if (/^\s*[\[{]/.test(value)) {
         try {
@@ -602,14 +623,14 @@ function redactSentryRequestCredentials<T extends Sentry.Event>(event: T): T | n
   // RequestData and the SDK metadata may each hold a copy; spans can also carry a GET URL.
   collect(sendingEvent);
   // Dropping the event also drops copies of the input embedded in exception or SDK data.
-  if (screenshotOrderBudget.exceeded) return null;
+  if (identifierBudget.exceeded) return null;
   const { redactText, redactKey, redactSpanCookieName } = createCredentialRedactors(secrets, propertyNames);
   const redacted = redactCredentialEvent(
     sendingEvent,
     redactText,
     redactKey,
     redactSpanCookieName,
-    screenshotOrderBudget.integers
+    identifierBudget.integers
   );
   for (const request of [redacted.request, redacted.sdkProcessingMetadata?.normalizedRequest]) {
     if (!request) continue;
@@ -644,14 +665,14 @@ export const createSentryApolloLogPlugin = ({
       if (!reportableErrors.length) return;
 
       // Use Apollo's parsed document, not variable names or field aliases supplied by clients.
-      const screenshotOrderBudget = createScreenshotOrderBudget();
+      const identifierBudget = createIdentifierRedactionBudget();
       const redacted = redactSensitiveArguments(
         ctx.document,
         ctx.request.variables,
-        screenshotOrderBudget,
+        identifierBudget,
         ctx.operation.name?.value
       );
-      if (screenshotOrderBudget.exceeded) return;
+      if (identifierBudget.exceeded) return;
       const { redactText, redactKey, redactSpanCookieName } = createCredentialRedactors(
         redacted.secrets,
         redacted.propertyNames
@@ -676,7 +697,7 @@ export const createSentryApolloLogPlugin = ({
               redactText,
               redactKey,
               redactSpanCookieName,
-              screenshotOrderBudget.integers,
+              identifierBudget.integers,
               transactionId
             );
             return { ...redactedEvent, request, sdkProcessingMetadata };

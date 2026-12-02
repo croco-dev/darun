@@ -326,15 +326,19 @@ describe('candidate reopen authority through the shared component and real Apoll
     await flush(() => fireEvent.click(fourth));
     const submit = picker.getByRole('button', { name: '선택한 근거로 생성' });
     await flush(() => fireEvent.click(submit));
-    const request = fixture.take('GenerateProductDescription');
+    const request = fixture.take('GenerateProductDescriptionFromEvidence');
     expect(request.variables.input).toMatchObject({ slug: 'sample', evidenceIds: ['link:B', 'link:C', 'link:D'] });
     await flush(() => request.graphQLError('최신 근거를 확인해 주세요.', 'product/invalid-args'));
     expect(fourth.checked).toBe(true);
     expect(first.checked).toBe(false);
     await flush(() => fireEvent.click(submit));
-    const replay = fixture.take('GenerateProductDescription');
+    const replay = fixture.take('GenerateProductDescriptionFromEvidence');
     expect(replay.variables).toEqual(request.variables);
-    await flush(() => replay.resolve(generation('picked', 'completed')));
+    await flush(() =>
+      replay.resolve({
+        generateProductDescriptionFromEvidence: generation('picked', 'completed').generateProductDescription,
+      })
+    );
     expect(screen.queryByRole('dialog', { name: 'AI 소개에 사용할 근거' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'AI 소개 초안 검토' })).toBeTruthy();
   });

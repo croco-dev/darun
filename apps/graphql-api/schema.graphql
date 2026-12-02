@@ -477,8 +477,13 @@ type FeatureScreenshot {
   imageUrl: String!
 }
 
+input GenerateProductDescriptionFromEvidenceInput {
+  evidenceIds: [String!]!
+  requestId: String
+  slug: String!
+}
+
 input GenerateProductDescriptionInput {
-  evidenceIds: [String!]
   requestId: String
   slug: String!
 }
@@ -594,6 +599,7 @@ type Mutation {
   editMagazine(input: EditMagazineInput!, slug: String!): EditMagazinePayload!
   editProduct(input: EditProductInput!, slug: String!): EditProductPayload!
   generateProductDescription(input: GenerateProductDescriptionInput!): GenerateProductDescriptionPayload!
+  generateProductDescriptionFromEvidence(input: GenerateProductDescriptionFromEvidenceInput!): GenerateProductDescriptionPayload!
   indexProduct(input: IndexProductInput!): IndexProductPayload!
   materializeResearchedProduct(input: MaterializeResearchedProductInput!): Product!
   publishMagazine(input: PublishMagazineInput!): PublishMagazinePayload!

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { HeaderMap, type ApolloServer } from '@apollo/server';
+import { ApolloServer, HeaderMap } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
 import { productInvalidArgs } from '@darun/products-domain';
 import type {
@@ -209,8 +209,8 @@ it.each(['variables', 'inline'] as const)('소개 근거 ID의 %s 입력이 오�
   const input = { slug: 'fixture-slug', evidenceIds };
   const query =
     encoding === 'variables'
-      ? 'mutation EvidenceTelemetry($input: GenerateProductDescriptionInput!) { generateProductDescription(input: $input) { job { id } } }'
-      : `mutation EvidenceTelemetry { generateProductDescription(input: { slug: "fixture-slug", evidenceIds: ${JSON.stringify(evidenceIds)} }) { job { id } } }`;
+      ? 'mutation EvidenceTelemetry($input: GenerateProductDescriptionFromEvidenceInput!) { generateProductDescriptionFromEvidence(input: $input) { job { id } } }'
+      : `mutation EvidenceTelemetry { generateProductDescriptionFromEvidence(input: { slug: "fixture-slug", evidenceIds: ${JSON.stringify(evidenceIds)} }) { job { id } } }`;
   const body = { query, ...(encoding === 'variables' ? { variables: { input } } : {}) };
   events.length = 0;
   await Sentry.withIsolationScope(async scope => {
@@ -223,13 +223,57 @@ it.each(['variables', 'inline'] as const)('소개 근거 ID의 %s 입력이 오�
     });
     if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
     expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
-      path: ['generateProductDescription'],
+      path: ['generateProductDescriptionFromEvidence'],
       extensions: { code: 'product/invalid-args' },
     });
     await Sentry.flush(2000);
   });
   expect(events).toHaveLength(1);
   for (const id of evidenceIds) expect(JSON.stringify(events[0])).not.toContain(id);
+});
+
+it('관리자 권한으로 거절된 과다 근거 ID의 진단 이벤트를 만들지 않는다', async () => {
+  const query =
+    'mutation OversizedEvidence($input: GenerateProductDescriptionFromEvidenceInput!) { generateProductDescriptionFromEvidence(input: $input) { job { id } } }';
+  const evidenceIds = Array.from({ length: 257 }, (_, index) => `link:synthetic-${index}`);
+  const body = { query, variables: { input: { slug: 'fixture-slug', evidenceIds } } };
+  events.length = 0;
+  const headers = new HeaderMap();
+  headers.set('content-type', 'application/json');
+  const response = await server.executeHTTPGraphQLRequest({
+    httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+    context: async () => ({ getRoles: async () => [] }),
+  });
+  if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+  expect(JSON.parse(response.body.string).errors[0].extensions.code).toBe('UNAUTHORIZED');
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(0);
+});
+
+it('구버전 스키마는 근거 선택 mutation을 실행하거나 입력 진단을 전송하지 않는다', async () => {
+  const legacy = new ApolloServer({
+    typeDefs: `
+      type Query { unused: Boolean }
+      input GenerateProductDescriptionInput { slug: String!, requestId: String }
+      type Mutation { generateProductDescription(input: GenerateProductDescriptionInput!): Boolean }
+    `,
+    plugins: [createSentryApolloLogPlugin()],
+  });
+  const query =
+    'mutation SelectEvidence($input: GenerateProductDescriptionFromEvidenceInput!) { generateProductDescriptionFromEvidence(input: $input) { job { id } } }';
+  events.length = 0;
+  try {
+    const result = await legacy.executeOperation({
+      query,
+      variables: { input: { slug: 'fixture-slug', evidenceIds: [`research:${randomUUID()}`] } },
+    });
+    if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+    expect(result.body.singleResult.errors?.[0]?.extensions?.code).toBe('GRAPHQL_VALIDATION_FAILED');
+    await Sentry.flush(2000);
+    expect(events).toHaveLength(0);
+  } finally {
+    await legacy.stop();
+  }
 });
 
 it.each(['variables', 'inline'] as const)('공개하지 못한 대안 문구를 %s 오류 진단에서 가린다', async encoding => {
