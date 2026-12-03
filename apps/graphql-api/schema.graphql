@@ -391,6 +391,40 @@ type AdminScreenshotVisibleText {
   visibleText: String
 }
 
+type AdminSearchSynonymDictionary {
+  groups: [AdminSearchSynonymGroup!]!
+  revision: Int!
+}
+
+type AdminSearchSynonymGroup {
+  id: ID!
+  previousTerms: [String!]
+  terms: [String!]!
+  version: Int!
+}
+
+type AdminSearchSynonymPreview {
+  baseRevision: Int!
+  comparisons: [AdminSearchSynonymPreviewComparison!]!
+}
+
+type AdminSearchSynonymPreviewComparison {
+  current: AdminSearchSynonymPreviewResult!
+  proposed: AdminSearchSynonymPreviewResult!
+  query: String!
+}
+
+type AdminSearchSynonymPreviewProduct {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
+type AdminSearchSynonymPreviewResult {
+  expandedQuery: String!
+  products: [AdminSearchSynonymPreviewProduct!]!
+}
+
 type ApplyProductDescriptionCandidatePayload {
   alreadyApplied: Boolean!
   job: ProductDescriptionJob!
@@ -732,6 +766,7 @@ type Mutation {
   createProduct(input: CreateProductInput!): CreateProductPayload!
   createProductFeature(input: CreateProductFeatureInput!): CreateProductFeaturePayload!
   createProductFlow(input: CreateProductFlowInput!): CreateProductFlowPayload!
+  deleteAdminSearchSynonymGroup(expectedVersion: Int!, id: ID!): AdminSearchSynonymDictionary!
   deleteProductFlow(input: DeleteProductFlowInput!): DeleteProductFlowPayload!
   deleteProductScreenshot(id: String!): DeleteProductScreenshotPayload!
   discardAdminProductContentDraft(input: AdminProductContentDraftTargetInput!): Boolean!
@@ -755,6 +790,7 @@ type Mutation {
   requestProductTranslation(productId: String, slug: String): TranslationJob!
   requestTranslation(entityId: String!, entityType: String!, fields: [String!]!): TranslationJob!
   restoreAdminProductContent(input: RestoreAdminProductContentInput!): Product!
+  restoreAdminSearchSynonymGroup(expectedVersion: Int!, id: ID!): AdminSearchSynonymDictionary!
 
   """
   관리자만 호출할 수 있다. 각 kind 최신 failed intent만 재예약하며 실패 번역은 새 logical job으로 연결한다. canonical 원문과 과거 job 이력은 유지하고 완료되지 않은 예약을 성공으로 표시하지 않는다. 실패한 최신 intent가 없으면 CONTENT_SYNC_NOT_RETRYABLE.
@@ -766,6 +802,7 @@ type Mutation {
   saveAdminProductContentDraft(input: SaveAdminProductContentDraftInput!): AdminProductContentDraft!
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
+  saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
   setProductFeatureArchived(input: SetProductFeatureArchivedInput!): UpdateProductFeaturePayload!
@@ -1093,6 +1130,8 @@ type Query {
   adminProductUsageConditions(slug: String!): AdminProductUsageConditions
   adminProductVisibility(slug: String!): AdminProductVisibility
   adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
+  adminSearchSynonymDictionary: AdminSearchSynonymDictionary!
+  adminSearchSynonymPreview(draft: SaveAdminSearchSynonymGroupInput!, queries: [String!]!): AdminSearchSynonymPreview!
   allCompanies(page: Int!): CompanyPagination!
   allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
@@ -1259,6 +1298,12 @@ input SaveAdminProductUsageConditionsInput {
   expectedRevision: String
   items: [AdminProductUsageConditionInput!]!
   productId: ID!
+}
+
+input SaveAdminSearchSynonymGroupInput {
+  expectedVersion: Int
+  id: ID
+  terms: [String!]!
 }
 
 """제품 스크린샷"""

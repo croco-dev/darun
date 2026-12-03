@@ -29,4 +29,14 @@ describe('SynonymExpander', () => {
   it('공백만 있는 검색어는 빈 문자열을 반환한다', () => {
     expect(new SynonymExpander().expand(' \t\n ')).toBe('');
   });
+  it('bounds additional synonyms while preserving original tokens throughout the query', () => {
+    const original = Array.from({ length: 40 }, (_, index) => `term-${index}`);
+    const added = original.map((term, index) => `synonym-${index}-${'x'.repeat(80)}`);
+    const groups = original.map((term, index) => [term, added[index]]);
+    const result = new SynonymExpander(groups).expand(original.join(' ')).split(' ');
+    expect(result.filter(term => original.includes(term))).toEqual(original);
+    expect(result).toContain(added[0]);
+    expect(result).not.toContain(added[added.length - 1]);
+    expect(result.filter(term => added.includes(term)).join(' ').length).toBeLessThanOrEqual(2048);
+  });
 });

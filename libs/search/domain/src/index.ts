@@ -5,3 +5,14 @@ export { SearchProductVoteRepositoryToken } from './repositories/SearchProductVo
 
 export { SearchableProduct } from './entities/SearchableProduct';
 export { SearchProduct } from './usecases/SearchProduct';
+export {
+  SearchSynonymDictionaryRepositoryToken,
+  SearchSynonymDictionaryError,
+  changeSearchSynonymDictionary,
+  activeSearchSynonymSnapshot,
+  type SearchSynonymDictionary,
+  type SearchSynonymDictionaryRepository,
+  type SearchSynonymChange,
+  type SearchSynonymGroup,
+  type SearchSynonymSnapshot,
+} from './services/SearchSynonymDictionary';

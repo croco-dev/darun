@@ -330,6 +330,13 @@
       "when": 1796294085128,
       "tag": "0046_product_link_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796296610584,
+      "tag": "0047_rainy_imperial_guard",
+      "breakpoints": true
     }
   ]
 }

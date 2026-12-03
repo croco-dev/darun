@@ -5,7 +5,18 @@ import type { SearchProductVoteRepository } from '../repositories/SearchProductV
 import { SearchProductVoteRepositoryToken } from '../repositories/SearchProductVoteRepository';
 import { SearchRanker } from '../services/SearchRanker';
 import { SEARCH_CANDIDATE_MULTIPLIER, MAX_SEARCH_CANDIDATES } from '../services/SearchRankingPolicy';
+import {
+  type SearchSynonymSnapshot,
+  type SearchSynonymDictionaryRepository,
+  SearchSynonymDictionaryRepositoryToken,
+} from '../services/SearchSynonymDictionary';
 import { SynonymExpander } from '../services/SynonymExpander';
+
+interface SearchProductInput {
+  query: string;
+  limit?: number;
+  eligibleProductIds?: readonly string[];
+}
 
 @Service()
 export class SearchProduct {
@@ -14,35 +25,24 @@ export class SearchProduct {
     private readonly searchableProductRepository: SearchableProductRepository,
     @Inject(SearchProductVoteRepositoryToken)
     private readonly voteRepository: SearchProductVoteRepository,
-    private readonly synonymExpander: SynonymExpander = new SynonymExpander(),
+    @Inject(SearchSynonymDictionaryRepositoryToken)
+    private readonly dictionary: Pick<SearchSynonymDictionaryRepository, 'readActive'>,
     private readonly searchRanker: SearchRanker = new SearchRanker()
   ) {}
 
-  /**
-   * Executes a product search with the given query.
-   *
-   * @param params.query - The search query string (will be trimmed and lowercased).
-   * @param params.limit - Maximum number of results (optional).
-   *                       This parameter is reserved for internal extension and
-   *                       does not affect the existing GraphQL API schema.
-   *                       When omitted, the repository default (`MongodbSearchableProductRepository`
-   *                       uses `limit = 20`) is applied.
-   * @param params.eligibleProductIds - Restricts candidates before applying the candidate limit.
-   */
-  async execute({
-    query,
-    limit,
-    eligibleProductIds,
-  }: {
-    query: string;
-    limit?: number;
-    eligibleProductIds?: readonly string[];
-  }) {
-    const normalizedQuery = query.trim().toLowerCase();
-    if (normalizedQuery.length === 0 || eligibleProductIds?.length === 0) {
-      return [];
-    }
-    const expandedQuery = this.synonymExpander.expand(normalizedQuery);
+  async execute(input: SearchProductInput) {
+    if (!input.query.trim() || input.eligibleProductIds?.length === 0) return [];
+
+    return (await this.searchWithDictionary(input, await this.dictionary.readActive())).products;
+  }
+
+  async searchWithDictionary(
+    { query, limit, eligibleProductIds }: SearchProductInput,
+    dictionary: SearchSynonymSnapshot
+  ) {
+    const expandedQuery = new SynonymExpander(dictionary.terms).expand(query.trim().toLowerCase());
+    if (!expandedQuery || eligibleProductIds?.length === 0) return { expandedQuery, products: [] };
+
     const candidateLimit =
       limit !== undefined ? Math.min(limit * SEARCH_CANDIDATE_MULTIPLIER, MAX_SEARCH_CANDIDATES) : undefined;
     const products =
@@ -55,7 +55,7 @@ export class SearchProduct {
             eligibleProductIds
           );
     if (products.length === 0) {
-      return [];
+      return { expandedQuery, products: [] };
     }
     const votes = await this.voteRepository.findByTargetIds([...new Set(products.map(product => product.id))]);
     const counts = new Map(votes.map(vote => [vote.targetId, vote.count]));
@@ -65,6 +65,6 @@ export class SearchProduct {
     }));
 
     const ranked = this.searchRanker.rank(currentProducts);
-    return limit !== undefined ? ranked.slice(0, limit) : ranked;
+    return { expandedQuery, products: limit !== undefined ? ranked.slice(0, limit) : ranked };
   }
 }

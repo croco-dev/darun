@@ -283,7 +283,9 @@ const createProductQueryResolver = (overrides: ResolverOverrides = {}) => {
     new GetProductsCount(productRepository),
     overrides.getProductFeaturesUseCase ?? new GetProductFeatures(createProductFeatureRepository()),
     new GetCompany(createCompanyRepository()),
-    new SearchProduct(createSearchableProductRepository(), voteRepository),
+    new SearchProduct(createSearchableProductRepository(), voteRepository, {
+      readActive: async () => ({ revision: 1, terms: [] }),
+    }),
     overrides.getAlternativeProductsUseCase ??
       new GetAlternativeProducts(createAlternativeProductRepository(), productRepository),
     overrides.getVoteCountUseCase ?? new GetVoteCount(voteRepository),

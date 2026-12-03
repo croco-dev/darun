@@ -85,7 +85,6 @@ import * as productContentSync from '../../../libs/products/datasource/src/repos
 import { ProductCoreMutationResolver } from '../../../libs/products/feature/src/ProductCoreMutationResolver';
 import { ProductDescriptionQueryResolver } from '../../../libs/products/feature/src/ProductDescription.query.resolver';
 import { SearchRanker } from '../../../libs/search/domain/src/services/SearchRanker';
-import { SynonymExpander } from '../../../libs/search/domain/src/services/SynonymExpander';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { PostgresqlProductTranslationObservation } from '../../../libs/translation/datasource/src/repositories/PostgresqlProductTranslationObservation';
 import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
@@ -2857,7 +2856,7 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       const useCase = new SearchProduct(
         search,
         new PostgresqlVoteRepository(db),
-        new SynonymExpander(),
+        { readActive: async () => ({ revision: 1, terms: [] }) },
         new SearchRanker({
           now: () => now,
           nowMilliseconds: () => now.getTime(),

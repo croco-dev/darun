@@ -1,17 +1,30 @@
-import { Service } from 'typedi';
 import { SEARCH_SYNONYM_MAP } from './SearchSynonyms';
 
-@Service()
+const MAX_ADDED_CHARACTERS = 2048;
+const MAX_ADDED_WORDS = 512;
+
 export class SynonymExpander {
-  private readonly synonymsByTerm = createSynonymsByTerm();
-  private readonly termLengths = Array.from(
-    new Set(Array.from(this.synonymsByTerm.keys(), term => term.split(' ').length))
-  ).sort((a, b) => b - a);
+  private readonly synonymsByTerm: ReadonlyMap<string, readonly string[]>;
+  private readonly termLengths: number[];
+
+  constructor(
+    groups: readonly (readonly string[])[] = Object.entries(SEARCH_SYNONYM_MAP).map(([term, synonyms]) => [
+      term,
+      ...synonyms,
+    ])
+  ) {
+    this.synonymsByTerm = createSynonymsByTerm(groups);
+    this.termLengths = Array.from(new Set(Array.from(this.synonymsByTerm.keys(), term => term.split(' ').length))).sort(
+      (a, b) => b - a
+    );
+  }
 
   expand(query: string): string {
     const tokens = query.split(/\s+/).filter(Boolean);
     const normalizedTokens = tokens.map(token => token.toLowerCase());
     const expandedTerms = new Map<string, string>();
+    let addedCharacters = 0;
+    let addedWords = 0;
 
     for (let index = 0; index < tokens.length;) {
       let matchedLength = 1;
@@ -30,9 +43,18 @@ export class SynonymExpander {
       }
 
       const originalTerm = tokens.slice(index, index + matchedLength).join(' ');
-      for (const term of [originalTerm, ...synonyms]) {
+      const originalKey = originalTerm.toLowerCase();
+      if (!expandedTerms.has(originalKey)) expandedTerms.set(originalKey, originalTerm);
+      for (const term of synonyms) {
         const key = term.toLowerCase();
-        if (!expandedTerms.has(key)) expandedTerms.set(key, term);
+        if (expandedTerms.has(key)) continue;
+        const wordCount = term.split(' ').length;
+        if (addedCharacters + term.length + 1 > MAX_ADDED_CHARACTERS || addedWords + wordCount > MAX_ADDED_WORDS) {
+          continue;
+        }
+        expandedTerms.set(key, term);
+        addedCharacters += term.length + 1;
+        addedWords += wordCount;
       }
       index += matchedLength;
     }
@@ -41,11 +63,11 @@ export class SynonymExpander {
   }
 }
 
-function createSynonymsByTerm(): ReadonlyMap<string, readonly string[]> {
+function createSynonymsByTerm(groups: readonly (readonly string[])[]): ReadonlyMap<string, readonly string[]> {
   const synonymsByTerm = new Map<string, string[]>();
 
-  for (const [keyword, synonyms] of Object.entries(SEARCH_SYNONYM_MAP)) {
-    const terms = [keyword, ...synonyms].map(term => term.trim().split(/\s+/).join(' '));
+  for (const group of groups) {
+    const terms = group.map(term => term.trim().split(/\s+/).join(' '));
 
     for (const term of terms) {
       synonymsByTerm.set(

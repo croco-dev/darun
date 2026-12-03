@@ -4,7 +4,7 @@ import { SearchableProduct } from '../entities/SearchableProduct';
 import type { SearchableProductRepository } from '../repositories/SearchableProductRepository';
 import type { SearchProductVoteRepository } from '../repositories/SearchProductVoteRepository';
 import { SearchRanker } from '../services/SearchRanker';
-import { SynonymExpander } from '../services/SynonymExpander';
+import { SEARCH_SYNONYM_MAP } from '../services/SearchSynonyms';
 import { SearchProduct } from '../usecases/SearchProduct';
 
 const NOW = new Date('2026-01-01T12:00:00.000Z');
@@ -93,7 +93,18 @@ describe('SearchProduct', () => {
   const createUseCase = (
     repository: SearchableProductRepository & SearchProductVoteRepository,
     votes: SearchProductVoteRepository = repository
-  ) => new SearchProduct(repository, votes, new SynonymExpander(), new SearchRanker(clockAt(() => NOW)));
+  ) =>
+    new SearchProduct(
+      repository,
+      votes,
+      {
+        readActive: async () => ({
+          revision: 1,
+          terms: Object.entries(SEARCH_SYNONYM_MAP).map(([term, synonyms]) => [term, ...synonyms]),
+        }),
+      },
+      new SearchRanker(clockAt(() => NOW))
+    );
 
   it('searches with the normalized query when limit is omitted', async () => {
     const products = [createProduct('p1')];

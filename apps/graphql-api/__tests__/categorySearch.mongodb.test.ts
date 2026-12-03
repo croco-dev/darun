@@ -2,10 +2,11 @@ import 'reflect-metadata';
 import { PostgresqlProductRepository } from '@darun/products-datasource';
 import { GetPublishedProduct } from '@darun/products-domain';
 import { ProductQueryResolver } from '@darun/products-feature/server';
+import { PostgresqlSearchSynonymDictionaryRepository } from '@darun/search-datasource';
 import { SearchableProduct, SearchProduct } from '@darun/search-domain';
-import { createServer } from '@darun/utils-apollo-server';
+import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { PostgresqlVoteRepository } from '@darun/voting-datasource';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import mongoose, { mongo } from 'mongoose';
@@ -24,6 +25,7 @@ import { ProductContentSyncQueueService } from '../../../libs/products/service/s
 import { SearchableProductModel } from '../../../libs/search/datasource/src/entities/SearchableProductSchema';
 import { MongodbSearchableProductRepository } from '../../../libs/search/datasource/src/repositories/MongodbSearchableProductRepository';
 import { PostgresqlProductContentSync, registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
+import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 
 const databaseUrl = process.env['CATEGORY_SEARCH_TEST_DATABASE_URL'];
 const mongodbUrl = process.env['CATEGORY_SEARCH_TEST_MONGODB_URI'];
@@ -32,6 +34,34 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
   let db: ReturnType<typeof drizzle>;
   let search: MongodbSearchableProductRepository;
   let sync: PostgresqlProductContentSync;
+  let dictionary: PostgresqlSearchSynonymDictionaryRepository;
+  let searchUseCase: SearchProduct;
+  let productResolver: ProductQueryResolver;
+  let server: ReturnType<typeof createServer>;
+
+  function createProductResolver(repository: PostgresqlProductRepository) {
+    const unused = undefined!;
+    return new ProductQueryResolver(
+      unused,
+      unused,
+      unused,
+      unused,
+      new GetPublishedProduct(repository),
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      searchUseCase,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      repository
+    );
+  }
 
   beforeAll(async () => {
     for (const [value, protocol] of [
@@ -70,6 +100,19 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
       { timeout: 120_000 }
     );
     search = new MongodbSearchableProductRepository(async () => {});
+    dictionary = new PostgresqlSearchSynonymDictionaryRepository(db);
+    searchUseCase = new SearchProduct(search, new PostgresqlVoteRepository(db), dictionary);
+    const published = new GetPublishedProduct(new PostgresqlProductRepository(db));
+    const adminResolver = new AdminSearchSynonymsResolver(dictionary, searchUseCase, published);
+    server = createServer({
+      options: {
+        resolvers: [AdminSearchSynonymsResolver, ProductQueryResolver],
+        authChecker: createAuthChecker(),
+        container: { get: resolver => (resolver === AdminSearchSynonymsResolver ? adminResolver : productResolver) },
+      },
+      config: { playground: false },
+    });
+    await server.start();
     sync = new PostgresqlProductContentSync(db as never, search, new ProductContentSyncQueueService());
     Container.set(ProductContentSyncRegistrarToken, {
       register: registerProductContentSync,
@@ -77,6 +120,7 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
   }, 150_000);
 
   afterAll(async () => {
+    await server?.stop();
     Container.reset();
     await mongoose.disconnect();
     await connection?.end({ timeout: 5 });
@@ -158,54 +202,213 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
         },
       })
     );
-    const unused = undefined!;
-    const resolver = new ProductQueryResolver(
-      unused,
-      unused,
-      unused,
-      unused,
-      new GetPublishedProduct(repository),
-      unused,
-      unused,
-      unused,
-      unused,
-      unused,
-      unused,
-      new SearchProduct(search, new PostgresqlVoteRepository(db)),
-      unused,
-      unused,
-      unused,
-      unused,
-      unused,
-      repository
-    );
-    const server = createServer({
-      options: {
-        resolvers: [ProductQueryResolver],
-        authChecker: () => false,
-        container: { get: () => resolver },
-      },
-      config: { playground: false },
-    });
-    try {
-      const response = await server.executeOperation({
-        query: `query($query: String!, $slug: String!) {
+    productResolver = createProductResolver(repository);
+    const response = await server.executeOperation({
+      query: `query($query: String!, $slug: String!) {
           visualAppSuggestions(query: $query, first: 8) { id name slug }
           productBySlug(slug: $slug) { slug }
         }`,
-        variables: { query: typo, slug: rows[2].slug },
-      });
-      expect(response.body.kind).toBe('single');
+      variables: { query: typo, slug: rows[2].slug },
+    });
+    expect(response.body.kind).toBe('single');
+    if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+    const { data, errors } = response.body.singleResult;
+    expect(errors).toBeUndefined();
+    expect(data).toEqual({
+      visualAppSuggestions: [{ id: eligible.id, name: nearMatch, slug: eligibleSlug }],
+      productBySlug: { slug: rows[2].slug },
+    });
+    expect(eligibilityQueries).toHaveLength(2);
+  }, 90_000);
+
+  it('미리보기와 공개 검색은 실제 검색을 사용하고 저장한 사전만 공개 검색에 반영한다', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const term = `quantumzebra${suffix}`;
+    const synonym = '푸른해안절벽';
+    const broadQuery = `wildclover${suffix}`;
+    const seed = await dictionary.read();
+    expect(seed.groups.map(group => group.terms)).toEqual([
+      ['노트북', 'laptop', '랩톱'],
+      ['마우스', 'mouse', '포인팅 디바이스'],
+      ['키보드', 'keyboard', '자판'],
+      ['모니터', 'monitor', 'display', '디스플레이'],
+    ]);
+    expect(await dictionary.readActive()).toEqual({
+      revision: seed.revision,
+      terms: seed.groups.map(group => group.terms),
+    });
+
+    const fixture = (id: string, name: string, summary = '', published = true) => ({
+      slug: `synonyms-${suffix}-${id}`,
+      name,
+      summary,
+      publishedAt: published ? new Date() : null,
+      logoUrl: '',
+    });
+    const rows = await db
+      .insert(products)
+      .values([
+        fixture('primary', term),
+        fixture('secondary', '합성 상품', term),
+        fixture('hidden', term, '', false),
+        ...Array.from({ length: 22 }, (_, index) => fixture(`broad-${index}`, broadQuery)),
+      ])
+      .returning();
+    const [primary, secondary, hidden] = rows;
+    const ids = rows.map(row => row.id);
+    const hits = [{ slug: primary.slug }, { slug: secondary.slug }];
+
+    async function execute(query: string, variables: Record<string, unknown> = {}, admin = true) {
+      const response = await server.executeOperation(
+        { query, variables },
+        {
+          contextValue: {
+            getRoles: async () => (admin ? [AuthRole.Admin] : []),
+            getUserIdOrThrow: async () => 'search-synonym-fixture',
+          },
+        }
+      );
       if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
-      const { data, errors } = response.body.singleResult;
-      expect(errors).toBeUndefined();
-      expect(data).toEqual({
-        visualAppSuggestions: [{ id: eligible.id, name: nearMatch, slug: eligibleSlug }],
-        productBySlug: { slug: rows[2].slug },
+      return response.body.singleResult;
+    }
+    const publicSearch = `query($query: String!) { searchProducts(query: $query) { slug } }`;
+    const preview = `query($draft: SaveAdminSearchSynonymGroupInput!, $terms: [String!]!) {
+      adminSearchSynonymPreview(draft: $draft, queries: $terms) {
+        baseRevision comparisons { query current { expandedQuery products { slug } } proposed { expandedQuery products { slug } } }
+      }
+    }`;
+    const save = `mutation($draft: SaveAdminSearchSynonymGroupInput!) {
+      saveAdminSearchSynonymGroup(draft: $draft) { revision groups { id version terms } }
+    }`;
+    const remove = `mutation($id: ID!, $version: Int!) {
+      deleteAdminSearchSynonymGroup(id: $id, expectedVersion: $version) { revision }
+    }`;
+    const restore = `mutation($id: ID!, $version: Int!) {
+      restoreAdminSearchSynonymGroup(id: $id, expectedVersion: $version) { revision }
+    }`;
+    const draft = { terms: [term, synonym] };
+    const previewVariables = { draft, terms: [synonym, term, broadQuery, term, synonym] };
+    productResolver = createProductResolver(new PostgresqlProductRepository(db));
+
+    try {
+      await SearchableProductModel.collection.insertMany(
+        rows.map(({ id, slug, name, summary }) => ({
+          productId: id,
+          slug,
+          name,
+          summary,
+          tags: [],
+          category: '',
+          votes: 0,
+        }))
+      );
+      await vi.waitFor(
+        async () => {
+          expect((await search.searchProduct(term)).map(candidate => candidate.id)).toEqual(
+            expect.arrayContaining([primary.id, secondary.id, hidden.id])
+          );
+          expect(await search.searchProduct(broadQuery, undefined, 30)).toHaveLength(22);
+        },
+        { timeout: 60_000, interval: 250 }
+      );
+
+      for (const [operation, variables] of [
+        [preview, previewVariables],
+        [save, { draft }],
+        [remove, { id: seed.groups[0].id, version: seed.groups[0].version }],
+        [restore, { id: seed.groups[0].id, version: seed.groups[0].version }],
+      ] as const) {
+        expect((await execute(operation, variables, false)).errors?.[0].extensions?.code).toBe('UNAUTHORIZED');
+      }
+      const readPublic = (query: string) => execute(publicSearch, { query }, false);
+      expect(await readPublic(synonym)).toMatchObject({ data: { searchProducts: [] } });
+
+      const compared = await execute(preview, previewVariables);
+      expect(compared.errors).toBeUndefined();
+      expect(compared.data?.adminSearchSynonymPreview).toMatchObject({
+        baseRevision: seed.revision,
+        comparisons: [
+          {
+            query: synonym,
+            current: { expandedQuery: synonym, products: [] },
+            proposed: { expandedQuery: `${synonym} ${term}`, products: hits },
+          },
+          {
+            query: term,
+            current: { expandedQuery: term, products: hits },
+            proposed: { expandedQuery: `${term} ${synonym}`, products: hits },
+          },
+          { query: broadQuery },
+          { query: term },
+          { query: synonym },
+        ],
       });
-      expect(eligibilityQueries).toHaveLength(2);
+      const broadResults = (await readPublic(broadQuery)).data?.searchProducts;
+      expect(broadResults).toHaveLength(20);
+      expect(compared.data?.adminSearchSynonymPreview).toMatchObject({
+        comparisons: [
+          { query: synonym },
+          { query: term },
+          { query: broadQuery, current: { products: broadResults }, proposed: { products: broadResults } },
+          { query: term },
+          { query: synonym },
+        ],
+      });
+      const tooMany = await execute(preview, { ...previewVariables, terms: [...previewVariables.terms, term] });
+      expect(tooMany.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+      expect(await dictionary.read()).toEqual(seed);
+      expect(await readPublic(synonym)).toMatchObject({ data: { searchProducts: [] } });
+
+      const outcomes = await Promise.all([execute(save, { draft }), execute(save, { draft })]);
+      expect(outcomes.filter(outcome => !outcome.errors)).toHaveLength(1);
+      expect(outcomes.find(outcome => outcome.errors)?.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+      const saved = await dictionary.read();
+      expect(saved.revision).toBe(seed.revision + 1);
+      const group = saved.groups.find(group => group.terms.includes(synonym))!;
+      expect(await readPublic(synonym)).toMatchObject({ data: { searchProducts: hits } });
+
+      const overlap = await execute(save, { draft: { terms: ['new alias', `  ${term.toUpperCase()}  `] } });
+      expect(overlap.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
+      expect(await dictionary.read()).toEqual(saved);
+      const edit = { id: group.id, expectedVersion: group.version, terms: [term, 'different alias'] };
+      expect((await execute(save, { draft: edit })).errors).toBeUndefined();
+      const edited = await dictionary.read();
+      expect((await execute(save, { draft: edit })).errors?.[0].extensions?.code).toBe('CONFLICT');
+      expect(await dictionary.read()).toEqual(edited);
+      expect(await readPublic(synonym)).toMatchObject({ data: { searchProducts: [] } });
+      expect((await execute(restore, { id: group.id, version: group.version + 1 })).errors).toBeUndefined();
+      expect(await readPublic(synonym)).toMatchObject({ data: { searchProducts: hits } });
+
+      const full = await dictionary.update(current => ({
+        revision: current.revision,
+        groups: [
+          ...current.groups,
+          ...Array.from({ length: 200 - current.groups.length }, (_, index) => ({
+            id: `capacity-${index}`,
+            version: current.revision,
+            terms: [`capacity-${index}`, `별칭-${index}`],
+            previousTerms: null,
+          })),
+        ],
+      }));
+      expect(
+        (await execute(save, { draft: { terms: ['would exceed', '새 그룹'] } })).errors?.[0].extensions?.code
+      ).toBe('BAD_USER_INPUT');
+      expect(await dictionary.read()).toEqual(full);
+
+      await connection`alter table search_synonym_dictionary rename to unavailable_test_dictionary`;
+      try {
+        for (const response of [await readPublic(term), await execute(preview, previewVariables)]) {
+          expect(response.errors?.[0].extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+          expect(response.data).toBeNull();
+        }
+      } finally {
+        await connection`alter table unavailable_test_dictionary rename to search_synonym_dictionary`;
+      }
     } finally {
-      await server.stop();
+      await dictionary.update(() => seed);
+      await SearchableProductModel.collection.deleteMany({ productId: { $in: ids } });
+      await db.delete(products).where(inArray(products.id, ids));
     }
   }, 90_000);
 
