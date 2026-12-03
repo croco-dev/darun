@@ -78,7 +78,12 @@ export class CorrectCompany {
     }
 
     const result = await this.companies
-      .correct(id, async (before, readLinkedProducts) => {
+      .correct(id, async (before, readLinkedProducts, merged) => {
+        if (merged)
+          throw new CompanyCorrectionError(
+            'COMPANY_CORRECTION_STALE',
+            '이미 통합된 회사입니다. 대표 회사에서 정보를 정정해 주세요.'
+          );
         if (before.version !== expectedVersion) {
           throw new CompanyCorrectionError(
             'COMPANY_CORRECTION_STALE',

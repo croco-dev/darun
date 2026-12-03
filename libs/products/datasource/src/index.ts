@@ -33,3 +33,9 @@ export {
 export { validateProductDescriptionDocument } from './validators/productDescriptionDocumentValidator';
 export { isPublicProductId } from './repositories/publicProduct';
 export { PostgresqlProductFeatureComparison } from './repositories/PostgresqlProductFeatureComparison';
+export { lockCompanyMembership, type ProductSourceTransaction } from './repositories/productSourceMutex';
+export {
+  findProductsForCompanyMerge,
+  lockProductsForCompanyMerge,
+  moveProductsToCompany,
+} from './repositories/productCompanyMerge';

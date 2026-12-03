@@ -78,6 +78,38 @@ type AdminCompanyLinkedProduct {
   slug: String!
 }
 
+type AdminCompanyMergeFacts {
+  address: String!
+  name: String!
+  startAt: String
+  type: String!
+}
+
+type AdminCompanyMergePreview {
+  revision: String!
+  source: Company!
+  sourceProducts: [AdminCompanyMergeProduct!]!
+  target: Company!
+  targetProducts: [AdminCompanyMergeProduct!]!
+}
+
+type AdminCompanyMergeProduct {
+  id: ID!
+  name: String!
+  publishedAt: DateTimeISO
+  slug: String!
+  visibilityPaused: Boolean!
+}
+
+type AdminCompanyMergeReceipt {
+  actorId: ID!
+  mergedAt: DateTimeISO!
+  movedProducts: [AdminCompanyMergeProduct!]!
+  sourceFacts: AdminCompanyMergeFacts!
+  sourceId: ID!
+  targetId: ID!
+}
+
 input AdminCreateCategoryInput {
   labelEn: String!
   labelKo: String!
@@ -750,6 +782,13 @@ input MaterializeResearchedProductInput {
   tags: [String!]!
 }
 
+input MergeAdminCompaniesInput {
+  expectedRevision: String!
+  requestId: ID!
+  sourceId: ID!
+  targetId: ID!
+}
+
 type Mutation {
   addProductLink(input: AddProductLinkInput!, slug: String!): AddProductLinkPayload!
   addProductScreenshot(input: AddProductScreenshotInput!, slug: String!): AddProductScreenshotPayload!
@@ -777,6 +816,7 @@ type Mutation {
   importAdminProductContentCandidate(input: ImportAdminProductContentCandidateInput!): AdminProductContentDraft!
   indexProduct(input: IndexProductInput!): IndexProductPayload!
   materializeResearchedProduct(input: MaterializeResearchedProductInput!): Product!
+  mergeAdminCompanies(input: MergeAdminCompaniesInput!): AdminCompanyMergeReceipt!
   publishAdminProductContentDraft(input: AdminProductContentDraftRevisionInput!): Product!
   publishMagazine(input: PublishMagazineInput!): PublishMagazinePayload!
   publishProduct(input: PublishProductInput!): PublishProductPayload!
@@ -1109,6 +1149,8 @@ type PublishedMagazineEdge {
 type Query {
   adminCategoryDictionary: [AdminCategoryDictionaryEntry!]!
   adminCompanyDetail(id: ID!): AdminCompanyDetail
+  adminCompanyMergePreview(sourceId: ID!, targetId: ID!): AdminCompanyMergePreview!
+  adminCompanyMergeReceipt(id: ID!): AdminCompanyMergeReceipt
   adminComparisonCriteria: [ComparisonCriterion!]!
   adminFeatureComparisonLink(featureId: ID!, productId: ID!): FeatureComparisonLink!
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!

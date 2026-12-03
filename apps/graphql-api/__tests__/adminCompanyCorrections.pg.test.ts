@@ -1,9 +1,10 @@
 import 'reflect-metadata';
 import { PostgresqlCompanyRepository } from '@darun/companies-datasource';
-import { GetCompany } from '@darun/companies-domain';
+import { GetAllCompanies, GetCompany, SearchCompany } from '@darun/companies-domain';
+import { CompanyQueryResolver } from '@darun/companies-feature/server';
 import { PostgresqlProductRepository } from '@darun/products-datasource';
-import { GetPublishedProduct } from '@darun/products-domain';
-import { ProductQueryResolver } from '@darun/products-feature/server';
+import { GetProduct, GetPublishedProduct, RegisterProductCompany } from '@darun/products-domain';
+import { ProductMutationResolver, ProductQueryResolver } from '@darun/products-feature/server';
 import { DrizzleToken } from '@darun/provider-database';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -11,8 +12,11 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { Container } from 'typedi';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { PostgresqlCompanyMerges } from '../src/adapters/PostgresqlCompanyMerges';
 import { AdminCompanyCorrectionsResolver } from '../src/app/graphql/AdminCompanyCorrections.resolver';
+import { AdminCompanyMergesResolver } from '../src/app/graphql/AdminCompanyMerges.resolver';
 
 const url = process.env['COMPANY_CORRECTION_TEST_DATABASE_URL'];
 const suite = url ? describe : describe.skip;
@@ -42,10 +46,36 @@ const publicProducts = `
     b: productBySlug(slug: "example-b") { id summary description ownedCompany { id name address startAt } }
   }
 `;
+const mergePreview = `
+  query($sourceId: ID!, $targetId: ID!) {
+    adminCompanyMergePreview(sourceId: $sourceId, targetId: $targetId) {
+      revision source { id name } target { id name address }
+      sourceProducts { id publishedAt visibilityPaused }
+      targetProducts { id publishedAt visibilityPaused }
+    }
+  }
+`;
+const mergeCompanies = `
+  mutation($input: MergeAdminCompaniesInput!) {
+    mergeAdminCompanies(input: $input) {
+      sourceId targetId actorId mergedAt sourceFacts { name address }
+      movedProducts { id publishedAt visibilityPaused }
+    }
+  }
+`;
+const mergeReceipt = `
+  query($id: ID!) { adminCompanyMergeReceipt(id: $id) { targetId actorId sourceFacts { name address } movedProducts { id } } }
+`;
+const registerCompany = `
+  mutation($slug: String!, $companyId: ID!) {
+    registerProductCompany(slug: $slug, input: { companyId: $companyId }) { product { id ownedCompanyId } }
+  }
+`;
 
 suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
   let sql: ReturnType<typeof postgres>;
   let server: ReturnType<typeof createServer>;
+  let rawMergeErrors: Error[];
   const id = 'company-a';
   const containerId = 'company-corrections-postgres-fixture';
   const fields = { id, expectedVersion: 0, name: '새 회사 이름', type: '주식회사', address: '기존 주소' };
@@ -56,29 +86,74 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     if (target.hostname !== '127.0.0.1' || target.pathname !== '/darun_company_corrections') {
       throw new Error('Requires isolated local darun_company_corrections database');
     }
-    sql = postgres(url!, { connect_timeout: 5 });
+    sql = postgres(url!, { connect_timeout: 5, connection: { application_name: 'darun-company-operations' } });
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
     const products = new PostgresqlProductRepository(db);
+    const companyReader = new PostgresqlCompanyRepository(db);
+    const getCompanyUseCase = new GetCompany(companyReader);
     const container = Container.of(containerId);
     container.set(DrizzleToken, db);
-    const corrections = container.get(AdminCompanyCorrectionsResolver);
     const publicResolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
       getPublishedProductUseCase: new GetPublishedProduct(products),
-      getCompanyUseCase: new GetCompany(new PostgresqlCompanyRepository(db)),
+      getCompanyUseCase,
     });
+    const registerResolver = Object.assign(
+      Object.create(ProductMutationResolver.prototype) as ProductMutationResolver,
+      {
+        getProductUseCase: new GetProduct(products),
+        getCompanyUseCase,
+        registerProductCompanyUseCase: new RegisterProductCompany(products),
+        mutationContracts: { registerProductCompany: 'fatal' },
+      }
+    );
+    const searchResolver = new CompanyQueryResolver(
+      new GetAllCompanies(companyReader),
+      new SearchCompany(companyReader)
+    );
     server = createServer({
       options: {
-        resolvers: [AdminCompanyCorrectionsResolver, ProductQueryResolver],
-        container: { get: type => (type === AdminCompanyCorrectionsResolver ? corrections : publicResolver) },
+        resolvers: [
+          AdminCompanyCorrectionsResolver,
+          AdminCompanyMergesResolver,
+          ProductQueryResolver,
+          ProductMutationResolver,
+          CompanyQueryResolver,
+        ],
+        container: {
+          get: type => {
+            if (type === ProductQueryResolver) return publicResolver;
+            if (type === ProductMutationResolver) return registerResolver;
+            if (type === CompanyQueryResolver) return searchResolver;
+            return container.get(type);
+          },
+        },
         authChecker: createAuthChecker(),
       },
-      config: { playground: false },
+      config: {
+        playground: false,
+        plugins: [
+          {
+            async requestDidStart() {
+              return {
+                async didEncounterErrors({ errors }) {
+                  for (const error of errors) {
+                    if (error.path?.[0] === 'mergeAdminCompanies' && error.originalError)
+                      rawMergeErrors.push(error.originalError);
+                  }
+                },
+              };
+            },
+          },
+        ],
+      },
     });
     await server.start();
   }, 30_000);
 
   beforeEach(async () => {
+    rawMergeErrors = [];
+    await sql`delete from company_merges`;
     await sql`delete from company_corrections`;
     await sql`delete from products`;
     await sql`delete from companies`;
@@ -123,6 +198,209 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     if (result.errors || !revision) throw new Error('Could not read company impact');
     return revision;
   }
+
+  async function prepareMerge() {
+    const sourceId = id;
+    const targetId = 'company-target';
+    await sql`insert into companies (id, name, address, type) values (${targetId}, '대표 회사', '대표 주소', '주식회사')`;
+    await sql`insert into products (id, slug, name, summary, logo_url, owned_company_id, published_at, visibility_paused)
+      values ('product-target', 'example-target', '이미 연결된 서비스', '요약', '', ${targetId}, '2025-01-01', true)`;
+    const { data, errors } = await run<{ adminCompanyMergePreview: { revision: string } }>(mergePreview, {
+      sourceId,
+      targetId,
+    });
+    expect(errors).toBeUndefined();
+    return { sourceId, targetId, requestId: randomUUID(), expectedRevision: data!.adminCompanyMergePreview.revision };
+  }
+
+  async function relations() {
+    return sql`select id, owned_company_id, content_revision, presentation_revision from products order by id`;
+  }
+
+  async function waitForCompanyOperationLock() {
+    await expect
+      .poll(
+        async () => {
+          const [row] = await sql`select count(*)::int as waiting from pg_stat_activity
+        where datname = current_database() and application_name = 'darun-company-operations' and wait_event_type = 'Lock'`;
+          return row?.waiting;
+        },
+        { timeout: 3000 }
+      )
+      .toBe(1);
+  }
+
+  it('관리자만 확인한 연결을 대표 회사로 옮기고 공개 조회와 이전 이름 검색을 갱신한다', async () => {
+    const input = await prepareMerge();
+    const separateReader = new PostgresqlProductRepository(drizzle(sql));
+    expect((await separateReader.findOneById('product-a'))?.ownedCompanyId).toBe(id);
+    expect((await run(publicProducts, {}, false)).data).toMatchObject({ a: { ownedCompany: { id } } });
+    const preview = await run(mergePreview, { sourceId: input.sourceId, targetId: input.targetId });
+    expect(preview.data).toMatchObject({
+      adminCompanyMergePreview: {
+        source: { id, name: '기존 회사 이름' },
+        target: { id: input.targetId, name: '대표 회사', address: '대표 주소' },
+        sourceProducts: [{ id: 'product-a' }, { id: 'product-b' }, { id: 'product-draft', publishedAt: null }],
+        targetProducts: [{ id: 'product-target', visibilityPaused: true }],
+      },
+    });
+    expect((await run(mergePreview, input, false)).errors?.[0]?.extensions?.['code']).toBe('UNAUTHORIZED');
+    expect((await run(mergeCompanies, { input }, false)).errors?.[0]?.extensions?.['code']).toBe('UNAUTHORIZED');
+    expect(await sql`select source_id from company_merges`).toHaveLength(0);
+
+    const saved = await run(mergeCompanies, { input });
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toMatchObject({
+      mergeAdminCompanies: {
+        sourceId: id,
+        targetId: input.targetId,
+        actorId: 'fixture-actor',
+        mergedAt: expect.any(String),
+        sourceFacts: { name: '기존 회사 이름', address: '기존 주소' },
+        movedProducts: [{ id: 'product-a' }, { id: 'product-b' }, { id: 'product-draft', publishedAt: null }],
+      },
+    });
+    expect((await run(mergeCompanies, { input })).data).toEqual(saved.data);
+    expect(
+      (await run(mergeCompanies, { input: { ...input, expectedRevision: 'a'.repeat(64) } })).errors?.[0]?.extensions?.[
+        'code'
+      ]
+    ).toBe('COMPANY_MERGE_CONFLICT');
+    expect((await run(publicProducts, {}, false)).data).toMatchObject({
+      a: {
+        id: 'product-a',
+        description: '<p>A 서비스의 상세 소개</p>',
+        ownedCompany: { id: input.targetId, name: '대표 회사', address: '대표 주소' },
+      },
+      b: { id: 'product-b', ownedCompany: { id: input.targetId, name: '대표 회사' } },
+    });
+    expect((await separateReader.findOneById('product-a'))?.ownedCompanyId).toBe(input.targetId);
+    expect((await run(detail, { id })).data).toMatchObject({
+      adminCompanyDetail: {
+        company: { id, name: '기존 회사 이름' },
+        linkedProducts: [],
+      },
+    });
+    expect((await run(mergeReceipt, { id }, false)).errors?.[0]?.extensions?.['code']).toBe('UNAUTHORIZED');
+    expect((await run(mergeReceipt, { id })).data).toMatchObject({
+      adminCompanyMergeReceipt: {
+        targetId: input.targetId,
+        actorId: 'fixture-actor',
+        movedProducts: [{ id: 'product-a' }, { id: 'product-b' }, { id: 'product-draft' }],
+      },
+    });
+    expect((await run('{ searchCompanies(query: "기존 회사") { id name } }')).data).toEqual({
+      searchCompanies: [{ id: input.targetId, name: '대표 회사' }],
+    });
+    await sql`insert into companies (id, name, address, type)
+      select 'company-match-' || n, '기존 회사 이름 ' || n, '', '' from generate_series(1,25) n`;
+    expect((await run('{ searchCompanies(query: "기존 회사 이름", first: 1) { id name } }')).data).toEqual({
+      searchCompanies: [{ id: input.targetId, name: '대표 회사' }],
+    });
+    const staleSelection = await run(registerCompany, { slug: 'example-unlinked', companyId: id });
+    expect(staleSelection.errors?.[0]).toMatchObject({ message: expect.stringContaining('대표 회사') });
+    expect(
+      (await run(registerCompany, { slug: 'example-unlinked', companyId: input.targetId })).errors
+    ).toBeUndefined();
+    expect(
+      (await relations()).map(row => [row.id, row.owned_company_id, row.content_revision, row.presentation_revision])
+    ).toEqual([
+      ['product-a', input.targetId, '0', '1'],
+      ['product-b', input.targetId, '0', '1'],
+      ['product-draft', input.targetId, '0', '1'],
+      ['product-target', input.targetId, '0', '0'],
+      ['product-unlinked', input.targetId, '0', '1'],
+    ]);
+    expect(
+      await sql`select 'search' from product_content_sync_intents union all select 'translation' from translation_jobs union all select 'description' from product_description_jobs`
+    ).toHaveLength(0);
+  });
+
+  it('사실이 먼저 정정되면 오래된 통합 확인을 거절한다', async () => {
+    const mergeInput = await prepareMerge();
+    const before = await relations();
+    expect((await run(mutation, { input })).errors).toBeUndefined();
+    expect((await run(mergeCompanies, { input: mergeInput })).errors?.[0]?.extensions?.['code']).toBe(
+      'COMPANY_MERGE_STALE'
+    );
+    expect(await relations()).toEqual(before);
+    expect(await sql`select source_id from company_merges`).toHaveLength(0);
+  });
+
+  it('새 연결을 먼저 잡은 트랜잭션이 끝나면 대기 중인 통합이 바뀐 범위를 거절한다', async () => {
+    const mergeInput = await prepareMerge();
+    let competing: ReturnType<typeof run> | undefined;
+    await drizzle(sql).transaction(async tx => {
+      await new PostgresqlProductRepository(tx).registerCompanyById('product-unlinked', id);
+      competing = run(mergeCompanies, { input: mergeInput });
+      await waitForCompanyOperationLock();
+    });
+    expect((await competing)?.errors?.[0]?.extensions?.['code']).toBe('COMPANY_MERGE_STALE');
+    expect(await sql`select owned_company_id from products where id = 'product-unlinked'`).toEqual([
+      { owned_company_id: id },
+    ]);
+    expect(await sql`select source_id from company_merges`).toHaveLength(0);
+  });
+
+  it('통합을 기다리던 회사 연결은 원본 ID의 연결을 거절하고 대표 회사를 안내한다', async () => {
+    const input = await prepareMerge();
+    let competing: ReturnType<typeof run> | undefined;
+    await drizzle(sql).transaction(async tx => {
+      await new PostgresqlCompanyMerges(tx).merge(input, 'fixture-actor');
+      competing = run(registerCompany, { slug: 'example-unlinked', companyId: id });
+      await waitForCompanyOperationLock();
+    });
+    expect((await competing)?.errors?.[0]).toMatchObject({ message: expect.stringContaining('대표 회사') });
+    expect(await sql`select owned_company_id from products where id = 'product-unlinked'`).toEqual([
+      { owned_company_id: null },
+    ]);
+    expect(await sql`select target_id from company_merges`).toEqual([{ target_id: input.targetId }]);
+  });
+
+  it('이력 저장 실패를 롤백하고 같은 회사를 다시 옮기거나 통합 사슬을 만들 수 없다', async () => {
+    const input = await prepareMerge();
+    const before = await relations();
+    await sql`alter table company_merges add constraint reject_fixture_merge check (actor_id <> 'fixture-actor')`;
+    try {
+      expect((await run(mergeCompanies, { input })).errors?.[0]?.extensions?.['code']).toBe('INTERNAL_SERVER_ERROR');
+      expect(rawMergeErrors.map(error => ({ message: error.message, cause: error.cause }))).toEqual([
+        { message: 'Company merge operation failed', cause: undefined },
+      ]);
+    } finally {
+      await sql`alter table company_merges drop constraint reject_fixture_merge`;
+    }
+    expect(await relations()).toEqual(before);
+    expect(await sql`select source_id from company_merges`).toHaveLength(0);
+    const competing = await Promise.all([run(mergeCompanies, { input }), run(mergeCompanies, { input })]);
+    expect(competing[0]?.errors).toBeUndefined();
+    expect(competing[1]?.data).toEqual(competing[0]?.data);
+    expect(await sql`select source_id from company_merges`).toHaveLength(1);
+    for (const [sourceId, targetId] of [
+      [id, input.targetId],
+      ['company-empty', id],
+      [input.targetId, 'company-empty'],
+    ]) {
+      expect((await run(mergePreview, { sourceId, targetId })).errors?.[0]?.extensions?.['code']).toBe(
+        'COMPANY_MERGE_CONFLICT'
+      );
+    }
+    expect((await run(mergePreview, { sourceId: id, targetId: id })).errors?.[0]?.extensions?.['code']).toBe(
+      'BAD_USER_INPUT'
+    );
+  });
+
+  it('연결된 서비스가 101개로 늘어나면 미리보기와 통합을 모두 거절한다', async () => {
+    const input = await prepareMerge();
+    await sql`insert into products (id, slug, name, summary, logo_url, owned_company_id)
+      select 'additional-' || n, 'additional-' || n, '추가 서비스', '요약', '', ${id} from generate_series(1,97) n`;
+    const before = await relations();
+    expect(
+      (await run(mergePreview, { sourceId: id, targetId: input.targetId })).errors?.[0]?.extensions?.['code']
+    ).toBe('COMPANY_MERGE_LIMIT');
+    expect((await run(mergeCompanies, { input })).errors?.[0]?.extensions?.['code']).toBe('COMPANY_MERGE_LIMIT');
+    expect(await relations()).toEqual(before);
+    expect(await sql`select source_id from company_merges`).toHaveLength(0);
+  });
 
   it('두 공개 서비스에서 정정한 공유 회사 정보를 읽고 ID와 소개, 설립일을 유지한다', async () => {
     const beforeDetail = await run(detail, { id });

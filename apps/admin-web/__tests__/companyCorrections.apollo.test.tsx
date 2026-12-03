@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
+import { ServerError } from '@apollo/client/errors';
 import { ApolloProvider } from '@apollo/client/react';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { AllCompanyListTable } from '@darun/companies-feature';
 import { ProductCompanyInfo } from '@darun/products-feature';
 import {
   AdminCompanyDetailOnCompanyDetailDocument,
+  AdminCompanyMergeReceiptOnCompanyDetailDocument,
   AllCompaniesOnAllCompanyListTableDocument,
   CorrectAdminCompanyOnCompanyDetailDocument,
   TempProductBySlugOnProductCompanyInfoDocument,
@@ -17,7 +19,14 @@ import { CompanyDetail } from '../features/companies/CompanyDetail';
 
 afterEach(cleanup);
 
-it('연결된 서비스가 바뀌면 새 영향 목록을 보여 준 뒤 정정을 받으며 기존의 빈 값을 유지한다', async () => {
+function unmergedCompany(id: string) {
+  return {
+    request: { query: AdminCompanyMergeReceiptOnCompanyDetailDocument, variables: { id } },
+    result: { data: { adminCompanyMergeReceipt: null } },
+  };
+}
+
+it('구형 API에서도 연결된 서비스의 새 영향 목록을 보여 주고 기존 정정을 제출할 수 있다', async () => {
   const company = { __typename: 'Company', id: 'company', name: '기존 회사', type: '', address: '', startAt: null };
   const product = {
     __typename: 'AdminCompanyLinkedProduct',
@@ -50,6 +59,20 @@ it('연결된 서비스가 바뀌면 새 영향 목록을 보여 준 뒤 정정�
                 },
               },
             });
+          } else if (operation.operationName === 'AdminCompanyMergeReceiptOnCompanyDetail') {
+            observer.error(
+              new ServerError('Response not successful', {
+                response: new Response(null, { status: 400 }),
+                bodyText: JSON.stringify({
+                  errors: [
+                    {
+                      message: 'Cannot query field "adminCompanyMergeReceipt" on type "Query".',
+                      extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+                    },
+                  ],
+                }),
+              })
+            );
           } else {
             submissions.push(operation.variables.input);
             observer.next({
@@ -101,6 +124,7 @@ it('연결된 서비스가 바뀌면 새 영향 목록을 보여 준 뒤 정정�
     expect(await screen.findByRole('alert')).toHaveTextContent('시험용 저장 실패');
     expect(submissions[1]).toMatchObject({ expectedLinkedProductRevision: 'latest' });
     expect(name).toHaveValue('새 회사');
+    expect(screen.queryByRole('heading', { name: '중복 회사 통합' })).toBeNull();
   } finally {
     view.unmount();
     client.stop();
@@ -120,6 +144,7 @@ it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서
   render(
     <MockedProvider
       mocks={[
+        unmergedCompany(id),
         {
           request: { query: AdminCompanyDetailOnCompanyDetailDocument, variables: { id } },
           result: {
@@ -189,6 +214,7 @@ it('기존 이름의 공백만 바꾼 초안은 먼저 정정된 이름을 유�
   render(
     <MockedProvider
       mocks={[
+        unmergedCompany(company.id),
         { request, result: detailFor(company.name, 0) },
         { request, result: detailFor(latestName, 1), maxUsageCount: 3 },
         {

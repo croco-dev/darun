@@ -3,10 +3,13 @@ import { Company, CompanyRepositoryToken, companySearchArgs } from '@darun/compa
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { asc, count, desc, ilike, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, ilike, inArray, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { keyBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
-import { companies } from '../entities/CompanySchema';
+import { companies, companyMerges } from '../entities/CompanySchema';
+
+const originalCompany = alias(companies, 'original_company');
 
 @Service(CompanyRepositoryToken)
 export class PostgresqlCompanyRepository implements CompanyRepository {
@@ -48,11 +51,31 @@ export class PostgresqlCompanyRepository implements CompanyRepository {
     const { query, first: limit } = companySearchArgs({ query: name, first });
     if (!query) return [];
     const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+    const originalNames = (condition: SQL) =>
+      this.db
+        .select({ id: companyMerges.sourceId })
+        .from(companyMerges)
+        .innerJoin(originalCompany, eq(originalCompany.id, companyMerges.sourceId))
+        .where(and(eq(companyMerges.targetId, companies.id), condition));
+    const archived = this.db
+      .select({ id: companyMerges.sourceId })
+      .from(companyMerges)
+      .where(eq(companyMerges.sourceId, companies.id));
     return this.db
       .select()
       .from(companies)
-      .where(ilike(companies.name, pattern))
-      .orderBy(desc(sql`lower(${companies.name}) = lower(${query})`), asc(companies.name), asc(companies.id))
+      .where(
+        and(
+          notExists(archived),
+          or(ilike(companies.name, pattern), exists(originalNames(ilike(originalCompany.name, pattern))))
+        )
+      )
+      .orderBy(
+        desc(exists(originalNames(sql`lower(${originalCompany.name}) = lower(${query})`))),
+        desc(sql`lower(${companies.name}) = lower(${query})`),
+        asc(companies.name),
+        asc(companies.id)
+      )
       .limit(limit)
       .then(res => res.map(row => this.mapper(row)));
   }

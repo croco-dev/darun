@@ -51,6 +51,7 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     refetch,
   } = useQuery(TempProductBySlugOnProductCompanyInfoDocument, {
     variables: { slug },
+    fetchPolicy: 'network-only',
   });
   const isReady = !isLoading && !error && Boolean(currentProductData?.tempProductBySlug?.id);
   const isNotFound = !isLoading && !error && currentProductData?.tempProductBySlug === null;
