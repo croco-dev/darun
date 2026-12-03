@@ -4,7 +4,9 @@ import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import {
   AddProductScreenshotOnNewProductScreenshotFormDocument,
+  AddProductScreenshotWithCaptureOnNewProductScreenshotFormDocument,
   GetProductScreenshotsOnDetailSectionDocument,
+  type AddProductScreenshotOnNewProductScreenshotFormMutation,
 } from '@darun/provider-graphql';
 import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
@@ -20,6 +22,21 @@ gql`
     addProductScreenshot(slug: $slug, input: $input) {
       product {
         id
+      }
+    }
+  }
+
+  mutation AddProductScreenshotWithCaptureOnNewProductScreenshotForm(
+    $slug: String!
+    $input: AddProductScreenshotInput!
+  ) {
+    addProductScreenshot(slug: $slug, input: $input) {
+      product {
+        id
+      }
+      screenshot {
+        id
+        capturedOn
       }
     }
   }
@@ -46,6 +63,9 @@ type FormValues = {
   title?: string;
   platform?: (typeof PLATFORM_OPTIONS)[number];
   screenType?: (typeof SCREEN_TYPE_OPTIONS)[number];
+  capturedOn?: string;
+  appVersion?: string;
+  screenLocale?: string;
 };
 type NewProductFormProps = {
   productSlug: string;
@@ -96,6 +116,9 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
       title: '',
       platform: '',
       screenType: '',
+      capturedOn: '',
+      appVersion: '',
+      screenLocale: '',
     },
     validate: {
       file: value => (!value ? '이미지를 선택해주세요.' : null),
@@ -107,60 +130,66 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
   });
   const { upload } = useImageUpload();
 
-  const [addProductScreenshot, { loading: isAdding }] = useMutation(
-    AddProductScreenshotOnNewProductScreenshotFormDocument,
-    {
-      onCompleted: ({ addProductScreenshot }) => {
-        const productId = addProductScreenshot?.product?.id;
-        if (!productId) return;
-        const refresh = () =>
-          queueProductScreenshotRefresh(
-            client,
-            productSlug,
-            async () => {
-              const activeReads = client.refetchQueries({
-                include: [GetProductScreenshotsOnDetailSectionDocument],
-                onQueryUpdated(query) {
-                  if (query.variables['slug'] !== productSlug) return false;
-                  // Replace an active pre-commit read so it cannot publish its older snapshot.
-                  return query
-                    .reobserve({
-                      fetchPolicy: 'network-only',
-                      nextFetchPolicy: query.options.nextFetchPolicy ?? query.options.fetchPolicy,
-                      context: { ...query.options.context, queryDeduplication: false },
-                    })
-                    .retain();
-                },
+  const mutationOptions = {
+    onCompleted: ({ addProductScreenshot }: AddProductScreenshotOnNewProductScreenshotFormMutation) => {
+      const productId = addProductScreenshot?.product?.id;
+      if (!productId) return;
+      const refresh = () =>
+        queueProductScreenshotRefresh(
+          client,
+          productSlug,
+          async () => {
+            const activeReads = client.refetchQueries({
+              include: [GetProductScreenshotsOnDetailSectionDocument],
+              onQueryUpdated(query) {
+                if (query.variables['slug'] !== productSlug) return false;
+                // Replace an active pre-commit read so it cannot publish its older snapshot.
+                return query
+                  .reobserve({
+                    fetchPolicy: 'network-only',
+                    nextFetchPolicy: query.options.nextFetchPolicy ?? query.options.fetchPolicy,
+                    context: { ...query.options.context, queryDeduplication: false },
+                  })
+                  .retain();
+              },
+            });
+            if (activeReads.queries.length > 0) await activeReads;
+            else {
+              await client.query({
+                query: GetProductScreenshotsOnDetailSectionDocument,
+                variables: { slug: productSlug },
+                fetchPolicy: 'network-only',
+                context: { queryDeduplication: false },
               });
-              if (activeReads.queries.length > 0) await activeReads;
-              else {
-                await client.query({
-                  query: GetProductScreenshotsOnDetailSectionDocument,
-                  variables: { slug: productSlug },
-                  fetchPolicy: 'network-only',
-                  context: { queryDeduplication: false },
-                });
-              }
-            },
-            productId
-          );
-        if (!mounted.current) {
-          void refresh().catch(() => {});
-          return;
-        }
-        notifySavedWithRefresh(refresh);
-        completedUpload.current = null;
-        registrationRequests.current.clear();
-        form.reset();
-        navigate(`/products/${encodeURIComponent(productSlug)}`);
-      },
-      onError: error => {
-        if (!mounted.current) return;
-        isSubmittingRef.current = false;
-        notifications.show({ message: error.message, color: 'red' });
-      },
-    }
+            }
+          },
+          productId
+        );
+      if (!mounted.current) {
+        void refresh().catch(() => {});
+        return;
+      }
+      notifySavedWithRefresh(refresh);
+      completedUpload.current = null;
+      registrationRequests.current.clear();
+      form.reset();
+      navigate(`/products/${encodeURIComponent(productSlug)}`);
+    },
+    onError: (error: { message: string }) => {
+      if (!mounted.current) return;
+      isSubmittingRef.current = false;
+      notifications.show({ message: error.message, color: 'red' });
+    },
+  };
+  const [addProductScreenshot, { loading: isAddingWithoutCapture }] = useMutation(
+    AddProductScreenshotOnNewProductScreenshotFormDocument,
+    mutationOptions
   );
+  const [addProductScreenshotWithCapture, { loading: isAddingWithCapture }] = useMutation(
+    AddProductScreenshotWithCaptureOnNewProductScreenshotFormDocument,
+    { ...mutationOptions, fetchPolicy: 'no-cache' }
+  );
+  const isAdding = isAddingWithoutCapture || isAddingWithCapture;
 
   const cancelUpload = useCallback(() => {
     const controller = activeUpload.current;
@@ -226,19 +255,28 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
 
     completedUpload.current = { file: values.file, folder, url };
 
+    const capturedOn = values.capturedOn?.trim();
+    const appVersion = values.appVersion?.trim();
+    const screenLocale = values.screenLocale?.trim();
     const input = {
       imageUrl: url,
       imageAlt: values.imageAlt.trim(),
       title: values.title?.trim() || null,
       platform: values.platform || null,
       screenType: values.screenType || null,
+      ...(capturedOn && { capturedOn }),
+      ...(appVersion && { appVersion }),
+      ...(screenLocale && { screenLocale }),
     };
     const submission = JSON.stringify(input);
     const requestId = registrationRequests.current.get(submission) ?? crypto.randomUUID();
     registrationRequests.current.set(submission, requestId);
 
     try {
-      await addProductScreenshot({
+      // On older schemas the capture selection fails validation before input coercion can echo capture values.
+      const addScreenshot =
+        capturedOn || appVersion || screenLocale ? addProductScreenshotWithCapture : addProductScreenshot;
+      await addScreenshot({
         context: { screenshotRegistrationId: requestId },
         variables: {
           slug: productSlug,

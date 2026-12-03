@@ -1,5 +1,6 @@
 import type { Product, ProductFlow, ProductScreenshot } from '@darun/products-domain';
 import type { VisualFlowDetail } from '@darun/products-domain';
+import { withAdminScreenshotScope } from './graphs/Screenshot';
 import type { VisualFlow } from './graphs/VisualFlow';
 
 /**
@@ -70,12 +71,15 @@ export function toGraphFlowFromSaved(
     return {
       position: index,
       caption: step.caption,
-      screenshot: {
+      screenshot: withAdminScreenshotScope({
         id: screenshot.id,
         imageUrl: screenshot.imageUrl,
         imageAlt: screenshot.imageAlt,
         title: screenshot.title ?? null,
-      },
+        capturedOn: screenshot.capturedOn,
+        appVersion: screenshot.appVersion,
+        screenLocale: screenshot.screenLocale,
+      }),
     };
   });
 

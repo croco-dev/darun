@@ -1,15 +1,21 @@
 'use client';
 
-import { gql } from '@apollo/client';
+import { gql, type ApolloCache } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { VISUAL_UI_ELEMENTS, VISUAL_UI_ELEMENTS_MAX_COUNT } from '@darun/products-domain/visual-ui-elements';
 import { queueProductScreenshotRefresh } from '@darun/products-feature';
 import {
   GetProductScreenshotsOnDetailSectionDocument,
+  type GetProductScreenshotsOnDetailSectionQuery,
   DeleteProductScreenshotOnDetailSectionDocument,
   UpdateProductScreenshotOnDetailSectionDocument,
+  UpdateProductScreenshotWithCaptureOnDetailSectionDocument,
+  type UpdateProductScreenshotInput,
+  type ScreenshotWithCaptureOnDetailSectionFragment,
+  ScreenshotWithCaptureOnDetailSectionFragmentDoc,
   ReorderProductScreenshotsOnDetailSectionDocument,
+  useFragment as readFragment,
   type VisualPlatform,
   type VisualScreenType,
   type VisualUiElement,
@@ -18,6 +24,7 @@ import { ArrowDown, ArrowUp, Button, ImageOff, Loader2, Pencil, Plus, Trash2 } f
 import {
   AdminEmptyState,
   AdminErrorState,
+  AdminInput,
   AdminLoadingState,
   AdminPanel,
   AdminSectionBody,
@@ -27,6 +34,7 @@ import {
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { SCREENSHOT_CAPTURE_FIELDS, type ScreenshotCaptureField } from '../screenshotCaptureFields';
 import { ScreenshotImageReplacementEditor } from './ScreenshotImageReplacementEditor';
 import { ScreenshotVisibleTextEditor } from './ScreenshotVisibleTextEditor';
 
@@ -44,6 +52,10 @@ gql`
         title
         platform
         screenType
+        captureImageUrl
+        capturedOn
+        appVersion
+        screenLocale
         uiElements
       }
     }
@@ -69,26 +81,8 @@ gql`
     }
   }
 
-  mutation UpdateProductScreenshotOnDetailSection(
-    $id: ID!
-    $imageAlt: String!
-    $expectedImageUrl: String
-    $title: String
-    $platform: VisualPlatform
-    $screenType: VisualScreenType
-    $uiElements: [VisualUiElement!]
-  ) {
-    updateProductScreenshot(
-      input: {
-        id: $id
-        imageAlt: $imageAlt
-        expectedImageUrl: $expectedImageUrl
-        title: $title
-        platform: $platform
-        screenType: $screenType
-        uiElements: $uiElements
-      }
-    ) {
+  mutation UpdateProductScreenshotOnDetailSection($input: UpdateProductScreenshotInput!) {
+    updateProductScreenshot(input: $input) {
       screenshot {
         id
         imageUrl
@@ -99,15 +93,37 @@ gql`
       }
     }
   }
+
+  mutation UpdateProductScreenshotWithCaptureOnDetailSection($input: UpdateProductScreenshotInput!) {
+    updateProductScreenshot(input: $input) {
+      screenshot {
+        ...ScreenshotWithCaptureOnDetailSection
+      }
+    }
+  }
+
+  fragment ScreenshotWithCaptureOnDetailSection on Screenshot {
+    id
+    imageUrl
+    imageAlt
+    title
+    platform
+    screenType
+    captureImageUrl
+    capturedOn
+    appVersion
+    screenLocale
+  }
 `;
 
 type ProductDetailScreenshotSectionProps = {
   slug: string;
 };
 
-type ScreenshotCardFields = {
+type ScreenshotCardFields = Record<ScreenshotCaptureField, string | null> & {
   id: string;
   imageUrl: string;
+  captureImageUrl: string | null;
   imageAlt: string;
   title: string | null;
   platform: VisualPlatform | null;
@@ -115,12 +131,70 @@ type ScreenshotCardFields = {
   uiElements: VisualUiElement[];
 };
 
-type ScreenshotMetadataDraft = {
+type ScreenshotEdit = {
+  id: string;
+  slug: string;
+  snapshot: ScreenshotCardFields | null;
+};
+
+function readScreenshotCards(
+  data: GetProductScreenshotsOnDetailSectionQuery | null | undefined
+): ScreenshotCardFields[] {
+  return (data?.tempProductBySlug?.screenshots ?? []).flatMap(screenshot =>
+    screenshot
+      ? [
+          {
+            id: screenshot.id ?? '',
+            imageUrl: screenshot.imageUrl ?? '',
+            captureImageUrl: screenshot.captureImageUrl ?? null,
+            imageAlt: screenshot.imageAlt ?? '',
+            title: screenshot.title ?? null,
+            platform: screenshot.platform ?? null,
+            screenType: screenshot.screenType ?? null,
+            capturedOn: screenshot.capturedOn ?? null,
+            appVersion: screenshot.appVersion ?? null,
+            screenLocale: screenshot.screenLocale ?? null,
+            uiElements: screenshot.uiElements,
+          },
+        ]
+      : []
+  );
+}
+
+function hasDifferentCaptureImage(screenshot: ScreenshotCardFields) {
+  return screenshot.captureImageUrl !== null && screenshot.captureImageUrl !== screenshot.imageUrl;
+}
+
+type ScreenshotMetadataDraft = Record<ScreenshotCaptureField, string> & {
   imageAlt: string;
   title: string;
   platform: VisualPlatform | '';
   screenType: VisualScreenType | '';
 };
+
+const pendingMetadataWrites = new WeakMap<ApolloCache, Map<string, Promise<unknown>>>();
+
+function retainSavedCapture(cache: ApolloCache, saved: ScreenshotWithCaptureOnDetailSectionFragment) {
+  const id = cache.identify({ __typename: 'Screenshot', id: saved.id });
+  if (!id) return;
+  const fragment = ScreenshotWithCaptureOnDetailSectionFragmentDoc;
+  const current = cache.readFragment({ id, fragment, returnPartialData: true });
+  const cachedCaptureImage = current?.captureImageUrl ?? current?.imageUrl;
+  if (saved.captureImageUrl !== saved.imageUrl || cachedCaptureImage !== saved.imageUrl) return;
+  if (current?.imageUrl === saved.imageUrl) {
+    cache.writeFragment({ id, fragment, data: saved });
+  } else {
+    // A partial flow result can change the displayed URL without changing the capture snapshot.
+    cache.modify({
+      id,
+      fields: {
+        capturedOn: () => saved.capturedOn,
+        appVersion: () => saved.appVersion,
+        screenLocale: () => saved.screenLocale,
+      },
+    });
+  }
+}
 
 type ScreenshotOrderDraft = {
   slug: string;
@@ -218,34 +292,88 @@ function ScreenshotImage({ src, alt }: { src: string; alt: string }) {
 
 function ScreenshotMetadataEditor({
   screenshot,
+  currentUiElements,
   refreshScreenshots,
   onClose,
 }: {
   screenshot: ScreenshotCardFields;
+  currentUiElements: VisualUiElement[];
   refreshScreenshots: () => Promise<unknown>;
   onClose: () => void;
 }) {
-  const [expectedImageUrl] = useState(screenshot.imageUrl);
-  const [draft, setDraft] = useState<ScreenshotMetadataDraft>({
-    imageAlt: screenshot.imageAlt,
-    title: screenshot.title ?? '',
-    platform: screenshot.platform ?? '',
-    screenType: screenshot.screenType ?? '',
+  const [initialDraft] = useState<ScreenshotMetadataDraft>(() => {
+    const matchesImage = screenshot.captureImageUrl === screenshot.imageUrl;
+    return {
+      imageAlt: screenshot.imageAlt,
+      title: screenshot.title ?? '',
+      platform: screenshot.platform ?? '',
+      screenType: screenshot.screenType ?? '',
+      capturedOn: matchesImage ? (screenshot.capturedOn ?? '') : '',
+      appVersion: matchesImage ? (screenshot.appVersion ?? '') : '',
+      screenLocale: matchesImage ? (screenshot.screenLocale ?? '') : '',
+    };
   });
+  const [draft, setDraft] = useState(initialDraft);
+  const { cache } = useApolloClient();
   const [isSaving, setIsSaving] = useState(false);
   const [editedUiElements, setEditedUiElements] = useState<VisualUiElement[]>();
-  const uiElements = editedUiElements ?? screenshot.uiElements;
+  const uiElements = editedUiElements ?? currentUiElements;
   const uiElementCountId = useId();
 
-  const [updateScreenshot] = useMutation(UpdateProductScreenshotOnDetailSectionDocument, {
-    onError: error => {
+  const mutationOptions = {
+    onError: (error: { message: string }) => {
       notifications.show({
         title: '저장 실패',
         message: error.message,
         color: 'red',
       });
     },
+  };
+  const [updateScreenshot] = useMutation(UpdateProductScreenshotOnDetailSectionDocument, mutationOptions);
+  const [updateScreenshotWithCapture] = useMutation(UpdateProductScreenshotWithCaptureOnDetailSectionDocument, {
+    ...mutationOptions,
+    fetchPolicy: 'no-cache',
   });
+
+  const saveMetadata = async (input: UpdateProductScreenshotInput, changesCapture: boolean, changesAlt: boolean) => {
+    const writes = pendingMetadataWrites.get(cache) ?? new Map<string, Promise<unknown>>();
+    pendingMetadataWrites.set(cache, writes);
+    const screenshotId = String(input.id);
+    const previous = writes.get(screenshotId) ?? Promise.resolve();
+    // The save and its gallery refresh finish before another editor saves this screenshot.
+    const write = previous
+      .catch(() => undefined)
+      .then(async () => {
+        const fragment = ScreenshotWithCaptureOnDetailSectionFragmentDoc;
+        if (!changesCapture) {
+          const id = cache.identify({ __typename: 'Screenshot', id: screenshotId });
+          const latest = !changesAlt && id ? cache.readFragment({ id, fragment, returnPartialData: true }) : null;
+          const imageAlt =
+            latest && latest.imageUrl === input.expectedImageUrl ? (latest.imageAlt ?? input.imageAlt) : input.imageAlt;
+          const result = await updateScreenshot({ variables: { input: { ...input, imageAlt } } });
+          if (result.data?.updateProductScreenshot?.screenshot) await refreshScreenshots();
+          return result;
+        }
+        const { imageAlt, ...captureInput } = input;
+        const result = await updateScreenshotWithCapture({
+          variables: { input: changesAlt ? { ...captureInput, imageAlt } : captureInput },
+          update(store, { data }) {
+            const confirmed = readFragment(fragment, data?.updateProductScreenshot?.screenshot);
+            if (confirmed) retainSavedCapture(store, confirmed);
+          },
+        });
+        const confirmed = readFragment(fragment, result.data?.updateProductScreenshot?.screenshot);
+        // A retained older gallery read may have written after the mutation. Reapply the confirmation after a failed refresh.
+        if (confirmed && !(await refreshScreenshots())) retainSavedCapture(cache, confirmed);
+        return result;
+      });
+    writes.set(screenshotId, write);
+    try {
+      return await write;
+    } finally {
+      if (writes.get(screenshotId) === write) writes.delete(screenshotId);
+    }
+  };
 
   const trimmedAlt = draft.imageAlt.trim();
   const trimmedTitle = draft.title.trim();
@@ -258,19 +386,29 @@ function ScreenshotMetadataEditor({
     }
     setIsSaving(true);
     try {
-      const result = await updateScreenshot({
-        variables: {
-          id: screenshot.id,
-          imageAlt: trimmedAlt,
-          expectedImageUrl,
-          title: trimmedTitle.length > 0 ? trimmedTitle : null,
-          platform: draft.platform || null,
-          screenType: draft.screenType || null,
-          ...(editedUiElements !== undefined ? { uiElements: editedUiElements } : {}),
-        },
-      });
+      const captureChanges: Partial<Record<ScreenshotCaptureField, string | null>> = {};
+      for (const { name } of SCREENSHOT_CAPTURE_FIELDS) {
+        if (draft[name].trim() !== initialDraft[name]) {
+          captureChanges[name] = draft[name].trim() || null;
+        }
+      }
+      const input = {
+        id: screenshot.id,
+        imageAlt: trimmedAlt,
+        expectedImageUrl: screenshot.imageUrl,
+        ...(trimmedTitle !== initialDraft.title.trim() ? { title: trimmedTitle || null } : {}),
+        ...(draft.platform !== initialDraft.platform ? { platform: draft.platform || null } : {}),
+        ...(draft.screenType !== initialDraft.screenType ? { screenType: draft.screenType || null } : {}),
+        ...captureChanges,
+        ...(editedUiElements !== undefined ? { uiElements: editedUiElements } : {}),
+      };
+      // On older schemas the capture selection fails validation before input coercion can echo capture values.
+      const result = await saveMetadata(
+        input,
+        Object.keys(captureChanges).length > 0,
+        trimmedAlt !== initialDraft.imageAlt.trim()
+      );
       if (result.data?.updateProductScreenshot?.screenshot) {
-        await refreshScreenshots();
         notifications.show({ message: '메타데이터가 저장되었습니다.', color: 'teal' });
         onClose();
       }
@@ -356,6 +494,22 @@ function ScreenshotMetadataEditor({
           ))}
         </AdminSelect>
       </label>
+      {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
+        <label key={name} className="flex min-w-0 flex-col gap-1 text-2xs font-semibold text-dark-600">
+          {label} (선택)
+          <AdminInput
+            name={name}
+            className="min-w-0 text-xs font-normal"
+            disabled={isSaving}
+            value={draft[name]}
+            onChange={event => {
+              const value = event.currentTarget.value;
+              setDraft(previous => ({ ...previous, [name]: value }));
+            }}
+            {...input}
+          />
+        </label>
+      ))}
       <fieldset disabled={isSaving} aria-describedby={uiElementCountId} className="@container min-w-0">
         <legend className="text-2xs font-semibold text-dark-600">UI 요소</legend>
         <div className="flex flex-wrap items-center justify-between gap-x-2">
@@ -429,14 +583,16 @@ function ScreenshotMetadataEditor({
 
 export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshotSectionProps) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ScreenshotEdit | null>(null);
+  const activeEdit = editing?.slug === slug ? editing : null;
+  const editingId = activeEdit?.id;
   const [replacement, setReplacement] = useState<{ id: string; productId: string; slug: string } | null>(null);
   const [textEdit, setTextEdit] = useState<{ id: string; productId: string; slug: string } | null>(null);
   const textEditTrigger = useRef<HTMLButtonElement>(null);
   const [orderDraft, setOrderDraft] = useState<ScreenshotOrderDraft | null>(null);
   const [orderFailure, setOrderFailure] = useState<{ draft: ScreenshotOrderDraft; conflict: boolean } | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
-  const [unreadSavedOrder, setUnreadSavedOrder] = useState<string | null>(null);
+  const [unreadGalleryProductId, setUnreadGalleryProductId] = useState<string | null>(null);
   const moveFocus = useRef<HTMLButtonElement | null>(null);
   const restoreReplacementFocus = useRef<{ id: string; slug: string } | null>(null);
   const galleryRef = useRef<HTMLOListElement>(null);
@@ -461,7 +617,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           const request = observable.refetch();
           const result = await (afterSave ? request.retain() : request);
           const refreshedProductId = result.data?.tempProductBySlug?.id;
-          setUnreadSavedOrder(current => (current === refreshedProductId ? null : current));
+          setUnreadGalleryProductId(current => (current === refreshedProductId ? null : current));
         } else if (afterSave) {
           // A committed edit refreshes its own product after the mounted list switches products.
           await client.query({
@@ -476,6 +632,26 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
       },
       savedProductId
     ).catch(() => false);
+
+  const toggleMetadataEditor = async (screenshot: ScreenshotCardFields) => {
+    if (editingId === screenshot.id) {
+      setEditing(null);
+      return;
+    }
+    const readSnapshot = () =>
+      readScreenshotCards(
+        client.readQuery({ query: GetProductScreenshotsOnDetailSectionDocument, variables: { slug } })
+      ).find(row => row.id === screenshot.id);
+    // A failed refresh can leave the rendered query result behind the normalized cache.
+    const cached = readSnapshot();
+    const request = { id: screenshot.id, slug, snapshot: cached && !hasDifferentCaptureImage(cached) ? cached : null };
+    setEditing(request);
+    if (request.snapshot) return;
+    const refreshed = await refreshScreenshots();
+    const snapshot = refreshed && observable.variables.slug === slug ? readSnapshot() : undefined;
+    const next = snapshot && !hasDifferentCaptureImage(snapshot) ? { ...request, snapshot } : null;
+    setEditing(current => (current === request ? next : current));
+  };
   const [deleteScreenshot] = useMutation(DeleteProductScreenshotOnDetailSectionDocument, {
     onError: err => {
       notifications.show({
@@ -505,7 +681,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     try {
       const result = await deleteScreenshot({ variables: { id } });
       if (result.data?.deleteProductScreenshot?.success) {
-        setEditingId(current => (current === id ? null : current));
+        setEditing(current => (current?.id === id && current.slug === slug ? null : current));
       }
     } catch {
       // Handled by onError
@@ -514,23 +690,9 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     }
   };
 
-  const screenshots: ScreenshotCardFields[] = (data?.tempProductBySlug?.screenshots ?? []).flatMap(screenshot =>
-    screenshot
-      ? [
-          {
-            id: screenshot.id ?? '',
-            imageUrl: screenshot.imageUrl ?? '',
-            imageAlt: screenshot.imageAlt ?? '',
-            title: screenshot.title ?? null,
-            platform: screenshot.platform ?? null,
-            screenType: screenshot.screenType ?? null,
-            uiElements: screenshot.uiElements,
-          },
-        ]
-      : []
-  );
+  const screenshots = readScreenshotCards(data);
   const product = data?.tempProductBySlug;
-  const hideUnverifiedOrder = unreadSavedOrder === product?.id && Boolean(error || loading);
+  const hideUnverifiedGallery = unreadGalleryProductId === product?.id && Boolean(error || loading);
   const draft = orderDraft?.slug === slug && (!product || orderDraft.productId === product.id) ? orderDraft : null;
   const failure = orderFailure && orderFailure.draft === draft ? orderFailure : null;
   const savedCoverId = product?.coverScreenshot?.id ?? null;
@@ -559,6 +721,10 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     (product?.id !== activeReplacement.productId || !currentRows.has(activeReplacement.id))
   );
   const displayedScreenshots = draft?.rows.map(row => currentRows.get(row.id) ?? row) ?? screenshots;
+  const screenshotCards = displayedScreenshots.map(screenshot => {
+    const editor = activeEdit && activeEdit.id === screenshot.id ? activeEdit.snapshot : null;
+    return { screenshot, editor, preview: editor ?? screenshot };
+  });
   const coverId = orderChanged ? draft.rows[0]?.id : savedCoverId;
   const orderControlsDisabled = savingOrder || loading || Boolean(error) || deletingId !== null || orderConflict;
 
@@ -607,7 +773,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         },
       });
       if (!result.data?.reorderProductScreenshots) throw new Error('Missing screenshot order confirmation');
-      if (!(await refreshScreenshots(true, draft.productId))) setUnreadSavedOrder(draft.productId);
+      if (!(await refreshScreenshots(true, draft.productId))) setUnreadGalleryProductId(draft.productId);
       setOrderDraft(current => (current === draft ? null : current));
       notifications.show({ message: '스크린샷 순서를 저장했습니다.', color: 'teal' });
     } catch (error) {
@@ -732,36 +898,36 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         ) : (
           <ol
             ref={galleryRef}
-            hidden={hideUnverifiedOrder}
-            className={hideUnverifiedOrder ? 'hidden' : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3'}
+            hidden={hideUnverifiedGallery}
+            className={hideUnverifiedGallery ? 'hidden' : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3'}
             aria-label="스크린샷 순서"
           >
-            {displayedScreenshots.map((screenshot, index) => (
+            {screenshotCards.map(({ screenshot, editor, preview }, index) => (
               <li
                 key={screenshot.id}
                 className="group relative flex flex-col overflow-hidden rounded-lg border border-dark-200 bg-surface-100/30 p-2 transition hover:border-dark-300 hover:shadow-card"
               >
                 <a
-                  href={screenshot.imageUrl}
+                  href={preview.imageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="aspect-video w-full overflow-hidden rounded-md bg-dark-100 block cursor-zoom-in group/img relative"
                   title="원본 이미지 보기 (새 창)"
                 >
                   <ScreenshotImage
-                    key={screenshot.imageUrl}
-                    src={screenshot.imageUrl}
-                    alt={screenshot.imageAlt || '서비스 스크린샷'}
+                    key={preview.imageUrl}
+                    src={preview.imageUrl}
+                    alt={preview.imageAlt || '서비스 스크린샷'}
                   />
                 </a>
                 <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
-                  <span className="truncate text-xs font-medium text-dark-700" title={screenshot.imageAlt}>
-                    {screenshot.imageAlt || '(대체 텍스트 없음)'}
+                  <span className="truncate text-xs font-medium text-dark-700" title={preview.imageAlt}>
+                    {preview.imageAlt || '(대체 텍스트 없음)'}
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => setEditingId(current => (current === screenshot.id ? null : screenshot.id))}
+                      onClick={() => void toggleMetadataEditor(screenshot)}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
                       className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
                       title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
@@ -830,11 +996,12 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     </button>
                   </div>
                 )}
-                {editingId === screenshot.id && currentRows.has(screenshot.id) && (
+                {editor && currentRows.has(screenshot.id) && (
                   <ScreenshotMetadataEditor
-                    screenshot={screenshot}
+                    screenshot={editor}
+                    currentUiElements={screenshot.uiElements}
                     refreshScreenshots={() => refreshScreenshots(true)}
-                    onClose={() => setEditingId(current => (current === screenshot.id ? null : current))}
+                    onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
                   />
                 )}
                 {product?.id &&
@@ -887,9 +1054,11 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
             slug={activeReplacement.slug}
             targetMissing={replacementTargetMissing}
             onClose={() => closeReplacement(activeReplacement.id)}
-            onSaved={() => {
+            onSaved={async () => {
+              if (!(await refreshScreenshots(true, activeReplacement.productId))) {
+                setUnreadGalleryProductId(activeReplacement.productId);
+              }
               closeReplacement(activeReplacement.id);
-              void refreshScreenshots(true, activeReplacement.productId);
               notifications.show({ message: '스크린샷 이미지를 교체했습니다.', color: 'teal' });
             }}
           />

@@ -2,6 +2,7 @@ import {
   type VisualSaveCursor,
   ProductScreenshot,
   ProductScreenshotRepository,
+  type ScreenshotCaptureSnapshot,
   type ScreenshotImageReplacement,
   type ScreenshotImageAssets,
   type ScreenshotVisibleTextEdit,
@@ -68,6 +69,9 @@ function toDomain(row: ScreenshotRow): ProductScreenshot {
     title: row.title,
     platform: row.platform as ProductScreenshot['platform'],
     screenType: row.screenType as ProductScreenshot['screenType'],
+    capturedOn: row.capturedOn,
+    appVersion: row.appVersion,
+    screenLocale: row.screenLocale,
   });
 }
 
@@ -137,6 +141,9 @@ const visualScreenshotColumns = {
   title: productScreenshots.title,
   platform: productScreenshots.platform,
   screenType: productScreenshots.screenType,
+  capturedOn: productScreenshots.capturedOn,
+  appVersion: productScreenshots.appVersion,
+  screenLocale: productScreenshots.screenLocale,
   priority: productScreenshots.priority,
   createdAt: productScreenshots.createdAt,
   productName: products.name,
@@ -194,8 +201,20 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
   }
 
   insert(productScreenshot: ProductScreenshot, requestId?: string): Promise<ProductScreenshot> {
-    const { productId, imageUrl, imageAlt, title, platform, screenType } = productScreenshot;
-    const input = { productId, imageUrl, imageAlt, title, platform, screenType };
+    const { productId, imageUrl, imageAlt, title, platform, screenType, capturedOn, appVersion, screenLocale } =
+      productScreenshot;
+    // Omit empty capture fields so registration keys issued before these fields still replay.
+    const input = {
+      productId,
+      imageUrl,
+      imageAlt,
+      title,
+      platform,
+      screenType,
+      capturedOn: capturedOn ?? undefined,
+      appVersion: appVersion ?? undefined,
+      screenLocale: screenLocale ?? undefined,
+    };
     const registration = requestId
       ? { productId, requestId, inputFingerprint: createHash('sha256').update(JSON.stringify(input)).digest('hex') }
       : null;
@@ -247,6 +266,20 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
   async findManyByProductIdSortByPriorityDesc(productId: string): Promise<ProductScreenshot[]> {
     const docs = await this.productIdLoader.load(productId);
     return docs.map(toDomain);
+  }
+
+  async findCaptureMetadataByScreenshotIds(
+    ids: readonly string[],
+    scope: 'public' | 'admin'
+  ): Promise<Record<string, ScreenshotCaptureSnapshot>> {
+    if (ids.length === 0) return {};
+    const { id, imageUrl, capturedOn, appVersion, screenLocale } = productScreenshots;
+    const rows = await this.db
+      .select({ id, imageUrl, capturedOn, appVersion, screenLocale })
+      .from(productScreenshots)
+      .innerJoin(products, eq(products.id, productScreenshots.productId))
+      .where(and(inArray(id, [...new Set(ids)]), scope === 'public' ? publicProduct : undefined));
+    return Object.fromEntries(rows.map(({ id, ...capture }) => [id, capture]));
   }
 
   async reorder(
@@ -418,7 +451,15 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         const imageRevision = current.imageRevision + 1;
         const [updated] = await tx
           .update(productScreenshots)
-          .set({ imageUrl, imageAlt, imageRevision, imageAssetKey })
+          .set({
+            imageUrl,
+            imageAlt,
+            imageRevision,
+            imageAssetKey,
+            capturedOn: null,
+            appVersion: null,
+            screenLocale: null,
+          })
           .where(owner)
           .returning();
         if (!updated) throw productScreenshotNotFound();
@@ -485,6 +526,9 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
             title: next.title,
             platform: next.platform,
             screenType: next.screenType,
+            capturedOn: next.capturedOn,
+            appVersion: next.appVersion,
+            screenLocale: next.screenLocale,
           })
           .where(eq(productScreenshots.id, id))
           .returning();

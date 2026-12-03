@@ -108,16 +108,20 @@ describe('플로의 상품 정보', () => {
     expect(result.data?.myVisualSavedFlows).toMatchObject({ edges: [{ node: { product: expectedProduct } }] });
   });
 
-  it('공유 상세·저장 목록용 매핑과 mutation 응답도 같은 상품 정보를 보존한다', () => {
+  it('플로 매핑에서 상품 정보를 유지하고 저장 응답에 화면의 캡처 정보를 보존한다', () => {
     expect(toGraphVisualFlow(summary).product).toEqual(expectedProduct);
     expect(toGraphFlowDetail(detail, detail.id).product).toEqual(expectedProduct);
     const flow = new ProductFlow({
       ...detail,
       steps: [{ screenshotId: screenshot.id, caption: '검색' }],
     });
-    expect(
-      toGraphFlowFromSaved(flow, product, [new ProductScreenshot({ ...screenshot, productId: product.id })]).product
-    ).toEqual(expectedProduct);
+    const capture = { capturedOn: '2024-02-29', appVersion: null, screenLocale: 'zh-yue-HK' };
+    const saved = toGraphFlowFromSaved(flow, product, [
+      new ProductScreenshot({ ...screenshot, ...capture, productId: product.id }),
+    ]);
+    expect(saved.product).toEqual(expectedProduct);
+    expect(saved.coverScreenshot).toMatchObject(capture);
+    expect(saved.steps[0]?.screenshot).toMatchObject(capture);
   });
 
   it('로고와 요약이 없는 상품도 그대로 반환한다', async () => {

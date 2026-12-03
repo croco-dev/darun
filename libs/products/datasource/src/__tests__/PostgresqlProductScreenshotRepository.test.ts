@@ -57,6 +57,9 @@ describe('PostgresqlProductScreenshotRepository', () => {
       title: null,
       platform: null,
       screenType: null,
+      capturedOn: null,
+      appVersion: null,
+      screenLocale: null,
     };
 
     mockTx.returning.mockResolvedValue([row]);

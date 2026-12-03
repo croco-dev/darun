@@ -49,7 +49,11 @@ function fixture(holdWrites = false, failures = 0) {
       operation =>
         new Observable(observer => {
           operations.push(operation.operationName ?? '');
-          if (operation.operationName === 'AddProductScreenshotOnNewProductScreenshotForm') {
+          const isCaptureRegistration =
+            operation.operationName === 'AddProductScreenshotWithCaptureOnNewProductScreenshotForm';
+          const isScreenshotRegistration =
+            isCaptureRegistration || operation.operationName === 'AddProductScreenshotOnNewProductScreenshotForm';
+          if (isScreenshotRegistration) {
             attemptedScreenshotInputs.push({
               ...operation.variables.input,
               requestId: operation.getContext().screenshotRegistrationId,
@@ -63,7 +67,7 @@ function fixture(holdWrites = false, failures = 0) {
                 return;
               }
             }
-            if (operation.operationName === 'AddProductScreenshotOnNewProductScreenshotForm') {
+            if (isScreenshotRegistration) {
               normalizeScreenshotImageAlt(operation.variables.input.imageAlt);
               savedScreenshotInputs.push(operation.variables.input);
             }
@@ -80,6 +84,12 @@ function fixture(holdWrites = false, failures = 0) {
                     : {
                         addProductScreenshot: {
                           product: { id: 'product-1' },
+                          ...(isCaptureRegistration && {
+                            screenshot: {
+                              id: 'screenshot-1',
+                              capturedOn: operation.variables.input.capturedOn ?? null,
+                            },
+                          }),
                         },
                       },
             });
@@ -373,7 +383,7 @@ function altFixture() {
   const hook = renderHook(() => useNewProductScreenshotForm({ ...props, productSlug: 'sample' }), {
     wrapper: f.wrapper,
   });
-  return { ...hook, saved: f.savedScreenshotInputs };
+  return { ...hook, saved: f.savedScreenshotInputs, operations: f.operations };
 }
 
 const metadata = {
@@ -381,6 +391,9 @@ const metadata = {
   title: '회원가입 화면',
   platform: 'IOS' as const,
   screenType: 'SIGN_UP' as const,
+  capturedOn: '2024-02-29',
+  appVersion: '3.8.1 beta',
+  screenLocale: 'sr-Latn-RS',
 };
 
 describe.each(['form', 'submit'] as const)('스크린샷 alt %s 사전 검증', entry => {
@@ -395,7 +408,7 @@ describe.each(['form', 'submit'] as const)('스크린샷 alt %s 사전 검증', 
   it.each(['', ' \t\n ', '가'.repeat(101), `  ${'a'.repeat(101)}  `])(
     '거절된 alt는 파일 전송과 저장 없이 입력을 유지하고 수정 후 같은 파일로 저장한다: %j',
     async invalid => {
-      const { result, saved } = altFixture();
+      const { result, saved, operations } = altFixture();
       await send(result, invalid);
       expect(result.current.form.errors.imageAlt).toBeTruthy();
       expect(upload).not.toHaveBeenCalled();
@@ -410,6 +423,7 @@ describe.each(['form', 'submit'] as const)('스크린샷 alt %s 사전 검증', 
       await send(result, '  수정한 설명  ');
       expect(upload).toHaveBeenCalledOnce();
       expect(upload.mock.calls[0][1]).toBe(file);
+      expect(operations[0]).toBe('AddProductScreenshotWithCaptureOnNewProductScreenshotForm');
       expect(saved).toEqual([
         {
           imageUrl: 'https://fixture.invalid/screen.png',
@@ -417,6 +431,9 @@ describe.each(['form', 'submit'] as const)('스크린샷 alt %s 사전 검증', 
           title: metadata.title,
           platform: 'IOS',
           screenType: 'SIGN_UP',
+          capturedOn: metadata.capturedOn,
+          appVersion: metadata.appVersion,
+          screenLocale: metadata.screenLocale,
         },
       ]);
       expect(navigate).toHaveBeenCalledWith('/products/sample');

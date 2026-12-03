@@ -7,7 +7,7 @@ import { AuthRole } from '@darun/utils-apollo-server';
 import { Arg, Authorized, Field, ID, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
 import { Inject, Service } from 'typedi';
 import { FeatureScreenshot } from './graphs/FeatureScreenshot';
-import { Screenshot } from './graphs/Screenshot';
+import { Screenshot, withAdminScreenshotScope } from './graphs/Screenshot';
 
 @ObjectType('AdminFeatureScreenshotEditor')
 class AdminFeatureScreenshotEditor {
@@ -32,8 +32,11 @@ export class AdminFeatureScreenshotsResolver {
 
   @Authorized([AuthRole.Admin])
   @Query(() => AdminFeatureScreenshotEditor)
-  adminFeatureScreenshotEditor(@Arg('featureId', () => ID) featureId: string): Promise<AdminFeatureScreenshotEditor> {
-    return this.screenshots.getEditor(featureId);
+  async adminFeatureScreenshotEditor(
+    @Arg('featureId', () => ID) featureId: string
+  ): Promise<AdminFeatureScreenshotEditor> {
+    const editor = await this.screenshots.getEditor(featureId);
+    return { ...editor, availableScreenshots: editor.availableScreenshots.map(withAdminScreenshotScope) };
   }
 
   @Authorized([AuthRole.Admin])

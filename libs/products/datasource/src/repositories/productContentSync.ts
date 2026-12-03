@@ -62,14 +62,19 @@ function canonical(source: ProductContentSource): string {
       role,
       isDesignatedPrimary,
     })),
-    screenshots: sorted(source.screenshots).map(({ id, title, imageAlt, imageUrl, platform, screenType }) => ({
-      id,
-      title,
-      imageAlt,
-      imageUrl,
-      platform,
-      screenType,
-    })),
+    screenshots: sorted(source.screenshots).map(
+      ({ id, title, imageAlt, imageUrl, platform, screenType, capturedOn, appVersion, screenLocale }) => ({
+        id,
+        title,
+        imageAlt,
+        imageUrl,
+        platform,
+        screenType,
+        capturedOn,
+        appVersion,
+        screenLocale,
+      })
+    ),
     flows: sorted(source.flows).map(({ id, title, description, platform, steps }) => ({
       id,
       title,

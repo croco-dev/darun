@@ -15,10 +15,13 @@ export class UpdateProductScreenshotInput {
   @Field(() => ID)
   id: string;
 
-  @Field(() => String)
-  imageAlt: string;
+  @Field(() => String, {
+    nullable: true,
+    description: '캡처 정보를 함께 수정할 때 생략하면 기존 대체 텍스트를 유지한다.',
+  })
+  imageAlt?: string | null;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, { nullable: true, description: '캡처 정보를 수정하거나 해제할 때 편집을 시작한 이미지 주소' })
   expectedImageUrl?: string | null;
 
   @Field(() => String, { nullable: true })
@@ -29,6 +32,15 @@ export class UpdateProductScreenshotInput {
 
   @Field(() => VisualScreenTypeGraph, { nullable: true })
   screenType?: string | null;
+
+  @Field(() => String, { nullable: true })
+  capturedOn?: string | null;
+
+  @Field(() => String, { nullable: true })
+  appVersion?: string | null;
+
+  @Field(() => String, { nullable: true })
+  screenLocale?: string | null;
 
   @Field(() => [VisualUiElementGraph], { nullable: true })
   uiElements?: VisualUiElementGraph[] | null;

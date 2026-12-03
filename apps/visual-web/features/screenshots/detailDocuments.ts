@@ -10,6 +10,9 @@ gql`
       title
       platform
       screenType
+      capturedOn
+      appVersion
+      screenLocale
       product {
         id
         name

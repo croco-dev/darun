@@ -6,6 +6,7 @@ import { AdminField, AdminInput, AdminActions, AdminSelect } from '@darun/ui-adm
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useRef, useState } from 'react';
+import { SCREENSHOT_CAPTURE_FIELDS } from '../screenshotCaptureFields';
 import { MAX_SCREENSHOT_BYTES } from './screenshotRedaction';
 import { LocalScreenshotPreview, ScreenshotRedactionEditor } from './ScreenshotRedactionEditor';
 
@@ -133,6 +134,11 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
               <option value="OTHER">기타</option>
             </AdminSelect>
           </AdminField>
+          {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
+            <AdminField key={name} label={`${label} (선택)`} error={form.errors[name]}>
+              <AdminInput name={name} disabled={loading} {...input} {...form.getInputProps(name)} />
+            </AdminField>
+          ))}
           <AdminActions>
             {isUploading ? (
               <Button type="button" variant="contained" color="secondary" size="md" onClick={cancelUpload}>

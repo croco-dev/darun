@@ -1,10 +1,12 @@
 import 'reflect-metadata';
 import {
+  PostgresqlProductDescriptionEvidenceAssembler,
   PostgresqlProductFlowRepository,
   PostgresqlProductRepository,
   PostgresqlProductScreenshotRepository,
 } from '@darun/products-datasource';
 import {
+  AddProductScreenshot,
   GetProduct,
   GetProductScreenshots,
   GetPublishedProduct,
@@ -14,11 +16,14 @@ import {
   ManageScreenshotVisibleText,
   ReorderProductScreenshots,
   ReplaceProductScreenshotImage,
+  UpdateProductScreenshot,
 } from '@darun/products-domain';
 import {
+  ProductMutationResolver,
   ProductQueryResolver,
   ProductScreenshotImageReplacementResolver,
   ProductScreenshotOrderMutationResolver,
+  ScreenshotFieldResolver,
   ScreenshotVisibleTextResolver,
   VisualFlowQueryResolver,
   VisualScreenshotQueryResolver,
@@ -105,6 +110,10 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   const deleteAsset = vi.fn<(imageUrl: string) => Promise<void>>();
   const diagnosticError = vi.fn<(message: string) => void>();
   let cleanup: PostgresqlScreenshotCleanup;
+  let evidence: PostgresqlProductDescriptionEvidenceAssembler;
+  let visualFlowById: GetVisualFlowById;
+  let productRepository: PostgresqlProductRepository;
+  let screenshotRepository: PostgresqlProductScreenshotRepository;
 
   beforeAll(async () => {
     vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'screenshot-order-fixture-only');
@@ -114,33 +123,42 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     }
     sql = postgres(url!, { connect_timeout: 5 });
     const db = drizzle(sql);
+    evidence = new PostgresqlProductDescriptionEvidenceAssembler(db);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
     visibility = new PostgresqlProductVisibility(db);
     cleanup = new PostgresqlScreenshotCleanup(db, { delete: deleteAsset }, new ScreenshotCleanupQueueService());
-    const productRepository = new PostgresqlProductRepository(db);
-    const screenshotsRepository = new PostgresqlProductScreenshotRepository(db);
+    productRepository = new PostgresqlProductRepository(db);
+    screenshotRepository = new PostgresqlProductScreenshotRepository(db);
     const query = Object.assign(Object.create(ProductQueryResolver.prototype), {
       productRepository,
       getProductUseCase: new GetProduct(productRepository),
       getPublishedProductUseCase: new GetPublishedProduct(productRepository),
-      getProductScreenshotsUseCase: new GetProductScreenshots(screenshotsRepository),
+      getProductScreenshotsUseCase: new GetProductScreenshots(screenshotRepository),
     });
-    const mutation = new ProductScreenshotOrderMutationResolver(new ReorderProductScreenshots(screenshotsRepository));
+    const mutation = new ProductScreenshotOrderMutationResolver(new ReorderProductScreenshots(screenshotRepository));
+    const media = Object.assign(Object.create(ProductMutationResolver.prototype), {
+      getProductUseCase: new GetProduct(productRepository),
+      addProductScreenshotUseCase: new AddProductScreenshot(screenshotRepository),
+      updateProductScreenshotUseCase: new UpdateProductScreenshot(screenshotRepository),
+    });
     const replacement = new ProductScreenshotImageReplacementResolver(
-      new ReplaceProductScreenshotImage(screenshotsRepository, createCloudinaryScreenshotImages('fixture', 'local'))
+      new ReplaceProductScreenshotImage(screenshotRepository, createCloudinaryScreenshotImages('fixture', 'local'))
     );
-    const text = new ScreenshotVisibleTextResolver(new ManageScreenshotVisibleText(screenshotsRepository));
+    const text = new ScreenshotVisibleTextResolver(new ManageScreenshotVisibleText(screenshotRepository));
     const visualScreenshot = Object.assign(Object.create(VisualScreenshotQueryResolver.prototype), {
-      getVisualScreenshotByIdUseCase: new GetVisualScreenshotById(screenshotsRepository),
-      getVisualScreenshotsUseCase: new GetVisualScreenshots(screenshotsRepository),
+      getVisualScreenshotByIdUseCase: new GetVisualScreenshotById(screenshotRepository),
+      getVisualScreenshotsUseCase: new GetVisualScreenshots(screenshotRepository),
     });
+    visualFlowById = new GetVisualFlowById(new PostgresqlProductFlowRepository(db));
     const visualFlow = Object.assign(Object.create(VisualFlowQueryResolver.prototype), {
-      getVisualFlowByIdUseCase: new GetVisualFlowById(new PostgresqlProductFlowRepository(db)),
+      getVisualFlowByIdUseCase: visualFlowById,
     });
     const resolverInstances = new Map<unknown, object>([
       [ProductQueryResolver, query],
+      [ProductMutationResolver, media],
       [ProductScreenshotOrderMutationResolver, mutation],
       [ProductScreenshotImageReplacementResolver, replacement],
+      [ScreenshotFieldResolver, new ScreenshotFieldResolver(screenshotRepository)],
       [ScreenshotVisibleTextResolver, text],
       [VisualScreenshotQueryResolver, visualScreenshot],
       [VisualFlowQueryResolver, visualFlow],
@@ -149,8 +167,10 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
       options: {
         resolvers: [
           ProductQueryResolver,
+          ProductMutationResolver,
           ProductScreenshotOrderMutationResolver,
           ProductScreenshotImageReplacementResolver,
+          ScreenshotFieldResolver,
           ScreenshotVisibleTextResolver,
           VisualScreenshotQueryResolver,
           VisualFlowQueryResolver,
@@ -203,20 +223,348 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     query: string,
     variables: Record<string, unknown> = {},
     admin = true,
-    actor = 'fixture-admin'
+    actor = 'fixture-admin',
+    screenshotRegistrationId?: string,
+    getRoles = async () => (admin ? [AuthRole.Admin] : ['user'])
   ) {
     const { body } = await server.executeOperation(
       { query, variables },
       {
         contextValue: {
-          getRoles: async () => (admin ? [AuthRole.Admin] : ['user']),
+          getRoles,
           getUserIdOrThrow: async () => actor,
+          screenshotRegistrationId,
         },
       }
     );
     if (body.kind !== 'single') throw new Error('Expected single GraphQL result');
     return body.singleResult;
   }
+
+  it('exposes capture metadata on admin and public reads and preserves omitted fields', async () => {
+    const metadata = { capturedOn: '2024-02-29', appVersion: '3.8.1 beta', screenLocale: 'zh-yue-HK' };
+    const captureFields = ['capturedOn', 'appVersion', 'screenLocale'] as const;
+    const fields = captureFields.join(' ');
+    const read = () => execute(`{ visualScreenshot(id: "a") { ${fields} } }`, {}, false);
+    const write = (input: Record<string, unknown>, admin = true) =>
+      execute(
+        `mutation ($input: UpdateProductScreenshotInput!) { updateProductScreenshot(input: $input) { screenshot { ${fields} } } }`,
+        { input: { id: 'a', imageAlt: 'A', expectedImageUrl: '/a.png', ...input } },
+        admin
+      );
+    const empty = { capturedOn: null, appVersion: null, screenLocale: null };
+    const originalEvidence = await evidence.assemble(productId);
+    const readRevision = async () => {
+      const [row] = await sql`select content_revision from products where id = ${productId}`;
+      return BigInt(row.content_revision);
+    };
+    const originalRevision = await readRevision();
+    expect((await read()).data).toEqual({ visualScreenshot: empty });
+    expect((await write(metadata, false)).errors).toBeDefined();
+    expect((await write({ ...metadata, expectedImageUrl: null })).errors?.[0]?.extensions.code).toBe(
+      'product/invalid-args'
+    );
+    expect((await read()).data).toEqual({ visualScreenshot: empty });
+    const saved: Record<(typeof captureFields)[number], string | null> = { ...empty };
+    for (const [offset, field] of captureFields.entries()) {
+      saved[field] = metadata[field];
+      expect((await write({ [field]: metadata[field] })).data).toEqual({
+        updateProductScreenshot: { screenshot: saved },
+      });
+      expect(await readRevision()).toBe(originalRevision + BigInt(offset + 1));
+      expect(
+        await sql`select kind from product_content_sync_intents where product_id = ${productId}
+        order by source_revision`
+      ).toEqual(Array.from({ length: offset + 1 }, () => ({ kind: 'search' })));
+      expect(await evidence.assemble(productId)).toEqual(originalEvidence);
+    }
+    expect((await read()).data).toEqual({ visualScreenshot: metadata });
+    const adminRead = await execute(
+      `{ tempProductBySlug(slug: "gallery") { screenshots { id imageUrl captureImageUrl ${fields} } } }`
+    );
+    expect(adminRead.errors).toBeUndefined();
+    expect(adminRead.data).toMatchObject({
+      tempProductBySlug: {
+        screenshots: expect.arrayContaining([{ id: 'a', imageUrl: '/a.png', captureImageUrl: '/a.png', ...metadata }]),
+      },
+    });
+    await sql`insert into product_flows (id, product_id, title, platform, flow_type)
+      values ('capture-flow', ${productId}, 'Checkout', 'WEB', 'CHECKOUT')`;
+    await sql`insert into product_flow_steps (flow_id, screenshot_id, position)
+      values ('capture-flow', 'a', 0), ('capture-flow', 'b', 1)`;
+    const flowRead = await execute(
+      `{ visualFlow(id: "capture-flow") {
+        coverScreenshot { id ${fields} }
+        steps { screenshot { id ${fields} } }
+      } }`,
+      {},
+      false
+    );
+    expect(flowRead.errors).toBeUndefined();
+    expect(flowRead.data).toEqual({
+      visualFlow: {
+        coverScreenshot: { id: 'a', ...metadata },
+        steps: [{ screenshot: { id: 'a', ...metadata } }, { screenshot: { id: 'b', ...empty } }],
+      },
+    });
+    const privateFieldRead = await execute(
+      '{ visualFlow(id: "capture-flow") { coverScreenshot { imageUrl captureImageUrl } } }',
+      {},
+      false
+    );
+    expect(privateFieldRead.data).toEqual({
+      visualFlow: { coverScreenshot: { imageUrl: '/a.png', captureImageUrl: null } },
+    });
+    expect(privateFieldRead.errors?.[0]?.path).toEqual(['visualFlow', 'coverScreenshot', 'captureImageUrl']);
+    const revision = await readRevision();
+    expect((await write({ expectedImageUrl: undefined })).data).toEqual({
+      updateProductScreenshot: { screenshot: metadata },
+    });
+    expect(await readRevision()).toBe(revision);
+
+    for (const invalid of [
+      { capturedOn: '2023-02-29' },
+      { capturedOn: '2024-02-29T00:00:00Z' },
+      { appVersion: 'a'.repeat(101) },
+      { screenLocale: 'en_US' },
+      { screenLocale: 'de-DE-1901-1901' },
+      { screenLocale: 'en-a-foo-a-bar' },
+    ]) {
+      const rejected = await write({ ...invalid, appVersion: invalid.appVersion ?? 'should not commit' });
+      expect(rejected.errors?.[0]?.extensions.code).toBe('product/invalid-args');
+      expect((await read()).data).toEqual({ visualScreenshot: metadata });
+    }
+    expect(await readRevision()).toBe(revision);
+    expect((await write({ capturedOn: null, screenLocale: null })).data).toEqual({
+      updateProductScreenshot: { screenshot: { ...empty, appVersion: metadata.appVersion } },
+    });
+    expect((await read()).data).toEqual({ visualScreenshot: { ...empty, appVersion: metadata.appVersion } });
+  });
+
+  it('preserves the stored alt when the update only supplies capture metadata', async () => {
+    const write = (input: Record<string, unknown>) =>
+      execute(
+        `mutation ($input: UpdateProductScreenshotInput!) {
+          updateProductScreenshot(input: $input) { screenshot { imageAlt appVersion } }
+        }`,
+        { input: { id: 'a', ...input } }
+      );
+    expect((await write({ imageAlt: 'Corrected alt' })).data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'Corrected alt', appVersion: null } },
+    });
+    expect((await write({ expectedImageUrl: '/a.png', appVersion: '2.0' })).data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'Corrected alt', appVersion: '2.0' } },
+    });
+    expect((await write({ appVersion: '2.0' })).errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    expect((await write({ title: 'New title' })).errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    expect(
+      (await write({ expectedImageUrl: '/a.png', appVersion: '2.0', imageAlt: null })).errors?.[0]?.extensions.code
+    ).toBe('product/invalid-args');
+    expect((await write({ expectedImageUrl: '/a.png', appVersion: null, imageAlt: 'New alt' })).data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'New alt', appVersion: null } },
+    });
+  });
+
+  it('reads all capture fields from one snapshot for each public screenshot', async () => {
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, priority)
+      select 'batch-' || i, ${productId}, '/batch-' || i || '.png', 'Batch ' || i, i from generate_series(1, 31) i`;
+    await sql`update product_screenshots set captured_on = '2024-02-29', app_version = '1.0', screen_locale = 'ko'
+      where product_id = ${productId}`;
+    const readCapture = screenshotRepository.findCaptureMetadataByScreenshotIds.bind(screenshotRepository);
+    let resolveWrite!: () => void;
+    const committed = new Promise<void>(resolve => {
+      resolveWrite = resolve;
+    });
+    const readThenEdit = vi.spyOn(screenshotRepository, 'findCaptureMetadataByScreenshotIds');
+    let isFirst = true;
+    readThenEdit.mockImplementation(async (ids, scope) => {
+      if (!isFirst) {
+        await committed;
+        return readCapture(ids, scope);
+      }
+      isFirst = false;
+      try {
+        const rows = await readCapture(ids, scope);
+        await sql`update product_screenshots set captured_on = '2025-01-01', app_version = '2.0', screen_locale = 'fr-CA'
+          where product_id = ${productId}`;
+        return rows;
+      } finally {
+        resolveWrite();
+      }
+    });
+    try {
+      const result = await execute(
+        '{ productBySlug(slug: "gallery") { screenshots { capturedOn appVersion screenLocale } } }',
+        {},
+        false
+      );
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({
+        productBySlug: {
+          screenshots: Array.from({ length: 34 }, () => ({
+            capturedOn: '2024-02-29',
+            appVersion: '1.0',
+            screenLocale: 'ko',
+          })),
+        },
+      });
+      expect(readThenEdit).toHaveBeenCalledOnce();
+    } finally {
+      readThenEdit.mockRestore();
+    }
+  });
+
+  it.each([
+    { change: 'pause', admin: false },
+    { change: 'pause', admin: true },
+    { change: 'replace', admin: false },
+  ] as const)(
+    'does not read capture metadata saved after a public flow read and $change (admin=$admin)',
+    async ({ change, admin }) => {
+      await sql`insert into product_flows (id, product_id, title, platform, flow_type)
+      values ('capture-flow', ${productId}, 'Checkout', 'WEB', 'CHECKOUT')`;
+      await sql`insert into product_flow_steps (flow_id, screenshot_id, position) values ('capture-flow', 'a', 0)`;
+      const readFlow = visualFlowById.execute.bind(visualFlowById);
+      const readThenChange = vi.spyOn(visualFlowById, 'execute').mockImplementationOnce(async input => {
+        const flow = await readFlow(input);
+        await sql.begin(async tx => {
+          if (change === 'pause') {
+            await tx`update products set visibility_paused = true where id = ${productId}`;
+          } else {
+            await tx`update product_screenshots set image_url = '/replacement.png', image_revision = 2 where id = 'a'`;
+          }
+          await tx`update product_screenshots set app_version = 'new version' where id = 'a'`;
+        });
+        return flow;
+      });
+      try {
+        const result = await execute(
+          '{ visualFlow(id: "capture-flow") { coverScreenshot { id imageUrl appVersion } } }',
+          {},
+          admin
+        );
+        expect(result.errors).toBeUndefined();
+        expect(result.data).toEqual({
+          visualFlow: { coverScreenshot: { id: 'a', imageUrl: '/a.png', appVersion: null } },
+        });
+        if (change === 'replace') {
+          expect((await execute('{ visualScreenshot(id: "a") { imageUrl appVersion } }', {}, false)).data).toEqual({
+            visualScreenshot: { imageUrl: '/replacement.png', appVersion: 'new version' },
+          });
+        }
+      } finally {
+        readThenChange.mockRestore();
+      }
+    }
+  );
+
+  it('rechecks visibility for capture metadata loaded through public product relations', async () => {
+    await sql`update product_screenshots set app_version = 'public version' where id = 'c'`;
+    const unavailableRoles = async () => {
+      throw new Error('fixture authentication service unavailable');
+    };
+    const withUnavailableRoles = (query: string) => execute(query, {}, false, undefined, undefined, unavailableRoles);
+    expect(
+      (await withUnavailableRoles('{ productBySlug(slug: "gallery") { coverScreenshot { appVersion } } }')).data
+    ).toEqual({ productBySlug: { coverScreenshot: { appVersion: 'public version' } } });
+    const findProduct = productRepository.findPublishedOneBySlug.bind(productRepository);
+    const readThenPause = vi.spyOn(productRepository, 'findPublishedOneBySlug').mockImplementationOnce(async slug => {
+      const product = await findProduct(slug);
+      await sql.begin(async tx => {
+        await tx`update products set visibility_paused = true where id = ${productId}`;
+        await tx`update product_screenshots set app_version = 'private version' where product_id = ${productId}`;
+      });
+      return product;
+    });
+    try {
+      const fields = 'id appVersion';
+      const result = await withUnavailableRoles(
+        `{ productBySlug(slug: "gallery") {
+          coverScreenshot { ${fields} }
+          previewScreenshots { ${fields} }
+          screenshots { ${fields} }
+        } }`
+      );
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({
+        productBySlug: {
+          coverScreenshot: { id: 'c', appVersion: null },
+          previewScreenshots: ['c', 'b', 'a'].map(id => ({ id, appVersion: null })),
+          screenshots: ['a', 'b', 'c'].map(id => ({ id, appVersion: null })),
+        },
+      });
+      const adminRead = await execute('{ tempProductBySlug(slug: "gallery") { coverScreenshot { appVersion } } }');
+      expect(adminRead.errors).toBeUndefined();
+      expect(adminRead.data).toEqual({
+        tempProductBySlug: { coverScreenshot: { appVersion: 'private version' } },
+      });
+    } finally {
+      readThenPause.mockRestore();
+    }
+  });
+
+  it('rolls back captured metadata and the product revision when sync registration fails after the write', async () => {
+    await sql`update product_screenshots set captured_on = '2024-02-29', app_version = '1.2', screen_locale = 'ko'
+      where id = 'a'`;
+    const readRevision = () => sql`select content_revision from products where id = ${productId}`;
+    const originalRevision = await readRevision();
+    let intentRegistered = false;
+    Container.set(ProductContentSyncRegistrarToken, {
+      register: async (...args: Parameters<typeof registerProductContentSync>) => {
+        await registerProductContentSync(...args);
+        intentRegistered = true;
+        throw new Error('simulated failure after intent registration');
+      },
+    });
+
+    const result = await execute(
+      `mutation ($input: UpdateProductScreenshotInput!) {
+        updateProductScreenshot(input: $input) { screenshot { id capturedOn appVersion screenLocale } }
+      }`,
+      {
+        input: {
+          id: 'a',
+          imageAlt: 'A',
+          expectedImageUrl: '/a.png',
+          capturedOn: null,
+          appVersion: '2.0',
+          screenLocale: 'fr-CA',
+        },
+      }
+    );
+    expect(intentRegistered).toBe(true);
+    expect(result.errors?.[0]?.extensions.code).toBe('INTERNAL_SERVER_ERROR');
+    const publicRead = await execute('{ visualScreenshot(id: "a") { capturedOn appVersion screenLocale } }', {}, false);
+    expect(publicRead.errors).toBeUndefined();
+    expect(publicRead.data).toEqual({
+      visualScreenshot: { capturedOn: '2024-02-29', appVersion: '1.2', screenLocale: 'ko' },
+    });
+    expect(await readRevision()).toEqual(originalRevision);
+    expect(await sql`select id from product_content_sync_intents where product_id = ${productId}`).toHaveLength(0);
+  });
+
+  it('creates a screenshot with a calendar date and replays registrations from before capture metadata', async () => {
+    const query = `mutation ($input: AddProductScreenshotInput!) {
+      addProductScreenshot(slug: "gallery", input: $input) { screenshot { id capturedOn appVersion screenLocale } }
+    }`;
+    const requestId = '0db6d6fe-f321-4d44-8359-b1863b655490';
+    const legacyFingerprint = '6ed54a4aa2c9a1b54c7fea2c1e44f2bc847aff80efa90bc22414c1319bfc6e58';
+    await sql`insert into product_screenshot_registrations (product_id, request_id, screenshot_id, input_fingerprint)
+      values (${productId}, ${requestId}, 'a', ${legacyFingerprint})`;
+    const legacy = await execute(query, { input: { imageUrl: '/a.png', imageAlt: 'A' } }, true, undefined, requestId);
+    expect(legacy.errors).toBeUndefined();
+    expect(legacy.data).toEqual({
+      addProductScreenshot: { screenshot: { id: 'a', capturedOn: null, appVersion: null, screenLocale: null } },
+    });
+
+    const metadata = { capturedOn: '2025-01-01', appVersion: 'Release 5', screenLocale: 'x-fixture' };
+    const added = await execute(query, { input: { imageUrl: '/capture.png', imageAlt: 'Capture', ...metadata } });
+    expect(added.errors).toBeUndefined();
+    expect(added.data).toEqual({ addProductScreenshot: { screenshot: { id: expect.any(String), ...metadata } } });
+    expect(
+      await sql`select captured_on::text as day from product_screenshots where image_url = '/capture.png'`
+    ).toEqual([{ day: metadata.capturedOn }]);
+  });
 
   function reorder(
     orderedIds = reordered,
@@ -386,7 +734,8 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
   });
 
   it('updates public screenshot and both flow images without replacing their IDs, steps or account save', async () => {
-    await sql`update product_screenshots set priority = 7, platform = 'WEB', title = 'Checkout' where id = 'a'`;
+    await sql`update product_screenshots set priority = 7, platform = 'WEB', title = 'Checkout',
+      captured_on = '2024-02-29', app_version = '1.2', screen_locale = 'ko' where id = 'a'`;
     await sql`insert into product_flows (id, product_id, title, platform, flow_type)
       values ('checkout', 'gallery', 'Checkout', 'WEB', 'CHECKOUT'), ('sign-up', 'gallery', 'Sign up', 'WEB', 'SIGN_UP')`;
     await sql`insert into product_flow_steps (flow_id, screenshot_id, position, caption)
@@ -424,9 +773,19 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     };
     expect(outcomes[winnerIndex].data).toEqual({ replaceProductScreenshotImage: saved });
 
+    const staleCapture = await execute(
+      `mutation ($input: UpdateProductScreenshotInput!) {
+        updateProductScreenshot(input: $input) { screenshot { id } }
+      }`,
+      {
+        input: { id: 'a', expectedImageUrl: '/a.png', capturedOn: '2024-02-29', appVersion: '1.2', screenLocale: 'ko' },
+      }
+    );
+    expect(staleCapture.errors?.[0]?.extensions.code).toBe('product-screenshot/image-changed');
+
     const read = await execute(
       `{
-      visualScreenshot(id: "a") { id imageUrl imageAlt }
+      visualScreenshot(id: "a") { id imageUrl imageAlt capturedOn appVersion screenLocale }
       first: visualFlow(id: "checkout") { id steps { position caption screenshot { id imageUrl imageAlt } } }
       second: visualFlow(id: "sign-up") { id steps { position caption screenshot { id imageUrl imageAlt } } }
     }`,
@@ -435,7 +794,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     );
     expect(read.errors).toBeUndefined();
     expect(read.data).toEqual({
-      visualScreenshot: saved,
+      visualScreenshot: { ...saved, capturedOn: null, appVersion: null, screenLocale: null },
       first: {
         id: 'checkout',
         steps: [
@@ -484,12 +843,15 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     await sql`update product_screenshots set image_url = ${historicalAlias} where id = 'a'`;
     const result = await execute(replacementMutation, { input: replacementInput });
     expect(result.errors).toBeUndefined();
-    await sql`insert into screenshot_cleanup_intents (id, screenshot_id, image_url)
-      values ('shared-old-asset', 'previously-deleted-screen', ${previous.replace('/v51/', '/')}),
-             ('shared-new-asset', 'another-deleted-screen', ${replacementUrl.replace('/v51/', '/')}),
-             ('unreferenced-asset', 'unrelated-deleted-screen', '/unreferenced.png')`;
+    await sql`insert into screenshot_cleanup_intents (id, screenshot_id, image_url, retry_after)
+      values ('shared-old-asset', 'previously-deleted-screen', ${previous.replace('/v51/', '/')}, now() - interval '1 minute'),
+             ('shared-new-asset', 'another-deleted-screen', ${replacementUrl.replace('/v51/', '/')}, now() - interval '1 minute'),
+             ('unreferenced-asset', 'unrelated-deleted-screen', '/unreferenced.png', now() - interval '1 minute')`;
     await Promise.all([cleanup.execute('shared-old-asset'), cleanup.execute('shared-new-asset')]);
     expect(deleteAsset).not.toHaveBeenCalled();
+    expect(
+      await sql`select status from screenshot_cleanup_intents where id in ('shared-old-asset', 'shared-new-asset')`
+    ).toEqual([{ status: 'completed' }, { status: 'completed' }]);
     await cleanup.execute('unreferenced-asset');
     expect(deleteAsset).toHaveBeenCalledExactlyOnceWith('/unreferenced.png');
   });

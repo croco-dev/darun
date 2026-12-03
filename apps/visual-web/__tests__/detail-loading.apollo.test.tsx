@@ -27,6 +27,9 @@ const screenshot = {
   visibleText: '저장된 검색 50%_\\\n<em>다시 열기</em>',
   platform: 'WEB' as const,
   screenType: 'SEARCH' as const,
+  capturedOn: '2024-02-29',
+  appVersion: '3.8.1 beta',
+  screenLocale: 'sr-Latn-RS',
   product,
 };
 const flow = {
@@ -209,6 +212,10 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
   render(<ScreenshotDetail id="shot" initialDetail={screenshot} />, { wrapper: f.wrapper });
   const transcript = screen.getByRole('region', { name: '작성자가 확인한 화면 속 문구' });
   expect(transcript.querySelector('p')?.textContent).toBe(screenshot.visibleText);
+  const capture = within(screen.getByLabelText('캡처 정보'));
+  expect(capture.getByText(screenshot.capturedOn).getAttribute('datetime')).toBe(screenshot.capturedOn);
+  expect(capture.getByText(screenshot.appVersion)).toBeTruthy();
+  expect(capture.getByText(screenshot.screenLocale)).toBeTruthy();
   expect(transcript.querySelector('em')).toBeNull();
   const edge = (id: number) => ({
     node: { ...flow, id: `flow-${id}`, title: `플로 ${id}` },
@@ -229,9 +236,10 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
   );
   const region = within(screen.getByRole('region', { name: '관련 플로' }));
   const cards = () => {
-    const links = region.queryAllByRole('link');
-    return region.getAllByRole('listitem').map(item => {
-      const cardLinks = links.filter(link => item.contains(link));
+    const flowList = within(region.getByRole('list'));
+    const visibleLinks = flowList.queryAllByRole('link');
+    return flowList.getAllByRole('listitem').map(item => {
+      const cardLinks = visibleLinks.filter(link => item.contains(link));
       expect(cardLinks).toHaveLength(1);
       return cardLinks[0];
     });

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, varchar, text, timestamp, integer, check, index } from 'drizzle-orm/pg-core';
+import { pgTable, varchar, text, date, timestamp, integer, check, index } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
 export const productScreenshots = pgTable(
@@ -18,6 +18,9 @@ export const productScreenshots = pgTable(
     title: varchar('title', { length: 100 }),
     platform: varchar('platform', { length: 16 }),
     screenType: varchar('screen_type', { length: 32 }),
+    capturedOn: date('captured_on', { mode: 'string' }),
+    appVersion: varchar('app_version', { length: 100 }),
+    screenLocale: varchar('screen_locale', { length: 100 }),
     priority: integer('priority').default(0).notNull(),
     createdAt: timestamp('created_at')
       .notNull()

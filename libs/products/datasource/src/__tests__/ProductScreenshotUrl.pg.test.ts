@@ -85,6 +85,9 @@ suite('스크린샷 URL 저장 (격리 PostgreSQL 필요)', () => {
       imageUrl: legacyUrl,
       imageAlt: '기존 화면',
       imageRevision: 1,
+      capturedOn: null,
+      appVersion: null,
+      screenLocale: null,
     });
   });
 

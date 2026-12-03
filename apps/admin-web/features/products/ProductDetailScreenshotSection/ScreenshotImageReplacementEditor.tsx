@@ -71,7 +71,7 @@ export function ScreenshotImageReplacementEditor({
   productId: string;
   slug: string;
   targetMissing: boolean;
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
   onClose: () => void;
 }) {
   const { data, loading, error, refetch } = useQuery(ScreenshotImageReplacementReviewOnDetailSectionDocument, {
@@ -79,7 +79,23 @@ export function ScreenshotImageReplacementEditor({
     fetchPolicy: 'no-cache',
   });
   const review = data?.screenshotImageReplacementReview;
-  const [replaceImage] = useMutation(ReplaceProductScreenshotImageOnDetailSectionDocument);
+  const [replaceImage] = useMutation(ReplaceProductScreenshotImageOnDetailSectionDocument, {
+    update(cache, { data }) {
+      const screenshot = data?.replaceProductScreenshotImage;
+      if (!screenshot) return;
+      const cacheId = cache.identify({ __typename: 'Screenshot', id: screenshot.id });
+      if (!cacheId) return;
+      cache.modify({
+        id: cacheId,
+        fields: {
+          captureImageUrl: () => screenshot.imageUrl,
+          capturedOn: () => null,
+          appVersion: () => null,
+          screenLocale: () => null,
+        },
+      });
+    },
+  });
   const { upload, configurationError } = useImageUpload();
   const [file, setFile] = useState<File>();
   const [fileSelection, setFileSelection] = useState(0);
@@ -145,7 +161,7 @@ export function ScreenshotImageReplacementEditor({
         },
       });
       if (!result.data?.replaceProductScreenshotImage) throw new Error('Missing replacement confirmation');
-      onSaved();
+      await onSaved();
     } catch (failure) {
       if (
         CombinedGraphQLErrors.is(failure) &&
@@ -268,6 +284,7 @@ export function ScreenshotImageReplacementEditor({
               />
             </label>
           </fieldset>
+          <p className="text-xs text-dark-600">이미지를 교체하면 이전 캡처의 날짜, 앱 버전, 화면 언어가 지워집니다.</p>
           <div className="grid gap-1 break-words text-xs">
             <p className="font-semibold">연결된 플로</p>
             {review.flowSteps.length > 0 ? (

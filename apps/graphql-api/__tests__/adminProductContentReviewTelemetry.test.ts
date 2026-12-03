@@ -3,6 +3,7 @@ import { ApolloServer, HeaderMap } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
 import { productInvalidArgs } from '@darun/products-domain';
 import type {
+  AddProductScreenshot,
   CreateProduct,
   ManageCategoryDictionary,
   ManageScreenshotVisibleText,
@@ -82,6 +83,13 @@ beforeAll(async () => {
         throw productInvalidArgs('선택한 소개 근거를 사용할 수 없습니다.');
       },
     },
+    addProductScreenshotUseCase: {
+      async execute({ capturedOn, appVersion, screenLocale }) {
+        throw Object.assign(new Error('Synthetic screenshot storage failure'), {
+          params: [capturedOn, appVersion, screenLocale],
+        });
+      },
+    } satisfies Pick<AddProductScreenshot, 'execute'>,
     createProductUseCase: {
       async execute({ officialUrl }) {
         throw new Error(`Synthetic creation failure: ${officialUrl?.trim()}`);
@@ -704,14 +712,11 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
   }
 });
 
-it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소를 가린다', async () => {
-  const expectedImageUrl = `https://fixture.invalid/image.png?private=${randomUUID()}`;
-  const body = {
-    query: `mutation ScreenshotMetadataTelemetry($input: UpdateProductScreenshotInput!) {
-      updateProductScreenshot(input: $input) { screenshot { id } }
-    }`,
-    variables: { input: { id: 'fixture-screen', expectedImageUrl } },
-  };
+async function recordScreenshotMutationError(
+  body: { query: string; variables?: Record<string, unknown> },
+  operationName: string,
+  expectedError: { message?: unknown; extensions?: { code: string } }
+) {
   events.length = 0;
   await Sentry.withIsolationScope(async scope => {
     scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
@@ -722,12 +727,48 @@ it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소
       context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
     });
     if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
-    expect(JSON.parse(response.body.string).errors[0].message).toContain('imageAlt');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject(expectedError);
     await Sentry.flush(2000);
   });
   expect(events).toHaveLength(1);
-  expect(events[0].extra?.query).toContain('ScreenshotMetadataTelemetry');
-  expect(JSON.stringify(events[0])).not.toContain(expectedImageUrl);
+  expect(events[0].extra?.query).toContain(operationName);
+  return JSON.stringify(events[0]);
+}
+
+it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소와 캡처 값을 가린다', async () => {
+  const expectedImageUrl = `https://fixture.invalid/image.png?private=${randomUUID()}`;
+  const capture = { capturedOn: '2042-12-24', appVersion: `private-build-${randomUUID()}`, screenLocale: 'x-preview' };
+  const body = {
+    query: `mutation ScreenshotMetadataTelemetry($input: UpdateProductScreenshotInput!) {
+      updateProductScreenshot(input: $input) { screenshot { id } }
+    }`,
+    variables: { input: { expectedImageUrl, ...capture } },
+  };
+  const serialized = await recordScreenshotMutationError(body, 'ScreenshotMetadataTelemetry', {
+    message: expect.stringContaining('"id"'),
+  });
+  for (const value of [expectedImageUrl, ...Object.values(capture)]) {
+    expect(serialized).not.toContain(value);
+  }
+});
+
+it.each(['variables', 'inline'])('스크린샷 저장 오류에서 등록할 캡처 값을 가린다 (%s)', async encoding => {
+  const capture = { capturedOn: '2042-12-24', appVersion: `private-build-${randomUUID()}`, screenLocale: 'x-preview' };
+  const input = { imageUrl: '/fixture.png', imageAlt: 'Fixture screenshot', ...capture };
+  const literal = `{ ${Object.entries(input)
+    .map(([field, value]) => `${field}: ${JSON.stringify(value)}`)
+    .join(', ')} }`;
+  const variables = encoding === 'variables';
+  const body = {
+    query: `mutation ScreenshotCreateCaptureTelemetry${variables ? '($input: AddProductScreenshotInput!)' : ''} {
+      addProductScreenshot(slug: "fixture", input: ${variables ? '$input' : literal}) { screenshot { id } }
+    }`,
+    ...(variables ? { variables: { input } } : {}),
+  };
+  const serialized = await recordScreenshotMutationError(body, 'ScreenshotCreateCaptureTelemetry', {
+    extensions: { code: 'INTERNAL_SERVER_ERROR' },
+  });
+  for (const value of Object.values(capture)) expect(serialized).not.toContain(value);
 });
 
 it('화면 문구 저장이 실패하면 전송한 텍스트를 진단 이벤트에서 가린다', async () => {

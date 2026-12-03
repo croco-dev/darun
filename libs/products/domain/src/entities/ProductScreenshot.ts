@@ -1,6 +1,14 @@
 import type { VisualPlatform, VisualScreenType } from './VisualClassification';
 
-export class ProductScreenshot {
+export type ScreenshotCaptureMetadata = {
+  capturedOn?: string | null;
+  appVersion?: string | null;
+  screenLocale?: string | null;
+};
+
+export type ScreenshotCaptureSnapshot = ScreenshotCaptureMetadata & { imageUrl: string };
+
+export class ProductScreenshot implements ScreenshotCaptureMetadata {
   public id: string;
   public imageUrl: string;
   public imageAlt: string;
@@ -9,6 +17,9 @@ export class ProductScreenshot {
   public title?: string | null;
   public platform?: VisualPlatform | null;
   public screenType?: VisualScreenType | null;
+  public capturedOn?: string | null;
+  public appVersion?: string | null;
+  public screenLocale?: string | null;
 
   constructor({
     id,
@@ -19,6 +30,9 @@ export class ProductScreenshot {
     title,
     platform,
     screenType,
+    capturedOn,
+    appVersion,
+    screenLocale,
   }: {
     id?: string;
     imageUrl: string;
@@ -28,7 +42,7 @@ export class ProductScreenshot {
     title?: string | null;
     platform?: VisualPlatform | null;
     screenType?: VisualScreenType | null;
-  }) {
+  } & ScreenshotCaptureMetadata) {
     this.imageUrl = imageUrl;
     this.imageAlt = imageAlt;
     this.imageRevision = imageRevision;
@@ -36,6 +50,9 @@ export class ProductScreenshot {
     this.title = title ?? null;
     this.platform = platform ?? null;
     this.screenType = screenType ?? null;
+    this.capturedOn = capturedOn ?? null;
+    this.appVersion = appVersion ?? null;
+    this.screenLocale = screenLocale ?? null;
 
     if (id) {
       this.id = id;

@@ -88,10 +88,12 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/admin-web/app/container.ts',
       'apps/admin-web/features/llm-jobs/llmJobHistoryCompatibility.ts',
       'apps/admin-web/features/products/productContentReviewRefreshLink.ts',
+      'apps/admin-web/features/products/screenshotCaptureFields.ts',
+      'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
       'apps/service-web/app/container.ts',
       'apps/service-web/lib/seo/url.ts',
       'apps/visual-web/app/container.ts',
-      'apps/visual-web/features/screenshots/visibleTextSchemaCompatibility.ts',
+      'apps/visual-web/features/screenshots/screenshotDetailSchemaCompatibility.ts',
     ])
       copy(relative);
 
@@ -128,7 +130,9 @@ test('sibling transports invalidate the cached admin cancellation regression', (
     for (const relative of [
       'apps/service-web/lib/seo/url.ts',
       'apps/admin-web/app/container.ts',
-      'apps/visual-web/features/screenshots/visibleTextSchemaCompatibility.ts',
+      'apps/admin-web/features/products/screenshotCaptureFields.ts',
+      'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
+      'apps/visual-web/features/screenshots/screenshotDetailSchemaCompatibility.ts',
     ]) {
       const target = path.join(fixture, relative);
       const original = readFileSync(target, 'utf8');
@@ -140,7 +144,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
 
     // Isolate execution to the cancellation suite above, and inspect the full
     // dependency graph here to verify shared-link propagation through ^test.
-    const shared = path.join(fixture, 'libs/shared/utils-apollo-client/client/src/index.ts');
+    const shared = path.join(fixture, 'libs/shared/utils-apollo-client/client/src/libs/getMissingGraphQLFields.ts');
     const original = readFileSync(shared, 'utf8');
     const graphHash = task(true).hash;
     writeFileSync(shared, `${original}\n// shared-link cache invalidation probe\n`);

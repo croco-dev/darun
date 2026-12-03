@@ -10,7 +10,11 @@ export { ProductFeature } from './entities/ProductFeature';
 export { ProductFeatureScreenshot } from './entities/ProductFeatureScreenshot';
 export { ProductLink } from './entities/ProductLink';
 export { ProductLinkRole } from './link/ProductLinkRole';
-export { ProductScreenshot } from './entities/ProductScreenshot';
+export {
+  ProductScreenshot,
+  type ScreenshotCaptureMetadata,
+  type ScreenshotCaptureSnapshot,
+} from './entities/ProductScreenshot';
 export { ProductTag } from './entities/ProductTag';
 export { Tag } from './entities/Tag';
 export { TagType } from './entities/TagType';

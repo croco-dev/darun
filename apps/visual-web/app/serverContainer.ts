@@ -2,7 +2,7 @@ import { HttpLink, InMemoryCache } from '@apollo/client';
 
 import { createApolloClient, createTimeoutLink } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
-import { visibleTextSchemaCompatibility } from '../features/screenshots/visibleTextSchemaCompatibility';
+import { screenshotDetailSchemaCompatibility } from '../features/screenshots/screenshotDetailSchemaCompatibility';
 
 class Container {
   private static instance: Container;
@@ -30,7 +30,7 @@ class Container {
   }
   get serverApolloClient() {
     return createApolloClient(
-      [createTimeoutLink(), visibleTextSchemaCompatibility, this.httpLink],
+      [createTimeoutLink(), screenshotDetailSchemaCompatibility, this.httpLink],
       new InMemoryCache()
     );
   }

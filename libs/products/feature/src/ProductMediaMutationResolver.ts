@@ -28,6 +28,7 @@ import {
 import { Product } from './graphs/Product';
 import { RegisterProductCompanyInput } from './graphs/RegisterProductCompany';
 import { RegisterProductCompanyPayload } from './graphs/RegisterProductCompany';
+import { withAdminScreenshotScope } from './graphs/Screenshot';
 import { UpdateProductLinkInput } from './graphs/UpdateProductLink';
 import { UpdateProductLinkPayload } from './graphs/UpdateProductLink';
 import { UpdateProductScreenshotInput } from './graphs/UpdateProductScreenshot';
@@ -87,11 +88,14 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
       title: input.title ?? null,
       platform: input.platform ?? null,
       screenType: input.screenType ?? null,
+      capturedOn: input.capturedOn,
+      appVersion: input.appVersion,
+      screenLocale: input.screenLocale,
     });
 
     return {
       product: await this.getProductUseCase.execute({ slug }),
-      screenshot,
+      screenshot: withAdminScreenshotScope(screenshot),
     };
   }
 
@@ -107,11 +111,14 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
       ...(input.expectedImageUrl != null ? { expectedImageUrl: input.expectedImageUrl } : {}),
       platform: input.platform,
       screenType: input.screenType,
+      capturedOn: input.capturedOn,
+      appVersion: input.appVersion,
+      screenLocale: input.screenLocale,
       ...(input.uiElements !== undefined ? { uiElements: input.uiElements ?? null } : {}),
     });
 
     return {
-      screenshot,
+      screenshot: withAdminScreenshotScope(screenshot),
     };
   }
 
