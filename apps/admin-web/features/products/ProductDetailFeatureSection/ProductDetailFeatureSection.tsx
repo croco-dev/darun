@@ -8,6 +8,11 @@ import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
 import { TranslationRecovery } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import {
+  ComparisonDictionaryDialog,
+  FeatureComparisonLinkDialog,
+  type FeatureComparisonTarget,
+} from './FeatureComparisonEditor';
 import { ProductFeatureArchiveDialog } from './ProductFeatureArchiveDialog';
 import { ProductFeatureScreenshotEditor } from './ProductFeatureScreenshotEditor';
 
@@ -20,6 +25,8 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
   const [editTarget, setEditTarget] = useState<{ featureId: string; productId: string } | null>(null);
   const [screenshotFeatureId, setScreenshotFeatureId] = useState<string | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ProductFeatureArchiveTarget | null>(null);
+  const [dictionaryOpened, setDictionaryOpened] = useState(false);
+  const [comparisonTarget, setComparisonTarget] = useState<FeatureComparisonTarget | null>(null);
   const refreshTranslation = useRefreshTranslationFreshness();
 
   const editFeature = useCallback(
@@ -36,16 +43,27 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
         <AdminSectionHeader
           title="기능 관리"
           rightSide={
-            <Button
-              as={Link}
-              href={`/products/${encodeURIComponent(slug)}/features/new`}
-              variant="contained"
-              color="primary"
-              size="sm"
-              className="active:scale-[0.98] motion-reduce:transform-none"
-            >
-              <span className="whitespace-nowrap">새 기능 추가</span>
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="contained"
+                color="secondary"
+                size="sm"
+                onClick={() => setDictionaryOpened(true)}
+              >
+                비교 기준 사전
+              </Button>
+              <Button
+                as={Link}
+                href={`/products/${encodeURIComponent(slug)}/features/new`}
+                variant="contained"
+                color="primary"
+                size="sm"
+                className="active:scale-[0.98] motion-reduce:transform-none"
+              >
+                <span className="whitespace-nowrap">새 기능 추가</span>
+              </Button>
+            </div>
           }
         />
         <AdminSectionBody className="p-0">
@@ -53,6 +71,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
             slug={slug}
             editFeature={editFeature}
             editScreenshots={setScreenshotFeatureId}
+            editComparison={setComparisonTarget}
             changeArchive={setArchiveTarget}
             translationAction={id => (
               <TranslationRecovery entityType="ProductFeature" entityId={id} fields={['name', 'summary']} />
@@ -75,6 +94,14 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
           </p>
         )}
       </AdminModal>
+      {dictionaryOpened && <ComparisonDictionaryDialog onClose={() => setDictionaryOpened(false)} />}
+      {comparisonTarget && (
+        <FeatureComparisonLinkDialog
+          key={comparisonTarget.id}
+          target={comparisonTarget}
+          onClose={() => setComparisonTarget(null)}
+        />
+      )}
       {screenshotFeatureId && (
         <ProductFeatureScreenshotEditor
           key={screenshotFeatureId}

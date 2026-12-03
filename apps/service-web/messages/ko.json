@@ -260,7 +260,9 @@
       "summary": "설명",
       "company": "회사",
       "voteCount": "투표 수",
-      "tags": "태그"
+      "tags": "태그",
+      "unconfirmedFeature": "미확인",
+      "featureComparisonUnavailable": "기능 비교를 불러오지 못했습니다."
     }
   },
   "category": {

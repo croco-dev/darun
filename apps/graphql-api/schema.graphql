@@ -387,6 +387,28 @@ type CompanyPagination {
   totalPages: Int!
 }
 
+type ComparedProductFeature {
+  id: ID!
+  name: String!
+  summary: String
+}
+
+type ComparisonCriterion {
+  definitionEn: String!
+  definitionKo: String!
+  id: ID!
+  labelEn: String!
+  labelKo: String!
+  version: Int!
+}
+
+input ComparisonCriterionTextInput {
+  definitionEn: String!
+  definitionKo: String!
+  labelEn: String!
+  labelKo: String!
+}
+
 input CorrectAdminCompanyInput {
   address: String!
   expectedLinkedProductRevision: String!
@@ -535,6 +557,11 @@ type Feature {
   summary: String
 }
 
+type FeatureComparisonLink {
+  criterionId: ID
+  version: Int!
+}
+
 type FeatureScreenshot {
   id: ID!
   imageAlt: String!
@@ -657,7 +684,10 @@ type Mutation {
   addProductLink(input: AddProductLinkInput!, slug: String!): AddProductLinkPayload!
   addProductScreenshot(input: AddProductScreenshotInput!, slug: String!): AddProductScreenshotPayload!
   adminCreateCategory(input: AdminCreateCategoryInput!): Category!
+  adminCreateComparisonCriterion(input: ComparisonCriterionTextInput!): ComparisonCriterion!
   adminRenameCategory(input: AdminRenameCategoryInput!): Category!
+  adminSetFeatureComparisonLink(input: SetFeatureComparisonLinkInput!): FeatureComparisonLink!
+  adminUpdateComparisonCriterion(expectedVersion: Int!, id: ID!, input: ComparisonCriterionTextInput!): ComparisonCriterion!
   applyProductDescriptionCandidate(jobId: String!): ApplyProductDescriptionCandidatePayload!
   correctAdminCompany(input: CorrectAdminCompanyInput!): AdminCompanyCorrectionPayload!
   createCompany(input: CreateCompanyInput!): CreateCompanyPayload!
@@ -737,6 +767,7 @@ type Product {
   alternatives: [Product!]!
   coverScreenshot: Screenshot
   description: String
+  featureComparison: [ProductFeatureComparison!]
   features: [Feature!]!
   hasAlternatives: Boolean!
   id: ID!
@@ -917,6 +948,13 @@ type ProductEdge {
   node: Product!
 }
 
+type ProductFeatureComparison {
+  criterionId: ID!
+  definition: String!
+  features: [ComparedProductFeature!]!
+  label: String!
+}
+
 input ProductFlowStepInput {
   caption: String!
   screenshotId: ID!
@@ -997,6 +1035,8 @@ type PublishedMagazineEdge {
 type Query {
   adminCategoryDictionary: [AdminCategoryDictionaryEntry!]!
   adminCompanyDetail(id: ID!): AdminCompanyDetail
+  adminComparisonCriteria: [ComparisonCriterion!]!
+  adminFeatureComparisonLink(featureId: ID!, productId: ID!): FeatureComparisonLink!
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection
   adminProductContentDraft(slug: String!): AdminProductContentDraftState
@@ -1226,6 +1266,15 @@ input SetAdminProductVisibilityInput {
   reason: String
   requestId: String!
   visible: Boolean!
+}
+
+input SetFeatureComparisonLinkInput {
+  criterionId: ID
+  expectedCriterionVersion: Int
+  expectedFeatureRevision: Int!
+  expectedVersion: Int!
+  featureId: ID!
+  productId: ID!
 }
 
 input SetProductAlternativeExclusionInput {

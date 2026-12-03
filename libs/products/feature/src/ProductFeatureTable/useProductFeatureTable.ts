@@ -33,6 +33,7 @@ type ProductFeatureTableProps = {
   editFeature: (id: string, productId: string) => void;
   editScreenshots?: (id: string) => void;
   translationAction?: (id: string) => ReactNode;
+  editComparison?: (feature: Omit<ProductFeatureArchiveTarget, 'archived'>) => void;
   changeArchive?: (feature: ProductFeatureArchiveTarget) => void;
 };
 
@@ -41,6 +42,7 @@ export function useProductFeatureTable({
   editFeature,
   editScreenshots,
   translationAction,
+  editComparison,
   changeArchive,
 }: ProductFeatureTableProps) {
   const { data, loading, error, refetch } = useQuery(TempProductBySlugOnProductFeatureTableDocument, {
@@ -57,6 +59,7 @@ export function useProductFeatureTable({
     editScreenshots,
     refetch,
     translationAction,
+    editComparison,
     changeArchive,
   };
 }

@@ -268,7 +268,9 @@
       "summary": "Overview",
       "company": "Company",
       "voteCount": "Votes",
-      "tags": "Tags"
+      "tags": "Tags",
+      "unconfirmedFeature": "Unconfirmed",
+      "featureComparisonUnavailable": "Feature comparison is unavailable."
     }
   },
   "category": {

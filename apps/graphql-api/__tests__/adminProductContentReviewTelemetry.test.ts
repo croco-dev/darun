@@ -6,12 +6,14 @@ import type {
   AddProductScreenshot,
   CreateProduct,
   ManageCategoryDictionary,
+  ManageComparisonCriteria,
   ManageScreenshotVisibleText,
   ReorderProductScreenshots,
   UpdateProductFeature,
 } from '@darun/products-domain';
 import {
   ProductMutationResolver,
+  ProductFeatureComparisonResolver,
   ProductScreenshotOrderMutationResolver,
   ScreenshotVisibleTextResolver,
 } from '@darun/products-feature/server';
@@ -136,6 +138,22 @@ beforeAll(async () => {
       throw new Error(`Synthetic rename failure: ${JSON.stringify(input)}`);
     },
   } as ManageCategoryDictionary);
+  const comparison = new ProductFeatureComparisonResolver(
+    undefined as never,
+    {
+      async create(input) {
+        throw Object.assign(new Error(`Synthetic comparison create failure: ${JSON.stringify(input)}`), {
+          params: input,
+        });
+      },
+      async update(_id, _version, input) {
+        throw Object.assign(new Error(`Synthetic comparison update failure: ${JSON.stringify(input)}`), {
+          params: input,
+        });
+      },
+    } as ManageComparisonCriteria,
+    undefined as never
+  );
   const translation = new AdminProductTranslationsResolver({
     async updateProductTranslationOverride({ value }) {
       throw Object.assign(new Error(`Synthetic translation storage failure: ${value?.trim()}`), { params: [value] });
@@ -143,6 +161,7 @@ beforeAll(async () => {
   } as PostgresqlTranslationSourceStore);
   const resolvers = new Map<Function, object>([
     [AdminCategoryDictionaryResolver, dictionary],
+    [ProductFeatureComparisonResolver, comparison],
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
     [AdminProductTranslationsResolver, translation],
@@ -160,18 +179,22 @@ beforeAll(async () => {
     integrations: [Sentry.extraErrorDataIntegration({ depth: 5 })],
     sendClientReports: false,
     skipOpenTelemetrySetup: true,
-    transport: () => ({ send: vi.fn(async () => ({})), flush: async () => true }),
+    transport: () => ({
+      send: vi.fn(async (envelope: Sentry.Envelope) => {
+        for (const [header, payload] of envelope[1]) {
+          if (header.type === 'event') events.push(payload as Sentry.Event);
+        }
+        return {};
+      }),
+      flush: async () => true,
+    }),
     ...sentryRequestRedaction,
-    beforeSend: event => {
-      const redacted = sentryRequestRedaction.beforeSend(event);
-      if (redacted) events.push(redacted);
-      return null;
-    },
   });
   server = createServer({
     options: {
       resolvers: [
         AdminCategoryDictionaryResolver,
+        ProductFeatureComparisonResolver,
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
         AdminProductVisibilityResolver,
@@ -442,6 +465,49 @@ it.each([
   expect(events[0].release).toBe('category-admin-prod-123');
   if ('slug' in extra) expect(events[0].exception?.values?.[0].value).toContain('"slug":"[REDACTED]"');
   for (const name of Object.values(names)) expect(JSON.stringify(events[0])).not.toContain(name);
+});
+
+it.each([
+  ['adminCreateComparisonCriterion', 'variables', ''],
+  ['adminCreateComparisonCriterion', 'inline', ''],
+  ['adminUpdateComparisonCriterion', 'variables', 'id: "fixture", expectedVersion: 0,'],
+  ['adminUpdateComparisonCriterion', 'inline', 'id: "fixture", expectedVersion: 0,'],
+] as const)('%s 오류의 %s 입력을 Sentry 전송 전에 가린다', async (field, encoding, args) => {
+  const values = {
+    labelKo: `미공개 이름 ${randomUUID()}`,
+    labelEn: `Private label ${randomUUID()}`,
+    definitionKo: `미공개 정의 ${randomUUID()}`,
+    definitionEn: `Private definition ${randomUUID()}`,
+  };
+  const input = Object.entries(values)
+    .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+    .join(', ');
+  const body =
+    encoding === 'variables'
+      ? {
+          query: `mutation CriterionTelemetry($value: ComparisonCriterionTextInput!) { ${field}(${args} input: $value) { id } }`,
+          variables: { value: values },
+        }
+      : { query: `mutation CriterionTelemetry { ${field}(${args} input: { ${input} }) { id } }` };
+
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const result = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (result.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(result.body.string).errors[0].path).toEqual([field]);
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('CriterionTelemetry');
+  expect(events[0].exception?.values?.[0].value).toContain('Synthetic comparison');
+  expect(events[0].request?.data).toBeUndefined();
+  for (const value of Object.values(values)) expect(JSON.stringify(events[0])).not.toContain(value);
 });
 
 afterAll(async () => {

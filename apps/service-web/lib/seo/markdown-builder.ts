@@ -1,4 +1,5 @@
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
+import { comparisonFeatureRows, type FeatureComparison } from '../compare/featureRows';
 import { absolutePublicUrl, magazineArticlePath, magazineCanonicalUrl, PublicLocale } from './url';
 
 export function escapeMarkdown(text: string): string {
@@ -471,10 +472,18 @@ export function buildRankingMarkdown(params: {
   return lines.join('\n');
 }
 
+type MarkdownComparisonProduct = {
+  name: string;
+  slug: string;
+  summary?: string | null;
+  description?: string | null;
+  featureComparison?: readonly FeatureComparison[] | null;
+};
+
 export function buildCompareMarkdown(params: {
   locale: PublicLocale;
-  product1: { name: string; slug: string; summary?: string | null; description?: string | null };
-  product2: { name: string; slug: string; summary?: string | null; description?: string | null };
+  product1: MarkdownComparisonProduct;
+  product2: MarkdownComparisonProduct;
 }): string {
   const { locale, product1, product2 } = params;
   const canonicalUrl = absolutePublicUrl(locale, `/compare/${product1.slug}/${product2.slug}`);
@@ -496,6 +505,35 @@ export function buildCompareMarkdown(params: {
     '',
     product2.description ? htmlToMarkdown(product2.description) : '',
   ];
+
+  const featureRows = comparisonFeatureRows(product1.featureComparison, product2.featureComparison);
+  const isKo = locale === 'ko';
+  if (featureRows === null) {
+    lines.push('', isKo ? '기능 비교를 불러오지 못했습니다.' : 'Feature comparison is unavailable.');
+  } else if (featureRows.length) {
+    const formatFeatures = (features: FeatureComparison['features']) =>
+      features.length
+        ? features
+            .map(({ name, summary }) =>
+              summary ? `**${markdownText(name)}** — ${markdownText(summary)}` : `**${markdownText(name)}**`
+            )
+            .join('<br>')
+        : isKo
+          ? '미확인'
+          : 'Unconfirmed';
+
+    lines.push(
+      '',
+      isKo ? '## 기능 비교' : '## Feature comparison',
+      '',
+      `| ${isKo ? '비교 기준' : 'Criterion'} | ${markdownText(product1.name)} | ${markdownText(product2.name)} |`,
+      '| --- | --- | --- |',
+      ...featureRows.map(
+        row =>
+          `| **${markdownText(row.label)}**<br>${markdownText(row.definition)} | ${formatFeatures(row.left)} | ${formatFeatures(row.right)} |`
+      )
+    );
+  }
 
   return lines.join('\n');
 }

@@ -36,6 +36,7 @@ import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagem
 import { ProductConnection } from './graphs/ProductPagination';
 import { Screenshot, withAdminScreenshotScope } from './graphs/Screenshot';
 import { Tag } from './graphs/Tag';
+import { localizeProductFeatures } from './localizeProductFeatures';
 
 const adminProductRead = Symbol('adminProductRead');
 
@@ -364,36 +365,12 @@ export class ProductQueryResolver {
       .execute({ productId: product.id })
       .catch(() => this.handleRelationReadFailure(product, 'features'));
 
-    const locale = this.normalizeLocale(product.locale ?? 'ko');
-
-    if (locale === 'ko') {
-      return features;
-    }
-
-    try {
-      const translatedFields = await this.translationService.getTranslations({
-        entityType: 'ProductFeature',
-        locale,
-        entries: features.flatMap(feature => [
-          { entityId: feature.id, field: 'name', koreanValue: feature.name },
-          ...(typeof feature.summary === 'string'
-            ? [{ entityId: feature.id, field: 'summary', koreanValue: feature.summary }]
-            : []),
-        ]),
-      });
-
-      return features.map(feature => ({
-        ...feature,
-        name: translatedFields.get(`${feature.id}:name`) ?? feature.name,
-        summary:
-          typeof feature.summary === 'string'
-            ? (translatedFields.get(`${feature.id}:summary`) ?? feature.summary)
-            : feature.summary,
-      }));
-    } catch (error) {
-      console.error('Product feature translations lookup failed', product.id, error);
-      return features;
-    }
+    return localizeProductFeatures(
+      this.translationService,
+      product.id,
+      this.normalizeLocale(product.locale ?? 'ko'),
+      features
+    );
   }
 
   @Authorized([AuthRole.Admin])

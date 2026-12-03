@@ -30,3 +30,4 @@ export {
 } from './services/ProductDescriptionRenderer';
 export { validateProductDescriptionDocument } from './validators/productDescriptionDocumentValidator';
 export { isPublicProductId } from './repositories/publicProduct';
+export { PostgresqlProductFeatureComparison } from './repositories/PostgresqlProductFeatureComparison';
