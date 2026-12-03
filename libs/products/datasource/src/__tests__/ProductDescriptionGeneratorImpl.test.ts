@@ -110,7 +110,7 @@ describe('ProductDescriptionGeneratorImpl', () => {
     expect(generated.candidateHtml).toContain(
       '<li>업무 자동화가 필요한 팀에게 유용합니다.<ul><li>PDF로 공유합니다.</li><li>팀별로 분류합니다.</li></ul></li>'
     );
-    expect(generated.rendererVersion).toBe('v3');
+    expect(generated.rendererVersion).toBe('v4');
 
     const product = new Product({
       id: 'prod-1',

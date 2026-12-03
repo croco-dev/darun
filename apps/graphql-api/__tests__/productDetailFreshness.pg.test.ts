@@ -1512,6 +1512,56 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       expect((await restore('6', false)).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
     });
 
+    it('소개 블록의 종류만 바꿔도 발행 후 이전 영어 번역을 보류하고 새 번역을 등록한다', async () => {
+      const { id, slug, original, edit } = await contentHistoryFixture();
+      const description = (kind: string, body: string) =>
+        `<section data-description-section="${kind}"><p>${body}</p></section>`;
+      const recommendation = description('recommend', '팀과 공유');
+      const caution = description('caution', '팀과 공유');
+      expect((await edit({ ...original, description: recommendation })).errors).toBeUndefined();
+
+      const translations = new PostgresqlTranslationRepository(db);
+      const translation = {
+        entityType: 'Product',
+        entityId: id,
+        locale: 'en',
+        field: 'description',
+        value: description('recommend', 'Share with your team'),
+      };
+      await translations.upsertMany([
+        {
+          ...translation,
+          sourceHash: computeSourceHash(recommendation, 'description'),
+          model: 'fixture',
+          promptVersion: 'fixture',
+        },
+      ]);
+      try {
+        const readEnglish = async () => {
+          const product = await new GetPublishedProduct(new PostgresqlProductRepository(db)).execute({ slug });
+          return new TranslationService(translations).getTranslation({
+            ...translation,
+            koreanValue: product!.description!,
+          });
+        };
+        expect(await readEnglish()).toBe(translation.value);
+
+        const saved = await edit({ ...original, description: caution });
+        expect(saved.errors).toBeUndefined();
+        expect(saved.data?.publishAdminProductContentDraft).toMatchObject({ description: caution });
+        expect(await readEnglish()).toBe(caution);
+        expect(
+          await writer`select kind, translation_job_id from product_content_sync_intents
+            where product_id = ${id} and source_revision = 7 order by kind`
+        ).toEqual([
+          { kind: 'search', translation_job_id: null },
+          { kind: 'translation', translation_job_id: expect.any(String) },
+        ]);
+      } finally {
+        await writer`delete from translations where entity_id = ${id}`;
+      }
+    });
+
     it('동기화 등록이 실패하면 복원 원문, revision, intent와 이력을 함께 되돌린다', async () => {
       const { id, changed, edit, snapshot, restore } = await contentHistoryFixture();
       expect((await edit(changed)).errors).toBeUndefined();

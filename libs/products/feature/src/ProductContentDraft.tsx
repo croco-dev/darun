@@ -241,6 +241,7 @@ export function ProductContentDraftEditor({
           <fieldset className="min-w-0" disabled={pending}>
             <legend className="mb-1 text-sm font-medium">서비스 본문</legend>
             <Editor
+              descriptionSections
               value={input.description ?? ''}
               disabled={pending}
               editable={!pending}

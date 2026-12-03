@@ -14,6 +14,7 @@ type EditorProps = {
   onImageUploadingChange?: (uploading: boolean) => void;
   editable?: boolean;
   disabled?: boolean;
+  descriptionSections?: boolean;
 };
 
 function preventCaptionLinkNavigation(event: MouseEvent<HTMLDivElement>) {
@@ -29,6 +30,7 @@ export function Editor({
   onImageUploadingChange,
   editable = true,
   disabled = false,
+  descriptionSections = false,
 }: EditorProps) {
   const initialContent = value !== undefined ? value : (defaultValue ?? '');
   const [rejectedTable, setRejectedTable] = useState<{
@@ -47,41 +49,44 @@ export function Editor({
   const rejectedTableError = rejectedTable.error;
   const contentError = getEditorTableError(initialContent);
   const isEditable = editable && !disabled && !contentError;
-  const editor = useEditor({
-    extensions: createAdminEditorExtensions(reportTableError),
-    content: contentError ? '' : initialContent,
-    editable: isEditable,
-    editorProps: {
-      handlePaste: (view, _event, slice) => {
-        const error = getEditorTablePasteError(view.state, slice);
-        if (!error) return false;
-        reportTableError(error);
-        return true;
-      },
-      handleDOMEvents: {
-        paste: (_view, event) => {
-          const error = getEditorTableError(event.clipboardData?.getData('text/html') ?? '');
+  const editor = useEditor(
+    {
+      extensions: createAdminEditorExtensions(reportTableError, descriptionSections),
+      content: contentError ? '' : initialContent,
+      editable: isEditable,
+      editorProps: {
+        handlePaste: (view, _event, slice) => {
+          const error = getEditorTablePasteError(view.state, slice);
           if (!error) return false;
-          event.preventDefault();
           reportTableError(error);
           return true;
         },
-        drop: (_view, event) => {
-          const error = getEditorTableError(event.dataTransfer?.getData('text/html') ?? '');
-          if (!error) return false;
-          event.preventDefault();
-          reportTableError(error);
-          return true;
+        handleDOMEvents: {
+          paste: (_view, event) => {
+            const error = getEditorTableError(event.clipboardData?.getData('text/html') ?? '');
+            if (!error) return false;
+            event.preventDefault();
+            reportTableError(error);
+            return true;
+          },
+          drop: (_view, event) => {
+            const error = getEditorTableError(event.dataTransfer?.getData('text/html') ?? '');
+            if (!error) return false;
+            event.preventDefault();
+            reportTableError(error);
+            return true;
+          },
         },
       },
+      onUpdate: ({ editor: currentEditor }) => {
+        if (contentError) return;
+        reportTableError(null);
+        onChange?.(currentEditor.getHTML());
+      },
+      immediatelyRender: false,
     },
-    onUpdate: ({ editor: currentEditor }) => {
-      if (contentError) return;
-      reportTableError(null);
-      onChange?.(currentEditor.getHTML());
-    },
-    immediatelyRender: false,
-  });
+    [descriptionSections]
+  );
 
   useEffect(() => {
     if (!editor) {
@@ -131,12 +136,17 @@ export function Editor({
           {rejectedTableError}
         </p>
       )}
-      <MenuBar editor={editor} disabled={!isEditable} onImageUploadingChange={onImageUploadingChange} />
+      <MenuBar
+        editor={editor}
+        disabled={!isEditable}
+        descriptionSections={descriptionSections}
+        onImageUploadingChange={onImageUploadingChange}
+      />
       <EditorContent
         editor={editor}
         onClickCapture={preventCaptionLinkNavigation}
         onAuxClickCapture={preventCaptionLinkNavigation}
-        className="min-h-72 min-w-0 overflow-x-auto rounded-card border border-dark-200 bg-white p-4 [&_.ProseMirror]:min-h-60 [&_.ProseMirror]:outline-none [&_a]:underline [&_figure]:my-3 [&_figure_img]:h-auto [&_figure_img]:max-w-full [&_figcaption]:mt-2 [&_figcaption]:text-sm [&_figcaption]:[overflow-wrap:anywhere] [&_figcaption_small]:block [&_figcaption_small]:text-dark-600 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-dark-200 [&_th]:bg-surface-100 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td]:border [&_td]:border-dark-200 [&_td]:px-3 [&_td]:py-2"
+        className="min-h-72 min-w-0 overflow-x-auto rounded-card border border-dark-200 bg-white p-4 [&_.ProseMirror]:min-h-60 [&_.ProseMirror]:outline-none [&_a]:underline [&_figure]:my-3 [&_figure_img]:h-auto [&_figure_img]:max-w-full [&_figcaption]:mt-2 [&_figcaption]:text-sm [&_figcaption]:[overflow-wrap:anywhere] [&_figcaption_small]:block [&_figcaption_small]:text-dark-600 [&_section[data-description-section=recommend]]:my-2 [&_section[data-description-section=recommend]]:border-l-4 [&_section[data-description-section=recommend]]:border-leaf-200 [&_section[data-description-section=recommend]]:bg-leaf-50/40 [&_section[data-description-section=recommend]]:px-3 [&_section[data-description-section=caution]]:my-2 [&_section[data-description-section=caution]]:border-l-4 [&_section[data-description-section=caution]]:border-yellow-200 [&_section[data-description-section=caution]]:bg-yellow-50/40 [&_section[data-description-section=caution]]:px-3 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-dark-200 [&_th]:bg-surface-100 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td]:border [&_td]:border-dark-200 [&_td]:px-3 [&_td]:py-2"
       />
     </div>
   );

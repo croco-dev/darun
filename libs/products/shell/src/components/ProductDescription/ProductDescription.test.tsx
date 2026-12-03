@@ -30,6 +30,26 @@ describe('ProductDescription', () => {
     document.body.replaceChildren();
   });
 
+  it('uses explicit block kinds and does not infer their boundaries from headings or lists', () => {
+    const list = '<ul><li>Team<ul><li>Guest</li></ul></li></ul>';
+    const description =
+      '<section data-description-section="recommend"><h2>이럴 때 편리해요</h2><p>First</p>' +
+      list +
+      '<p>Second</p></section><p>Outside</p>' +
+      '<section data-description-section="plain"><h2>장점이라는 제목</h2><p>Plain text</p></section>' +
+      '<section data-description-section="caution"><h2>확인해 주세요</h2><p>Check permissions</p></section>';
+    act(() => {
+      root?.render(<ProductDescription.ViewComponent description={description} />);
+    });
+
+    const recommendation = container.querySelector('.border-leaf-200\\/90');
+    expect(recommendation?.textContent).toBe('이럴 때 편리해요FirstTeamGuestSecond');
+    expect(recommendation?.querySelector('ul')?.outerHTML).toBe(list);
+    expect(container.querySelectorAll('.border-leaf-200\\/90')).toHaveLength(1);
+    expect(container.querySelector('.border-yellow-200\\/90')?.textContent).toBe('확인해 주세요Check permissions');
+    expect(container.textContent).toContain('Outside장점이라는 제목Plain text');
+  });
+
   it.each(['ul', 'ol'])('preserves mixed nested lists inside a highlighted %s', listTag => {
     const list = `<${listTag}><li>Parent<ol start="3"><li>Nested first</li><li>Nested second<ul><li>Deep child</li></ul></li></ol></li><li>Sibling</li></${listTag}>`;
     act(() => {

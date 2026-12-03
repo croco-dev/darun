@@ -49,7 +49,10 @@ describe('ProductDescriptionRenderer', () => {
     expect(html).toContain('<p>토스는 간편한 금융 서비스 &amp; 결제 앱입니다.</p>');
     expect(html).toContain('<h2>송금 &lt;기능&gt;</h2>');
     expect(html).toContain('<p>&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; 안전한 송금 제공</p>');
-    expect(html).toContain('<li>간편 송금을 &quot;자주&quot; 쓰는 사람</li>');
+    expect(html).toContain(
+      '<section data-description-section="recommend"><h2>이런 경우에 추천합니다</h2>\n' +
+        '<ul>\n<li>간편 송금을 &quot;자주&quot; 쓰는 사람</li>\n</ul></section>\n<p>유용한 앱입니다.</p>'
+    );
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('아쉽다면');
     expect(html).not.toContain('limitations');
@@ -94,7 +97,7 @@ describe('ProductDescriptionRenderer', () => {
       recommendedIf: [],
     };
     const html = renderProductDescriptionDocument(docWithoutRec);
-    expect(html).not.toContain('추천한다면 -');
+    expect(html).not.toContain('data-description-section');
     expect(html).not.toContain('<ul>');
   });
 

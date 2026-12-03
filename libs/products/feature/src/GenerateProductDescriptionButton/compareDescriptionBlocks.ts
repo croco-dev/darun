@@ -9,14 +9,15 @@ export type DescriptionList = {
   items: { content: DescriptionContent[]; value?: number }[];
 };
 
-type QuoteBoundary = 'single' | 'start' | 'middle' | 'end';
+type GroupBoundary = 'single' | 'start' | 'middle' | 'end';
 
 type DescriptionBlock = {
   kind: string;
   content: DescriptionContent[];
   list: DescriptionList | null;
   media: string[];
-  quoteBoundaries: QuoteBoundary[];
+  quoteBoundaries: GroupBoundary[];
+  section?: { label: string; boundary: GroupBoundary };
   markup: string;
   meaning: string;
 };
@@ -109,13 +110,22 @@ function readDescriptionBlocks(html: string): DescriptionBlock[] {
   function read(node: Node): DescriptionBlock[] {
     const element = node instanceof Element ? node : null;
     const tag = element?.tagName ?? '';
-    if (element && groupTags.has(tag) && element.querySelector('p, h1, h2, h3, h4, h5, h6, ol, ul, table')) {
+    const sectionKind =
+      tag === 'SECTION' && element?.parentNode === fragment ? element.getAttribute('data-description-section') : null;
+    if (
+      element &&
+      (sectionKind !== null ||
+        (groupTags.has(tag) && element.querySelector('p, h1, h2, h3, h4, h5, h6, ol, ul, table')))
+    ) {
       const blocks = Array.from(element.childNodes).flatMap(read);
-      if (tag !== 'BLOCKQUOTE') return blocks;
+      if (tag !== 'BLOCKQUOTE' && sectionKind === null) return blocks;
+      const label = sectionKind === 'recommend' ? '추천 상황' : sectionKind === 'caution' ? '유의점' : '일반 본문';
       return blocks.map((block, index) => {
         const boundary =
           blocks.length === 1 ? 'single' : index === 0 ? 'start' : index === blocks.length - 1 ? 'end' : 'middle';
-        return { ...block, quoteBoundaries: [boundary, ...block.quoteBoundaries] };
+        return sectionKind === null
+          ? { ...block, quoteBoundaries: [boundary, ...block.quoteBoundaries] }
+          : { ...block, section: { label, boundary } };
       });
     }
 
@@ -146,7 +156,12 @@ function readDescriptionBlocks(html: string): DescriptionBlock[] {
 }
 
 function sameFormatting(before: DescriptionBlock, after: DescriptionBlock): boolean {
-  return before.markup === after.markup && before.quoteBoundaries.join() === after.quoteBoundaries.join();
+  return (
+    before.markup === after.markup &&
+    before.quoteBoundaries.join() === after.quoteBoundaries.join() &&
+    before.section?.label === after.section?.label &&
+    before.section?.boundary === after.section?.boundary
+  );
 }
 
 export function compareDescriptionBlocks(currentHtml: string, candidateHtml: string): DescriptionChange[] {

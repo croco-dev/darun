@@ -9,6 +9,27 @@ import {
 } from '../codecs/htmlPlaceholderCodec';
 
 describe('Document placeholder fidelity', () => {
+  it('translates section text while preserving the explicit kind and nested lists', () => {
+    const source =
+      '<section data-description-section="caution"><h2>도입 조건</h2><p>팀과 공유</p>' +
+      '<ul><li>권한<ol><li>관리자</li></ol></li></ul></section><p>이어서</p>';
+    const encoded = encodeHtml(source);
+    const translated = decodeHtml(
+      encoded.encodedText
+        .replace('도입 조건', 'Before you start')
+        .replace('팀과 공유', 'Share with your team')
+        .replace('권한', 'Permissions')
+        .replace('관리자', 'Administrator')
+        .replace('이어서', 'Next'),
+      encoded
+    );
+    expect(translated).toBe(
+      '<section data-description-section="caution"><h2>Before you start</h2><p>Share with your team</p>' +
+        '<ul><li>Permissions<ol><li>Administrator</li></ol></li></ul></section><p>Next</p>'
+    );
+    expect(() => assertDocumentStructure(source, translated)).not.toThrow();
+  });
+
   it('이미지별 캡션과 출처 이름을 번역하고 이미지와 출처 링크의 대응을 보존한다', () => {
     const source =
       '<figure data-editor-image=""><img src="/search.png" alt="검색 화면"><figcaption><span>최근 검색어 확인</span> <small><a href="https://example.com/search?a=1&amp;b=2">검색 안내</a></small></figcaption></figure>' +

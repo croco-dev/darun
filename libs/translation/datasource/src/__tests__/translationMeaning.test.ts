@@ -56,6 +56,22 @@ describe('translationMeaning 표 셀 범위', () => {
   });
 });
 
+describe('translationMeaning 소개 구역', () => {
+  it('같은 제목과 내용이어도 추천을 유의점으로 바꾸면 의미가 달라진다', () => {
+    const recommendation = '<section data-description-section="recommend"><h2>도입 조건</h2><p>팀과 공유</p></section>';
+    const caution = '<section data-description-section="caution"><h2>도입 조건</h2><p>팀과 공유</p></section>';
+    expect(translationMeaning(recommendation)).not.toBe(translationMeaning(caution));
+  });
+
+  it('알 수 없는 표시 종류와 일반 본문을 같은 구역으로 해석한다', () => {
+    const unrecognized = '<section data-description-section="unknown"><p>설명</p></section>';
+    const regular = '<section data-description-section="plain"><p>설명</p></section>';
+    const unmarked = '<section><p>설명</p></section>';
+    expect(translationMeaning(unrecognized)).toBe(translationMeaning(regular));
+    expect(translationMeaning(unrecognized)).not.toBe(translationMeaning(unmarked));
+  });
+});
+
 describe('translationMeaning 목록 번호', () => {
   it.each([
     ['시작 번호', '<ol start="1"><li>본문</li><li>조건</li></ol>', '<ol start="5"><li>본문</li><li>조건</li></ol>'],

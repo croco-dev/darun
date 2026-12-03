@@ -289,6 +289,13 @@ export function translationMeaning(html: string): string {
     }
     if (!('tagName' in node) || presentation[node.tagName]) return children;
     const attributes = node.attrs.filter(attr => ['href', 'src', 'alt'].includes(attr.name));
+    if (node.tagName === 'section') {
+      const kind = node.attrs.find(attr => attr.name === 'data-description-section');
+      if (kind) {
+        const value = kind.value === 'recommend' || kind.value === 'caution' ? kind.value : 'plain';
+        attributes.push({ name: kind.name, value });
+      }
+    }
     if (node.tagName === 'td' || node.tagName === 'th') {
       for (const name of ['colspan', 'rowspan'] as const) {
         const span = cellSpan(node, name);

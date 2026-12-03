@@ -60,6 +60,14 @@ function splitIntoSections(content: DocumentFragment): Section[] {
 
   for (const node of Array.from(content.childNodes)) {
     const element = node.nodeType === 1 ? (node as Element) : null;
+    if (element?.matches('section[data-description-section]')) {
+      flushSection();
+      const kind = element.getAttribute('data-description-section');
+      const type = kind === 'recommend' ? 'recommend' : kind === 'caution' ? 'regret' : 'default';
+      if (element.innerHTML.trim()) sections.push({ type, html: element.innerHTML });
+      continue;
+    }
+
     if (element?.matches('h2, h3')) {
       flushSection();
       currentType = classifySection(element);

@@ -48,6 +48,7 @@ const EditProductDescriptionForm = bind(
         {descriptionReady ? (
           <Editor
             {...form.getInputProps('description')}
+            descriptionSections
             disabled={loading}
             editable={!loading}
             onImageUploadingChange={onImageUploadingChange}

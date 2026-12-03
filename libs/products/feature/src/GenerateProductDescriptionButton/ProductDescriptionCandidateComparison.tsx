@@ -35,6 +35,7 @@ const quoteLabels = {
   middle: '인용 계속',
   end: '인용 끝',
 };
+const sectionBoundaryLabels = { single: '', start: ' 시작', middle: ' 계속', end: ' 끝' };
 
 function ComparisonContent({ content }: { content: DescriptionContent[] }) {
   return (
@@ -72,11 +73,11 @@ function ComparisonList({ list }: { list: DescriptionList }) {
 
 export function ComparisonBlock({ block }: { block: Block | undefined }) {
   if (!block) return <span className="text-dark-400">—</span>;
+  const labels = [block.kind, ...block.quoteBoundaries.map(boundary => quoteLabels[boundary])];
+  if (block.section) labels.push(block.section.label + sectionBoundaryLabels[block.section.boundary]);
   return (
     <div className="min-w-0 space-y-1">
-      <p className="text-xs font-medium text-dark-600">
-        {[block.kind, ...block.quoteBoundaries.map(boundary => quoteLabels[boundary])].join(' · ')}
-      </p>
+      <p className="text-xs font-medium text-dark-600">{labels.join(' · ')}</p>
       {block.list ? <ComparisonList list={block.list} /> : <ComparisonContent content={block.content} />}
       {block.media.map((image, index) => (
         <p key={index}>{image}</p>
