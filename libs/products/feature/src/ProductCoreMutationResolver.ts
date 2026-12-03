@@ -1,6 +1,6 @@
 import { CreateProduct, EditProduct, GetProduct, GetProductTags, UpdateProductTag } from '@darun/products-domain';
 import { productDescriptionInvalidEditPrecondition, productNotFound } from '@darun/products-domain';
-import { AuthRole } from '@darun/utils-apollo-server';
+import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
 import { Arg, Authorized, Ctx, Mutation, Resolver } from 'type-graphql';
 import { CreateProductInput } from './graphs/CreateProduct';
 import { CreateProductPayload } from './graphs/CreateProduct';
@@ -90,9 +90,9 @@ export class ProductCoreMutationResolver {
   async editProduct(
     @Arg('slug') slug: string,
     @Arg('input') input: EditProductInput,
-    @Ctx() context?: { expectedDescriptionHash?: unknown }
+    @Ctx() context: Pick<GraphQLContext, 'getUserIdOrThrow'> & { expectedDescriptionHash?: unknown }
   ): Promise<EditProductPayload> {
-    const expectedDescriptionHash = input.description === undefined ? undefined : context?.expectedDescriptionHash;
+    const expectedDescriptionHash = input.description === undefined ? undefined : context.expectedDescriptionHash;
     if (
       expectedDescriptionHash != null &&
       (typeof expectedDescriptionHash !== 'string' || !/^[0-9a-f]{64}$/.test(expectedDescriptionHash))
@@ -109,6 +109,7 @@ export class ProductCoreMutationResolver {
       ...input,
       id: product.id,
       expectedDescriptionHash,
+      editorId: await context.getUserIdOrThrow(),
     });
 
     return {

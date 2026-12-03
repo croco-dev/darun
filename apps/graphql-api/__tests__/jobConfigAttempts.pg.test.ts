@@ -1495,6 +1495,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       .where(eq(productDescriptionJobs.id, desc.id));
     const applied = await graphql({
       schema,
+      contextValue: { getUserIdOrThrow: async () => 'fixture-editor' },
       source: `mutation { applyProductDescriptionCandidate(jobId: "${desc.id}") {
       alreadyApplied job { ${schedulingFields} appliedAt candidateHtml } } }`,
     });

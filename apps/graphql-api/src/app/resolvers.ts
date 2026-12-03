@@ -33,6 +33,7 @@ import {
 } from '@darun/translation-feature/server';
 import { NonEmptyArray } from 'type-graphql';
 import { AdminCompanyCorrectionsResolver } from './graphql/AdminCompanyCorrections.resolver';
+import { AdminProductContentHistoryResolver } from './graphql/AdminProductContentHistory.resolver';
 import { AdminProductContentReviewsResolver } from './graphql/AdminProductContentReviews.resolver';
 import { AdminProductPublishReviewFieldResolver } from './graphql/AdminProductPublishReview.field.resolver';
 import { AdminProductPublishReviewQueryResolver } from './graphql/AdminProductPublishReview.query.resolver';
@@ -45,6 +46,7 @@ import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
 export const resolvers: NonEmptyArray<Function> = [
   HealthResolver,
   AdminCompanyCorrectionsResolver,
+  AdminProductContentHistoryResolver,
   AdminProductContentReviewsResolver,
   AdminProductUsageConditionsResolver,
   AdminProductVisibilityResolver,

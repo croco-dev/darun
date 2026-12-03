@@ -1243,13 +1243,14 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     await db.update(products).set({ description: '<p>human edit</p>' }).where(eq(products.id, product.id));
     const source =
       'mutation($jobId: String!) { applyProductDescriptionCandidate(jobId: $jobId) { alreadyApplied product { description } } }';
-    const stale = await graphql({ schema, source, variableValues: { jobId: job.id } });
+    const contextValue = { getUserIdOrThrow: async () => 'fixture-editor' };
+    const stale = await graphql({ schema, source, variableValues: { jobId: job.id }, contextValue });
     expect(stale.errors?.[0]?.extensions.code).toBe('STALE_CANDIDATE');
     await db
       .update(productDescriptionJobs)
       .set({ appliedAt: new Date(), status: 'failed', candidateHtml: null })
       .where(eq(productDescriptionJobs.id, job.id));
-    const historical = await graphql({ schema, source, variableValues: { jobId: job.id } });
+    const historical = await graphql({ schema, source, variableValues: { jobId: job.id }, contextValue });
     expect(historical.errors).toBeUndefined();
     expect(historical.data?.applyProductDescriptionCandidate).toMatchObject({
       alreadyApplied: true,

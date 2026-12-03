@@ -6,7 +6,7 @@ export interface ProductRepository {
   publishById(id: string, reviewToken?: string): Promise<Product>;
   /** Company association is not canonical content; preserve other fields without collecting evidence. */
   registerCompanyById(id: string, companyId: string): Promise<Product>;
-  updateById(id: string, modifier: (product: Product) => Product): Promise<Product>;
+  updateById(id: string, modifier: (product: Product) => Product, editorId?: string): Promise<Product>;
   replaceCategoryIds(id: string, categoryIds: string[]): Promise<string[]>;
   findAllByBeforeIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]>;
   findAllByAfterIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]>;

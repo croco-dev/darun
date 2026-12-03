@@ -14,7 +14,7 @@ export interface ProductDescriptionApplySession {
   findJob(jobId: string, lock: boolean): Promise<ProductDescriptionJobEntity | null>;
   findLockedProduct(productId: string): Promise<Product | null>;
   assembleLocked(productId: string): Promise<AssembledProductDescriptionEvidence>;
-  applyLocked(input: { productId: string; candidateHtml: string }): Promise<Product>;
+  applyLocked(input: { productId: string; candidateHtml: string; editorId?: string }): Promise<Product>;
   markAppliedLocked(jobId: string, appliedAt: Date): Promise<ProductDescriptionJobEntity>;
 }
 
@@ -36,7 +36,13 @@ export type ApplyProductDescriptionCandidateResult = {
 export class ApplyProductDescriptionCandidate {
   constructor(@Inject(ProductDescriptionApplyStoreToken) private readonly applyStore: ProductDescriptionApplyStore) {}
 
-  async execute({ jobId }: { jobId: string }): Promise<ApplyProductDescriptionCandidateResult> {
+  async execute({
+    jobId,
+    editorId,
+  }: {
+    jobId: string;
+    editorId?: string;
+  }): Promise<ApplyProductDescriptionCandidateResult> {
     return this.applyStore.transaction.run(async store => {
       // The first read discovers the owner only. Revalidate the job after locking Product.
       const discovered = await store.findJob(jobId, false);
@@ -64,7 +70,11 @@ export class ApplyProductDescriptionCandidate {
       ) {
         throw productDescriptionStaleCandidate();
       }
-      const updatedProduct = await store.applyLocked({ productId: product.id, candidateHtml: job.candidateHtml });
+      const updatedProduct = await store.applyLocked({
+        productId: product.id,
+        candidateHtml: job.candidateHtml,
+        editorId,
+      });
       const updatedJob = await store.markAppliedLocked(job.id, new Date());
       return { product: updatedProduct, job: updatedJob, alreadyApplied: false };
     });

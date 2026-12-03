@@ -99,6 +99,26 @@ type AdminProductCategorySelection {
   productId: ID!
 }
 
+enum AdminProductContentChangeReason {
+  CANDIDATE
+  MANUAL
+  RESTORE
+}
+
+type AdminProductContentHistoryEntry {
+  changedAt: DateTimeISO!
+  editorId: ID
+  previousRevision: String!
+  reason: AdminProductContentChangeReason!
+  revision: String!
+}
+
+type AdminProductContentHistoryPage {
+  entries: [AdminProductContentHistoryEntry!]!
+  nextBefore: String
+  productId: ID!
+}
+
 type AdminProductContentReviewDetail {
   description: String
   due: Boolean!
@@ -156,6 +176,13 @@ enum AdminProductContentReviewStatus {
   CHANGED
   CURRENT
   UNREVIEWED
+}
+
+type AdminProductContentSnapshot {
+  description: String
+  name: String!
+  revision: String!
+  summary: String!
 }
 
 type AdminProductFlowConnection {
@@ -578,6 +605,7 @@ type Mutation {
   requestProductResearch(input: RequestProductResearchInput!): ProductResearchJob!
   requestProductTranslation(productId: String, slug: String): TranslationJob!
   requestTranslation(entityId: String!, entityType: String!, fields: [String!]!): TranslationJob!
+  restoreAdminProductContent(input: RestoreAdminProductContentInput!): Product!
 
   """
   관리자만 호출할 수 있다. 각 kind 최신 failed intent만 재예약하며 실패 번역은 새 logical job으로 연결한다. canonical 원문과 과거 job 이력은 유지하고 완료되지 않은 예약을 성공으로 표시하지 않는다. 실패한 최신 intent가 없으면 CONTENT_SYNC_NOT_RETRYABLE.
@@ -874,9 +902,12 @@ type Query {
   adminCompanyDetail(id: ID!): AdminCompanyDetail
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection
+  adminProductContentHistory(before: String, slug: String!): AdminProductContentHistoryPage
+  adminProductContentRestorePreview(before: Boolean!, productId: ID!, sourceRevision: String!): AdminProductContentSnapshot
   adminProductContentReview(slug: String!): AdminProductContentReviewDetail
   adminProductContentReviewHistory(before: String, productId: ID!): AdminProductContentReviewHistory!
   adminProductContentReviewPage(after: String, filter: AdminProductContentReviewFilter!): AdminProductContentReviewPage!
+  adminProductContentSnapshot(before: Boolean! = false, productId: ID!, sourceRevision: String): AdminProductContentSnapshot
   adminProductFlow(id: String!): VisualFlow
   adminProductFlowSummaries(after: String, first: Int! = 24, productSlug: String!): AdminProductFlowConnection!
   adminProductFlows(productSlug: String!): [VisualFlow!]!
@@ -1009,6 +1040,13 @@ type ResearchTextGraph {
   anchors: [ResearchAnchorGraph!]!
   evidenceType: String!
   value: String!
+}
+
+input RestoreAdminProductContentInput {
+  expectedRevision: String!
+  productId: ID!
+  restoreBefore: Boolean!
+  sourceRevision: String!
 }
 
 input RetryProductResearchInput {

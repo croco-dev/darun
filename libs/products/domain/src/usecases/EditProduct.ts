@@ -26,6 +26,7 @@ export class EditProduct {
     description,
     expectedDescriptionHash,
     logoUrl,
+    editorId,
   }: {
     id: string;
     name?: string;
@@ -33,34 +34,39 @@ export class EditProduct {
     description?: string | null;
     expectedDescriptionHash?: string | null;
     logoUrl?: string;
+    editorId?: string;
   }): Promise<Product> {
     const lengthError = getProductInfoLengthError('name', name) ?? getProductInfoLengthError('summary', summary);
     if (lengthError) throw productInvalidArgs(lengthError);
 
-    return this.productRepository.updateById(id, product => {
-      if (description !== undefined && expectedDescriptionHash !== undefined) {
-        const currentHash = product.description == null ? null : computeSha256(product.description);
-        if (currentHash !== expectedDescriptionHash) throw productDescriptionEditConflict();
-      }
-
-      let nextDescription = description;
-      if (description !== undefined) {
-        const { block } = splitProductUsageConditions(product.description ?? '');
-        const body = block && description?.endsWith(block) ? description.slice(0, -block.length) : description;
-        if (body?.includes(USAGE_CONDITIONS_HTML_START.trim()) || body?.includes(USAGE_CONDITIONS_HTML_END.trim())) {
-          throw productInvalidArgs('사용 조건은 전용 편집 화면에서 수정해 주세요.');
+    return this.productRepository.updateById(
+      id,
+      product => {
+        if (description !== undefined && expectedDescriptionHash !== undefined) {
+          const currentHash = product.description == null ? null : computeSha256(product.description);
+          if (currentHash !== expectedDescriptionHash) throw productDescriptionEditConflict();
         }
-        nextDescription = block ? (body ?? '') + block : body;
-      }
 
-      product.update({
-        name,
-        summary,
-        description: nextDescription,
-        logoUrl,
-      });
+        let nextDescription = description;
+        if (description !== undefined) {
+          const { block } = splitProductUsageConditions(product.description ?? '');
+          const body = block && description?.endsWith(block) ? description.slice(0, -block.length) : description;
+          if (body?.includes(USAGE_CONDITIONS_HTML_START.trim()) || body?.includes(USAGE_CONDITIONS_HTML_END.trim())) {
+            throw productInvalidArgs('사용 조건은 전용 편집 화면에서 수정해 주세요.');
+          }
+          nextDescription = block ? (body ?? '') + block : body;
+        }
 
-      return product;
-    });
+        product.update({
+          name,
+          summary,
+          description: nextDescription,
+          logoUrl,
+        });
+
+        return product;
+      },
+      editorId
+    );
   }
 }

@@ -1,8 +1,8 @@
 import { ApplyProductDescriptionCandidate, GetProduct, PublishProduct } from '@darun/products-domain';
 import { productNotFound } from '@darun/products-domain';
-import { AuthRole } from '@darun/utils-apollo-server';
+import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
-import { Arg, Authorized, Mutation, Resolver } from 'type-graphql';
+import { Arg, Authorized, Ctx, Mutation, Resolver } from 'type-graphql';
 import { ApplyProductDescriptionCandidatePayload } from './graphs/ApplyProductDescriptionCandidate';
 import { Product } from './graphs/Product';
 import { PublishProductInput } from './graphs/PublishProduct';
@@ -50,18 +50,22 @@ export class ProductPublishMutationResolver extends ProductMediaMutationResolver
   @Authorized([AuthRole.Admin])
   @Mutation(() => ApplyProductDescriptionCandidatePayload)
   async applyProductDescriptionCandidate(
-    @Arg('jobId') jobId: string
+    @Arg('jobId') jobId: string,
+    @Ctx() context: Pick<GraphQLContext, 'getUserIdOrThrow'>
   ): Promise<ApplyProductDescriptionCandidatePayload> {
     if (!this.applyProductDescriptionCandidateUseCase) {
       throw new Error('ApplyProductDescriptionCandidate usecase가 주입되지 않았습니다.');
     }
 
-    const result = await this.applyProductDescriptionCandidateUseCase.execute({ jobId }).catch((error: unknown) => {
-      if (error instanceof Error && 'code' in error && error.code === 'STALE_CANDIDATE') {
-        throw new GraphQLError(error.message, { extensions: { code: 'STALE_CANDIDATE' } });
-      }
-      throw error;
-    });
+    const editorId = await context.getUserIdOrThrow();
+    const result = await this.applyProductDescriptionCandidateUseCase
+      .execute({ jobId, editorId })
+      .catch((error: unknown) => {
+        if (error instanceof Error && 'code' in error && error.code === 'STALE_CANDIDATE') {
+          throw new GraphQLError(error.message, { extensions: { code: 'STALE_CANDIDATE' } });
+        }
+        throw error;
+      });
     const { product: updatedProduct, job, alreadyApplied } = result;
 
     return {

@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { Container, Token } from 'typedi';
+import { productContentHistory, productContentSnapshot } from '../entities/ProductContentHistorySchema';
 import { products } from '../entities/ProductSchema';
 import {
   readProductDescriptionEvidenceSources,
@@ -90,7 +91,11 @@ function presentation(source: ProductContentSource): string {
 }
 
 /** Capture under the Product-first mutex; finish must run before the owning transaction returns. */
-export async function beginProductContentWrite(tx: ProductSourceTransaction, productId: string) {
+export async function beginProductContentWrite(
+  tx: ProductSourceTransaction,
+  productId: string,
+  author?: Pick<typeof productContentHistory.$inferInsert, 'reason' | 'editorId'>
+) {
   const before = await readProductDescriptionEvidenceSources(tx, productId);
   return async (presentationEdited = false) => {
     const after = await readProductDescriptionEvidenceSources(tx, productId);
@@ -115,6 +120,28 @@ export async function beginProductContentWrite(tx: ProductSourceTransaction, pro
         updatedAt: products.updatedAt,
       });
     if (!row) throw new Error('Product content revision write failed');
+    const beforeText = productContentSnapshot(before.product);
+    const afterText = productContentSnapshot(after.product);
+    if (
+      beforeText.name !== afterText.name ||
+      beforeText.summary !== afterText.summary ||
+      beforeText.description !== afterText.description
+    ) {
+      try {
+        await tx.insert(productContentHistory).values({
+          productId,
+          previousRevision: before.product.contentRevision,
+          revision: row.contentRevision,
+          before: beforeText,
+          after: afterText,
+          reason: author?.reason ?? 'MANUAL',
+          editorId: author?.editorId ?? null,
+          changedAt: row.updatedAt ?? new Date(),
+        });
+      } catch {
+        throw new Error('Could not record product content history');
+      }
+    }
     if (after.product.publishedAt && (contentChanged || visibilityChanged))
       await Container.get(ProductContentSyncRegistrarToken).register(tx, {
         before,

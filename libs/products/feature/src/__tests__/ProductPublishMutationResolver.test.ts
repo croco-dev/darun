@@ -92,12 +92,13 @@ describe('ProductPublishMutationResolver', () => {
       updatedAt: new Date(),
     };
     apply.execute.mockResolvedValue({ product, job, alreadyApplied: true });
-    await expect(resolver.applyProductDescriptionCandidate('candidate')).resolves.toMatchObject({
+    const context = { getUserIdOrThrow: async () => 'verified-editor' };
+    await expect(resolver.applyProductDescriptionCandidate('candidate', context)).resolves.toMatchObject({
       product,
       alreadyApplied: true,
       job: { id: 'candidate' },
     });
-    expect(apply.execute).toHaveBeenCalledWith({ jobId: 'candidate' });
+    expect(apply.execute).toHaveBeenCalledWith({ jobId: 'candidate', editorId: 'verified-editor' });
   });
 
   it('stale candidate를 명확한 GraphQL 오류로 전달한다', async () => {
@@ -105,7 +106,8 @@ describe('ProductPublishMutationResolver', () => {
     apply.execute.mockRejectedValue(
       Object.assign(new Error('사람 편집 뒤 후보가 만료되었습니다.'), { code: 'STALE_CANDIDATE' })
     );
-    await expect(resolver.applyProductDescriptionCandidate('candidate')).rejects.toMatchObject({
+    const context = { getUserIdOrThrow: async () => 'verified-editor' };
+    await expect(resolver.applyProductDescriptionCandidate('candidate', context)).rejects.toMatchObject({
       extensions: { code: 'STALE_CANDIDATE' },
     });
   });

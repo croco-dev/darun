@@ -12,6 +12,7 @@ export {
 export { FeatureMutationResolver } from './Feature.mutation.resolver';
 export { FeatureQueryResolver } from './Feature.query.resolver';
 export { ProductConnection } from './graphs/ProductPagination';
+export { Product } from './graphs/Product';
 export { ProductCoreMutationResolver } from './ProductCoreMutationResolver';
 export { ProductMediaMutationResolver } from './ProductMediaMutationResolver';
 export { ProductMutationResolver } from './Product.mutation.resolver';

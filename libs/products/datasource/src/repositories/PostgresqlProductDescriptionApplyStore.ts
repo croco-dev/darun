@@ -58,7 +58,10 @@ export class PostgresqlProductDescriptionApplyStore implements ProductDescriptio
       assembleLocked: async productId =>
         projectProductDescriptionEvidence(await readProductDescriptionEvidenceSources(tx, productId)),
       applyLocked: async input => {
-        const finishContentWrite = await beginProductContentWrite(tx, input.productId);
+        const finishContentWrite = await beginProductContentWrite(tx, input.productId, {
+          reason: 'CANDIDATE',
+          editorId: input.editorId,
+        });
         const [row] = await tx
           .update(products)
           .set({ description: input.candidateHtml, updatedAt: new Date() })

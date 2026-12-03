@@ -1448,6 +1448,9 @@ importers:
       mongoose:
         specifier: 'catalog:'
         version: 9.9.5
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
       reflect-metadata:
         specifier: 'catalog:'
         version: 0.2.2
