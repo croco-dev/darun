@@ -59,9 +59,11 @@ function validateListLimit(first: number, max: number): number {
   return limit;
 }
 
-function selectsProductDescription(info: GraphQLResolveInfo): boolean {
+function selectsProductDescription(info?: GraphQLResolveInfo, containers: string[] = []): boolean {
+  if (!info) return true;
+  const path = [...containers, 'description'];
   const visitedFragments = new Set<string>();
-  const selectsDescription = (selectionSet?: SelectionSetNode): boolean =>
+  const selectsDescription = (selectionSet: SelectionSetNode | undefined, depth = 0): boolean =>
     selectionSet?.selections.some(selection => {
       if (
         getDirectiveValues(GraphQLSkipDirective, selection, info.variableValues)?.if === true ||
@@ -70,17 +72,21 @@ function selectsProductDescription(info: GraphQLResolveInfo): boolean {
         return false;
       }
       if (selection.kind === Kind.FIELD) {
-        return selection.name.value === 'description';
+        return (
+          selection.name.value === path[depth] &&
+          (depth === path.length - 1 || selectsDescription(selection.selectionSet, depth + 1))
+        );
       }
       if (selection.kind === Kind.INLINE_FRAGMENT) {
-        return selectsDescription(selection.selectionSet);
+        return selectsDescription(selection.selectionSet, depth);
       }
       const name = selection.name.value;
-      if (visitedFragments.has(name)) {
+      const fragment = `${depth}:${name}`;
+      if (visitedFragments.has(fragment)) {
         return false;
       }
-      visitedFragments.add(name);
-      return selectsDescription(info.fragments[name]?.selectionSet);
+      visitedFragments.add(fragment);
+      return selectsDescription(info.fragments[name]?.selectionSet, depth);
     }) ?? false;
 
   return info.fieldNodes.some(node => selectsDescription(node.selectionSet));
@@ -115,8 +121,12 @@ export class ProductQueryResolver {
     return locale === 'en' ? 'en' : 'ko';
   }
 
-  private async translateProduct(product: PublishedProduct, locale: string): Promise<ProductRead> {
-    const [translatedProduct] = await this.translateProducts([product], locale);
+  private async translateProduct(
+    product: PublishedProduct,
+    locale: string,
+    includeDescription: boolean
+  ): Promise<ProductRead> {
+    const [translatedProduct] = await this.translateProducts([product], locale, includeDescription);
 
     return translatedProduct;
   }
@@ -124,7 +134,7 @@ export class ProductQueryResolver {
   private async translateProducts(
     products: PublishedProduct[],
     locale: string,
-    includeDescription = true
+    includeDescription: boolean
   ): Promise<ProductRead[]> {
     const normalizedLocale = this.normalizeLocale(locale);
 
@@ -201,7 +211,7 @@ export class ProductQueryResolver {
     const products = await this.getRecentProductsUseCase.execute({
       limit: validateListLimit(first, MAX_LIST_LIMIT),
     });
-    const translated = await this.translateProducts(products, locale, info ? selectsProductDescription(info) : true);
+    const translated = await this.translateProducts(products, locale, selectsProductDescription(info));
     return translated;
   }
 
@@ -214,14 +224,15 @@ export class ProductQueryResolver {
     const products = await this.getRankedProductsUseCase.execute({
       limit: validateListLimit(first, MAX_LIST_LIMIT),
     });
-    const translated = await this.translateProducts(products, locale, info ? selectsProductDescription(info) : true);
+    const translated = await this.translateProducts(products, locale, selectsProductDescription(info));
     return translated;
   }
 
   @Query(() => Product, { nullable: true })
   public async product(
     @Arg('id', () => ID) id: string,
-    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Info() info?: GraphQLResolveInfo
   ) {
     const product = await this.getPublishedProductUseCase.execute({ id });
 
@@ -229,13 +240,14 @@ export class ProductQueryResolver {
       return product;
     }
 
-    return this.translateProduct(product, locale);
+    return this.translateProduct(product, locale, selectsProductDescription(info));
   }
 
   @Query(() => Product, { nullable: true })
   public async productBySlug(
     @Arg('slug', () => String) slug: string,
-    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Info() info?: GraphQLResolveInfo
   ) {
     const product = await this.getPublishedProductUseCase.execute({ slug });
 
@@ -243,7 +255,7 @@ export class ProductQueryResolver {
       return product;
     }
 
-    return this.translateProduct(product, locale);
+    return this.translateProduct(product, locale, selectsProductDescription(info));
   }
 
   @Query(() => Int)
@@ -254,7 +266,8 @@ export class ProductQueryResolver {
   @Query(() => [Product])
   public async searchProducts(
     @Arg('query', () => String) query: string,
-    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Info() info?: GraphQLResolveInfo
   ) {
     const searchableProducts = await this.searchProductUseCase.execute({
       query,
@@ -267,7 +280,8 @@ export class ProductQueryResolver {
 
     const translated = await this.translateProducts(
       products.filter((product): product is PublishedProduct => Boolean(product)).slice(0, MAX_SEARCH_RESULTS),
-      locale
+      locale,
+      selectsProductDescription(info)
     );
     return translated;
   }
@@ -452,22 +466,29 @@ export class ProductQueryResolver {
   }
 
   @FieldResolver(() => [Product])
-  public async alternatives(@Root() product: ProductRead) {
-    return (await this.readPublicAlternativeProducts(product)).map(alternative => alternative.product);
+  public async alternatives(@Root() product: ProductRead, @Info() info?: GraphQLResolveInfo) {
+    return (await this.readPublicAlternativeProducts(product, selectsProductDescription(info))).map(
+      alternative => alternative.product
+    );
   }
 
   @FieldResolver(() => [ProductAlternative], { name: 'alternativeDetails' })
-  public async alternativeDetails(@Root() product: ProductRead): Promise<ProductAlternative[]> {
+  public async alternativeDetails(
+    @Root() product: ProductRead,
+    @Info() info?: GraphQLResolveInfo
+  ): Promise<ProductAlternative[]> {
     if (!(await this.getPublishedProductUseCase.execute({ id: product.id }))) return [];
     const locale = this.normalizeLocale(product.locale ?? 'ko');
-    return (await this.readPublicAlternativeProducts(product)).map(({ product, description }) => ({
-      product,
-      reason: (locale === 'en' ? description?.reasonEn : description?.reasonKo) ?? null,
-      difference: (locale === 'en' ? description?.differenceEn : description?.differenceKo) ?? null,
-    }));
+    return (await this.readPublicAlternativeProducts(product, selectsProductDescription(info, ['product']))).map(
+      ({ product, description }) => ({
+        product,
+        reason: (locale === 'en' ? description?.reasonEn : description?.reasonKo) ?? null,
+        difference: (locale === 'en' ? description?.differenceEn : description?.differenceKo) ?? null,
+      })
+    );
   }
 
-  private async readPublicAlternativeProducts(product: ProductRead) {
+  private async readPublicAlternativeProducts(product: ProductRead, includeDescription: boolean) {
     const alternativeProducts = await this.getAlternativeProductsUseCase.execute({
       productId: product.id,
     });
@@ -477,7 +498,7 @@ export class ProductQueryResolver {
     const products = results.filter((product): product is PublishedProduct => product !== null);
 
     const descriptions = new Map(alternativeProducts.map(row => [row.alternativeProductId, row.description]));
-    return (await this.translateProducts(products, product.locale ?? 'ko')).map(product => ({
+    return (await this.translateProducts(products, product.locale ?? 'ko', includeDescription)).map(product => ({
       product,
       description: descriptions.get(product.id),
     }));
@@ -496,7 +517,8 @@ export class ProductQueryResolver {
     @Arg('slug', () => String) slug: string,
     @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
     @Arg('first', () => Int, { defaultValue: 24 }) first: number,
-    @Arg('after', () => String, { nullable: true }) after?: string
+    @Arg('after', () => String, { nullable: true }) after?: string,
+    @Info() info?: GraphQLResolveInfo
   ) {
     const limit = validateListLimit(first, MAX_LIST_LIMIT);
     const afterId = after ? Cursor.decode(after, ['id'] as const).id : undefined;
@@ -505,7 +527,12 @@ export class ProductQueryResolver {
       limit: limit + 1,
       afterId,
     });
-    return this.productConnection(await this.translateProducts(products, locale), getTotalCount, limit, after);
+    return this.productConnection(
+      await this.translateProducts(products, locale, selectsProductDescription(info, ['edges', 'node'])),
+      getTotalCount,
+      limit,
+      after
+    );
   }
 
   @Query(() => ProductConnection)
@@ -594,7 +621,8 @@ export class ProductQueryResolver {
   @Query(() => Product, { nullable: true })
   public async tempProductBySlug(
     @Arg('slug', () => String) slug: string,
-    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Info() info?: GraphQLResolveInfo
   ) {
     const product = await this.getProductUseCase.execute({ slug });
 
@@ -603,6 +631,9 @@ export class ProductQueryResolver {
     }
 
     // The error policy follows this authorized root even in an operation with public reads.
-    return { ...(await this.translateProduct(product, locale)), [adminProductRead]: true } satisfies ProductRead;
+    return {
+      ...(await this.translateProduct(product, locale, selectsProductDescription(info))),
+      [adminProductRead]: true,
+    } satisfies ProductRead;
   }
 }

@@ -1,7 +1,16 @@
+import { productContentFieldRevision } from '@darun/products-datasource';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { PostgresqlTranslationJobRepository } from '@darun/translation-datasource';
+import {
+  assertProductTranslationDocument,
+  PostgresqlTranslationJobRepository,
+  translationOverrides,
+} from '@darun/translation-datasource';
 import {
   computeSourceHash,
+  productTranslationFields,
+  selectTranslation,
+  validateTranslationText,
+  type ProductTranslationField,
   translationFields,
   TranslationSourceStoreToken,
   type TranslationJobEntity,
@@ -20,7 +29,9 @@ import {
   activeProductFeature,
   productFeatures,
 } from '../../../../libs/products/datasource/src/entities/ProductFeaturesSchema';
+import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
 import { lockProductSource } from '../../../../libs/products/datasource/src/repositories/productSourceMutex';
+import { publicProduct } from '../../../../libs/products/datasource/src/repositories/publicProduct';
 import { translationJobs } from '../../../../libs/translation/datasource/src/entities/TranslationJobSchema';
 import { translations } from '../../../../libs/translation/datasource/src/entities/TranslationSchema';
 
@@ -33,6 +44,136 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
 
   read(request: TranslationSourceRequest): Promise<TranslationSourceSnapshot> {
     return this.db.transaction(tx => this.readLocked(tx, request));
+  }
+
+  readProductTranslationReview(productId: string) {
+    return this.db.transaction(async tx => {
+      const product = await lockProductSource(tx, productId);
+      const [state] = await tx
+        .select({
+          visible: sql<boolean>`${publicProduct}`,
+          name: productContentFieldRevision(products.id, 'name').mapWith(String),
+          summary: productContentFieldRevision(products.id, 'summary').mapWith(String),
+          description: productContentFieldRevision(products.id, 'description').mapWith(String),
+        })
+        .from(products)
+        .where(eq(products.id, productId));
+      if (!state) throw new Error('Product translation review state missing');
+      const machine = await tx
+        .select()
+        .from(translations)
+        .where(
+          and(
+            eq(translations.entityType, 'Product'),
+            eq(translations.entityId, productId),
+            eq(translations.locale, 'en'),
+            inArray(translations.field, [...productTranslationFields])
+          )
+        );
+      const overrides = await tx
+        .select()
+        .from(translationOverrides)
+        .where(
+          and(
+            eq(translationOverrides.entityType, 'Product'),
+            eq(translationOverrides.entityId, productId),
+            eq(translationOverrides.locale, 'en')
+          )
+        );
+      return productTranslationFields.map(field => {
+        const source = product[field] ?? '';
+        const sourceHash = computeSourceHash(source, field);
+        const sourceRevision = state[field];
+        const machineRow = machine.find(row => row.field === field);
+        const override = overrides.find(row => row.field === field);
+        const currentOverride = override?.sourceRevision.toString() === sourceRevision ? override : undefined;
+        const selected = selectTranslation(source, field, machineRow, currentOverride);
+        return {
+          field,
+          source,
+          sourceHash,
+          sourceRevision,
+          machineValue: machineRow?.value ?? null,
+          machineStatus: !machineRow ? 'missing' : machineRow.sourceHash === sourceHash ? 'current' : 'stale',
+          manualValue: override?.value ?? null,
+          manualStatus: !override?.value ? 'missing' : selected.origin === 'manual' ? 'current' : 'stale',
+          revision: override?.revision ?? null,
+          publishedValue: state.visible ? selected.value : null,
+          publishedOrigin: state.visible ? selected.origin : null,
+          fallbackReason: state.visible ? (selected.fallbackReason ?? null) : null,
+        };
+      });
+    });
+  }
+
+  updateProductTranslationOverride(input: {
+    productId: string;
+    field: ProductTranslationField;
+    sourceHash: string;
+    sourceRevision: string;
+    expectedRevision: number | null;
+    value: string | null;
+  }) {
+    return this.db.transaction(async tx => {
+      const product = await lockProductSource(tx, input.productId);
+      const source = product[input.field] ?? '';
+      if (computeSourceHash(source, input.field) !== input.sourceHash) return 'conflict';
+      const [state] = await tx
+        .select({ sourceRevision: productContentFieldRevision(products.id, input.field).mapWith(String) })
+        .from(products)
+        .where(eq(products.id, input.productId));
+      if (state?.sourceRevision !== input.sourceRevision) return 'conflict';
+
+      const key = { entityType: 'Product', entityId: input.productId, locale: 'en', field: input.field };
+      const [current] = await tx
+        .select()
+        .from(translationOverrides)
+        .where(
+          and(
+            eq(translationOverrides.entityType, key.entityType),
+            eq(translationOverrides.entityId, key.entityId),
+            eq(translationOverrides.locale, key.locale),
+            eq(translationOverrides.field, key.field)
+          )
+        );
+      if ((current?.revision ?? null) !== input.expectedRevision) return 'conflict';
+      if (input.value === null && !current?.value) return 'saved';
+
+      let value = input.value;
+      if (value !== null) {
+        try {
+          if (!source.trim() || !value.trim()) return 'invalid';
+          if (input.field === 'description') {
+            assertProductTranslationDocument(source, value);
+          } else {
+            value = validateTranslationText(source, value, input.field);
+          }
+        } catch {
+          return 'invalid';
+        }
+      }
+      // A cleared row retains its revision so an editor that saw an absent row cannot recreate it.
+      const update = {
+        sourceHash: input.sourceHash,
+        sourceRevision: BigInt(state.sourceRevision),
+        value,
+        revision: (current?.revision ?? 0) + 1,
+        updatedAt: new Date(),
+      };
+      await tx
+        .insert(translationOverrides)
+        .values({ ...key, ...update })
+        .onConflictDoUpdate({
+          target: [
+            translationOverrides.entityType,
+            translationOverrides.entityId,
+            translationOverrides.locale,
+            translationOverrides.field,
+          ],
+          set: update,
+        });
+      return 'saved';
+    });
   }
 
   /**

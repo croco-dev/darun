@@ -243,6 +243,29 @@ type AdminProductResearchJobSummary {
   status: String!
 }
 
+type AdminProductTranslationField {
+  fallbackReason: String
+  field: String!
+  machineStatus: String!
+  machineValue: String
+  manualStatus: String!
+  manualValue: String
+  publishedOrigin: String
+  publishedValue: String
+  revision: Int
+  source: String!
+  sourceHash: String!
+  sourceRevision: String!
+}
+
+input AdminProductTranslationOverrideInput {
+  expectedRevision: Int
+  field: String!
+  productId: String!
+  sourceHash: String!
+  sourceRevision: String!
+}
+
 type AdminProductUsageCondition {
   checkedOn: String!
   excerpt: String!
@@ -606,6 +629,7 @@ type Mutation {
   publishProduct(input: PublishProductInput!): PublishProductPayload!
   recordAdminProductContentReview(input: RecordAdminProductContentReviewInput!): AdminProductContentReviewRecord!
   registerProductCompany(input: RegisterProductCompanyInput!, slug: String!): RegisterProductCompanyPayload!
+  removeAdminProductTranslationOverride(input: AdminProductTranslationOverrideInput!): Boolean!
   reorderProductScreenshots(expectedCoverId: ID, expectedOrderIds: [ID!]!, orderedIds: [ID!]!, productId: ID!): Boolean!
   replaceFeatureScreenshotReferences(featureId: ID!, screenshotIds: [ID!]!): Boolean!
   replaceProductScreenshotImage(input: ReplaceProductScreenshotImageInput!): Screenshot!
@@ -621,6 +645,7 @@ type Mutation {
   retryProductDescriptionJob(id: String!, requestId: String): ProductDescriptionJob!
   retryProductResearch(input: RetryProductResearchInput, jobId: String!): ProductResearchJob
   retryTranslationJob(id: String!): TranslationJob!
+  saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
@@ -933,6 +958,7 @@ type Query {
   adminProductFlows(productSlug: String!): [VisualFlow!]!
   adminProductPublishReview(slug: String!): AdminProductPublishReview
   adminProductResearchJobs(after: String, first: Int! = 20): AdminProductResearchJobPage!
+  adminProductTranslationReview(productId: String!): [AdminProductTranslationField!]!
   adminProductUsageConditions(slug: String!): AdminProductUsageConditions
   adminProductVisibility(slug: String!): AdminProductVisibility
   adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
@@ -1078,6 +1104,15 @@ input ReviewedResearchFeatureInput {
   emoji: String
   name: String!
   summary: String!
+}
+
+input SaveAdminProductTranslationOverrideInput {
+  expectedRevision: Int
+  field: String!
+  productId: String!
+  sourceHash: String!
+  sourceRevision: String!
+  value: String!
 }
 
 input SaveAdminProductUsageConditionsInput {

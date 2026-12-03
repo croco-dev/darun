@@ -14,6 +14,7 @@ describe('TranslationService', () => {
       findMany: vi.fn(),
       upsert: vi.fn(),
       upsertMany: vi.fn(),
+      findProductOverrides: vi.fn<TranslationRepository['findProductOverrides']>().mockResolvedValue([]),
       findByEntity: vi.fn(),
     };
     service = new TranslationService(repository);
@@ -54,6 +55,40 @@ describe('TranslationService', () => {
       }
     }
   );
+
+  it.each(['machine', 'manual'])('preserves a current %s translation if the other lookup fails', async origin => {
+    const params = { entityType: 'Product', entityId: 'p', locale: 'en', field: 'name', koreanValue: '편집 도구' };
+    const hash = computeSourceHash(params.koreanValue, params.field);
+    const machine = {
+      ...params,
+      id: 'machine',
+      value: 'Editing tool',
+      sourceHash: hash,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    };
+    const manual = { entityId: 'p', field: 'name', value: 'An editor', sourceHash: hash, revision: 2 };
+    const failure = new Error('one translation source is unavailable');
+    const methods = mockedMethods(repository);
+    if (origin === 'manual') {
+      methods.findOne.mockRejectedValue(failure);
+      methods.findMany.mockRejectedValue(failure);
+      methods.findProductOverrides.mockResolvedValue([manual]);
+    } else {
+      methods.findOne.mockResolvedValue(machine);
+      methods.findMany.mockResolvedValue([machine]);
+      methods.findProductOverrides.mockRejectedValue(failure);
+    }
+
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const expected = origin === 'manual' ? manual.value : machine.value;
+      expect(await service.getTranslation(params)).toBe(expected);
+      expect(await service.getTranslations({ ...params, entries: [params] })).toEqual(new Map([['p:name', expected]]));
+    } finally {
+      log.mockRestore();
+    }
+  });
 
   describe('getTranslation', () => {
     it('returns koreanValue directly when locale is ko', async () => {

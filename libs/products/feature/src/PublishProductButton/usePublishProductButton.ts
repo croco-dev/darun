@@ -25,13 +25,14 @@ gql`
   }
 `;
 
-type PublishProductButtonProps = {
+export type PublishProductButtonProps = {
   slug: string;
+  onPublished?: (productId: string) => void;
 };
 
 type PublishConfirmation = { kind: 'review'; reviewToken: string } | { kind: 'legacy' };
 
-export function usePublishProductButton({ slug }: PublishProductButtonProps) {
+export function usePublishProductButton({ slug, onPublished }: PublishProductButtonProps) {
   const [reviewChanged, setReviewChanged] = useState(false);
   const { data, loading: isQueryLoading } = useQuery(TempProductOnPublishProductButtonDocument, {
     variables: {
@@ -43,8 +44,14 @@ export function usePublishProductButton({ slug }: PublishProductButtonProps) {
     {
       refetchQueries: [TempProductOnPublishProductButtonDocument],
       awaitRefetchQueries: true,
+      update: (_cache, { data }) => {
+        const productId = data?.publishProduct?.product?.id;
+        // The publication has committed even if the subsequent status query fails.
+        if (productId && onPublished) queueMicrotask(() => onPublished(productId));
+      },
       onCompleted: data => {
-        if (data?.publishProduct?.product?.id) {
+        const productId = data?.publishProduct?.product?.id;
+        if (productId) {
           notifications.show({
             message: '서비스가 노출 설정되었습니다.',
             color: 'teal',

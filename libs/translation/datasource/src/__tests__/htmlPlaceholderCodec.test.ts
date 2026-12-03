@@ -1,7 +1,12 @@
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { describe, expect, it } from 'vitest';
-import { assertDocumentStructure, decodeHtml, encodeHtml } from '../codecs/htmlPlaceholderCodec';
+import {
+  assertDocumentStructure,
+  assertProductTranslationDocument,
+  decodeHtml,
+  encodeHtml,
+} from '../codecs/htmlPlaceholderCodec';
 
 describe('Document placeholder fidelity', () => {
   it('이미지별 캡션과 출처 이름을 번역하고 이미지와 출처 링크의 대응을 보존한다', () => {
@@ -227,6 +232,47 @@ describe('Document placeholder fidelity', () => {
     const encoded = encodeHtml('<p>문장</p>');
     expect(() => decodeHtml(encoded.encodedText + '<script>bad</script>', encoded)).toThrow(/introduced HTML/);
   });
+
+  it.each([
+    ['Markdown', assertDocumentStructure],
+    ['상품 상세', assertProductTranslationDocument],
+  ])('%s의 HTML 템플릿 안에서도 링크 대상과 구조를 유지한다', (_surface, assertStructure) => {
+    const source = '<template>\n<a href="https://example.com/guide">안내</a>\n</template>';
+    const translated = source.replace('안내', 'Guide');
+    expect(() => assertStructure(source, translated)).not.toThrow();
+    expect(() => assertStructure(source, translated.replace('/guide', '/different'))).toThrow(/structure/);
+  });
+
+  it.each([
+    ['Markdown', assertDocumentStructure],
+    ['상품 상세', assertProductTranslationDocument],
+  ])('%s의 noscript 대체 콘텐츠에서도 링크 대상을 유지한다', (_surface, assertStructure) => {
+    const source = '<div><noscript><a href="https://example.com/guide">안내</a></noscript></div>';
+    const translated = source.replace('안내', 'Guide');
+    expect(() => assertStructure(source, translated)).not.toThrow();
+    expect(() => assertStructure(source, translated.replace('/guide', '/different'))).toThrow(/structure/);
+  });
+
+  it('상품 본문 교정은 내용과 링크 문구를 비우지 않으며 이미지 표현은 허용한다', () => {
+    expect(() => assertProductTranslationDocument('<p>안내</p>', '<p> </p>')).toThrow(/structure/);
+    expect(() => assertProductTranslationDocument('<a href="/guide">안내</a>', '<a href="/guide"> </a>')).toThrow(
+      /structure/
+    );
+    expect(() => assertProductTranslationDocument('[안내](/guide)', '[ ](/guide)')).toThrow(/structure/);
+    expect(() =>
+      assertProductTranslationDocument('<img src="/guide.png" alt="안내">', '<img src="/guide.png" alt="Guide">')
+    ).not.toThrow();
+  });
+
+  it.each(['<a href="/guide"><img src="/guide.png" alt="안내"></a>', '[![안내](/guide.png)](/guide)'])(
+    '이미지만 있는 링크의 대체 문구는 번역할 수 있고 비울 수 없다',
+    source => {
+      expect(() => assertProductTranslationDocument(source, source.replace('안내', 'Guide'))).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, source.replace('안내', ''))).toThrow(/structure/);
+      const decorative = source.replace('안내', '');
+      expect(() => assertProductTranslationDocument(decorative, decorative)).not.toThrow();
+    }
+  );
 
   it('문서의 들여쓰기 code block과 fence 본문은 placeholder로 숨겨져 원문 바이트로 복원한다', () => {
     const source = '한국어 설명\n\n    들여쓰기 코드 블록\n\n```\n펜스 코드\n```';

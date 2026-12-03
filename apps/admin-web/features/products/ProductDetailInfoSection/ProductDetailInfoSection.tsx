@@ -5,7 +5,7 @@ import { Button, ExternalLink } from '@darun/ui';
 import { AdminModal, AdminPanel } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
 import { useState } from 'react';
-import { ProductTranslationRecovery } from '../../llm-jobs/TranslationRecovery';
+import { ProductTranslationRecovery, ProductTranslationReviewSection } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { ProductVisibilityControl } from './ProductVisibilityControl';
 
@@ -55,10 +55,20 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
               <ProductTranslationRecovery slug={slug} />
             </div>
             <IndexProductButton key={searchStatusVersion} slug={slug} />
-            <PublishProductButton slug={slug} />
+            <PublishProductButton slug={slug} onPublished={productId => refreshTranslation({ productId })} />
           </div>
         </div>
-        <ProductVisibilityControl key={slug} slug={slug} onChanged={() => setSearchStatusVersion(value => value + 1)} />
+        <div className="border-t border-dark-200 px-5 py-3">
+          <ProductTranslationReviewSection slug={slug} />
+        </div>
+        <ProductVisibilityControl
+          key={slug}
+          slug={slug}
+          onChanged={productId => {
+            setSearchStatusVersion(value => value + 1);
+            refreshTranslation({ productId });
+          }}
+        />
       </AdminPanel>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="기본 정보 수정">
         <EditProductInfo

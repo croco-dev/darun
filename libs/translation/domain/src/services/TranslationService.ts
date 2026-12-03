@@ -1,7 +1,16 @@
 import { Inject, Service } from 'typedi';
 import type { TranslationRepository, UpsertTranslationParams } from '../repositories/TranslationRepository';
 import { TranslationRepositoryToken } from '../repositories/TranslationRepository';
-import { computeSourceHash } from '../utils/sourceHash';
+import { productTranslationFields, selectTranslation } from './productTranslationReview';
+
+async function readAvailable<T>(read: Promise<T> | T): Promise<T | undefined> {
+  try {
+    return await read;
+  } catch (error) {
+    console.error('Failed to read a translation source:', error);
+    return undefined;
+  }
+}
 
 type TranslationEntry = {
   entityId: string;
@@ -38,19 +47,16 @@ export class TranslationService {
     }
 
     try {
-      const translated = await this.translationRepository.findOne({
-        entityType,
-        entityId,
-        locale,
+      const [machine, overrides] = await Promise.all([
+        readAvailable(this.translationRepository.findOne({ entityType, entityId, locale, field })),
+        readAvailable(this.readOverrides(entityType, locale, [{ entityId, field }])),
+      ]);
+      return selectTranslation(
+        koreanValue,
         field,
-      });
-
-      if (translated?.value) {
-        const expectedHash = computeSourceHash(koreanValue, field);
-        if (translated.sourceHash && translated.sourceHash === expectedHash) {
-          return translated.value;
-        }
-      }
+        machine ?? undefined,
+        overrides?.find(row => row.field === field)
+      ).value;
     } catch (error) {
       console.error('Failed to fetch translation, falling back to default value:', error);
     }
@@ -76,28 +82,32 @@ export class TranslationService {
     }
 
     try {
-      const translatedRows = await this.translationRepository.findMany({
-        entityType,
-        locale,
-        entities: entries.map(({ entityId, field }) => ({ entityId, field })),
-      });
+      const entities = entries.map(({ entityId, field }) => ({ entityId, field }));
+      const [machineRows, overrideRows] = await Promise.all([
+        readAvailable(this.translationRepository.findMany({ entityType, locale, entities })),
+        readAvailable(this.readOverrides(entityType, locale, entities)),
+      ]);
 
-      const entryMap = new Map(entries.map(e => [`${e.entityId}:${e.field}`, e]));
-
-      for (const translatedRow of translatedRows) {
-        const key = `${translatedRow.entityId}:${translatedRow.field}`;
-        const entry = entryMap.get(key);
-        if (!entry) continue;
-
-        const expectedHash = computeSourceHash(entry.koreanValue, entry.field);
-        if (translatedRow.value && translatedRow.sourceHash && translatedRow.sourceHash === expectedHash) {
-          fallbackTranslations.set(key, translatedRow.value);
-        }
+      const key = ({ entityId, field }: { entityId: string; field: string }) => `${entityId}:${field}`;
+      const machines = new Map(machineRows?.map(row => [key(row), row]));
+      const overrides = new Map(overrideRows?.map(row => [key(row), row]));
+      for (const entry of entries) {
+        const entryKey = key(entry);
+        fallbackTranslations.set(
+          entryKey,
+          selectTranslation(entry.koreanValue, entry.field, machines.get(entryKey), overrides.get(entryKey)).value
+        );
       }
     } catch (error) {
       console.error('Failed to fetch translations, falling back to default values:', error);
     }
 
     return fallbackTranslations;
+  }
+
+  private readOverrides(entityType: string, locale: string, entries: Array<{ entityId: string; field: string }>) {
+    if (entityType !== 'Product' || locale !== 'en') return [];
+    const requested = entries.filter(({ field }) => productTranslationFields.some(supported => supported === field));
+    return requested.length ? this.translationRepository.findProductOverrides(requested) : [];
   }
 }

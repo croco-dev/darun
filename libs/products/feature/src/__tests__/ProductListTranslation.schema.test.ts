@@ -4,11 +4,12 @@ import { Product } from '@darun/products-domain';
 import { TranslationService, type TranslationRepository } from '@darun/translation-domain';
 import type * as GraphQL from 'graphql';
 import { buildSchemaSync } from 'type-graphql';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import {
   RankedProductsOnRankedProductListDocument,
   RecentProductsOnRecentProductListDocument,
+  SearchProductsOnSearchProductListDocument,
 } from '../../../../__generated__/graphql';
 import * as sourceHash from '../../../../translation/domain/src/utils/sourceHash';
 import { ProductQueryResolver } from '../Product.query.resolver';
@@ -51,9 +52,11 @@ function fixture() {
           !(row.entityId === 'p2' && row.field === 'description')
       )
     );
+  const findProductOverrides = vi.fn<TranslationRepository['findProductOverrides']>().mockResolvedValue([]);
   const translationRepository: TranslationRepository = {
     findMany,
     findOne: vi.fn(),
+    findProductOverrides,
     findByEntity: vi.fn(),
     upsert: vi.fn(),
     upsertMany: vi.fn(),
@@ -64,17 +67,17 @@ function fixture() {
     { execute: vi.fn().mockResolvedValue(products) } as never,
     unused,
     unused,
-    { execute: vi.fn().mockResolvedValue(products[0]) } as never,
+    { execute: vi.fn(async args => (args.ids ? products : products[0])) } as never,
     unused,
     { execute: vi.fn().mockResolvedValue(null) } as never,
     unused,
     unused,
     unused,
     unused,
-    unused,
+    { execute: vi.fn(async () => products.map(({ id }) => ({ id }))) } as never,
     unused,
     { execute: vi.fn().mockResolvedValue(42) } as never,
-    unused,
+    { execute: vi.fn(async () => ({ products, getTotalCount: async () => products.length })) } as never,
     new TranslationService(translationRepository),
     unused,
     unused
@@ -89,21 +92,32 @@ function fixture() {
     products,
     rows,
     findMany,
+    findProductOverrides,
     hash,
     run: (source: string, variableValues?: Record<string, unknown>) => graphql({ schema, source, variableValues }),
     runCard: (document: GraphQL.DocumentNode, locale: string) =>
       execute({ schema, document, variableValues: { locale } }),
+    search: () =>
+      execute({
+        schema,
+        document: SearchProductsOnSearchProductListDocument,
+        variableValues: { query: 'editor', locale: 'en' },
+      }),
   };
 }
 
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'product-list-translation-test'));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe('상품 카드 목록의 선택적 본문 번역', () => {
   it.each([
     ['recentProducts', RecentProductsOnRecentProductListDocument],
     ['rankedProducts', RankedProductsOnRankedProductListDocument],
   ] as const)('실제 %s 카드 문서는 본문 번역을 읽거나 hash하지 않는다', async (field, document) => {
-    const { runCard, findMany, hash, products } = fixture();
+    const { runCard, findMany, findProductOverrides, hash, products } = fixture();
     const result = await runCard(document, 'en');
     expect(result.errors).toBeUndefined();
     const cards = result.data?.[field] as Array<{
@@ -123,6 +137,7 @@ describe('상품 카드 목록의 선택적 본문 번역', () => {
     expect(findMany).toHaveBeenCalledTimes(1);
     expect(findMany.mock.calls[0][0].entities).toHaveLength(48);
     expect(findMany.mock.calls[0][0].entities.some(entry => entry.field === 'description')).toBe(false);
+    expect(findProductOverrides).toHaveBeenCalledExactlyOnceWith(findMany.mock.calls[0][0].entities);
     expect(hash.mock.calls.some(([, field]) => field === 'description')).toBe(false);
     expect(hash).toHaveBeenCalledTimes(48);
     const korean = await runCard(document, 'ko');
@@ -139,6 +154,45 @@ describe('상품 카드 목록의 선택적 본문 번역', () => {
       }))
     );
     expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'product(id: "p0", locale: "en") { name }',
+    'productBySlug(slug: "product-0", locale: "en") { name }',
+    'productsByCategory(slug: "editor", locale: "en") { edges { node { name } } }',
+  ])('본문을 선택하지 않은 조회에서 교정 본문을 읽지 않는다: %s', async selection => {
+    const { run, findMany, findProductOverrides } = fixture();
+    const result = await run(`{ ${selection} }`);
+    expect(result.errors).toBeUndefined();
+    const requested = findMany.mock.calls[0][0].entities;
+    expect(requested.length).toBeGreaterThan(0);
+    expect(requested.every(entry => entry.field !== 'description')).toBe(true);
+    expect(findProductOverrides).toHaveBeenCalledExactlyOnceWith(requested);
+  });
+
+  it('실제 검색 카드 문서는 교정 본문을 읽지 않는다', async () => {
+    const { search, findProductOverrides } = fixture();
+    const result = await search();
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toMatchObject({
+      searchProducts: expect.arrayContaining([expect.objectContaining({ name: 'English name 0' })]),
+    });
+    const requested = findProductOverrides.mock.calls[0][0];
+    expect(requested).toHaveLength(48);
+    expect(requested.every(entry => entry.field !== 'description')).toBe(true);
+  });
+
+  it('분류 목록의 fragment에서 선택한 본문은 번역한다', async () => {
+    const { run, findProductOverrides } = fixture();
+    const result = await run(`{
+      productsByCategory(slug: "editor", locale: "en") { edges { node { ...Body } } }
+    }
+    fragment Body on Product { text: description }`);
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toMatchObject({
+      productsByCategory: { edges: expect.arrayContaining([{ node: { text: 'English description 0' } }]) },
+    });
+    expect(findProductOverrides.mock.calls[0][0]).toContainEqual({ entityId: 'p0', field: 'description' });
   });
 
   it.each(['recentProducts', 'rankedProducts'])('alias와 중첩 fragment의 %s 본문을 한 번에 번역한다', async field => {

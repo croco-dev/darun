@@ -1,7 +1,10 @@
 export { findProductsLinkedToCompany, PostgresqlProductRepository } from './repositories/PostgresqlProductRepository';
 export { PostgresqlProductPublishReview } from './repositories/PostgresqlProductPublishReview';
 export { PostgresqlProductContentReviews } from './repositories/PostgresqlProductContentReviews';
-export { PostgresqlProductContentHistory } from './repositories/PostgresqlProductContentHistory';
+export {
+  PostgresqlProductContentHistory,
+  productContentFieldRevision,
+} from './repositories/PostgresqlProductContentHistory';
 export { PostgresqlProductUsageConditions } from './repositories/PostgresqlProductUsageConditions';
 export { PostgresqlProductLinkRepository } from './repositories/PostgresqlProductLinkRepository';
 export { PostgresqlProductTagRepository } from './repositories/PostgresqlProductTagRepository';
@@ -25,3 +28,4 @@ export {
   PRODUCT_DESCRIPTION_RENDERER_VERSION,
 } from './services/ProductDescriptionRenderer';
 export { validateProductDescriptionDocument } from './validators/productDescriptionDocumentValidator';
+export { isPublicProductId } from './repositories/publicProduct';

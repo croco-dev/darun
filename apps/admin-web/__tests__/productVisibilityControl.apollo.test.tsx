@@ -3,6 +3,9 @@ import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/cli
 import { ApolloProvider } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { usePublishProductButton } from '../../../libs/products/feature/src/PublishProductButton/usePublishProductButton';
+import { ProductTranslationReview } from '../features/llm-jobs/ProductTranslationReview';
+import { useRefreshTranslationFreshness } from '../features/llm-jobs/useRefreshTranslationFreshness';
 import { ProductDetailInfoSection } from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
 import { ProductVisibilityControl } from '../features/products/ProductDetailInfoSection/ProductVisibilityControl';
 
@@ -12,86 +15,255 @@ vi.mock('@darun/products-feature', async () => ({
   ProductInfo: () => null,
   PublishProductButton: () => null,
 }));
-vi.mock('../features/llm-jobs/TranslationRecovery', () => ({ ProductTranslationRecovery: () => null }));
-vi.mock('../features/llm-jobs/useRefreshTranslationFreshness', () => ({
-  useRefreshTranslationFreshness: () => vi.fn(),
+vi.mock('../features/llm-jobs/TranslationRecovery', async importOriginal => ({
+  ...(await importOriginal<typeof import('../features/llm-jobs/TranslationRecovery')>()),
+  ProductTranslationRecovery: () => null,
 }));
 
-it('공개 중지 뒤 새 색인이 실패하면 같은 상품 상세에서 재시도할 수 있다', async () => {
-  const active = {
-    __typename: 'AdminProductVisibility',
-    productId: 'fixture',
-    revision: '1',
-    publishedAt: '2026-01-01T00:00:00.000Z',
-    paused: false,
-    canChange: true,
-    pauseReason: null,
-    searchStatus: 'completed',
-  };
-  let paused = false;
+it('발행 상태의 후속 조회가 실패해도 완료된 발행을 번역 검토에 표시한다', async () => {
+  const product = { __typename: 'Product', id: 'fixture', publishedAt: null as string | null };
+  const statusError = new Error('Could not refresh publication status');
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
-          const reply = (data: object) => {
-            observer.next({ data });
-            observer.complete();
-          };
-          const hidden = { ...active, paused: true, revision: '2', searchStatus: 'failed' };
+          let data: object;
           switch (operation.operationName) {
-            case 'AdminProductVisibility':
-              reply({ adminProductVisibility: paused ? hidden : active });
+            case 'TempProductOnPublishProductButton':
+              if (product.publishedAt) {
+                observer.error(statusError);
+                return;
+              }
+              data = { tempProductBySlug: { ...product } };
               break;
-            case 'SetAdminProductVisibility':
-              paused = true;
-              reply({ setAdminProductVisibility: hidden });
+            case 'PublishProductOnPublishProductButton':
+              product.publishedAt = '2026-01-01T00:00:00.000Z';
+              data = { publishProduct: { __typename: 'PublishProductPayload', product: { ...product } } };
               break;
-            case 'ProductContentSyncStatusOnIndexProductButton':
-              reply({
-                productContentSyncStatus: {
-                  productId: active.productId,
-                  sourceRevision: '1',
-                  searchStatus: paused ? 'failed' : 'completed',
-                  translationDispatchStatus: 'not_required',
-                  translationJobId: null,
-                  translationJobStatus: null,
-                  translationJobDispatchStatus: null,
-                  translationIntent: null,
-                  searchIntent: {
-                    intentId: paused ? 'visibility-search' : 'original-search',
-                    productId: active.productId,
-                    sourceRevision: paused ? '2' : '1',
-                    status: paused ? 'failed' : 'completed',
-                    error: paused ? 'SEARCH_WRITE_FAILED' : null,
+            case 'ProductTranslationReviewOnAdmin':
+              data = {
+                adminProductTranslationReview: [
+                  {
+                    __typename: 'AdminProductTranslationField',
+                    field: 'name',
+                    source: '편집 도구',
+                    sourceHash: 'fixture-source',
+                    sourceRevision: '0',
+                    machineValue: 'Editor',
+                    machineStatus: 'current',
+                    manualValue: null,
+                    manualStatus: 'missing',
+                    revision: null,
+                    publishedValue: product.publishedAt ? 'Editor' : null,
+                    publishedOrigin: product.publishedAt ? 'machine' : null,
+                    fallbackReason: null,
                   },
-                },
-              });
+                ],
+              };
               break;
             default:
               observer.error(new Error(`Unexpected operation ${operation.operationName}`));
+              return;
           }
+          observer.next({ data });
+          observer.complete();
         })
     ),
   });
+
+  function PublicationFixture() {
+    const refreshTranslation = useRefreshTranslationFreshness();
+    const publish = usePublishProductButton({
+      slug: 'fixture',
+      onPublished: productId => refreshTranslation({ productId }),
+    });
+    return (
+      <>
+        <button
+          type="button"
+          disabled={publish.loading}
+          onClick={() => void publish.publishProduct({ kind: 'legacy' })}
+        >
+          발행
+        </button>
+        <ProductTranslationReview productId={product.id} />
+      </>
+    );
+  }
+
   try {
     render(
       <ApolloProvider client={client}>
-        <ProductDetailInfoSection slug="fixture" />
+        <PublicationFixture />
       </ApolloProvider>
     );
-    await screen.findByText(/검색: completed/);
-    fireEvent.click(await screen.findByRole('button', { name: '공개 중지' }));
-    const dialog = within(screen.getByRole('dialog', { name: '상품 공개 중지' }));
-    fireEvent.click(dialog.getByRole('button', { name: '공개 중지' }));
-    await screen.findByRole('button', { name: '실패한 동기화 재시도' });
-    expect(screen.getByText(/검색: failed/)).toBeTruthy();
-    expect(screen.queryByText(/검색: completed/)).toBeNull();
+    fireEvent.click(await screen.findByText('영어 번역 확인 및 교정'));
+    await screen.findByText('현재 공개된 영어 페이지가 없습니다.');
+    const publish = screen.getByRole('button', { name: '발행' });
+    await waitFor(() => expect(publish).toHaveProperty('disabled', false));
+    fireEvent.click(publish);
+    await waitFor(() => expect(consoleError).toHaveBeenCalledWith('mutation failed:', statusError));
+    await screen.findByText('영어 페이지 적용값 · 자동 번역');
+    expect(screen.queryByText('현재 공개된 영어 페이지가 없습니다.')).toBeNull();
   } finally {
     cleanup();
     client.stop();
+    consoleError.mockRestore();
   }
 });
+
+it.each(['local', 'remote', 'after-save'] as const)(
+  '공개 중지 뒤 번역 검토와 색인 재시도를 갱신한다 (%s)',
+  async origin => {
+    const active = {
+      __typename: 'AdminProductVisibility',
+      productId: 'fixture',
+      revision: '1',
+      publishedAt: '2026-01-01T00:00:00.000Z',
+      paused: false,
+      canChange: true,
+      pauseReason: null,
+      searchStatus: 'completed',
+    };
+    let paused = false;
+    let deferReview = false;
+    let releaseReview: (() => void) | undefined;
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const reply = (data: object) => {
+              observer.next({ data });
+              observer.complete();
+            };
+            const hidden = { ...active, paused: true, revision: '2', searchStatus: 'failed' };
+            switch (operation.operationName) {
+              case 'ProductOnAdminTranslationRecovery':
+                reply({ tempProductBySlug: { __typename: 'Product', id: active.productId } });
+                break;
+              case 'ProductTranslationReviewOnAdmin': {
+                const data = {
+                  adminProductTranslationReview: [
+                    {
+                      __typename: 'AdminProductTranslationField',
+                      field: 'name',
+                      source: '편집 도구',
+                      sourceHash: 'fixture-source',
+                      sourceRevision: '0',
+                      machineValue: 'Editor',
+                      machineStatus: 'current',
+                      manualValue: null,
+                      manualStatus: 'missing',
+                      revision: null,
+                      publishedValue: paused ? null : 'Editor',
+                      publishedOrigin: paused ? null : 'machine',
+                      fallbackReason: null,
+                    },
+                  ],
+                };
+                if (deferReview) {
+                  deferReview = false;
+                  releaseReview = () => {
+                    if (origin === 'after-save') {
+                      observer.next({ errors: [{ message: 'Superseded translation read failed' }] });
+                      observer.complete();
+                    } else {
+                      reply(data);
+                    }
+                  };
+                } else {
+                  reply(data);
+                }
+                break;
+              }
+              case 'SaveProductTranslationOverrideOnAdmin':
+                reply({ saveAdminProductTranslationOverride: true });
+                break;
+              case 'AdminProductVisibility':
+                reply({ adminProductVisibility: paused ? hidden : active });
+                break;
+              case 'SetAdminProductVisibility':
+                paused = true;
+                if (origin === 'remote') {
+                  observer.next({ errors: [{ message: 'stale', extensions: { code: 'PRODUCT_VISIBILITY_STALE' } }] });
+                  observer.complete();
+                } else {
+                  reply({ setAdminProductVisibility: hidden });
+                }
+                break;
+              case 'ProductContentSyncStatusOnIndexProductButton':
+                reply({
+                  productContentSyncStatus: {
+                    productId: active.productId,
+                    sourceRevision: '1',
+                    searchStatus: paused ? 'failed' : 'completed',
+                    translationDispatchStatus: 'not_required',
+                    translationJobId: null,
+                    translationJobStatus: null,
+                    translationJobDispatchStatus: null,
+                    translationIntent: null,
+                    searchIntent: {
+                      intentId: paused ? 'visibility-search' : 'original-search',
+                      productId: active.productId,
+                      sourceRevision: paused ? '2' : '1',
+                      status: paused ? 'failed' : 'completed',
+                      error: paused ? 'SEARCH_WRITE_FAILED' : null,
+                    },
+                  },
+                });
+                break;
+              default:
+                observer.error(new Error(`Unexpected operation ${operation.operationName}`));
+            }
+          })
+      ),
+    });
+    try {
+      render(
+        <ApolloProvider client={client}>
+          <ProductDetailInfoSection slug="fixture" />
+        </ApolloProvider>
+      );
+      await screen.findByText(/검색: completed/);
+      const translationDisclosure = await screen.findByText('영어 번역 확인 및 교정');
+      fireEvent.click(translationDisclosure);
+      await screen.findByText('영어 페이지 적용값 · 자동 번역');
+      fireEvent.click(screen.getByRole('button', { name: '이름 교정하기' }));
+      const draft = screen.getByRole('textbox', { name: '이름 영어 교정문' });
+      fireEvent.change(draft, { target: { value: 'Draft editor name' } });
+      deferReview = true;
+      if (origin === 'after-save') {
+        fireEvent.click(screen.getByRole('button', { name: '교정 저장' }));
+        await screen.findByText('교정본을 저장했습니다.');
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: '최신 번역 불러오기' }));
+      }
+      await waitFor(() => expect(releaseReview).toBeDefined());
+      fireEvent.click(await screen.findByRole('button', { name: '공개 중지' }));
+      const dialog = within(screen.getByRole('dialog', { name: '상품 공개 중지' }));
+      fireEvent.click(dialog.getByRole('button', { name: '공개 중지' }));
+      if (origin === 'remote') fireEvent.click(await dialog.findByRole('button', { name: '최신 상태 확인' }));
+      await screen.findByRole('button', { name: '실패한 동기화 재시도' });
+      expect(screen.getByText(/검색: failed/)).toBeTruthy();
+      expect(screen.queryByText(/검색: completed/)).toBeNull();
+      await screen.findByText('현재 공개된 영어 페이지가 없습니다.');
+      await act(async () => releaseReview?.());
+      expect(screen.queryByText('영어 페이지 적용값 · 자동 번역')).toBeNull();
+      if (origin === 'after-save') {
+        expect(screen.getByText('교정본을 저장했습니다.')).toBeTruthy();
+        expect(translationDisclosure.closest('details')?.querySelector('[role="alert"]')).toBeNull();
+      } else {
+        expect(screen.getByRole('textbox', { name: '이름 영어 교정문' })).toHaveProperty('value', 'Draft editor name');
+      }
+    } finally {
+      cleanup();
+      client.stop();
+    }
+  }
+);
 
 it('재공개 뒤 늦게 도착한 이전 색인 상태가 공개 화면을 되돌리지 않는다', async () => {
   const paused = {

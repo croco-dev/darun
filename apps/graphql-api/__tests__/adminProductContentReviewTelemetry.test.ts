@@ -25,8 +25,10 @@ import { AdminCategoryDictionaryResolver } from '../../../libs/products/feature/
 import { FeatureMutationResolver } from '../../../libs/products/feature/src/Feature.mutation.resolver';
 import { PostgresqlCompanyCorrections } from '../src/adapters/PostgresqlCompanyCorrections';
 import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
+import type { PostgresqlTranslationSourceStore } from '../src/adapters/PostgresqlTranslationSourceStore';
 import { AdminCompanyCorrectionsResolver } from '../src/app/graphql/AdminCompanyCorrections.resolver';
 import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProductContentReviews.resolver';
+import { AdminProductTranslationsResolver } from '../src/app/graphql/AdminProductTranslations.resolver';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
 import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
@@ -126,10 +128,16 @@ beforeAll(async () => {
       throw new Error(`Synthetic rename failure: ${JSON.stringify(input)}`);
     },
   } as ManageCategoryDictionary);
+  const translation = new AdminProductTranslationsResolver({
+    async updateProductTranslationOverride({ value }) {
+      throw Object.assign(new Error(`Synthetic translation storage failure: ${value?.trim()}`), { params: [value] });
+    },
+  } as PostgresqlTranslationSourceStore);
   const resolvers = new Map<Function, object>([
     [AdminCategoryDictionaryResolver, dictionary],
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
+    [AdminProductTranslationsResolver, translation],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
     [ProductMutationResolver, product],
@@ -159,6 +167,7 @@ beforeAll(async () => {
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
         AdminProductVisibilityResolver,
+        AdminProductTranslationsResolver,
         ExistingProductCandidatesResolver,
         ProductMutationResolver,
         AdminCompanyCorrectionsResolver,
@@ -859,4 +868,45 @@ it.each([
   expect(events[0].exception?.values?.[0].value).toContain('Synthetic screenshot order storage failure');
   const serialized = JSON.stringify(events[0]);
   for (const id of [productId, first, second, cover]) expect(serialized).not.toContain(String(id));
+});
+
+it.each(['variables', 'inline', 'default'] as const)('교정문의 %s 입력을 오류 진단에서 가린다', async encoding => {
+  const draft = `translation-draft-${randomUUID()} 공개 전 문구`;
+  const input = {
+    productId: 'fixture',
+    field: 'name',
+    sourceHash: 'a'.repeat(64),
+    sourceRevision: '0',
+    value: `  ${draft}\n`,
+  };
+  const literal = Object.entries(input)
+    .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
+    .join(', ');
+  const params =
+    encoding === 'inline'
+      ? ''
+      : `($input: SaveAdminProductTranslationOverrideInput!${encoding === 'default' ? ` = { ${literal} }` : ''})`;
+  const query = `mutation Correction${params} {
+    correction: saveAdminProductTranslationOverride(input: ${encoding === 'inline' ? `{ ${literal} }` : '$input'})
+  }`;
+  const body = { query, ...(encoding === 'variables' ? { variables: { input } } : {}) };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+      message: 'Internal server error',
+      path: ['correction'],
+    });
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].exception?.values?.[0].value).toContain('Synthetic translation storage failure');
+  expect(JSON.stringify(events[0])).not.toContain(draft);
 });

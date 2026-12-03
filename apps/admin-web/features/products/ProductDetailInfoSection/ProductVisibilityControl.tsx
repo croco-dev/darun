@@ -47,7 +47,17 @@ function latestVisibility(
   return observed;
 }
 
-export function ProductVisibilityControl({ slug, onChanged }: { slug: string; onChanged?: () => void }) {
+function isPublic(visibility: AdminProductVisibilityFieldsFragment | null | undefined) {
+  return Boolean(visibility?.publishedAt && !visibility.paused);
+}
+
+export function ProductVisibilityControl({
+  slug,
+  onChanged,
+}: {
+  slug: string;
+  onChanged?: (productId: string) => void;
+}) {
   const { data, refetch, startPolling, stopPolling } = useQuery(AdminProductVisibilityDocument, {
     variables: { slug },
     fetchPolicy: 'network-only',
@@ -62,6 +72,19 @@ export function ProductVisibilityControl({ slug, onChanged }: { slug: string; on
     readFragment(AdminProductVisibilityFieldsFragmentDoc, data?.adminProductVisibility),
     committed
   );
+  const observedProductId = visibility?.productId;
+  const publiclyVisible = isPublic(visibility);
+  const lastVisibility = useRef<{ productId: string; publiclyVisible: boolean } | undefined>(undefined);
+
+  useEffect(() => {
+    if (!observedProductId) return;
+    const previous = lastVisibility.current;
+    lastVisibility.current = { productId: observedProductId, publiclyVisible };
+    if (previous?.productId === observedProductId && previous.publiclyVisible !== publiclyVisible) {
+      onChanged?.(observedProductId);
+    }
+  }, [observedProductId, onChanged, publiclyVisible]);
+
   const searchPending = ['pending', 'in_progress'].includes(visibility?.searchStatus ?? '');
   const searchFailed = visibility?.searchStatus === 'failed';
   const searchPollInterval = searchPending ? 5_000 : searchFailed ? 30_000 : 0;
@@ -100,7 +123,7 @@ export function ProductVisibilityControl({ slug, onChanged }: { slug: string; on
         setNotice(saved.paused ? '상품 공개가 중지되었습니다.' : '상품을 다시 공개했습니다.');
       }
       replaceDraft(null);
-      onChanged?.();
+      if (isPublic(saved) === publiclyVisible) onChanged?.(saved.productId);
     } catch (failure) {
       const stale =
         CombinedGraphQLErrors.is(failure) &&
