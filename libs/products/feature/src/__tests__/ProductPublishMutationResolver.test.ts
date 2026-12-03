@@ -98,7 +98,11 @@ describe('ProductPublishMutationResolver', () => {
       alreadyApplied: true,
       job: { id: 'candidate' },
     });
-    expect(apply.execute).toHaveBeenCalledWith({ jobId: 'candidate', editorId: 'verified-editor' });
+    expect(apply.execute).toHaveBeenCalledWith({
+      jobId: 'candidate',
+      editorId: 'verified-editor',
+      requireDraftForPublishedContent: true,
+    });
   });
 
   it('stale candidate를 명확한 GraphQL 오류로 전달한다', async () => {

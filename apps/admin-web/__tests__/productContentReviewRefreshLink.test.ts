@@ -57,7 +57,17 @@ const restoreContent = gql`
   }
 `;
 
-it.each([edit, archive, replaceScreenshot, restoreContent])(
+const publishDraft = gql`
+  mutation ReviewFixturePublishDraft {
+    saved: publishAdminProductContentDraft(
+      input: { productId: "product", expectedRevision: "1", expectedDraftVersion: "draft" }
+    ) {
+      __typename
+    }
+  }
+`;
+
+it.each([edit, archive, replaceScreenshot, restoreContent, publishDraft])(
   '원문 변경 성공 뒤 열린 검토의 상태를 다시 읽고 실패 또는 무관한 작업에서는 재조회하지 않는다 (%#)',
   async mutation => {
     let revision = '1';

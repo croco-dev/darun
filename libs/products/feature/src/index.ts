@@ -45,3 +45,4 @@ export { getProductDescriptionRequestId, acknowledgeProductDescriptionRequest } 
 export { ProductContentReviewPanel } from './ProductContentReview/ProductContentReviewPanel';
 export { ProductContentReviewList } from './ProductContentReview/ProductContentReviewList';
 export { ProductContentHistory } from './ProductContentHistory';
+export { ProductContentDraftEditor, useProductContentDraft } from './ProductContentDraft';

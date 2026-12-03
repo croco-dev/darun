@@ -20,6 +20,7 @@ vi.mock('@darun/products-feature', async () => ({
   ...(await import('../../../libs/products/feature/src/EditProductFeatureItem/EditProductFeatureItem')),
   ...(await import('../../../libs/products/feature/src/ProductFeatureTable/ProductFeatureTable')),
   ...(await import('../../../libs/products/feature/src/GenerateProductDescriptionButton/GenerateProductDescriptionButton')),
+  ...(await import('../../../libs/products/feature/src/ProductContentDraft')),
   ProductInfo: () => null,
   ProductDescription: () => null,
   IndexProductButton: () => null,
@@ -138,6 +139,21 @@ function mount() {
                 else observer.error(new Error('Freshness unavailable'));
               });
             } else response({ translationFreshness: data });
+          } else if (operationName === 'AdminProductContentDraftState') {
+            response({
+              adminProductContentDraft: {
+                productId: product.id,
+                enabled: false,
+                revision: '0',
+                draft: null,
+                current: {
+                  name: product.name,
+                  summary: product.summary,
+                  description: product.description,
+                  usageConditionsHtml: '',
+                },
+              },
+            });
           } else if (operationName?.startsWith('EditProductOn')) {
             writes.push(operationName);
             for (const [field, value] of Object.entries(variables.input)) {

@@ -59,7 +59,7 @@ export class ProductPublishMutationResolver extends ProductMediaMutationResolver
 
     const editorId = await context.getUserIdOrThrow();
     const result = await this.applyProductDescriptionCandidateUseCase
-      .execute({ jobId, editorId })
+      .execute({ jobId, editorId, requireDraftForPublishedContent: true })
       .catch((error: unknown) => {
         if (error instanceof Error && 'code' in error && error.code === 'STALE_CANDIDATE') {
           throw new GraphQLError(error.message, { extensions: { code: 'STALE_CANDIDATE' } });

@@ -9,6 +9,7 @@ const sourceMutations = new Set([
   'deleteProductFlow',
   'deleteProductScreenshot',
   'editProduct',
+  'publishAdminProductContentDraft',
   'publishProduct',
   'replaceProductScreenshotImage',
   'restoreAdminProductContent',

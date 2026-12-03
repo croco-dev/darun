@@ -37,6 +37,20 @@ function toProduct(row: typeof products.$inferSelect): Product {
   });
 }
 
+export function productDescriptionCandidateReader(
+  tx: ProductSourceTransaction
+): Pick<ProductDescriptionApplySession, 'findJob' | 'assembleLocked'> {
+  return {
+    findJob: async (jobId, lock) => {
+      const query = tx.select().from(productDescriptionJobs).where(eq(productDescriptionJobs.id, jobId));
+      const [row] = await (lock ? query.for('update') : query);
+      return row ? toJobEntity(row) : null;
+    },
+    assembleLocked: async (productId, selection) =>
+      projectProductDescriptionEvidence(await readProductDescriptionEvidenceSources(tx, productId), selection),
+  };
+}
+
 /** Product-first mutex, fresh sources, candidate bytes and marker share one connection/commit. */
 @Service(ProductDescriptionApplyStoreToken)
 export class PostgresqlProductDescriptionApplyStore implements ProductDescriptionApplyStore {
@@ -49,14 +63,8 @@ export class PostgresqlProductDescriptionApplyStore implements ProductDescriptio
 
   private session(tx: ProductSourceTransaction): ProductDescriptionApplySession {
     return {
-      findJob: async (jobId, lock) => {
-        const query = tx.select().from(productDescriptionJobs).where(eq(productDescriptionJobs.id, jobId));
-        const [row] = await (lock ? query.for('update') : query);
-        return row ? toJobEntity(row) : null;
-      },
+      ...productDescriptionCandidateReader(tx),
       findLockedProduct: async productId => toProduct(await lockProductSource(tx, productId)),
-      assembleLocked: async (productId, selection) =>
-        projectProductDescriptionEvidence(await readProductDescriptionEvidenceSources(tx, productId), selection),
       applyLocked: async input => {
         const finishContentWrite = await beginProductContentWrite(tx, input.productId, {
           reason: 'CANDIDATE',

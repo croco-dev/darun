@@ -1,6 +1,7 @@
 export { findProductsLinkedToCompany, PostgresqlProductRepository } from './repositories/PostgresqlProductRepository';
 export { PostgresqlProductPublishReview } from './repositories/PostgresqlProductPublishReview';
 export { PostgresqlProductContentReviews } from './repositories/PostgresqlProductContentReviews';
+export { PostgresqlProductContentDraft } from './repositories/PostgresqlProductContentDraft';
 export {
   PostgresqlProductContentHistory,
   productContentFieldRevision,

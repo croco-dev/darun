@@ -52,6 +52,7 @@ export {
   productLinkNotFound,
   productNotFound,
   productPublishReviewChanged,
+  productContentDraftConflict,
   productScreenshotInsertFailed,
   productScreenshotNotFound,
   productScreenshotUsedByFeatures,
@@ -228,6 +229,7 @@ export { AddProductLink } from './usecases/AddProductLink';
 export { AddProductScreenshot } from './usecases/AddProductScreenshot';
 export {
   ApplyProductDescriptionCandidate,
+  readReviewableProductDescriptionCandidate,
   type ApplyProductDescriptionCandidateResult,
   ProductDescriptionApplyStoreToken,
   type ProductDescriptionApplyStore,

@@ -48,12 +48,13 @@ function logoUrlError(url: string) {
 
 export type UseEditProductInfoProps = {
   slug: string;
+  logoOnly?: boolean;
   onSaved?: (productId: string) => void;
   onSubmit?: () => void;
   onCancel?: () => void;
 };
 
-export function useEditProductInfo({ slug, onSaved, onSubmit, onCancel }: UseEditProductInfoProps) {
+export function useEditProductInfo({ slug, logoOnly = false, onSaved, onSubmit, onCancel }: UseEditProductInfoProps) {
   const {
     data,
     loading: reading,
@@ -79,8 +80,13 @@ export function useEditProductInfo({ slug, onSaved, onSubmit, onCancel }: UseEdi
       logoUrl: '',
     },
     validate: {
-      name: value => (!value?.trim() ? '서비스 이름을 입력해주세요.' : getProductInfoLengthError('name', value.trim())),
-      summary: value => getProductInfoLengthError('summary', value?.trim()),
+      name: value =>
+        logoOnly
+          ? null
+          : !value?.trim()
+            ? '서비스 이름을 입력해주세요.'
+            : getProductInfoLengthError('name', value.trim()),
+      summary: value => (logoOnly ? null : getProductInfoLengthError('summary', value?.trim())),
       logoUrl: value => (value === undefined || value === originalLogoUrl ? null : logoUrlError(value.trim())),
     },
   });
@@ -133,20 +139,23 @@ export function useEditProductInfo({ slug, onSaved, onSubmit, onCancel }: UseEdi
     const name = values.name?.trim();
     const summary = values.summary?.trim();
     const logoUrl = values.logoUrl === originalLogoUrl ? undefined : values.logoUrl?.trim();
-    const nameError = getProductInfoLengthError('name', name);
-    const summaryError = getProductInfoLengthError('summary', summary);
+    const nameError = logoOnly ? null : getProductInfoLengthError('name', name);
+    const summaryError = logoOnly ? null : getProductInfoLengthError('summary', summary);
     const logoError = logoUrl === undefined ? null : logoUrlError(logoUrl);
     if (nameError || summaryError || logoError) {
       form.setErrors({ name: nameError, summary: summaryError, logoUrl: logoError });
       return;
     }
-    if (!name) {
+    if (!logoOnly && !name) {
       notifications.show({ message: '서비스 이름을 입력해주세요.', color: 'red' });
       return;
     }
     const input = {
-      ...(values.name !== originalName && name !== originalName && { name }),
-      ...(summary !== undefined && values.summary !== originalSummary && summary !== originalSummary && { summary }),
+      ...(!logoOnly && values.name !== originalName && name !== originalName && { name }),
+      ...(!logoOnly &&
+        summary !== undefined &&
+        values.summary !== originalSummary &&
+        summary !== originalSummary && { summary }),
       ...(logoUrl !== undefined && logoUrl !== originalLogoUrl && { logoUrl }),
     };
     if (Object.keys(input).length === 0) {
@@ -166,5 +175,5 @@ export function useEditProductInfo({ slug, onSaved, onSubmit, onCancel }: UseEdi
     await refetch().catch(() => undefined);
   };
 
-  return { form, submit, onCancel, loading, readState, canEdit, retryRead };
+  return { form, submit, onCancel, loading, readState, canEdit, logoOnly, retryRead };
 }
