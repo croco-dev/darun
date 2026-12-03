@@ -21,6 +21,9 @@ interface DeploymentWorkflow {
 
 const directory = resolve(__dirname, '..');
 const fixtures: string[] = [];
+const compiledSstConfig = ts.transpileModule(readFileSync(join(directory, 'sst.config.ts'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
 
 function runDeployment(
   options: {
@@ -98,11 +101,7 @@ async function lambdaFlowSettings(value: string | undefined): Promise<string[]> 
     subscribe() {}
   }
   const exports: { default?: { run: () => Promise<unknown> } } = {};
-  const source = readFileSync(join(directory, 'sst.config.ts'), 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  });
-  runInNewContext(compiled.outputText, {
+  runInNewContext(compiledSstConfig, {
     exports,
     process: { env: { VISUAL_FLOW_WRITES_ENABLED: value } },
     $app: { stage: 'prod' },
