@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
+import { getProductInfoLengthError } from '@darun/products-domain/info';
 import {
   ProductTranslationReviewOnAdminDocument,
   RemoveProductTranslationOverrideOnAdminDocument,
@@ -18,6 +19,7 @@ gql`
       field
       source
       sourceHash
+      sourceRevision
       machineValue
       machineStatus
       manualValue
@@ -46,7 +48,7 @@ const fallbackReasons: Record<string, string> = {
 };
 
 type ReviewField = ProductTranslationReviewOnAdminQuery['adminProductTranslationReview'][number];
-type Draft = Pick<ReviewField, 'field' | 'sourceHash' | 'revision'> & { value: string };
+type Draft = Pick<ReviewField, 'field' | 'sourceHash' | 'sourceRevision' | 'revision'> & { value: string };
 
 export function ProductTranslationReview({ productId }: { productId: string }) {
   const [open, setOpen] = useState(false);
@@ -73,6 +75,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
       productId,
       field: field.field,
       sourceHash: edit?.sourceHash ?? field.sourceHash,
+      sourceRevision: edit?.sourceRevision ?? field.sourceRevision,
       expectedRevision: edit ? edit.revision : field.revision,
     };
     setBusy(true);
@@ -144,7 +147,15 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
           {query.data?.adminProductTranslationReview.map(field => {
             const label = fieldNames[field.field] ?? field.field;
             const edit = draft?.field === field.field ? draft : undefined;
-            const outdated = edit && (edit.sourceHash !== field.sourceHash || edit.revision !== field.revision);
+            const outdated =
+              edit &&
+              (edit.sourceHash !== field.sourceHash ||
+                edit.sourceRevision !== field.sourceRevision ||
+                edit.revision !== field.revision);
+            const lengthError =
+              edit && (field.field === 'name' || field.field === 'summary')
+                ? getProductInfoLengthError(field.field, edit.value.trim())
+                : null;
             const disabled = busy || query.loading || Boolean(query.error);
             return (
               <section key={field.field} aria-label={label} className="space-y-2 rounded-md border border-dark-200 p-3">
@@ -196,11 +207,17 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                         원문의 본문 서식과 링크를 유지해 주세요.
                       </p>
                     )}
+                    {lengthError && (
+                      <p className="text-sm text-red-600" id={`${editorId}-hint`} role="alert">
+                        {lengthError}
+                      </p>
+                    )}
                     <textarea
                       className="block w-full rounded-md border border-dark-300 bg-white p-2 text-sm"
                       ref={editor}
                       id={editorId}
-                      aria-describedby={field.field === 'description' ? `${editorId}-hint` : undefined}
+                      aria-describedby={field.field === 'description' || lengthError ? `${editorId}-hint` : undefined}
+                      aria-invalid={Boolean(lengthError)}
                       rows={field.field === 'description' ? 7 : 2}
                       maxLength={100_000}
                       disabled={busy}
@@ -212,7 +229,10 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                         type="submit"
                         size="sm"
                         disabled={
-                          disabled || Boolean(outdated) || notification?.kind === 'conflict' || !edit.value.trim()
+                          disabled ||
+                          Boolean(outdated || lengthError) ||
+                          notification?.kind === 'conflict' ||
+                          !edit.value.trim()
                         }
                       >
                         교정 저장
@@ -225,7 +245,12 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                           size="sm"
                           disabled={disabled}
                           onClick={() => {
-                            setDraft({ ...edit, sourceHash: field.sourceHash, revision: field.revision });
+                            setDraft({
+                              ...edit,
+                              sourceHash: field.sourceHash,
+                              sourceRevision: field.sourceRevision,
+                              revision: field.revision,
+                            });
                             setNotification(undefined);
                           }}
                         >
@@ -259,6 +284,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                         setDraft({
                           field: field.field,
                           sourceHash: field.sourceHash,
+                          sourceRevision: field.sourceRevision,
                           revision: field.revision,
                           value: field.manualValue ?? field.machineValue ?? field.source,
                         });

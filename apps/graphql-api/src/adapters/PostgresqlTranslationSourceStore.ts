@@ -1,3 +1,4 @@
+import { productContentFieldRevision } from '@darun/products-datasource';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import {
   assertProductTranslationDocument,
@@ -48,10 +49,16 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
   readProductTranslationReview(productId: string) {
     return this.db.transaction(async tx => {
       const product = await lockProductSource(tx, productId);
-      const [visible] = await tx
-        .select({ id: products.id })
+      const [state] = await tx
+        .select({
+          visible: sql<boolean>`${publicProduct}`,
+          name: productContentFieldRevision(products.id, 'name').mapWith(String),
+          summary: productContentFieldRevision(products.id, 'summary').mapWith(String),
+          description: productContentFieldRevision(products.id, 'description').mapWith(String),
+        })
         .from(products)
-        .where(and(eq(products.id, productId), publicProduct));
+        .where(eq(products.id, productId));
+      if (!state) throw new Error('Product translation review state missing');
       const machine = await tx
         .select()
         .from(translations)
@@ -76,21 +83,24 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
       return productTranslationFields.map(field => {
         const source = product[field] ?? '';
         const sourceHash = computeSourceHash(source, field);
+        const sourceRevision = state[field];
         const machineRow = machine.find(row => row.field === field);
         const override = overrides.find(row => row.field === field);
-        const selected = selectTranslation(source, field, machineRow, override);
+        const currentOverride = override?.sourceRevision.toString() === sourceRevision ? override : undefined;
+        const selected = selectTranslation(source, field, machineRow, currentOverride);
         return {
           field,
           source,
           sourceHash,
+          sourceRevision,
           machineValue: machineRow?.value ?? null,
           machineStatus: !machineRow ? 'missing' : machineRow.sourceHash === sourceHash ? 'current' : 'stale',
           manualValue: override?.value ?? null,
-          manualStatus: !override?.value ? 'missing' : override.sourceHash === sourceHash ? 'current' : 'stale',
+          manualStatus: !override?.value ? 'missing' : selected.origin === 'manual' ? 'current' : 'stale',
           revision: override?.revision ?? null,
-          publishedValue: visible ? selected.value : null,
-          publishedOrigin: visible ? selected.origin : null,
-          fallbackReason: visible ? (selected.fallbackReason ?? null) : null,
+          publishedValue: state.visible ? selected.value : null,
+          publishedOrigin: state.visible ? selected.origin : null,
+          fallbackReason: state.visible ? (selected.fallbackReason ?? null) : null,
         };
       });
     });
@@ -100,6 +110,7 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
     productId: string;
     field: ProductTranslationField;
     sourceHash: string;
+    sourceRevision: string;
     expectedRevision: number | null;
     value: string | null;
   }) {
@@ -107,6 +118,11 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
       const product = await lockProductSource(tx, input.productId);
       const source = product[input.field] ?? '';
       if (computeSourceHash(source, input.field) !== input.sourceHash) return 'conflict';
+      const [state] = await tx
+        .select({ sourceRevision: productContentFieldRevision(products.id, input.field).mapWith(String) })
+        .from(products)
+        .where(eq(products.id, input.productId));
+      if (state?.sourceRevision !== input.sourceRevision) return 'conflict';
 
       const key = { entityType: 'Product', entityId: input.productId, locale: 'en', field: input.field };
       const [current] = await tx
@@ -139,6 +155,7 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
       // A cleared row retains its revision so an editor that saw an absent row cannot recreate it.
       const update = {
         sourceHash: input.sourceHash,
+        sourceRevision: BigInt(state.sourceRevision),
         value,
         revision: (current?.revision ?? 0) + 1,
         updatedAt: new Date(),

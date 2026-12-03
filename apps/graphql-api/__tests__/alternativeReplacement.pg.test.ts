@@ -698,8 +698,8 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
           promptVersion: 'fixture',
         },
       ]);
-      await client`insert into translation_overrides (entity_type, entity_id, locale, field, source_hash, value, revision)
-        values ('Product', 'batch-02', 'en', 'name', ${computeSourceHash('상품 2', 'name')}, 'Reviewed Product Two', 1)`;
+      await client`insert into translation_overrides (entity_type, entity_id, locale, field, source_hash, source_revision, value, revision)
+        values ('Product', 'batch-02', 'en', 'name', ${computeSourceHash('상품 2', 'name')}, 0, 'Reviewed Product Two', 1)`;
       const resolver = createResolver(['batch-09', 'batch-02']);
       const ko = await resolver.alternatives({ ...root, locale: 'ko' });
       expect(

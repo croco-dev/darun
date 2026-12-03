@@ -255,6 +255,7 @@ type AdminProductTranslationField {
   revision: Int
   source: String!
   sourceHash: String!
+  sourceRevision: String!
 }
 
 input AdminProductTranslationOverrideInput {
@@ -262,6 +263,7 @@ input AdminProductTranslationOverrideInput {
   field: String!
   productId: String!
   sourceHash: String!
+  sourceRevision: String!
 }
 
 type AdminProductUsageCondition {
@@ -1109,6 +1111,7 @@ input SaveAdminProductTranslationOverrideInput {
   field: String!
   productId: String!
   sourceHash: String!
+  sourceRevision: String!
   value: String!
 }
 

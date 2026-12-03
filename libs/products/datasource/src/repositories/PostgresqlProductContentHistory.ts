@@ -1,15 +1,33 @@
 import { Product } from '@darun/products-domain';
 import { splitProductUsageConditions } from '@darun/products-domain/info';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, desc, eq, lt, lte } from 'drizzle-orm';
+import { and, desc, eq, lt, lte, sql, type SQLWrapper } from 'drizzle-orm';
 import { parseFragment, serialize } from 'parse5';
 import { Inject, Service } from 'typedi';
-import { productContentHistory, productContentSnapshot } from '../entities/ProductContentHistorySchema';
+import {
+  productContentHistory,
+  productContentSnapshot,
+  type ProductContentSnapshot,
+} from '../entities/ProductContentHistorySchema';
 import { products } from '../entities/ProductSchema';
 import { beginProductContentWrite } from './productContentSync';
 import { lockProductSource } from './productSourceMutex';
 
 const PAGE_SIZE = 10;
+
+export function productContentFieldRevision(
+  productId: string | SQLWrapper,
+  field: keyof ProductContentSnapshot | SQLWrapper
+) {
+  return sql`coalesce((
+    select ${productContentHistory.revision}
+    from ${productContentHistory}
+    where ${productContentHistory.productId} = ${productId}
+      and (${productContentHistory.before} ->> ${field}) is distinct from (${productContentHistory.after} ->> ${field})
+    order by ${productContentHistory.revision} desc
+    limit 1
+  ), 0)`;
+}
 
 function appendProtectedBlock(body: string, block: string): string | null {
   const description = body + block;

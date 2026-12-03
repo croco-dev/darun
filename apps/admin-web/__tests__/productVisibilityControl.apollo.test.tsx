@@ -55,6 +55,7 @@ it.each(['local', 'remote', 'after-save'] as const)(
                       field: 'name',
                       source: '편집 도구',
                       sourceHash: 'fixture-source',
+                      sourceRevision: '0',
                       machineValue: 'Editor',
                       machineStatus: 'current',
                       manualValue: null,

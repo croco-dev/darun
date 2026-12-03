@@ -1,3 +1,4 @@
+import { getProductInfoLengthError } from '@darun/products-domain/info';
 import { productTranslationFields, TranslationSourceStoreToken } from '@darun/translation-domain';
 import { AuthRole } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
@@ -15,6 +16,9 @@ class TranslationField {
 
   @Field(() => String)
   sourceHash!: string;
+
+  @Field(() => String)
+  sourceRevision!: string;
 
   @Field(() => String, { nullable: true })
   machineValue!: string | null;
@@ -51,6 +55,9 @@ class TranslationOverrideInput {
 
   @Field(() => String)
   sourceHash!: string;
+
+  @Field(() => String)
+  sourceRevision!: string;
 
   @Field(() => Int, { nullable: true })
   expectedRevision?: number | null;
@@ -102,16 +109,22 @@ export class AdminProductTranslationsResolver {
     if (
       !field ||
       !/^(document:v1:)?[0-9a-f]{64}$/.test(input.sourceHash) ||
+      !/^(0|[1-9][0-9]{0,18})$/.test(input.sourceRevision) ||
       (input.expectedRevision != null && input.expectedRevision <= 0) ||
       (value !== null && (value.length > 100_000 || value.includes('\0')))
     ) {
       throw badInput('번역 입력을 확인해 주세요.');
+    }
+    if (value !== null && field !== 'description') {
+      const lengthError = getProductInfoLengthError(field, value.trim());
+      if (lengthError) throw badInput(lengthError);
     }
 
     const result = await this.sources.updateProductTranslationOverride({
       productId: input.productId,
       field,
       sourceHash: input.sourceHash,
+      sourceRevision: input.sourceRevision,
       expectedRevision: input.expectedRevision ?? null,
       value,
     });

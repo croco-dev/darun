@@ -872,7 +872,13 @@ it.each([
 
 it.each(['variables', 'inline', 'default'] as const)('교정문의 %s 입력을 오류 진단에서 가린다', async encoding => {
   const draft = `translation-draft-${randomUUID()} 공개 전 문구`;
-  const input = { productId: 'fixture', field: 'name', sourceHash: 'a'.repeat(64), value: `  ${draft}\n` };
+  const input = {
+    productId: 'fixture',
+    field: 'name',
+    sourceHash: 'a'.repeat(64),
+    sourceRevision: '0',
+    value: `  ${draft}\n`,
+  };
   const literal = Object.entries(input)
     .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
     .join(', ');

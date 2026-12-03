@@ -1,7 +1,7 @@
 /// <reference lib="es2024.promise" />
 import 'reflect-metadata';
-import { PostgresqlProductRepository } from '@darun/products-datasource';
-import { type GetProduct, GetPublishedProduct } from '@darun/products-domain';
+import { PostgresqlProductContentHistory, PostgresqlProductRepository } from '@darun/products-datasource';
+import { EditProduct, type GetProduct, GetPublishedProduct } from '@darun/products-domain';
 import { ProductQueryResolver } from '@darun/products-feature/server';
 import { DrizzleToken } from '@darun/provider-database';
 import {
@@ -333,7 +333,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
 
     const queries = {
       review: `query ($productId: String!) { adminProductTranslationReview(productId: $productId) {
-        field source machineStatus machineValue manualStatus manualValue revision publishedValue publishedOrigin fallbackReason
+        field source sourceRevision machineStatus machineValue manualStatus manualValue revision publishedValue publishedOrigin fallbackReason
       } }`,
       product: `query ($slug: String!) { productBySlug(slug: $slug, locale: "en") { name summary description } }`,
       save: `mutation ($input: SaveAdminProductTranslationOverrideInput!) {
@@ -343,12 +343,17 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     };
     const review = () => run(queries.review, { productId: product.id });
     const publicProduct = () => run(queries.product, { slug: product.slug }, false);
-    const input = { productId: product.id, field: 'description', sourceHash: computeSourceHash(source, 'description') };
+    const input = {
+      productId: product.id,
+      field: 'description',
+      sourceHash: computeSourceHash(source, 'description'),
+      sourceRevision: '0',
+    };
     const corrected = source.replace('도움말', 'Read the guide');
     const machine = source.replace('도움말', 'Help');
     const revisedMachine = source.replace('도움말', 'Updated help');
-    const save = (value: string, expectedRevision?: number, admin = true) =>
-      run(queries.save, { input: { ...input, expectedRevision, value } }, admin);
+    const save = (value: string, expectedRevision?: number, admin = true, sourceRevision = input.sourceRevision) =>
+      run(queries.save, { input: { ...input, sourceRevision, expectedRevision, value } }, admin);
 
     try {
       expect((await run(queries.review, { productId: product.id }, false)).errors).toHaveLength(1);
@@ -436,7 +441,56 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       expect((await save(corrected)).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
       expect((await save(corrected, 2)).errors).toBeUndefined();
 
+      const summaryInput = { ...input, field: 'summary', sourceHash: computeSourceHash(product.summary, 'summary') };
+      const summaryCorrection = '🧪'.repeat(255);
+      const saveSummary = (value: string) => run(queries.save, { input: { ...summaryInput, value } });
+      expect((await saveSummary(`${summaryCorrection}x`)).errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
+      expect((await saveSummary(`  ${summaryCorrection}  `)).errors).toBeUndefined();
+
       const changed = source.replace('도움말', '새 도움말');
+      const editProduct = new EditProduct(productRepository);
+      const history = new PostgresqlProductContentHistory(db);
+      await editProduct.execute({ id: product.id, name: '바뀐 이름', description: changed });
+      const edited = await history.snapshot(product.id, undefined, false);
+      expect(edited?.description).toBe(changed);
+      expect(edited).not.toBeNull();
+      const restored = await history.restore({
+        productId: product.id,
+        editorId: 'fixture-editor',
+        expectedRevision: edited!.revision,
+        sourceRevision: edited!.revision,
+        restoreBefore: true,
+      });
+      expect(restored).toMatchObject({ status: 'saved', product: { description: source } });
+      const restoredRevision = (edited!.revision + 1n).toString();
+      expect((await publicProduct()).data).toMatchObject({
+        productBySlug: { description: revisedMachine, summary: summaryCorrection },
+      });
+      expect((await review()).data).toMatchObject({
+        adminProductTranslationReview: expect.arrayContaining([
+          expect.objectContaining({
+            field: 'description',
+            sourceRevision: restoredRevision,
+            manualValue: corrected,
+            manualStatus: 'stale',
+            publishedOrigin: 'machine',
+          }),
+          expect.objectContaining({ field: 'summary', sourceRevision: '0', manualStatus: 'current' }),
+        ]),
+      });
+      expect((await save(corrected, 3)).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
+      const staleName = {
+        ...input,
+        field: 'name',
+        sourceHash: computeSourceHash(product.name, 'name'),
+        value: 'Stale draft before a correction existed',
+      };
+      expect((await run(queries.save, { input: staleName })).errors?.[0]?.extensions?.['code']).toBe(
+        'PRODUCT_TRANSLATION_OVERRIDE_STALE'
+      );
+      expect((await save(corrected, 3, true, restoredRevision)).errors).toBeUndefined();
+      expect((await publicProduct()).data).toMatchObject({ productBySlug: { description: corrected } });
+
       const locked = Promise.withResolvers<void>();
       const release = Promise.withResolvers<void>();
       const write = writerDb.transaction(async tx => {
@@ -446,7 +500,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         await tx.update(products).set({ description: changed }).where(eq(products.id, product.id));
       });
       await locked.promise;
-      const pendingSave = save(corrected, 3);
+      const pendingSave = save(corrected, 4, true, restoredRevision);
       let waiting = false;
       try {
         waiting = await waitForReaderLock();
@@ -457,7 +511,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       expect(waiting).toBe(true);
       expect((await pendingSave).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
       expect((await publicProduct()).data).toMatchObject({
-        productBySlug: { description: changed, summary: 'New summary' },
+        productBySlug: { description: changed, summary: summaryCorrection },
       });
       expect((await review()).data).toMatchObject({
         adminProductTranslationReview: expect.arrayContaining([

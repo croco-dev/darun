@@ -1,4 +1,4 @@
-import { isPublicProductId } from '@darun/products-datasource';
+import { isPublicProductId, productContentFieldRevision } from '@darun/products-datasource';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import {
   type TranslationRepository,
@@ -115,6 +115,10 @@ export class PostgresqlTranslationRepository implements TranslationRepository {
           eq(translationOverrides.locale, 'en'),
           isNotNull(translationOverrides.value),
           isPublicProductId(translationOverrides.entityId),
+          eq(
+            translationOverrides.sourceRevision,
+            productContentFieldRevision(translationOverrides.entityId, translationOverrides.field)
+          ),
           or(...selection)
         )
       );
