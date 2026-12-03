@@ -629,10 +629,12 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         getPublishedProductUseCase: new GetPublishedProduct(reader),
         translationService,
       });
-    const productSelects = () => queries.filter(query => /^select .* from "products" /.test(query));
+    const selectsFrom = (table: string) =>
+      queries.filter(query => /^select .*? from "([^"]+)" /.exec(query)?.[1] === table);
+    const productSelects = () => selectsFrom('products');
 
     beforeEach(async () => {
-      await client`truncate products, translations cascade`;
+      await client`truncate products, translations, translation_overrides cascade`;
       await client`insert into products (id, slug, name, summary, description, logo_url, published_at)
         select 'batch-' || lpad(n::text, 2, '0'), 'batch-' || n, '상품 ' || n,
           '요약 ' || n, '본문 ' || n, '', '2026-01-01'::timestamp from generate_series(1, 20) n`;
@@ -696,6 +698,8 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
           promptVersion: 'fixture',
         },
       ]);
+      await client`insert into translation_overrides (entity_type, entity_id, locale, field, source_hash, value, revision)
+        values ('Product', 'batch-02', 'en', 'name', ${computeSourceHash('상품 2', 'name')}, 'Reviewed Product Two', 1)`;
       const resolver = createResolver(['batch-09', 'batch-02']);
       const ko = await resolver.alternatives({ ...root, locale: 'ko' });
       expect(
@@ -736,14 +740,15 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
           locale: 'en',
         },
         {
-          name: '상품 2',
+          name: 'Reviewed Product Two',
           summary: '요약 2',
           description: '본문 2',
           locale: 'en',
         },
       ]);
       expect(productSelects()).toHaveLength(1);
-      expect(queries.filter(query => /^select .* from "translations" /.test(query))).toHaveLength(1);
+      expect(selectsFrom('translations')).toHaveLength(1);
+      expect(selectsFrom('translation_overrides')).toHaveLength(1);
       await client`update products set name = '바뀐 상품' where id = 'batch-09'`;
       await client`delete from products where id = 'batch-02'`;
       const fresh = await resolver.alternatives({ ...root, locale: 'en' });
