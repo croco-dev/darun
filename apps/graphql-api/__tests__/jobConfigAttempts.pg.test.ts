@@ -37,6 +37,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { productContentHistory } from '../../../libs/products/datasource/src/entities/ProductContentHistorySchema';
 import { productDescriptionJobs } from '../../../libs/products/datasource/src/entities/ProductDescriptionJobSchema';
 import { productFlows } from '../../../libs/products/datasource/src/entities/ProductFlowsSchema';
 import { productLinks } from '../../../libs/products/datasource/src/entities/ProductLinksSchema';
@@ -1462,6 +1463,9 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       await db.update(productLinks).set({ title: 'changed selected source' }).where(eq(productLinks.id, linkD!.id));
       expect((await run(apply, { id: otherCandidateId })).errors?.[0]?.extensions?.code).toBe('STALE_CANDIDATE');
       expect((await description.findJobById(otherCandidateId))?.appliedAt).toBeNull();
+      const readHistory = () =>
+        db.select().from(productContentHistory).where(eq(productContentHistory.productId, product.id));
+      expect(await readHistory()).toEqual([]);
 
       await db.update(productLinks).set({ title: linkD!.title }).where(eq(productLinks.id, linkD!.id));
       await db.update(productLinks).set({ title: 'changed excluded source' }).where(eq(productLinks.id, linkA!.id));
@@ -1470,6 +1474,19 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
       expect(applied.data?.applyProductDescriptionCandidate.product.description).toContain(
         '도움말을 확인할 수 있습니다.'
       );
+      const replayedApply = await run(apply, { id: firstId });
+      expect(replayedApply.errors).toBeUndefined();
+      expect(replayedApply.data?.applyProductDescriptionCandidate.alreadyApplied).toBe(true);
+      expect(await readHistory()).toEqual([
+        expect.objectContaining({
+          reason: 'CANDIDATE',
+          editorId: 'synthetic-editor',
+          before: expect.objectContaining({ description: '<p>원문</p>' }),
+          after: expect.objectContaining({
+            description: applied.data?.applyProductDescriptionCandidate.product.description,
+          }),
+        }),
+      ]);
 
       const failed = await run(generate, { input: { ...variables.input, requestId: randomUUID() } });
       const failedId = failed.data!.generateProductDescriptionFromEvidence.job.id;
