@@ -57,6 +57,7 @@ export {
   productScreenshotInsertFailed,
   productScreenshotNotFound,
   productScreenshotUsedByFeatures,
+  productScreenshotUsedByComparisons,
   productScreenshotOrderChanged,
   productScreenshotImageChanged,
   productScreenshotTextChanged,

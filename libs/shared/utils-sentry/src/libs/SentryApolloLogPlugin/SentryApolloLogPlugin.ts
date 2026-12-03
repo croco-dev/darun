@@ -321,7 +321,8 @@ function redactSensitiveArguments(
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
       const privateSynonymQueries = node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview';
-      const privateGuideDraft = node.name.value === 'draft' && fieldName === 'saveVisualGuide';
+      const privateEditorialDraft =
+        node.name.value === 'draft' && (fieldName === 'saveVisualGuide' || fieldName === 'saveScreenshotComparison');
       const privateInputFields =
         node.name.value === 'input' && fieldName ? PRIVATE_INPUT_FIELDS.get(fieldName) : undefined;
       const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
@@ -340,7 +341,7 @@ function redactSensitiveArguments(
         !lookupUrl &&
         !privateIdentifiers &&
         !privateSynonymQueries &&
-        !privateGuideDraft &&
+        !privateEditorialDraft &&
         !Object.prototype.hasOwnProperty.call(SECRET_ARGUMENTS, node.name.value)
       )
         return;
@@ -351,7 +352,7 @@ function redactSensitiveArguments(
         const inActiveOperation =
           !active || ancestors.some(ancestor => 'kind' in ancestor && active.has(ancestor as DefinitionNode));
         collectLiteralOccurrences(node.value, collectBoundedIdentifier, true, inActiveOperation);
-      } else if (privateGuideDraft) {
+      } else if (privateEditorialDraft) {
         collectGuideDraftLiteral(node.value);
       } else if (node.value.kind === Kind.VARIABLE) {
         collectArgumentVariable(node.value.name.value, privateFields, lookupUrl);

@@ -27,7 +27,7 @@ afterEach(() => {
 
 type ReadFailure = boolean | 'graphql';
 
-function mountSection(ids = ['A', 'B'], deferSave = false, deferOrder = false) {
+function mountSection(ids = ['A', 'B'], deferSave = false, deferOrder = false, deferDeleteCheck = false) {
   const screenshots = ids.map(id => ({
     __typename: 'Screenshot',
     id,
@@ -45,6 +45,7 @@ function mountSection(ids = ['A', 'B'], deferSave = false, deferOrder = false) {
   const readSlugs: string[] = [];
   const pendingSaves: ((fail?: boolean) => void)[] = [];
   const pendingOrderSaves: (() => void)[] = [];
+  const pendingDeleteChecks: (() => void)[] = [];
   const writes: Record<string, unknown>[] = [];
   const orderWrites: Record<string, unknown>[] = [];
   let coverId = ids.at(-1);
@@ -88,6 +89,13 @@ function mountSection(ids = ['A', 'B'], deferSave = false, deferOrder = false) {
               });
               observer.complete();
             });
+          } else if (operation.operationName === 'AdminScreenshotComparisonReferences') {
+            const completeCheck = () => {
+              observer.next({ data: { adminScreenshotComparisonReferences: [] } });
+              observer.complete();
+            };
+            if (deferDeleteCheck) pendingDeleteChecks.push(completeCheck);
+            else completeCheck();
           } else if (operation.operationName === 'DeleteProductScreenshotOnDetailSection') {
             screenshots.splice(
               screenshots.findIndex(screenshot => screenshot.id === operation.variables.id),
@@ -177,6 +185,7 @@ function mountSection(ids = ['A', 'B'], deferSave = false, deferOrder = false) {
     client,
     pendingSaves,
     pendingOrderSaves,
+    pendingDeleteChecks,
     queries,
     readSlugs,
     section,
@@ -745,6 +754,20 @@ it.each([false, true])('preserves draft A while deletion B refreshes, including 
   await finishQuery(queries);
   await screen.findByText('Unsaved alt A', { selector: 'span[title]' });
   expect(screen.queryByLabelText('제목')).toBeNull();
+});
+
+it.each(['change product', 'unmount'] as const)('ignores the old deletion check after %s', async transition => {
+  const { queries, pendingDeleteChecks, section, view, screenshots } = mountSection(['A'], false, false, true);
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '스크린샷 삭제' }));
+  await waitFor(() => expect(pendingDeleteChecks).toHaveLength(1));
+
+  if (transition === 'change product') view.rerender(section('other-product'));
+  else view.unmount();
+  await act(async () => pendingDeleteChecks.shift()?.());
+
+  expect(window.confirm).not.toHaveBeenCalled();
+  expect(screenshots.map(row => row.id)).toEqual(['A']);
 });
 
 it('closes the deleted screenshot editor and announces deletion even when refresh fails', async () => {

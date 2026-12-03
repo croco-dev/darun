@@ -36,6 +36,7 @@ import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElementsSchema';
 import { screenshotCleanupIntents } from '../entities/ScreenshotCleanupIntentSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
+import { ensureScreenshotHasNoComparisons } from './PostgresqlScreenshotComparisons';
 import { beginProductContentWrite } from './productContentSync';
 import { nextProductPresentationRevision } from './productPublicRevision';
 import { lockProductSource } from './productSourceMutex';
@@ -572,6 +573,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         .where(eq(productScreenshots.id, id));
       if (!owner) return;
       const finishContentWrite = await beginProductContentWrite(tx, owner.productId);
+      await ensureScreenshotHasNoComparisons(tx, id);
       await tx.delete(productScreenshots).where(eq(productScreenshots.id, id));
       await finishContentWrite();
     });
@@ -601,6 +603,8 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       if (!locked) {
         throw productScreenshotNotFound();
       }
+
+      await ensureScreenshotHasNoComparisons(tx, id);
 
       const referencingFeatures = await tx
         .select({ name: productFeatures.name })

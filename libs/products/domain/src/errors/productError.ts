@@ -11,6 +11,7 @@ export enum ProductError {
   ContentDraftConflict = 'PRODUCT_CONTENT_DRAFT_CONFLICT',
   DeleteFailed = 'product/delete-failed',
   ScreenshotNotFound = 'product-screenshot/not-found',
+  ScreenshotUsedByComparisons = 'product-screenshot/used-by-comparisons',
   ScreenshotUsedByFeatures = 'product-screenshot/used-by-features',
   ScreenshotOrderChanged = 'product-screenshot/order-changed',
   ScreenshotImageChanged = 'product-screenshot/image-changed',
@@ -51,6 +52,11 @@ export const productScreenshotUsedByFeatures = (featureNames: readonly string[])
   createDomainError(
     ProductError.ScreenshotUsedByFeatures,
     `연결된 기능에서 화면을 먼저 해제해 주세요. 연결된 기능: ${featureNames.join(', ')}`
+  );
+export const productScreenshotUsedByComparisons = (titles: readonly string[]) =>
+  createDomainError(
+    ProductError.ScreenshotUsedByComparisons,
+    `스크린샷을 삭제하려면 비교 묶음에서 먼저 해제해 주세요. 연결된 묶음: ${titles.join(', ')}`
   );
 export const productScreenshotOrderChanged = () =>
   createDomainError(ProductError.ScreenshotOrderChanged, '스크린샷 목록이나 순서가 바뀌었습니다.');

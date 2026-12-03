@@ -6,6 +6,7 @@ import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { VISUAL_UI_ELEMENTS, VISUAL_UI_ELEMENTS_MAX_COUNT } from '@darun/products-domain/visual-ui-elements';
 import { queueProductScreenshotRefresh } from '@darun/products-feature';
 import {
+  AdminScreenshotComparisonReferencesDocument,
   GetProductScreenshotsOnDetailSectionDocument,
   type GetProductScreenshotsOnDetailSectionQuery,
   DeleteProductScreenshotOnDetailSectionDocument,
@@ -31,10 +32,12 @@ import {
   AdminSectionHeader,
   AdminSelect,
 } from '@darun/ui-admin';
+import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { SCREENSHOT_CAPTURE_FIELDS, type ScreenshotCaptureField } from '../screenshotCaptureFields';
+import { ScreenshotComparisonEditor } from './ScreenshotComparisonEditor';
 import { ScreenshotImageReplacementEditor } from './ScreenshotImageReplacementEditor';
 import { ScreenshotVisibleTextEditor } from './ScreenshotVisibleTextEditor';
 
@@ -582,7 +585,9 @@ function ScreenshotMetadataEditor({
 }
 
 export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshotSectionProps) => {
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deletionScope = useRef<AbortController | null>(null);
+  const [pendingDeletion, setPendingDeletion] = useState<{ id: string; slug: string } | null>(null);
+  const deletingId = pendingDeletion?.slug === slug ? pendingDeletion.id : null;
   const [editing, setEditing] = useState<ScreenshotEdit | null>(null);
   const activeEdit = editing?.slug === slug ? editing : null;
   const editingId = activeEdit?.id;
@@ -669,16 +674,49 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     },
   });
 
-  const handleDelete = async (id: string) => {
-    if (deletingId !== null) {
-      return;
-    }
-    if (!window.confirm('이 스크린샷을 삭제하시겠습니까?')) {
-      return;
-    }
+  useLayoutEffect(() => {
+    const scope = new AbortController();
+    deletionScope.current = scope;
+    return () => scope.abort();
+  }, [slug]);
 
-    setDeletingId(id);
+  const handleDelete = async (id: string) => {
+    const signal = deletionScope.current?.signal;
+    if (!signal || signal.aborted || deletingId !== null) return;
+    const pending = { id, slug };
+    setPendingDeletion(pending);
     try {
+      let references: string[] = [];
+      try {
+        const { data } = await client.query({
+          query: AdminScreenshotComparisonReferencesDocument,
+          variables: { screenshotId: id },
+          fetchPolicy: 'no-cache',
+          context: { fetchOptions: { signal }, queryDeduplication: false },
+        });
+        if (!data) throw new Error('Missing comparison references');
+        references = data.adminScreenshotComparisonReferences;
+      } catch (error) {
+        if (signal.aborted) return;
+        if (!getMissingGraphQLFields(error, 'Query', new Set(['adminScreenshotComparisonReferences']))) {
+          notifications.show({
+            title: '삭제 확인 실패',
+            message: '비교 묶음 연결을 확인하지 못했습니다. 다시 시도해 주세요.',
+            color: 'red',
+          });
+          return;
+        }
+      }
+      if (signal.aborted) return;
+      if (references.length > 0) {
+        notifications.show({
+          title: '비교 묶음에 연결된 스크린샷입니다.',
+          message: `삭제하려면 비교 묶음에서 먼저 해제해 주세요. 연결된 묶음: ${references.join(', ')}`,
+          color: 'red',
+        });
+        return;
+      }
+      if (!window.confirm('이 스크린샷을 삭제하시겠습니까?')) return;
       const result = await deleteScreenshot({ variables: { id } });
       if (result.data?.deleteProductScreenshot?.success) {
         setEditing(current => (current?.id === id && current.slug === slug ? null : current));
@@ -686,7 +724,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
     } catch {
       // Handled by onError
     } finally {
-      setDeletingId(null);
+      setPendingDeletion(current => (current === pending ? null : current));
     }
   };
 
@@ -820,6 +858,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         }
       />
       <AdminSectionBody>
+        {product && <ScreenshotComparisonEditor key={product.id} productId={product.id} />}
         {draft && (
           <div className="mb-4 flex flex-wrap items-center gap-2">
             {orderConflict && !savingOrder && (

@@ -91,6 +91,9 @@ function fixture(primaryState: 'success' | 'missing' | 'error' = 'success') {
             case 'AppDetailOnVisualApps':
               send({ productBySlug: product });
               break;
+            case 'VisualScreenshotComparisons':
+              send({ visualScreenshotComparisons: [] });
+              break;
             case 'TrackVisualScreenshotView':
               send({ trackVisualScreenshotView: { tracked: true } });
               break;

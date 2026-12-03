@@ -9,6 +9,7 @@ import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
+import { ScreenshotComparisons } from './ScreenshotComparisons';
 import { ScreenshotImage } from './ScreenshotImage';
 import { ScreenshotDetailState, InitialScreenshotDetail, useScreenshotDetail } from './useScreenshotDetail';
 import {
@@ -283,6 +284,8 @@ const View = ({
             </div>
           </aside>
         </div>
+
+        <ScreenshotComparisons key={id} screenshotId={id} />
 
         <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
         {relatedScreenshots.length > 0 && (
