@@ -773,6 +773,16 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     };
     expect(outcomes[winnerIndex].data).toEqual({ replaceProductScreenshotImage: saved });
 
+    const staleCapture = await execute(
+      `mutation ($input: UpdateProductScreenshotInput!) {
+        updateProductScreenshot(input: $input) { screenshot { id } }
+      }`,
+      {
+        input: { id: 'a', expectedImageUrl: '/a.png', capturedOn: '2024-02-29', appVersion: '1.2', screenLocale: 'ko' },
+      }
+    );
+    expect(staleCapture.errors?.[0]?.extensions.code).toBe('product-screenshot/image-changed');
+
     const read = await execute(
       `{
       visualScreenshot(id: "a") { id imageUrl imageAlt capturedOn appVersion screenLocale }
