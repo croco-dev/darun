@@ -35,7 +35,7 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck --concurrency=4 -- --checkers 1
       - name: Test
-        run: pnpm run test
+        run: pnpm run test --concurrency=2 -- --maxWorkers=2
       - name: Check migration completeness
         run: pnpm --filter graphql-api run check:migrations
 
