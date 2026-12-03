@@ -542,6 +542,13 @@ type ApplyProductDescriptionCandidatePayload {
   product: Product!
 }
 
+input ApplyProductFeatureResearchInput {
+  expectedRevision: String!
+  jobId: ID!
+  productId: ID!
+  selections: [ProductFeatureResearchSelectionInput!]!
+}
+
 type Author {
   id: ID!
   name: String!
@@ -877,6 +884,7 @@ type Mutation {
   adminSetFeatureComparisonLink(input: SetFeatureComparisonLinkInput!): FeatureComparisonLink!
   adminUpdateComparisonCriterion(expectedVersion: Int!, id: ID!, input: ComparisonCriterionTextInput!): ComparisonCriterion!
   applyProductDescriptionCandidate(jobId: String!): ApplyProductDescriptionCandidatePayload!
+  applyProductFeatureResearch(input: ApplyProductFeatureResearchInput!): ProductFeatureResearchApplication!
   checkAdminProductLink(linkId: ID!, productId: ID!, requestId: ID!): Boolean!
   correctAdminCompany(input: CorrectAdminCompanyInput!): AdminCompanyCorrectionPayload!
   createCompany(input: CreateCompanyInput!): CreateCompanyPayload!
@@ -906,6 +914,7 @@ type Mutation {
   reorderProductScreenshots(expectedCoverId: ID, expectedOrderIds: [ID!]!, orderedIds: [ID!]!, productId: ID!): Boolean!
   replaceFeatureScreenshotReferences(featureId: ID!, screenshotIds: [ID!]!): Boolean!
   replaceProductScreenshotImage(input: ReplaceProductScreenshotImageInput!): Screenshot!
+  requestProductFeatureResearch(input: RequestProductFeatureResearchInput!): ProductResearchJob!
   requestProductResearch(input: RequestProductResearchInput!): ProductResearchJob!
   requestProductTranslation(productId: String, slug: String): TranslationJob!
   requestTranslation(entityId: String!, entityType: String!, fields: [String!]!): TranslationJob!
@@ -1150,6 +1159,47 @@ type ProductFeatureComparison {
   label: String!
 }
 
+type ProductFeatureResearchApplication {
+  appliedAt: DateTimeISO!
+  changes: [ProductFeatureResearchChange!]!
+  jobId: ID!
+  officialUrl: String!
+  revision: String!
+  sources: [ResearchSourceGraph!]!
+}
+
+type ProductFeatureResearchChange {
+  after: ProductFeatureResearchText!
+  anchors: [ResearchAnchorGraph!]!
+  before: ProductFeatureResearchText
+  featureId: ID!
+}
+
+type ProductFeatureResearchExistingFeature {
+  id: ID!
+  name: String!
+  summary: String
+}
+
+input ProductFeatureResearchSelectionInput {
+  featureId: ID
+  proposal: Int!
+}
+
+type ProductFeatureResearchText {
+  name: String!
+  summary: String
+}
+
+type ProductFeatureResearchWorkspace {
+  canApply: Boolean!
+  features: [ProductFeatureResearchExistingFeature!]!
+  job: ProductResearchJob
+  latestApplied: ProductFeatureResearchApplication
+  productId: ID!
+  revision: String!
+}
+
 input ProductFlowStepInput {
   caption: String!
   screenshotId: ID!
@@ -1243,6 +1293,7 @@ type Query {
   adminProductContentReviewHistory(before: String, productId: ID!): AdminProductContentReviewHistory!
   adminProductContentReviewPage(after: String, filter: AdminProductContentReviewFilter!): AdminProductContentReviewPage!
   adminProductContentSnapshot(before: Boolean! = false, productId: ID!, sourceRevision: String): AdminProductContentSnapshot
+  adminProductFeatureResearch(jobId: ID, slug: String!): ProductFeatureResearchWorkspace
   adminProductFlow(id: String!): VisualFlow
   adminProductFlowSummaries(after: String, first: Int! = 24, productSlug: String!): AdminProductFlowConnection!
   adminProductFlows(productSlug: String!): [VisualFlow!]!
@@ -1343,6 +1394,12 @@ input ReplaceProductScreenshotImageInput {
   imageAlt: String!
   imageUrl: String!
   productId: ID!
+}
+
+input RequestProductFeatureResearchInput {
+  officialUrl: String!
+  productId: ID!
+  requestId: String!
 }
 
 input RequestProductResearchInput {

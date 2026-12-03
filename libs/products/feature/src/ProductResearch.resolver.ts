@@ -29,6 +29,7 @@ import {
   MaterializeResearchedProductInput,
   ProductResearchJob,
   RequestProductResearchInput,
+  RequestProductFeatureResearchInput,
   RetryProductResearchInput,
   toProductResearchJobGraph,
 } from './graphs/ProductResearch';
@@ -141,6 +142,21 @@ export class ProductResearchMutationResolver {
   }
 
   @Authorized([AuthRole.Admin])
+  @Mutation(() => ProductResearchJob, { name: 'requestProductFeatureResearch' })
+  async requestProductFeatureResearch(
+    @Arg('input') input: RequestProductFeatureResearchInput
+  ): Promise<ProductResearchJob> {
+    if (!/^[\w-]{1,26}$/.test(input.productId)) throw productInvalidArgs('서비스를 확인해 주세요.');
+    const deps = await this.buildDeps();
+    const { job, queued } = await this.researchService.requestResearch(
+      { requestId: input.requestId, officialUrl: input.officialUrl, refreshProductId: input.productId },
+      deps
+    );
+    if (queued || this.isResendable(job)) await this.dispatchJob(job.id);
+    return toProductResearchJobGraph(job);
+  }
+
+  @Authorized([AuthRole.Admin])
   @Mutation(() => ProductResearchJob, { nullable: true })
   async retryProductResearch(
     @Arg('jobId') jobId: string,
@@ -150,6 +166,7 @@ export class ProductResearchMutationResolver {
     if (!job) {
       throw new Error(`존재하지 않는 조사 작업입니다: ${jobId}`);
     }
+    if (job.refreshProductId) throw productInvalidArgs('서비스 상세에서 기능 재조사를 다시 요청해 주세요.');
     if (job.status !== 'failed') {
       if (this.isResendable(job)) {
         await this.dispatchJob(job.id);
@@ -235,7 +252,7 @@ export class ProductResearchQueryResolver {
   @Query(() => ProductResearchJob, { nullable: true })
   async productResearchJob(@Arg('id') id: string): Promise<ProductResearchJob | null> {
     const job = await this.jobRepository.findById(id);
-    return job ? toProductResearchJobGraph(job) : null;
+    return job && !job.refreshProductId ? toProductResearchJobGraph(job) : null;
   }
 
   @Authorized([AuthRole.Admin])

@@ -358,6 +358,13 @@
       "when": 1796307345028,
       "tag": "0050_product_tag_aliases",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796308885889,
+      "tag": "0051_product_feature_research",
+      "breakpoints": true
     }
   ]
 }

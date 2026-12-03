@@ -222,6 +222,12 @@ export class RequestProductResearchInput {
   officialUrl: string;
 }
 
+@InputType('RequestProductFeatureResearchInput')
+export class RequestProductFeatureResearchInput extends RequestProductResearchInput {
+  @Field(() => ID)
+  productId: string;
+}
+
 @InputType('RetryProductResearchInput')
 export class RetryProductResearchInput {
   @Field({ nullable: true })

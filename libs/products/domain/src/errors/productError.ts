@@ -6,6 +6,7 @@ export enum ProductError {
   CreateFailed = 'product/create-failed',
   UpdateFailed = 'product/update-failed',
   PublishReviewChanged = 'product/publish-review-changed',
+  FeatureResearchChanged = 'product/feature-research-changed',
   ContentDraftRequired = 'PRODUCT_CONTENT_DRAFT_REQUIRED',
   ContentDraftConflict = 'PRODUCT_CONTENT_DRAFT_CONFLICT',
   DeleteFailed = 'product/delete-failed',
@@ -39,6 +40,11 @@ export const productContentDraftConflict = () =>
   );
 export const productPublishReviewChanged = () =>
   createDomainError(ProductError.PublishReviewChanged, '검토 이후 서비스 정보가 바뀌었습니다. 다시 확인해 주세요.');
+export const productFeatureResearchChanged = () =>
+  createDomainError(
+    ProductError.FeatureResearchChanged,
+    '조사 중 서비스 정보가 바뀌었습니다. 다시 조사해 최신 정보와 비교해 주세요.'
+  );
 export const productDeleteFailed = () => createDomainError(ProductError.DeleteFailed);
 export const productScreenshotNotFound = () => createDomainError(ProductError.ScreenshotNotFound);
 export const productScreenshotUsedByFeatures = (featureNames: readonly string[]) =>

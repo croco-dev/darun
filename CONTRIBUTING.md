@@ -903,6 +903,15 @@ Next의 `NEXT_PUBLIC_*` 자동 추론, tier-web의 기존 공개 변수 선언�
 
 `libs/`의 패키지는 `apps/`에서만 import합니다. `apps/` 간 직접 import는 하지 않습니다.
 
+
+### 기존 서비스 기능 재조사
+
+관리자 서비스 상세에서 확인한 공식 사이트 주소로 기능 재조사를 요청합니다. 조사 시작 시점의 콘텐츠 revision을 기록하며, 완료된 제안에서 선택한 기능 이름·요약과 발췌만 반영합니다. 기존 기능을 수정하면 기능 ID와 연결된 화면을 유지합니다. 조사 도중 콘텐츠가 바뀌면 최신 상태에서 다시 조사해야 합니다.
+
+소개 생성에는 최근 반영한 재조사의 채택 발췌가 제공됩니다. 최초 등록에 쓴 조사는 기존 조사 이력에서 열 수 있습니다. 같은 반영 요청을 다시 보내면 기존 반영 내역이 반환됩니다.
+
+격리된 로컬 `darun_feature_research`의 접속 주소를 `FEATURE_RESEARCH_TEST_DATABASE_URL`로 지정하고 `pnpm --filter graphql-api exec vitest run __tests__/productFeatureResearch.pg.test.ts`를 실행합니다. 이 검사는 검색과 모델의 합성 응답으로 조사, 관리자 권한, 선택 반영, 중복 요청과 트랜잭션 롤백을 검증합니다.
+
 ## 기여 프로세스
 
 1. 저장소를 fork합니다.

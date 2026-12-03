@@ -12,6 +12,7 @@ export { PostgresqlProductLinkChecks, ProductLinkCheckState } from './repositori
 export { ProductLinkCheckStatus, type ProductLinkCheckOutcome } from './entities/ProductLinkCheckSchema';
 export { PostgresqlProductTagRepository } from './repositories/PostgresqlProductTagRepository';
 export { PostgresqlProductTagDictionary } from './repositories/PostgresqlProductTagDictionary';
+export { PostgresqlProductFeatureResearch } from './repositories/PostgresqlProductFeatureResearch';
 export { PostgresqlProductResearchJobRepository } from './repositories/PostgresqlProductResearchJobRepository';
 export { PostgresqlProductResearchMaterializationRepository } from './repositories/PostgresqlProductResearchMaterializationRepository';
 export { productResearchJobs } from './entities/ProductResearchJobSchema';

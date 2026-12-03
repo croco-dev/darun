@@ -32,6 +32,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['addProductScreenshot', SCREENSHOT_CAPTURE_INPUT_FIELDS],
   ['updateProductScreenshot', ['expectedImageUrl', ...SCREENSHOT_CAPTURE_INPUT_FIELDS]],
   ['createProduct', ['officialUrl']],
+  ['requestProductFeatureResearch', ['officialUrl']],
   ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);
 const PRIVATE_SCREENSHOT_ORDER_ARGUMENTS = new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId']);

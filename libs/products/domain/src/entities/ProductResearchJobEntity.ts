@@ -79,7 +79,17 @@ export type ProductResearchDraftV1 = {
   model: string;
 };
 
+export type ProductFeatureResearchChange = {
+  proposal: number;
+  featureId: string;
+  before: { name: string; summary: string | null } | null;
+  after: { name: string; summary: string };
+  anchors: ResearchAnchor[];
+};
+
 export type ProductResearchJobEntity = {
+  refreshProductId?: string | null;
+  refreshContentRevision?: bigint | null;
   id: string;
   requestKey: string;
   officialUrl: string;

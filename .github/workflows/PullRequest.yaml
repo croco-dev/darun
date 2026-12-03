@@ -149,6 +149,7 @@ jobs:
             -c 'CREATE DATABASE darun_product_candidates' \
             -c 'CREATE DATABASE darun_feature_comparison' \
             -c 'CREATE DATABASE darun_feature_screenshot_refs' \
+            -c 'CREATE DATABASE darun_feature_research' \
             -c 'CREATE DATABASE darun_screenshot_order' \
             -c 'CREATE DATABASE darun_visual_save' \
             -c 'CREATE DATABASE darun_visual_guides' \
@@ -200,6 +201,11 @@ jobs:
           FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs
           REQUIRED_POSTGRES_GROUP: feature-screenshots
         run: pnpm --filter graphql-api exec vitest run __tests__/featureScreenshotReferences.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
+      - name: Verify feature research and adoption
+        env:
+          FEATURE_RESEARCH_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_feature_research
+          REQUIRED_POSTGRES_GROUP: feature-research
+        run: pnpm --filter graphql-api exec vitest run __tests__/productFeatureResearch.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify product feature comparison
         env:
           FEATURE_COMPARISON_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_feature_comparison

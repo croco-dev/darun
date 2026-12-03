@@ -52,6 +52,7 @@ export {
   productLinkNotFound,
   productNotFound,
   productPublishReviewChanged,
+  productFeatureResearchChanged,
   productContentDraftConflict,
   productScreenshotInsertFailed,
   productScreenshotNotFound,
@@ -127,6 +128,7 @@ export type {
 } from './entities/ProductDescriptionJobEntity';
 export type {
   ProductResearchJobEntity,
+  ProductFeatureResearchChange,
   ProductResearchJobStatus,
   ProductResearchDispatchStatus,
   ProductResearchStage,

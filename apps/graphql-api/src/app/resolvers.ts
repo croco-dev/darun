@@ -38,6 +38,7 @@ import { AdminCompanyMergesResolver } from './graphql/AdminCompanyMerges.resolve
 import { AdminProductContentDraftResolver } from './graphql/AdminProductContentDraft.resolver';
 import { AdminProductContentHistoryResolver } from './graphql/AdminProductContentHistory.resolver';
 import { AdminProductContentReviewsResolver } from './graphql/AdminProductContentReviews.resolver';
+import { AdminProductFeatureResearchResolver } from './graphql/AdminProductFeatureResearch.resolver';
 import { AdminProductLinkChecksResolver } from './graphql/AdminProductLinkChecks.resolver';
 import { AdminProductPublishReviewFieldResolver } from './graphql/AdminProductPublishReview.field.resolver';
 import { AdminProductPublishReviewQueryResolver } from './graphql/AdminProductPublishReview.query.resolver';
@@ -60,6 +61,7 @@ export const resolvers: NonEmptyArray<Function> = [
   AdminProductContentHistoryResolver,
   AdminProductContentReviewsResolver,
   AdminProductLinkChecksResolver,
+  AdminProductFeatureResearchResolver,
   AdminProductTagsResolver,
   AdminProductUsageConditionsResolver,
   AdminProductTranslationsResolver,

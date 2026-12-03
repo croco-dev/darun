@@ -24,6 +24,15 @@ const archive = gql`
     }
   }
 `;
+const applyFeatureResearch = gql`
+  mutation ReviewFixtureApplyFeatureResearch {
+    saved: applyProductFeatureResearch(
+      input: { productId: "product", jobId: "research", expectedRevision: "1", selections: [{ proposal: 0 }] }
+    ) {
+      __typename
+    }
+  }
+`;
 const unrelated = gql`
   mutation ReviewFixtureUnrelated {
     signImageUpload(input: { folder: "fixture", displayName: "fixture" }) {
@@ -67,7 +76,7 @@ const publishDraft = gql`
   }
 `;
 
-it.each([edit, archive, replaceScreenshot, restoreContent, publishDraft])(
+it.each([edit, archive, replaceScreenshot, restoreContent, publishDraft, applyFeatureResearch])(
   '원문 변경 성공 뒤 열린 검토의 상태를 다시 읽고 실패 또는 무관한 작업에서는 재조회하지 않는다 (%#)',
   async mutation => {
     let revision = '1';
@@ -143,6 +152,7 @@ it('발행, 검색 재시도, 기능 이미지와 갤러리 변경 결과를 열
     { publishedAt, canChange: true, searchStatus: 'failed' },
     { publishedAt, canChange: true, searchStatus: 'pending' },
     { publishedAt, canChange: true, searchStatus: 'completed' },
+    { publishedAt, canChange: true, searchStatus: 'pending' },
     { publishedAt, canChange: true, searchStatus: 'pending' },
     { publishedAt, canChange: true, searchStatus: 'pending' },
   ];
@@ -229,6 +239,8 @@ it('발행, 검색 재시도, 기능 이미지와 갤러리 변경 결과를 열
       `,
     });
     await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending', '5'));
+    await client.mutate({ mutation: applyFeatureResearch });
+    await vi.waitFor(() => expect(visible).toHaveBeenLastCalledWith(true, 'pending', '6'));
   } finally {
     subscription.unsubscribe();
     client.stop();

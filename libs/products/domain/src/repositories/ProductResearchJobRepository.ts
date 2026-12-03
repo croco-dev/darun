@@ -35,6 +35,7 @@ export interface ProductResearchJobRepository {
     requestKey: string;
     officialUrl: string;
     retryOfJobId?: string;
+    refreshProductId?: string;
   }): Promise<ProductResearchJobEntity>;
   claimJob(input: { jobId: string; leaseToken: string; leaseUntil: Date }): Promise<ClaimProductResearchJobResult>;
   completeJob(input: {
