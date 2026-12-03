@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { integer, jsonb, pgTable, primaryKey, text, timestamp, varchar } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
 export const companies = pgTable('companies', {
@@ -20,6 +20,30 @@ type CompanyCorrectionValues = {
   type: string;
   startAt: string | null;
 };
+
+export const companyMerges = pgTable(
+  'company_merges',
+  {
+    sourceId: varchar('source_id', { length: 26 })
+      .primaryKey()
+      .references(() => companies.id),
+    targetId: varchar('target_id', { length: 26 })
+      .notNull()
+      .references(() => companies.id),
+    requestId: uuid('request_id').notNull().unique(),
+    previewRevision: varchar('preview_revision', { length: 64 }).notNull(),
+    sourceFacts: jsonb('source_facts').$type<CompanyCorrectionValues>().notNull(),
+    movedProducts: jsonb('moved_products')
+      .$type<{ id: string; slug: string; name: string; publishedAt: string | null; visibilityPaused: boolean }[]>()
+      .notNull(),
+    actorId: text('actor_id').notNull(),
+    mergedAt: timestamp('merged_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  table => [
+    check('company_merge_distinct_ids', sql`${table.sourceId} <> ${table.targetId}`),
+    index('company_merges_target_idx').on(table.targetId),
+  ]
+);
 
 export const companyCorrections = pgTable(
   'company_corrections',

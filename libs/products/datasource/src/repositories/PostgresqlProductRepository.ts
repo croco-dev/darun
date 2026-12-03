@@ -1,3 +1,4 @@
+import { companies, companyMerges } from '@darun/companies-datasource';
 import {
   PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS,
   type ProductRepository,
@@ -5,6 +6,7 @@ import {
   ProductScreenshot,
   ProductRepositoryToken,
   productCategoryNotFound,
+  productInvalidArgs,
   productNotFound,
   productPublishReviewChanged,
   productUpdateFailed,
@@ -27,7 +29,7 @@ import { beginProductContentWrite } from './productContentSync';
 import { nextProductPresentationRevision } from './productPublicRevision';
 import { productPublishReviewToken } from './productPublishReviewToken';
 import { isProductSlugConflict } from './productSlugConflict';
-import { lockCategoryMembership, lockProductSource } from './productSourceMutex';
+import { lockCategoryMembership, lockCompanyMembership, lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
 
 const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
@@ -211,7 +213,17 @@ export class PostgresqlProductRepository implements ProductRepository {
 
   registerCompanyById(id: string, companyId: string): Promise<Product> {
     return this.db.transaction(async tx => {
+      await lockCompanyMembership(tx, 'shared');
       const product = await lockProductSource(tx, id);
+      const [merged] = await tx
+        .select({ id: companies.id, name: companies.name })
+        .from(companyMerges)
+        .innerJoin(companies, eq(companies.id, companyMerges.targetId))
+        .where(eq(companyMerges.sourceId, companyId));
+      if (merged)
+        throw productInvalidArgs(
+          `이미 통합된 회사입니다. 대표 회사 ‘${merged.name || merged.id}’를 다시 선택해 주세요.`
+        );
       const [updated] = await tx
         .update(products)
         .set({

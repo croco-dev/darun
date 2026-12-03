@@ -1430,6 +1430,9 @@ importers:
 
   libs/products/datasource:
     dependencies:
+      '@darun/companies-datasource':
+        specifier: workspace:*
+        version: link:../../companies/datasource
       '@darun/products-domain':
         specifier: workspace:*
         version: link:../domain

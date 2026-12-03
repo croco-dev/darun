@@ -1,4 +1,4 @@
-import { companies, companyCorrections } from '@darun/companies-datasource';
+import { companies, companyCorrections, companyMerges } from '@darun/companies-datasource';
 import { findProductsLinkedToCompany } from '@darun/products-datasource';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { desc, eq } from 'drizzle-orm';
@@ -35,12 +35,20 @@ export class PostgresqlCompanyCorrections {
 
   async correct(
     id: string,
-    prepare: (before: StoredCompany, readLinkedProducts: () => Promise<LinkedProduct[]>) => Promise<CorrectionWrite>
+    prepare: (
+      before: StoredCompany,
+      readLinkedProducts: () => Promise<LinkedProduct[]>,
+      merged: boolean
+    ) => Promise<CorrectionWrite>
   ) {
     return this.db.transaction(async tx => {
       const [before] = await tx.select().from(companies).where(eq(companies.id, id)).for('update');
       if (!before) return null;
-      const { startAt, ...audit } = await prepare(before, () => findProductsLinkedToCompany(id, tx));
+      const [merged] = await tx
+        .select({ id: companyMerges.sourceId })
+        .from(companyMerges)
+        .where(eq(companyMerges.sourceId, id));
+      const { startAt, ...audit } = await prepare(before, () => findProductsLinkedToCompany(id, tx), Boolean(merged));
       const { name, type, address } = audit.current;
       const version = before.version + 1;
       const [company] = await tx

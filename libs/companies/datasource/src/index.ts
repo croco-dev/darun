@@ -1,2 +1,2 @@
-export { companies, companyCorrections } from './entities/CompanySchema';
+export { companies, companyCorrections, companyMerges } from './entities/CompanySchema';
 export { PostgresqlCompanyRepository } from './repositories/PostgresqlCompanyRepository';

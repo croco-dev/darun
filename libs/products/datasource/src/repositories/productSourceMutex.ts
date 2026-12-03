@@ -19,6 +19,15 @@ export async function lockCategoryMembership(tx: ProductSourceTransaction, mode:
   );
 }
 
+export async function lockCompanyMembership(tx: ProductSourceTransaction, mode: 'shared' | 'exclusive') {
+  await lockCategoryMembership(tx, 'shared');
+  await tx.execute(
+    mode === 'exclusive'
+      ? sql`select pg_advisory_xact_lock(1684107893, 2)`
+      : sql`select pg_advisory_xact_lock_shared(1684107893, 2)`
+  );
+}
+
 /** Every existing Product source writer locks this row before reading or writing source rows. */
 export async function lockProductSource(tx: ProductSourceTransaction, productId: string) {
   await lockCategoryMembership(tx, 'shared');

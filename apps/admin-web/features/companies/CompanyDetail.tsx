@@ -5,15 +5,19 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   AdminCompanyDetailOnCompanyDetailDocument,
+  AdminCompanyMergeReceiptOnCompanyDetailDocument,
   CompanyCorrectionFieldsFragmentDoc,
   CorrectAdminCompanyOnCompanyDetailDocument,
   useFragment as readCorrection,
   type AdminCompanyDetailOnCompanyDetailQuery,
+  type CompanyMergeReceiptFieldsFragment,
 } from '@darun/provider-graphql';
 import { Button, formatCalendarDate, formatDate } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel } from '@darun/ui-admin';
+import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link } from '@darun/utils-router';
 import { useRef, useState, type FormEvent } from 'react';
+import { CompanyMergeHistory, CompanyMergePanel } from './CompanyMergePanel';
 
 gql`
   fragment CompanyCorrectionFields on AdminCompanyCorrection {
@@ -59,6 +63,28 @@ gql`
     }
   }
 
+  query AdminCompanyMergeReceiptOnCompanyDetail($id: ID!) {
+    adminCompanyMergeReceipt(id: $id) {
+      sourceId
+      targetId
+      sourceFacts {
+        name
+        type
+        address
+        startAt
+      }
+      movedProducts {
+        id
+        slug
+        name
+        publishedAt
+        visibilityPaused
+      }
+      actorId
+      mergedAt
+    }
+  }
+
   mutation CorrectAdminCompanyOnCompanyDetail($input: CorrectAdminCompanyInput!) {
     correctAdminCompany(input: $input) {
       company {
@@ -84,6 +110,7 @@ const fields = ['name', 'type', 'address', 'startAt'] as const;
 const staleMessage = '다른 관리자가 먼저 수정했습니다. 입력한 내용은 보관했습니다.';
 const impactChangedMessage = '연결된 서비스 목록이 바뀌었습니다. 목록을 확인한 뒤 다시 저장해 주세요.';
 const impactReadError = '연결된 서비스를 다시 확인하지 못했습니다. 다시 시도해 주세요.';
+const mergeReceiptFields = new Set(['adminCompanyMergeReceipt']);
 
 function formValues(company: CompanyValues): Fields {
   return {
@@ -119,11 +146,17 @@ function CompanyChanges({ before, after }: { before: CompanyValues; after: Compa
 }
 
 export function CompanyDetail({ id }: { id: string }) {
+  const [merged, setMerged] = useState<CompanyMergeReceiptFieldsFragment>();
   const { data, previousData, loading, error, refetch } = useQuery(AdminCompanyDetailOnCompanyDetailDocument, {
     variables: { id },
     fetchPolicy: 'network-only',
   });
   const result = data ?? previousData;
+  const mergeState = useQuery(AdminCompanyMergeReceiptOnCompanyDetailDocument, {
+    variables: { id },
+    skip: !result?.adminCompanyDetail,
+    fetchPolicy: 'network-only',
+  });
   if (!result && loading) return <AdminLoadingState />;
   if (!result && error) {
     return (
@@ -138,11 +171,35 @@ export function CompanyDetail({ id }: { id: string }) {
     );
   }
   if (!result?.adminCompanyDetail) return <AdminEmptyState title="회사를 찾을 수 없습니다." />;
+  const receipt = merged ?? mergeState.data?.adminCompanyMergeReceipt;
+  const mergeStateError = mergeState.error && !getMissingGraphQLFields(mergeState.error, 'Query', mergeReceiptFields);
   return (
-    <CompanyCorrectionForm
-      detail={result.adminCompanyDetail}
-      refresh={async () => (await refetch()).data?.adminCompanyDetail}
-    />
+    <div className="grid gap-4">
+      {receipt ? (
+        <CompanyMergeHistory receipt={receipt} />
+      ) : (
+        <>
+          <CompanyCorrectionForm
+            detail={result.adminCompanyDetail}
+            refresh={async () => (await refetch()).data?.adminCompanyDetail}
+          />
+          {mergeState.data && !mergeState.error && <CompanyMergePanel sourceId={id} onMerged={setMerged} />}
+          {mergeStateError && (
+            <AdminPanel className="space-y-2 p-4">
+              <p role="alert">회사 통합 정보를 불러오지 못했습니다.</p>
+              <Button
+                type="button"
+                disabled={mergeState.loading}
+                onClick={() => void mergeState.refetch().catch(() => {})}
+              >
+                통합 정보 다시 확인
+              </Button>
+            </AdminPanel>
+          )}
+        </>
+      )}
+      <CompanyCorrectionHistory corrections={result.adminCompanyDetail.corrections} />
+    </div>
   );
 }
 
@@ -373,34 +430,39 @@ function CompanyCorrectionForm({
           </div>
         </form>
       </AdminPanel>
-      <AdminPanel className="space-y-3 p-4">
-        <h2 className="text-lg font-semibold">최근 정정 이력</h2>
-        {detail.corrections.length === 0 ? (
-          <p>정정 이력이 없습니다.</p>
-        ) : (
-          <ol className="space-y-4">
-            {detail.corrections.map(record => {
-              const correction = readCorrection(CompanyCorrectionFieldsFragmentDoc, record);
-              return (
-                <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
-                  <p className="font-medium">
-                    {formatDate(correction.correctedAt)} ·{' '}
-                    {new Intl.DateTimeFormat('ko', { timeStyle: 'short' }).format(new Date(correction.correctedAt))}
-                  </p>
-                  <p className="break-all text-sm">관리자 {correction.actorId}</p>
-                  <CompanyChanges before={correction.previous} after={correction.current} />
-                  {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
-                  {correction.referenceUrl && (
-                    <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
-                      정정 근거
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </AdminPanel>
     </div>
+  );
+}
+
+function CompanyCorrectionHistory({ corrections }: { corrections: Detail['corrections'] }) {
+  return (
+    <AdminPanel className="space-y-3 p-4">
+      <h2 className="text-lg font-semibold">최근 정정 이력</h2>
+      {corrections.length === 0 ? (
+        <p>정정 이력이 없습니다.</p>
+      ) : (
+        <ol className="space-y-4">
+          {corrections.map(record => {
+            const correction = readCorrection(CompanyCorrectionFieldsFragmentDoc, record);
+            return (
+              <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
+                <p className="font-medium">
+                  {formatDate(correction.correctedAt)} ·{' '}
+                  {new Intl.DateTimeFormat('ko', { timeStyle: 'short' }).format(new Date(correction.correctedAt))}
+                </p>
+                <p className="break-all text-sm">관리자 {correction.actorId}</p>
+                <CompanyChanges before={correction.previous} after={correction.current} />
+                {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
+                {correction.referenceUrl && (
+                  <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
+                    정정 근거
+                  </a>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </AdminPanel>
   );
 }
