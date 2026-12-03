@@ -74,6 +74,10 @@ describe('BraveSearchClient', () => {
     try {
       const outcome = await new BraveSearchClient(() => 'key').search('linear');
       expect(outcome).toEqual({ ok: true, results: [] });
+      expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+        expect.any(URL),
+        expect.objectContaining({ redirect: 'error' })
+      );
     } finally {
       vi.unstubAllGlobals();
     }

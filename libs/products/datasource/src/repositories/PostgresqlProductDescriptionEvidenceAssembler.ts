@@ -76,24 +76,61 @@ export async function readProductDescriptionEvidenceSources(
         .orderBy(asc(productFlowSteps.flowId), asc(productFlowSteps.position))
     : [];
   const appliedResearch = await readLatestAppliedFeatureResearch(tx, productId);
+  const [research] = await tx
+    .select({
+      id: productResearchJobs.id,
+      status: productResearchJobs.status,
+      resultJson: productResearchJobs.resultJson,
+      reviewedInput: productResearchJobs.reviewedInput,
+      sourceSnapshotHash: productResearchJobs.sourceSnapshotHash,
+    })
+    .from(productResearchJobs)
+    .where(eq(productResearchJobs.materializedProductId, productId))
+    .limit(1);
   let researchSources: ProductDescriptionEvidenceSources['researchSources'] = [];
   if (appliedResearch) {
     researchSources = readAdoptedFeatureResearchSources(appliedResearch).map(source => ({
       ...source,
       id: `${appliedResearch.id}:${source.id}`,
     }));
-  } else {
-    const [research] = await tx
-      .select({ status: productResearchJobs.status, resultJson: productResearchJobs.resultJson })
-      .from(productResearchJobs)
-      .where(eq(productResearchJobs.materializedProductId, productId))
-      .limit(1);
-    if (research?.status === 'completed' && research.resultJson !== null) {
-      const draft = JSON.parse(research.resultJson) as ProductResearchDraftV1;
-      if (draft.version !== 1 || !Array.isArray(draft.sources)) {
-        throw new Error('Invalid persisted research evidence');
+  } else if (research?.status === 'completed' && research.resultJson !== null) {
+    const draft = JSON.parse(research.resultJson) as ProductResearchDraftV1;
+    if (draft.version !== 1 || !Array.isArray(draft.sources)) {
+      throw new Error('Invalid persisted research evidence');
+    }
+    researchSources = [...draft.sources];
+  }
+  if (research?.status === 'completed') {
+    const supplementIds = research.reviewedInput?.supplementIds ?? [];
+    if (supplementIds.length) {
+      const rows = await tx
+        .select()
+        .from(productResearchJobs)
+        .where(
+          and(
+            eq(productResearchJobs.parentJobId, research.id),
+            eq(productResearchJobs.status, 'supplement_completed'),
+            eq(productResearchJobs.parentSourceSnapshotHash, research.sourceSnapshotHash ?? ''),
+            inArray(productResearchJobs.id, supplementIds)
+          )
+        )
+        .orderBy(asc(productResearchJobs.createdAt), asc(productResearchJobs.id));
+      if (rows.length !== supplementIds.length) throw new Error('Missing persisted supplemental evidence');
+      for (const row of rows) {
+        const result = row.supplementResult;
+        if (!result?.answer) throw new Error('Invalid persisted supplemental evidence');
+        for (const source of result.sources) {
+          const excerpts = result.anchors.filter(anchor => anchor.sourceId === source.id).map(anchor => anchor.excerpt);
+          if (!excerpts.length) continue;
+          researchSources.push({
+            ...source,
+            snippet: excerpts.join('\n'),
+            extraSnippets: [],
+            supplementId: row.id,
+            supplementQuestion: row.supplementQuestion ?? '',
+          });
+        }
       }
-      researchSources = draft.sources;
     }
   }
   const categoryById = new Map(categoryRows.map(category => [category.id, category]));

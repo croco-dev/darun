@@ -1,5 +1,9 @@
 import { Token } from 'typedi';
-import type { ProductResearchJobEntity } from '../entities/ProductResearchJobEntity';
+import type {
+  ProductResearchJobEntity,
+  ProductResearchSupplement,
+  ProductResearchSupplementResult,
+} from '../entities/ProductResearchJobEntity';
 
 export const ProductResearchJobRepositoryToken = new Token<ProductResearchJobRepository>(
   'ProductResearchJobRepository'
@@ -31,18 +35,35 @@ export interface ProductResearchJobRepository {
   listSummaries(input: { limit: number; after?: ProductResearchJobCursor }): Promise<ProductResearchJobSummary[]>;
   findByRequestKey(requestKey: string): Promise<ProductResearchJobEntity | null>;
   findByProductId(productId: string): Promise<ProductResearchJobEntity | null>;
+  listSupplements(parentJobId: string): Promise<ProductResearchJobEntity[]>;
+  createSupplement(input: {
+    parentJobId: string;
+    requestKey: string;
+    question: string;
+  }): Promise<ProductResearchJobEntity>;
+  setSupplementAcceptance(input: {
+    parentJobId: string;
+    id: string;
+    accepted: boolean;
+  }): Promise<ProductResearchJobEntity>;
   createPendingJob(input: {
     requestKey: string;
     officialUrl: string;
     retryOfJobId?: string;
     refreshProductId?: string;
   }): Promise<ProductResearchJobEntity>;
+  saveSupplementSearches(input: {
+    jobId: string;
+    leaseToken: string;
+    searches: ProductResearchSupplement['searches'];
+    commitBefore?: Date;
+  }): Promise<boolean>;
   claimJob(input: { jobId: string; leaseToken: string; leaseUntil: Date }): Promise<ClaimProductResearchJobResult>;
   completeJob(input: {
     jobId: string;
     leaseToken: string;
     commitBefore?: Date;
-    result: ProductResearchJobEntity['result'] & object;
+    result: NonNullable<ProductResearchJobEntity['result']> | ProductResearchSupplementResult;
     sourceSnapshotHash: string;
     promptVersion: string;
     model: string;

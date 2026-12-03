@@ -55,6 +55,37 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         if (jobRow.status !== 'completed') {
           throw productInvalidArgs('완료된 조사 작업만 적용할 수 있습니다.');
         }
+        const submittedIds = input.supplementIds ?? [];
+        if (
+          new Set(submittedIds).size !== submittedIds.length ||
+          submittedIds.some(id => id.length > 128 || !id || id.includes('\0'))
+        ) {
+          throw productInvalidArgs('선택한 보충 조사 ID가 유효하지 않습니다.');
+        }
+        const accepted = jobRow.materializedProductId
+          ? (jobRow.reviewedInput?.supplementIds ?? [])
+          : (
+              await tx
+                .select({ id: productResearchJobs.id })
+                .from(productResearchJobs)
+                .where(
+                  and(
+                    eq(productResearchJobs.parentJobId, jobRow.id),
+                    eq(productResearchJobs.status, 'supplement_completed'),
+                    eq(productResearchJobs.parentSourceSnapshotHash, jobRow.sourceSnapshotHash ?? ''),
+                    eq(productResearchJobs.supplementAccepted, true)
+                  )
+                )
+            ).map(row => row.id);
+        const acceptedIds = new Set(accepted);
+        // A recovery request can return the existing product without resubmitting its accepted IDs.
+        const verifySelection = !jobRow.materializedProductId || input.supplementIds !== undefined;
+        if (
+          verifySelection &&
+          (acceptedIds.size !== submittedIds.length || submittedIds.some(id => !acceptedIds.has(id)))
+        ) {
+          throw productInvalidArgs('채택한 보충 근거가 변경되었습니다. 보충 조사를 새로고침하고 다시 확인해 주세요.');
+        }
         if (jobRow.materializedProductId) {
           const existingRows = await tx
             .select()
@@ -173,6 +204,7 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
             materializedProductId: productId,
             appliedAt: new Date(),
             reviewedInput: {
+              ...(accepted.length ? { supplementIds: accepted.sort() } : {}),
               name: input.name,
               slug: input.slug,
               summary: input.summary,

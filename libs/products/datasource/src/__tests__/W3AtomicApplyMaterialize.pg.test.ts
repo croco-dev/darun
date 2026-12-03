@@ -2103,6 +2103,12 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
             refresh_content_revision: null,
             refresh_applied_revision: null,
             refresh_changes: null,
+            parent_job_id: null,
+            parent_source_snapshot_hash: null,
+            supplement_question: null,
+            supplement_accepted: false,
+            supplement_result: null,
+            supplement_searches: null,
           };
           const migrated = after.find(candidate => candidate.id === row.id);
           if (baseline === 'previous journal') expect(migrated).toEqual(expected);
@@ -2338,5 +2344,202 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     });
     expect(result.errors).toBeUndefined();
     expect(result.data?.materializeResearchedProduct).toMatchObject({ publishedAt: null });
+  });
+
+  it('materializes only accepted evidence and keeps colliding source IDs separate', async () => {
+    const job = await research();
+    const other = await research();
+    const originalSource = {
+      id: 's1',
+      title: '원 조사',
+      snippet: '브라우저에서 사용합니다.',
+      url: 'https://example.com/',
+      hostname: 'example.com',
+      extraSnippets: [],
+      relationToInput: 'INPUT_HOST_MATCH' as const,
+    };
+    await db
+      .update(productResearchJobs)
+      .set({
+        sourceSnapshotHash: 'original-snapshot',
+        resultJson: JSON.stringify({ version: 1, sources: [originalSource] }),
+      })
+      .where(inArray(productResearchJobs.id, [job.id, other.id]));
+    const repository = new PostgresqlProductResearchJobRepository(db as never);
+    await withResearchGraphqlServer(db, async server => {
+      const execute = async (query: string, variables: Record<string, unknown>) => {
+        const response = await server.executeOperation({ query, variables });
+        if (response.body.kind !== 'single') throw new Error('Expected single GraphQL response');
+        return response.body.singleResult;
+      };
+      const request = (parentJobId: string, requestId: string, question: string) =>
+        execute(
+          'mutation($input: RequestProductResearchSupplementInput!) { requestProductResearchSupplement(input: $input) { id status } }',
+          { input: { parentJobId, requestId, question } }
+        );
+      const proposed = review(job.id);
+      const materialize = (supplementIds?: string[]) =>
+        execute(
+          'mutation($input: MaterializeResearchedProductInput!) { materializeResearchedProduct(input: $input) { id } }',
+          { input: { ...proposed, ...(supplementIds ? { supplementIds } : {}) } }
+        );
+      const acceptance = (id: string, accepted: boolean, parent = job.id) =>
+        execute(
+          'mutation($parent: ID!, $id: ID!, $accepted: Boolean!) { setProductResearchSupplementAcceptance(parentJobId: $parent, id: $id, accepted: $accepted) { accepted } }',
+          { parent, id, accepted }
+        );
+      const list = async () => {
+        const response = await execute(
+          'query($parent: ID!) { productResearchSupplements(parentJobId: $parent) { parentJobId jobs { id accepted } } }',
+          {
+            parent: job.id,
+          }
+        );
+        expect(response.errors).toBeUndefined();
+        const workspace = response.data?.productResearchSupplements as { parentJobId: string; jobs: unknown[] };
+        expect(workspace.parentJobId).toBe(job.id);
+        return workspace.jobs;
+      };
+      expect((await request(job.id, randomUUID(), '질'.repeat(501))).errors).toMatchObject([
+        { extensions: { code: 'product/invalid-args' } },
+      ]);
+      const requestId = randomUUID();
+      const [first, repeated] = await Promise.all([
+        request(job.id, requestId, '모바일 지원?'),
+        request(job.id, requestId, '모바일 지원?'),
+      ]);
+      expect(first.errors).toBeUndefined();
+      expect(repeated.data).toEqual(first.data);
+      const picked = (first.data?.requestProductResearchSupplement as { id: string }).id;
+      const unpicked = (
+        (await request(job.id, randomUUID(), '요금제 제한?')).data?.requestProductResearchSupplement as { id: string }
+      ).id;
+      const second = (
+        (await request(job.id, randomUUID(), '오프라인 지원?')).data?.requestProductResearchSupplement as { id: string }
+      ).id;
+      const pending = (
+        (await request(job.id, randomUUID(), '출시 버전?')).data?.requestProductResearchSupplement as { id: string }
+      ).id;
+      const unrelated = (
+        (await request(other.id, randomUUID(), '다운로드 지원?')).data?.requestProductResearchSupplement as {
+          id: string;
+        }
+      ).id;
+      const before = await repository.findById(job.id);
+      expect(before?.sourceSnapshotHash).toBe('original-snapshot');
+      for (const [id, snippet] of [
+        [picked, 'iOS에서도 사용할 수 있습니다.'],
+        [unpicked, '유료 요금제 안내'],
+        [second, '오프라인에서도 저장됩니다.'],
+        [unrelated, '다른 조사에서 찾은 출처'],
+      ]) {
+        const leaseToken = randomUUID();
+        expect(
+          (await repository.claimJob({ jobId: id!, leaseToken, leaseUntil: new Date(Date.now() + 60_000) })).claimed
+        ).toBe(true);
+        expect(
+          await repository.completeJob({
+            jobId: id!,
+            leaseToken,
+            result: {
+              answer: snippet!,
+              unresolvedReason: null,
+              anchors: [{ sourceId: 's1', excerpt: snippet! }],
+              sources: [{ ...originalSource, snippet: '긴 본문 '.repeat(70), extraSnippets: [snippet!] }],
+            },
+            sourceSnapshotHash: 'supplement-snapshot',
+            promptVersion: 'fixture',
+            model: 'fixture',
+          })
+        ).toMatchObject({ status: 'completed', supplement: { parentSourceSnapshotHash: 'original-snapshot' } });
+      }
+      expect((await acceptance(picked, true)).errors).toBeUndefined();
+      expect((await acceptance(picked, false)).errors).toBeUndefined();
+      expect(await list()).toContainEqual({ id: picked, accepted: false });
+      expect((await acceptance(picked, true)).errors).toBeUndefined();
+      expect(await list()).toContainEqual({ id: picked, accepted: true });
+      expect((await acceptance(second, true)).errors).toBeUndefined();
+      expect((await acceptance(unrelated, true, other.id)).errors).toBeUndefined();
+      for (const ids of [[picked, unrelated], [picked, pending], [picked, unpicked], [picked], [picked, picked]]) {
+        expect((await materialize(ids)).errors).toMatchObject([{ extensions: { code: 'product/invalid-args' } }]);
+        expect(await repository.findById(job.id)).toEqual(before);
+        expect(await db.select({ id: products.id }).from(products).where(eq(products.slug, proposed.slug))).toEqual([]);
+      }
+      const result = await materialize([picked, second]);
+      expect(result.errors).toBeUndefined();
+      const productId = (result.data?.materializeResearchedProduct as { id: string }).id;
+      const recovered = await materialize();
+      expect(recovered.errors).toBeUndefined();
+      expect(recovered.data).toEqual(result.data);
+      expect(await db.select({ id: products.id }).from(products).where(eq(products.slug, proposed.slug))).toEqual([
+        { id: productId },
+      ]);
+      const assembler = new PostgresqlProductDescriptionEvidenceAssembler(db as never);
+      const defaultEvidence = await assembler.assemble(productId);
+      expect(defaultEvidence.evidence.items.filter(item => item.kind === 'research')).toMatchObject([
+        { title: originalSource.title, snippet: originalSource.snippet },
+      ]);
+      const group = (await assembler.prepare(productId)).find(group => group.kind === 'research')!;
+      expect(group.options).toHaveLength(3);
+      expect(new Set(group.options.map(option => option.id)).size).toBe(3);
+      expect(group.options.map(option => option.includedByDefault)).toEqual([true, false, false]);
+      const firstOption = group.options.find(option => option.label.includes('보충 조사 · 모바일 지원?'))!;
+      const secondOption = group.options.find(option => option.label.includes('보충 조사 · 오프라인 지원?'))!;
+      expect(firstOption.evidence).toMatchObject({ snippet: 'iOS에서도 사용할 수 있습니다.' });
+      expect(secondOption.evidence).toMatchObject({ snippet: '오프라인에서도 저장됩니다.' });
+      const selectedEvidence = await assembler.assemble(productId, {
+        version: 1,
+        ids: [firstOption.id, secondOption.id],
+      });
+      expect(selectedEvidence.evidence.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: firstOption.id, snippet: 'iOS에서도 사용할 수 있습니다.' }),
+          expect.objectContaining({ id: secondOption.id, snippet: '오프라인에서도 저장됩니다.' }),
+        ])
+      );
+      expect((await acceptance(picked, false)).errors).toMatchObject([
+        { extensions: { code: 'product/invalid-args' } },
+      ]);
+      const refreshedSource = {
+        ...originalSource,
+        title: '기능 재조사',
+        url: 'https://example.com/new',
+        snippet: '최근에 확인한 기능입니다.',
+      };
+      const [refresh] = await db
+        .insert(productResearchJobs)
+        .values({
+          requestKey: `refresh:${randomUUID()}`,
+          officialUrl: job.officialUrl,
+          status: 'completed',
+          refreshProductId: productId,
+          refreshContentRevision: BigInt(1),
+          refreshAppliedRevision: BigInt(2),
+          appliedAt: new Date(),
+          resultJson: JSON.stringify({ version: 1, sources: [refreshedSource] }),
+          sourceSnapshotHash: 'refresh-snapshot',
+          refreshChanges: [
+            {
+              proposal: 0,
+              featureId: 'existing-feature',
+              before: null,
+              after: { name: '최근 기능', summary: '최근 설명' },
+              anchors: [{ sourceId: refreshedSource.id, excerpt: refreshedSource.snippet }],
+            },
+          ],
+        })
+        .returning({ id: productResearchJobs.id });
+      expect((await request(refresh!.id, randomUUID(), '이전 질문?')).errors).toMatchObject([
+        { extensions: { code: 'product/invalid-args' } },
+      ]);
+      const refreshedGroup = (await assembler.prepare(productId)).find(group => group.kind === 'research')!;
+      expect(refreshedGroup.options).toHaveLength(3);
+      expect(refreshedGroup.options.filter(option => option.includedByDefault).map(option => option.label)).toEqual([
+        '기능 재조사',
+      ]);
+      expect(refreshedGroup.options.map(option => option.id)).toEqual(
+        expect.arrayContaining([firstOption.id, secondOption.id])
+      );
+    });
   });
 });

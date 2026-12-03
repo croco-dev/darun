@@ -789,7 +789,9 @@ describe('HTTP batches through the registered Apollo Sentry boundary', () => {
 
   for (const variable of ['providerCredential', 'searchCredential']) {
     it(`${variable}: SDK-normalized credential cookie names never reach real HTTP envelopes`, async () => {
-      const secret = `Probe-Mixed-${randomUUID()}-AbC`;
+      // The raw-value assertion needs names outside the SDK's cookie-name filter.
+      const label = variable === 'providerCredential' ? 'Provider' : 'Search';
+      const secret = `Probe-Mixed-${label}-AbC`;
       const operation = saveOperation('variables');
       operation.variables = { ...operation.variables, [variable]: secret };
       const response = await send([operation, diagnostic], true, 200, 1, '', {

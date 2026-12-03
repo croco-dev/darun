@@ -32,7 +32,7 @@ function sourceHref(value: string) {
   }
 }
 
-function SourceLink({ source }: { source: ResearchSource }) {
+export function ResearchSourceLink({ source }: { source: ResearchSource }) {
   const title = source.title || source.hostname;
   const href = sourceHref(source.url);
   return href ? (
@@ -77,7 +77,7 @@ export function ResearchFieldEvidence({
                     <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
                     {source ? (
                       <div className="mt-2 flex flex-col items-start gap-1 text-xs">
-                        <SourceLink source={source} />
+                        <ResearchSourceLink source={source} />
                         <p>
                           {source.hostname} · {source.url}
                         </p>
@@ -151,7 +151,7 @@ export function ResearchSourceList({
               tabIndex={-1}
               className="rounded-md border border-dark-200 p-2 target:border-dark-600"
             >
-              <SourceLink source={source} /> · {source.hostname}
+              <ResearchSourceLink source={source} /> · {source.hostname}
               {source.relationToInput === 'INPUT_HOST_MATCH' && ' · 입력 사이트와 같은 호스트 또는 하위 호스트'}
               <p>{source.url}</p>
               {citingFields.length > 0 && (

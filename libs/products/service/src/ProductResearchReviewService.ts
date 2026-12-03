@@ -18,6 +18,7 @@ import { Inject, Service } from 'typedi';
 
 export type ReviewedProductDraftInput = {
   researchJobId: string;
+  supplementIds?: string[];
   name: string;
   slug: string;
   summary: string;
@@ -107,6 +108,7 @@ export class ProductResearchReviewService {
     }
     return {
       researchJobId: input.researchJobId,
+      ...(input.supplementIds ? { supplementIds: input.supplementIds } : {}),
       name,
       slug,
       summary,

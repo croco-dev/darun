@@ -349,7 +349,10 @@ describe('candidate reopen authority through the shared component and real Apoll
     const fourth = picker.getByRole<HTMLInputElement>('checkbox', { name: 'D' });
     expect(first.checked).toBe(true);
     expect(fourth.disabled).toBe(true);
+    expect(picker.getByText(/다른 자료의 선택을 해제해 주세요/)).toBeTruthy();
     await flush(() => fireEvent.click(first));
+    expect(fourth.disabled).toBe(false);
+    expect(picker.getByText('선택하면 이번 생성에 포함')).toBeTruthy();
     await flush(() => fireEvent.click(fourth));
     const submit = picker.getByRole('button', { name: '선택한 근거로 생성' });
     await flush(() => fireEvent.click(submit));

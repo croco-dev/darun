@@ -21,17 +21,21 @@ import { LlmSettingService } from '@darun/translation-service';
 import { AuthRole, Cursor } from '@darun/utils-apollo-server';
 import { BraveSearchClient } from '@darun/utils-llm';
 import { LlmClient } from '@darun/utils-llm';
-import { Arg, Authorized, Int, Mutation, Query, Resolver } from 'type-graphql';
+import { Arg, Authorized, ID, Int, Mutation, Query, Resolver } from 'type-graphql';
 import { Inject, Service } from 'typedi';
 import { Product } from './graphs/Product';
 import {
   AdminProductResearchJobPage,
   MaterializeResearchedProductInput,
   ProductResearchJob,
+  ProductResearchSupplementGraph,
+  ProductResearchSupplementWorkspace,
   RequestProductResearchInput,
   RequestProductFeatureResearchInput,
+  RequestProductResearchSupplementInput,
   RetryProductResearchInput,
   toProductResearchJobGraph,
+  toProductResearchSupplementGraph,
 } from './graphs/ProductResearch';
 
 const researchCursorKeys = ['researchCreatedAt', 'researchJobId'] as const;
@@ -163,7 +167,7 @@ export class ProductResearchMutationResolver {
     @Arg('input', { nullable: true }) input?: RetryProductResearchInput
   ): Promise<ProductResearchJob | null> {
     const job = await this.jobRepository.findById(jobId);
-    if (!job) {
+    if (!job || job.supplement) {
       throw new Error(`존재하지 않는 조사 작업입니다: ${jobId}`);
     }
     if (job.refreshProductId) throw productInvalidArgs('서비스 상세에서 기능 재조사를 다시 요청해 주세요.');
@@ -181,6 +185,30 @@ export class ProductResearchMutationResolver {
       await this.dispatchJob(retried.id);
     }
     return toProductResearchJobGraph(retried);
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Mutation(() => ProductResearchSupplementGraph)
+  async requestProductResearchSupplement(
+    @Arg('input', () => RequestProductResearchSupplementInput) input: RequestProductResearchSupplementInput
+  ): Promise<ProductResearchSupplementGraph> {
+    const job = await this.researchService.requestSupplement(input, this.jobRepository);
+    if (this.isResendable(job)) await this.dispatchJob(job.id);
+    return toProductResearchSupplementGraph(job);
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Mutation(() => ProductResearchSupplementGraph)
+  async setProductResearchSupplementAcceptance(
+    @Arg('parentJobId', () => ID) parentJobId: string,
+    @Arg('id', () => ID) id: string,
+    @Arg('accepted', () => Boolean) accepted: boolean
+  ): Promise<ProductResearchSupplementGraph> {
+    if (![parentJobId, id].every(value => value.length > 0 && value.length <= 128 && !value.includes('\0'))) {
+      throw productInvalidArgs('보충 조사 ID가 유효하지 않습니다.');
+    }
+    const job = await this.jobRepository.setSupplementAcceptance({ parentJobId, id, accepted });
+    return toProductResearchSupplementGraph(job);
   }
 
   /**
@@ -212,6 +240,7 @@ export class ProductResearchMutationResolver {
   async materializeResearchedProduct(@Arg('input') input: MaterializeResearchedProductInput): Promise<Product> {
     const { product } = await this.reviewService.materializeReviewedProduct({
       researchJobId: input.researchJobId,
+      ...(input.supplementIds ? { supplementIds: input.supplementIds } : {}),
       name: input.name,
       slug: input.slug,
       summary: input.summary,
@@ -252,7 +281,19 @@ export class ProductResearchQueryResolver {
   @Query(() => ProductResearchJob, { nullable: true })
   async productResearchJob(@Arg('id') id: string): Promise<ProductResearchJob | null> {
     const job = await this.jobRepository.findById(id);
-    return job && !job.refreshProductId ? toProductResearchJobGraph(job) : null;
+    return job && !job.refreshProductId && !job.supplement ? toProductResearchJobGraph(job) : null;
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => ProductResearchSupplementWorkspace)
+  async productResearchSupplements(@Arg('parentJobId', () => ID) parentJobId: string) {
+    if (!parentJobId || parentJobId.length > 128 || parentJobId.includes('\0')) {
+      throw productInvalidArgs('조사 작업 ID가 유효하지 않습니다.');
+    }
+    return {
+      parentJobId,
+      jobs: (await this.jobRepository.listSupplements(parentJobId)).map(toProductResearchSupplementGraph),
+    };
   }
 
   @Authorized([AuthRole.Admin])
