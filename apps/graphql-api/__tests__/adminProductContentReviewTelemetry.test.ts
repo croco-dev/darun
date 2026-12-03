@@ -612,6 +612,83 @@ it.each(['variables', 'inline', 'default', 'field defaults', 'overlapping defaul
   }
 );
 
+it.each(['variables', 'inline', 'default'] as const)('공개 자료집 초안의 %s 입력을 전송 전에 가린다', encoding => {
+  const title = `아직 발행하지 않은 제목 ${randomUUID()}`;
+  const reason = `미공개 선정 이유 ${randomUUID()}`;
+  const slug = `private-guide-${randomUUID()}`;
+  const variables = { content: { slug, title: ` ${title} `, items: [{ reason: ` ${reason}\n ` }] } };
+  const literal = `{ slug: ${JSON.stringify(slug)}, title: ${JSON.stringify(variables.content.title)}, items: [{ reason: ${JSON.stringify(variables.content.items[0]?.reason)} }] }`;
+  const query =
+    encoding === 'inline'
+      ? `mutation GuideTelemetry { saveVisualGuide(draft: ${literal}, publish: false) }`
+      : `mutation GuideTelemetry($content: VisualGuideDraftInput!${encoding === 'default' ? ` = ${literal}` : ''}) { saveVisualGuide(draft: $content, publish: false) }`;
+  const event = sentryRequestRedaction.beforeSend({
+    request: { method: 'POST', data: { query, ...(encoding === 'variables' ? { variables } : {}) } },
+    extra: { failure: `Could not save ${title}: ${reason}` },
+  });
+  expect(event?.extra?.['failure']).toBe('Could not save [REDACTED]: [REDACTED]');
+  for (const value of [slug, title, reason]) {
+    expect(JSON.stringify(event)).not.toContain(value);
+  }
+});
+
+it.each([
+  ['adminVisualGuide', 'slug', '{ slug }'],
+  ['adminVisualGuides', 'after', '{ next }'],
+] as const)('관리자 자료집 조회 %s에서 비공개 주소를 가린다', (field, argument, result) => {
+  const slug = `unpublished-guide-${randomUUID()}`;
+  const requests = [
+    {
+      query: `query GuideSelect($value: String!) { ${field}(${argument}: $value) ${result} }`,
+      variables: { value: slug },
+    },
+    { query: `query GuideSelect { ${field}(${argument}: "${slug}") ${result} }` },
+  ];
+  for (const data of requests) {
+    const event = sentryRequestRedaction.beforeSend({
+      request: { method: 'POST', data },
+      extra: { failure: `Could not load ${slug}` },
+    });
+    expect(event?.extra?.['failure']).toBe('Could not load [REDACTED]');
+    expect(JSON.stringify(event)).not.toContain(slug);
+  }
+});
+
+it.each([
+  { title: '가'.repeat(4_001) },
+  { items: Array.from({ length: 25 }, () => ({ reason: '가'.repeat(3_000) })) },
+  { items: Array.from({ length: 513 }, () => ({ reason: '선정 이유' })) },
+])('자료집 초안의 진단 수집 한도를 넘으면 전송하지 않는다', draft => {
+  const request = {
+    method: 'POST',
+    data: {
+      query:
+        'mutation GuideTelemetry($draft: VisualGuideDraftInput!) { saveVisualGuide(draft: $draft, publish: false) }',
+      variables: { draft },
+    },
+  };
+  expect(sentryRequestRedaction.beforeSend({ request })).toBeNull();
+  expect(sentryRequestRedaction.beforeSendTransaction({ request, type: 'transaction' })).toBeNull();
+});
+
+it('자료집 초안의 진단 수집 한도는 한 요청의 모든 작업에 합산한다', () => {
+  const query =
+    'mutation GuideTelemetry($draft: VisualGuideDraftInput!) { saveVisualGuide(draft: $draft, publish: false) }';
+  const drafts = ['가', '나', '다'].map(text => ({
+    query,
+    variables: { draft: { items: Array.from({ length: 26 }, () => ({ reason: text.repeat(1_000) })) } },
+  }));
+  for (const data of drafts) {
+    expect(sentryRequestRedaction.beforeSend({ request: { method: 'POST', data } })).not.toBeNull();
+  }
+  const belowLimit = { method: 'POST', data: drafts.slice(0, 2) };
+  expect(sentryRequestRedaction.beforeSend({ request: belowLimit })).not.toBeNull();
+  expect(sentryRequestRedaction.beforeSendTransaction({ request: belowLimit, type: 'transaction' })).not.toBeNull();
+  const request = { method: 'POST', data: drafts };
+  expect(sentryRequestRedaction.beforeSend({ request })).toBeNull();
+  expect(sentryRequestRedaction.beforeSendTransaction({ request, type: 'transaction' })).toBeNull();
+});
+
 it('redacts integer IDs in copied diagnostic data while preserving unrelated numbers', () => {
   const product = 71358129;
   const screenshot = 82936576;

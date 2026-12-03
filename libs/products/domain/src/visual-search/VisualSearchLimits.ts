@@ -1,0 +1,1 @@
+export const VISUAL_QUERY_MAX_LENGTH = 100;

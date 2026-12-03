@@ -6,10 +6,12 @@ import {
   type VisualScreenType,
 } from '../entities/VisualClassification';
 import { productInvalidArgs } from '../errors/productError';
+import { VISUAL_QUERY_MAX_LENGTH } from '../visual-search/VisualSearchLimits';
+
+export { VISUAL_QUERY_MAX_LENGTH } from '../visual-search/VisualSearchLimits';
 
 const TITLE_MAX_LENGTH = 100;
 const IMAGE_ALT_MAX_LENGTH = 100;
-export const VISUAL_QUERY_MAX_LENGTH = 100;
 
 // RFC 5646 §2.1 includes irregular grandfathered tags outside the ordinary grammar.
 const irregularLanguageTags = new Set([

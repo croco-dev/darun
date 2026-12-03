@@ -10,7 +10,8 @@
     "./info": "./src/info/ProductInfo.ts",
     "./link": "./src/link/index.ts",
     "./research": "./src/research/ProductResearchLimits.ts",
-    "./visual-ui-elements": "./src/visual-ui-elements/VisualUiElementOptions.ts"
+    "./visual-ui-elements": "./src/visual-ui-elements/VisualUiElementOptions.ts",
+    "./visual-search": "./src/visual-search/VisualSearchLimits.ts"
   },
   "scripts": {
     "test": "VOTE_IP_SALT=test vitest run",

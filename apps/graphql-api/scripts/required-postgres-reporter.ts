@@ -37,6 +37,7 @@ const groups = {
     '__tests__/productScreenshotOrder.pg.test.ts': 'PRODUCT_SCREENSHOT_ORDER_TEST_DATABASE_URL',
     '__tests__/adminProductFlowPagination.pg.test.ts': 'ADMIN_FLOW_TEST_DATABASE_URL',
     '__tests__/screenshotFlowPagination.pg.test.ts': 'RELATED_FLOW_TEST_DATABASE_URL',
+    '__tests__/visualGuides.pg.test.ts': 'VISUAL_GUIDES_TEST_DATABASE_URL',
   },
   products: {
     'src/__tests__/W3AtomicApplyMaterialize.pg.test.ts': 'ATOMIC_TEST_DATABASE_URL',
