@@ -712,15 +712,11 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
   }
 });
 
-it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소와 캡처 값을 가린다', async () => {
-  const expectedImageUrl = `https://fixture.invalid/image.png?private=${randomUUID()}`;
-  const capture = { capturedOn: '2042-12-24', appVersion: `private-build-${randomUUID()}`, screenLocale: 'x-preview' };
-  const body = {
-    query: `mutation ScreenshotMetadataTelemetry($input: UpdateProductScreenshotInput!) {
-      updateProductScreenshot(input: $input) { screenshot { id } }
-    }`,
-    variables: { input: { id: 'fixture-screen', expectedImageUrl, ...capture } },
-  };
+async function recordScreenshotMutationError(
+  body: { query: string; variables?: Record<string, unknown> },
+  operationName: string,
+  expectedError: { message?: unknown; extensions?: { code: string } }
+) {
   events.length = 0;
   await Sentry.withIsolationScope(async scope => {
     scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
@@ -731,13 +727,28 @@ it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소
       context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
     });
     if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
-    expect(JSON.parse(response.body.string).errors[0].message).toContain('imageAlt');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject(expectedError);
     await Sentry.flush(2000);
   });
   expect(events).toHaveLength(1);
-  expect(events[0].extra?.query).toContain('ScreenshotMetadataTelemetry');
+  expect(events[0].extra?.query).toContain(operationName);
+  return JSON.stringify(events[0]);
+}
+
+it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소와 캡처 값을 가린다', async () => {
+  const expectedImageUrl = `https://fixture.invalid/image.png?private=${randomUUID()}`;
+  const capture = { capturedOn: '2042-12-24', appVersion: `private-build-${randomUUID()}`, screenLocale: 'x-preview' };
+  const body = {
+    query: `mutation ScreenshotMetadataTelemetry($input: UpdateProductScreenshotInput!) {
+      updateProductScreenshot(input: $input) { screenshot { id } }
+    }`,
+    variables: { input: { expectedImageUrl, ...capture } },
+  };
+  const serialized = await recordScreenshotMutationError(body, 'ScreenshotMetadataTelemetry', {
+    message: expect.stringContaining('"id"'),
+  });
   for (const value of [expectedImageUrl, ...Object.values(capture)]) {
-    expect(JSON.stringify(events[0])).not.toContain(value);
+    expect(serialized).not.toContain(value);
   }
 });
 
@@ -754,22 +765,10 @@ it.each(['variables', 'inline'])('스크린샷 저장 오류에서 등록할 캡
     }`,
     ...(variables ? { variables: { input } } : {}),
   };
-  events.length = 0;
-  await Sentry.withIsolationScope(async scope => {
-    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
-    const headers = new HeaderMap();
-    headers.set('content-type', 'application/json');
-    const response = await server.executeHTTPGraphQLRequest({
-      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
-      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
-    });
-    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
-    expect(JSON.parse(response.body.string).errors[0].extensions.code).toBe('INTERNAL_SERVER_ERROR');
-    await Sentry.flush(2000);
+  const serialized = await recordScreenshotMutationError(body, 'ScreenshotCreateCaptureTelemetry', {
+    extensions: { code: 'INTERNAL_SERVER_ERROR' },
   });
-  expect(events).toHaveLength(1);
-  expect(events[0].extra?.query).toContain('ScreenshotCreateCaptureTelemetry');
-  for (const value of Object.values(capture)) expect(JSON.stringify(events[0])).not.toContain(value);
+  for (const value of Object.values(capture)) expect(serialized).not.toContain(value);
 });
 
 it('화면 문구 저장이 실패하면 전송한 텍스트를 진단 이벤트에서 가린다', async () => {

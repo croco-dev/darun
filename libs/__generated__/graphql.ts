@@ -322,7 +322,8 @@ export type UpdateProductScreenshotInput = {
   /** 캡처 정보를 수정하거나 해제할 때 편집을 시작한 이미지 주소 */
   expectedImageUrl?: string | null | undefined;
   id: string | number;
-  imageAlt: string;
+  /** 캡처 정보를 함께 수정할 때 생략하면 기존 대체 텍스트를 유지한다. */
+  imageAlt?: string | null | undefined;
   platform?: VisualPlatform | null | undefined;
   screenLocale?: string | null | undefined;
   screenType?: VisualScreenType | null | undefined;

@@ -1,33 +1,10 @@
 import { Observable, type DocumentNode } from '@apollo/client';
-import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { ErrorLink } from '@apollo/client/link/error';
+import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { SCREENSHOT_CAPTURE_FIELDS } from './screenshotCaptureFields';
 
 const captureFieldNames = new Set<string>(['captureImageUrl', ...SCREENSHOT_CAPTURE_FIELDS.map(field => field.name)]);
 type SelectionSet = Extract<DocumentNode['definitions'][number], { kind: 'OperationDefinition' }>['selectionSet'];
-
-function missingCaptureFields(error: unknown): Set<string> | null {
-  let errors: unknown;
-  if (CombinedGraphQLErrors.is(error)) errors = error.errors;
-  else if (ServerError.is(error) && error.statusCode === 400) {
-    try {
-      errors = JSON.parse(error.bodyText).errors;
-    } catch {
-      return null;
-    }
-  }
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-  const missing = new Set<string>();
-  for (const error of errors) {
-    if (error?.extensions?.code !== 'GRAPHQL_VALIDATION_FAILED' || typeof error?.message !== 'string') return null;
-    const field = /^Cannot query field "([A-Za-z]+)" on type "Screenshot"\.(?: Did you mean .+\?)?$/.exec(
-      error.message
-    )?.[1];
-    if (!field || !captureFieldNames.has(field)) return null;
-    missing.add(field);
-  }
-  return missing;
-}
 
 function withoutFields(selectionSet: SelectionSet, missing: ReadonlySet<string>): SelectionSet {
   return {
@@ -45,7 +22,7 @@ function withoutFields(selectionSet: SelectionSet, missing: ReadonlySet<string>)
 // The admin web can deploy before the API. Keep the existing gallery actions available.
 export const screenshotCaptureSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
   if (operation.operationName !== 'GetProductScreenshotsOnDetailSection') return;
-  const missing = missingCaptureFields(error);
+  const missing = getMissingGraphQLFields(error, 'Screenshot', captureFieldNames);
   if (!missing) return;
   const retry = {
     ...operation,

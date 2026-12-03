@@ -345,18 +345,18 @@ function ScreenshotMetadataEditor({
       .catch(() => undefined)
       .then(async () => {
         const fragment = ScreenshotWithCaptureOnDetailSectionFragmentDoc;
-        const id = cache.identify({ __typename: 'Screenshot', id: screenshotId });
-        const latest = !changesAlt && id ? cache.readFragment({ id, fragment, returnPartialData: true }) : null;
-        const imageAlt =
-          latest && latest.imageUrl === input.expectedImageUrl ? (latest.imageAlt ?? input.imageAlt) : input.imageAlt;
-        const variables = { input: { ...input, imageAlt } };
         if (!changesCapture) {
-          const result = await updateScreenshot({ variables });
+          const id = cache.identify({ __typename: 'Screenshot', id: screenshotId });
+          const latest = !changesAlt && id ? cache.readFragment({ id, fragment, returnPartialData: true }) : null;
+          const imageAlt =
+            latest && latest.imageUrl === input.expectedImageUrl ? (latest.imageAlt ?? input.imageAlt) : input.imageAlt;
+          const result = await updateScreenshot({ variables: { input: { ...input, imageAlt } } });
           if (result.data?.updateProductScreenshot?.screenshot) await refreshScreenshots();
           return result;
         }
+        const { imageAlt, ...captureInput } = input;
         const result = await updateScreenshotWithCapture({
-          variables,
+          variables: { input: changesAlt ? { ...captureInput, imageAlt } : captureInput },
           update(store, { data }) {
             const confirmed = readFragment(fragment, data?.updateProductScreenshot?.screenshot);
             if (confirmed) retainSavedCapture(store, confirmed);

@@ -434,9 +434,11 @@ it.each([false, true])('rejects older gallery metadata after replacement (refres
   expect(within(updated).getByLabelText<HTMLInputElement>('앱 버전 (선택)').value).toBe('');
 });
 
-it('preserves earlier ordinary changes when a queued editor only changes capture metadata', async () => {
-  const { cache, pendingSaves, queries, writes } = mountSection(['A'], true);
+it('preserves a confirmed alt edit when an older gallery read precedes a queued capture save', async () => {
+  const { cache, pendingSaves, queries, screenshots, writes } = mountSection(['A', 'B'], true);
   await finishQuery(queries);
+  fireEvent.click(within(card('B')).getByRole('button', { name: '스크린샷 삭제' }));
+  await waitFor(() => expect(queries).toHaveLength(1));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
   fireEvent.change(screen.getByLabelText('이미지 alt'), { target: { value: 'Corrected alt' } });
   fireEvent.change(screen.getByLabelText('제목'), { target: { value: 'Corrected title' } });
@@ -448,8 +450,11 @@ it('preserves earlier ordinary changes when a queued editor only changes capture
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await act(async () => pendingSaves.shift()!());
   await finishQuery(queries);
+  await finishQuery(queries, true);
   await waitFor(() => expect(pendingSaves).toHaveLength(1));
-  expect(writes[1]).toMatchObject({ imageAlt: 'Corrected alt', appVersion: '2.0' });
+  expect(screenshots[0]).toMatchObject({ imageAlt: 'Corrected alt', title: 'Corrected title', appVersion: '2.0' });
+  expect(writes[1]).toMatchObject({ appVersion: '2.0' });
+  expect(writes[1]).not.toHaveProperty('imageAlt');
   expect(writes[1]).not.toHaveProperty('title');
   await act(async () => pendingSaves.shift()!());
   await finishQuery(queries);

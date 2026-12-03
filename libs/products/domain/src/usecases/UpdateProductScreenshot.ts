@@ -31,7 +31,7 @@ export class UpdateProductScreenshot {
     ...captureMetadata
   }: {
     id: string;
-    imageAlt: string;
+    imageAlt?: string | null;
     title?: string | null;
     platform?: string | null;
     screenType?: string | null;
@@ -39,17 +39,16 @@ export class UpdateProductScreenshot {
     expectedImageUrl?: string | null;
   } & ScreenshotCaptureMetadata): Promise<ProductScreenshot> {
     const normalizedTitle = title === undefined ? undefined : normalizeScreenshotTitle(title);
-    const normalizedImageAlt = normalizeScreenshotImageAlt(imageAlt);
     const normalizedPlatform = platform === undefined ? undefined : normalizeVisualPlatform(platform);
     const normalizedScreenType = screenType === undefined ? undefined : normalizeVisualScreenType(screenType);
     const normalizedUiElements = uiElements === undefined ? undefined : normalizeVisualUiElements(uiElements);
     const { capturedOn, appVersion, screenLocale } = normalizeScreenshotCaptureMetadata(captureMetadata);
-    if (
-      expectedImageUrl == null &&
-      (capturedOn !== undefined || appVersion !== undefined || screenLocale !== undefined)
-    ) {
+    const changesCapture = capturedOn !== undefined || appVersion !== undefined || screenLocale !== undefined;
+    if (expectedImageUrl == null && changesCapture) {
       throw productInvalidArgs('캡처 정보를 수정하려면 편집을 시작한 이미지 주소를 보내 주세요.');
     }
+    const normalizedImageAlt =
+      imageAlt === undefined && changesCapture ? undefined : normalizeScreenshotImageAlt(imageAlt);
 
     const screenshot = await this.productScreenshotRepository.updateById(
       id,
@@ -58,7 +57,7 @@ export class UpdateProductScreenshot {
           id: current.id,
           imageUrl: current.imageUrl,
           productId: current.productId,
-          imageAlt: normalizedImageAlt,
+          imageAlt: normalizedImageAlt ?? current.imageAlt,
           imageRevision: current.imageRevision,
           title: normalizedTitle === undefined ? current.title : normalizedTitle,
           platform: normalizedPlatform === undefined ? current.platform : normalizedPlatform,

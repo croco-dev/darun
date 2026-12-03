@@ -341,6 +341,30 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect((await read()).data).toEqual({ visualScreenshot: { ...empty, appVersion: metadata.appVersion } });
   });
 
+  it('preserves the stored alt when the update only supplies capture metadata', async () => {
+    const write = (input: Record<string, unknown>) =>
+      execute(
+        `mutation ($input: UpdateProductScreenshotInput!) {
+          updateProductScreenshot(input: $input) { screenshot { imageAlt appVersion } }
+        }`,
+        { input: { id: 'a', ...input } }
+      );
+    expect((await write({ imageAlt: 'Corrected alt' })).data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'Corrected alt', appVersion: null } },
+    });
+    expect((await write({ expectedImageUrl: '/a.png', appVersion: '2.0' })).data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'Corrected alt', appVersion: '2.0' } },
+    });
+    expect((await write({ appVersion: '2.0' })).errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    expect((await write({ title: 'New title' })).errors?.[0]?.extensions.code).toBe('product/invalid-args');
+    expect(
+      (await write({ expectedImageUrl: '/a.png', appVersion: '2.0', imageAlt: null })).errors?.[0]?.extensions.code
+    ).toBe('product/invalid-args');
+    expect((await write({ expectedImageUrl: '/a.png', appVersion: null, imageAlt: 'New alt' })).data).toEqual({
+      updateProductScreenshot: { screenshot: { imageAlt: 'New alt', appVersion: null } },
+    });
+  });
+
   it('reads all capture fields from one snapshot for each public screenshot', async () => {
     await sql`insert into product_screenshots (id, product_id, image_url, image_alt, priority)
       select 'batch-' || i, ${productId}, '/batch-' || i || '.png', 'Batch ' || i, i from generate_series(1, 31) i`;

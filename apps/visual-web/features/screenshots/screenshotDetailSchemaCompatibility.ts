@@ -1,34 +1,12 @@
 import { Observable } from '@apollo/client';
-import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { ErrorLink } from '@apollo/client/link/error';
+import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 
-function getMissingDetailFields(error: unknown): Set<string> | null {
-  let errors: unknown;
-  if (CombinedGraphQLErrors.is(error)) errors = error.errors;
-  else if (ServerError.is(error) && error.statusCode === 400) {
-    try {
-      errors = JSON.parse(error.bodyText).errors;
-    } catch {
-      return null;
-    }
-  }
-  if (!Array.isArray(errors) || errors.length === 0) return null;
-  const missing = new Set<string>();
-  for (const error of errors) {
-    if (error?.extensions?.code !== 'GRAPHQL_VALIDATION_FAILED' || typeof error?.message !== 'string') return null;
-    const field =
-      /^Cannot query field "(visibleText|capturedOn|appVersion|screenLocale)" on type "VisualScreenshot"\.(?: Did you mean .+\?)?$/.exec(
-        error.message
-      )?.[1];
-    if (!field) return null;
-    missing.add(field);
-  }
-  return missing;
-}
+const detailFields = new Set(['visibleText', 'capturedOn', 'appVersion', 'screenLocale']);
 
 export const screenshotDetailSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
   if (operation.operationName !== 'VisualScreenshotOnDetail') return;
-  const missing = getMissingDetailFields(error);
+  const missing = getMissingGraphQLFields(error, 'VisualScreenshot', detailFields);
   if (!missing) return;
 
   const retry = {
