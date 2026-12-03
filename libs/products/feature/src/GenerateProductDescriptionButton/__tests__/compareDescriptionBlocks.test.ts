@@ -2,6 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { compareDescriptionBlocks, compareDescriptionBlocksWithinBudget } from '../compareDescriptionBlocks';
 
 describe('상품 소개 비교', () => {
+  it('문구를 유지한 추천 상황을 유의점으로 바꾸거나 블록의 범위를 줄인 사실을 표시한다', () => {
+    const before =
+      '<section data-description-section="recommend"><h2>공유</h2><p>팀용</p></section><p>그 밖의 내용</p>';
+    const after = '<section data-description-section="caution"><h2>공유</h2></section><p>팀용</p><p>그 밖의 내용</p>';
+    const changes = compareDescriptionBlocksWithinBudget(before, after);
+    expect(changes).toMatchObject([
+      {
+        type: 'format',
+        before: { section: { label: '추천 상황', boundary: 'start' } },
+        after: { section: { label: '유의점', boundary: 'single' } },
+      },
+      {
+        type: 'format',
+        before: { section: { label: '추천 상황', boundary: 'end' } },
+      },
+      { type: 'same' },
+    ]);
+    expect(changes?.[1].after?.section).toBeUndefined();
+  });
+
   it.each([false, true])('긴 본문의 첫 문단을 끝으로 옮긴 부분만 표시한다 (반복 문단: %s)', repeated => {
     const moved = '<p>옮긴 문단</p>';
     const other = Array.from({ length: 1000 }, (_, index) => `<p>유지된 문단 ${repeated ? '' : index}</p>`).join('');

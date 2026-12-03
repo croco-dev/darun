@@ -7,6 +7,7 @@ import { type Editor, useEditorState } from '@tiptap/react';
 import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AdminModalOpenContext } from '../AdminModal';
 import type { ImageCaption } from './CaptionedImage';
+import { descriptionSectionLabels, getDescriptionSectionSelection, setDescriptionSection } from './descriptionSections';
 import { ImageAltFields } from './ImageAltFields';
 import { ImageCaptionFields } from './ImageCaptionFields';
 import { imageInsertionKey, insertUploadedImage } from './imageInsertion';
@@ -18,6 +19,7 @@ import { TableTools } from './TableTools';
 type MenuBarProps = {
   editor: Editor;
   disabled?: boolean;
+  descriptionSections?: boolean;
   onImageUploadingChange?: (uploading: boolean) => void;
 };
 
@@ -28,7 +30,7 @@ function getSelectedImage(editor: Editor) {
   return selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection : null;
 }
 
-export function MenuBar({ editor, disabled = false, onImageUploadingChange }: MenuBarProps) {
+export function MenuBar({ editor, disabled = false, descriptionSections, onImageUploadingChange }: MenuBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const editImageButtonRef = useRef<HTMLButtonElement | null>(null);
   const { upload } = useImageUpload();
@@ -252,6 +254,7 @@ export function MenuBar({ editor, disabled = false, onImageUploadingChange }: Me
       blockquote: editor.isActive('blockquote'),
       bulletList: editor.isActive('bulletList'),
       orderedList: editor.isActive('orderedList'),
+      descriptionSection: descriptionSections ? getDescriptionSectionSelection(editor) : null,
     }),
   });
   const menuItems = [
@@ -317,6 +320,19 @@ export function MenuBar({ editor, disabled = false, onImageUploadingChange }: Me
         {menuItems.map(({ label, action, active }) => (
           <MenuItem key={label} label={label} disabled={toolbarDisabled} onClick={action} active={active} />
         ))}
+        {activeFormats.descriptionSection && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="본문 블록 종류">
+            {(['recommend', 'caution', 'plain'] as const).map(kind => (
+              <MenuItem
+                key={kind}
+                label={descriptionSectionLabels[kind]}
+                disabled={toolbarDisabled || !activeFormats.descriptionSection?.available}
+                active={activeFormats.descriptionSection?.kind === kind}
+                onClick={() => setDescriptionSection(editor, kind)}
+              />
+            ))}
+          </div>
+        )}
         <button
           type="button"
           className={menuItemVariants({ active: activeFormats.link })}

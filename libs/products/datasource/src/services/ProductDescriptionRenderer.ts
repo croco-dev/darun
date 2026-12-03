@@ -7,7 +7,7 @@ import {
 
 export { escapeHtml };
 
-export const PRODUCT_DESCRIPTION_RENDERER_VERSION = 'v3';
+export const PRODUCT_DESCRIPTION_RENDERER_VERSION = 'v4';
 
 export function formatEditorByline(date: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -48,14 +48,14 @@ export function renderProductDescriptionDocument(doc: ProductDescriptionDocument
 
   // 3. Recommended if
   if (Array.isArray(doc.recommendedIf) && doc.recommendedIf.length > 0) {
-    fragments.push('<h2>이런 경우에 추천합니다</h2>');
+    fragments.push('<section data-description-section="recommend"><h2>이런 경우에 추천합니다</h2>');
     fragments.push('<ul>');
     for (const item of doc.recommendedIf) {
       if (item.text) {
         fragments.push(`<li>${renderInlineContent(item)}${renderBulletList(item)}</li>`);
       }
     }
-    fragments.push('</ul>');
+    fragments.push('</ul></section>');
   }
 
   // 4. Closing
