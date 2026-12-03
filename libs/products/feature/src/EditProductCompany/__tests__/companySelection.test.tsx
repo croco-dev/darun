@@ -44,6 +44,20 @@ afterEach(() => {
 });
 
 describe('회사 선택과 저장 대상', () => {
+  it('검색 실패를 결과 없음과 구분해 알리고 같은 검색어로 다시 검색한다', async () => {
+    search.mockRejectedValueOnce(new Error('fixture search failure'));
+    render(<EditProductCompany slug="fixture-product" />);
+    await searchFor('토스');
+    expect(screen.getByRole('alert').textContent).toContain('회사를 검색하지 못했습니다');
+
+    search.mockResolvedValueOnce({ data: { searchCompanies: [] } });
+    fireEvent.click(screen.getByRole('button', { name: '다시 검색' }));
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(search).toHaveBeenLastCalledWith({ variables: { query: '토스' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('link', { name: '새 회사 등록(새 탭)' })).toBeTruthy();
+  });
+
   it.each(['다른 결과', '빈 결과', '실패', '빈 검색어'])(
     '%s 뒤에도 선택한 회사 표시와 저장 ID가 일치한다',
     async state => {

@@ -180,31 +180,31 @@ export function useEditAlternativeProducts({ slug, onSubmit, onCancel }: UseEdit
   );
 
   const currentProductId = data?.tempProductBySlug?.id;
-  const currentAlternatives = data?.tempProductBySlug?.manualAlternatives ?? [];
-  const allKnownProducts = [...currentAlternatives, ...searchedProducts];
-  const uniqueProductsMap = new Map<string, string>();
-  for (const p of allKnownProducts) {
-    if (p.id && p.name) {
-      uniqueProductsMap.set(p.id, p.name);
-    }
+  const savedAlternatives = data?.tempProductBySlug?.manualAlternatives ?? [];
+  const knownNames = new Map<string, string>();
+  for (const item of [...savedAlternatives, ...searchedProducts]) {
+    if (item.id && item.name) knownNames.set(item.id, item.name);
   }
+  const toItem = (id: string) => ({ id, name: knownNames.get(id) ?? id });
 
-  const selectedItems = currentAlternativeIds.map(id => ({
-    value: id,
-    label: uniqueProductsMap.get(id) ?? id,
-  }));
-
-  const currentSearchList = searchData?.searchProducts ?? [];
-  const searchItems = currentSearchList
+  const selectedItems = currentAlternativeIds.map(toItem);
+  const removedItems = savedAlternatives
+    .filter(item => !currentAlternativeIds.includes(item.id))
+    .map(item => toItem(item.id));
+  const addedCount = currentAlternativeIds.filter(id => !savedAlternatives.some(item => item.id === id)).length;
+  const searchItems = (searchData?.searchProducts ?? [])
     .filter(p => Boolean(p.id) && p.id !== currentProductId && !currentAlternativeIds.includes(p.id))
-    .map(p => ({
-      label: p.name,
-      value: p.id,
-    }));
+    .map(p => ({ id: p.id, name: p.name }));
 
   return {
-    alternativeIds: currentAlternativeIds,
-    setAlternativeIds,
+    selectedItems,
+    removedItems,
+    addedCount,
+    searchItems,
+    addAlternative: (id: string) => {
+      if (!currentAlternativeIds.includes(id)) setAlternativeIds([...currentAlternativeIds, id]);
+    },
+    removeAlternative: (id: string) => setAlternativeIds(currentAlternativeIds.filter(item => item !== id)),
     submit,
     onCancel,
     updateQuery,
@@ -214,15 +214,5 @@ export function useEditAlternativeProducts({ slug, onSubmit, onCancel }: UseEdit
     isNotFound,
     error,
     retry: () => void refetch().catch(() => {}),
-    selectData: [
-      {
-        group: '선택됨',
-        items: selectedItems,
-      },
-      {
-        group: '검색 결과',
-        items: searchItems,
-      },
-    ],
   };
 }

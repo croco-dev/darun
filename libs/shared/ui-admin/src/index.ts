@@ -21,4 +21,5 @@ export { AdminActions } from './AdminActions';
 export { AdminCheckbox } from './AdminCheckbox';
 export { AdminSelect } from './AdminSelect';
 export { AdminModal, type AdminModalProps } from './AdminModal';
+export { AdminConfirmDialog, type AdminConfirmDialogProps } from './AdminConfirmDialog';
 export { notifySavedWithRefresh } from './notifySavedWithRefresh';

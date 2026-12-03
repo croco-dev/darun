@@ -138,3 +138,26 @@ describe('메모의 서버 기준값과 초안', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe('');
   });
 });
+
+describe('저장하지 않은 메모 보호', () => {
+  it('편집 중인 행을 저장하지 않은 메모로 세고 저장하면 해제한다', async () => {
+    const { countUnsavedMemos } = await import('./unsaved-memos');
+    updateAppMemo.mockResolvedValue('Edited memo');
+    await render('Original memo');
+    await edit('Edited memo');
+    expect(countUnsavedMemos()).toBe(1);
+    expect(container.textContent).toContain('저장하지 않음');
+
+    await act(async () => save().click());
+    expect(countUnsavedMemos()).toBe(0);
+  });
+
+  it('메모 버리기는 초안을 저장된 내용으로 되돌리고 행을 해제한다', async () => {
+    const { countUnsavedMemos, discardUnsavedMemos } = await import('./unsaved-memos');
+    await render('Original memo');
+    await edit('Draft memo');
+    await act(async () => discardUnsavedMemos());
+    expect(input().value).toBe('Original memo');
+    expect(countUnsavedMemos()).toBe(0);
+  });
+});

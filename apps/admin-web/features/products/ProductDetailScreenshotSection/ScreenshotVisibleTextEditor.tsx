@@ -11,6 +11,7 @@ import {
   useFragment as readFragment,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
+import { AdminConfirmDialog } from '@darun/ui-admin';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 gql`
@@ -65,6 +66,7 @@ export function ScreenshotVisibleTextEditor({
   const [draft, setDraft] = useState<string>();
   const [feedback, setFeedback] = useState<Feedback>();
   const [reloading, setReloading] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const busy = updating.loading || loading || reloading;
   const conflicted = feedback?.kind === 'conflict';
@@ -238,7 +240,7 @@ export function ScreenshotVisibleTextEditor({
                 color="secondary"
                 size="sm"
                 disabled={busy || conflicted || saved.visibleText === null}
-                onClick={() => void save(null)}
+                onClick={() => setConfirmingClear(true)}
               >
                 저장된 문구 지우기
               </Button>
@@ -246,6 +248,22 @@ export function ScreenshotVisibleTextEditor({
           </form>
         </div>
       )}
+      <AdminConfirmDialog
+        opened={confirmingClear}
+        title="저장된 문구를 지울까요?"
+        confirmLabel="문구 지우기"
+        pending={updating.loading}
+        onCancel={() => setConfirmingClear(false)}
+        onConfirm={() => {
+          setConfirmingClear(false);
+          void save(null);
+        }}
+      >
+        <p>공개 화면 상세와 검색에서 이 문구가 빠집니다. 지운 문구는 되돌릴 수 없으니 필요하면 먼저 복사해 두세요.</p>
+        <blockquote className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-surface-100 p-3 text-dark-800 [overflow-wrap:anywhere]">
+          {saved?.visibleText}
+        </blockquote>
+      </AdminConfirmDialog>
     </section>
   );
 }

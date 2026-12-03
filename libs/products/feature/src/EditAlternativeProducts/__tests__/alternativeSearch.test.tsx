@@ -107,9 +107,9 @@ describe('대안 편집의 Apollo 검색', () => {
     expect(editor.request('a').unsubscribe).toHaveBeenCalledOnce();
 
     await act(async () => editor.request('a').succeed('이전 결과'));
-    expect(screen.queryByRole('option', { name: '이전 결과' })).toBeNull();
-    expect(screen.getByRole('option', { name: '최신 결과' })).toBeTruthy();
-    expect(screen.getByRole<HTMLOptionElement>('option', { name: '기존 선택' }).selected).toBe(true);
+    expect(screen.queryByRole('button', { name: '이전 결과 추가' })).toBeNull();
+    expect(screen.getByRole('button', { name: '최신 결과 추가' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '기존 선택 제거' })).toBeTruthy();
     expect(notifications.show).not.toHaveBeenCalled();
   });
 
@@ -136,7 +136,7 @@ describe('대안 편집의 Apollo 검색', () => {
     editor.search('recovered');
     await act(async () => vi.advanceTimersByTimeAsync(300));
     await act(async () => editor.request('recovered').succeed('복구된 결과'));
-    expect(screen.getByRole('option', { name: '복구된 결과' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '복구된 결과 추가' })).toBeTruthy();
     expect(notifications.show).toHaveBeenCalledTimes(1);
   });
 });

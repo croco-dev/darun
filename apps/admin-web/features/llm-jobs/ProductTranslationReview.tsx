@@ -11,6 +11,7 @@ import {
   type ProductTranslationReviewOnAdminQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
+import { AdminConfirmDialog } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState } from 'react';
 
 gql`
@@ -55,6 +56,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
   const [draft, setDraft] = useState<Draft>();
   const [notification, setNotification] = useState<{ kind: 'success' | 'error' | 'conflict'; message: string }>();
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<ReviewField>();
   const editorId = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const activeField = draft?.field;
@@ -298,7 +300,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                         size="sm"
                         variant="text"
                         disabled={disabled || Boolean(draft)}
-                        onClick={() => void update(field)}
+                        onClick={() => setRemoving(field)}
                       >
                         {label} 수동 교정 해제
                       </Button>
@@ -310,6 +312,23 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
           })}
         </div>
       )}
+      <AdminConfirmDialog
+        opened={Boolean(removing)}
+        title={`${removing ? (fieldNames[removing.field] ?? removing.field) : ''} 수동 교정을 해제할까요?`}
+        confirmLabel="교정 해제"
+        pending={busy}
+        onCancel={() => setRemoving(undefined)}
+        onConfirm={() => {
+          if (!removing) return;
+          setRemoving(undefined);
+          void update(removing);
+        }}
+      >
+        <p>공개 영어 페이지가 자동 번역으로 돌아가고, 아래 교정본은 삭제됩니다.</p>
+        <blockquote className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-surface-100 p-3 text-dark-800 [overflow-wrap:anywhere]">
+          {removing?.manualValue}
+        </blockquote>
+      </AdminConfirmDialog>
     </details>
   );
 }

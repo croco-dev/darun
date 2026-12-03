@@ -41,7 +41,9 @@ const defaultHookReturn = {
   handleCancel: mockHandleCancel,
   companies: [] as { label: string; value: string }[],
   searchValue: '',
+  searchStatus: { kind: 'idle' },
   handleSearchChange: mockHandleSearchChange,
+  retrySearch: vi.fn(),
 };
 
 describe('EditProductCompany', () => {

@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Save } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { setMemoDirty, useDiscardEpoch } from './unsaved-memos';
 
 interface MemoEditorProps {
   appId: string;
@@ -21,6 +22,13 @@ export function MemoEditor({ appId, initialContent }: MemoEditorProps) {
   });
   const [isSaving, setIsSaving] = useState(false);
   const { toast } = useToast();
+  const discardEpoch = useDiscardEpoch();
+  const [seenDiscardEpoch, setSeenDiscardEpoch] = useState(discardEpoch);
+
+  if (seenDiscardEpoch !== discardEpoch) {
+    setSeenDiscardEpoch(discardEpoch);
+    setMemo({ ...memo, content: memo.savedContent, serverChanged: false });
+  }
 
   if (memo.receivedContent !== initialContent) {
     const isDirty = memo.content !== memo.savedContent;
@@ -34,6 +42,11 @@ export function MemoEditor({ appId, initialContent }: MemoEditorProps) {
 
   const isDirty = memo.content !== memo.savedContent;
   const showServerChange = memo.serverChanged && isDirty;
+
+  useEffect(() => {
+    setMemoDirty(appId, isDirty);
+  }, [appId, isDirty]);
+  useEffect(() => () => setMemoDirty(appId, false), [appId]);
 
   const handleSave = async () => {
     if (isSaving || !isDirty) return;
@@ -82,7 +95,8 @@ export function MemoEditor({ appId, initialContent }: MemoEditorProps) {
         {showServerChange &&
           '다른 곳에서 메모가 변경되었습니다. 작성 중인 내용은 유지됩니다. 저장하면 현재 입력으로 덮어씁니다.'}
       </p>
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-3">
+        {isDirty && !isSaving && <span className="text-xs font-medium text-destructive">저장하지 않음</span>}
         <Button type="button" size="sm" onClick={handleSave} disabled={isSaving || !isDirty} variant="glass">
           {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           <span className="ml-2">저장</span>

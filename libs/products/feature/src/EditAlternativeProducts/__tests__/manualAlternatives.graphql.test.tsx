@@ -162,7 +162,13 @@ function setup(initialIds: string[] = []) {
     alternativeRepository,
     responses,
     stored: () => storedIds,
-    selected: () => [...screen.getByRole<HTMLSelectElement>('listbox').selectedOptions].map(option => option.value),
+    selected: () =>
+      Array.from(
+        screen
+          .queryByRole('list', { name: '선택한 대안 서비스' })
+          ?.querySelectorAll<HTMLElement>('[data-alternative-id]') ?? [],
+        item => item.dataset['alternativeId']
+      ),
     save: () => screen.getByRole<HTMLButtonElement>('button', { name: '저장' }),
     submit: () => fireEvent.submit(view.container.querySelector('form')!),
     reopen: async () => {
@@ -209,10 +215,9 @@ describe('수동 대안 저장소 → 실제 GraphQL·Apollo → 편집 폼', ()
     await waitFor(() => expect(fixture.save().disabled).toBe(false));
     expect(fixture.selected()).toEqual(['alternative-2', 'alternative-4']);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '6' } });
-    await screen.findByRole('option', { name: 'alternative-6' });
-    const select = screen.getByRole<HTMLSelectElement>('listbox');
-    for (const option of select.options) option.selected = ['alternative-4', 'alternative-6'].includes(option.value);
-    fireEvent.change(select);
+    fireEvent.click(await screen.findByRole('button', { name: 'alternative-6 추가' }));
+    fireEvent.click(screen.getByRole('button', { name: 'alternative-2 제거' }));
+    expect(screen.getByRole('status').textContent).toBe('저장하면 1개 추가, 1개 제거됩니다.');
     fixture.submit();
     await waitFor(() => expect(fixture.stored()).toEqual(['alternative-4', 'alternative-6']));
     await waitFor(() => expect(fixture.save().disabled).toBe(false));

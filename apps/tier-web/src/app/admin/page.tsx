@@ -1,5 +1,6 @@
 import { DeleteAppButton } from '@/components/admin/DeleteAppButton';
 import { MemoEditor } from '@/components/admin/MemoEditor';
+import { UnsavedMemoGuard } from '@/components/admin/UnsavedMemoGuard';
 import { buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -121,6 +122,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
   return (
     <div className="page-shell py-8 md:py-10">
+      <UnsavedMemoGuard />
       <section className="space-y-2 border-b border-border pb-6 md:pb-8">
         <p className="section-label">관리자</p>
         <h1 className="editorial-display text-[1.9rem] text-foreground md:text-[2.2rem]">앱 관리</h1>
