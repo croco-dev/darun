@@ -189,9 +189,8 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                     expectedCategoryIds: selection.categoryIds,
                     categoryIds: current,
                   });
-                  setConflict(false);
                   setSaved(false);
-                  setSaveError('');
+                  if (!conflict) setSaveError('');
                 }}
               >
                 카테고리 편집

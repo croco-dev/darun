@@ -35,7 +35,10 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['requestProductFeatureResearch', ['officialUrl']],
   ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);
-const PRIVATE_SCREENSHOT_ORDER_ARGUMENTS = new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId']);
+const PRIVATE_MUTATION_IDENTIFIER_ARGUMENTS = new Map([
+  ['reorderProductScreenshots', new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId'])],
+  ['updateProductCategories', new Set(['productId', 'categoryIds', 'expectedCategoryIds'])],
+]);
 const IDENTIFIER_REDACTION_COUNT_BUDGET = 256;
 const IDENTIFIER_REDACTION_CHARACTER_BUDGET = 8192;
 const GUIDE_DRAFT_REDACTION_NODE_BUDGET = 512;
@@ -327,12 +330,12 @@ function redactSensitiveArguments(
       const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
       const privateConditions = node.name.value === 'input' && fieldName === 'saveAdminProductUsageConditions';
       const lookupUrl = node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates';
-      const privateScreenshotOrder =
-        fieldName === 'reorderProductScreenshots' && PRIVATE_SCREENSHOT_ORDER_ARGUMENTS.has(node.name.value);
+      const privateMutationIdentifier =
+        fieldName && PRIVATE_MUTATION_IDENTIFIER_ARGUMENTS.get(fieldName)?.has(node.name.value);
       const privateGuideSlug =
         (fieldName === 'adminVisualGuide' && node.name.value === 'slug') ||
         (fieldName === 'adminVisualGuides' && node.name.value === 'after');
-      const privateIdentifiers = privateScreenshotOrder || privateGuideSlug;
+      const privateIdentifiers = privateMutationIdentifier || privateGuideSlug;
       if (
         !privateJobCursor &&
         !privateFields &&

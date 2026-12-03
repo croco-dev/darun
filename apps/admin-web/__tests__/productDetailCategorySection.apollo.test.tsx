@@ -111,7 +111,10 @@ it.each([
   }
 });
 
-it('keeps the draft and requires a fresh selection before saving after a conflict', async () => {
+it.each([
+  { action: 'continuing the edit', reopen: false },
+  { action: 'canceling and reopening the edit', reopen: true },
+])('requires a fresh selection after a conflict when $action', async ({ reopen }) => {
   const slug = 'fixture-product';
   const productId = 'product';
   const selectionRequest = {
@@ -174,6 +177,15 @@ it('keeps the draft and requires a fresh selection before saving after a conflic
   expect(screen.getByText('마지막으로 확인한 카테고리')).toBeTruthy();
   expect(design.checked).toBe(true);
   expect(save.disabled).toBe(true);
+  if (reopen) {
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
+    const reopenedChoice = screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' });
+    expect(reopenedChoice.checked).toBe(false);
+    fireEvent.click(reopenedChoice);
+    expect(screen.getByText('마지막으로 확인한 카테고리')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '카테고리 저장' }).disabled).toBe(true);
+  }
   const refresh = screen.getByRole('button', { name: '최신 카테고리 불러오기' });
   fireEvent.click(refresh);
   await screen.findByText(/최신 카테고리를 불러오지 못했습니다/);

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { ApolloServer, HeaderMap } from '@apollo/server';
 import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
-import { productInvalidArgs } from '@darun/products-domain';
+import { productCategorySelectionConflict, productInvalidArgs } from '@darun/products-domain';
 import type {
   AddProductScreenshot,
   CreateProduct,
@@ -10,6 +10,7 @@ import type {
   ManageScreenshotVisibleText,
   ReorderProductScreenshots,
   UpdateProductFeature,
+  UpdateProductCategories,
 } from '@darun/products-domain';
 import {
   ProductMutationResolver,
@@ -27,6 +28,7 @@ import * as Sentry from '@sentry/node';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { AdminCategoryDictionaryResolver } from '../../../libs/products/feature/src/AdminCategoryDictionary.resolver';
+import { AdminProductCategoriesResolver } from '../../../libs/products/feature/src/AdminProductCategories.resolver';
 import { FeatureMutationResolver } from '../../../libs/products/feature/src/Feature.mutation.resolver';
 import { PostgresqlCompanyCorrections } from '../src/adapters/PostgresqlCompanyCorrections';
 import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
@@ -38,6 +40,7 @@ import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminPro
 import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
 import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
+import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
 
 const events: Sentry.Event[] = [];
@@ -141,6 +144,17 @@ beforeAll(async () => {
       throw new Error(`Synthetic rename failure: ${JSON.stringify(input)}`);
     },
   } as ManageCategoryDictionary);
+  const categorySelection = new AdminProductCategoriesResolver(
+    undefined as never,
+    undefined as never,
+    {
+      async execute(productId, categoryIds, expectedCategoryIds) {
+        if (categoryIds.length === 0) throw productCategorySelectionConflict();
+        const ids = [productId, ...categoryIds, ...expectedCategoryIds];
+        throw Object.assign(new Error(`Synthetic category storage failure: ${ids.join(',')}`), { params: ids });
+      },
+    } as UpdateProductCategories
+  );
   const comparison = new ProductFeatureComparisonResolver(
     undefined as never,
     {
@@ -190,6 +204,7 @@ beforeAll(async () => {
   const resolvers = new Map<Function, object>([
     [ProductResearchMutationResolver, featureResearch],
     [AdminCategoryDictionaryResolver, dictionary],
+    [AdminProductCategoriesResolver, categorySelection],
     [ProductFeatureComparisonResolver, comparison],
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
@@ -224,6 +239,7 @@ beforeAll(async () => {
     options: {
       resolvers: [
         AdminCategoryDictionaryResolver,
+        AdminProductCategoriesResolver,
         ProductFeatureComparisonResolver,
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
@@ -241,9 +257,49 @@ beforeAll(async () => {
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
     },
-    config: { playground: false, plugins: [createSentryApolloLogPlugin()] },
+    config: { playground: false, plugins: [createGraphQLDiagnostics()] },
   });
   await server.start();
+});
+
+it.each([
+  { scenario: '충돌', inline: false, conflict: true },
+  { scenario: '변수 저장 오류', inline: false, conflict: false },
+  { scenario: '인라인 저장 오류', inline: true, conflict: false },
+])('카테고리 연결 $scenario 진단은 관리자 식별자를 전송하지 않는다', async ({ inline, conflict }) => {
+  const product = `private-product-${randomUUID()}`;
+  const before = [`private-before-${randomUUID()}`];
+  const next = conflict ? [] : [`private-next-${randomUUID()}`];
+  const query = inline
+    ? `mutation CategorySelectionTelemetry {
+        saved: updateProductCategories(productId: ${JSON.stringify(product)}, categoryIds: ${JSON.stringify(next)},
+          expectedCategoryIds: ${JSON.stringify(before)})
+      }`
+    : `mutation CategorySelectionTelemetry($product: ID!, $next: [ID!]!, $before: [ID!]!) {
+        saved: updateProductCategories(productId: $product, categoryIds: $next, expectedCategoryIds: $before)
+      }`;
+  const body = { query, ...(!inline && { variables: { product, next, before } }) };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0].extensions.code).toBe(
+      conflict ? 'product/category-selection-conflict' : 'INTERNAL_SERVER_ERROR'
+    );
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(conflict ? 0 : 1);
+  if (!conflict) {
+    expect(events[0].extra?.query).toContain('CategorySelectionTelemetry');
+    expect(events[0].exception?.values?.[0].value).toContain('Synthetic category storage failure');
+    for (const id of [product, ...before, ...next]) expect(JSON.stringify(events[0])).not.toContain(id);
+  }
 });
 
 it.each(['variables', 'inline'] as const)('기능 보관 메모의 %s 입력이 오류 전송에 남지 않는다', async encoding => {
