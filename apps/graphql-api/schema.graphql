@@ -449,6 +449,33 @@ input AdminRenameCategoryInput {
   labelKo: String!
 }
 
+type AdminScreenshotComparison {
+  id: ID!
+  items: [AdminScreenshotComparisonItem!]!
+  purpose: String!
+  revision: Int!
+  title: String!
+}
+
+type AdminScreenshotComparisonEditor {
+  groups: [AdminScreenshotComparison!]!
+  screenshots: [AdminScreenshotComparisonSource!]!
+}
+
+type AdminScreenshotComparisonItem {
+  imageRevision: Int!
+  label: String!
+  screenshotId: ID!
+}
+
+type AdminScreenshotComparisonSource {
+  id: ID!
+  imageAlt: String!
+  imageRevision: Int!
+  imageUrl: String!
+  title: String
+}
+
 type AdminScreenshotVisibleText {
   basedOnImageRevision: Int
   id: ID!
@@ -911,6 +938,7 @@ type Mutation {
   recordAdminProductContentReview(input: RecordAdminProductContentReviewInput!): AdminProductContentReviewRecord!
   registerProductCompany(input: RegisterProductCompanyInput!, slug: String!): RegisterProductCompanyPayload!
   removeAdminProductTranslationOverride(input: AdminProductTranslationOverrideInput!): Boolean!
+  removeScreenshotComparison(expectedRevision: Int!, id: ID!, productId: ID!): Boolean!
   reorderProductScreenshots(expectedCoverId: ID, expectedOrderIds: [ID!]!, orderedIds: [ID!]!, productId: ID!): Boolean!
   replaceFeatureScreenshotReferences(featureId: ID!, screenshotIds: [ID!]!): Boolean!
   replaceProductScreenshotImage(input: ReplaceProductScreenshotImageInput!): Screenshot!
@@ -932,6 +960,7 @@ type Mutation {
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
+  saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
@@ -1306,6 +1335,8 @@ type Query {
   adminProductTranslationReview(productId: String!): [AdminProductTranslationField!]!
   adminProductUsageConditions(slug: String!): AdminProductUsageConditions
   adminProductVisibility(slug: String!): AdminProductVisibility
+  adminScreenshotComparisonEditor(productId: ID!): AdminScreenshotComparisonEditor!
+  adminScreenshotComparisonReferences(screenshotId: ID!): [String!]!
   adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
   adminSearchSynonymDictionary: AdminSearchSynonymDictionary!
   adminSearchSynonymPreview(draft: SaveAdminSearchSynonymGroupInput!, queries: [String!]!): AdminSearchSynonymPreview!
@@ -1367,6 +1398,7 @@ type Query {
   visualGuide(slug: String!): VisualGuide
   visualGuides(after: String): VisualGuidePage!
   visualScreenshot(id: String!): VisualScreenshot
+  visualScreenshotComparisons(screenshotId: ID!): [ScreenshotComparison!]!
   visualScreenshotSaveStatus(id: String!): VisualSaveStatusPayload!
   visualScreenshots(after: String, first: Int! = 24, page: Int, platform: VisualPlatform, productSlug: String, query: String, screenType: VisualScreenType, sort: VisualSort, uiElements: [VisualUiElement!]): VisualScreenshotConnection!
 }
@@ -1507,6 +1539,35 @@ type Screenshot {
   screenType: VisualScreenType
   title: String
   uiElements: [VisualUiElement!]!
+}
+
+type ScreenshotComparison {
+  id: ID!
+  items: [ScreenshotComparisonItem!]!
+  purpose: String!
+  title: String!
+}
+
+input ScreenshotComparisonDraftInput {
+  expectedRevision: Int!
+  id: ID!
+  items: [ScreenshotComparisonItemInput!]!
+  productId: ID!
+  purpose: String!
+  title: String!
+}
+
+type ScreenshotComparisonItem {
+  imageAlt: String!
+  imageUrl: String!
+  label: String!
+  screenshotId: ID!
+}
+
+input ScreenshotComparisonItemInput {
+  imageRevision: Int!
+  label: String!
+  screenshotId: ID!
 }
 
 type ScreenshotImageReplacementFlowStep {

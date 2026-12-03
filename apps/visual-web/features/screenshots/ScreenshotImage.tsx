@@ -13,6 +13,7 @@ type ScreenshotImageProps = Readonly<{
   href?: string;
   linkLabel?: string;
   cardSizes?: string;
+  showAltOnError?: boolean;
   onZoom?: () => void;
 }>;
 
@@ -29,6 +30,7 @@ function ImageRequest({
   linkLabel,
   onZoom,
   cardSizes = '50vw',
+  showAltOnError = false,
 }: ScreenshotImageProps) {
   const [status, setStatus] = useState<'loading' | 'error' | 'loaded'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -86,6 +88,7 @@ function ImageRequest({
           <p role="status" className="text-center text-sm text-dark-600 break-words [word-break:keep-all]">
             {pendingRetry ? '이미지를 다시 불러오는 중이에요.' : '이미지를 불러올 수 없어요.'}
           </p>
+          {showAltOnError && <p className="[overflow-wrap:anywhere] text-sm text-dark-600">{alt}</p>}
         </div>
       )}
     </>

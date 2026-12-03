@@ -147,7 +147,9 @@ it('recovers the real screenshot detail without repeating GraphQL reads, view tr
                   },
                   visualScreenshots: { totalCount: 1, edges: [] },
                 }
-              : { trackVisualScreenshotView: { tracked: true } };
+              : operation.operationName === 'VisualScreenshotComparisons'
+                ? { visualScreenshotComparisons: [] }
+                : { trackVisualScreenshotView: { tracked: true } };
         observer.next({ data });
         observer.complete();
       });
@@ -160,16 +162,18 @@ it('recovers the real screenshot detail without repeating GraphQL reads, view tr
       </ApolloProvider>
     );
     const image = await screen.findByRole('img', { name: '상세 검색 화면' });
-    expect(operations).toEqual([
+    const initialOperations = [
       'VisualScreenshotOnDetail',
       'VisualSiblingScreenshotsOnDetail',
+      'VisualScreenshotComparisons',
       'TrackVisualScreenshotView',
-    ]);
+    ];
+    expect(operations).toEqual(initialOperations);
     fireEvent.error(image);
     fireEvent.click(screen.getByRole('button', { name: '이미지 다시 시도' }));
     fireEvent.load(screen.getByRole('img', { name: '상세 검색 화면' }));
     expect(screen.getByRole('button', { name: '확대' })).toBeDefined();
-    expect(operations).toHaveLength(3);
+    expect(operations).toEqual(initialOperations);
   } finally {
     cleanup();
     client.stop();

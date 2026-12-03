@@ -9,6 +9,7 @@ export const createGraphQLDiagnostics = () =>
       ProductError.PublishReviewChanged,
       ProductError.FeatureResearchChanged,
       ProductError.ScreenshotUsedByFeatures,
+      ProductError.ScreenshotUsedByComparisons,
       ProductError.ScreenshotOrderChanged,
       ProductError.ScreenshotTextChanged,
       ProductFeatureErrorCode.NameTooLong,

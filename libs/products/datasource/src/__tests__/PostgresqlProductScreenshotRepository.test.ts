@@ -27,6 +27,9 @@ describe('PostgresqlProductScreenshotRepository', () => {
     returning: vi.fn(),
     select: vi.fn().mockReturnValue({
       from: vi.fn().mockReturnValue({
+        innerJoin: vi
+          .fn()
+          .mockReturnValue({ where: vi.fn().mockReturnValue({ orderBy: vi.fn().mockResolvedValue([]) }) }),
         where: vi.fn().mockReturnValue(
           Object.assign(Promise.resolve([{ productId: 'product-1' }]), {
             for: vi.fn().mockResolvedValue([{ id: 'product-1' }]),

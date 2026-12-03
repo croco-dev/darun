@@ -1246,3 +1246,22 @@ it.each([
   expect(events).toHaveLength(0);
   expect(sentryRequestRedaction.beforeSend({ request: { data: body } })).toBeNull();
 });
+
+it('화면 비교 묶음 제목과 목적, 라벨을 진단 전송 전에 가린다', () => {
+  const title = `비공개 묶음 ${randomUUID()}`;
+  const purpose = `비공개 비교 목적 ${randomUUID()}`;
+  const label = `비공개 화면 라벨 ${randomUUID()}`;
+  const event = sentryRequestRedaction.beforeSend({
+    request: {
+      method: 'POST',
+      data: {
+        query:
+          'mutation Comparison($draft: ScreenshotComparisonDraftInput!) { saveScreenshotComparison(draft: $draft) }',
+        variables: { draft: { title: ` ${title} `, purpose, items: [{ label }] } },
+      },
+    },
+    extra: { failure: `${title}, ${purpose}, ${label}` },
+  });
+  expect(event?.extra?.['failure']).toBe('[REDACTED], [REDACTED], [REDACTED]');
+  for (const value of [title, purpose, label]) expect(JSON.stringify(event)).not.toContain(value);
+});

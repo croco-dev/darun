@@ -23,7 +23,10 @@ function logGraphQLErrors(errors: CombinedGraphQLErrors['errors']) {
     const pathText = path?.join('.') ?? '-';
     const rawCode = extensions?.['code'];
     const code = typeof rawCode === 'string' && rawCode ? ` [code: ${rawCode}]` : '';
-    const detail = rawCode === 'product-screenshot/used-by-features' ? '' : ` ${message}`;
+    const detail =
+      rawCode === 'product-screenshot/used-by-features' || rawCode === 'product-screenshot/used-by-comparisons'
+        ? ''
+        : ` ${message}`;
 
     console.error(`[GraphQL error]${code}${detail} | location=${locationText} | path=${pathText}`);
   }

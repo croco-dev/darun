@@ -3,11 +3,17 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { ErrorLink } from '@apollo/client/link/error';
 import { HttpLink } from '@apollo/client/link/http';
 import { RetryLink } from '@apollo/client/link/retry';
-import { createTimeoutLink, shouldRetryOperation } from '@darun/utils-apollo-client/client';
+import { createTimeoutLink, getMissingGraphQLFields, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
 import { screenshotDetailSchemaCompatibility } from '../features/screenshots/screenshotDetailSchemaCompatibility';
 
-const httpErrorLink = new ErrorLink(({ error }) => {
+const httpErrorLink = new ErrorLink(({ error, operation }) => {
+  if (
+    operation.operationName === 'VisualScreenshotComparisons' &&
+    getMissingGraphQLFields(error, 'Query', new Set(['visualScreenshotComparisons']))
+  )
+    return;
+
   if (CombinedGraphQLErrors.is(error)) {
     error.errors.forEach(({ message, locations, path }) => {
       const locationText = locations?.map(location => `${location.line}:${location.column}`).join(', ') ?? '-';
