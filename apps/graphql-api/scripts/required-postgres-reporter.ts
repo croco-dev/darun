@@ -7,6 +7,9 @@ const groups = {
   'feature-comparison': {
     '__tests__/productFeatureComparison.pg.test.ts': 'FEATURE_COMPARISON_TEST_DATABASE_URL',
   },
+  'link-checks': {
+    '__tests__/adminProductLinkChecks.pg.test.ts': 'PRODUCT_LINK_CHECKS_TEST_DATABASE_URL',
+  },
   'feature-screenshots': {
     '__tests__/featureScreenshotReferences.pg.test.ts': 'FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL',
   },

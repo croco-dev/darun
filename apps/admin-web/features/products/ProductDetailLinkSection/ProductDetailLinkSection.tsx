@@ -29,7 +29,7 @@ export const ProductDetailLinkSection = ({ slug }: ProductDetailLinkSectionProps
       <div className="flex flex-col gap-0.5">
         <h2 className="text-sm font-medium text-dark-900">링크 관리</h2>
         <p className="text-xs text-dark-500 break-words [word-break:keep-all]">
-          서비스 정보에서 목차 위에 표시되는 링크 버튼에 뜨는 버튼들을 관리합니다.
+          서비스 정보에 표시되는 링크를 관리합니다. 링크 점검은 HTTPS 주소의 HEAD 응답을 기록합니다.
         </p>
       </div>
     </AdminSectionHeader>

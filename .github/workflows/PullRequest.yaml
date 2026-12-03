@@ -137,6 +137,7 @@ jobs:
             -c 'CREATE DATABASE darun_migration_baseline' \
             -c 'CREATE DATABASE darun_alternative_integrity' \
             -c 'CREATE DATABASE darun_detail_freshness' \
+            -c 'CREATE DATABASE darun_product_link_checks' \
             -c 'CREATE DATABASE darun_magazine_pagination' \
             -c 'CREATE DATABASE darun_flow_detail' \
             -c 'CREATE DATABASE darun_related_flows' \
@@ -187,6 +188,11 @@ jobs:
           MAGAZINE_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination
           REQUIRED_POSTGRES_GROUP: magazines
         run: pnpm --filter graphql-api exec vitest run __tests__/magazinePagination.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
+      - name: Verify administrator product link observations
+        env:
+          PRODUCT_LINK_CHECKS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_product_link_checks
+          REQUIRED_POSTGRES_GROUP: link-checks
+        run: pnpm --filter graphql-api exec vitest run __tests__/adminProductLinkChecks.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify product feature screenshot references
         env:
           FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs

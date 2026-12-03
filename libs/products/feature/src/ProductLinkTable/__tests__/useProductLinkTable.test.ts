@@ -7,6 +7,7 @@ vi.mock('@apollo/client/react', async importOriginal => {
   return {
     ...(actual as Record<string, unknown>),
     useQuery: vi.fn(),
+    useMutation: () => [vi.fn()],
   };
 });
 
