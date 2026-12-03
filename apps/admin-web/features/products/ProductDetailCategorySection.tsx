@@ -103,15 +103,15 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
   }
 
   async function refreshSelection() {
-    if (!draft || refreshing) return;
+    if (refreshing) return;
     setRefreshing(true);
     try {
       const result = await refetch();
       const latest = result.data?.adminProductCategorySelection;
-      if (result.error || latest?.productId !== draft.productId) {
+      if (result.error || (draft && latest?.productId !== draft.productId)) {
         throw new Error('Missing current category selection');
       }
-      setDraft({ ...draft, expectedCategoryIds: latest.categoryIds });
+      if (draft && latest) setDraft({ ...draft, expectedCategoryIds: latest.categoryIds });
       setConflict(false);
       setSaveError('');
       currentHeading.current?.focus();
@@ -181,7 +181,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                 variant="contained"
                 color="primary"
                 size="sm"
-                disabled={loading || !!error || !selection}
+                disabled={loading || refreshing || !!error || !selection}
                 onClick={() => {
                   if (!selection) return;
                   setDraft({
@@ -201,11 +201,19 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
       />
       <AdminSectionBody>
         <div className="space-y-4">
-          {error && (
+          {error && (!conflict || !draft) && (
             <AdminErrorState
               error={error}
               action={
-                <Button type="button" size="sm" onClick={() => void refetch().catch(() => undefined)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={refreshing}
+                  onClick={() => {
+                    if (conflict) void refreshSelection();
+                    else void refetch().catch(() => undefined);
+                  }}
+                >
                   다시 시도
                 </Button>
               }

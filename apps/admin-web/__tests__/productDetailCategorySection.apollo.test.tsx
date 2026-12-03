@@ -112,11 +112,13 @@ it.each([
 });
 
 it.each([
-  { action: 'continuing the edit', reopen: false },
-  { action: 'canceling and reopening the edit', reopen: true },
-])('requires a fresh selection after a conflict when $action', async ({ reopen }) => {
+  { action: 'continuing the edit', recovery: 'editing' },
+  { action: 'canceling and reopening the edit', recovery: 'reopen' },
+  { action: 'retrying the failed read after canceling', recovery: 'read' },
+])('requires a fresh selection after a conflict when $action', async ({ recovery }) => {
   const slug = 'fixture-product';
   const productId = 'product';
+  const desired = recovery === 'read' ? ['a', 'b', 'c'] : ['a', 'c', 'b'];
   const selectionRequest = {
     query: AdminProductCategorySelectionOnProductDetailCategorySectionDocument,
     variables: { slug },
@@ -152,8 +154,8 @@ it.each([
     { request: selectionRequest, error: new Error('카테고리 조회 실패') },
     { request: selectionRequest, result: selection(['a', 'b']) },
     {
-      request: saveRequest(['a', 'b'], ['a', 'c', 'b']),
-      result: { data: { updateProductCategories: ['a', 'c', 'b'] } },
+      request: saveRequest(['a', 'b'], desired),
+      result: { data: { updateProductCategories: desired } },
     },
     {
       request: { query: ProductAlternativeManagementDocument, variables: { slug } },
@@ -177,7 +179,7 @@ it.each([
   expect(screen.getByText('마지막으로 확인한 카테고리')).toBeTruthy();
   expect(design.checked).toBe(true);
   expect(save.disabled).toBe(true);
-  if (reopen) {
+  if (recovery === 'reopen') {
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
     fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
     const reopenedChoice = screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' });
@@ -191,15 +193,25 @@ it.each([
   await screen.findByText(/최신 카테고리를 불러오지 못했습니다/);
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' }).checked).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '카테고리 저장' }).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: '다시 시도', exact: true })).toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: '최신 카테고리 불러오기' }));
-  await screen.findByRole('link', { name: '문서' });
+  if (recovery === 'read') {
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도', exact: true }));
+    await screen.findByRole('link', { name: '문서' });
+    fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '문서' }).checked).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: '디자인' }));
+  } else {
+    fireEvent.click(screen.getByRole('button', { name: '최신 카테고리 불러오기' }));
+    await screen.findByRole('link', { name: '문서' });
+    const documentation = screen.getByRole<HTMLInputElement>('checkbox', { name: '문서' });
+    expect(documentation.checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' }).checked).toBe(true);
+    fireEvent.click(documentation);
+  }
   expect(screen.getByText('현재 연결된 카테고리')).toBeTruthy();
-  const documentation = screen.getByRole<HTMLInputElement>('checkbox', { name: '문서' });
-  expect(documentation.checked).toBe(false);
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' }).checked).toBe(true);
   expect(screen.queryByRole('button', { name: '최신 카테고리 불러오기' })).toBeNull();
-  fireEvent.click(documentation);
   fireEvent.click(screen.getByRole('button', { name: '카테고리 저장' }));
   await screen.findByText('카테고리를 저장했습니다.');
   expect(screen.getByRole('link', { name: '문서' })).toBeTruthy();
