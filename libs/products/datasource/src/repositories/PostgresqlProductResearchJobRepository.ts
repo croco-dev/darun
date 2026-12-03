@@ -19,8 +19,9 @@ import {
 import { and, asc, desc, eq, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { type ProductResearchJobRow, productResearchJobs } from '../entities/ProductResearchJobSchema';
+import { lockProductSource } from './productSourceMutex';
 
-function parseResult(raw: string | null): ProductResearchDraftV1 | null {
+export function parseProductResearchResult(raw: string | null): ProductResearchDraftV1 | null {
   if (!raw) {
     return null;
   }
@@ -30,6 +31,36 @@ function parseResult(raw: string | null): ProductResearchDraftV1 | null {
   } catch {
     return null;
   }
+}
+
+export function toProductResearchJobEntity(row: ProductResearchJobRow): ProductResearchJobEntity {
+  return {
+    id: row.id,
+    requestKey: row.requestKey,
+    officialUrl: row.officialUrl,
+    status: row.status as ProductResearchJobEntity['status'],
+    stage: (row.stage ?? null) as ProductResearchJobEntity['stage'],
+    errorCode: (row.errorCode ?? null) as ProductResearchJobEntity['errorCode'],
+    errorMessage: row.errorMessage,
+    result: parseProductResearchResult(row.resultJson),
+    ...(row.refreshProductId
+      ? { refreshProductId: row.refreshProductId, refreshContentRevision: row.refreshContentRevision }
+      : {}),
+    sourceSnapshotHash: row.sourceSnapshotHash,
+    promptVersion: row.promptVersion,
+    model: row.model,
+    leaseToken: row.leaseToken,
+    leaseUntil: row.leaseUntil,
+    attemptCount: row.attemptCount,
+    runNotBefore: row.runNotBefore,
+    nextDispatchAt: row.nextDispatchAt,
+    retryOfJobId: row.retryOfJobId,
+    dispatchStatus: jobDispatchStatus(row),
+    materializedProductId: row.materializedProductId,
+    appliedAt: row.appliedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 type JobDbTx = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
@@ -44,37 +75,11 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
     const raw = rows[0]?.now;
     return raw instanceof Date ? raw : new Date(raw!);
   }
-  private toEntity(row: ProductResearchJobRow): ProductResearchJobEntity {
-    return {
-      id: row.id,
-      requestKey: row.requestKey,
-      officialUrl: row.officialUrl,
-      status: row.status as ProductResearchJobEntity['status'],
-      stage: (row.stage ?? null) as ProductResearchJobEntity['stage'],
-      errorCode: (row.errorCode ?? null) as ProductResearchJobEntity['errorCode'],
-      errorMessage: row.errorMessage,
-      result: parseResult(row.resultJson),
-      sourceSnapshotHash: row.sourceSnapshotHash,
-      promptVersion: row.promptVersion,
-      model: row.model,
-      leaseToken: row.leaseToken,
-      leaseUntil: row.leaseUntil,
-      attemptCount: row.attemptCount,
-      runNotBefore: row.runNotBefore,
-      nextDispatchAt: row.nextDispatchAt,
-      retryOfJobId: row.retryOfJobId,
-      dispatchStatus: jobDispatchStatus(row),
-      materializedProductId: row.materializedProductId,
-      appliedAt: row.appliedAt,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-    };
-  }
 
   async findById(id: string): Promise<ProductResearchJobEntity | null> {
     const rows = await this.db.select().from(productResearchJobs).where(eq(productResearchJobs.id, id)).limit(1);
     const row = rows[0];
-    return row ? this.toEntity(row) : null;
+    return row ? toProductResearchJobEntity(row) : null;
   }
 
   async listSummaries({
@@ -95,7 +100,12 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
       })
       .from(productResearchJobs)
       .where(
-        after ? sql`(${createdAt}, ${id}) < (${after.researchCreatedAt}::timestamp, ${after.researchJobId})` : undefined
+        and(
+          isNull(productResearchJobs.refreshProductId),
+          after
+            ? sql`(${createdAt}, ${id}) < (${after.researchCreatedAt}::timestamp, ${after.researchJobId})`
+            : undefined
+        )
       )
       .orderBy(desc(createdAt), desc(id))
       .limit(limit);
@@ -113,7 +123,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
       .where(eq(productResearchJobs.requestKey, requestKey))
       .limit(1);
     const row = rows[0];
-    return row ? this.toEntity(row) : null;
+    return row ? toProductResearchJobEntity(row) : null;
   }
 
   async findByProductId(productId: string): Promise<ProductResearchJobEntity | null> {
@@ -123,28 +133,33 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
       .where(eq(productResearchJobs.materializedProductId, productId))
       .limit(1);
     const row = rows[0];
-    return row ? this.toEntity(row) : null;
+    return row ? toProductResearchJobEntity(row) : null;
   }
 
   async createPendingJob(input: {
     requestKey: string;
     officialUrl: string;
     retryOfJobId?: string;
+    refreshProductId?: string;
   }): Promise<ProductResearchJobEntity> {
-    const rows = await this.db
-      .insert(productResearchJobs)
-      .values({
-        requestKey: input.requestKey,
-        officialUrl: input.officialUrl,
-        retryOfJobId: input.retryOfJobId,
-        status: 'pending',
-      })
-      .returning();
-    const row = rows[0];
-    if (!row) {
-      throw new Error('ProductResearchJob creation failed');
-    }
-    return this.toEntity(row);
+    const productId = input.refreshProductId;
+    if (productId === undefined) return this.insertPendingJob(this.db, input);
+    return this.db.transaction(async tx => {
+      const product = await lockProductSource(tx, productId);
+      return this.insertPendingJob(tx, { ...input, refreshContentRevision: product.contentRevision });
+    });
+  }
+
+  private async insertPendingJob(
+    db: Pick<Drizzle, 'insert'>,
+    input: Pick<
+      typeof productResearchJobs.$inferInsert,
+      'requestKey' | 'officialUrl' | 'retryOfJobId' | 'refreshProductId' | 'refreshContentRevision'
+    >
+  ): Promise<ProductResearchJobEntity> {
+    const [row] = await db.insert(productResearchJobs).values(input).returning();
+    if (!row) throw new Error('ProductResearchJob creation failed');
+    return toProductResearchJobEntity(row);
   }
 
   async claimJob(input: {
@@ -167,7 +182,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
         (row.status === 'pending' && row.runNotBefore > now) ||
         (row.status === 'in_progress' && row.leaseUntil && row.leaseUntil > now)
       )
-        return { claimed: false, job: this.toEntity(row) };
+        return { claimed: false, job: toProductResearchJobEntity(row) };
       if (row.attemptCount >= JOB_MAX_ATTEMPTS) {
         const [failed] = await tx
           .update(productResearchJobs)
@@ -182,7 +197,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
           })
           .where(eq(productResearchJobs.id, row.id))
           .returning();
-        return { claimed: false, job: failed ? this.toEntity(failed) : null };
+        return { claimed: false, job: failed ? toProductResearchJobEntity(failed) : null };
       }
       const [claimed] = await tx
         .update(productResearchJobs)
@@ -196,7 +211,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
         })
         .where(eq(productResearchJobs.id, row.id))
         .returning();
-      return claimed ? { claimed: true, job: this.toEntity(claimed) } : { claimed: false, job: null };
+      return claimed ? { claimed: true, job: toProductResearchJobEntity(claimed) } : { claimed: false, job: null };
     });
   }
 
@@ -236,7 +251,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
       )
       .returning();
     const row = rows[0];
-    return row ? this.toEntity(row) : null;
+    return row ? toProductResearchJobEntity(row) : null;
   }
 
   async failJob(input: {
@@ -264,7 +279,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
       )
       .returning();
     const row = rows[0];
-    return row ? this.toEntity(row) : null;
+    return row ? toProductResearchJobEntity(row) : null;
   }
 
   async retryJobLease(input: {
@@ -303,7 +318,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
         })
         .where(eq(productResearchJobs.id, row.id))
         .returning();
-      return updated ? this.toEntity(updated) : null;
+      return updated ? toProductResearchJobEntity(updated) : null;
     });
   }
 
@@ -350,7 +365,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
           .set({ nextDispatchAt: new Date(now.getTime() + JOB_DISPATCH_RESERVATION_MS) })
           .where(eq(productResearchJobs.id, row.id))
           .returning();
-        if (next) reserved.push(this.toEntity(next));
+        if (next) reserved.push(toProductResearchJobEntity(next));
       }
       return reserved;
     });

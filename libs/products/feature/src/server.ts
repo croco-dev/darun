@@ -5,6 +5,8 @@ export { CategoryQueryResolver } from './Category.query.resolver';
 export { ProductResearchMutationResolver, ProductResearchQueryResolver } from './ProductResearch.resolver';
 export {
   ProductResearchJob,
+  ResearchAnchorGraph,
+  ResearchSourceGraph,
   RequestProductResearchInput,
   RetryProductResearchInput,
   toProductResearchJobGraph,

@@ -1,9 +1,10 @@
-import { ApolloLink, Observable } from '@apollo/client';
+import { ApolloLink, Observable, type ApolloClient } from '@apollo/client';
 
 const sourceMutations = new Set([
   'addProductLink',
   'addProductScreenshot',
   'applyProductDescriptionCandidate',
+  'applyProductFeatureResearch',
   'createProductFeature',
   'createProductFlow',
   'deleteProductFlow',
@@ -31,6 +32,17 @@ const visibilityMutations = new Set([
   'updateAlternativeProduct',
 ]);
 
+export function refreshProductContentReviewQueries(client: ApolloClient, updatesSource: boolean) {
+  for (const query of client.getObservableQueries('active')) {
+    if (
+      query.queryName === 'AdminProductVisibility' ||
+      (updatesSource && query.queryName === 'AdminProductContentReviewDetail')
+    ) {
+      void query.reobserve({ context: { ...query.options.context, queryDeduplication: false } }).catch(() => {});
+    }
+  }
+}
+
 export const productContentReviewRefreshLink = new ApolloLink((operation, forward) => {
   if (operation.operationType !== 'mutation') return forward(operation);
 
@@ -51,14 +63,7 @@ export const productContentReviewRefreshLink = new ApolloLink((operation, forwar
       next(result) {
         observer.next(result);
         if (!result.data || result.errors?.length) return;
-        for (const query of operation.client.getObservableQueries('active')) {
-          if (
-            query.queryName === 'AdminProductVisibility' ||
-            (updatesSource && query.queryName === 'AdminProductContentReviewDetail')
-          ) {
-            void query.reobserve({ context: { ...query.options.context, queryDeduplication: false } }).catch(() => {});
-          }
-        }
+        refreshProductContentReviewQueries(operation.client, updatesSource);
       },
       error: error => observer.error(error),
       complete: () => observer.complete(),

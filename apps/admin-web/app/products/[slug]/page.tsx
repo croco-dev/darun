@@ -13,6 +13,7 @@ import {
   ProductDetailScreenshotSection,
   ProductDetailFlowSection,
 } from '../../../features/products';
+import { ProductFeatureResearchPanel } from '../../../features/products/ProductDetailFeatureSection/ProductFeatureResearchPanel';
 
 type PageProps = {
   params: Promise<{
@@ -71,6 +72,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
           <ProductDetailDescriptionSection slug={slug} />
         </div>
         <ProductDetailFeatureSection slug={slug} />
+        <ProductFeatureResearchPanel key={slug} slug={slug} />
         <div id="product-edit-links" tabIndex={-1} className="scroll-mt-20">
           <ProductDetailLinkSection slug={slug} />
         </div>

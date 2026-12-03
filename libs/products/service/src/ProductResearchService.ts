@@ -197,6 +197,7 @@ export type ProductResearchDispatch = ProductResearchDispatchStatus;
 export type RequestProductResearchInput = {
   requestId: string;
   officialUrl: string;
+  refreshProductId?: string;
 };
 
 function isRequestId(value: string): boolean {
@@ -708,10 +709,13 @@ export class ProductResearchService {
     if (!normalized.ok) {
       throw productInvalidArgs(normalized.reason);
     }
-    const requestKey = `request:${input.requestId.trim()}`;
+    const requestKey = `${input.refreshProductId === undefined ? 'request' : 'refresh'}:${input.requestId.trim()}`;
     const existing = await deps.jobRepository.findByRequestKey(requestKey);
     if (existing) {
-      if (existing.officialUrl !== normalized.url) {
+      if (
+        existing.officialUrl !== normalized.url ||
+        (existing.refreshProductId ?? undefined) !== input.refreshProductId
+      ) {
         throw productIdempotencyKeyConflict(
           '요청 ID에 이미 다른 공식 URL이 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
         );
@@ -722,6 +726,7 @@ export class ProductResearchService {
       const job = await deps.jobRepository.createPendingJob({
         requestKey,
         officialUrl: normalized.url,
+        ...(input.refreshProductId === undefined ? {} : { refreshProductId: input.refreshProductId }),
       });
       return { job, queued: true };
     } catch (error) {
@@ -732,7 +737,7 @@ export class ProductResearchService {
       if (!raced) {
         throw error;
       }
-      if (raced.officialUrl !== normalized.url) {
+      if (raced.officialUrl !== normalized.url || (raced.refreshProductId ?? undefined) !== input.refreshProductId) {
         throw productIdempotencyKeyConflict(
           '요청 ID에 이미 다른 공식 URL이 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
         );
@@ -754,6 +759,7 @@ export class ProductResearchService {
     if (!original) {
       throw productInvalidArgs(`존재하지 않는 조사 작업입니다: ${jobId}`);
     }
+    if (original.refreshProductId) throw productInvalidArgs('서비스 상세에서 기능 재조사를 다시 요청해 주세요.');
     if (original.status !== 'failed') {
       return { job: original, deduped: true };
     }

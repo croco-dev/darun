@@ -5,6 +5,7 @@ import RequiredPostgresReporter from '../scripts/required-postgres-reporter';
 const urls = {
   MAGAZINE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination',
   FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs',
+  FEATURE_RESEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_research',
   LLM_SETTING_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_llm_settings',
   DEDUPE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_tier_dedupe',
   APP_SEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_app_search',
@@ -39,6 +40,7 @@ const groups = {
   'link-checks': ['__tests__/adminProductLinkChecks.pg.test.ts'],
   magazines: ['__tests__/magazinePagination.pg.test.ts'],
   'feature-screenshots': ['__tests__/featureScreenshotReferences.pg.test.ts'],
+  'feature-research': ['__tests__/productFeatureResearch.pg.test.ts'],
   llm: ['__tests__/llmSettingConcurrency.pg.test.ts'],
   graphql: [
     '__tests__/jobConfigAttempts.pg.test.ts',
@@ -103,6 +105,7 @@ describe('required PostgreSQL CI reporter rules', () => {
   it.each([
     ['link-checks', 'PRODUCT_LINK_CHECKS_TEST_DATABASE_URL'],
     ['llm', 'LLM_SETTING_TEST_DATABASE_URL'],
+    ['feature-research', 'FEATURE_RESEARCH_TEST_DATABASE_URL'],
     ['magazines', 'MAGAZINE_TEST_DATABASE_URL'],
     ['graphql', 'JOB_CONFIG_ATTEMPTS_TEST_DATABASE_URL'],
     ['graphql', 'TRANSLATION_TEST_DATABASE_URL'],

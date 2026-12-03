@@ -21,6 +21,7 @@ import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { productTags } from '../entities/ProductTagsSchema';
 import { tags } from '../entities/TagSchema';
+import { readAdoptedFeatureResearchSources, readLatestAppliedFeatureResearch } from './productFeatureResearchEvidence';
 import { lockProductSource } from './productSourceMutex';
 
 type EvidenceTransaction = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
@@ -74,18 +75,26 @@ export async function readProductDescriptionEvidenceSources(
         )
         .orderBy(asc(productFlowSteps.flowId), asc(productFlowSteps.position))
     : [];
-  const [research] = await tx
-    .select()
-    .from(productResearchJobs)
-    .where(eq(productResearchJobs.materializedProductId, productId))
-    .limit(1);
+  const appliedResearch = await readLatestAppliedFeatureResearch(tx, productId);
   let researchSources: ProductDescriptionEvidenceSources['researchSources'] = [];
-  if (research?.status === 'completed' && research.resultJson !== null) {
-    const draft = JSON.parse(research.resultJson) as ProductResearchDraftV1;
-    if (draft.version !== 1 || !Array.isArray(draft.sources)) {
-      throw new Error('Invalid persisted research evidence');
+  if (appliedResearch) {
+    researchSources = readAdoptedFeatureResearchSources(appliedResearch).map(source => ({
+      ...source,
+      id: `${appliedResearch.id}:${source.id}`,
+    }));
+  } else {
+    const [research] = await tx
+      .select({ status: productResearchJobs.status, resultJson: productResearchJobs.resultJson })
+      .from(productResearchJobs)
+      .where(eq(productResearchJobs.materializedProductId, productId))
+      .limit(1);
+    if (research?.status === 'completed' && research.resultJson !== null) {
+      const draft = JSON.parse(research.resultJson) as ProductResearchDraftV1;
+      if (draft.version !== 1 || !Array.isArray(draft.sources)) {
+        throw new Error('Invalid persisted research evidence');
+      }
+      researchSources = draft.sources;
     }
-    researchSources = draft.sources;
   }
   const categoryById = new Map(categoryRows.map(category => [category.id, category]));
   const stepsByFlow = new Map<string, Array<{ caption: string; screenshotId: string }>>();

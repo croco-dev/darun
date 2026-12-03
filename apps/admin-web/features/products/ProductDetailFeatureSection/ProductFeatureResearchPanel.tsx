@@ -1,0 +1,469 @@
+'use client';
+
+import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
+import { Button } from '@darun/ui';
+import { AdminPanel, AdminSectionBody, AdminSectionHeader } from '@darun/ui-admin';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
+import {
+  ResearchFieldEvidence,
+  ResearchSourceList,
+  type ResearchEvidence,
+  type ResearchSource,
+} from '../ProductResearchSection/ResearchFieldEvidence';
+
+const WORKSPACE = gql`
+  query AdminProductFeatureResearchWorkspace($slug: String!, $jobId: ID) {
+    adminProductFeatureResearch(slug: $slug, jobId: $jobId) {
+      productId
+      revision
+      canApply
+      features {
+        id
+        name
+        summary
+      }
+      job {
+        id
+        status
+        officialUrl
+        result {
+          features {
+            name
+            summary
+            evidenceType
+            anchors {
+              sourceId
+              excerpt
+            }
+          }
+          sources {
+            id
+            title
+            url
+            hostname
+            relationToInput
+          }
+        }
+      }
+      latestApplied {
+        jobId
+        changes {
+          featureId
+          before {
+            name
+            summary
+          }
+          after {
+            name
+            summary
+          }
+          anchors {
+            sourceId
+            excerpt
+          }
+        }
+        sources {
+          id
+          title
+          url
+          hostname
+          relationToInput
+        }
+      }
+    }
+  }
+`;
+
+const START = gql`
+  mutation RequestAdminProductFeatureResearch($input: RequestProductFeatureResearchInput!) {
+    requestProductFeatureResearch(input: $input) {
+      id
+    }
+  }
+`;
+
+const APPLY = gql`
+  mutation ApplyAdminProductFeatureResearch($input: ApplyProductFeatureResearchInput!) {
+    applyProductFeatureResearch(input: $input) {
+      jobId
+      changes {
+        featureId
+      }
+    }
+  }
+`;
+
+type FeatureText = { name: string; summary: string | null };
+type Applied = {
+  jobId: string;
+  changes: {
+    featureId: string;
+    before: FeatureText | null;
+    after: FeatureText;
+    anchors: NonNullable<ResearchEvidence['anchors']>;
+  }[];
+  sources: ResearchSource[];
+};
+type Workspace = {
+  productId: string;
+  revision: string;
+  canApply: boolean;
+  features: (FeatureText & { id: string })[];
+  job: {
+    id: string;
+    status: string;
+    officialUrl: string;
+    result: { features: (FeatureText & ResearchEvidence)[]; sources: ResearchSource[] } | null;
+  } | null;
+  latestApplied: Applied | null;
+};
+type ApplyVariables = {
+  input: {
+    productId: string;
+    jobId: string;
+    expectedRevision: string;
+    selections: { proposal: number; featureId: string | null }[];
+  };
+};
+
+function buildSources(sources: ResearchSource[], prefix: string) {
+  return new Map(sources.map((source, index) => [source.id, { ...source, targetId: `${prefix}-${index}` }]));
+}
+
+function mutationError(error: unknown, fallback: string) {
+  if (CombinedGraphQLErrors.is(error)) {
+    const domain = error.errors.find(item => {
+      const code = item.extensions?.code;
+      return (
+        code === 'product/feature-research-changed' ||
+        code === 'product/invalid-args' ||
+        code === 'IDEMPOTENCY_KEY_CONFLICT' ||
+        code === 'BAD_USER_INPUT'
+      );
+    });
+    if (domain) return domain.message;
+  }
+  return fallback;
+}
+
+function AppliedEvidence({ applied }: { applied: Applied }) {
+  const baseId = useId();
+  const sources = buildSources(applied.sources, `${baseId}-source`);
+  const fields = applied.changes.map((change, index) => ({
+    targetId: `${baseId}-change-${index}`,
+    label: change.after.name,
+    evidence: { anchors: change.anchors },
+  }));
+  return (
+    <section aria-label="최근 반영 내역" className="grid gap-3">
+      <h3 className="font-semibold">최근 반영 내역</h3>
+      {applied.changes.map((change, index) => (
+        <ResearchFieldEvidence key={change.featureId} field={fields[index]!} sources={sources}>
+          {change.before && (
+            <p className="break-words">
+              이전 · {change.before.name} · {change.before.summary}
+            </p>
+          )}
+          <p className="break-words">
+            {change.before ? '반영 후' : '새 기능'} · {change.after.name} · {change.after.summary}
+          </p>
+        </ResearchFieldEvidence>
+      ))}
+      <ResearchSourceList sources={sources} fields={fields} />
+    </section>
+  );
+}
+
+function FeatureComparison({
+  job,
+  features,
+  canApply,
+  busy,
+  onApply,
+}: {
+  job: NonNullable<Workspace['job']>;
+  features: Workspace['features'];
+  canApply: boolean;
+  busy: boolean;
+  onApply: (selections: ApplyVariables['input']['selections']) => void;
+}) {
+  const baseId = useId();
+  const [choices, setChoices] = useState<Record<number, string>>({});
+  const suggestions = job.result?.features ?? [];
+  const fields = suggestions.map((feature, index) => ({
+    label: feature.name,
+    targetId: `${baseId}-proposal-${index}`,
+    evidence: feature,
+  }));
+  const sources = buildSources(job.result?.sources ?? [], `${baseId}-source`);
+  const selections = suggestions.flatMap((_, proposal) => {
+    const choice = choices[proposal];
+    return choice ? [{ proposal, featureId: choice === 'add' ? null : choice }] : [];
+  });
+  const changedIds = selections.flatMap(({ featureId }) => (featureId ? [featureId] : []));
+  const duplicate = new Set(changedIds).size !== changedIds.length;
+  if (!suggestions.length) return <p>비교할 기능 제안이 없습니다.</p>;
+
+  return (
+    <form
+      aria-label="기능 제안 비교"
+      className="grid gap-4"
+      onSubmit={event => {
+        event.preventDefault();
+        if (canApply && !busy && selections.length && !duplicate) onApply(selections);
+      }}
+    >
+      {suggestions.map((feature, index) => {
+        const current = features.find(item => item.id === choices[index]);
+        return (
+          <fieldset key={index} className="min-w-0 space-y-3 rounded-lg border border-dark-200 px-3 pb-3">
+            <legend className="max-w-full break-words px-1 font-semibold">{feature.name}</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0 break-words">
+                <p className="text-sm font-medium">현재 기능</p>
+                <p className="text-sm text-dark-700">
+                  {current ? `${current.name} · ${current.summary ?? '요약 없음'}` : '비교할 기존 기능을 선택하세요.'}
+                </p>
+              </div>
+              <div className="min-w-0 break-words">
+                <p className="text-sm font-medium">조사 제안</p>
+                <p className="text-sm text-dark-700">{feature.summary}</p>
+              </div>
+            </div>
+            <ResearchFieldEvidence field={fields[index]!} sources={sources}>
+              {null}
+            </ResearchFieldEvidence>
+            <label className="grid gap-1 text-sm">
+              <span>반영 방법</span>
+              <select
+                aria-label={`${feature.name} 반영 방법`}
+                className="min-w-0 max-w-full rounded-md border border-dark-300 bg-white p-2"
+                value={choices[index] ?? ''}
+                disabled={!canApply || busy}
+                onChange={event => setChoices({ ...choices, [index]: event.target.value })}
+              >
+                <option value="">기존 정보 유지</option>
+                <option value="add">새 기능으로 추가</option>
+                {features.map(item => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} 수정
+                  </option>
+                ))}
+              </select>
+            </label>
+          </fieldset>
+        );
+      })}
+      <ResearchSourceList sources={sources} fields={fields} />
+      {duplicate && <p role="alert">기존 기능 하나에는 제안 하나만 반영할 수 있습니다.</p>}
+      {canApply && (
+        <div>
+          <Button
+            type="submit"
+            variant="contained"
+            color="primary"
+            size="sm"
+            disabled={busy || duplicate || !selections.length}
+          >
+            {busy ? '반영 중' : `선택한 기능 ${selections.length}개 반영`}
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
+  const client = useApolloClient();
+  const refreshTranslation = useRefreshTranslationFreshness();
+  const [jobId, setJobId] = useState<string>();
+  const [url, setUrl] = useState<string>();
+  const [feedback, setFeedback] = useState<{ kind: 'error' | 'success'; text: string }>();
+  const pendingRequest = useRef<{ url: string; id: string } | null>(null);
+  const pendingApplication = useRef<{ jobId: string; productId: string; conflict?: string } | null>(null);
+  const { data, error, loading, refetch, startPolling, stopPolling } = useQuery<
+    { adminProductFeatureResearch: Workspace | null },
+    { slug: string; jobId?: string }
+  >(WORKSPACE, { variables: { slug, jobId }, fetchPolicy: 'network-only' });
+  const [start, startState] = useMutation<
+    { requestProductFeatureResearch: { id: string } },
+    { input: { productId: string; requestId: string; officialUrl: string } }
+  >(START);
+  const [applying, setApplying] = useState(false);
+  const [apply] = useMutation<
+    { applyProductFeatureResearch: { jobId: string; changes: { featureId: string }[] } },
+    ApplyVariables
+  >(APPLY);
+  const workspace = data?.adminProductFeatureResearch;
+  const job = workspace?.job;
+  const comparing = job?.status === 'pending' || job?.status === 'in_progress';
+  const [savedJob, setSavedJob] = useState<string>();
+  const applied = Boolean(job && (workspace?.latestApplied?.jobId === job.id || savedJob === job.id));
+
+  useEffect(() => {
+    if (!comparing) return;
+    startPolling(2_000);
+    return stopPolling;
+  }, [comparing, startPolling, stopPolling]);
+
+  async function startResearch(event: FormEvent<HTMLFormElement>, productId: string, officialUrl: string) {
+    event.preventDefault();
+    const trimmed = officialUrl.trim();
+    if (!trimmed) return;
+    const current = pendingRequest.current;
+    const requestId = current?.url === trimmed ? current.id : crypto.randomUUID();
+    pendingRequest.current = { url: trimmed, id: requestId };
+    setFeedback(undefined);
+    try {
+      const result = await start({ variables: { input: { productId, requestId, officialUrl: trimmed } } });
+      if (!result.data) throw new Error('Missing research job');
+      pendingRequest.current = null;
+      pendingApplication.current = null;
+      setJobId(result.data.requestProductFeatureResearch.id);
+      setUrl(undefined);
+    } catch (cause) {
+      setFeedback({
+        kind: 'error',
+        text: mutationError(cause, '조사를 요청하지 못했습니다. 같은 주소로 다시 요청할 수 있습니다.'),
+      });
+    }
+  }
+
+  function refreshAppliedFeatures(productId: string, changes: { featureId: string }[]) {
+    void client.refetchQueries({ include: [TempProductBySlugOnProductFeatureTableDocument] }).catch(() => undefined);
+    refreshTranslation({ productId });
+    for (const { featureId } of changes) {
+      refreshTranslation({ productSlug: slug, featureId });
+    }
+  }
+
+  async function reloadWorkspace() {
+    const pending = pendingApplication.current;
+    const refreshed = await refetch().catch(() => undefined);
+    const saved = refreshed?.data?.adminProductFeatureResearch?.latestApplied;
+    if (!pending || pending !== pendingApplication.current || saved?.jobId !== pending.jobId) return false;
+
+    pendingApplication.current = null;
+    refreshAppliedFeatures(pending.productId, saved.changes);
+    refreshProductContentReviewQueries(client, true);
+    setFeedback(
+      pending.conflict
+        ? { kind: 'error', text: pending.conflict }
+        : { kind: 'success', text: '이 조사에서 저장된 반영 내역을 불러왔습니다.' }
+    );
+    return true;
+  }
+
+  async function applySelections(selections: ApplyVariables['input']['selections']) {
+    if (!workspace || !job || !workspace.canApply || applied || applying) return;
+    setFeedback(undefined);
+    setApplying(true);
+    try {
+      const result = await apply({
+        variables: {
+          input: {
+            productId: workspace.productId,
+            jobId: job.id,
+            expectedRevision: workspace.revision,
+            selections,
+          },
+        },
+      });
+      if (!result.data) throw new Error('Missing applied research');
+      pendingApplication.current = null;
+      const saved = result.data.applyProductFeatureResearch;
+      setSavedJob(saved.jobId);
+      setFeedback({ kind: 'success', text: '선택한 기능과 근거를 반영했습니다.' });
+      refreshAppliedFeatures(workspace.productId, saved.changes);
+      void refetch().catch(() => undefined);
+    } catch (cause) {
+      const fallback = '기능 반영 결과를 확인하지 못했습니다. 선택을 유지한 채 다시 시도할 수 있습니다.';
+      const text = mutationError(cause, fallback);
+      const conflict =
+        CombinedGraphQLErrors.is(cause) &&
+        cause.errors.some(error => error.extensions?.code === 'IDEMPOTENCY_KEY_CONFLICT');
+      pendingApplication.current = {
+        jobId: job.id,
+        productId: workspace.productId,
+        conflict: conflict ? text : undefined,
+      };
+      if (!(await reloadWorkspace())) setFeedback({ kind: 'error', text });
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  const staleMessage = '조사 중 서비스 정보가 바뀌었습니다. 다시 조사해 최신 정보와 비교해 주세요.';
+  const officialUrl = url ?? job?.officialUrl ?? '';
+  const busy = startState.loading || applying;
+  return (
+    <AdminPanel>
+      <AdminSectionHeader title="기능 재조사" />
+      <AdminSectionBody className="grid gap-5">
+        {loading && !workspace && <p role="status">조사 내역을 불러오는 중입니다.</p>}
+        {error && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert">기능 재조사 내역을 불러오지 못했습니다.</p>
+            <Button type="button" size="sm" disabled={busy || loading} onClick={() => void reloadWorkspace()}>
+              다시 불러오기
+            </Button>
+          </div>
+        )}
+        {workspace && (
+          <>
+            <form
+              onSubmit={event => void startResearch(event, workspace.productId, officialUrl)}
+              className="grid max-w-2xl gap-2"
+            >
+              <label className="grid gap-1 text-sm font-medium">
+                확인한 공식 사이트 주소
+                <input
+                  type="url"
+                  required
+                  value={officialUrl}
+                  onChange={event => setUrl(event.target.value)}
+                  className="min-w-0 rounded-md border border-dark-300 p-2"
+                />
+              </label>
+              <div>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="base"
+                  color="primary"
+                  disabled={busy || comparing || Boolean(error)}
+                >
+                  {startState.loading ? '요청 중' : '기능 재조사 요청'}
+                </Button>
+              </div>
+            </form>
+            {comparing && <p role="status">기능을 조사하고 있습니다.</p>}
+            {job?.status === 'failed' && (
+              <p role="alert">조사를 완료하지 못했습니다. 공식 주소를 확인한 뒤 다시 요청할 수 있습니다.</p>
+            )}
+            {job?.status === 'completed' && !workspace.canApply && !applied && feedback?.text !== staleMessage && (
+              <p role="alert">{staleMessage}</p>
+            )}
+            {job?.status === 'completed' && !applied && (
+              <FeatureComparison
+                key={job.id}
+                job={job}
+                features={workspace.features}
+                canApply={workspace.canApply && !error}
+                busy={busy}
+                onApply={selections => void applySelections(selections)}
+              />
+            )}
+            {workspace.latestApplied && <AppliedEvidence applied={workspace.latestApplied} />}
+          </>
+        )}
+        {feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.text}</p>}
+      </AdminSectionBody>
+    </AdminPanel>
+  );
+}

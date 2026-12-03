@@ -51,6 +51,7 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         if (!jobRow) {
           throw productInvalidArgs('존재하지 않는 조사 작업입니다.');
         }
+        if (jobRow.refreshProductId) throw productInvalidArgs('기능 재조사 결과는 서비스 상세에서 반영해 주세요.');
         if (jobRow.status !== 'completed') {
           throw productInvalidArgs('완료된 조사 작업만 적용할 수 있습니다.');
         }

@@ -13,6 +13,9 @@ const groups = {
   'feature-screenshots': {
     '__tests__/featureScreenshotReferences.pg.test.ts': 'FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL',
   },
+  'feature-research': {
+    '__tests__/productFeatureResearch.pg.test.ts': 'FEATURE_RESEARCH_TEST_DATABASE_URL',
+  },
   llm: {
     '__tests__/llmSettingConcurrency.pg.test.ts': 'LLM_SETTING_TEST_DATABASE_URL',
   },

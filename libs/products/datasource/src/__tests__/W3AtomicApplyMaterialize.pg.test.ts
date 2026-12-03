@@ -2098,6 +2098,10 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
           const expected = {
             ...row,
             request_key: supportedKeys.includes(row.request_key) ? `request:${row.request_key}` : row.request_key,
+            refresh_product_id: null,
+            refresh_content_revision: null,
+            refresh_applied_revision: null,
+            refresh_changes: null,
           };
           const migrated = after.find(candidate => candidate.id === row.id);
           if (baseline === 'previous journal') expect(migrated).toEqual(expected);

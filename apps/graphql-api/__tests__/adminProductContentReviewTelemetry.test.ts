@@ -13,10 +13,12 @@ import type {
 } from '@darun/products-domain';
 import {
   ProductMutationResolver,
+  ProductResearchMutationResolver,
   ProductFeatureComparisonResolver,
   ProductScreenshotOrderMutationResolver,
   ScreenshotVisibleTextResolver,
 } from '@darun/products-feature/server';
+import { ProductResearchService } from '@darun/products-service';
 import type { Drizzle } from '@darun/provider-database';
 import type { AlternativeProductDescription } from '@darun/recommendation-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
@@ -181,7 +183,12 @@ beforeAll(async () => {
     } as never,
     {} as never
   );
+  const featureResearch = Object.assign(
+    Object.create(ProductResearchMutationResolver.prototype) as ProductResearchMutationResolver,
+    { researchService: new ProductResearchService() }
+  );
   const resolvers = new Map<Function, object>([
+    [ProductResearchMutationResolver, featureResearch],
     [AdminCategoryDictionaryResolver, dictionary],
     [ProductFeatureComparisonResolver, comparison],
     [AdminProductContentReviewsResolver, resolver],
@@ -225,6 +232,7 @@ beforeAll(async () => {
         AdminProductTranslationsResolver,
         ExistingProductCandidatesResolver,
         ProductMutationResolver,
+        ProductResearchMutationResolver,
         AdminCompanyCorrectionsResolver,
         FeatureMutationResolver,
         ProductScreenshotOrderMutationResolver,
@@ -453,6 +461,46 @@ it.each([
   ]) {
     expect(serialized).not.toContain(value);
   }
+});
+
+it.each(['variables', 'inline'] as const)('기능 재조사에서 거절한 공식 URL을 %s 진단에서 가린다', async encoding => {
+  const credential = `fixture-${randomUUID()}`;
+  const officialUrl = `https://editor:${credential}@example.invalid/research`;
+  const input = { productId: 'fixture-product', requestId: randomUUID(), officialUrl };
+  const variables = encoding === 'variables';
+  const declaration = variables ? '($input: RequestProductFeatureResearchInput!)' : '';
+  const argument = variables
+    ? '$input'
+    : `{
+    productId: ${JSON.stringify(input.productId)}
+    requestId: ${JSON.stringify(input.requestId)}
+    officialUrl: ${JSON.stringify(input.officialUrl)}
+  }`;
+  const body = {
+    query: `mutation FeatureResearchUrlTelemetry${declaration} {
+      result: requestProductFeatureResearch(input: ${argument}) { id }
+    }`,
+    ...(variables ? { variables: { input } } : {}),
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+      path: ['result'],
+      extensions: { code: 'product/invalid-args' },
+    });
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('FeatureResearchUrlTelemetry');
+  expect(JSON.stringify(events[0])).not.toContain(credential);
 });
 
 it.each([
