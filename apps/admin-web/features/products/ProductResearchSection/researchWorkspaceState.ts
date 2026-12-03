@@ -1,5 +1,3 @@
-import { normalizeResearchTags } from '@darun/products-domain/research';
-
 export type ResearchWorkspaceFeatureDraft = {
   name: string;
   summary: string;
@@ -194,7 +192,7 @@ export function newRequestId(): string {
 }
 
 export function parseTagsInput(value: string): string[] {
-  return normalizeResearchTags(value.split(','));
+  return [...new Set(value.split(',').filter(tag => tag.trim()))];
 }
 
 export type WorkspaceImageSelection =

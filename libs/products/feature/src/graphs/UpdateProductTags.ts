@@ -11,4 +11,7 @@ export class UpdateProductTagsPayload {
 export class UpdateProductTagsInput {
   @Field(() => [String])
   tagNames: string[];
+
+  @Field(() => Boolean, { nullable: true })
+  trimUnmatchedNames?: boolean | null;
 }

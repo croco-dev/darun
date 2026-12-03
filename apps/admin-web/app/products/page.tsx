@@ -15,6 +15,9 @@ export default function ProductListPage() {
           <Button as={Link} href="/settings/search-synonyms" variant="contained" color="secondary">
             검색 동의어
           </Button>
+          <Button as={Link} href="/settings/product-tags" variant="contained" color="secondary">
+            태그 사전
+          </Button>
           <Button as={Link} href="/categories" variant="contained" color="secondary">
             카테고리 관리
           </Button>

@@ -41,6 +41,7 @@ import { AdminProductContentReviewsResolver } from './graphql/AdminProductConten
 import { AdminProductLinkChecksResolver } from './graphql/AdminProductLinkChecks.resolver';
 import { AdminProductPublishReviewFieldResolver } from './graphql/AdminProductPublishReview.field.resolver';
 import { AdminProductPublishReviewQueryResolver } from './graphql/AdminProductPublishReview.query.resolver';
+import { AdminProductTagsResolver } from './graphql/AdminProductTags.resolver';
 import { AdminProductTranslationsResolver } from './graphql/AdminProductTranslations.resolver';
 import { AdminProductUsageConditionsResolver } from './graphql/AdminProductUsageConditions.resolver';
 import { AdminProductVisibilityResolver } from './graphql/AdminProductVisibility.resolver';
@@ -59,6 +60,7 @@ export const resolvers: NonEmptyArray<Function> = [
   AdminProductContentHistoryResolver,
   AdminProductContentReviewsResolver,
   AdminProductLinkChecksResolver,
+  AdminProductTagsResolver,
   AdminProductUsageConditionsResolver,
   AdminProductTranslationsResolver,
   AdminProductVisibilityResolver,

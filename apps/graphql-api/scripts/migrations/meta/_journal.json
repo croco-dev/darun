@@ -351,6 +351,13 @@
       "when": 1796303846241,
       "tag": "0049_visual_guides",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796307345028,
+      "tag": "0050_product_tag_aliases",
+      "breakpoints": true
     }
   ]
 }

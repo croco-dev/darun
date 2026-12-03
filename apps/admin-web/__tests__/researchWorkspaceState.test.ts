@@ -152,8 +152,8 @@ describe('researchWorkspaceState', () => {
     );
   });
 
-  it('태그 입력은 중복 없이 정리된다', () => {
-    expect(parseTagsInput('협업, 협업 , 생산성,,')).toEqual(['협업', '생산성']);
+  it('태그 목록의 빈 항목과 정확한 중복만 제거한다', () => {
+    expect(parseTagsInput('협업, 협업 , 생산성,,협업')).toEqual(['협업', ' 협업 ', ' 생산성']);
   });
 
   it('materialize 로고 URL은 선택 방식에 따라 결정된다', () => {

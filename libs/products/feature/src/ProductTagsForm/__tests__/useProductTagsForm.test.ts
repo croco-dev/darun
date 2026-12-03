@@ -67,7 +67,7 @@ describe('useProductTagsForm', () => {
     expect(result.current.tags).toEqual(['Research, Development', 'C++ (도구)']);
   });
 
-  it('trims names and removes empty and duplicate entries without splitting commas', async () => {
+  it('keeps padded names for exact alias lookup and removes empty entries without splitting commas', async () => {
     const { result } = renderHook(() => useProductTagsForm({ slug: defaultSlug }));
     act(() => result.current.changeTag(0, ' Research, Development '));
     act(() => result.current.changeTag(1, 'Research, Development'));
@@ -76,7 +76,7 @@ describe('useProductTagsForm', () => {
     expect(mutateFn).toHaveBeenCalledWith({
       variables: {
         slug: defaultSlug,
-        input: { tagNames: ['Research, Development'] },
+        input: { tagNames: [' Research, Development ', 'Research, Development'], trimUnmatchedNames: true },
       },
     });
   });

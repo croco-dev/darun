@@ -1298,7 +1298,11 @@ describe('admin research workspace flow', () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(tags.value).toBe(raw);
     expect((screen.getByRole('textbox', { name: '요약' }) as HTMLTextAreaElement).value).toBe(review.summary);
-    expect(JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!).review.tags).toHaveLength(11);
+    expect(JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!).review.tags).toEqual([
+      '  tag   0',
+      ...names.map(name => ` ${name}`),
+      ' TAG 0',
+    ]);
     fireEvent.change(tags, {
       target: { value: `  tag   0, ${names.slice(0, 10).join(', ')}, TAG 0, ` },
     });
@@ -1308,7 +1312,11 @@ describe('admin research workspace flow', () => {
     });
     fireEvent.submit(form);
     await waitFor(() => expect(materializations).toHaveLength(1));
-    expect(materializations[0].variables.input.tags).toEqual(['tag 0', ...names.slice(1, 10)]);
+    expect(materializations[0].variables.input.tags).toEqual([
+      '  tag   0',
+      ...names.slice(0, 10).map(name => ` ${name}`),
+      ' TAG 0',
+    ]);
   });
 
   it('태그 순차 입력은 쉼표와 공백을 보존하고 blur 전 제출에서 두 태그를 전달한다', async () => {
@@ -1336,10 +1344,29 @@ describe('admin research workspace flow', () => {
     expect(document.activeElement).toBe(tags);
     fireEvent.submit(tags.closest('form')!);
     await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
-    expect(scenario.materializeVars[0]).toMatchObject({ input: { tags: ['협업', '생산성'] } });
+    expect(scenario.materializeVars[0]).toMatchObject({ input: { tags: ['협업', ' 생산성'] } });
   });
 
-  it('태그 원문은 같은 job 조회와 등록 실패 뒤 유지하고 job 전환·재방문은 정규화 배열을 복원한다', async () => {
+  it('조사에 있던 태그 표기는 다른 태그를 추가해도 바뀌지 않는다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [{ ...completedJob, result: { ...completedJob.result, tags: ['협업', '생산성'] } }];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const tags = await screen.findByDisplayValue('협업,생산성');
+    fireEvent.change(tags, { target: { value: '협업,생산성,새 태그' } });
+    fireEvent.change(document.querySelector('[name="review-logo-url"]')!, {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    fireEvent.submit(tags.closest('form')!);
+    await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+    expect(scenario.materializeVars[0]).toMatchObject({ input: { tags: ['협업', '생산성', '새 태그'] } });
+  });
+
+  it('태그 원문은 같은 job 조회와 등록 실패 뒤 유지하고 job 재방문에서 입력한 표기를 복원한다', async () => {
     const race = await renderCompletedResearch();
     const tags = document.querySelector<HTMLInputElement>('[name="review-tags"]')!;
     for (const character of '협업, 생산성, ') {
@@ -1352,11 +1379,11 @@ describe('admin research workspace flow', () => {
     expect(tags.value).toBe('협업, 생산성, ');
     fireEvent.submit(tags.closest('form')!);
     await waitFor(() => expect(race.materializations).toHaveLength(1));
-    expect(race.materializations[0].variables.input.tags).toEqual(['협업', '생산성']);
+    expect(race.materializations[0].variables.input.tags).toEqual(['협업', ' 생산성']);
     race.materializations[0].fail(new Error('태그 등록 합성 실패'));
     await screen.findByRole('alert');
     expect(tags.value).toBe('협업, 생산성, ');
-    expect(JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!).review.tags).toEqual(['협업', '생산성']);
+    expect(JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!).review.tags).toEqual(['협업', ' 생산성']);
 
     race.jobs['job-2'] = { ...completedJob, id: 'job-2', result: { ...completedJob.result, tags: ['자동화'] } };
     testGlobal().researchSearchParams = { researchJobId: 'job-2' };
@@ -1390,17 +1417,23 @@ describe('admin research workspace flow', () => {
   });
 
   it.each([
-    { raw: '  협업  , 생산성, 협업,  TEAM   Work , team work, , ', expected: ['협업', '생산성', 'TEAM Work'] },
+    {
+      raw: '  협업  , 생산성, 협업,  TEAM   Work , team work, , ',
+      expected: ['  협업  ', ' 생산성', ' 협업', '  TEAM   Work ', ' team work'],
+    },
     { raw: '', expected: [] },
-  ])('붙여넣기·빈 태그 입력 $raw 은 원문을 유지하고 기존 의미로 제출한다', async ({ raw, expected }) => {
-    const { materializations } = await renderCompletedResearch();
-    const tags = document.querySelector<HTMLInputElement>('[name="review-tags"]')!;
-    fireEvent.change(tags, { target: { value: raw } });
-    expect(tags.value).toBe(raw);
-    fireEvent.submit(tags.closest('form')!);
-    await waitFor(() => expect(materializations).toHaveLength(1));
-    expect(materializations[0].variables.input.tags).toEqual(expected);
-  });
+  ])(
+    '붙여넣기·빈 태그 입력 $raw 은 기존 별칭을 확인할 수 있도록 개별 표기를 보존해 제출한다',
+    async ({ raw, expected }) => {
+      const { materializations } = await renderCompletedResearch();
+      const tags = document.querySelector<HTMLInputElement>('[name="review-tags"]')!;
+      fireEvent.change(tags, { target: { value: raw } });
+      expect(tags.value).toBe(raw);
+      fireEvent.submit(tags.closest('form')!);
+      await waitFor(() => expect(materializations).toHaveLength(1));
+      expect(materializations[0].variables.input.tags).toEqual(expected);
+    }
+  );
 
   it('같은 job의 polling 완료 응답은 편집 중 태그 구분자를 덮어쓰지 않는다', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });

@@ -1,16 +1,41 @@
 'use client';
 
+import { gql } from '@apollo/client';
+import { skipToken, useQuery } from '@apollo/client/react';
+import { AdminProductTagAliasesDocument } from '@darun/provider-graphql';
 import { Button, Tag, X } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminInput, AdminLoadingState } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useProductTagsForm } from './useProductTagsForm';
+
+gql`
+  query AdminProductTagAliases($names: [String!]!) {
+    adminProductTagAliases(names: $names) {
+      name
+      representativeName
+    }
+  }
+`;
 
 export const ProductTagsForm = bind(
   useProductTagsForm,
   ({ tags, changeTag, addTag, removeTag, applyTags, isSaving, isLoading, isReady, isNotFound, error, retry }) => {
     const isBusy = isSaving || !isReady;
     const hintId = useId();
+    const [checkedName, setCheckedName] = useState('');
+    const nameToCheck = Array.from(checkedName).length <= 100 ? checkedName : checkedName.trim();
+    const {
+      data: aliasData,
+      loading: checkingAlias,
+      error: aliasError,
+    } = useQuery(
+      AdminProductTagAliasesDocument,
+      nameToCheck.trim() && Array.from(nameToCheck).length <= 100 && tags.includes(checkedName)
+        ? { variables: { names: [nameToCheck] }, fetchPolicy: 'network-only' }
+        : skipToken
+    );
+    const alias = aliasData?.adminProductTagAliases.find(result => result.name === nameToCheck);
 
     return (
       <form
@@ -39,7 +64,7 @@ export const ProductTagsForm = bind(
           태그
         </div>
         <p id={hintId} className="text-xs text-dark-500">
-          태그를 하나씩 입력하세요. 쉼표도 이름에 포함됩니다.
+          태그를 하나씩 입력하세요. 쉼표도 이름에 포함됩니다. 등록된 별칭은 대표 태그로 저장됩니다.
         </p>
         {tags.map((tag, index) => (
           <div key={index} className="flex items-center gap-2">
@@ -50,6 +75,7 @@ export const ProductTagsForm = bind(
               value={tag}
               disabled={isBusy}
               onChange={event => changeTag(index, event.target.value)}
+              onBlur={event => setCheckedName(event.target.value)}
               placeholder="태그 이름"
             />
             <button
@@ -64,6 +90,17 @@ export const ProductTagsForm = bind(
             </button>
           </div>
         ))}
+        <div aria-live="polite" className="text-sm text-dark-600">
+          {checkingAlias ? (
+            '별칭을 확인하는 중…'
+          ) : aliasError ? (
+            '태그 별칭을 확인하지 못했습니다.'
+          ) : alias && tags.includes(checkedName) ? (
+            <p className="break-words whitespace-break-spaces">
+              {alias.name} → {alias.representativeName}
+            </p>
+          ) : null}
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" onClick={addTag} disabled={isBusy}>
             태그 추가

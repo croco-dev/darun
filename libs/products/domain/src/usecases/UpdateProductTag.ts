@@ -11,8 +11,18 @@ export class UpdateProductTag {
     private readonly productTagRepository: ProductTagRepository
   ) {}
 
-  async execute({ productId, tagNames }: { productId: string; tagNames: string[] }) {
+  async execute({
+    productId,
+    tagNames,
+    trimUnmatchedNames,
+  }: {
+    productId: string;
+    tagNames: string[];
+    trimUnmatchedNames?: boolean;
+  }) {
     const tags = [...new Set(tagNames)].map(name => new Tag({ name }));
-    await this.productTagRepository.upsert(new ProductTag({ productId, tags }));
+    const productTag = new ProductTag({ productId, tags });
+    if (trimUnmatchedNames) await this.productTagRepository.upsert(productTag, true);
+    else await this.productTagRepository.upsert(productTag);
   }
 }

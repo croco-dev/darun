@@ -133,6 +133,7 @@ export class ProductCoreMutationResolver {
     await this.updateProductTagUseCase.execute({
       productId: product.id,
       tagNames: input.tagNames,
+      ...(input.trimUnmatchedNames && { trimUnmatchedNames: true }),
     });
 
     return {
