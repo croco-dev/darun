@@ -17,6 +17,7 @@ export const ProductFeatureTable = bind(
     editScreenshots,
     refetch,
     translationAction,
+    editComparison,
     changeArchive,
   }) => {
     const [showArchived, setShowArchived] = useState(false);
@@ -145,6 +146,25 @@ export const ProductFeatureTable = bind(
                             aria-label={feature.name ? `${feature.name} 화면 연결` : '화면 연결'}
                           >
                             화면 연결
+                          </Button>
+                        )}
+                        {!showArchived && editComparison && productId && (
+                          <Button
+                            type="button"
+                            variant="contained"
+                            color="secondary"
+                            size="sm"
+                            aria-label={`${feature.name} 비교 기준 연결`}
+                            onClick={() =>
+                              editComparison({
+                                id: feature.id,
+                                name: feature.name,
+                                productId,
+                                revision: feature.revision,
+                              })
+                            }
+                          >
+                            비교 기준 연결
                           </Button>
                         )}
                         {!showArchived && translationAction?.(feature.id)}

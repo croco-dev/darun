@@ -93,3 +93,71 @@ for (const [locale, title, rowNames, retryName] of [
     });
   }
 }
+
+for (const [locale, width, criterion, definition, unconfirmed] of [
+  ['ko', 390, '버전 기록', '이전 문서 상태 확인', '미확인'],
+  ['en', 1280, 'Version history', 'Access to previous document states', 'Unconfirmed'],
+] as const) {
+  test(`linked features keep aligned HTML and Markdown cells in ${locale} at ${width}px`, async ({
+    page,
+    request,
+  }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+    });
+    const path = `/${locale}/compare/linked-editor/linked-workspace`;
+    await page.goto(path);
+
+    const history = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: new RegExp(criterion) }) });
+    await expect(history).toHaveCount(1);
+    await expect(history.getByRole('rowheader')).toContainText(definition);
+    await expect(history.getByRole('cell').nth(0)).toContainText('Shows named edits');
+    await expect(history.getByRole('cell').nth(0)).toContainText('Reopens older documents');
+    await expect(history.getByRole('cell').nth(1)).toContainText('Saves a daily copy');
+    await expect(page.getByTestId('compare-row-feature-export-2')).toHaveText(unconfirmed);
+    await expect(page.getByTestId('compare-row-feature-review-1')).toHaveText(unconfirmed);
+    await expect(page.getByTestId('compare-row-feature-review-2')).toContainText('Routes edits for approval');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    const markdown = await request.get(`${path}.md`);
+    expect(markdown.ok()).toBe(true);
+    const body = await markdown.text();
+    expect(body).toContain(
+      `| **${criterion}**<br>${definition} | **Activity log** — Shows named edits<br>**Restore** — Reopens older documents | **Snapshots** — Saves a daily copy |`
+    );
+    expect(body).toContain(`**Download** — Exports PDF \\| CSV | ${unconfirmed} |`);
+    expect(body).toContain(`| ${unconfirmed} | **Approval queue** — Routes edits for approval |`);
+    expect(errors).toEqual([]);
+    await history.screenshot({ path: info.outputPath('linked-comparison.png') });
+  });
+}
+
+for (const badSide of ['legacy-compare', 'unavailable-compare', 'stalled-compare']) {
+  test(`${badSide} retains product information without showing the available side as proof of missing features`, async ({
+    page,
+    request,
+  }) => {
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+    });
+    const path = `/en/compare/linked-editor/${badSide}`;
+    await page.goto(path);
+    await expect(page.getByRole('table', { name: /Detailed comparison/ }).getByRole('rowheader')).toHaveCount(5);
+    await expect(page.getByRole('status').filter({ hasText: 'Feature comparison is unavailable.' })).toBeVisible();
+    const markdown = await request.get(`${path}.md`);
+    expect(markdown.ok()).toBe(true);
+    const text = await markdown.text();
+    expect(text).toContain('# Linked Editor vs Collaboration and Project Planning Workspace');
+    expect(text).toContain('Feature comparison is unavailable.');
+    expect(text).not.toContain('**Activity log**');
+    expect(text).not.toContain('Unconfirmed');
+  });
+}

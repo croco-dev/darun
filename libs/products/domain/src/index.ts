@@ -324,3 +324,15 @@ export {
 } from './services/ProductContentSync';
 
 export { SetVisualFlowSave, SetVisualScreenshotSave } from './usecases/SetVisualSave';
+export {
+  COMPARISON_DEFINITION_LIMIT,
+  COMPARISON_LABEL_LIMIT,
+  ManageComparisonCriteria,
+  ProductFeatureComparisonStoreToken,
+  comparisonChanged,
+  comparisonCriterionNotFound,
+  comparisonLinkRequired,
+  type ComparisonCriterionText,
+  type ProductFeatureComparisonStore,
+  type SetComparisonLink,
+} from './repositories/ProductFeatureComparison';

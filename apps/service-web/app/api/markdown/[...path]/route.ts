@@ -2,6 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { getClient } from '../../../../app/getServerClient';
+import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
 import { collectMagazinePages } from '../../../../lib/magazines/collect-pages';
 import { appendVary } from '../../../../lib/seo/accept';
 import {
@@ -472,10 +473,11 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         return createResponse(buildNotFoundMarkdown({ locale }), 404);
       }
 
+      const [firstFeatures, secondFeatures] = await readComparisonFeatures(client, slug1, slug2, locale);
       const body = buildCompareMarkdown({
         locale,
-        product1: prod1,
-        product2: prod2,
+        product1: { ...prod1, featureComparison: firstFeatures },
+        product2: { ...prod2, featureComparison: secondFeatures },
       });
       // Strategy A: compare pages have NO_INDEX_ROBOTS
       return createResponse(body, 200, { noindex: true });

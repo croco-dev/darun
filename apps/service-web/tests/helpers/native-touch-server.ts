@@ -15,6 +15,7 @@ const nativeTouchProduct = {
   summary: 'Native touch scrolling fixture',
   description: '<h2>Overview</h2><p>Native scrolling with product photos and features.</p>',
   logoUrl: '/images/default-product-icon.svg',
+  featureComparison: [],
   tags: Array.from({ length: 8 }, (_, index) => ({
     __typename: 'Tag',
     id: `touch-tag-${index}`,
@@ -81,6 +82,61 @@ const compareProduct = {
   logoUrl: null,
   voteCount: null,
 };
+function linkedCompareProduct(slug: string | undefined, locale: string | undefined) {
+  const left = slug === 'linked-editor';
+  if (slug === 'unavailable-compare') return { ...compareProduct, slug, featureComparison: null };
+  if (!left && slug !== 'linked-workspace') return getFixtureProduct(slug);
+  const ko = locale === 'ko';
+  const history = {
+    __typename: 'ProductFeatureComparison',
+    criterionId: 'history',
+    label: ko ? '버전 기록' : 'Version history',
+    definition: ko ? '이전 문서 상태 확인' : 'Access to previous document states',
+    features: left
+      ? [
+          { __typename: 'ComparedProductFeature', id: 'history-a', name: 'Activity log', summary: 'Shows named edits' },
+          {
+            __typename: 'ComparedProductFeature',
+            id: 'history-b',
+            name: 'Restore',
+            summary: 'Reopens older documents',
+          },
+        ]
+      : [{ __typename: 'ComparedProductFeature', id: 'history-c', name: 'Snapshots', summary: 'Saves a daily copy' }],
+  };
+  const exportCriterion = {
+    __typename: 'ProductFeatureComparison',
+    criterionId: 'export',
+    label: ko ? '내보내기' : 'Export',
+    definition: ko ? '파일로 내려받기' : 'Download as a file',
+    features: [
+      { __typename: 'ComparedProductFeature', id: 'export-a', name: 'Download', summary: 'Exports PDF | CSV' },
+    ],
+  };
+  const review = {
+    __typename: 'ProductFeatureComparison',
+    criterionId: 'review',
+    label: ko ? '문서 승인' : 'Document approval',
+    definition: ko ? '발행 전 승인 요청' : 'Request approval before publishing',
+    features: [
+      {
+        __typename: 'ComparedProductFeature',
+        id: 'review-c',
+        name: 'Approval queue',
+        summary: 'Routes edits for approval',
+      },
+    ],
+  };
+  return {
+    ...nativeTouchProduct,
+    id: slug,
+    slug,
+    name: left ? 'Linked Editor' : 'Linked Workspace',
+    voteCount: 7,
+    featureComparison: left ? [history, exportCriterion] : [history, review],
+  };
+}
+
 const alternativeFixture = {
   ...nativeTouchProduct,
   id: 'manual-alternative-fixture',
@@ -146,6 +202,8 @@ const productWithDesignatedLink = {
 function getFixtureProduct(slug?: string) {
   if (slug === homeRecentProduct.slug) return homeRecentProduct;
   if (slug === compareProduct.slug) return compareProduct;
+  if (slug === 'stalled-compare') return { ...compareProduct, slug };
+  if (slug === 'legacy-compare') return { ...compareProduct, slug };
   if (slug === alternativeFixture.slug) return alternativeFixture;
   if (slug === legacyAlternativeFixture.slug) return legacyAlternativeFixture;
   if (slug === productWithDesignatedLink.slug) return productWithDesignatedLink;
@@ -205,15 +263,45 @@ createServer((request, response) => {
         return;
       }
     }
+    if (/\bfeatureComparison\s*\{/.test(query ?? '')) {
+      const slugs = [variables?.slug, variables?.slug1, variables?.slug2];
+      // The caller closes this fixture connection when the optional deadline expires.
+      if (slugs.includes('stalled-compare')) return;
+      if (slugs.includes('legacy-compare')) {
+        response.writeHead(400).end(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "featureComparison" on type "Product".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          })
+        );
+        return;
+      }
+    }
+    if (operationName === 'ProductFeaturesForComparison') {
+      const project = (slug: string) => ({
+        __typename: 'Product',
+        featureComparison: linkedCompareProduct(slug, variables.locale).featureComparison ?? null,
+      });
+      response.end(JSON.stringify({ data: { first: project(variables.slug1), second: project(variables.slug2) } }));
+      return;
+    }
     if (operationName === 'ProductsForCompare') {
       response.end(
         JSON.stringify({
           data: {
-            product1: getFixtureProduct(variables.slug1),
-            product2: getFixtureProduct(variables.slug2),
+            product1: linkedCompareProduct(variables.slug1, variables.locale),
+            product2: linkedCompareProduct(variables.slug2, variables.locale),
           },
         })
       );
+      return;
+    }
+    if (operationName === 'CompareProductOnMarkdown') {
+      response.end(JSON.stringify({ data: { productBySlug: linkedCompareProduct(variables.slug, variables.locale) } }));
       return;
     }
     if (operationName === 'ProductVoteCount' && variables.slug === compareProduct.slug) {

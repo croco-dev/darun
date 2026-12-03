@@ -14,9 +14,12 @@ import {
 
 const SECRET_ARGUMENTS: Record<string, true> = { apiKey: true, braveApiKey: true, exclusionNote: true };
 const SCREENSHOT_CAPTURE_INPUT_FIELDS = ['capturedOn', 'appVersion', 'screenLocale'];
+const COMPARISON_CRITERION_INPUT_FIELDS = ['labelKo', 'labelEn', 'definitionKo', 'definitionEn'];
 const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['adminCreateCategory', ['slug', 'labelKo', 'labelEn']],
   ['adminRenameCategory', ['labelKo', 'labelEn']],
+  ['adminCreateComparisonCriterion', COMPARISON_CRITERION_INPUT_FIELDS],
+  ['adminUpdateComparisonCriterion', COMPARISON_CRITERION_INPUT_FIELDS],
   ['recordAdminProductContentReview', ['memo', 'referenceUrl']],
   ['saveAdminProductTranslationOverride', ['value']],
   ['correctAdminCompany', ['memo', 'referenceUrl']],

@@ -6,6 +6,8 @@ import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache } from 'react';
+import { comparisonFeatureRows, type FeatureComparison } from '../../../../../lib/compare/featureRows';
+import { readComparisonFeatures } from '../../../../../lib/compare/readComparisonFeatures';
 import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
 import { getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale } from '../../../../../lib/seo/url';
@@ -125,6 +127,13 @@ export default async function ComparePage({ params }: Props) {
   }
 
   const { product1, product2 } = data;
+  const [firstFeatures, secondFeatures] = await readComparisonFeatures(
+    getClient({ static: true }),
+    resolvedParams.slug1,
+    resolvedParams.slug2,
+    normalizeLocale(resolvedParams.locale)
+  );
+  const featureRows = comparisonFeatureRows(firstFeatures, secondFeatures);
   const productColumns = [
     { id: 'compare-product-1', name: product1.name, logoUrl: product1.logoUrl },
     { id: 'compare-product-2', name: product2.name, logoUrl: product2.logoUrl },
@@ -270,8 +279,26 @@ export default async function ComparePage({ params }: Props) {
                   renderTags(product2.tags, resolvedParams.locale),
                 ]}
               />
+              {featureRows?.map(row => (
+                <CompareRow
+                  key={row.criterionId}
+                  field={`feature-${row.criterionId}`}
+                  label={row.label}
+                  description={row.definition}
+                  columns={productColumns}
+                  values={[
+                    renderComparedFeatures(row.left, t('table.unconfirmedFeature')),
+                    renderComparedFeatures(row.right, t('table.unconfirmedFeature')),
+                  ]}
+                />
+              ))}
             </tbody>
           </table>
+          {featureRows === null && (
+            <p role="status" className="mt-4 text-sm text-dark-600">
+              {t('table.featureComparisonUnavailable')}
+            </p>
+          )}
         </ContentArea>
       </main>
     </Layout>
@@ -281,11 +308,13 @@ export default async function ComparePage({ params }: Props) {
 function CompareRow({
   field,
   label,
+  description,
   columns,
   values,
 }: {
   field: string;
   label: string;
+  description?: string;
   columns: readonly { id: string; name: string }[];
   values: readonly [React.ReactNode, React.ReactNode];
 }) {
@@ -302,6 +331,7 @@ function CompareRow({
         className="break-words text-left text-xs font-bold tracking-tight text-dark-500 [word-break:keep-all] md:col-span-2"
       >
         {label}
+        {description && <span className="mt-1 block font-normal [overflow-wrap:anywhere]">{description}</span>}
       </th>
       {columns.map(({ id, name }, index) => (
         <td
@@ -338,5 +368,20 @@ function renderTags(tags: ProductData['tags'] | undefined, locale: string) {
         </Chip>
       ))}
     </div>
+  );
+}
+
+function renderComparedFeatures(features: FeatureComparison['features'], unconfirmed: string) {
+  if (!features.length) return <span className="text-dark-500">{unconfirmed}</span>;
+
+  return (
+    <ul className="space-y-2">
+      {features.map(feature => (
+        <li key={feature.id}>
+          <strong className="font-semibold">{feature.name}</strong>
+          {feature.summary && <p>{feature.summary}</p>}
+        </li>
+      ))}
+    </ul>
   );
 }
