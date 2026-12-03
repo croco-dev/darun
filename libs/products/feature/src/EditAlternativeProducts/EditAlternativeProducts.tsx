@@ -140,6 +140,7 @@ export const EditAlternativeProducts = bind(
               .filter(Boolean)
               .join(', ')}
             됩니다.
+            {removedItems.length > 0 && ' 제거한 대안에 작성한 추천 이유와 차이점 설명도 함께 삭제됩니다.'}
           </p>
         )}
         <AdminActions>

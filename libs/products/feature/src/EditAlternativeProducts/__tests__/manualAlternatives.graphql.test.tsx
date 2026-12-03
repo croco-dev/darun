@@ -217,7 +217,9 @@ describe('수동 대안 저장소 → 실제 GraphQL·Apollo → 편집 폼', ()
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '6' } });
     fireEvent.click(await screen.findByRole('button', { name: 'alternative-6 추가' }));
     fireEvent.click(screen.getByRole('button', { name: 'alternative-2 제거' }));
-    expect(screen.getByRole('status').textContent).toBe('저장하면 1개 추가, 1개 제거됩니다.');
+    expect(screen.getByRole('status').textContent).toBe(
+      '저장하면 1개 추가, 1개 제거됩니다. 제거한 대안에 작성한 추천 이유와 차이점 설명도 함께 삭제됩니다.'
+    );
     fixture.submit();
     await waitFor(() => expect(fixture.stored()).toEqual(['alternative-4', 'alternative-6']));
     await waitFor(() => expect(fixture.save().disabled).toBe(false));
