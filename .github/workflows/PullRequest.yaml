@@ -139,6 +139,7 @@ jobs:
             -c 'CREATE DATABASE darun_detail_freshness' \
             -c 'CREATE DATABASE darun_product_link_checks' \
             -c 'CREATE DATABASE darun_magazine_pagination' \
+            -c 'CREATE DATABASE darun_category_backfill' \
             -c 'CREATE DATABASE darun_flow_detail' \
             -c 'CREATE DATABASE darun_related_flows' \
             -c 'CREATE DATABASE darun_admin_flows' \
@@ -191,6 +192,11 @@ jobs:
           MAGAZINE_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination
           REQUIRED_POSTGRES_GROUP: magazines
         run: pnpm --filter graphql-api exec vitest run __tests__/magazinePagination.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
+      - name: Verify category backfill preservation and rollback
+        env:
+          CATEGORY_BACKFILL_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_category_backfill
+          REQUIRED_POSTGRES_GROUP: category-backfill
+        run: pnpm --filter graphql-api exec vitest run __tests__/seedCategories.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify administrator product link observations
         env:
           PRODUCT_LINK_CHECKS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_product_link_checks
