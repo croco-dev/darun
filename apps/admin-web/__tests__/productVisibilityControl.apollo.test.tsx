@@ -68,7 +68,14 @@ it.each(['local', 'remote', 'after-save'] as const)(
                 };
                 if (deferReview) {
                   deferReview = false;
-                  releaseReview = () => reply(data);
+                  releaseReview = () => {
+                    if (origin === 'after-save') {
+                      observer.next({ errors: [{ message: 'Superseded translation read failed' }] });
+                      observer.complete();
+                    } else {
+                      reply(data);
+                    }
+                  };
                 } else {
                   reply(data);
                 }
@@ -123,7 +130,8 @@ it.each(['local', 'remote', 'after-save'] as const)(
         </ApolloProvider>
       );
       await screen.findByText(/검색: completed/);
-      fireEvent.click(await screen.findByText('영어 번역 확인 및 교정'));
+      const translationDisclosure = await screen.findByText('영어 번역 확인 및 교정');
+      fireEvent.click(translationDisclosure);
       await screen.findByText('영어 페이지 적용값 · 자동 번역');
       fireEvent.click(screen.getByRole('button', { name: '이름 교정하기' }));
       const draft = screen.getByRole('textbox', { name: '이름 영어 교정문' });
@@ -148,7 +156,7 @@ it.each(['local', 'remote', 'after-save'] as const)(
       expect(screen.queryByText('영어 페이지 적용값 · 자동 번역')).toBeNull();
       if (origin === 'after-save') {
         expect(screen.getByText('교정본을 저장했습니다.')).toBeTruthy();
-        expect(screen.queryByText(/번역을 다시 불러오지 못했습니다/)).toBeNull();
+        expect(translationDisclosure.closest('details')?.querySelector('[role="alert"]')).toBeNull();
       } else {
         expect(screen.getByRole('textbox', { name: '이름 영어 교정문' })).toHaveProperty('value', 'Draft editor name');
       }
