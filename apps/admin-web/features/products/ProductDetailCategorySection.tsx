@@ -32,10 +32,20 @@ gql`
     }
   }
 
-  mutation UpdateProductCategoriesOnProductDetailCategorySection($productId: ID!, $categoryIds: [ID!]!) {
-    updateProductCategories(productId: $productId, categoryIds: $categoryIds)
+  mutation UpdateProductCategoriesOnProductDetailCategorySection(
+    $productId: ID!
+    $categoryIds: [ID!]!
+    $expectedCategoryIds: [ID!]!
+  ) {
+    updateProductCategories(productId: $productId, categoryIds: $categoryIds, expectedCategoryIds: $expectedCategoryIds)
   }
 `;
+
+type CategoryDraft = {
+  productId: string;
+  expectedCategoryIds: string[];
+  categoryIds: Set<string>;
+};
 
 export function ProductDetailCategorySection({ slug }: { readonly slug: string }) {
   const client = useApolloClient();
@@ -46,12 +56,15 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
     fetchPolicy: 'network-only',
   });
   const [updateCategories] = useMutation(UpdateProductCategoriesOnProductDetailCategorySectionDocument);
-  const [draft, setDraft] = useState<Set<string> | null>(null);
+  const [draft, setDraft] = useState<CategoryDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [saved, setSaved] = useState(false);
   const editAction = useRef<HTMLDivElement>(null);
   const categoryFields = useRef<HTMLFieldSetElement>(null);
+  const currentHeading = useRef<HTMLParagraphElement>(null);
   const restoreFocus = useRef(false);
   const editing = draft !== null;
   useEffect(() => {
@@ -65,32 +78,65 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
   }, [editing]);
   const selection = data?.adminProductCategorySelection;
   const current = new Set(selection?.categoryIds);
+  const draftIds = draft?.categoryIds;
   const categories = selection?.categories ?? [];
   const byId = new Map(categories.map(category => [category.id, category]));
-  const missing = [...new Set([...current, ...(draft ?? [])])].filter(id => !byId.has(id));
+  const missing = [...(draftIds ?? [])].filter(id => !byId.has(id));
   const label = (id: string) => byId.get(id)?.labelKo ?? `선택할 수 없는 카테고리 (${id})`;
-  const changed = draft && (draft.size !== current.size || [...draft].some(id => !current.has(id)));
-  const invalid = draft && missing.some(id => draft.has(id));
+  const changed = draftIds && (draftIds.size !== current.size || [...draftIds].some(id => !current.has(id)));
+  const canSave =
+    draft?.productId === selection?.productId &&
+    changed &&
+    missing.length === 0 &&
+    !conflict &&
+    !refreshing &&
+    !loading &&
+    !error &&
+    !saving;
 
   function toggle(id: string, checked: boolean) {
     if (!draft) return;
-    const next = new Set(draft);
-    if (checked) next.add(id);
-    else next.delete(id);
-    setDraft(next);
+    const categoryIds = new Set(draft.categoryIds);
+    if (checked) categoryIds.add(id);
+    else categoryIds.delete(id);
+    setDraft({ ...draft, categoryIds });
+  }
+
+  async function refreshSelection() {
+    if (!draft || refreshing) return;
+    setRefreshing(true);
+    try {
+      const result = await refetch();
+      const latest = result.data?.adminProductCategorySelection;
+      if (result.error || latest?.productId !== draft.productId) {
+        throw new Error('Missing current category selection');
+      }
+      setDraft({ ...draft, expectedCategoryIds: latest.categoryIds });
+      setConflict(false);
+      setSaveError('');
+      currentHeading.current?.focus();
+    } catch {
+      setSaveError('최신 카테고리를 불러오지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   async function save() {
-    if (!selection || !draft || !changed || invalid || loading || error || saving) return;
+    if (!draft || !canSave) return;
     setSaveError('');
     setSaving(true);
     try {
       const { data: result } = await updateCategories({
-        variables: { productId: selection.productId, categoryIds: [...draft] },
+        variables: {
+          productId: draft.productId,
+          categoryIds: [...draft.categoryIds],
+          expectedCategoryIds: draft.expectedCategoryIds,
+        },
         update: (cache, { data }) => {
           if (data) {
             cache.updateQuery({ query, variables }, previous =>
-              previous?.adminProductCategorySelection
+              previous?.adminProductCategorySelection?.productId === draft.productId
                 ? {
                     adminProductCategorySelection: {
                       ...previous.adminProductCategorySelection,
@@ -107,10 +153,12 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
       setSaved(true);
       void refreshProductAlternativeManagement(client, slug).catch(() => {});
     } catch (cause) {
-      if (
-        CombinedGraphQLErrors.is(cause) &&
-        cause.errors.some(item => item.extensions?.code === 'product/category-not-found')
-      ) {
+      const hasCode = (code: string) =>
+        CombinedGraphQLErrors.is(cause) && cause.errors.some(item => item.extensions?.code === code);
+      if (hasCode('product/category-selection-conflict')) {
+        setConflict(true);
+        setSaveError('다른 편집에서 카테고리가 변경됐습니다. 최신 목록과 선택한 내용을 확인해 주세요.');
+      } else if (hasCode('product/category-not-found')) {
         setSaveError('선택한 카테고리를 찾을 수 없습니다. 목록을 확인하고 다시 선택해 주세요.');
         await refetch().catch(() => undefined);
       } else {
@@ -135,7 +183,13 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                 size="sm"
                 disabled={loading || !!error || !selection}
                 onClick={() => {
-                  setDraft(current);
+                  if (!selection) return;
+                  setDraft({
+                    productId: selection.productId,
+                    expectedCategoryIds: selection.categoryIds,
+                    categoryIds: current,
+                  });
+                  setConflict(false);
                   setSaved(false);
                   setSaveError('');
                 }}
@@ -162,7 +216,9 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
           {!selection && !loading && !error && <AdminEmptyState title="상품을 찾을 수 없습니다." />}
           {selection && (
             <div className="space-y-2">
-              <p className="text-sm font-medium">현재 연결된 카테고리</p>
+              <p ref={currentHeading} tabIndex={-1} className="text-sm font-medium">
+                {conflict ? '마지막으로 확인한 카테고리' : '현재 연결된 카테고리'}
+              </p>
               {current.size ? (
                 <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
                   {[...current].map(id => {
@@ -188,7 +244,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
               )}
             </div>
           )}
-          {draft && (
+          {draftIds && (
             <form
               className="space-y-3"
               onSubmit={event => {
@@ -200,7 +256,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                 ref={categoryFields}
                 tabIndex={-1}
                 className="space-y-2"
-                disabled={saving || loading || !!error}
+                disabled={saving || refreshing || loading || !!error}
               >
                 <legend className="text-sm font-medium">카테고리 선택</legend>
                 <div className="grid max-w-lg gap-2 sm:grid-cols-2">
@@ -209,41 +265,47 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                       <input
                         type="checkbox"
                         className="shrink-0"
-                        checked={draft.has(category.id)}
+                        checked={draftIds.has(category.id)}
                         onChange={event => toggle(category.id, event.target.checked)}
                       />
                       <span className="min-w-0 [overflow-wrap:anywhere]">{category.labelKo}</span>
                     </label>
                   ))}
-                  {missing
-                    .filter(id => draft.has(id))
-                    .map(id => (
-                      <label key={id} className="flex items-start gap-2 break-all text-sm">
-                        <input type="checkbox" checked onChange={() => toggle(id, false)} />
-                        {label(id)}
-                      </label>
-                    ))}
+                  {missing.map(id => (
+                    <label key={id} className="flex items-start gap-2 break-all text-sm">
+                      <input type="checkbox" checked onChange={() => toggle(id, false)} />
+                      {label(id)}
+                    </label>
+                  ))}
                 </div>
                 {categories.length === 0 && <p className="text-sm text-dark-500">선택 가능한 카테고리가 없습니다.</p>}
               </fieldset>
               <div className="space-y-1 text-sm">
                 <p className="font-medium">저장 후 카테고리</p>
-                <p className="break-words">{draft.size ? [...draft].map(label).join(', ') : '연결된 카테고리 없음'}</p>
+                <p className="break-words">
+                  {draftIds.size ? [...draftIds].map(label).join(', ') : '연결된 카테고리 없음'}
+                </p>
               </div>
-              {invalid && <output className="block text-sm">선택할 수 없는 카테고리를 해제해 주세요.</output>}
+              {missing.length > 0 && (
+                <output className="block text-sm">선택할 수 없는 카테고리를 해제해 주세요.</output>
+              )}
               {saveError && (
                 <p className="text-sm" role="alert">
                   {saveError}
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="submit"
-                  variant="contained"
-                  color="primary"
-                  size="sm"
-                  disabled={!changed || !!invalid || saving || loading || !!error}
-                >
+                {conflict && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={saving || refreshing}
+                    onClick={() => void refreshSelection()}
+                  >
+                    {refreshing ? '불러오는 중…' : '최신 카테고리 불러오기'}
+                  </Button>
+                )}
+                <Button type="submit" variant="contained" color="primary" size="sm" disabled={!canSave}>
                   {saving ? '저장 중…' : '카테고리 저장'}
                 </Button>
                 <Button
@@ -251,7 +313,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                   variant="base"
                   color="secondary"
                   size="sm"
-                  disabled={saving}
+                  disabled={saving || refreshing}
                   onClick={() => setDraft(null)}
                 >
                   취소

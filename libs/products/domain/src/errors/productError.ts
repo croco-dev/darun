@@ -19,6 +19,7 @@ export enum ProductError {
   IdempotencyKeyConflict = 'IDEMPOTENCY_KEY_CONFLICT',
   CompanyNotFound = 'product/company-not-found',
   CategoryNotFound = 'product/category-not-found',
+  CategorySelectionConflict = 'product/category-selection-conflict',
   CategorySlugAlreadyExists = 'product/category-slug-already-exists',
   CategoryVersionConflict = 'product/category-version-conflict',
   CategoryOwnerLimit = 'product/category-owner-limit',
@@ -69,6 +70,8 @@ export const productIdempotencyKeyConflict = (message?: string) =>
   createDomainError(ProductError.IdempotencyKeyConflict, message);
 export const productCompanyNotFound = () => createDomainError(ProductError.CompanyNotFound);
 export const productCategoryNotFound = () => createDomainError(ProductError.CategoryNotFound);
+export const productCategorySelectionConflict = () =>
+  createDomainError(ProductError.CategorySelectionConflict, '다른 편집에서 연결된 카테고리가 변경됐습니다.');
 export const categorySlugAlreadyExists = () =>
   createDomainError(ProductError.CategorySlugAlreadyExists, '이미 사용 중인 주소입니다.');
 export const categoryVersionConflict = () =>

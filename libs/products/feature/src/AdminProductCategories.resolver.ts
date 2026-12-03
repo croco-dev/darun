@@ -44,8 +44,9 @@ export class AdminProductCategoriesResolver {
   @Mutation(() => [ID])
   updateProductCategories(
     @Arg('productId', () => ID) productId: string,
-    @Arg('categoryIds', () => [ID]) categoryIds: string[]
+    @Arg('categoryIds', () => [ID]) categoryIds: string[],
+    @Arg('expectedCategoryIds', () => [ID]) expectedCategoryIds: string[]
   ): Promise<string[]> {
-    return this.updateProductCategoriesUseCase.execute(productId, categoryIds);
+    return this.updateProductCategoriesUseCase.execute(productId, categoryIds, expectedCategoryIds);
   }
 }

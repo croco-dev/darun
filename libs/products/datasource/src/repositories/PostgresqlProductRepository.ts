@@ -6,6 +6,7 @@ import {
   ProductScreenshot,
   ProductRepositoryToken,
   productCategoryNotFound,
+  productCategorySelectionConflict,
   productInvalidArgs,
   productNotFound,
   productPublishReviewChanged,
@@ -33,6 +34,10 @@ import { lockCategoryMembership, lockCompanyMembership, lockProductSource } from
 import { publicProduct } from './publicProduct';
 
 const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
+function matchesCategoryIds(currentIds: ReadonlySet<string>, ids: readonly string[]) {
+  return currentIds.size === ids.length && ids.every(id => currentIds.has(id));
+}
+
 const visualAppEligibility = and(
   publicProduct,
   sql`exists (select 1 from ${productScreenshots} where ${productScreenshots.productId} = ${products.id})`
@@ -273,7 +278,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     });
   }
 
-  replaceCategoryIds(id: string, categoryIds: string[]): Promise<string[]> {
+  replaceCategoryIds(id: string, categoryIds: string[], expectedCategoryIds: string[]): Promise<string[]> {
     return this.db.transaction(async tx => {
       const product = await lockProductSource(tx, id);
       if (categoryIds.length > 0) {
@@ -287,8 +292,11 @@ export class PostgresqlProductRepository implements ProductRepository {
       }
 
       const currentIds = new Set(product.categoryIds);
-      if (currentIds.size === categoryIds.length && categoryIds.every(categoryId => currentIds.has(categoryId))) {
+      if (matchesCategoryIds(currentIds, categoryIds)) {
         return product.categoryIds;
+      }
+      if (!matchesCategoryIds(currentIds, expectedCategoryIds)) {
+        throw productCategorySelectionConflict();
       }
 
       const finishContentWrite = await beginProductContentWrite(tx, id);

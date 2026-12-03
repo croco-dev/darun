@@ -43,6 +43,7 @@ export {
   categoryVersionConflict,
   categoryOwnerLimit,
   productCategoryNotFound,
+  productCategorySelectionConflict,
   productCompanyNotFound,
   productCreateFailed,
   productDeleteFailed,
