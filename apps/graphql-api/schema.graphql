@@ -108,6 +108,37 @@ enum AdminProductContentChangeReason {
   RESTORE
 }
 
+type AdminProductContentDraft {
+  baseRevision: String!
+  description: String
+  draftVersion: ID!
+  editorId: ID!
+  name: String!
+  summary: String!
+  updatedAt: DateTimeISO!
+  usageConditionsChanged: Boolean!
+  usageConditionsHtml: String!
+}
+
+input AdminProductContentDraftRevisionInput {
+  expectedDraftVersion: ID
+  expectedRevision: String!
+  productId: ID!
+}
+
+type AdminProductContentDraftState {
+  current: AdminProductEditableContent!
+  draft: AdminProductContentDraft
+  enabled: Boolean!
+  productId: ID!
+  revision: String!
+}
+
+input AdminProductContentDraftTargetInput {
+  expectedDraftVersion: ID
+  productId: ID!
+}
+
 type AdminProductContentHistoryEntry {
   changedAt: DateTimeISO!
   editorId: ID
@@ -186,6 +217,13 @@ type AdminProductContentSnapshot {
   name: String!
   revision: String!
   summary: String!
+}
+
+type AdminProductEditableContent {
+  description: String
+  name: String!
+  summary: String!
+  usageConditionsHtml: String!
 }
 
 type AdminProductFlowConnection {
@@ -519,6 +557,13 @@ type GenerateProductDescriptionPayload {
   product: Product!
 }
 
+input ImportAdminProductContentCandidateInput {
+  expectedDraftVersion: ID
+  expectedRevision: String!
+  jobId: ID!
+  productId: ID!
+}
+
 input IndexProductInput {
   slug: String!
 }
@@ -622,12 +667,15 @@ type Mutation {
   createProductFlow(input: CreateProductFlowInput!): CreateProductFlowPayload!
   deleteProductFlow(input: DeleteProductFlowInput!): DeleteProductFlowPayload!
   deleteProductScreenshot(id: String!): DeleteProductScreenshotPayload!
+  discardAdminProductContentDraft(input: AdminProductContentDraftTargetInput!): Boolean!
   editMagazine(input: EditMagazineInput!, slug: String!): EditMagazinePayload!
   editProduct(input: EditProductInput!, slug: String!): EditProductPayload!
   generateProductDescription(input: GenerateProductDescriptionInput!): GenerateProductDescriptionPayload!
   generateProductDescriptionFromEvidence(input: GenerateProductDescriptionFromEvidenceInput!): GenerateProductDescriptionPayload!
+  importAdminProductContentCandidate(input: ImportAdminProductContentCandidateInput!): AdminProductContentDraft!
   indexProduct(input: IndexProductInput!): IndexProductPayload!
   materializeResearchedProduct(input: MaterializeResearchedProductInput!): Product!
+  publishAdminProductContentDraft(input: AdminProductContentDraftRevisionInput!): Product!
   publishMagazine(input: PublishMagazineInput!): PublishMagazinePayload!
   publishProduct(input: PublishProductInput!): PublishProductPayload!
   recordAdminProductContentReview(input: RecordAdminProductContentReviewInput!): AdminProductContentReviewRecord!
@@ -648,6 +696,7 @@ type Mutation {
   retryProductDescriptionJob(id: String!, requestId: String): ProductDescriptionJob!
   retryProductResearch(input: RetryProductResearchInput, jobId: String!): ProductResearchJob
   retryTranslationJob(id: String!): TranslationJob!
+  saveAdminProductContentDraft(input: SaveAdminProductContentDraftInput!): AdminProductContentDraft!
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
@@ -950,6 +999,7 @@ type Query {
   adminCompanyDetail(id: ID!): AdminCompanyDetail
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection
+  adminProductContentDraft(slug: String!): AdminProductContentDraftState
   adminProductContentHistory(before: String, slug: String!): AdminProductContentHistoryPage
   adminProductContentRestorePreview(before: Boolean!, productId: ID!, sourceRevision: String!): AdminProductContentSnapshot
   adminProductContentReview(slug: String!): AdminProductContentReviewDetail
@@ -1106,6 +1156,15 @@ input RetryProductResearchInput {
 input ReviewedResearchFeatureInput {
   emoji: String
   name: String!
+  summary: String!
+}
+
+input SaveAdminProductContentDraftInput {
+  description: String
+  expectedDraftVersion: ID
+  expectedRevision: String!
+  name: String!
+  productId: ID!
   summary: String!
 }
 

@@ -29,7 +29,7 @@ export function productContentFieldRevision(
   ), 0)`;
 }
 
-function appendProtectedBlock(body: string, block: string): string | null {
+export function appendProtectedBlock(body: string, block: string): string | null {
   const description = body + block;
   const rootComments = new Set(
     parseFragment(description, { sourceCodeLocationInfo: true })

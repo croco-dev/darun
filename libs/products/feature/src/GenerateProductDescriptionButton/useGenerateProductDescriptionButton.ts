@@ -290,7 +290,7 @@ export function useGenerateProductDescriptionButton(
     return cancelReopen;
   }, [descriptionJobId, slug, getProductDescriptionJob]);
 
-  const handleApply = async () => {
+  const handleApply = async (importCandidate?: (jobId: string) => Promise<void>) => {
     if (!candidate || isApplyingRef.current || applying) return;
     const applyRequest = ++applyRequestRef.current;
 
@@ -298,6 +298,15 @@ export function useGenerateProductDescriptionButton(
       isApplyingRef.current = true;
       setApplying(true);
 
+      if (importCandidate) {
+        await importCandidate(candidate.job.id);
+        if (applyRequestRef.current !== applyRequest) return;
+        notifications.show({ message: 'AI 후보를 수정본에 가져왔습니다.', color: 'teal' });
+        setIsPreviewOpen(false);
+        setCandidate(null);
+        setStaleApplyNotice(null);
+        return;
+      }
       const confirmSave = beginProductDescriptionSave(apolloClient, candidate.slug);
       const result = await applyCandidateMutation({ variables: { jobId: candidate.job.id } });
       const applied = result.data?.applyProductDescriptionCandidate;

@@ -6,6 +6,8 @@ export enum ProductError {
   CreateFailed = 'product/create-failed',
   UpdateFailed = 'product/update-failed',
   PublishReviewChanged = 'product/publish-review-changed',
+  ContentDraftRequired = 'PRODUCT_CONTENT_DRAFT_REQUIRED',
+  ContentDraftConflict = 'PRODUCT_CONTENT_DRAFT_CONFLICT',
   DeleteFailed = 'product/delete-failed',
   ScreenshotNotFound = 'product-screenshot/not-found',
   ScreenshotUsedByFeatures = 'product-screenshot/used-by-features',
@@ -28,6 +30,13 @@ export const productNotFound = () => createDomainError(ProductError.NotFound);
 export const productSlugAlreadyExists = () => createDomainError(ProductError.SlugAlreadyExists);
 export const productCreateFailed = () => createDomainError(ProductError.CreateFailed);
 export const productUpdateFailed = () => createDomainError(ProductError.UpdateFailed);
+export const productContentDraftRequired = () =>
+  createDomainError(ProductError.ContentDraftRequired, '공개된 상품의 이름·요약·본문은 수정본에서 변경해 주세요.');
+export const productContentDraftConflict = () =>
+  createDomainError(
+    ProductError.ContentDraftConflict,
+    '공개 내용이나 수정본이 변경되었습니다. 최신 내용을 확인해 주세요.'
+  );
 export const productPublishReviewChanged = () =>
   createDomainError(ProductError.PublishReviewChanged, '검토 이후 서비스 정보가 바뀌었습니다. 다시 확인해 주세요.');
 export const productDeleteFailed = () => createDomainError(ProductError.DeleteFailed);

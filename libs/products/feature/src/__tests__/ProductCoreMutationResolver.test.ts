@@ -61,7 +61,12 @@ describe('ProductCoreMutationResolver', () => {
     );
     const context = { getUserIdOrThrow: async () => 'verified-editor' };
     await expect(resolver.editProduct('memo', { summary: '새 요약' }, context)).resolves.toEqual({ product: updated });
-    expect(edit.execute).toHaveBeenCalledWith({ id: 'p1', summary: '새 요약', editorId: 'verified-editor' });
+    expect(edit.execute).toHaveBeenCalledWith({
+      id: 'p1',
+      summary: '새 요약',
+      editorId: 'verified-editor',
+      requireDraftForPublishedContent: true,
+    });
   });
 
   it('미존재 Product와 canonical commit 실패를 숨기지 않는다', async () => {

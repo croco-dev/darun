@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { ApolloServer } from '@apollo/server';
 import {
   PostgresqlCategoryRepository,
+  PostgresqlProductContentDraft,
   PostgresqlProductContentHistory,
   PostgresqlProductFeatureRepository,
   PostgresqlProductFeatureScreenshotRepository,
@@ -13,6 +14,7 @@ import {
   PostgresqlProductPublishReview,
   PostgresqlProductRepository,
   PostgresqlProductScreenshotRepository,
+  PostgresqlProductUsageConditions,
 } from '@darun/products-datasource';
 import {
   AddProductLink,
@@ -87,6 +89,7 @@ import { SynonymExpander } from '../../../libs/search/domain/src/services/Synony
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { PostgresqlProductTranslationObservation } from '../../../libs/translation/datasource/src/repositories/PostgresqlProductTranslationObservation';
 import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
+import { AdminProductContentDraftResolver } from '../src/app/graphql/AdminProductContentDraft.resolver';
 import { AdminProductContentHistoryResolver } from '../src/app/graphql/AdminProductContentHistory.resolver';
 import { AdminProductPublishReviewFieldResolver } from '../src/app/graphql/AdminProductPublishReview.field.resolver';
 import { AdminProductPublishReviewQueryResolver } from '../src/app/graphql/AdminProductPublishReview.query.resolver';
@@ -1143,14 +1146,21 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       );
       const queries = Object.assign(Object.create(ProductQueryResolver.prototype), { getProductUseCase: getProduct });
       const history = new AdminProductContentHistoryResolver(new PostgresqlProductContentHistory(database));
+      const drafts = new AdminProductContentDraftResolver(new PostgresqlProductContentDraft(database));
       return new ApolloServer({
         schema: buildSchemaSync({
-          resolvers: [ProductMutationResolver, ProductQueryResolver, AdminProductContentHistoryResolver],
+          resolvers: [
+            ProductMutationResolver,
+            ProductQueryResolver,
+            AdminProductContentHistoryResolver,
+            AdminProductContentDraftResolver,
+          ],
           authChecker: createAuthChecker(),
           container: {
             get: type => {
               if (type === ProductQueryResolver) return queries;
               if (type === AdminProductContentHistoryResolver) return history;
+              if (type === AdminProductContentDraftResolver) return drafts;
               return mutations;
             },
           },
@@ -1218,11 +1228,14 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       const query = (admin = true) => run(historyQuery, { slug }, server, undefined, admin);
       const snapshot = (sourceRevision?: string, before = false, admin = true) =>
         run(snapshotQuery, { productId: id, sourceRevision, before }, server, undefined, admin);
-      const edit = (input: Record<string, string>) =>
-        run(
-          'mutation($slug: String!, $input: EditProductInput!) { editProduct(slug: $slug, input: $input) { product { id } } }',
-          { slug, input }
-        );
+      const edit = async (input: { name: string; summary: string; description: string }) => {
+        const state = await readDraft(slug);
+        const revision = (state.data?.adminProductContentDraft as { revision: string }).revision;
+        const saved = await saveDraft({ productId: id, expectedRevision: revision, ...input });
+        expect(saved.errors).toBeUndefined();
+        const { draftVersion } = saved.data?.saveAdminProductContentDraft as { draftVersion: string };
+        return publishDraft({ productId: id, expectedRevision: revision, expectedDraftVersion: draftVersion });
+      };
       const restore = (expectedRevision: string, admin = true) =>
         run(
           restoreMutation,
@@ -1235,6 +1248,243 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         );
       return { id, slug, original, changed, query, snapshot, edit, restore };
     }
+
+    const readDraft = (slug: string, admin = true) =>
+      run(
+        `query($slug: String!) {
+      adminProductContentDraft(slug: $slug) {
+        enabled revision current {name summary description} draft {draftVersion baseRevision name summary description editorId}
+      }
+    }`,
+        { slug },
+        server,
+        undefined,
+        admin
+      );
+
+    const saveDraft = (input: Record<string, unknown>) =>
+      run(
+        `mutation($input: SaveAdminProductContentDraftInput!) {
+      saveAdminProductContentDraft(input: $input) {draftVersion baseRevision name summary description editorId}
+    }`,
+        { input }
+      );
+
+    const publishDraft = (input: Record<string, unknown>) =>
+      run(
+        `mutation($input: AdminProductContentDraftRevisionInput!) {
+      publishAdminProductContentDraft(input: $input) {name summary description}
+    }`,
+        { input }
+      );
+
+    async function completedCandidate(productId: string, description: string) {
+      const evidence = await new PostgresqlProductDescriptionEvidenceAssembler(drizzle(writer)).assemble(productId);
+      const jobId = randomUUID();
+      await writer`insert into product_description_jobs
+        (id, product_id, status, candidate_html, evidence_hash, evidence_hash_version, base_description_hash, usage_conditions_snapshot)
+        values (${jobId}, ${productId}, 'completed', ${description}, ${evidence.evidenceHash},
+          ${evidence.evidenceHashVersion}, ${evidence.baseDescriptionHash},
+          ${evidence.usageConditions ? JSON.stringify(evidence.usageConditions) : null}::jsonb)`;
+      return jobId;
+    }
+
+    it('공개 상품은 수정본으로 편집하고 동일 버전 동시 저장에서 승자만 남긴다', async () => {
+      const { id, slug, original, changed } = await contentHistoryFixture();
+      const target = { productId: id, expectedRevision: '5' };
+      expect((await readDraft(slug, false)).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      const oldEdit = await run(print(EditProductOnEditProductInfoDocument), { slug, input: { name: changed.name } });
+      expect(oldEdit.errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_REQUIRED');
+      const { errors: logoErrors } = await run(print(EditProductOnEditProductInfoDocument), {
+        slug,
+        input: { logoUrl: 'https://fixture.example/logo.png' },
+      });
+      expect(logoErrors).toBeUndefined();
+      const second = new PostgresqlProductContentDraft(drizzle(writer));
+      const initial = await second.save(
+        {
+          productId: id,
+          expectedRevision: 5n,
+          expectedDraftVersion: null,
+          editorId: 'first',
+        },
+        original
+      );
+      const [{ pid }] = await reader`select pg_backend_pid() as pid`;
+      let waiting: ReturnType<typeof saveDraft> | undefined;
+      try {
+        await writer.begin(async tx => {
+          await tx`select id from products where id = ${id} for update`;
+          waiting = saveDraft({ ...target, ...changed, expectedDraftVersion: initial.draftVersion });
+          await expect
+            .poll(async () => {
+              await tx`select pg_stat_clear_snapshot()`;
+              const [row] = await tx`select wait_event_type from pg_stat_activity where pid = ${pid}`;
+              return row?.wait_event_type;
+            })
+            .toBe('Lock');
+          await tx`update product_content_drafts set draft_version = ${randomUUID()}, editor_id = 'winner',
+            description = '<p>다른 관리자의 수정본</p>' where product_id = ${id}`;
+        });
+        expect((await waiting)?.errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_CONFLICT');
+      } finally {
+        await waiting;
+      }
+      const persisted = (await second.get(slug))?.draft;
+      expect(persisted).toMatchObject({ editorId: 'winner', description: '<p>다른 관리자의 수정본</p>' });
+      expect(
+        await new GetPublishedProduct(new PostgresqlProductRepository(drizzle(writer))).execute({ slug })
+      ).toMatchObject(original);
+      expect(await writer`select kind from product_content_sync_intents where product_id = ${id}`).toEqual([]);
+      const saved = await saveDraft({ ...target, expectedDraftVersion: persisted?.draftVersion, ...changed });
+      const savedDraft = saved.data?.saveAdminProductContentDraft as { draftVersion: string };
+      const publishInput = { ...target, expectedDraftVersion: savedDraft.draftVersion };
+      holdRegistration = () => Promise.reject(new Error('fixture registrar rollback'));
+      try {
+        expect((await publishDraft(publishInput)).errors?.[0]?.extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+      } finally {
+        holdRegistration = undefined;
+      }
+      expect((await second.get(slug))?.draft).toMatchObject({ ...changed, draftVersion: savedDraft.draftVersion });
+      expect((await second.get(slug))?.current).toMatchObject(original);
+      expect(await writer`select kind from product_content_sync_intents where product_id = ${id}`).toEqual([]);
+      expect((await publishDraft(publishInput)).data?.publishAdminProductContentDraft).toEqual(changed);
+      expect((await publishDraft(publishInput)).errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_CONFLICT');
+      expect((await second.get(slug))?.draft).toBeNull();
+      expect(
+        await new GetPublishedProduct(new PostgresqlProductRepository(drizzle(writer))).execute({ slug })
+      ).toMatchObject(changed);
+      expect(
+        await writer`select kind, source_revision from product_content_sync_intents where product_id = ${id} order by kind`
+      ).toEqual([
+        { kind: 'search', source_revision: '7' },
+        { kind: 'translation', source_revision: '6' },
+      ]);
+    });
+
+    it('AI 후보 가져오기는 선택한 상품의 수정본만 갱신하고 공개 이력을 남기지 않는다', async () => {
+      const { id, slug, original, changed } = await contentHistoryFixture();
+      const other = await contentHistoryFixture();
+      const database = drizzle(writer);
+      const drafts = new PostgresqlProductContentDraft(database);
+      const jobId = await completedCandidate(id, '<p>AI 후보</p>');
+      const saved = await drafts.save(
+        {
+          productId: id,
+          expectedRevision: 5n,
+          expectedDraftVersion: null,
+          editorId: 'first',
+        },
+        changed
+      );
+      const command = `mutation($input: ImportAdminProductContentCandidateInput!) {
+        importAdminProductContentCandidate(input: $input) {draftVersion name summary description}
+      }`;
+      const input = { productId: id, expectedRevision: '5', expectedDraftVersion: saved.draftVersion, jobId };
+      const wrong = await run(command, { input: { ...input, productId: other.id, expectedDraftVersion: null } });
+      expect(wrong.errors?.[0]?.extensions?.code).toBe('STALE_CANDIDATE');
+      expect((await drafts.get(other.slug))?.draft).toBeNull();
+      const imported = await run(command, { input });
+      expect(imported.errors).toBeUndefined();
+      const result = imported.data?.importAdminProductContentCandidate as { draftVersion: string };
+      expect(result).toMatchObject({ name: changed.name, summary: changed.summary, description: '<p>AI 후보</p>' });
+      expect((await drafts.get(slug))?.current).toMatchObject(original);
+      expect(await writer`select applied_at from product_description_jobs where id = ${jobId}`).toEqual([
+        { applied_at: null },
+      ]);
+      expect(await writer`select revision from product_content_history where product_id = ${id}`).toEqual([]);
+      expect((await run(command, { input })).errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_CONFLICT');
+
+      const editSource = new EditProduct(new PostgresqlProductRepository(database));
+      await editSource.execute({ id, summary: '다른 공개 원문' });
+      expect(
+        (await publishDraft({ productId: id, expectedRevision: '5', expectedDraftVersion: result.draftVersion }))
+          .errors?.[0]?.extensions?.code
+      ).toBe('PRODUCT_CONTENT_DRAFT_CONFLICT');
+      expect((await drafts.get(slug))?.draft?.description).toBe('<p>AI 후보</p>');
+      const discarded = await run(
+        `mutation($input: AdminProductContentDraftTargetInput!) {
+        discardAdminProductContentDraft(input: $input)
+      }`,
+        { input: { productId: id, expectedDraftVersion: result.draftVersion } }
+      );
+      expect(discarded.data?.discardAdminProductContentDraft).toBe(true);
+      expect((await drafts.get(slug))?.current).toMatchObject({ ...original, summary: '다른 공개 원문' });
+    });
+
+    it('검토한 후보의 사용 조건을 공개하고 최신 조건이 바뀌면 수정본을 보존한다', async () => {
+      const { id, slug, original } = await contentHistoryFixture();
+      const conditions = new PostgresqlProductUsageConditions(drizzle(writer));
+      const item = {
+        statement: '팀 플랜에서만 지원',
+        sourceUrl: 'https://example.com/terms',
+        excerpt: 'Team only',
+        checkedOn: '2026-12-03',
+      };
+      const first = await conditions.save({ productId: id, expectedRevision: null, editorId: 'first', items: [item] });
+      const block =
+        '\n<!--darun:product-usage-conditions:v1-->\n<h2>사용 조건</h2><ul><li>팀 플랜에서만 지원</li></ul>\n<!--/darun:product-usage-conditions:v1-->';
+      const command = `mutation($input: ImportAdminProductContentCandidateInput!) {
+        importAdminProductContentCandidate(input: $input) {draftVersion usageConditionsHtml usageConditionsChanged}
+      }`;
+      const importInto = async (expectedRevision: string, expectedDraftVersion: string | null, html: string) => {
+        const jobId = await completedCandidate(id, html);
+        const imported = await run(command, {
+          input: { productId: id, expectedRevision, expectedDraftVersion, jobId },
+        });
+        expect(imported.errors).toBeUndefined();
+        return imported.data?.importAdminProductContentCandidate as {
+          draftVersion: string;
+          usageConditionsHtml: string;
+        };
+      };
+      const target = { productId: id, expectedRevision: '5' };
+      const firstDraft = await importInto('5', null, '<p>후보 본문</p>' + block);
+      expect(firstDraft.usageConditionsHtml).toBe(block);
+      expect((await snapshotQueryForProduct()).description).toBe(original.description);
+      const edited = await saveDraft({
+        ...target,
+        ...original,
+        description: '<p>검토한 본문</p>',
+        expectedDraftVersion: firstDraft.draftVersion,
+      });
+      const editedVersion = (edited.data?.saveAdminProductContentDraft as { draftVersion: string }).draftVersion;
+      const applied = await publishDraft({ ...target, expectedDraftVersion: editedVersion });
+      expect(applied.data?.publishAdminProductContentDraft).toMatchObject({
+        description: '<p>검토한 본문</p>' + block,
+      });
+
+      const reviewed = await importInto('6', null, '<p>후속 후보</p>' + block);
+      await conditions.save({
+        productId: id,
+        expectedRevision: first?.revision ?? null,
+        editorId: 'second',
+        items: [],
+      });
+      const stale = await publishDraft({
+        productId: id,
+        expectedRevision: '6',
+        expectedDraftVersion: reviewed.draftVersion,
+      });
+      expect(stale.errors?.[0]?.message).toContain('사용 조건이 바뀌었습니다');
+      const saved = await new PostgresqlProductContentDraft(drizzle(writer)).get(slug);
+      expect(saved?.draft).toMatchObject({ draftVersion: reviewed.draftVersion, usageConditionsChanged: true });
+      expect((await snapshotQueryForProduct()).description).toBe('<p>검토한 본문</p>' + block);
+
+      const cleared = await importInto('6', reviewed.draftVersion, '<p>조건이 없는 후보</p>');
+      expect(cleared.usageConditionsHtml).toBe('');
+      const published = await publishDraft({
+        productId: id,
+        expectedRevision: '6',
+        expectedDraftVersion: cleared.draftVersion,
+      });
+      expect(published.data?.publishAdminProductContentDraft).toMatchObject({ description: '<p>조건이 없는 후보</p>' });
+
+      async function snapshotQueryForProduct() {
+        const [row] = await writer`select description from products where id = ${id}`;
+        return row;
+      }
+    });
 
     it('기존 상품의 실제 이전 내용과 확인된 편집자를 권한 있는 관리자에게만 보여 준다', async () => {
       const { original, changed, edit, query, snapshot, restore } = await contentHistoryFixture();
@@ -1426,8 +1676,8 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         slugs.push(slug);
         const original = '<p>Original introduction</p>';
         const savedDescription = '<p>Newer introduction</p>';
-        await writer`insert into products (id, slug, name, summary, description, logo_url, published_at)
-          values (${id}, ${slug}, 'Description fixture', '', ${original}, '', now())`;
+        await writer`insert into products (id, slug, name, summary, description, logo_url)
+          values (${id}, ${slug}, 'Description fixture', '', ${original}, '')`;
         const mutation = print(EditProductOnEditProductDescriptionDocument);
         const query = print(TempProductBySlugOnEditProductDescriptionDocument);
         const readDescription = async (target = server) => {
@@ -1454,27 +1704,14 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         let staleSave;
 
         if (firstWriter === 'candidate') {
-          const candidateDb = drizzle(writer);
-          const evidence = await new PostgresqlProductDescriptionEvidenceAssembler(candidateDb).assemble(id);
-          const jobs = new PostgresqlProductDescriptionJobRepository(candidateDb);
-          const job = await jobs.createJob({ productId: id });
-          const lease = {
-            jobId: job.id,
-            leaseToken: id,
-            leaseUntil: new Date(Date.now() + 60_000),
-          };
-          await jobs.claimJobLease(lease);
-          await jobs.completeJobLease(job.id, lease.leaseToken, 'completed', {
-            candidateHtml: savedDescription,
-            evidenceHash: evidence.evidenceHash,
-            evidenceHashVersion: evidence.evidenceHashVersion,
-            baseDescriptionHash: evidence.baseDescriptionHash,
-          });
-          const apply = new ApplyProductDescriptionCandidate(new PostgresqlProductDescriptionApplyStore(candidateDb));
-          expect((await apply.execute({ jobId: job.id, editorId: 'candidate-editor' })).product.description).toBe(
+          const jobId = await completedCandidate(id, savedDescription);
+          const apply = new ApplyProductDescriptionCandidate(
+            new PostgresqlProductDescriptionApplyStore(drizzle(writer))
+          );
+          expect((await apply.execute({ jobId, editorId: 'candidate-editor' })).product.description).toBe(
             savedDescription
           );
-          expect((await apply.execute({ jobId: job.id, editorId: 'retry-editor' })).alreadyApplied).toBe(true);
+          expect((await apply.execute({ jobId, editorId: 'retry-editor' })).alreadyApplied).toBe(true);
           expect(
             await writer`select reason, editor_id, "after"->>'description' as description
             from product_content_history where product_id = ${id}`
@@ -1486,8 +1723,6 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
             connect_timeout: 5,
             connection: { application_name: applicationName },
           });
-          const registration = Promise.withResolvers<void>();
-          const commit = Promise.withResolvers<void>();
           let secondServer: ReturnType<typeof editingServer> | undefined;
           let firstRequest: ReturnType<typeof save> | undefined;
           let secondRequest: ReturnType<typeof save> | undefined;
@@ -1496,34 +1731,14 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
             await secondServer.start();
             const secondBase = await readDescription(secondServer);
             expect(secondBase).toBe(original);
-            holdRegistration = () => {
-              registration.resolve();
-              return commit.promise;
-            };
             firstRequest = save(savedDescription, base);
-            await Promise.race([
-              registration.promise,
-              firstRequest.then(result => {
-                throw new Error(`First save ended before registering sync: ${result.errors?.[0]?.message}`);
-              }),
-            ]);
-            secondRequest = save(staleDraft, secondBase, secondServer);
-            await expect
-              .poll(async () => {
-                const [row] = await writer`select wait_event_type from pg_stat_activity
-                  where application_name = ${applicationName}`;
-                return row?.wait_event_type;
-              })
-              .toBe('Lock');
-            commit.resolve();
             const firstSave = await firstRequest;
             expect(firstSave.errors).toBeUndefined();
             expect(firstSave.data?.editProduct).toMatchObject({ product: { description: savedDescription } });
+            secondRequest = save(staleDraft, secondBase, secondServer);
             staleSave = await secondRequest;
           } finally {
-            commit.resolve();
             await Promise.allSettled([firstRequest, secondRequest]);
-            holdRegistration = undefined;
             try {
               await secondServer?.stop();
             } finally {
@@ -1538,11 +1753,8 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         const jobs = () => writer`select id, status from translation_jobs where entity_id = ${id} order by id`;
         expect(staleSave.errors?.[0]?.extensions?.code).toBe('DESCRIPTION_EDIT_CONFLICT');
         expect(await product()).toEqual([{ description: savedDescription, content_revision: '1' }]);
-        expect(await intents()).toEqual([
-          { kind: 'search', source_revision: '1', status: 'pending' },
-          { kind: 'translation', source_revision: '1', status: 'pending' },
-        ]);
-        expect(await jobs()).toEqual([{ id: expect.any(String), status: 'pending' }]);
+        expect(await intents()).toEqual([]);
+        expect(await jobs()).toEqual([]);
         const malformed = await run(mutation, { slug, input: { description: staleDraft } }, server, {
           darunExpectedDescriptionHash: { unexpected: true },
         });
@@ -1606,9 +1818,18 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
           );
           expect(await writer`select id from products where slug = ${`${slug}-invalid-${field}`}`).toEqual([]);
         }
-        const corrected = await run(edit, {
-          slug,
-          input: { name: `새${character.repeat(254)}`, summary: '' },
+        const saved = await saveDraft({
+          productId: id,
+          expectedRevision: '0',
+          name: `새${character.repeat(254)}`,
+          summary: '',
+        });
+        expect(saved.errors).toBeUndefined();
+        const { draftVersion } = saved.data?.saveAdminProductContentDraft as { draftVersion: string };
+        const corrected = await publishDraft({
+          productId: id,
+          expectedRevision: '0',
+          expectedDraftVersion: draftVersion,
         });
         expect(corrected.errors).toBeUndefined();
         expect((await writer`select name, summary, content_revision from products where id = ${id}`)[0]).toMatchObject({

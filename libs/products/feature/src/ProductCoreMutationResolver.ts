@@ -110,6 +110,7 @@ export class ProductCoreMutationResolver {
       id: product.id,
       expectedDescriptionHash,
       editorId: await context.getUserIdOrThrow(),
+      requireDraftForPublishedContent: true,
     });
 
     return {

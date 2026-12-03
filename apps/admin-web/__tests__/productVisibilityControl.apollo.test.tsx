@@ -11,6 +11,7 @@ import { ProductVisibilityControl } from '../features/products/ProductDetailInfo
 
 vi.mock('@darun/products-feature', async () => ({
   ...(await import('../../../libs/products/feature/src/IndexProductButton/IndexProductButton')),
+  useProductContentDraft: () => ({ state: { enabled: true }, refetch: vi.fn() }),
   EditProductInfo: () => null,
   ProductInfo: () => null,
   PublishProductButton: () => null,

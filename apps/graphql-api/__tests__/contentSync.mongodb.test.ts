@@ -54,7 +54,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createServer, connect, type Server, type Socket } from 'node:net';
 import { resolve } from 'node:path';
-import { EditProductOnEditProductDescriptionDocument } from '../../../libs/__generated__/graphql';
+import {
+  AdminProductContentDraftStateDocument,
+  ImportProductContentCandidateDocument,
+  PublishProductContentDraftDocument,
+  SaveProductContentDraftDocument,
+} from '../../../libs/__generated__/graphql';
 import { magazines } from '../../../libs/magazines/datasource/src/entities/MagazineSchema';
 import { categories } from '../../../libs/products/datasource/src/entities/CategorySchema';
 import { productContentSyncIntents } from '../../../libs/products/datasource/src/entities/ProductContentSyncIntentSchema';
@@ -809,14 +814,33 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     priorJobs: Array<typeof translationJobs.$inferSelect>;
   }
 
+  async function publishedEditTarget(slug: string) {
+    const state = await mutate(print(AdminProductContentDraftStateDocument), { slug });
+    expect(state.errors).toBeUndefined();
+    const { productId, revision, current, draft } = state.data.adminProductContentDraft;
+    return {
+      target: { productId, expectedRevision: revision, expectedDraftVersion: draft?.draftVersion ?? null },
+      current,
+    };
+  }
+
+  async function publishContent(slug: string, patch: { name?: string; description?: string }) {
+    const { target, current } = await publishedEditTarget(slug);
+    const { name, summary, description } = current;
+    const saved = await mutate(print(SaveProductContentDraftDocument), {
+      input: { ...target, name, summary, description, ...patch },
+    });
+    expect(saved.errors).toBeUndefined();
+    return mutate(print(PublishProductContentDraftDocument), {
+      input: { ...target, expectedDraftVersion: saved.data.saveAdminProductContentDraft.draftVersion },
+    });
+  }
+
   async function pendingDescriptionEdit(previous: TranslatedDescription, changed: string, modelCalls: () => number) {
     const { product, firstId, firstJob, priorRows } = previous;
-    const edited = await mutate(print(EditProductOnEditProductDescriptionDocument), {
-      slug: product.slug,
-      input: { description: changed },
-    });
+    const edited = await publishContent(product.slug, { description: changed });
     expect(edited.errors).toBeUndefined();
-    expect(edited.data.editProduct.product.description).toBe(changed);
+    expect(edited.data.publishAdminProductContentDraft.description).toBe(changed);
     expect((await db.select().from(products).where(eq(products.id, product.id)))[0]).toMatchObject({
       description: changed,
       contentRevision: 1n,
@@ -877,10 +901,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
 
   async function searchOnlyDescriptionEdit(previous: TranslatedDescription, changed: string, modelCalls: () => number) {
     const { product, priorRows, priorJobs } = previous;
-    const edited = await mutate(print(EditProductOnEditProductDescriptionDocument), {
-      slug: product.slug,
-      input: { description: changed },
-    });
+    const edited = await publishContent(product.slug, { description: changed });
     expect(edited.errors).toBeUndefined();
     const registered = await intents(product.id);
     expect(registered).toEqual([
@@ -900,12 +921,9 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     const product = await seed();
     const html =
       '<h2>검증 제목</h2><ul><li>검증 목록</li></ul><blockquote><p>검증 인용</p></blockquote><p><a href="https://example.com/docs?a=1">검증 링크</a> 검증 본문</p>';
-    const result = await mutate(print(EditProductOnEditProductDescriptionDocument), {
-      slug: product.slug,
-      input: { description: html },
-    });
+    const result = await publishContent(product.slug, { description: html });
     expect(result.errors).toBeUndefined();
-    expect(result.data.editProduct.product.description).toBe(html);
+    expect(result.data.publishAdminProductContentDraft.description).toBe(html);
     const fragments = await mutate(
       'query($slug:String!){tempProductBySlug(slug:$slug){...ProductContract}} fragment ProductContract on Product {id links {...LinkContract}} fragment LinkContract on Link {id link}',
       { slug: product.slug }
@@ -916,12 +934,9 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
 
   it('Mongo unavailable cold start에서도 실제 API 편집/Apply와 번역 worker가 성공하고 검색만 남는다', async () => {
     const product = await seed();
-    const edited = await mutate(
-      'mutation($slug:String!){ editProduct(slug:$slug,input:{name:"새 이름"}) { product { name } } }',
-      { slug: product.slug }
-    );
+    const edited = await publishContent(product.slug, { name: '새 이름' });
     expect(edited.errors).toBeUndefined();
-    expect(edited.data.editProduct.product.name).toBe('새 이름');
+    expect(edited.data.publishAdminProductContentDraft.name).toBe('새 이름');
     const evidence = await new PostgresqlProductDescriptionEvidenceAssembler(db as never).assemble(product.id);
     const [candidate] = await db
       .insert(productDescriptionJobs)
@@ -934,12 +949,22 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         baseDescriptionHash: evidence.baseDescriptionHash,
       })
       .returning();
-    const applied = await mutate(
-      'mutation($id:String!){ applyProductDescriptionCandidate(jobId:$id) { alreadyApplied product { description } } }',
+    const direct = await mutate(
+      'mutation($id:String!){ applyProductDescriptionCandidate(jobId:$id) { alreadyApplied } }',
       { id: candidate!.id }
     );
+    expect(direct.errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_REQUIRED');
+    const { target } = await publishedEditTarget(product.slug);
+    const imported = await mutate(print(ImportProductContentCandidateDocument), {
+      input: { ...target, jobId: candidate!.id },
+    });
+    expect(imported.errors).toBeUndefined();
+    const draftVersion = imported.data.importAdminProductContentCandidate.draftVersion;
+    const applied = await mutate(print(PublishProductContentDraftDocument), {
+      input: { ...target, expectedDraftVersion: draftVersion },
+    });
     expect(applied.errors).toBeUndefined();
-    expect(applied.data.applyProductDescriptionCandidate.product.description).toBe('<p>검토한 소개</p>');
+    expect(applied.data.publishAdminProductContentDraft.description).toBe('<p>검토한 소개</p>');
     const pending = (await intents(product.id)).filter(row => row.status === 'pending');
     const translation = pending.find(row => row.kind === 'translation')!;
     const searchIntent = pending.find(row => row.kind === 'search')!;
@@ -954,11 +979,10 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     });
     expect((await db.select().from(translations).where(eq(translations.entityId, product.id))).length).toBe(3);
     const revision = (await db.select().from(products).where(eq(products.id, product.id)))[0]!.contentRevision;
-    const replay = await mutate(
-      'mutation($id:String!){ applyProductDescriptionCandidate(jobId:$id) { alreadyApplied } }',
-      { id: candidate!.id }
-    );
-    expect(replay.data.applyProductDescriptionCandidate.alreadyApplied).toBe(true);
+    const replay = await mutate(print(PublishProductContentDraftDocument), {
+      input: { ...target, expectedDraftVersion: draftVersion },
+    });
+    expect(replay.errors?.[0]?.extensions?.code).toBe('PRODUCT_CONTENT_DRAFT_CONFLICT');
     expect((await db.select().from(products).where(eq(products.id, product.id)))[0]!.contentRevision).toBe(revision);
     // Restore the same URI after failed cold-start connection; the lazy connector must retry.
     await startMongoProxy();
@@ -1711,12 +1735,9 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       expect(modelCalls()).toBe(2);
 
       const formatted = '<p class="display"><strong>본문</strong></p>';
-      const edited = await mutate(print(EditProductOnEditProductDescriptionDocument), {
-        slug: product.slug,
-        input: { description: formatted },
-      });
+      const edited = await publishContent(product.slug, { description: formatted });
       expect(edited.errors).toBeUndefined();
-      expect(edited.data.editProduct.product.description).toBe(formatted);
+      expect(edited.data.publishAdminProductContentDraft.description).toBe(formatted);
       const registered = await intents(product.id);
       expect(registered).toEqual([
         expect.objectContaining({ kind: 'search', sourceRevision: 1n, translationJobId: null }),
@@ -2603,10 +2624,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
       ]);
       const priorRows = await storedTranslations(product.id);
       const formatted = '<p class="display"><strong>본문</strong></p>';
-      const edited = await mutate(print(EditProductOnEditProductDescriptionDocument), {
-        slug: product.slug,
-        input: { description: formatted },
-      });
+      const edited = await publishContent(product.slug, { description: formatted });
       expect(edited.errors).toBeUndefined();
       await expectPublicDescription(product, formatted, formatted);
       const result = await freshness(product.id);

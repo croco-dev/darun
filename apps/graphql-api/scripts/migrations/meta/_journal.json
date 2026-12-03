@@ -309,6 +309,13 @@
       "when": 1796263105123,
       "tag": "0043_product_screenshot_capture_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796280796351,
+      "tag": "0044_third_blue_blade",
+      "breakpoints": true
     }
   ]
 }

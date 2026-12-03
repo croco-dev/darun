@@ -1,7 +1,7 @@
 import { Inject, Service } from 'typedi';
 import { Product } from '../entities/Product';
 import { productDescriptionEditConflict } from '../errors/productDescriptionError';
-import { productInvalidArgs } from '../errors/productError';
+import { productContentDraftRequired, productInvalidArgs } from '../errors/productError';
 import {
   splitProductUsageConditions,
   USAGE_CONDITIONS_HTML_END,
@@ -27,6 +27,7 @@ export class EditProduct {
     expectedDescriptionHash,
     logoUrl,
     editorId,
+    requireDraftForPublishedContent = false,
   }: {
     id: string;
     name?: string;
@@ -35,6 +36,7 @@ export class EditProduct {
     expectedDescriptionHash?: string | null;
     logoUrl?: string;
     editorId?: string;
+    requireDraftForPublishedContent?: boolean;
   }): Promise<Product> {
     const lengthError = getProductInfoLengthError('name', name) ?? getProductInfoLengthError('summary', summary);
     if (lengthError) throw productInvalidArgs(lengthError);
@@ -42,6 +44,15 @@ export class EditProduct {
     return this.productRepository.updateById(
       id,
       product => {
+        if (
+          requireDraftForPublishedContent &&
+          product.publishedAt &&
+          ((name !== undefined && name !== product.name) ||
+            (summary !== undefined && summary !== product.summary) ||
+            (description !== undefined && description !== (product.description ?? null)))
+        ) {
+          throw productContentDraftRequired();
+        }
         if (description !== undefined && expectedDescriptionHash !== undefined) {
           const currentHash = product.description == null ? null : computeSha256(product.description);
           if (currentHash !== expectedDescriptionHash) throw productDescriptionEditConflict();

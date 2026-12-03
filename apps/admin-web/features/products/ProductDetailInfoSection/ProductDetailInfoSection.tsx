@@ -1,6 +1,12 @@
 'use client';
 
-import { EditProductInfo, IndexProductButton, ProductInfo, PublishProductButton } from '@darun/products-feature';
+import {
+  EditProductInfo,
+  IndexProductButton,
+  ProductInfo,
+  PublishProductButton,
+  useProductContentDraft,
+} from '@darun/products-feature';
 import { Button, ExternalLink } from '@darun/ui';
 import { AdminModal, AdminPanel } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
@@ -17,6 +23,8 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
   const refreshTranslation = useRefreshTranslationFreshness();
   const [searchStatusVersion, setSearchStatusVersion] = useState(0);
+  const { state, refetch } = useProductContentDraft(slug);
+  const logoOnly = state?.enabled === true;
 
   return (
     <>
@@ -41,21 +49,33 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
             <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
           </Button>
           <div className="flex flex-wrap items-center gap-2">
+            {logoOnly && (
+              <Button as="a" href="#product-edit-description" variant="base" color="secondary" size="sm">
+                이름·요약 수정본
+              </Button>
+            )}
             <Button
               id="product-edit-basic"
               onClick={openEditModal}
+              disabled={!state}
               variant="base"
               color="secondary"
               size="sm"
               className="active:scale-[0.98] motion-reduce:transform-none"
             >
-              <span className="whitespace-nowrap">기본 정보 수정</span>
+              <span className="whitespace-nowrap">{logoOnly ? '로고 수정' : '기본 정보 수정'}</span>
             </Button>
             <div id="product-edit-translation" tabIndex={-1} className="scroll-mt-20">
               <ProductTranslationRecovery slug={slug} />
             </div>
             <IndexProductButton key={searchStatusVersion} slug={slug} />
-            <PublishProductButton slug={slug} onPublished={productId => refreshTranslation({ productId })} />
+            <PublishProductButton
+              slug={slug}
+              onPublished={productId => {
+                refreshTranslation({ productId });
+                void refetch().catch(() => {});
+              }}
+            />
           </div>
         </div>
         <div className="border-t border-dark-200 px-5 py-3">
@@ -70,9 +90,11 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
           }}
         />
       </AdminPanel>
-      <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="기본 정보 수정">
+      <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title={logoOnly ? '로고 수정' : '기본 정보 수정'}>
+        {logoOnly && <p className="mb-3 text-sm text-dark-600">로고는 저장하면 공개 화면에 바로 반영됩니다.</p>}
         <EditProductInfo
           slug={slug}
+          logoOnly={logoOnly}
           onSaved={productId => refreshTranslation({ productId })}
           onSubmit={closeEditModal}
           onCancel={closeEditModal}

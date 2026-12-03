@@ -45,6 +45,9 @@ interface GenerateProductDescriptionButtonProps {
   onJobChange?: (id: string) => void;
   onSaved?: (productId: string) => void;
   onEditUsageConditions?: () => void;
+  onImportCandidate?: (jobId: string) => Promise<void>;
+  importReplacesDraft?: boolean;
+  applyDisabled?: boolean;
 }
 
 export function GenerateProductDescriptionButton({
@@ -53,6 +56,9 @@ export function GenerateProductDescriptionButton({
   onJobChange,
   onSaved,
   onEditUsageConditions,
+  onImportCandidate,
+  importReplacesDraft,
+  applyDisabled,
 }: GenerateProductDescriptionButtonProps) {
   const {
     handleGenerate,
@@ -128,7 +134,11 @@ export function GenerateProductDescriptionButton({
       >
         <div className="space-y-4">
           <p className="text-xs text-dark-500 break-words [word-break:keep-all]">
-            생성된 AI 소개 초안입니다. 사실에 부합하는지 검토 후 [적용하기]를 눌러 제품 소개로 반영하세요.
+            {onImportCandidate
+              ? importReplacesDraft
+                ? '가져오면 저장된 수정본의 본문을 후보로 교체합니다. 수정본의 이름과 요약은 유지됩니다.'
+                : '가져온 후보는 수정본에 저장됩니다. 변경을 검토한 뒤 공개할 수 있습니다.'
+              : '생성된 AI 소개 초안입니다. 사실에 부합하는지 검토 후 [적용하기]를 눌러 제품 소개로 반영하세요.'}
           </p>
           {candidateJob?.id && <p className="text-xs text-dark-500">후보 작업 ID: {candidateJob.id}</p>}
           <p className="text-xs text-dark-500">
@@ -216,11 +226,21 @@ export function GenerateProductDescriptionButton({
               type="button"
               variant="contained"
               color="primary"
-              onClick={() => handleApply().catch(() => {})}
-              disabled={isApplying || !candidateJob}
+              onClick={() => handleApply(onImportCandidate).catch(() => {})}
+              disabled={
+                isApplying || !candidateJob || applyDisabled || Boolean(onImportCandidate && candidateJob.appliedAt)
+              }
               className="active:scale-[0.98] motion-reduce:transform-none"
             >
-              <span className="whitespace-nowrap">{isApplying ? '적용 중...' : '적용하기'}</span>
+              <span className="whitespace-nowrap">
+                {onImportCandidate
+                  ? isApplying
+                    ? '가져오는 중...'
+                    : '수정본으로 가져오기'
+                  : isApplying
+                    ? '적용 중...'
+                    : '적용하기'}
+              </span>
             </Button>
           </div>
         </div>

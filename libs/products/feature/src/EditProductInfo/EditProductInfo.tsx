@@ -13,6 +13,7 @@ function EditProductInfoForm({
   loading,
   readState,
   canEdit,
+  logoOnly,
   retryRead,
 }: ReturnType<typeof useEditProductInfo>) {
   const formElement = useRef<HTMLFormElement>(null);
@@ -62,25 +63,30 @@ function EditProductInfoForm({
             </Button>
           </div>
         )}
-        <AdminField label="서비스 이름" error={form.errors.name}>
-          <AdminInput
-            ref={nameInput}
-            disabled={!canEdit}
-            placeholder="ex) 다른"
-            key={form.key('name')}
-            {...form.getInputProps('name')}
-          />
-        </AdminField>
-        <AdminField label="서비스 요약 (summary)" error={form.errors.summary}>
-          <AdminTextarea
-            disabled={!canEdit}
-            placeholder="ex) 다른에서 여러가지 서비스를 비교, 분석해보세요."
-            key={form.key('summary')}
-            {...form.getInputProps('summary')}
-          />
-        </AdminField>
+        {!logoOnly && (
+          <>
+            <AdminField label="서비스 이름" error={form.errors.name}>
+              <AdminInput
+                ref={nameInput}
+                disabled={!canEdit}
+                placeholder="ex) 다른"
+                key={form.key('name')}
+                {...form.getInputProps('name')}
+              />
+            </AdminField>
+            <AdminField label="서비스 요약 (summary)" error={form.errors.summary}>
+              <AdminTextarea
+                disabled={!canEdit}
+                placeholder="ex) 다른에서 여러가지 서비스를 비교, 분석해보세요."
+                key={form.key('summary')}
+                {...form.getInputProps('summary')}
+              />
+            </AdminField>
+          </>
+        )}
         <AdminField label="로고 주소" error={form.errors.logoUrl}>
           <AdminInput
+            ref={logoOnly ? nameInput : undefined}
             disabled={!canEdit}
             inputMode="url"
             key={form.key('logoUrl')}
