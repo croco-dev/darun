@@ -257,7 +257,11 @@ const htmlStructure = (
     node: node.nodeName,
     ...('attrs' in node
       ? {
-          attrs: node.attrs.map(attr => (tag === 'img' && attr.name === 'alt' ? { ...attr, value: '' } : attr)),
+          attrs: node.attrs.map(attr =>
+            tag === 'img' && attr.name === 'alt'
+              ? { ...attr, value: preserveText && hasText(attr.value) ? 'label' : '' }
+              : attr
+          ),
         }
       : {}),
     ...('value' in node && (protectedNode || preserveText)
@@ -281,7 +285,10 @@ function htmlDocumentStructure(source: string, preserveText: boolean) {
 export function assertDocumentStructure(source: string, translated: string, preserveText = false): void {
   const structure = (node: MarkdownNode): unknown => {
     const { position: _position, value, children, ...properties } = node;
-    if (node.type === 'image' || node.type === 'imageReference') delete properties['alt'];
+    if (node.type === 'image' || node.type === 'imageReference') {
+      if (preserveText) properties['alt'] = hasText(properties['alt']);
+      else delete properties['alt'];
+    }
     if (node.type === 'html') properties['html'] = htmlDocumentStructure(value as string, preserveText);
     if (node.type === 'text' && preserveText) properties['hasText'] = hasText(value);
     return {

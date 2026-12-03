@@ -264,6 +264,16 @@ describe('Document placeholder fidelity', () => {
     ).not.toThrow();
   });
 
+  it.each(['<a href="/guide"><img src="/guide.png" alt="안내"></a>', '[![안내](/guide.png)](/guide)'])(
+    '이미지만 있는 링크의 대체 문구는 번역할 수 있고 비울 수 없다',
+    source => {
+      expect(() => assertProductTranslationDocument(source, source.replace('안내', 'Guide'))).not.toThrow();
+      expect(() => assertProductTranslationDocument(source, source.replace('안내', ''))).toThrow(/structure/);
+      const decorative = source.replace('안내', '');
+      expect(() => assertProductTranslationDocument(decorative, decorative)).not.toThrow();
+    }
+  );
+
   it('문서의 들여쓰기 code block과 fence 본문은 placeholder로 숨겨져 원문 바이트로 복원한다', () => {
     const source = '한국어 설명\n\n    들여쓰기 코드 블록\n\n```\n펜스 코드\n```';
     const encoded = encodeHtml(source);
