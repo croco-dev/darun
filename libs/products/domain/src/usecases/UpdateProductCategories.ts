@@ -9,7 +9,11 @@ export class UpdateProductCategories {
     private readonly productRepository: ProductRepository
   ) {}
 
-  execute(productId: string, categoryIds: string[]): Promise<string[]> {
-    return this.productRepository.replaceCategoryIds(productId, [...new Set(categoryIds)]);
+  execute(productId: string, categoryIds: string[], expectedCategoryIds: string[]): Promise<string[]> {
+    return this.productRepository.replaceCategoryIds(
+      productId,
+      [...new Set(categoryIds)],
+      [...new Set(expectedCategoryIds)]
+    );
   }
 }

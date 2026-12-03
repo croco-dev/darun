@@ -56,6 +56,7 @@ import { PostgresqlTranslationRepository } from '@darun/translation-datasource';
 import { TranslationService, computeSourceHash } from '@darun/translation-domain';
 import { createAuthChecker } from '@darun/utils-apollo-server';
 import { PostgresqlVoteRepository } from '@darun/voting-datasource';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import type * as GraphQL from 'graphql';
@@ -770,6 +771,8 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
     };
     const adminQuery = print(AdminProductCategorySelectionOnProductDetailCategorySectionDocument);
     const mutation = print(UpdateProductCategoriesOnProductDetailCategorySectionDocument);
+    const legacyMutation =
+      'mutation($productId: ID!, $categoryIds: [ID!]!) { updateProductCategories(productId: $productId, categoryIds: $categoryIds) }';
     const categoryQuery = 'query($slug: String!) { productsByCategory(slug: $slug) { edges { node { id } } } }';
     const expectMembership = async (categoryId: string, isMember: boolean) => {
       const result = await run(categoryQuery, { slug: categorySlug(categoryId) }, []);
@@ -819,13 +822,14 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       });
       for (const denied of [
         await run(adminQuery, { slug }, []),
-        await run(mutation, { productId, categoryIds: [c] }, []),
+        await run(mutation, { productId, categoryIds: [c], expectedCategoryIds: [a, b] }, []),
       ]) {
         expect(denied.errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
       }
       const missing = await run(mutation, {
         productId,
         categoryIds: [a, '764-missing'],
+        expectedCategoryIds: [a, b],
       });
       expect(missing.errors?.[0]?.extensions?.code).toBe('product/category-not-found');
       expect(await storedProduct()).toEqual(before);
@@ -833,9 +837,32 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       await expectMembership(b, true);
       await expectMembership(c, false);
 
+      const [editingSession] = await reader`select pg_backend_pid() as pid`;
+      let pendingSave: Promise<Awaited<ReturnType<typeof run>>> | undefined;
+      try {
+        await drizzle(writer).transaction(async tx => {
+          await new PostgresqlProductRepository(tx as Drizzle).replaceCategoryIds(productId, [a, c], [a, b]);
+          pendingSave = run(mutation, { productId, categoryIds: [b], expectedCategoryIds: [a, b] });
+          void pendingSave.catch(() => {});
+          await vi.waitFor(async () => {
+            const [row] = await tx.execute(
+              sql`select pg_backend_pid() = any(pg_blocking_pids(${Number(editingSession.pid)})) as blocked`
+            );
+            expect(row?.blocked).toBe(true);
+          });
+        });
+      } finally {
+        await Promise.allSettled([pendingSave]);
+      }
+      const stale = await pendingSave!;
+      expect(await storedProduct()).toEqual({ ...before, category_ids: [a, c], content_revision: '1' });
+      expect(stale.errors?.[0]?.extensions?.code).toBe('product/category-selection-conflict');
+      expect(await intents()).toEqual([{ kind: 'search', source_revision: '1' }]);
+
       const updated = await run(mutation, {
         productId,
         categoryIds: [a, c, a],
+        expectedCategoryIds: [a, b],
       });
       expect(updated.errors).toBeUndefined();
       expect(updated.data?.updateProductCategories).toEqual([a, c]);
@@ -855,19 +882,23 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       await expectMembership(b, false);
       await expectMembership(c, true);
 
+      const omittedBaseline = await run(legacyMutation, { productId, categoryIds: [b] });
+      expect(omittedBaseline.errors?.[0]?.extensions?.code).toBe('GRAPHQL_VALIDATION_FAILED');
+      expect(await storedProduct()).toEqual(saved);
       const reordered = await run(mutation, {
         productId,
         categoryIds: [c, a],
+        expectedCategoryIds: [a, c],
       });
       expect(reordered.data?.updateProductCategories).toEqual([a, c]);
       failRegistration = true;
-      const rolledBack = await run(mutation, { productId, categoryIds: [] });
+      const rolledBack = await run(mutation, { productId, categoryIds: [], expectedCategoryIds: [a, c] });
       expect(rolledBack.errors?.[0]?.extensions?.code).toBe('INTERNAL_SERVER_ERROR');
       expect(await storedProduct()).toEqual(saved);
       expect(await intents()).toEqual([{ kind: 'search', source_revision: '1' }]);
 
       failRegistration = false;
-      const cleared = await run(mutation, { productId, categoryIds: [] });
+      const cleared = await run(mutation, { productId, categoryIds: [], expectedCategoryIds: [c, a] });
       expect(cleared.data?.updateProductCategories).toEqual([]);
       await expectMembership(a, false);
       await expectMembership(c, false);

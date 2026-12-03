@@ -1301,7 +1301,8 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
         await db.transaction(async tx => {
           await new PostgresqlProductRepository(tx as never).replaceCategoryIds(
             changing.id,
-            change === 'link' ? [category.id] : []
+            change === 'link' ? [category.id] : [],
+            change === 'link' ? [] : [category.id]
           );
           const [holder] = await tx.execute(querySql`select pg_backend_pid() as pid`);
           edit = new PostgresqlCategoryRepository(writerDb as never).updateById(category.id, value => {
@@ -1350,7 +1351,7 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
           return value;
         });
         const [holder] = await tx.execute(querySql`select pg_backend_pid() as pid`);
-        link = new PostgresqlProductRepository(writerDb as never).replaceCategoryIds(product.id, [category.id]);
+        link = new PostgresqlProductRepository(writerDb as never).replaceCategoryIds(product.id, [category.id], []);
         await waitForMembershipGate(Number(holder!.pid));
         expect((await syncState([product.id])).products).toEqual(before.products);
       });
