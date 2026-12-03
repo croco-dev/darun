@@ -33,11 +33,24 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function setup({ failSave = false, delaySave = false, firstTitle = initialLink.title } = {}) {
+function setup({
+  failSave = false,
+  delaySave = false,
+  firstTitle = initialLink.title,
+  failCheck = false,
+  timeOut = false,
+} = {}) {
   let links = [{ ...initialLink, title: firstTitle }, otherLink];
   const reads: Array<(error?: Error) => void> = [];
   const writes: Operation[] = [];
   const pendingSaves: Array<() => void> = [];
+  const pendingChecks: Array<() => void> = [];
+  const checkRequests: Operation[] = [];
+  type FixtureObservation = { checkedUrl: string; status: string; httpStatus: number | null };
+  let observation: FixtureObservation | null = null;
+  let previousObservation: FixtureObservation | null = null;
+  const dated = (value: FixtureObservation | null) =>
+    value && { ...value, checkedAt: '2026-12-02T05:00:00Z', redirectHost: null };
   const product = () => ({
     __typename: 'Product',
     id: 'product-a',
@@ -56,6 +69,36 @@ function setup({ failSave = false, delaySave = false, firstTitle = initialLink.t
                 return;
               }
               observer.next({ data: { tempProductBySlug: readProduct } });
+              observer.complete();
+            });
+          } else if (operation.operationName === 'AdminProductLinkChecks') {
+            observer.next({
+              data: {
+                adminProductLinkChecks: [
+                  {
+                    linkId: initialLink.id,
+                    state: 'Idle',
+                    observation: dated(observation),
+                    previousObservation: dated(previousObservation),
+                  },
+                ],
+              },
+            });
+            observer.complete();
+          } else if (operation.operationName === 'CheckAdminProductLink') {
+            checkRequests.push(operation);
+            pendingChecks.push(() => {
+              if (failCheck && checkRequests.length > 1) {
+                observer.error(new Error('fixture check failed'));
+                return;
+              }
+              if (timeOut && checkRequests.length > 1) {
+                previousObservation = observation;
+                observation = { checkedUrl: initialLink.link, status: 'Timeout', httpStatus: null };
+              } else {
+                observation = { checkedUrl: initialLink.link, status: 'ClientError', httpStatus: 404 };
+              }
+              observer.next({ data: { checkAdminProductLink: true } });
               observer.complete();
             });
           } else if (operation.operationName === 'UpdateProductLinkOnEditProductLinkItem') {
@@ -101,6 +144,11 @@ function setup({ failSave = false, delaySave = false, firstTitle = initialLink.t
   render(view());
   return {
     writes,
+    checkRequests,
+    resolveCheck: async () => {
+      await waitFor(() => expect(pendingChecks).toHaveLength(1));
+      await act(async () => pendingChecks.shift()!());
+    },
     resolveSave: async () => {
       await waitFor(() => expect(pendingSaves).toHaveLength(1));
       await act(async () => pendingSaves.shift()!());
@@ -113,6 +161,55 @@ function setup({ failSave = false, delaySave = false, firstTitle = initialLink.t
     },
   };
 }
+
+describe('저장한 링크의 점검 결과', () => {
+  it('저장된 링크 ID만 보내고 URL이 바뀐 뒤 완료한 결과를 이전 주소로 표시한다', async () => {
+    const fixture = setup();
+    await fixture.resolveRead();
+    fireEvent.click(screen.getByRole('button', { name: 'Original title 링크 점검' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Original title 점검 중' }).disabled).toBe(true);
+    edit('Original title');
+    const urlInput = screen.getAllByRole<HTMLInputElement>('textbox').find(input => input.value === initialLink.link)!;
+    fireEvent.change(urlInput, { target: { value: 'https://replacement.example' } });
+    save();
+    await fixture.resolveRead();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Original title 점검 중' }).disabled).toBe(true);
+    await fixture.resolveCheck();
+    const row = screen.getByText('Original title').closest('tr')!;
+    expect(within(row).getByText('현재 주소 미확인')).toBeTruthy();
+    expect(await within(row).findByText('이전 주소 · 요청 오류 (404)')).toBeTruthy();
+    expect(within(row).getByText(initialLink.link)).toBeTruthy();
+    expect(fixture.checkRequests.map(operation => operation.variables)).toEqual([
+      { productId: 'product-a', linkId: 'link-a', requestId: expect.stringMatching(/^[a-f\d-]{36}$/) },
+    ]);
+  });
+
+  it('점검 요청이 실패해도 직전에 확인한 응답을 보존한다', async () => {
+    const fixture = setup({ failCheck: true });
+    await fixture.resolveRead();
+    const button = () => screen.getByRole('button', { name: 'Original title 링크 점검' });
+    fireEvent.click(button());
+    await fixture.resolveCheck();
+    expect(await screen.findByText('요청 오류 (404)')).toBeTruthy();
+    fireEvent.click(button());
+    await fixture.resolveCheck();
+    expect(await screen.findByText('점검 요청을 확인하지 못했습니다.')).toBeTruthy();
+    expect(screen.getByText('요청 오류 (404)')).toBeTruthy();
+  });
+
+  it('시간 초과와 마지막으로 확인한 응답을 함께 표시한다', async () => {
+    const fixture = setup({ timeOut: true });
+    await fixture.resolveRead();
+    const button = () => screen.getByRole('button', { name: 'Original title 링크 점검' });
+    fireEvent.click(button());
+    await fixture.resolveCheck();
+    expect(await screen.findByText('요청 오류 (404)')).toBeTruthy();
+    fireEvent.click(button());
+    await fixture.resolveCheck();
+    expect(await screen.findByText('응답 시간 초과')).toBeTruthy();
+    expect(screen.getByText('이전 점검 · 요청 오류 (404)')).toBeTruthy();
+  });
+});
 
 function edit(title: string) {
   const row = screen.getByText(title).closest('tr')!;
@@ -277,7 +374,7 @@ describe('상품 링크 재편집', () => {
       input: { title: '', role: 'official', makePrimary: true },
     });
     const primary = screen.getByText('공식 사이트').closest('tr')!;
-    expect(within(primary).getByText('대표 링크')).toBeTruthy();
+    expect(within(primary).getAllByText('대표 링크')).toHaveLength(2);
     expect(primary.querySelector('img')?.getAttribute('src')).toBe('/images/second-link.svg');
   });
 

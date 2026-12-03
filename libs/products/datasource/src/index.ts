@@ -8,6 +8,8 @@ export {
 } from './repositories/PostgresqlProductContentHistory';
 export { PostgresqlProductUsageConditions } from './repositories/PostgresqlProductUsageConditions';
 export { PostgresqlProductLinkRepository } from './repositories/PostgresqlProductLinkRepository';
+export { PostgresqlProductLinkChecks, ProductLinkCheckState } from './repositories/PostgresqlProductLinkChecks';
+export { ProductLinkCheckStatus, type ProductLinkCheckOutcome } from './entities/ProductLinkCheckSchema';
 export { PostgresqlProductTagRepository } from './repositories/PostgresqlProductTagRepository';
 export { PostgresqlProductResearchJobRepository } from './repositories/PostgresqlProductResearchJobRepository';
 export { PostgresqlProductResearchMaterializationRepository } from './repositories/PostgresqlProductResearchMaterializationRepository';

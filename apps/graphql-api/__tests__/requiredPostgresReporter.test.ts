@@ -17,6 +17,7 @@ const urls = {
   TRANSLATION_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_translation_integrity',
   ALTERNATIVE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_alternative_integrity',
   PRODUCT_DETAIL_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_detail_freshness',
+  PRODUCT_LINK_CHECKS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_product_link_checks',
   ADMIN_JOB_HISTORY_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_job_history',
   COMPANY_CORRECTION_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_company_corrections',
   PRODUCT_CONTENT_REVIEW_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_product_reviews',
@@ -34,6 +35,7 @@ const urls = {
   RECOVERY_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_recovery',
 };
 const groups = {
+  'link-checks': ['__tests__/adminProductLinkChecks.pg.test.ts'],
   magazines: ['__tests__/magazinePagination.pg.test.ts'],
   'feature-screenshots': ['__tests__/featureScreenshotReferences.pg.test.ts'],
   llm: ['__tests__/llmSettingConcurrency.pg.test.ts'],
@@ -97,6 +99,7 @@ describe('required PostgreSQL CI reporter rules', () => {
   });
 
   it.each([
+    ['link-checks', 'PRODUCT_LINK_CHECKS_TEST_DATABASE_URL'],
     ['llm', 'LLM_SETTING_TEST_DATABASE_URL'],
     ['magazines', 'MAGAZINE_TEST_DATABASE_URL'],
     ['graphql', 'JOB_CONFIG_ATTEMPTS_TEST_DATABASE_URL'],

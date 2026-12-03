@@ -323,6 +323,13 @@
       "when": 1796282295840,
       "tag": "0045_product_feature_comparison",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796294085128,
+      "tag": "0046_product_link_checks",
+      "breakpoints": true
     }
   ]
 }

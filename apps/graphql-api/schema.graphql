@@ -245,6 +245,42 @@ type AdminProductFlowSummary {
   title: String!
 }
 
+type AdminProductLinkCheck {
+  linkId: ID!
+  observation: AdminProductLinkObservation
+  previousObservation: AdminProductLinkObservation
+  state: AdminProductLinkCheckState!
+}
+
+enum AdminProductLinkCheckState {
+  Idle
+  InProgress
+  Unconfirmed
+}
+
+enum AdminProductLinkCheckStatus {
+  ClientError
+  DnsError
+  DnsNotPublic
+  HeadRejected
+  HeadersTooLarge
+  NetworkError
+  Redirect
+  ServerError
+  Success
+  Timeout
+  TlsError
+  Unsupported
+}
+
+type AdminProductLinkObservation {
+  checkedAt: String!
+  checkedUrl: String!
+  httpStatus: Int
+  redirectHost: String
+  status: AdminProductLinkCheckStatus!
+}
+
 type AdminProductPublishReview {
   hasCategory: Boolean!
   hasDescription: Boolean!
@@ -689,6 +725,7 @@ type Mutation {
   adminSetFeatureComparisonLink(input: SetFeatureComparisonLinkInput!): FeatureComparisonLink!
   adminUpdateComparisonCriterion(expectedVersion: Int!, id: ID!, input: ComparisonCriterionTextInput!): ComparisonCriterion!
   applyProductDescriptionCandidate(jobId: String!): ApplyProductDescriptionCandidatePayload!
+  checkAdminProductLink(linkId: ID!, productId: ID!, requestId: ID!): Boolean!
   correctAdminCompany(input: CorrectAdminCompanyInput!): AdminCompanyCorrectionPayload!
   createCompany(input: CreateCompanyInput!): CreateCompanyPayload!
   createMagazine(input: CreateMagazineInput!): CreateMagazinePayload!
@@ -1049,6 +1086,7 @@ type Query {
   adminProductFlow(id: String!): VisualFlow
   adminProductFlowSummaries(after: String, first: Int! = 24, productSlug: String!): AdminProductFlowConnection!
   adminProductFlows(productSlug: String!): [VisualFlow!]!
+  adminProductLinkChecks(productId: ID!): [AdminProductLinkCheck!]!
   adminProductPublishReview(slug: String!): AdminProductPublishReview
   adminProductResearchJobs(after: String, first: Int! = 20): AdminProductResearchJobPage!
   adminProductTranslationReview(productId: String!): [AdminProductTranslationField!]!

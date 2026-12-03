@@ -8,6 +8,7 @@ import {
   useFragment,
 } from '@darun/provider-graphql';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAdminProductLinkChecks } from './useAdminProductLinkChecks';
 
 gql`
   query TempProductBySlugOnProductLinkTable($slug: String!) {
@@ -28,6 +29,8 @@ export function useProductLinkTable({ slug }: ProductLinkTableProps) {
   });
   const product = useFragment(ProductLinkTableFragmentDoc, data?.tempProductBySlug ?? null);
   const links = useFragment(EditProductLinkItemFragmentDoc, product?.links) ?? undefined;
+  const productId = data?.tempProductBySlug?.id;
+  const linkChecks = useAdminProductLinkChecks(productId);
 
   const [edit, setEdit] = useState<{
     slug: string;
@@ -72,6 +75,7 @@ export function useProductLinkTable({ slug }: ProductLinkTableProps) {
   }, [loading, observable, refreshLinks, savedRefresh]);
 
   return {
+    ...linkChecks,
     links,
     loading: loading || savedRefresh?.slug === slug,
     error,
