@@ -22,6 +22,7 @@ export type ValidatedReviewedProductInput = {
   categoryIds: string[];
   features: ReviewedResearchFeature[];
   tags: string[];
+  originalTagNames?: string[];
 };
 
 export interface ProductResearchMaterializationRepository {

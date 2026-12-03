@@ -1372,12 +1372,12 @@ export const ProductResearchSection = () => {
 
                 <AdminField
                   label="태그 (쉼표 구분)"
-                  help={`최대 ${PRODUCT_RESEARCH_MAX_TAGS}개. 대소문자와 공백을 정리한 뒤 중복은 한 개로 셉니다.`}
+                  help={`최대 ${PRODUCT_RESEARCH_MAX_TAGS}개. 등록된 별칭을 입력하면 대표 태그로 저장합니다.`}
                   error={tagsError}
                 >
                   <AdminInput
                     name="review-tags"
-                    value={tagsInput ?? review.tags.join(', ')}
+                    value={tagsInput ?? review.tags.join(',')}
                     onChange={event => {
                       const nextValue = event.currentTarget.value;
                       setTagsInput(nextValue);

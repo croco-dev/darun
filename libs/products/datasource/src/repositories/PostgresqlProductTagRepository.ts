@@ -7,6 +7,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { productTags } from '../entities/ProductTagsSchema';
 import { tags } from '../entities/TagSchema';
+import { resolveProductTags } from './canonicalProductTags';
 import { beginProductContentWrite } from './productContentSync';
 
 @Service(ProductTagRepositoryToken)
@@ -21,29 +22,10 @@ export class PostgresqlProductTagRepository implements ProductTagRepository {
   );
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
 
-  upsert(productTag: ProductTag): Promise<ProductTag> {
+  upsert(productTag: ProductTag, trimUnmatchedNames = false): Promise<ProductTag> {
     return this.db.transaction(async tx => {
       const finishContentWrite = await beginProductContentWrite(tx, productTag.productId);
-      const tagsByName = new Map<string, Tag>();
-      for (const tag of productTag.tags) {
-        if (!tagsByName.has(tag.name)) tagsByName.set(tag.name, tag);
-      }
-      if (tagsByName.size > 0) {
-        // A consistent insert order also avoids deadlocks for overlapping sets from different Products.
-        const tagValues = [...tagsByName.values()].sort((a, b) => {
-          if (a.name < b.name) return -1;
-          return a.name > b.name ? 1 : 0;
-        });
-        await tx.insert(tags).values(tagValues).onConflictDoNothing({ target: tags.name });
-      }
-      // A conflicting insert may belong to another transaction; read its canonical ID after it commits.
-      const totalTags =
-        tagsByName.size > 0
-          ? await tx
-              .select()
-              .from(tags)
-              .where(inArray(tags.name, [...tagsByName.keys()]))
-          : [];
+      const totalTags = await resolveProductTags(tx, productTag.tags, trimUnmatchedNames);
 
       const prevProductTags = await tx
         .select()

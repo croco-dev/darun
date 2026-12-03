@@ -91,11 +91,14 @@ export function useProductTagsForm({ slug }: ProductTagsFormProps) {
   const applyTags = async () => {
     if (isSaving || !isReady) return;
     try {
+      const tagNames = [...new Set(currentTags.filter(tag => tag.trim()))];
+      const trimUnmatchedNames = tagNames.some(tag => tag !== tag.trim());
       await updateProductTags({
         variables: {
           slug,
           input: {
-            tagNames: Array.from(new Set(currentTags.map(tag => tag.trim()).filter(Boolean))),
+            tagNames,
+            ...(trimUnmatchedNames && { trimUnmatchedNames }),
           },
         },
       });

@@ -7,20 +7,28 @@ import {
   productInvalidArgs,
   productSlugAlreadyExists,
 } from '@darun/products-domain';
+import { PRODUCT_RESEARCH_MAX_TAGS, normalizeResearchTags } from '@darun/products-domain/research';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
-import { ulid } from 'ulid';
 import { categories } from '../entities/CategorySchema';
 import { productFeatures } from '../entities/ProductFeaturesSchema';
 import { productLinks } from '../entities/ProductLinksSchema';
 import { productResearchJobs } from '../entities/ProductResearchJobSchema';
 import { products } from '../entities/ProductSchema';
 import { productTags } from '../entities/ProductTagsSchema';
-import { tags } from '../entities/TagSchema';
+import {
+  findApprovedProductTagSpellings,
+  lockProductTagIdentity,
+  matchApprovedProductTagSpelling,
+  resolveProductTags,
+} from './canonicalProductTags';
 import { beginProductContentWrite } from './productContentSync';
 import { isProductSlugConflict } from './productSlugConflict';
 import { lockCategoryMembership } from './productSourceMutex';
+
+const researchTagLimitError = () =>
+  productInvalidArgs(`태그는 최대 ${PRODUCT_RESEARCH_MAX_TAGS}개까지 입력할 수 있습니다.`);
 
 @Service(ProductResearchMaterializationRepositoryToken)
 export class PostgresqlProductResearchMaterializationRepository implements ProductResearchMaterializationRepository {
@@ -129,21 +137,27 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         }
 
         if (input.tags.length > 0) {
-          await tx
-            .insert(tags)
-            .values(
-              input.tags.map(name => ({
-                id: ulid(),
-                name,
-                type: TagType.Simple,
-                count: 0,
-              }))
-            )
-            .onConflictDoNothing({ target: tags.name });
-          const tagRows = await tx
-            .select()
-            .from(tags)
-            .where(inArray(tags.name, [...input.tags]));
+          let names = input.tags;
+          if (input.originalTagNames?.length) {
+            await lockProductTagIdentity(tx, 'shared');
+            const originalNames = [...new Set(input.originalTagNames)];
+            const candidates = [...new Set(originalNames.flatMap(name => [name, name.trim()]))];
+            const representativeByName = await findApprovedProductTagSpellings(tx, candidates);
+            const recognized = new Set<string>();
+            const unmatched: string[] = [];
+            for (const name of originalNames) {
+              const match = matchApprovedProductTagSpelling(representativeByName, name);
+              if (match) recognized.add(match.representativeName);
+              else unmatched.push(name);
+            }
+            if (recognized.size > PRODUCT_RESEARCH_MAX_TAGS) throw researchTagLimitError();
+            names = [...recognized, ...normalizeResearchTags(unmatched)];
+          }
+          const tagRows = await resolveProductTags(
+            tx,
+            names.map(name => ({ name, type: TagType.Simple }))
+          );
+          if (tagRows.length > PRODUCT_RESEARCH_MAX_TAGS) throw researchTagLimitError();
           await tx
             .insert(productTags)
             .values(tagRows.map(tag => ({ productId, tagId: tag.id })))

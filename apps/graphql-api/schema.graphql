@@ -352,6 +352,42 @@ type AdminProductResearchJobSummary {
   status: String!
 }
 
+type AdminProductTagAlias {
+  name: String!
+  representativeName: String!
+}
+
+type AdminProductTagLinkedProduct {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
+input AdminProductTagMergePair {
+  representativeId: ID!
+  sourceId: ID!
+}
+
+type AdminProductTagMergePreview {
+  aliases: [String!]!
+  overlapCount: Int!
+  overlappingProductIds: [ID!]!
+  previewKey: String
+  representativeCount: Int!
+  representativeName: String!
+  representativeProducts: [AdminProductTagLinkedProduct!]!
+  sourceCount: Int!
+  sourceName: String!
+  sourceProducts: [AdminProductTagLinkedProduct!]!
+}
+
+type AdminProductTagSearchResult {
+  id: ID!
+  name: String!
+  representativeId: ID
+  representativeName: String
+}
+
 type AdminProductTranslationField {
   fallbackReason: String
   field: String!
@@ -860,6 +896,7 @@ type Mutation {
   indexProduct(input: IndexProductInput!): IndexProductPayload!
   materializeResearchedProduct(input: MaterializeResearchedProductInput!): Product!
   mergeAdminCompanies(input: MergeAdminCompaniesInput!): AdminCompanyMergeReceipt!
+  mergeAdminProductTags(pair: AdminProductTagMergePair!, previewKey: String!): Int!
   publishAdminProductContentDraft(input: AdminProductContentDraftRevisionInput!): Product!
   publishMagazine(input: PublishMagazineInput!): PublishMagazinePayload!
   publishProduct(input: PublishProductInput!): PublishProductPayload!
@@ -1212,6 +1249,9 @@ type Query {
   adminProductLinkChecks(productId: ID!): [AdminProductLinkCheck!]!
   adminProductPublishReview(slug: String!): AdminProductPublishReview
   adminProductResearchJobs(after: String, first: Int! = 20): AdminProductResearchJobPage!
+  adminProductTagAliases(names: [String!]!): [AdminProductTagAlias!]!
+  adminProductTagMergePreview(pair: AdminProductTagMergePair!): AdminProductTagMergePreview!
+  adminProductTagSearch(query: String!): [AdminProductTagSearchResult!]!
   adminProductTranslationReview(productId: String!): [AdminProductTranslationField!]!
   adminProductUsageConditions(slug: String!): AdminProductUsageConditions
   adminProductVisibility(slug: String!): AdminProductVisibility
@@ -1619,6 +1659,7 @@ type UpdateProductScreenshotPayload {
 
 input UpdateProductTagsInput {
   tagNames: [String!]!
+  trimUnmatchedNames: Boolean
 }
 
 type UpdateProductTagsPayload {

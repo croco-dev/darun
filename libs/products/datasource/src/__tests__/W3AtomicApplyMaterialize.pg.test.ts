@@ -50,6 +50,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { registerProductContentSync } from '../../../../../apps/graphql-api/src/adapters/PostgresqlProductContentSync';
+import { AdminProductTagsResolver } from '../../../../../apps/graphql-api/src/app/graphql/AdminProductTags.resolver';
+import { AutoRecommender } from '../../../../recommendation/domain/src/services/AutoRecommender';
+import { AuthRole } from '../../../../shared/utils-apollo-server/src/libs/AuthRole';
+import { createAuthChecker } from '../../../../shared/utils-apollo-server/src/libs/createAuthChecker';
 import { translationJobs } from '../../../../translation/datasource/src/entities/TranslationJobSchema';
 import { translations } from '../../../../translation/datasource/src/entities/TranslationSchema';
 import { FeatureMutationResolver } from '../../../feature/src/Feature.mutation.resolver';
@@ -82,6 +86,7 @@ import { PostgresqlProductRepository } from '../repositories/PostgresqlProductRe
 import { PostgresqlProductResearchJobRepository } from '../repositories/PostgresqlProductResearchJobRepository';
 import { PostgresqlProductResearchMaterializationRepository } from '../repositories/PostgresqlProductResearchMaterializationRepository';
 import { PostgresqlProductScreenshotRepository } from '../repositories/PostgresqlProductScreenshotRepository';
+import { PostgresqlProductTagDictionary } from '../repositories/PostgresqlProductTagDictionary';
 import { PostgresqlProductTagRepository } from '../repositories/PostgresqlProductTagRepository';
 import { ProductContentSyncRegistrarToken } from '../repositories/productContentSync';
 import { lockProductSource } from '../repositories/productSourceMutex';
@@ -1599,6 +1604,252 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
       tags: [`tag-${prefix}`],
     };
   }
+
+  async function tagMergeFixture() {
+    const dictionary = new PostgresqlProductTagDictionary(db);
+    const update = new UpdateProductTag(new PostgresqlProductTagRepository(db));
+    const representative = ` rep  ${prefix}-${sequence++} `;
+    const source = `alias  ${prefix}-${sequence++}`;
+    const sourceOnly = await publishedOwner([]);
+    const overlap = await publishedOwner([]);
+    const targetOnly = await publishedOwner([]);
+    await update.execute({ productId: sourceOnly.id, tagNames: [source] });
+    await update.execute({ productId: overlap.id, tagNames: [source, representative] });
+    await update.execute({ productId: targetOnly.id, tagNames: [representative] });
+    const [sourceTag, representativeTag] = await Promise.all([
+      dictionary.search(source),
+      dictionary.search(representative),
+    ]);
+    return {
+      dictionary,
+      update,
+      source,
+      representative,
+      sourceOnly,
+      overlap,
+      targetOnly,
+      sourceId: sourceTag[0]!.id,
+      representativeId: representativeTag[0]!.id,
+    };
+  }
+
+  it('통합은 중복 연결을 제거하고 수동 입력과 조사 등록을 같은 대표 ID로 저장한다', async () => {
+    const { dictionary, update, source, representative, sourceOnly, overlap, targetOnly, sourceId, representativeId } =
+      await tagMergeFixture();
+    const repository = new PostgresqlProductTagRepository(db);
+    const recommender = new AutoRecommender(new PostgresqlProductRepository(db), repository);
+    await db
+      .update(products)
+      .set({ publishedAt: new Date('2024-03-01') })
+      .where(eq(products.id, targetOnly.id));
+    await db
+      .update(products)
+      .set({ publishedAt: new Date('2024-02-01') })
+      .where(eq(products.id, overlap.id));
+    const recommend = async () =>
+      (await recommender.recommend({ productId: sourceOnly.id })).map(item => item.alternativeProductId);
+    expect(await recommend()).toEqual([overlap.id]);
+    const before = await syncState([sourceOnly.id, overlap.id, targetOnly.id]);
+    const preview = await dictionary.preview(representativeId, sourceId);
+    expect(preview).toMatchObject({
+      representativeName: representative,
+      sourceName: source,
+      representativeCount: 2,
+      sourceCount: 2,
+      overlapCount: 1,
+      overlappingProductIds: [overlap.id],
+      aliases: [source],
+    });
+    expect(preview.sourceProducts.map(product => product.id).sort()).toEqual([sourceOnly.id, overlap.id].sort());
+    expect(preview.representativeProducts.map(product => product.id).sort()).toEqual(
+      [targetOnly.id, overlap.id].sort()
+    );
+    await expect(dictionary.merge(representativeId, sourceId, preview.previewKey!)).resolves.toBe(2);
+    const after = await syncState([sourceOnly.id, overlap.id, targetOnly.id]);
+    for (const product of [sourceOnly, overlap, targetOnly]) {
+      expect((await repository.findOneByProductId(product.id))?.tags.map(tag => tag.id)).toEqual([representativeId]);
+      const previous = before.products.find(row => row.id === product.id)!;
+      expect(after.products.find(row => row.id === product.id)?.contentRevision).toBe(
+        product.id === targetOnly.id ? previous.contentRevision : previous.contentRevision + BigInt(1)
+      );
+    }
+    expect(after.search).toHaveLength(before.search.length + 2);
+    expect(await recommend()).toEqual([targetOnly.id, overlap.id]);
+    await expect(dictionary.findAliases([source])).resolves.toEqual([
+      { name: source, representativeName: representative },
+    ]);
+    await expect(dictionary.search(source)).resolves.toEqual([
+      { id: sourceId, name: source, representativeId, representativeName: representative },
+    ]);
+    await expect(dictionary.preview(sourceId, representativeId)).rejects.toMatchObject({
+      code: 'product/invalid-args',
+    });
+    await expect(dictionary.preview(representativeId, representativeId)).rejects.toMatchObject({
+      code: 'product/invalid-args',
+    });
+
+    const manual = await seed();
+    await update.execute({ productId: manual.id, tagNames: [source, representative] });
+    expect((await repository.findOneByProductId(manual.id))?.tags.map(tag => tag.id)).toEqual([representativeId]);
+    const paddedName = ` ${source} `;
+    const [paddedTag] = await db.insert(tags).values({ name: paddedName, type: TagType.Simple }).returning();
+    const paddedPreview = await dictionary.preview(representativeId, paddedTag!.id);
+    await dictionary.merge(representativeId, paddedTag!.id, paddedPreview.previewKey!);
+    await update.execute({ productId: manual.id, tagNames: [paddedName, ' 별도  태그 '], trimUnmatchedNames: true });
+    expect((await repository.findOneByProductId(manual.id))?.tags.map(tag => tag.name).sort()).toEqual(
+      [representative, '별도  태그'].sort()
+    );
+    const [anotherRepresentative, competingAlias] = await db
+      .insert(tags)
+      .values([
+        { name: `other-${prefix}-${sequence++}`, type: TagType.Simple },
+        { name: representative.trim(), type: TagType.Simple },
+      ])
+      .returning();
+    const competingPreview = await dictionary.preview(anotherRepresentative!.id, competingAlias!.id);
+    await dictionary.merge(anotherRepresentative!.id, competingAlias!.id, competingPreview.previewKey!);
+    await expect(dictionary.findAliases([representative, representative.trim(), paddedName])).resolves.toEqual([
+      { name: representative.trim(), representativeName: anotherRepresentative!.name },
+      { name: paddedName, representativeName: representative },
+    ]);
+    await update.execute({ productId: manual.id, tagNames: [representative], trimUnmatchedNames: true });
+    expect((await repository.findOneByProductId(manual.id))?.tags.map(tag => tag.id)).toEqual([representativeId]);
+    const job = await research();
+    const materialized = await new ProductResearchReviewService(
+      new PostgresqlProductResearchJobRepository(db),
+      new PostgresqlProductResearchMaterializationRepository(db)
+    ).materializeReviewedProduct({
+      ...review(job.id),
+      tags: [paddedName, `  ${source}  `, representative, ' 새   태그 '],
+    });
+    const materializedTags = (await repository.findOneByProductId(materialized.product.id))?.tags ?? [];
+    expect(materializedTags.map(tag => tag.name).sort()).toEqual([representative, '새 태그'].sort());
+    expect(materializedTags.find(tag => tag.name === representative)?.id).toBe(representativeId);
+    await expect(db.insert(productTags).values({ productId: manual.id, tagId: sourceId })).rejects.toMatchObject({
+      cause: { code: '23514' },
+    });
+    expect(await db.select().from(productTags).where(eq(productTags.tagId, sourceId))).toEqual([]);
+  });
+
+  it('통합 intent 저장 실패는 상품 연결, 별칭, revision을 함께 rollback한다', async () => {
+    const { dictionary, source, sourceOnly, overlap, targetOnly, sourceId, representativeId } = await tagMergeFixture();
+    const ids = [sourceOnly.id, overlap.id, targetOnly.id];
+    const before = await syncState(ids);
+    const links = await db
+      .select()
+      .from(productTags)
+      .where(inArray(productTags.productId, ids))
+      .orderBy(asc(productTags.id));
+    const preview = await dictionary.preview(representativeId, sourceId);
+    await sql`create function atomic_fail_tag_merge() returns trigger language plpgsql as $$
+      begin
+        if new.product_id = current_setting('darun.tag_merge_failure', true) then
+          raise exception 'injected tag merge intent failure';
+        end if;
+        return new;
+      end $$`;
+    await sql`create trigger atomic_fail_tag_merge before insert on product_content_sync_intents
+      for each row execute function atomic_fail_tag_merge()`;
+    try {
+      await writerSql`select set_config('darun.tag_merge_failure', ${sourceOnly.id}, false)`;
+      await expect(
+        new PostgresqlProductTagDictionary(writerDb).merge(representativeId, sourceId, preview.previewKey!)
+      ).rejects.toMatchObject({ cause: { message: 'injected tag merge intent failure' } });
+      expect(await syncState(ids)).toEqual(before);
+      expect(
+        await db.select().from(productTags).where(inArray(productTags.productId, ids)).orderBy(asc(productTags.id))
+      ).toEqual(links);
+      expect(await dictionary.findAliases([source])).toEqual([]);
+    } finally {
+      await writerSql`reset darun.tag_merge_failure`;
+      await sql`drop trigger atomic_fail_tag_merge on product_content_sync_intents`;
+      await sql`drop function atomic_fail_tag_merge()`;
+    }
+  });
+
+  it('구버전 요청이 별칭 후보를 먼저 읽으면 GraphQL 통합은 연결을 재확인한다', async () => {
+    const { dictionary, source, representative, sourceId, representativeId } = await tagMergeFixture();
+    const late = await seed();
+    vi.resetModules();
+    const { createServer } = await import('../../../../shared/utils-apollo-server/src/libs/createServer/createServer');
+    const resolver = new AdminProductTagsResolver(new PostgresqlProductTagDictionary(writerDb));
+    const server = createServer({
+      options: {
+        resolvers: [AdminProductTagsResolver],
+        container: { get: () => resolver },
+        authChecker: createAuthChecker(),
+      },
+      config: { playground: false },
+    });
+    await server.start();
+    const pair = { representativeId, sourceId };
+    const execute = async (query: string, variables: Record<string, unknown>) => {
+      const response = await server.executeOperation(
+        { query, variables },
+        { contextValue: { getRoles: async () => [AuthRole.Admin] } }
+      );
+      if (response.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
+      return response.body.singleResult;
+    };
+    const preview = async () => {
+      const result = await execute(
+        'query ($pair: AdminProductTagMergePair!) { adminProductTagMergePreview(pair: $pair) { previewKey sourceCount } }',
+        { pair }
+      );
+      expect(result.errors).toBeUndefined();
+      return result.data?.['adminProductTagMergePreview'] as { previewKey: string; sourceCount: number };
+    };
+    const merge = (previewKey: string) =>
+      execute(
+        'mutation ($pair: AdminProductTagMergePair!, $key: String!) { mergeAdminProductTags(pair: $pair, previewKey: $key) }',
+        { pair, key: previewKey }
+      );
+    let pending: ReturnType<typeof merge> | undefined;
+    try {
+      const initial = await preview();
+      await db.transaction(async tx => {
+        await lockProductSource(tx, late.id);
+        await tx.insert(tags).values({ name: source, type: TagType.Simple }).onConflictDoNothing({ target: tags.name });
+        const [legacyTag] = await tx.select({ id: tags.id }).from(tags).where(eq(tags.name, source));
+        const [holder] = await tx.execute(querySql`select pg_backend_pid() as pid`);
+        pending = merge(initial.previewKey);
+        await waitForMembershipGate(Number(holder!.pid));
+        await tx.insert(productTags).values({ productId: late.id, tagId: legacyTag!.id });
+      });
+      expect((await pending)?.errors).toMatchObject([
+        { message: expect.stringContaining('다시 확인'), extensions: { code: 'product/invalid-args' } },
+      ]);
+      expect(await dictionary.findAliases([source])).toEqual([]);
+      expect((await db.select().from(productTags).where(eq(productTags.productId, late.id)))[0]?.tagId).toBe(sourceId);
+      const refreshed = await preview();
+      expect(refreshed.sourceCount).toBe(3);
+      expect(await merge(refreshed.previewKey)).toMatchObject({ data: { mergeAdminProductTags: 3 } });
+      expect(await dictionary.findAliases([source])).toEqual([{ name: source, representativeName: representative }]);
+    } finally {
+      await pending;
+      await server.stop();
+    }
+  });
+
+  it('100개를 초과한 통합은 미리보기에서 막고 연결이나 별칭을 변경하지 않는다', async () => {
+    const { dictionary, source, sourceId, representativeId } = await tagMergeFixture();
+    const preview = await dictionary.preview(representativeId, sourceId);
+    await sql`insert into products (id, slug, name, summary, logo_url)
+      select 'bulk765-' || n, 'bulk765-' || n, 'fixture', '', '' from generate_series(1, 99) as n`;
+    await sql`insert into product_tags (id, product_id, tag_id)
+      select id, id, ${sourceId} from products where slug like 'bulk765-%'`;
+    expect(await dictionary.preview(representativeId, sourceId)).toMatchObject({ sourceCount: 101, previewKey: null });
+    await expect(dictionary.merge(representativeId, sourceId, preview.previewKey!)).rejects.toMatchObject({
+      code: 'product/invalid-args',
+    });
+    expect(await dictionary.findAliases([source])).toEqual([]);
+    expect(await db.select().from(productTags).where(eq(productTags.tagId, sourceId))).toHaveLength(101);
+    await db.delete(productTags).where(eq(productTags.id, 'bulk765-99'));
+    const allowed = await dictionary.preview(representativeId, sourceId);
+    expect(allowed.sourceCount).toBe(100);
+    await expect(dictionary.merge(representativeId, sourceId, allowed.previewKey!)).resolves.toBe(100);
+    expect(await db.select().from(productTags).where(eq(productTags.tagId, sourceId))).toEqual([]);
+  });
 
   it.each(['수동 생성', '조사 등록'] as const)(
     '%s의 실제 동시 slug 충돌은 안전한 GraphQL code와 재시도를 제공한다',

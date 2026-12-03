@@ -97,7 +97,7 @@ export class ProductResearchReviewService {
     });
     for (const tag of input.tags) {
       const normalized = normalizeReviewedResearchText(tag);
-      if (!normalized || normalized.length > MAX_TAG_NAME_CHARS) {
+      if (!normalized || Array.from(normalized).length > MAX_TAG_NAME_CHARS || tag.includes('\0')) {
         throw productInvalidArgs('태그를 확인해 주세요.');
       }
     }
@@ -131,6 +131,6 @@ export class ProductResearchReviewService {
       throw productInvalidArgs('리서치 저장소가 설정되지 않았습니다.');
     }
     const validated = this.validateReviewedInput(input);
-    return this.materializationRepository.materialize(validated);
+    return this.materializationRepository.materialize({ ...validated, originalTagNames: input.tags });
   }
 }

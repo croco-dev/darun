@@ -51,10 +51,11 @@ function setup(initialTags = ['핀테크', '결제'], failRead = false) {
       return stored.tags.length ? stored : null;
     }),
     findByProductIds: vi.fn(),
-    upsert: vi.fn(async (next: ProductTag) => {
+    upsert: vi.fn(async (next: ProductTag, trimUnmatchedNames?: boolean) => {
+      const names = [...new Set(next.tags.map(tag => (trimUnmatchedNames ? tag.name.trim() : tag.name)))];
       stored = new ProductTag({
         productId: next.productId,
-        tags: next.tags.map((tag, index) => new Tag({ id: `saved-tag-${index}`, name: tag.name })),
+        tags: names.map((name, index) => new Tag({ id: `saved-tag-${index}`, name })),
       });
       return stored;
     }),
@@ -105,6 +106,7 @@ function setup(initialTags = ['핀테크', '결제'], failRead = false) {
               await new UpdateProductTag(repository).execute({
                 productId: product.id,
                 tagNames: operation.variables.input.tagNames,
+                trimUnmatchedNames: operation.variables.input.trimUnmatchedNames,
               });
               return {
                 data: {
@@ -205,7 +207,10 @@ describe('태그 저장소 실패 → GraphQL → 실제 편집 폼', () => {
     expect(fixture.stored()).toEqual(['Research, Development', 'Workflow', '제거할 태그']);
     fixture.submit();
     await waitFor(() => expect(fixture.writes).toHaveLength(2));
-    expect(fixture.writes[1].variables.input).toEqual({ tagNames: expected });
+    expect(fixture.writes[1].variables.input).toEqual({
+      tagNames: [...expected, ' Research, Development '],
+      trimUnmatchedNames: true,
+    });
     await waitFor(() => expect(fixture.save().disabled).toBe(false));
     await fixture.reopen();
     await waitFor(() => expect(fixture.save().disabled).toBe(false));
