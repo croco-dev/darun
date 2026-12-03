@@ -499,7 +499,11 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     }
   }
 
-  it('GraphQL 보충 요청의 큐 메시지를 처리하고 재배달에서 검색과 인용을 보존한다', async () => {
+  it('GraphQL 보충 요청의 큐 메시지를 처리하고 재배달에서 검색과 인용을 보존한다', async ({ onTestFinished }) => {
+    Container.set(LlmClient, new LlmClient(Container.get(LlmSettingService)));
+    onTestFinished(() => {
+      Container.set(LlmClient, client);
+    });
     const parent = await insertSupplementParent();
     const question = `모바일 기능 지원 범위 ${'가'.repeat(450)} iOS 17에서만 가능한가요?`;
     const job = await requestSupplement(parent.id, question);
