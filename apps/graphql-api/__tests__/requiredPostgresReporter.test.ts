@@ -4,6 +4,7 @@ import RequiredPostgresReporter from '../scripts/required-postgres-reporter';
 
 const urls = {
   MAGAZINE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination',
+  CATEGORY_BACKFILL_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_category_backfill',
   FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs',
   FEATURE_RESEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_research',
   LLM_SETTING_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_llm_settings',
@@ -40,6 +41,7 @@ const urls = {
 const groups = {
   'link-checks': ['__tests__/adminProductLinkChecks.pg.test.ts'],
   magazines: ['__tests__/magazinePagination.pg.test.ts'],
+  'category-backfill': ['__tests__/seedCategories.pg.test.ts'],
   'feature-screenshots': ['__tests__/featureScreenshotReferences.pg.test.ts'],
   'feature-research': ['__tests__/productFeatureResearch.pg.test.ts'],
   llm: ['__tests__/llmSettingConcurrency.pg.test.ts'],
@@ -109,6 +111,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['llm', 'LLM_SETTING_TEST_DATABASE_URL'],
     ['feature-research', 'FEATURE_RESEARCH_TEST_DATABASE_URL'],
     ['magazines', 'MAGAZINE_TEST_DATABASE_URL'],
+    ['category-backfill', 'CATEGORY_BACKFILL_TEST_DATABASE_URL'],
     ['graphql', 'JOB_CONFIG_ATTEMPTS_TEST_DATABASE_URL'],
     ['graphql', 'TRANSLATION_TEST_DATABASE_URL'],
     ['graphql', 'ALTERNATIVE_TEST_DATABASE_URL'],
@@ -169,6 +172,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['tier', 'src/remove-duplicates.pg.test.ts'],
     ['tier-postgrest', 'src/app/admin/app-memo.pg.test.ts'],
     ['magazines', '__tests__/magazinePagination.pg.test.ts'],
+    ['category-backfill', '__tests__/seedCategories.pg.test.ts'],
     ['graphql', '__tests__/alternativeReplacement.pg.test.ts'],
     ['graphql', '__tests__/productDetailFreshness.pg.test.ts'],
     ['graphql', '__tests__/adminProductContentReview.pg.test.ts'],
