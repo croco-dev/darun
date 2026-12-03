@@ -197,7 +197,9 @@ it.each([
 
   if (recovery === 'read') {
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
-    fireEvent.click(screen.getByRole('button', { name: '다시 시도', exact: true }));
+    const retry = screen.getByRole('button', { name: '다시 시도', exact: true });
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
     await screen.findByRole('link', { name: '문서' });
     fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '문서' }).checked).toBe(true);

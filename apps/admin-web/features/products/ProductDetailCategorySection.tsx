@@ -63,6 +63,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
   const [refreshing, setRefreshing] = useState(false);
   const [saved, setSaved] = useState(false);
   const editAction = useRef<HTMLDivElement>(null);
+  const retryAction = useRef<HTMLDivElement>(null);
   const categoryFields = useRef<HTMLFieldSetElement>(null);
   const currentHeading = useRef<HTMLParagraphElement>(null);
   const restoreFocus = useRef(false);
@@ -72,7 +73,9 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
       categoryFields.current?.focus();
       restoreFocus.current = true;
     } else if (restoreFocus.current) {
-      editAction.current?.querySelector('button')?.focus();
+      const editButton = editAction.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+      const retryButton = retryAction.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+      (editButton ?? retryButton)?.focus();
       restoreFocus.current = false;
     }
   }, [editing]);
@@ -205,17 +208,19 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
             <AdminErrorState
               error={error}
               action={
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={refreshing}
-                  onClick={() => {
-                    if (conflict) void refreshSelection();
-                    else void refetch().catch(() => undefined);
-                  }}
-                >
-                  다시 시도
-                </Button>
+                <div ref={retryAction}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={refreshing}
+                    onClick={() => {
+                      if (conflict) void refreshSelection();
+                      else void refetch().catch(() => undefined);
+                    }}
+                  >
+                    다시 시도
+                  </Button>
+                </div>
               }
             />
           )}
