@@ -225,12 +225,16 @@ maybeDescribe('W4 job lease recovery (isolated PG)', () => {
     const { productResearchJobs, PostgresqlProductResearchJobRepository } = dependencies;
     const repo = new PostgresqlProductResearchJobRepository(db as never);
     const now = new Date();
+    // DB 기본값의 마이크로초 정밀도와 관계없이 두 작업 모두 재시도 가능한 시각으로 둔다.
+    const due = new Date(now.getTime() - 60_000);
     const pendingRows = await db
       .insert(productResearchJobs)
       .values({
         requestKey: unique('rk'),
         officialUrl: 'https://example.com/',
         status: 'pending',
+        runNotBefore: due,
+        nextDispatchAt: due,
       })
       .returning();
     const expiredRows = await db
@@ -240,7 +244,8 @@ maybeDescribe('W4 job lease recovery (isolated PG)', () => {
         officialUrl: 'https://example.com/',
         status: 'in_progress',
         leaseToken: `lease-old-${unique('t')}`,
-        leaseUntil: new Date(now.getTime() - 60_000),
+        leaseUntil: due,
+        nextDispatchAt: due,
       })
       .returning();
     createdIds.researchJobs.push(pendingRows[0]!.id, expiredRows[0]!.id);
