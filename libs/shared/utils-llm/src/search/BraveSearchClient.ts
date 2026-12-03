@@ -1,11 +1,11 @@
 import { withAbortableStage } from '../withTimeout';
 import type { WebSearchKeyProvider, WebSearchOutcome, WebSearchResult } from './types';
 
-const BRAVE_SEARCH_ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
+export const BRAVE_SEARCH_ENDPOINT = 'https://api.search.brave.com/res/v1/web/search';
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const MAX_COUNT = 20;
-const MAX_QUERY_CHARS = 400;
+export const BRAVE_SEARCH_MAX_QUERY_LENGTH = 400;
 const MAX_TITLE_CHARS = 300;
 const MAX_DESCRIPTION_CHARS = 2_000;
 const MAX_EXTRA_SNIPPETS = 5;
@@ -33,12 +33,10 @@ function isHttpUrl(url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://');
 }
 
-function toExtraSnippets(raw: unknown): string[] {
-  if (!Array.isArray(raw)) {
-    return [];
-  }
+function toExtraSnippets(raw: unknown) {
   const snippets: string[] = [];
-  for (const item of raw) {
+  let truncated = false;
+  for (const item of Array.isArray(raw) ? raw : []) {
     if (typeof item !== 'string') {
       continue;
     }
@@ -46,12 +44,14 @@ function toExtraSnippets(raw: unknown): string[] {
     if (trimmed.length === 0) {
       continue;
     }
-    snippets.push(truncate(trimmed, MAX_EXTRA_SNIPPET_CHARS));
     if (snippets.length >= MAX_EXTRA_SNIPPETS) {
+      truncated = true;
       break;
     }
+    truncated ||= trimmed.length > MAX_EXTRA_SNIPPET_CHARS;
+    snippets.push(truncate(trimmed, MAX_EXTRA_SNIPPET_CHARS));
   }
-  return snippets;
+  return { snippets, truncated };
 }
 
 function toResult(raw: BraveRawResult): WebSearchResult | null {
@@ -61,11 +61,13 @@ function toResult(raw: BraveRawResult): WebSearchResult | null {
   if (title.length === 0 || url.length === 0 || !isHttpUrl(url)) {
     return null;
   }
+  const extra = toExtraSnippets(raw.extra_snippets);
   return {
     title: truncate(title, MAX_TITLE_CHARS),
     url,
     description: truncate(description, MAX_DESCRIPTION_CHARS),
-    extraSnippets: toExtraSnippets(raw.extra_snippets),
+    extraSnippets: extra.snippets,
+    ...(description.length > MAX_DESCRIPTION_CHARS || extra.truncated ? { passagesTruncated: true as const } : {}),
   };
 }
 
@@ -141,6 +143,7 @@ async function fetchOnce(query: string, count: number, apiKey: string, signal?: 
     async childSignal => {
       const response = await fetch(url, {
         headers: { Accept: 'application/json', 'X-Subscription-Token': apiKey },
+        redirect: 'error',
         signal: childSignal,
       });
       if (!response.ok) {
@@ -172,7 +175,7 @@ export class BraveSearchClient {
   constructor(private readonly keyProvider?: WebSearchKeyProvider) {}
 
   async search(query: string, count = 5, signal?: AbortSignal): Promise<WebSearchOutcome> {
-    const normalizedQuery = query.trim().slice(0, MAX_QUERY_CHARS);
+    const normalizedQuery = query.trim().slice(0, BRAVE_SEARCH_MAX_QUERY_LENGTH);
     if (normalizedQuery.length === 0) {
       return { ok: true, results: [] };
     }

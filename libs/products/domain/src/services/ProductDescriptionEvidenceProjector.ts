@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import { productInvalidArgs } from '../errors/productError';
+import { PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT } from '../research/ProductResearchLimits';
 import type { ProductUsageConditionsSnapshot } from './ProductUsageConditions';
 
 export type ProductDescriptionEvidenceItem =
@@ -208,6 +209,7 @@ type EvidenceOption<Item> = {
   id: string;
   label: string;
   evidence: Item | null;
+  requiresSelection?: true;
 };
 
 type SelectableEvidenceItem = Extract<ProductDescriptionEvidenceItem, { kind: SelectableEvidenceKind }>;
@@ -263,7 +265,8 @@ export function prepareProductDescriptionEvidence(
       limit,
       options: options[kind].map((option, index) => {
         const evidence = counts.get(option.id) === 1 ? option.evidence : null;
-        return { ...option, evidence, includedByDefault: evidence != null && index < limit };
+        const { requiresSelection, ...display } = option;
+        return { ...display, evidence, includedByDefault: !requiresSelection && evidence != null && index < limit };
       }),
     };
   });
@@ -328,6 +331,8 @@ export type ProductDescriptionEvidenceSources = {
   }>;
   researchSources: Array<{
     id?: string | null;
+    supplementId?: string;
+    supplementQuestion?: string;
     title: string;
     snippet: string;
     extraSnippets?: string[] | null;
@@ -590,7 +595,9 @@ function collectResearchItems(
   selectionProductId: string | undefined
 ): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'research' }>>[] {
   const ordered =
-    selectionProductId === undefined ? researchSources.slice(0, MAX_EVIDENCE_RESEARCH_SOURCES) : researchSources;
+    selectionProductId === undefined
+      ? researchSources.filter(source => !source.supplementId).slice(0, MAX_EVIDENCE_RESEARCH_SOURCES)
+      : researchSources;
   return ordered.map((source, index) => {
     const title = normalizeString(source.title);
     const snippet = normalizeString([source.snippet, ...(source.extraSnippets ?? [])].filter(Boolean).join(' '));
@@ -599,19 +606,26 @@ function collectResearchItems(
     // Research's s1, s2, ... IDs are local to a draft. Bind explicit selections to the Product and source URL.
     const sourceId =
       selectionProductId !== undefined && safeUrl
-        ? computeSha256(JSON.stringify([selectionProductId, safeUrl]))
+        ? computeSha256(
+            JSON.stringify(
+              source.supplementId ? [selectionProductId, source.supplementId, safeUrl] : [selectionProductId, safeUrl]
+            )
+          )
         : source.id || `source-${index}`;
     const id = `research:${sourceId}` as const;
     return {
       id,
-      label: truncateEvidenceText(title, 120),
+      ...(source.supplementId ? { requiresSelection: true as const } : {}),
+      label: source.supplementQuestion
+        ? `보충 조사 · ${truncateEvidenceText(normalizeString(source.supplementQuestion), 80)} · ${truncateEvidenceText(title, 120)}`
+        : truncateEvidenceText(title, 120),
       evidence:
         title && snippet && hostname && safeUrl
           ? {
               id,
               kind: 'research',
               title: truncateEvidenceText(title, 120),
-              snippet: truncateEvidenceText(snippet, 300),
+              snippet: truncateEvidenceText(snippet, PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT),
               hostname,
               url: safeUrl,
             }

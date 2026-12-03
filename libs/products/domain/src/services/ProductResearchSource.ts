@@ -18,13 +18,15 @@ export const RESEARCH_LIMITS = {
 
 export type NormalizedResearchSource = ResearchSource;
 
-function canonicalizeUrl(rawUrl: string): string | null {
+export function normalizeResearchSourceUrl(rawUrl: string) {
   const trimmed = rawUrl.trim();
   if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
     return null;
   }
   try {
     const parsed = new URL(trimmed);
+    parsed.username = '';
+    parsed.password = '';
     parsed.hash = '';
     if (
       (parsed.protocol === 'http:' && parsed.port === '80') ||
@@ -36,7 +38,10 @@ function canonicalizeUrl(rawUrl: string): string | null {
     if (pathname.length > 1 && pathname.endsWith('/')) {
       pathname = pathname.slice(0, -1);
     }
-    return `${parsed.protocol}//${parsed.host.toLowerCase()}${pathname}${parsed.search}`;
+    return {
+      sanitizedUrl: parsed.href,
+      canonicalUrl: `${parsed.protocol}//${parsed.host.toLowerCase()}${pathname}${parsed.search}`,
+    };
   } catch {
     return null;
   }
@@ -74,7 +79,7 @@ export function normalizeResearchSources(
   const collected: NormalizedResearchSource[] = [];
 
   for (const raw of rawSources.slice(0, RESEARCH_LIMITS.maxSearchQueries * RESEARCH_LIMITS.resultsPerQuery)) {
-    const canonical = canonicalizeUrl(raw.url);
+    const canonical = normalizeResearchSourceUrl(raw.url)?.canonicalUrl;
     if (!canonical) {
       continue;
     }

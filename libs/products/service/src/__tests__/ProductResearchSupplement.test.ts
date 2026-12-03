@@ -1,0 +1,236 @@
+import type { ProductResearchSupplementResult } from '@darun/products-domain';
+import type { WebSearchResult } from '@darun/utils-llm';
+import { expect, it, vi } from 'vitest';
+import { ProductResearchService } from '../ProductResearchService';
+
+const question = '모바일 앱에서 이 기능을 쓸 수 있나요?';
+const sources = [
+  {
+    title: '모바일 지원 안내',
+    url: 'https://example.com/mobile',
+    description: '이 기능은 iOS 앱에서도 사용할 수 있습니다.',
+  },
+  {
+    title: '현재 제공 환경',
+    url: 'https://docs.example.net/platform',
+    description: '이 기능은 데스크톱에서만 제공됩니다.',
+  },
+];
+const matched = {
+  answer: sources[0]!.description,
+  unresolvedReason: null,
+  anchors: [{ sourceId: 's1', excerpt: sources[0]!.description }],
+  passageAssessments: [{ sourceId: 's1', passageIndex: 0, assessment: 'SUPPORTS' }],
+};
+
+function fixture(response: unknown, results: WebSearchResult[] = sources.slice(0, 1)) {
+  const jobRepository = {
+    claimJob: vi.fn().mockResolvedValue({
+      claimed: true,
+      job: {
+        id: 'supplement-id',
+        officialUrl: 'https://example.com/',
+        supplement: { parentJobId: 'original', parentSourceSnapshotHash: 'original-hash', question },
+      },
+    }),
+    completeJob: vi.fn(async (input: { result: ProductResearchSupplementResult }) => input.result),
+    saveSupplementSearches: vi.fn().mockResolvedValue(true),
+    failJob: vi.fn(),
+    retryJobLease: vi.fn(),
+  };
+  const search = vi.fn().mockResolvedValue({ ok: true, results });
+  const complete = vi.fn().mockResolvedValue(JSON.stringify(response));
+  const service = new ProductResearchService();
+  const run = () =>
+    service.executeResearch('supplement-id', {
+      jobRepository,
+      searchClient: { search },
+      llm: { complete, getModel: async () => 'fixture-model' },
+    } as never);
+  return { search, complete, jobRepository, run };
+}
+
+it('runs at most two question searches and settles a separately anchored answer', async () => {
+  const { run, search, complete, jobRepository } = fixture(matched);
+  expect(await run()).toMatchObject({
+    answer: matched.answer,
+    anchors: matched.anchors,
+    unresolvedReason: null,
+    sources: [{ id: 's1', url: sources[0]!.url }],
+  });
+  expect(search.mock.calls.map(call => call[0])).toEqual([`site:example.com ${question}`, `example.com ${question}`]);
+  expect(search.mock.calls.map(call => call[1])).toEqual([3, 2]);
+  expect(complete).toHaveBeenCalledOnce();
+  expect(complete.mock.calls[0]?.[1]).toContain(question);
+  expect(complete.mock.calls[0]?.[2]).toMatchObject({ supplement: true });
+  expect(jobRepository.completeJob).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ jobId: 'supplement-id' })
+  );
+});
+
+it('records missing sources without asking the model to answer', async () => {
+  const { run, complete } = fixture(matched, []);
+  expect(await run()).toMatchObject({ answer: null, anchors: [], sources: [], unresolvedReason: expect.any(String) });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    ...matched,
+    anchors: [{ sourceId: 's1', excerpt: '인용문이 출처에 없습니다.' }],
+    passageAssessments: [
+      ...matched.passageAssessments,
+      { sourceId: 's2', passageIndex: 0, assessment: 'INSUFFICIENT' },
+    ],
+  },
+  {
+    ...matched,
+    passageAssessments: [...matched.passageAssessments, { sourceId: 's2', passageIndex: 0, assessment: 'CONFLICTS' }],
+  },
+  matched,
+  {
+    ...matched,
+    anchors: [{ sourceId: 's2', excerpt: sources[1]!.description }],
+    passageAssessments: [
+      { sourceId: 's1', passageIndex: 0, assessment: 'INSUFFICIENT' },
+      { sourceId: 's2', passageIndex: 0, assessment: 'SUPPORTS' },
+    ],
+  },
+])('keeps unsupported or disputed answers unresolved', async response => {
+  const { run } = fixture(response, sources);
+  expect(await run()).toMatchObject({ answer: null, anchors: [], unresolvedReason: expect.any(String) });
+});
+
+it('requires separate assessments of every retained passage from the same source', async () => {
+  const hit = { ...sources[0]!, extraSnippets: [sources[1]!.description] };
+  const conflictingPassage = { sourceId: 's1', passageIndex: 1, assessment: 'CONFLICTS' };
+  const classified = fixture({ ...matched, passageAssessments: [...matched.passageAssessments, conflictingPassage] }, [
+    hit,
+  ]);
+  expect(await classified.run()).toMatchObject({ answer: null, unresolvedReason: '검색 출처의 설명이 서로 다릅니다.' });
+  expect(await fixture(matched, [hit]).run()).toMatchObject({
+    answer: null,
+    unresolvedReason: '모든 검색 발췌를 검토한 답변을 확인할 수 없습니다.',
+  });
+});
+
+it('retries a failed result write without copying private database parameters into the job error', async () => {
+  const { run, jobRepository } = fixture(matched);
+  jobRepository.completeJob.mockRejectedValueOnce(new Error('Failed query: params: synthetic-private-excerpt'));
+  await run();
+  expect(jobRepository.retryJobLease).toHaveBeenCalledExactlyOnceWith({
+    jobId: 'supplement-id',
+    leaseToken: expect.any(String),
+    errorCode: 'RETRY_EXHAUSTED',
+    errorMessage: '리서치 실행 중 오류가 발생했습니다.',
+  });
+});
+
+it('rejects an exact substring that removes the platform qualifier', async () => {
+  const excerpt = 'iOS에서 지원합니다.';
+  const { run } = fixture({ ...matched, answer: excerpt, anchors: [{ sourceId: 's1', excerpt }] }, [
+    {
+      ...sources[0]!,
+      description: `Android에서는 지원하지 않으며 iOS에서 지원합니다.`,
+    },
+  ]);
+  expect(await run()).toMatchObject({ answer: null, anchors: [], unresolvedReason: expect.any(String) });
+});
+
+it('keeps an answer unresolved if its source passages cannot fit together in description evidence', async () => {
+  const first = '가'.repeat(290);
+  const second = 'iOS 17 이상에서만 사용할 수 있습니다.';
+  const { run } = fixture(
+    {
+      ...matched,
+      answer: `${first}\n${second}`,
+      anchors: [
+        { sourceId: 's1', excerpt: first },
+        { sourceId: 's1', excerpt: second },
+      ],
+      passageAssessments: [...matched.passageAssessments, { sourceId: 's1', passageIndex: 1, assessment: 'SUPPORTS' }],
+    },
+    [{ ...sources[0]!, description: first, extraSnippets: [second] }]
+  );
+  expect(await run()).toMatchObject({ answer: null, anchors: [], unresolvedReason: expect.any(String) });
+});
+
+it('keeps a conflicting top-ranked passage when both searches found the same source', async () => {
+  const conflict = '이 기능은 Android에서만 지원합니다.';
+  const initial = sources[0]!;
+  const { run, search, complete } = fixture(matched);
+  search
+    .mockResolvedValueOnce({
+      ok: true,
+      results: [
+        { ...initial, url: initial.url + '#ios', extraSnippets: ['첫 발췌', '두 번째 발췌', '세 번째 발췌'] },
+        {
+          ...initial,
+          url: initial.url + '#settings',
+          description: '설정 안내',
+          extraSnippets: ['배경 설정', '계정 설정'],
+        },
+      ],
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      results: [{ ...initial, url: initial.url + '#support', description: conflict }],
+    });
+  expect(await run()).toMatchObject({
+    answer: null,
+    unresolvedReason: '같은 출처에서 찾은 발췌를 모두 검토할 수 없습니다.',
+    sources: [{ extraSnippets: [conflict, '설정 안내', '첫 발췌'] }],
+  });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it('does not resolve a question when all primary passages for a source cannot fit', async () => {
+  const initial = sources[0]!;
+  const hit = (description: string) => ({ ...initial, description });
+  const { run, search, complete } = fixture(matched);
+  search
+    .mockResolvedValueOnce({
+      ok: true,
+      results: [hit('첫 검색 결과 하나'), hit('첫 검색 결과 둘'), hit('첫 검색 결과 셋')],
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      results: [hit('두 번째 검색 결과 하나'), hit('두 번째 검색 결과 둘')],
+    });
+  expect(await run()).toMatchObject({
+    answer: null,
+    unresolvedReason: '같은 출처에서 찾은 발췌를 모두 검토할 수 없습니다.',
+  });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it('keeps the answer unresolved when a conflicting extra passage cannot fit', async () => {
+  const source = sources[0]!;
+  const { run, search, complete } = fixture(matched);
+  search
+    .mockResolvedValueOnce({
+      ok: true,
+      results: [{ ...source, extraSnippets: ['배경 설정', '화면 설정', '계정 설정'] }],
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      results: [{ ...source, extraSnippets: ['이 기능은 Android에서만 지원합니다.'] }],
+    });
+  expect(await run()).toMatchObject({
+    answer: null,
+    unresolvedReason: '같은 출처에서 찾은 발췌를 모두 검토할 수 없습니다.',
+  });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it.each([
+  { ...sources[0]!, extraSnippets: ['배경 설정', '화면 설정', '계정 설정', '이 기능은 Android에서만 지원합니다.'] },
+  { ...sources[0]!, description: `${'가'.repeat(700)} 이 기능은 Android에서만 지원합니다.` },
+])('does not answer after clipping provider passages from a single search hit', async source => {
+  const { run, complete } = fixture(matched, [source]);
+  expect(await run()).toMatchObject({
+    answer: null,
+    unresolvedReason: '같은 출처에서 찾은 발췌를 모두 검토할 수 없습니다.',
+  });
+  expect(complete).not.toHaveBeenCalled();
+});

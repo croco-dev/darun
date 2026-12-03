@@ -13,6 +13,7 @@ export type ReviewedResearchFeature = {
 
 export type ValidatedReviewedProductInput = {
   researchJobId: string;
+  supplementIds?: string[];
   name: string;
   slug: string;
   summary: string;

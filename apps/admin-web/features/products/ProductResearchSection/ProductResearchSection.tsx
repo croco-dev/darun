@@ -30,6 +30,7 @@ import { useImageUpload } from '@darun/utils-image-upload';
 import { Link, useNavigate, useSearchParams } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ProductResearchSupplements, useProductResearchSupplements } from './ProductResearchSupplements';
 import {
   ResearchFieldEvidence,
   ResearchProposalValues,
@@ -230,6 +231,7 @@ type RetryResearchVariables = { jobId: string; input?: { requestId?: string } };
 type MaterializeVariables = {
   input: {
     researchJobId: string;
+    supplementIds?: string[];
     name: string;
     slug: string;
     summary: string;
@@ -282,6 +284,16 @@ export const ProductResearchSection = () => {
   const [uploadedLogoUrl, setUploadedLogoUrl] = useState<string | null>(null);
   const [isMaterializing, setIsMaterializing] = useState(false);
   const materializePendingRef = useRef(false);
+  const supplementAcceptanceRef = useRef(new Set<string>());
+  const [acceptingSupplementOn, setAcceptingSupplementOn] = useState<ReadonlySet<string>>(() => new Set());
+  const onSupplementAcceptance = useCallback((jobId: string, working: boolean) => {
+    if (working) {
+      supplementAcceptanceRef.current.add(jobId);
+    } else {
+      supplementAcceptanceRef.current.delete(jobId);
+    }
+    setAcceptingSupplementOn(new Set(supplementAcceptanceRef.current));
+  }, []);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
   const [logoInputKey, setLogoInputKey] = useState(0);
   const [isPolling, setIsPolling] = useState(false);
@@ -339,6 +351,7 @@ export const ProductResearchSection = () => {
   const normalizedOfficialUrl = normalizeResearchRequestUrl(officialUrl);
   const urlCandidates = useExistingProductCandidates('', normalizeResearchCandidateUrl(officialUrl));
   const canReviewCandidates = Boolean(result && !materializedSlug && !job?.materializedProductId);
+  const supplements = useProductResearchSupplements(canReviewCandidates && job?.status === 'completed' ? job.id : null);
   const reviewCandidates = useExistingProductCandidates(
     canReviewCandidates ? normalizeReviewedResearchText(review.name) : '',
     canReviewCandidates ? (normalizeReviewedResearchUrl(review.officialUrl.trim() || job?.officialUrl || '') ?? '') : ''
@@ -887,7 +900,14 @@ export const ProductResearchSection = () => {
 
   const handleMaterialize = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (materializedSlug || materializePendingRef.current || reviewCandidates.status === 'loading') return;
+    if (
+      materializedSlug ||
+      materializePendingRef.current ||
+      !supplements.ready ||
+      reviewCandidates.status === 'loading' ||
+      (jobId && supplementAcceptanceRef.current.has(jobId))
+    )
+      return;
     if (tagsError) {
       notifications.show({ message: tagsError, color: 'red' });
       return;
@@ -907,6 +927,7 @@ export const ProductResearchSection = () => {
     // 대체된 조회의 응답 권한뿐 아니라 대기도 종료하되 현재 job·근거·편집값은 유지한다.
     setJobLookup(previous => ({ ...previous, loading: false }));
     const submittedJobId = jobId;
+    const supplementIds = supplements.records.filter(item => item.accepted).map(item => item.id);
     const isCurrent = () => requestSeqRef.current === submittedSeq && jobIdRef.current === submittedJobId;
     setActionError(null);
     materializePendingRef.current = true;
@@ -922,6 +943,7 @@ export const ProductResearchSection = () => {
         variables: {
           input: {
             researchJobId: submittedJobId,
+            ...(supplementIds.length ? { supplementIds } : {}),
             name: review.name.trim(),
             slug: review.slug.trim(),
             summary: review.summary.trim(),
@@ -1184,6 +1206,15 @@ export const ProductResearchSection = () => {
               )}
             </div>
 
+            {canReviewCandidates && job?.status === 'completed' && (
+              <ProductResearchSupplements
+                key={job.id}
+                parentJobId={job.id}
+                supplements={supplements}
+                disabled={isMaterializing || acceptingSupplementOn.has(job.id)}
+                onAcceptance={onSupplementAcceptance}
+              />
+            )}
             <form onSubmit={handleMaterialize} aria-busy={isMaterializing}>
               <fieldset disabled={isMaterializing || Boolean(materializedSlug)} className="flex min-w-0 flex-col gap-3">
                 <AdminField label="서비스 이름">
@@ -1460,6 +1491,8 @@ export const ProductResearchSection = () => {
                       color="primary"
                       disabled={
                         isMaterializing ||
+                        !supplements.ready ||
+                        (jobId !== null && acceptingSupplementOn.has(jobId)) ||
                         job?.status !== 'completed' ||
                         hasFeatureErrors ||
                         reviewCandidates.status === 'loading'

@@ -142,6 +142,8 @@ export type {
   ResearchEvidenceType,
   ResearchRelationToInput,
   ProductResearchDraftV1,
+  ProductResearchSupplement,
+  ProductResearchSupplementResult,
 } from './entities/ProductResearchJobEntity';
 export const PRODUCT_RESEARCH_DRAFT_VERSION = 1 as const;
 export { RESEARCH_LIMITS } from './services/ProductResearchSource';
@@ -150,6 +152,7 @@ export { ProductResearchGeneratorToken } from './services/ProductResearchGenerat
 export type { NormalizedResearchSource, RawSearchSource } from './services/ProductResearchSource';
 export {
   normalizeResearchSources,
+  normalizeResearchSourceUrl,
   hashSourceSnapshot,
   isAnchorExcerptPresent,
   isSameHostOrSubdomain,

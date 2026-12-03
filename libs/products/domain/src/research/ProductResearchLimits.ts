@@ -43,3 +43,5 @@ export function inspectReviewedResearchFeature(feature: ReviewedResearchFeature)
     emojiTooLong: emoji.length > PRODUCT_RESEARCH_FEATURE_EMOJI_MAX_LENGTH,
   };
 }
+export const PRODUCT_RESEARCH_SUPPLEMENT_QUESTION_LIMIT = 500;
+export const PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT = 300;

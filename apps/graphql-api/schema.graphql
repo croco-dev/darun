@@ -892,6 +892,7 @@ input MaterializeResearchedProductInput {
   researchJobId: String!
   slug: String!
   summary: String!
+  supplementIds: [ID!]
   tags: [String!]!
 }
 
@@ -944,6 +945,7 @@ type Mutation {
   replaceProductScreenshotImage(input: ReplaceProductScreenshotImageInput!): Screenshot!
   requestProductFeatureResearch(input: RequestProductFeatureResearchInput!): ProductResearchJob!
   requestProductResearch(input: RequestProductResearchInput!): ProductResearchJob!
+  requestProductResearchSupplement(input: RequestProductResearchSupplementInput!): ProductResearchSupplement!
   requestProductTranslation(productId: String, slug: String): TranslationJob!
   requestTranslation(entityId: String!, entityType: String!, fields: [String!]!): TranslationJob!
   restoreAdminProductContent(input: RestoreAdminProductContentInput!): Product!
@@ -965,6 +967,7 @@ type Mutation {
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
   setProductFeatureArchived(input: SetProductFeatureArchivedInput!): UpdateProductFeaturePayload!
+  setProductResearchSupplementAcceptance(accepted: Boolean!, id: ID!, parentJobId: ID!): ProductResearchSupplement!
   setVisualFlowSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   setVisualScreenshotSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   signImageUpload(input: SignImageUploadInput!): SignImageUploadPayload!
@@ -1278,6 +1281,24 @@ type ProductResearchJob {
   updatedAt: DateTimeISO!
 }
 
+type ProductResearchSupplement {
+  accepted: Boolean!
+  anchors: [ResearchAnchorGraph!]!
+  answer: String
+  errorMessage: String
+  id: ID!
+  parentJobId: ID!
+  question: String!
+  sources: [ResearchSourceGraph!]!
+  status: String!
+  unresolvedReason: String
+}
+
+type ProductResearchSupplementWorkspace {
+  jobs: [ProductResearchSupplement!]!
+  parentJobId: ID!
+}
+
 input PublishMagazineInput {
   expectedRevision: Int!
   slug: String!
@@ -1370,6 +1391,7 @@ type Query {
   productDescriptionJobPage(after: String, first: Int, status: String): ProductDescriptionJobPage!
   productDescriptionJobs(limit: Int, offset: Int, status: String): [ProductDescriptionJob!]!
   productResearchJob(id: String!): ProductResearchJob
+  productResearchSupplements(parentJobId: ID!): ProductResearchSupplementWorkspace!
   productsByCategory(after: String, first: Int! = 24, locale: String! = "ko", slug: String!): ProductConnection!
   productsCount: Int!
   publishedMagazines(after: String, first: Int): PublishedMagazineConnection!
@@ -1436,6 +1458,12 @@ input RequestProductFeatureResearchInput {
 
 input RequestProductResearchInput {
   officialUrl: String!
+  requestId: String!
+}
+
+input RequestProductResearchSupplementInput {
+  parentJobId: ID!
+  question: String!
   requestId: String!
 }
 

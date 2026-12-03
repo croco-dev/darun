@@ -15,7 +15,7 @@ export { withRetry, RetryableError, AbortError, isAbortError, isRetryableError }
 export type { RetryOptions } from './withRetry';
 export { withTimeout, withAbortableStage } from './withTimeout';
 export type { AbortableStageOptions } from './withTimeout';
-export { BraveSearchClient } from './search/BraveSearchClient';
+export { BRAVE_SEARCH_ENDPOINT, BRAVE_SEARCH_MAX_QUERY_LENGTH, BraveSearchClient } from './search/BraveSearchClient';
 export type { WebSearchResult, WebSearchFailureCode, WebSearchOutcome, WebSearchKeyProvider } from './search/types';
 export {
   JOB_MAX_ATTEMPTS,

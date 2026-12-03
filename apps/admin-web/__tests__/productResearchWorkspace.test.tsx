@@ -103,6 +103,9 @@ type Scenario = {
   requestJobs: Array<{ id: string; officialUrl: string }>;
   requestInputs: Array<{ requestId: string; officialUrl: string }>;
   retryInputs: unknown[];
+  supplementRecords?: Array<Record<string, unknown>>;
+  supplementLookupGate?: Promise<void>;
+  supplementAcceptanceGate?: Promise<void>;
 };
 
 function makeClient(scenario: Scenario) {
@@ -198,6 +201,28 @@ function makeClient(scenario: Scenario) {
               },
             },
           });
+        } else if (name === 'ProductResearchSupplementsWorkspace') {
+          void Promise.resolve(scenario.supplementLookupGate).then(() => {
+            observer.next({
+              data: {
+                productResearchSupplements: {
+                  parentJobId: operation.variables.parentJobId,
+                  jobs: scenario.supplementRecords ?? [],
+                },
+              },
+            });
+            observer.complete();
+          });
+          return;
+        } else if (name === 'SetProductResearchSupplementAcceptanceWorkspace') {
+          const item = scenario.supplementRecords?.find(record => record.id === operation.variables.id);
+          if (!item) throw new Error('Missing supplement fixture');
+          void Promise.resolve(scenario.supplementAcceptanceGate).then(() => {
+            item.accepted = operation.variables.accepted;
+            observer.next({ data: { setProductResearchSupplementAcceptance: { id: item.id } } });
+            observer.complete();
+          });
+          return;
         } else if (name === 'MaterializeResearchedProductWorkspace') {
           scenario.materializeVars.push(operation.variables);
           observer.next({
@@ -356,6 +381,10 @@ function makeRaceClient(handlers: {
       }
       if (name === 'CategoriesOnResearchWorkspace') {
         respond({ categories: handlers.categories ?? [] });
+        return;
+      }
+      if (name === 'ProductResearchSupplementsWorkspace') {
+        respond({ productResearchSupplements: { parentJobId: operation.variables.parentJobId, jobs: [] } });
         return;
       }
       throw new Error(`unexpected operation ${name}`);
@@ -1029,6 +1058,97 @@ it('초안 저장 실패를 알리고 입력을 유지한 채 같은 화면에�
 });
 
 describe('admin research workspace flow', () => {
+  it('keeps the edited draft and sends only the explicitly accepted supplement at registration', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [completedJob];
+    const accept = Promise.withResolvers<void>();
+    scenario.supplementAcceptanceGate = accept.promise;
+    const read = Promise.withResolvers<void>();
+    scenario.supplementLookupGate = read.promise;
+    const usable = {
+      id: 'mobile-evidence',
+      parentJobId: 'job-1',
+      question: '모바일에서도 사용할 수 있나요?',
+      status: 'completed',
+      accepted: false,
+      answer: 'iOS에서 사용할 수 있습니다.',
+      unresolvedReason: null,
+      errorMessage: null,
+      sources: [
+        {
+          __typename: 'ResearchSourceGraph',
+          id: 's1',
+          title: 'iOS 안내',
+          url: 'https://example.com/ios',
+          hostname: 'example.com',
+          snippet: 'iOS에서 지원합니다.',
+          extraSnippets: [],
+        },
+      ],
+      anchors: [{ sourceId: 's1', excerpt: 'iOS에서 지원합니다.' }],
+    };
+    const unresolved = {
+      ...usable,
+      id: 'android-evidence',
+      question: 'Android도 지원하나요?',
+      answer: null,
+      unresolvedReason: '두 출처의 설명이 다릅니다.',
+      sources: [
+        {
+          ...usable.sources[0],
+          title: 'Android 안내',
+          url: 'https://example.com/android',
+          snippet: '플랫폼 지원 안내',
+          extraSnippets: ['Android에서는 지원하지 않습니다.'],
+        },
+      ],
+      anchors: [],
+    };
+    scenario.supplementRecords = [usable, unresolved];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const name = await screen.findByRole('textbox', { name: '서비스 이름' });
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: '검토 내용으로 미발행 생성' });
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(name.closest('form')!);
+    expect(scenario.materializeVars).toHaveLength(0);
+    await act(async () => read.resolve());
+    fireEvent.change(name, { target: { value: '편집 중인 이름' } });
+    const open = async (question: string) => {
+      const details = (await screen.findByText(question)).closest('details')!;
+      details.open = true;
+      return within(details);
+    };
+    const first = await open(usable.question);
+    const second = await open(unresolved.question);
+    expect((first.getByRole('link', { name: 'iOS 안내' }) as HTMLAnchorElement).href).toBe('https://example.com/ios');
+    expect((second.getByRole('link', { name: 'Android 안내' }) as HTMLAnchorElement).href).toBe(
+      'https://example.com/android'
+    );
+    expect(second.getByText(/미확인/)).toBeTruthy();
+    expect(second.getByText('Android에서는 지원하지 않습니다.')).toBeTruthy();
+    expect(second.queryByRole('button', { name: '소개 근거로 채택' })).toBeNull();
+    fireEvent.click(first.getByRole('button', { name: '소개 근거로 채택' }));
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(name.closest('form')!);
+    expect(scenario.materializeVars).toHaveLength(0);
+    await act(async () => accept.resolve());
+    await first.findByRole('button', { name: '근거 채택 해제' });
+    expect((name as HTMLInputElement).value).toBe('편집 중인 이름');
+    fireEvent.change(screen.getByRole('textbox', { name: '또는 로고 URL 직접 입력' }), {
+      target: { value: 'https://example.com/logo.png' },
+    });
+    fireEvent.submit(name.closest('form')!);
+    await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+    expect(scenario.materializeVars[0]).toMatchObject({
+      input: { name: '편집 중인 이름', researchJobId: 'job-1', supplementIds: ['mobile-evidence'] },
+    });
+  });
+
   it('로고 업로드부터 등록 응답까지 모든 검토 입력을 잠그고 실패 뒤 같은 업로드와 초안으로 재시도한다', async () => {
     const upload = Promise.withResolvers<Response>();
     vi.stubGlobal(
@@ -2169,6 +2289,11 @@ describe('admin research workspace flow', () => {
         if (name === 'CategoriesOnResearchWorkspace') {
           observer.next({ data: { categories: [] } });
           observer.complete();
+        } else if (name === 'ProductResearchSupplementsWorkspace') {
+          observer.next({
+            data: { productResearchSupplements: { parentJobId: operation.variables.parentJobId, jobs: [] } },
+          });
+          observer.complete();
         }
       });
     });
@@ -2245,6 +2370,11 @@ describe('admin research workspace flow', () => {
         }
         if (name === 'CategoriesOnResearchWorkspace') {
           observer.next({ data: { categories: [] } });
+          observer.complete();
+        } else if (name === 'ProductResearchSupplementsWorkspace') {
+          observer.next({
+            data: { productResearchSupplements: { parentJobId: operation.variables.parentJobId, jobs: [] } },
+          });
           observer.complete();
         }
       });
@@ -3163,8 +3293,8 @@ describe('research registration action ownership with real Apollo', () => {
     });
     await screen.findByDisplayValue('Linear');
     expect(screen.getByText(/작업 ID: job-new · 상태: completed/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: '검토 내용으로 미발행 생성' }) as HTMLButtonElement).disabled).toBe(
-      false
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: '검토 내용으로 미발행 생성' }).disabled).toBe(false)
     );
   });
 

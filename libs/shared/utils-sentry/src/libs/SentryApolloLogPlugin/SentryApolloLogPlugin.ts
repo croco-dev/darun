@@ -33,6 +33,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['updateProductScreenshot', ['expectedImageUrl', ...SCREENSHOT_CAPTURE_INPUT_FIELDS]],
   ['createProduct', ['officialUrl']],
   ['requestProductFeatureResearch', ['officialUrl']],
+  ['requestProductResearchSupplement', ['question']],
   ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);
 const PRIVATE_MUTATION_IDENTIFIER_ARGUMENTS = new Map([
@@ -442,14 +443,6 @@ function createCredentialRedactors(secrets: ReadonlySet<string>, propertyNames: 
       };
     });
   const redactText = (value: string, input = false) => {
-    // Remove the search from copied HTTP URLs/targets too, not just event.request.
-    // This also covers legal percent encodings of otherwise unreserved characters.
-    const searchStart = value.indexOf('?');
-    if (searchStart >= 0 && new URLSearchParams(value.slice(searchStart + 1)).has('query')) {
-      value = value.slice(0, searchStart);
-    } else if (/(?:^|&)query=/.test(value)) {
-      value = REDACTED;
-    }
     for (const { pattern, inputOnly } of patterns) {
       if (input || !inputOnly) value = value.replace(pattern, REDACTED);
     }
@@ -738,9 +731,20 @@ function redactSentryRequestCredentials<T extends Sentry.Event>(event: T): T | n
   // Dropping the event also drops copies of the input embedded in exception or SDK data.
   if (identifierBudget.exceeded) return null;
   const { redactText, redactKey, redactSpanCookieName } = createCredentialRedactors(secrets, propertyNames);
+  const redactEgressText = (value: string, input = false) => {
+    const redacted = redactText(value, input);
+    // Strip copied GraphQL URL searches only at egress, after scoped processors can redact whole values.
+    const searchStart = value.indexOf('?');
+    if (searchStart >= 0 && new URLSearchParams(value.slice(searchStart + 1)).has('query')) {
+      const prefix = redactText(value.slice(0, searchStart), input);
+      // A private value can span '?'. Keep the prefix only if full-value redaction kept that boundary.
+      return redacted.startsWith(`${prefix}?`) ? prefix : REDACTED;
+    }
+    return /(?:^|&)query=/.test(value) ? REDACTED : redacted;
+  };
   const redacted = redactCredentialEvent(
     sendingEvent,
-    redactText,
+    redactEgressText,
     redactKey,
     redactSpanCookieName,
     identifierBudget.integers

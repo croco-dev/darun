@@ -43,7 +43,9 @@ export const handler: SQSHandler = async (event: SQSEvent, context): Promise<voi
                   ],
                   undefined,
                   {
-                    responseFormat: ProductResearchService.researchResponseFormat(),
+                    responseFormat: options?.supplement
+                      ? ProductResearchService.supplementResponseFormat()
+                      : ProductResearchService.researchResponseFormat(),
                     signal: options?.signal ?? workerOptions.signal,
                   }
                 );

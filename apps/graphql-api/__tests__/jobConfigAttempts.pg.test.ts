@@ -7,7 +7,11 @@ import {
   CategoryRepositoryToken,
   ProductResearchJobRepositoryToken,
 } from '@darun/products-domain';
-import { ProductDescriptionJobService, ProductResearchService } from '@darun/products-service';
+import {
+  ProductDescriptionJobService,
+  ProductResearchQueueService,
+  ProductResearchService,
+} from '@darun/products-service';
 import {
   PostgresqlLlmSettingRepository,
   PostgresqlTranslationJobRepository,
@@ -53,7 +57,10 @@ import { ProductDescriptionGeneratorImpl } from '../../../libs/products/datasour
 import { ProductMutationResolver } from '../../../libs/products/feature/src/Product.mutation.resolver';
 import { ProductDescriptionMutationResolver } from '../../../libs/products/feature/src/ProductDescription.mutation.resolver';
 import { ProductDescriptionQueryResolver } from '../../../libs/products/feature/src/ProductDescription.query.resolver';
-import { ProductResearchQueryResolver } from '../../../libs/products/feature/src/ProductResearch.resolver';
+import {
+  ProductResearchMutationResolver,
+  ProductResearchQueryResolver,
+} from '../../../libs/products/feature/src/ProductResearch.resolver';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { translationJobs } from '../../../libs/translation/datasource/src/entities/TranslationJobSchema';
 import { translations } from '../../../libs/translation/datasource/src/entities/TranslationSchema';
@@ -251,10 +258,10 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     await connection?.end({ timeout: 5 });
   });
 
-  async function deliver(worker: SQSHandler, payload: object, remainingMs = 300_000) {
+  async function deliver(worker: SQSHandler, payload: object | string, remainingMs = 300_000) {
     await worker(
       {
-        Records: [{ messageId: randomUUID(), body: JSON.stringify(payload) }],
+        Records: [{ messageId: randomUUID(), body: typeof payload === 'string' ? payload : JSON.stringify(payload) }],
       } as SQSEvent,
       { getRemainingTimeInMillis: () => remainingMs } as Context,
       () => {}
@@ -419,6 +426,239 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
     await expect(deliver(researchWorker, { jobId: randomUUID() })).rejects.toThrow('Research queue identity mismatch');
     expect(transport.search).not.toHaveBeenCalled();
     expect(transport.create).not.toHaveBeenCalled();
+  });
+
+  async function insertSupplementParent() {
+    const [parent] = await db
+      .insert(productResearchJobs)
+      .values({
+        requestKey: randomUUID(),
+        officialUrl: 'https://example.test/',
+        status: 'completed',
+        sourceSnapshotHash: 'parent-snapshot',
+        resultJson: JSON.stringify({ version: 1, sources: [], sourceSnapshotHash: 'parent-snapshot' }),
+      })
+      .returning();
+    return parent!;
+  }
+
+  async function requestSupplement(parentJobId: string, question: string) {
+    const queueUrl = 'https://sqs.ap-northeast-2.amazonaws.com/000000000000/synthetic-product-research';
+    const send = vi.fn(async (_command: { input: { QueueUrl: string; MessageBody: string } }) => ({}));
+    const queue = Object.assign(new ProductResearchQueueService(), { getClient: () => ({ send }) });
+    const resolver = new ProductResearchMutationResolver(
+      research,
+      Container.get(CategoryRepositoryToken),
+      undefined as never,
+      Container.get(ProductResearchService),
+      undefined as never,
+      queue,
+      client,
+      Container.get(LlmSettingService)
+    );
+    const queryResolver = new ProductResearchQueryResolver(research);
+    const server = new ApolloServer<GraphQLContext>({
+      schema: buildSchemaSync({
+        resolvers: [ProductResearchMutationResolver, ProductResearchQueryResolver],
+        authChecker: createAuthChecker(),
+        container: { get: target => (target === ProductResearchMutationResolver ? resolver : queryResolver) },
+      }),
+      formatError: (formatted, error) => formatServerError(formatted, error, false),
+    });
+    const originalQueueUrl = process.env['PRODUCT_RESEARCH_QUEUE_URL'];
+    process.env['PRODUCT_RESEARCH_QUEUE_URL'] = queueUrl;
+    try {
+      const response = await server.executeOperation<{ requestProductResearchSupplement: { id: string } }>(
+        {
+          query: `mutation($input: RequestProductResearchSupplementInput!) {
+            requestProductResearchSupplement(input: $input) { id }
+          }`,
+          variables: { input: { parentJobId, requestId: randomUUID(), question } },
+        },
+        {
+          contextValue: {
+            requestId: 'research-supplement',
+            getUserId: async () => 'fixture-user',
+            getUserIdOrThrow: async () => 'fixture-user',
+            getRoles: async () => [AuthRole.Admin],
+          },
+        }
+      );
+      if (response.body.kind !== 'single') throw new Error('Expected one GraphQL response');
+      expect(response.body.singleResult.errors).toBeUndefined();
+      const id = response.body.singleResult.data!.requestProductResearchSupplement.id;
+      expect(send).toHaveBeenCalledOnce();
+      const { QueueUrl, MessageBody } = send.mock.calls[0]![0].input;
+      expect(QueueUrl).toBe(queueUrl);
+      expect(JSON.parse(MessageBody)).toEqual({ jobId: id });
+      return { id, messageBody: MessageBody };
+    } finally {
+      if (originalQueueUrl === undefined) delete process.env['PRODUCT_RESEARCH_QUEUE_URL'];
+      else process.env['PRODUCT_RESEARCH_QUEUE_URL'] = originalQueueUrl;
+      await server.stop();
+    }
+  }
+
+  it('GraphQL 보충 요청의 큐 메시지를 처리하고 재배달에서 검색과 인용을 보존한다', async () => {
+    const parent = await insertSupplementParent();
+    const question = `모바일 기능 지원 범위 ${'가'.repeat(450)} iOS 17에서만 가능한가요?`;
+    const job = await requestSupplement(parent.id, question);
+    transport.realBrave = true;
+    const excerpt = '이 기능은 iOS 17에서만 제공됩니다.';
+    transport.fetch.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            web: {
+              results: [
+                {
+                  title: '합성 모바일 기능 안내',
+                  url: 'https://example.test/docs//',
+                  description: '가'.repeat(699) + '\uD83D',
+                  extra_snippets: [excerpt],
+                },
+              ],
+            },
+          })
+        )
+    );
+    transport.create.mockRejectedValue(new APIConnectionError({ message: 'synthetic retryable connection failure' }));
+
+    await deliver(researchWorker, job.messageBody);
+    expect(await research.findById(job.id)).toMatchObject({
+      status: 'pending',
+      attemptCount: 1,
+      supplement: { result: null, searches: [expect.any(Array), expect.any(Array)] },
+    });
+    const queries = transport.fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('q')!);
+    expect(queries).toHaveLength(2);
+    expect(transport.fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('count'))).toEqual([
+      '3',
+      '2',
+    ]);
+    expect(queries[0]).toContain('모바일 기능 지원 범위');
+    expect(queries[1]).toContain('iOS 17에서만 가능한가요?');
+    expect(queries.every(query => query.length <= 400)).toBe(true);
+
+    await db
+      .update(productResearchJobs)
+      .set({ runNotBefore: new Date(0), nextDispatchAt: new Date(0) })
+      .where(eq(productResearchJobs.id, job.id));
+    expect(await research.findRecoverableJobs({ now: new Date() })).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: job.id })])
+    );
+    transport.create.mockReset().mockResolvedValue({
+      choices: [
+        {
+          message: {
+            role: 'assistant',
+            content: JSON.stringify({
+              answer: excerpt,
+              unresolvedReason: null,
+              anchors: [{ sourceId: 's1', excerpt }],
+              passageAssessments: [
+                { sourceId: 's1', passageIndex: 0, assessment: 'INSUFFICIENT' },
+                { sourceId: 's1', passageIndex: 1, assessment: 'SUPPORTS' },
+              ],
+            }),
+          },
+          finish_reason: 'stop',
+        },
+      ],
+    });
+    await deliver(researchWorker, job.messageBody);
+    expect(transport.fetch).toHaveBeenCalledTimes(2);
+    expect(transport.create.mock.calls[0]?.[0].response_format).toMatchObject({
+      json_schema: {
+        name: 'product_research_supplement',
+        schema: { required: expect.arrayContaining(['passageAssessments']) },
+      },
+    });
+    expect(await research.findById(job.id)).toMatchObject({
+      status: 'completed',
+      attemptCount: 2,
+      supplement: {
+        parentSourceSnapshotHash: parent.sourceSnapshotHash,
+        searches: [],
+        result: { answer: excerpt, sources: [{ url: 'https://example.test/docs/', snippet: '가'.repeat(699) + '�' }] },
+      },
+    });
+    expect((await db.select().from(productResearchJobs).where(eq(productResearchJobs.id, parent.id)))[0]).toEqual(
+      parent
+    );
+  }, 15_000);
+
+  it('검색 응답 저장 중 중단된 보충 작업은 재배달되어도 이미 사용한 검색 슬롯을 재호출하지 않는다', async () => {
+    const parent = await insertSupplementParent();
+    const job = await requestSupplement(parent.id, 'iOS에서도 이 기능을 쓸 수 있나요?');
+    const saveSearches = research.saveSupplementSearches.bind(research);
+    const interrupted = vi.spyOn(research, 'saveSupplementSearches').mockImplementation(async input => {
+      if (input.searches[0]) throw new DOMException('synthetic worker interruption before response save', 'AbortError');
+      return saveSearches(input);
+    });
+    try {
+      await deliver(researchWorker, job.messageBody);
+    } finally {
+      interrupted.mockRestore();
+    }
+    expect(transport.search.mock.calls.map(call => call[1])).toEqual([3]);
+    expect(await research.findById(job.id)).toMatchObject({
+      status: 'in_progress',
+      attemptCount: 1,
+      supplement: { result: null, searches: [null] },
+    });
+
+    await db
+      .update(productResearchJobs)
+      .set({ leaseUntil: new Date(0) })
+      .where(eq(productResearchJobs.id, job.id));
+    await deliver(researchWorker, job.messageBody);
+
+    expect(transport.search.mock.calls.map(call => call[1])).toEqual([3, 2]);
+    expect(transport.create).not.toHaveBeenCalled();
+    expect(await research.findById(job.id)).toMatchObject({
+      status: 'completed',
+      attemptCount: 2,
+      supplement: { result: { answer: null, unresolvedReason: '일부 검색에 실패해 답변을 확인할 수 없습니다.' } },
+    });
+  });
+
+  it('Brave 응답에서 발췌가 잘리면 워커가 보충 답변을 미확인으로 저장한다', async () => {
+    const parent = await insertSupplementParent();
+    const job = await requestSupplement(parent.id, 'iOS에서도 이 기능을 쓸 수 있나요?');
+    transport.realBrave = true;
+    const excerpt = '이 기능은 iOS에서도 사용할 수 있습니다.';
+    const longExcerpt = `${'가'.repeat(700)} 다만 이 기능은 데스크톱에서만 지원합니다.`;
+    transport.fetch.mockImplementation(async () =>
+      Response.json({
+        web: {
+          results: [
+            {
+              title: '지원 환경',
+              url: 'https://example.test/docs',
+              description: excerpt,
+              extra_snippets: [longExcerpt],
+            },
+          ],
+        },
+      })
+    );
+
+    await deliver(researchWorker, job.messageBody);
+
+    expect(transport.fetch).toHaveBeenCalledTimes(2);
+    expect(transport.create).not.toHaveBeenCalled();
+    expect(await research.findById(job.id)).toMatchObject({
+      status: 'completed',
+      supplement: {
+        result: {
+          answer: null,
+          anchors: [],
+          unresolvedReason: '같은 출처에서 찾은 발췌를 모두 검토할 수 없습니다.',
+          sources: [{ snippet: excerpt, extraSnippets: ['가'.repeat(700)] }],
+        },
+      },
+    });
   });
 
   describe('실제 worker의 인용문 교정과 저장 경계', () => {

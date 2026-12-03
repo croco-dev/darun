@@ -1,7 +1,12 @@
-import type { ProductFeatureResearchChange } from '@darun/products-domain';
+import type {
+  ProductFeatureResearchChange,
+  ProductResearchSupplement,
+  ProductResearchSupplementResult,
+} from '@darun/products-domain';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -11,6 +16,7 @@ import {
   timestamp,
   uniqueIndex,
   varchar,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { products } from './ProductSchema';
 
@@ -36,6 +42,12 @@ export const productResearchJobs = pgTable(
     runNotBefore: timestamp('run_not_before').defaultNow().notNull(),
     nextDispatchAt: timestamp('next_dispatch_at').defaultNow().notNull(),
     retryOfJobId: text('retry_of_job_id'),
+    parentJobId: text('parent_job_id').references((): AnyPgColumn => productResearchJobs.id),
+    parentSourceSnapshotHash: text('parent_source_snapshot_hash'),
+    supplementQuestion: text('supplement_question'),
+    supplementAccepted: boolean('supplement_accepted').notNull().default(false),
+    supplementResult: jsonb('supplement_result').$type<ProductResearchSupplementResult>(),
+    supplementSearches: jsonb('supplement_searches').$type<ProductResearchSupplement['searches']>(),
     materializedProductId: text('materialized_product_id'),
     appliedAt: timestamp('applied_at'),
     refreshProductId: varchar('refresh_product_id', { length: 26 }).references(() => products.id, {
@@ -45,6 +57,7 @@ export const productResearchJobs = pgTable(
     refreshAppliedRevision: bigint('refresh_applied_revision', { mode: 'bigint' }),
     refreshChanges: jsonb('refresh_changes').$type<ProductFeatureResearchChange[]>(),
     reviewedInput: jsonb('reviewed_input').$type<{
+      supplementIds?: string[];
       name: string;
       slug: string;
       summary: string;
@@ -60,6 +73,7 @@ export const productResearchJobs = pgTable(
   table => [
     index('product_research_jobs_request_key_idx').on(table.requestKey),
     index('product_research_jobs_created_at_id_idx').on(table.createdAt, table.id),
+    index('product_research_jobs_parent_job_idx').on(table.parentJobId),
     index('product_research_refresh_latest_idx')
       .on(table.refreshProductId, table.createdAt, table.id)
       .where(sql`${table.refreshProductId} is not null`),

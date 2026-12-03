@@ -197,12 +197,16 @@ beforeAll(async () => {
     } as never,
     {} as never
   );
-  const featureResearch = Object.assign(
+  const researchService = new ProductResearchService();
+  vi.spyOn(researchService, 'requestSupplement').mockImplementation(async ({ question }) => {
+    throw Object.assign(new Error(`Synthetic supplement storage failure: ${question}`), { params: [question] });
+  });
+  const research = Object.assign(
     Object.create(ProductResearchMutationResolver.prototype) as ProductResearchMutationResolver,
-    { researchService: new ProductResearchService() }
+    { researchService }
   );
   const resolvers = new Map<Function, object>([
-    [ProductResearchMutationResolver, featureResearch],
+    [ProductResearchMutationResolver, research],
     [AdminCategoryDictionaryResolver, dictionary],
     [AdminProductCategoriesResolver, categorySelection],
     [ProductFeatureComparisonResolver, comparison],
@@ -300,6 +304,32 @@ it.each([
     expect(events[0].exception?.values?.[0].value).toContain('Synthetic category storage failure');
     for (const id of [product, ...before, ...next]) expect(JSON.stringify(events[0])).not.toContain(id);
   }
+});
+
+it.each(['variables', 'inline'] as const)('보충 질문의 %s 입력을 오류 전송에서 가린다', async encoding => {
+  const privatePrefix = `private-supplement-${randomUUID()}`;
+  const question = `${privatePrefix} 내부 검토 질문 https://example.test/help?query=synthetic-ref 다시 확인할까요?`;
+  const input = { question, parentJobId: 'fixture-parent', requestId: randomUUID() };
+  const inline = Object.entries(input)
+    .map(([field, value]) => `${field}: ${JSON.stringify(value)}`)
+    .join(', ');
+  const query =
+    encoding === 'variables'
+      ? 'mutation SupplementTelemetry($input: RequestProductResearchSupplementInput!) { requestProductResearchSupplement(input: $input) { id } }'
+      : `mutation SupplementTelemetry { requestProductResearchSupplement(input: { ${inline} }) { id } }`;
+  events.length = 0;
+  const result = await server.executeOperation(
+    { query, variables: encoding === 'variables' ? { input } : {} },
+    {
+      contextValue: { getRoles: async () => [AuthRole.Admin] },
+    }
+  );
+  if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+  expect(result.body.singleResult.errors?.[0]?.path).toEqual(['requestProductResearchSupplement']);
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(events[0]?.extra?.query).toContain('SupplementTelemetry');
+  expect(JSON.stringify(events[0])).not.toContain(privatePrefix);
 });
 
 it.each(['variables', 'inline'] as const)('기능 보관 메모의 %s 입력이 오류 전송에 남지 않는다', async encoding => {

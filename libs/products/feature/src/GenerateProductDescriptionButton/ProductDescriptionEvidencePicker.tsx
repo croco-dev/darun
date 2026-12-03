@@ -110,9 +110,15 @@ export function ProductDescriptionEvidencePicker({
                     const item = option.evidence;
                     const checked = !!item && selected.has(option.id);
                     const label = option.label || option.id;
+                    const atLimit = count >= group.limit;
                     const exclusion = !item
                       ? '보낼 수 있는 정보가 부족하거나 주소가 유효하지 않습니다.'
-                      : !checked && (option.includedByDefault ? '이번 생성에서 제외' : '기본 한도로 제외');
+                      : !checked &&
+                        (atLimit
+                          ? '사용할 수 있는 개수에 도달했습니다. 다른 자료의 선택을 해제해 주세요.'
+                          : option.includedByDefault
+                            ? '이번 생성에서 제외'
+                            : '선택하면 이번 생성에 포함');
                     return (
                       <div
                         key={`${option.id}:${index}`}
@@ -122,7 +128,7 @@ export function ProductDescriptionEvidencePicker({
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={loading || submitting || !item || (!checked && count >= group.limit)}
+                            disabled={loading || submitting || !item || (!checked && atLimit)}
                             onChange={() => toggle(option.id)}
                             className="mt-1 shrink-0"
                           />

@@ -1,3 +1,4 @@
+import { BRAVE_SEARCH_ENDPOINT } from '@darun/utils-llm';
 import { sentryRequestRedaction } from '@darun/utils-sentry';
 import * as Sentry from '@sentry/aws-serverless';
 import { productLinkCheckRequestScope } from '../adapters/productLinkCheckRequestScope';
@@ -7,6 +8,9 @@ Sentry.init({
   ...sentryRequestRedaction,
   integrations: [
     Sentry.httpIntegration({ ignoreOutgoingRequests: () => productLinkCheckRequestScope.getStore() === true }),
+    Sentry.nativeNodeFetchIntegration({
+      ignoreOutgoingRequests: url => url.startsWith(`${BRAVE_SEARCH_ENDPOINT}?`),
+    }),
   ],
   dsn: 'https://0bca7005e13145b49c2b68c18022b5f8@o1088571.ingest.us.sentry.io/4508023165419520',
   // Tracing

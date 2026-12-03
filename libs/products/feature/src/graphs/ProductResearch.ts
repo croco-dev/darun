@@ -228,6 +228,77 @@ export class RequestProductFeatureResearchInput extends RequestProductResearchIn
   productId: string;
 }
 
+@ObjectType('ProductResearchSupplement')
+export class ProductResearchSupplementGraph {
+  @Field(() => ID)
+  id: string;
+
+  @Field(() => ID)
+  parentJobId: string;
+
+  @Field()
+  question: string;
+
+  @Field()
+  status: string;
+
+  @Field()
+  accepted: boolean;
+
+  @Field(() => String, { nullable: true })
+  answer: string | null;
+
+  @Field(() => String, { nullable: true })
+  unresolvedReason: string | null;
+
+  @Field(() => String, { nullable: true })
+  errorMessage: string | null;
+
+  @Field(() => [ResearchSourceGraph])
+  sources: ResearchSourceGraph[];
+
+  @Field(() => [ResearchAnchorGraph])
+  anchors: ResearchAnchorGraph[];
+}
+
+@InputType('RequestProductResearchSupplementInput')
+export class RequestProductResearchSupplementInput {
+  @Field(() => ID)
+  parentJobId: string;
+
+  @Field()
+  question: string;
+
+  @Field()
+  requestId: string;
+}
+
+@ObjectType('ProductResearchSupplementWorkspace')
+export class ProductResearchSupplementWorkspace {
+  @Field(() => ID)
+  parentJobId: string;
+
+  @Field(() => [ProductResearchSupplementGraph])
+  jobs: ProductResearchSupplementGraph[];
+}
+
+export function toProductResearchSupplementGraph(job: ProductResearchJobEntity): ProductResearchSupplementGraph {
+  const supplement = job.supplement;
+  if (!supplement) throw new Error('Missing product research supplement');
+  return {
+    id: job.id,
+    parentJobId: supplement.parentJobId,
+    question: supplement.question,
+    status: job.status,
+    accepted: supplement.accepted,
+    answer: supplement.result?.answer ?? null,
+    unresolvedReason: supplement.result?.unresolvedReason ?? null,
+    errorMessage: job.errorMessage,
+    sources: supplement.result?.sources ?? [],
+    anchors: supplement.result?.anchors ?? [],
+  };
+}
+
 @InputType('RetryProductResearchInput')
 export class RetryProductResearchInput {
   @Field({ nullable: true })
@@ -250,6 +321,9 @@ export class ReviewedResearchFeatureInput {
 export class MaterializeResearchedProductInput {
   @Field()
   researchJobId: string;
+
+  @Field(() => [ID], { nullable: true })
+  supplementIds?: string[] | null;
 
   @Field()
   name: string;

@@ -1,3 +1,5 @@
+import type { RawSearchSource } from '../services/ProductResearchSource';
+
 export type ProductResearchJobStatus = 'pending' | 'in_progress' | 'completed' | 'failed';
 
 export type ProductResearchDispatchStatus = 'QUEUED' | 'RETRY_REQUIRED' | 'DEDUPED';
@@ -42,6 +44,22 @@ export type ResearchSource = {
 export type ResearchAnchor = {
   sourceId: string;
   excerpt: string;
+};
+
+export type ProductResearchSupplementResult = {
+  answer: string | null;
+  unresolvedReason: string | null;
+  anchors: ResearchAnchor[];
+  sources: ResearchSource[];
+};
+
+export type ProductResearchSupplement = {
+  parentJobId: string;
+  parentSourceSnapshotHash: string;
+  question: string;
+  accepted: boolean;
+  result: ProductResearchSupplementResult | null;
+  searches: Array<Array<RawSearchSource & { passagesTruncated?: true }> | null>;
 };
 
 export type ResearchText = {
@@ -98,6 +116,7 @@ export type ProductResearchJobEntity = {
   errorCode: ProductResearchFailureCode | null;
   errorMessage: string | null;
   result: ProductResearchDraftV1 | null;
+  supplement?: ProductResearchSupplement;
   sourceSnapshotHash: string | null;
   promptVersion: string | null;
   model: string | null;
