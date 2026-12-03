@@ -88,6 +88,7 @@ function redactSensitiveArguments(
   const trimmedFieldVariables = new Set<string>();
   const lookupUrlVariables = new Set<string>();
   const boundedIdentifierVariables = new Set<string>();
+  const boundedSynonymVariables = new Set<string>();
   const secrets = new Set<string>();
   const propertyNames = new Set<string>();
   const collectSecret = (value: unknown) => {
@@ -135,6 +136,15 @@ function redactSensitiveArguments(
       collectSecret(id);
     }
   };
+  const collectBoundedSynonymText = (value: unknown) => {
+    collectBoundedIdentifier(value);
+    if (identifierBudget.exceeded) return;
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item !== 'string') continue;
+      const trimmed = item.trim();
+      if (trimmed !== item) collectBoundedIdentifier(trimmed);
+    }
+  };
   // Literal collection walks the original value node: the JS object conversion
   // collapses duplicate ObjectFields to their last value, drops nested Variable
   // fields entirely, and would lose the earlier secret before redaction runs.
@@ -175,6 +185,7 @@ function redactSensitiveArguments(
       },
       Variable(node) {
         (boundedIdentifiers ? boundedIdentifierVariables : secretVariables).add(node.name.value);
+        if (collectValue === collectBoundedSynonymText) boundedSynonymVariables.add(node.name.value);
         if (collectVariables) collectValue(variables?.[node.name.value]);
       },
     });
@@ -187,9 +198,18 @@ function redactSensitiveArguments(
     collectTrimmedValue(value);
     if (typeof value === 'string') collectSecret(value.split('#', 1)[0]?.trim());
   };
+  const collectPrivateInputField = (name: string, value: unknown) => {
+    if (name === 'evidenceIds') {
+      if (value != null) collectBoundedIdentifier(value);
+    } else if (name === 'terms') {
+      if (value != null) collectBoundedSynonymText(value);
+    } else {
+      collectTrimmedValue(value);
+    }
+  };
   const collectPrivateInput = (value: unknown, fields: readonly string[]) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      if (fields.includes('evidenceIds')) {
+      if (fields.includes('evidenceIds') || fields.includes('terms')) {
         if (value != null && value !== REDACTED) identifierBudget.exceeded = true;
       } else {
         collectSecret(value);
@@ -197,15 +217,15 @@ function redactSensitiveArguments(
       return;
     }
     const input = value as Record<string, unknown>;
-    for (const name of fields) {
-      if (name !== 'evidenceIds') collectTrimmedValue(input[name]);
-      else if (input[name] != null) collectBoundedIdentifier(input[name]);
-    }
+    for (const name of fields) collectPrivateInputField(name, input[name]);
   };
   const collectPrivateLiteral = (value: ValueNode, fields: ReadonlySet<string>) => {
     if (value.kind !== Kind.OBJECT) {
-      if (fields.has('evidenceIds')) {
-        if (value.kind !== Kind.STRING || value.value !== REDACTED) identifierBudget.exceeded = true;
+      if (fields.has('evidenceIds') || fields.has('terms')) {
+        const privateSynonymDraftIsNull = fields.has('terms') && value.kind === Kind.NULL;
+        if (!privateSynonymDraftIsNull && (value.kind !== Kind.STRING || value.value !== REDACTED)) {
+          identifierBudget.exceeded = true;
+        }
       } else {
         collectLiteralOccurrences(value);
       }
@@ -215,6 +235,8 @@ function redactSensitiveArguments(
       if (!fields.has(field.name.value)) continue;
       if (field.name.value === 'evidenceIds') {
         collectLiteralOccurrences(field.value, collectBoundedIdentifier, true);
+      } else if (field.name.value === 'terms') {
+        collectLiteralOccurrences(field.value, collectBoundedSynonymText, true);
       } else {
         if (field.value.kind === Kind.VARIABLE) trimmedFieldVariables.add(field.value.name.value);
         collectLiteralOccurrences(field.value, collectTrimmedValue);
@@ -241,7 +263,13 @@ function redactSensitiveArguments(
       const field = ancestors[ancestors.length - 1];
       const fieldName = field && 'kind' in field && field.kind === Kind.FIELD ? field.name.value : undefined;
       const privateJobCursor = node.name.value === 'after' && fieldName && ADMIN_JOB_PAGE_FIELDS.has(fieldName);
-      const privateFields = node.name.value === 'input' && fieldName ? PRIVATE_INPUT_FIELDS.get(fieldName) : undefined;
+      const privateSynonymDraft =
+        node.name.value === 'draft' &&
+        (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
+      const privateSynonymQueries = node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview';
+      const privateInputFields =
+        node.name.value === 'input' && fieldName ? PRIVATE_INPUT_FIELDS.get(fieldName) : undefined;
+      const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
       const privateConditions = node.name.value === 'input' && fieldName === 'saveAdminProductUsageConditions';
       const lookupUrl = node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates';
       const privateScreenshotOrder =
@@ -252,10 +280,13 @@ function redactSensitiveArguments(
         !privateConditions &&
         !lookupUrl &&
         !privateScreenshotOrder &&
+        !privateSynonymQueries &&
         !Object.prototype.hasOwnProperty.call(SECRET_ARGUMENTS, node.name.value)
       )
         return;
-      if (privateScreenshotOrder) {
+      if (privateSynonymQueries) {
+        collectLiteralOccurrences(node.value, collectBoundedSynonymText, true);
+      } else if (privateScreenshotOrder) {
         const active = operationName ? (activeDefinitions ??= collectActiveDefinitions(document, operationName)) : null;
         const inActiveOperation =
           !active || ancestors.some(ancestor => 'kind' in ancestor && active.has(ancestor as DefinitionNode));
@@ -287,7 +318,8 @@ function redactSensitiveArguments(
           (node.type.kind === Kind.NON_NULL_TYPE && node.type.type.kind === Kind.LIST_TYPE) ||
           !isSecret)
       ) {
-        collectLiteralOccurrences(node.defaultValue, collectBoundedIdentifier, true);
+        const collect = boundedSynonymVariables.has(name) ? collectBoundedSynonymText : collectBoundedIdentifier;
+        collectLiteralOccurrences(node.defaultValue, collect, true);
       } else if (privateFields) {
         collectPrivateLiteral(node.defaultValue, privateFields);
       } else {

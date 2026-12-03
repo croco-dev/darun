@@ -34,6 +34,7 @@ import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProd
 import { AdminProductTranslationsResolver } from '../src/app/graphql/AdminProductTranslations.resolver';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
 import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
+import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
 
@@ -159,12 +160,34 @@ beforeAll(async () => {
       throw Object.assign(new Error(`Synthetic translation storage failure: ${value?.trim()}`), { params: [value] });
     },
   } as PostgresqlTranslationSourceStore);
+  const synonymDictionary = { revision: 1, groups: [] };
+  const synonyms = new AdminSearchSynonymsResolver(
+    {
+      async read() {
+        return synonymDictionary;
+      },
+      async readActive() {
+        return { revision: 1, terms: [] };
+      },
+      async update(change) {
+        const next = change(synonymDictionary);
+        throw new Error(`Synthetic synonym save failure: ${next.groups[0].terms.join(' ')}`);
+      },
+    },
+    {
+      async searchWithDictionary({ query }: { query: string }) {
+        throw new Error(`Synthetic synonym preview failure: ${query}`);
+      },
+    } as never,
+    {} as never
+  );
   const resolvers = new Map<Function, object>([
     [AdminCategoryDictionaryResolver, dictionary],
     [ProductFeatureComparisonResolver, comparison],
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
     [AdminProductTranslationsResolver, translation],
+    [AdminSearchSynonymsResolver, synonyms],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
     [ProductMutationResolver, product],
@@ -198,6 +221,7 @@ beforeAll(async () => {
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
         AdminProductVisibilityResolver,
+        AdminSearchSynonymsResolver,
         AdminProductTranslationsResolver,
         ExistingProductCandidatesResolver,
         ProductMutationResolver,
@@ -1016,4 +1040,84 @@ it.each(['variables', 'inline', 'default'] as const)('교정문의 %s 입력을 
   expect(events).toHaveLength(1);
   expect(events[0].exception?.values?.[0].value).toContain('Synthetic translation storage failure');
   expect(JSON.stringify(events[0])).not.toContain(draft);
+});
+
+it.each([
+  { field: 'save', encoding: 'variables' },
+  { field: 'save', encoding: 'inline' },
+  { field: 'preview', encoding: 'variables' },
+  { field: 'preview', encoding: 'inline' },
+])('동의어 $field 요청의 $encoding 입력을 오류 진단에서 가린다', async ({ field, encoding }) => {
+  const term = `private-synonym-${randomUUID()}`;
+  const searchTerm = `private-preview-${randomUUID()}`;
+  const draft = { terms: [term, '다른 표현'] };
+  const queries = [searchTerm];
+  const literal = `{ terms: ${JSON.stringify(draft.terms)} }`;
+  const isInline = encoding === 'inline';
+  const draftArgument = isInline ? literal : '$change';
+  const searchArgument = isInline ? JSON.stringify(queries) : '$probe';
+  const declaration = isInline
+    ? ''
+    : field === 'save'
+      ? '($change: SaveAdminSearchSynonymGroupInput!)'
+      : '($change: SaveAdminSearchSynonymGroupInput!, $probe: [String!]!)';
+  const query =
+    field === 'save'
+      ? `mutation SynonymTelemetry${declaration} { reported: saveAdminSearchSynonymGroup(draft: ${draftArgument}) { revision } }`
+      : `query SynonymTelemetry${declaration} { reported: adminSearchSynonymPreview(draft: ${draftArgument}, queries: ${searchArgument}) { baseRevision } }`;
+  const body = {
+    query,
+    ...(isInline ? {} : { variables: { change: draft, ...(field === 'preview' ? { probe: queries } : {}) } }),
+  };
+
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0].extensions.code).toBe('INTERNAL_SERVER_ERROR');
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('SynonymTelemetry');
+  expect(events[0].exception?.values?.[0].value).toContain(`Synthetic synonym ${field} failure`);
+  const logged = JSON.stringify(events[0]);
+  expect(logged).not.toContain(term);
+  expect(logged).not.toContain(searchTerm);
+});
+
+it.each([
+  { operation: 'save variables', count: 257, length: 20 },
+  { operation: 'preview inline', count: 5, length: 1800 },
+  { operation: 'preview defaults', count: 257, length: 20 },
+])('동의어 $operation 입력이 진단 한도를 넘으면 이벤트를 보내지 않는다', async ({ operation, count, length }) => {
+  const text = Array.from({ length: count }, (_, index) => `synthetic-${index}-${'a'.repeat(length)}`);
+  const draft = '{ terms: ["one", "two"] }';
+  const body =
+    operation === 'save variables'
+      ? {
+          query:
+            'mutation Budget($draft: SaveAdminSearchSynonymGroupInput!) { saveAdminSearchSynonymGroup(draft: $draft) { revision } }',
+          variables: { draft: { terms: text } },
+        }
+      : operation === 'preview defaults'
+        ? {
+            query: `query Budget($queries: [String!]! = ${JSON.stringify(text)}) { adminSearchSynonymPreview(draft: ${draft}, queries: $queries) { baseRevision } }`,
+          }
+        : {
+            query: `query Budget { adminSearchSynonymPreview(draft: ${draft}, queries: ${JSON.stringify(text)}) { baseRevision } }`,
+          };
+
+  events.length = 0;
+  const response = await server.executeOperation(body, { contextValue: { getRoles: async () => [] } });
+  if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+  expect(response.body.singleResult.errors?.[0].extensions?.code).toBe('UNAUTHORIZED');
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(0);
+  expect(sentryRequestRedaction.beforeSend({ request: { data: body } })).toBeNull();
 });

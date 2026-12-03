@@ -1733,6 +1733,9 @@ importers:
       '@typegoose/typegoose':
         specifier: 'catalog:'
         version: 13.5.0(mongoose@9.9.5)
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@opentelemetry/api@1.9.1)(postgres@3.4.9)
       mongoose:
         specifier: 'catalog:'
         version: 9.9.5
