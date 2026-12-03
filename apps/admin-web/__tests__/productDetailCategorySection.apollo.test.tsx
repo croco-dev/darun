@@ -193,11 +193,11 @@ it.each([
   await screen.findByText(/최신 카테고리를 불러오지 못했습니다/);
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' }).checked).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '카테고리 저장' }).disabled).toBe(true);
-  expect(screen.queryByRole('button', { name: '다시 시도', exact: true })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^다시 시도$/ })).toBeNull();
 
   if (recovery === 'read') {
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
-    const retry = screen.getByRole('button', { name: '다시 시도', exact: true });
+    const retry = screen.getByRole('button', { name: /^다시 시도$/ });
     expect(document.activeElement).toBe(retry);
     fireEvent.click(retry);
     await screen.findByRole('link', { name: '문서' });
