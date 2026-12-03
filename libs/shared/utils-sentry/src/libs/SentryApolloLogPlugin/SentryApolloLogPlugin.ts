@@ -198,6 +198,15 @@ function redactSensitiveArguments(
     collectTrimmedValue(value);
     if (typeof value === 'string') collectSecret(value.split('#', 1)[0]?.trim());
   };
+  const collectPrivateInputField = (name: string, value: unknown) => {
+    if (name === 'evidenceIds') {
+      if (value != null) collectBoundedIdentifier(value);
+    } else if (name === 'terms') {
+      if (value != null) collectBoundedSynonymText(value);
+    } else {
+      collectTrimmedValue(value);
+    }
+  };
   const collectPrivateInput = (value: unknown, fields: readonly string[]) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       if (fields.includes('evidenceIds') || fields.includes('terms')) {
@@ -208,15 +217,7 @@ function redactSensitiveArguments(
       return;
     }
     const input = value as Record<string, unknown>;
-    for (const name of fields) {
-      if (name === 'evidenceIds') {
-        if (input[name] != null) collectBoundedIdentifier(input[name]);
-      } else if (name === 'terms') {
-        if (input[name] != null) collectBoundedSynonymText(input[name]);
-      } else {
-        collectTrimmedValue(input[name]);
-      }
-    }
+    for (const name of fields) collectPrivateInputField(name, input[name]);
   };
   const collectPrivateLiteral = (value: ValueNode, fields: ReadonlySet<string>) => {
     if (value.kind !== Kind.OBJECT) {
@@ -266,11 +267,9 @@ function redactSensitiveArguments(
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
       const privateSynonymQueries = node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview';
-      const privateFields = privateSynonymDraft
-        ? ['terms']
-        : node.name.value === 'input' && fieldName
-          ? PRIVATE_INPUT_FIELDS.get(fieldName)
-          : undefined;
+      const privateInputFields =
+        node.name.value === 'input' && fieldName ? PRIVATE_INPUT_FIELDS.get(fieldName) : undefined;
+      const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
       const privateConditions = node.name.value === 'input' && fieldName === 'saveAdminProductUsageConditions';
       const lookupUrl = node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates';
       const privateScreenshotOrder =

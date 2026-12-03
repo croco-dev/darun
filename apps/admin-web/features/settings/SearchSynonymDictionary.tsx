@@ -94,7 +94,7 @@ const lines = (text: string) =>
     .map(line => line.trim())
     .filter(Boolean);
 
-function PreviewResults({ title, result }: { title: string; result: PreviewSide }) {
+function PreviewResults({ title, result }: Readonly<{ title: string; result: PreviewSide }>) {
   return (
     <section className="min-w-0 rounded-lg border border-dark-200 p-3">
       <h4 className="font-semibold">{title}</h4>
@@ -266,6 +266,7 @@ export function SearchSynonymDictionary() {
   const deletedGroups = dictionary.groups.filter(group => group.terms.length === 0);
   const deleted = draft.group?.terms.length === 0;
   const locked = busy || conflict || Boolean(loadError);
+  const editorTitle = draft.group ? '그룹 편집' : '새 그룹';
 
   function clearPreview() {
     if (!preview) return;
@@ -341,7 +342,7 @@ export function SearchSynonymDictionary() {
 
       <AdminPanel className="min-w-0 p-4 sm:p-5">
         <div className="space-y-4">
-          <h2 className="text-lg font-semibold">{deleted ? '삭제한 그룹' : draft.group ? '그룹 편집' : '새 그룹'}</h2>
+          <h2 className="text-lg font-semibold">{deleted ? '삭제한 그룹' : editorTitle}</h2>
           {draft.group && !deleted && (
             <p className="break-words text-sm text-dark-600">
               저장된 표현 · {draft.group.terms.join(' · ')} (버전 {draft.group.version})
@@ -417,9 +418,9 @@ export function SearchSynonymDictionary() {
             </div>
           )}
 
-          <p role="status" className={busy || notice ? undefined : 'sr-only'}>
+          <output className={busy || notice ? 'block' : 'sr-only'}>
             {busy ? '요청을 처리하고 있습니다.' : notice}
-          </p>
+          </output>
           {(failure || loadError) && <p role="alert">{failure || '검색 동의어 사전을 새로 불러오지 못했습니다.'}</p>}
           {(conflict || loadError) && (
             <Button type="button" disabled={busy} onClick={() => void refresh()}>

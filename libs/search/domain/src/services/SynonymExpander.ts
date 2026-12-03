@@ -27,21 +27,7 @@ export class SynonymExpander {
     let addedWords = 0;
 
     for (let index = 0; index < tokens.length;) {
-      let matchedLength = 1;
-      let synonyms: readonly string[] = [];
-
-      for (const length of this.termLengths) {
-        if (index + length > tokens.length) continue;
-
-        const term = normalizedTokens.slice(index, index + length).join(' ');
-        const match = this.synonymsByTerm.get(term);
-        if (match === undefined) continue;
-
-        matchedLength = length;
-        synonyms = match;
-        break;
-      }
-
+      const [matchedLength, synonyms] = this.findLongestMatch(normalizedTokens, index);
       const originalTerm = tokens.slice(index, index + matchedLength).join(' ');
       const originalKey = originalTerm.toLowerCase();
       if (!expandedTerms.has(originalKey)) expandedTerms.set(originalKey, originalTerm);
@@ -61,13 +47,23 @@ export class SynonymExpander {
 
     return Array.from(expandedTerms.values()).join(' ');
   }
+
+  private findLongestMatch(tokens: string[], index: number): readonly [number, readonly string[]] {
+    for (const length of this.termLengths) {
+      if (index + length > tokens.length) continue;
+      const term = tokens.slice(index, index + length).join(' ');
+      const synonyms = this.synonymsByTerm.get(term);
+      if (synonyms !== undefined) return [length, synonyms];
+    }
+    return [1, []];
+  }
 }
 
 function createSynonymsByTerm(groups: readonly (readonly string[])[]): ReadonlyMap<string, readonly string[]> {
   const synonymsByTerm = new Map<string, string[]>();
 
   for (const group of groups) {
-    const terms = group.map(term => term.trim().split(/\s+/).join(' '));
+    const terms = group.map(term => term.trim().replace(/\s+/g, ' '));
 
     for (const term of terms) {
       synonymsByTerm.set(

@@ -64,6 +64,27 @@ function normalizeTerms(input: string[]): string[] {
   return terms;
 }
 
+function nextTerms(change: SearchSynonymChange, group: SearchSynonymGroup | undefined): string[] {
+  switch (change.kind) {
+    case 'create':
+    case 'edit':
+      if (group?.terms.length === 0) {
+        throw new SearchSynonymDictionaryError('삭제한 그룹은 먼저 되돌려 주세요.', 'CONFLICT');
+      }
+      return normalizeTerms(change.terms);
+    case 'delete':
+      if (!group?.terms.length) {
+        throw new SearchSynonymDictionaryError('이미 삭제한 그룹입니다.', 'CONFLICT');
+      }
+      return [];
+    case 'restore':
+      if (!group?.previousTerms) {
+        throw new SearchSynonymDictionaryError('되돌릴 이전 그룹이 없습니다.', 'CONFLICT');
+      }
+      return group.previousTerms;
+  }
+}
+
 export function changeSearchSynonymDictionary(
   dictionary: SearchSynonymDictionary,
   change: SearchSynonymChange
@@ -76,34 +97,14 @@ export function changeSearchSynonymDictionary(
     throw new SearchSynonymDictionaryError('이미 있는 그룹입니다.', 'CONFLICT');
   }
 
-  let terms: string[];
-  switch (change.kind) {
-    case 'create':
-    case 'edit':
-      if (current?.terms.length === 0) {
-        throw new SearchSynonymDictionaryError('삭제한 그룹은 먼저 되돌려 주세요.', 'CONFLICT');
-      }
-      terms = normalizeTerms(change.terms);
-      if (
-        current &&
-        terms.length === current.terms.length &&
-        terms.every((term, index) => term === current.terms[index])
-      ) {
-        return dictionary;
-      }
-      break;
-    case 'delete':
-      if (!current?.terms.length) {
-        throw new SearchSynonymDictionaryError('이미 삭제한 그룹입니다.', 'CONFLICT');
-      }
-      terms = [];
-      break;
-    case 'restore':
-      if (!current?.previousTerms) {
-        throw new SearchSynonymDictionaryError('되돌릴 이전 그룹이 없습니다.', 'CONFLICT');
-      }
-      terms = current.previousTerms;
-      break;
+  const terms = nextTerms(change, current);
+  const previous = current?.terms;
+  if (
+    change.kind === 'edit' &&
+    previous?.length === terms.length &&
+    terms.every((term, index) => term === previous[index])
+  ) {
+    return dictionary;
   }
   const otherGroups = dictionary.groups.filter(group => group.id !== change.id);
   if (terms.length > 0 && otherGroups.filter(group => group.terms.length > 0).length >= MAX_GROUPS) {
@@ -121,7 +122,7 @@ export function changeSearchSynonymDictionary(
     : [...dictionary.groups, group];
   const deleted = groups.filter(entry => entry.terms.length === 0);
   if (deleted.length > MAX_GROUPS) {
-    const oldest = deleted.reduce((earlier, entry) => (entry.version < earlier.version ? entry : earlier));
+    const oldest = deleted.reduce((earlier, entry) => (entry.version < earlier.version ? entry : earlier), deleted[0]);
     return { revision, groups: groups.filter(entry => entry.id !== oldest.id) };
   }
   return { revision, groups };

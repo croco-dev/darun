@@ -42,9 +42,7 @@ export class PostgresqlSearchSynonymDictionaryRepository implements SearchSynony
     return requireDictionary(row);
   }
 
-  async update(
-    change: (current: SearchSynonymDictionary) => SearchSynonymDictionary
-  ): Promise<SearchSynonymDictionary> {
+  update(change: (current: SearchSynonymDictionary) => SearchSynonymDictionary): Promise<SearchSynonymDictionary> {
     return this.db.transaction(async tx => {
       const [row] = await tx.select(dictionaryColumns).from(searchSynonymDictionary).where(singleton).for('update');
       const current = requireDictionary(row);
