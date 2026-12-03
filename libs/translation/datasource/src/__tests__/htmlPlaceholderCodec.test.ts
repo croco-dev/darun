@@ -243,6 +243,27 @@ describe('Document placeholder fidelity', () => {
     expect(() => assertStructure(source, translated.replace('/guide', '/different'))).toThrow(/structure/);
   });
 
+  it.each([
+    ['Markdown', assertDocumentStructure],
+    ['상품 상세', assertProductTranslationDocument],
+  ])('%s의 noscript 대체 콘텐츠에서도 링크 대상을 유지한다', (_surface, assertStructure) => {
+    const source = '<div><noscript><a href="https://example.com/guide">안내</a></noscript></div>';
+    const translated = source.replace('안내', 'Guide');
+    expect(() => assertStructure(source, translated)).not.toThrow();
+    expect(() => assertStructure(source, translated.replace('/guide', '/different'))).toThrow(/structure/);
+  });
+
+  it('상품 본문 교정은 내용과 링크 문구를 비우지 않으며 이미지 표현은 허용한다', () => {
+    expect(() => assertProductTranslationDocument('<p>안내</p>', '<p> </p>')).toThrow(/structure/);
+    expect(() => assertProductTranslationDocument('<a href="/guide">안내</a>', '<a href="/guide"> </a>')).toThrow(
+      /structure/
+    );
+    expect(() => assertProductTranslationDocument('[안내](/guide)', '[ ](/guide)')).toThrow(/structure/);
+    expect(() =>
+      assertProductTranslationDocument('<img src="/guide.png" alt="안내">', '<img src="/guide.png" alt="Guide">')
+    ).not.toThrow();
+  });
+
   it('문서의 들여쓰기 code block과 fence 본문은 placeholder로 숨겨져 원문 바이트로 복원한다', () => {
     const source = '한국어 설명\n\n    들여쓰기 코드 블록\n\n```\n펜스 코드\n```';
     const encoded = encodeHtml(source);

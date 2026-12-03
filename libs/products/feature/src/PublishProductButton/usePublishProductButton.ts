@@ -44,10 +44,14 @@ export function usePublishProductButton({ slug, onPublished }: PublishProductBut
     {
       refetchQueries: [TempProductOnPublishProductButtonDocument],
       awaitRefetchQueries: true,
+      update: (_cache, { data }) => {
+        const productId = data?.publishProduct?.product?.id;
+        // The publication has committed even if the subsequent status query fails.
+        if (productId && onPublished) queueMicrotask(() => onPublished(productId));
+      },
       onCompleted: data => {
         const productId = data?.publishProduct?.product?.id;
         if (productId) {
-          onPublished?.(productId);
           notifications.show({
             message: '서비스가 노출 설정되었습니다.',
             color: 'teal',

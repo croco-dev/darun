@@ -242,7 +242,15 @@ export function decodeHtml(encodedText: string, encoded: HtmlCodecResult): strin
   return decoded + tail;
 }
 
-const htmlStructure = (node: DefaultTreeAdapterMap['node'], protectedParent = false): unknown => {
+function hasText(value: unknown): boolean {
+  return typeof value === 'string' && /[^\p{White_Space}\p{Default_Ignorable_Code_Point}]/u.test(value);
+}
+
+const htmlStructure = (
+  node: DefaultTreeAdapterMap['node'],
+  preserveText: boolean,
+  protectedParent = false
+): unknown => {
   const tag = 'tagName' in node ? node.tagName : '';
   const protectedNode = protectedParent || ['script', 'style', 'pre', 'code'].includes(tag);
   return {
@@ -252,23 +260,30 @@ const htmlStructure = (node: DefaultTreeAdapterMap['node'], protectedParent = fa
           attrs: node.attrs.map(attr => (tag === 'img' && attr.name === 'alt' ? { ...attr, value: '' } : attr)),
         }
       : {}),
-    ...(protectedNode && 'value' in node ? { value: node.value } : {}),
+    ...('value' in node && (protectedNode || preserveText)
+      ? { value: protectedNode ? node.value : hasText(node.value) }
+      : {}),
     ...('data' in node ? { data: node.data } : {}),
-    ...('content' in node ? { content: htmlStructure(node.content, protectedNode) } : {}),
+    ...('content' in node ? { content: htmlStructure(node.content, preserveText, protectedNode) } : {}),
     ...('childNodes' in node
       ? {
-          children: node.childNodes.map(child => htmlStructure(child, protectedNode)),
+          children: node.childNodes.map(child => htmlStructure(child, preserveText, protectedNode)),
         }
       : {}),
   };
 };
 
+function htmlDocumentStructure(source: string, preserveText: boolean) {
+  return htmlStructure(parseFragment(source, { scriptingEnabled: false }), preserveText);
+}
+
 /** Compare parser structure, not translated words, so newly introduced Markdown cannot alter lists/quotes/links. */
-export function assertDocumentStructure(source: string, translated: string): void {
+export function assertDocumentStructure(source: string, translated: string, preserveText = false): void {
   const structure = (node: MarkdownNode): unknown => {
-    const { position: _position, value: _value, children, ...properties } = node;
+    const { position: _position, value, children, ...properties } = node;
     if (node.type === 'image' || node.type === 'imageReference') delete properties['alt'];
-    if (node.type === 'html') properties['html'] = htmlStructure(parseFragment(node['value'] as string));
+    if (node.type === 'html') properties['html'] = htmlDocumentStructure(value as string, preserveText);
+    if (node.type === 'text' && preserveText) properties['hasText'] = hasText(value);
     return {
       ...properties,
       ...(children ? { children: children.map(structure) } : {}),
@@ -294,10 +309,8 @@ export function assertDocumentStructure(source: string, translated: string): voi
 
 export function assertProductTranslationDocument(source: string, translated: string): void {
   // The public product page also interprets the stored description as HTML.
-  if (
-    JSON.stringify(htmlStructure(parseFragment(source))) !== JSON.stringify(htmlStructure(parseFragment(translated)))
-  ) {
+  if (JSON.stringify(htmlDocumentStructure(source, true)) !== JSON.stringify(htmlDocumentStructure(translated, true))) {
     throw new Error('Translation changed product HTML structure');
   }
-  assertDocumentStructure(source, translated);
+  assertDocumentStructure(source, translated, true);
 }
