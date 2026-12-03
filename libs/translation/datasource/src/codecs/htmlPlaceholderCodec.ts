@@ -254,6 +254,7 @@ const htmlStructure = (node: DefaultTreeAdapterMap['node'], protectedParent = fa
       : {}),
     ...(protectedNode && 'value' in node ? { value: node.value } : {}),
     ...('data' in node ? { data: node.data } : {}),
+    ...('content' in node ? { content: htmlStructure(node.content, protectedNode) } : {}),
     ...('childNodes' in node
       ? {
           children: node.childNodes.map(child => htmlStructure(child, protectedNode)),
