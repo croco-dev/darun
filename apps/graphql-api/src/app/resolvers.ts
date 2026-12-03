@@ -48,6 +48,7 @@ import { AdminSearchSynonymsResolver } from './graphql/AdminSearchSynonyms.resol
 import { ExistingProductCandidatesResolver } from './graphql/ExistingProductCandidates.resolver';
 import { HealthResolver } from './graphql/Health.resolver';
 import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
+import { VisualGuidesResolver } from './graphql/VisualGuides.resolver';
 
 export const resolvers: NonEmptyArray<Function> = [
   HealthResolver,
@@ -78,6 +79,7 @@ export const resolvers: NonEmptyArray<Function> = [
   ProductScreenshotImageReplacementResolver,
   ScreenshotVisibleTextResolver,
   VisualScreenshotQueryResolver,
+  VisualGuidesResolver,
   VisualViewMutationResolver,
   VisualSaveMutationResolver,
   ProductDescriptionQueryResolver,

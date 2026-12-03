@@ -16,6 +16,7 @@ export { PostgresqlProductResearchMaterializationRepository } from './repositori
 export { productResearchJobs } from './entities/ProductResearchJobSchema';
 export { PostgresqlProductFlowRepository } from './repositories/PostgresqlProductFlowRepository';
 export { PostgresqlProductScreenshotRepository } from './repositories/PostgresqlProductScreenshotRepository';
+export { isVisualGuideSlug, PostgresqlVisualGuides, VisualGuideError } from './repositories/PostgresqlVisualGuides';
 export { PostgresqlProductFeatureRepository } from './repositories/PostgresqlProductFeatureRepository';
 export { PostgresqlProductFeatureScreenshotRepository } from './repositories/PostgresqlProductFeatureScreenshotRepository';
 export { ProductDescriptionGeneratorImpl } from './services/ProductDescriptionGeneratorImpl';

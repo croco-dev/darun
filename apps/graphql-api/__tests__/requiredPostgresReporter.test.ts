@@ -30,6 +30,7 @@ const urls = {
   DESCRIPTION_EVIDENCE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_description_integrity',
   W4_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_lease_integrity',
   VISUAL_SAVE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_visual_save',
+  VISUAL_GUIDES_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_visual_guides',
   FLOW_DETAIL_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_flow_detail',
   MIGRATION_BASELINE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_migration_baseline',
   RECOVERY_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_recovery',
@@ -52,6 +53,7 @@ const groups = {
     '__tests__/productScreenshotOrder.pg.test.ts',
     '__tests__/adminProductFlowPagination.pg.test.ts',
     '__tests__/screenshotFlowPagination.pg.test.ts',
+    '__tests__/visualGuides.pg.test.ts',
   ],
   products: [
     'src/__tests__/W3AtomicApplyMaterialize.pg.test.ts',
@@ -111,6 +113,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['graphql', 'PRODUCT_USAGE_CONDITIONS_TEST_DATABASE_URL'],
     ['graphql', 'PRODUCT_CANDIDATES_TEST_DATABASE_URL'],
     ['graphql', 'PRODUCT_SCREENSHOT_ORDER_TEST_DATABASE_URL'],
+    ['graphql', 'VISUAL_GUIDES_TEST_DATABASE_URL'],
     ['products', 'ATOMIC_TEST_DATABASE_URL'],
     ['products', 'DESCRIPTION_EVIDENCE_TEST_DATABASE_URL'],
     ['products', 'W4_DATABASE_URL'],

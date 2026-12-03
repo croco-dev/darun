@@ -2,6 +2,7 @@ export const VISUAL_NAV_TABS = [
   { href: '/', label: '화면' },
   { href: '/apps', label: '앱' },
   { href: '/flows', label: '플로우' },
+  { href: '/guides', label: '자료집' },
   { href: '/collections', label: '컬렉션' },
 ] as const;
 

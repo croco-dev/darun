@@ -1,6 +1,7 @@
 import { ApolloServerPlugin } from '@apollo/server';
 import * as Sentry from '@sentry/node';
 import {
+  BREAK,
   getOperationAST,
   Kind,
   parse,
@@ -36,6 +37,9 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
 const PRIVATE_SCREENSHOT_ORDER_ARGUMENTS = new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId']);
 const IDENTIFIER_REDACTION_COUNT_BUDGET = 256;
 const IDENTIFIER_REDACTION_CHARACTER_BUDGET = 8192;
+const GUIDE_DRAFT_REDACTION_NODE_BUDGET = 512;
+const GUIDE_DRAFT_REDACTION_CHARACTER_BUDGET = 70_000;
+const GUIDE_DRAFT_REDACTION_VALUE_BUDGET = 4_000;
 const ADMIN_JOB_PAGE_FIELDS = new Set(['translationJobPage', 'productDescriptionJobPage']);
 const REDACTED = '[REDACTED]';
 // Sentry names its protocol identity fields exactly where it uses them, so
@@ -51,7 +55,14 @@ const TRACE_IDENTITY_KEYS: Record<string, true> = {
 // Set-Cookie headers embed the cookie name, which is user input.
 const SPAN_COOKIE_ATTRIBUTE_PREFIXES = ['http.request.header.cookie.', 'http.request.header.set_cookie.'];
 
-const createIdentifierRedactionBudget = () => ({ ids: 0, characters: 0, exceeded: false, integers: new Set<number>() });
+const createIdentifierRedactionBudget = () => ({
+  ids: 0,
+  characters: 0,
+  guideDraftNodes: 0,
+  guideDraftCharacters: 0,
+  exceeded: false,
+  integers: new Set<number>(),
+});
 
 function collectActiveDefinitions(document: DocumentNode, operationName: string) {
   const active = new Set<DefinitionNode>();
@@ -89,6 +100,7 @@ function redactSensitiveArguments(
   const lookupUrlVariables = new Set<string>();
   const boundedIdentifierVariables = new Set<string>();
   const boundedSynonymVariables = new Set<string>();
+  const guideDraftVariables = new Set<string>();
   const secrets = new Set<string>();
   const propertyNames = new Set<string>();
   const collectSecret = (value: unknown) => {
@@ -194,6 +206,47 @@ function redactSensitiveArguments(
     collectSecret(value);
     if (typeof value === 'string') collectSecret(value.trim());
   };
+  const reserveGuideDraftPart = (characters: number) => {
+    if (identifierBudget.exceeded) return false;
+    identifierBudget.guideDraftNodes += 1;
+    identifierBudget.guideDraftCharacters += characters;
+    identifierBudget.exceeded =
+      identifierBudget.guideDraftNodes > GUIDE_DRAFT_REDACTION_NODE_BUDGET ||
+      identifierBudget.guideDraftCharacters > GUIDE_DRAFT_REDACTION_CHARACTER_BUDGET ||
+      characters > GUIDE_DRAFT_REDACTION_VALUE_BUDGET;
+    return !identifierBudget.exceeded;
+  };
+  const collectGuideDraftInput = (value: unknown) => {
+    if (!reserveGuideDraftPart(typeof value === 'string' ? value.length : 0)) return;
+    if (typeof value === 'string') {
+      collectTrimmedValue(value);
+    } else if (value && typeof value === 'object') {
+      for (const key in value) {
+        if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+        if (!reserveGuideDraftPart(key.length)) return;
+        if (!Array.isArray(value)) collectPropertyName(key);
+        collectGuideDraftInput((value as Record<string, unknown>)[key]);
+      }
+    }
+  };
+  const collectGuideDraftLiteral = (value: ValueNode) => {
+    visit(value, {
+      enter(node) {
+        const text = 'value' in node && typeof node.value === 'string' ? node.value : '';
+        const characters = node.kind === Kind.OBJECT_FIELD ? node.name.value.length : text.length;
+        if (!reserveGuideDraftPart(characters)) return BREAK;
+        if (node.kind === Kind.OBJECT_FIELD) collectPropertyName(node.name.value);
+        if (node.kind === Kind.STRING || node.kind === Kind.ENUM) collectTrimmedValue(node.value);
+        if (node.kind === Kind.VARIABLE) {
+          const name = node.name.value;
+          secretVariables.add(name);
+          guideDraftVariables.add(name);
+          collectGuideDraftInput(variables?.[name]);
+          if (identifierBudget.exceeded) return BREAK;
+        }
+      },
+    });
+  };
   const collectLookupUrl = (value: unknown) => {
     collectTrimmedValue(value);
     if (typeof value === 'string') collectSecret(value.split('#', 1)[0]?.trim());
@@ -267,6 +320,7 @@ function redactSensitiveArguments(
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
       const privateSynonymQueries = node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview';
+      const privateGuideDraft = node.name.value === 'draft' && fieldName === 'saveVisualGuide';
       const privateInputFields =
         node.name.value === 'input' && fieldName ? PRIVATE_INPUT_FIELDS.get(fieldName) : undefined;
       const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
@@ -274,23 +328,30 @@ function redactSensitiveArguments(
       const lookupUrl = node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates';
       const privateScreenshotOrder =
         fieldName === 'reorderProductScreenshots' && PRIVATE_SCREENSHOT_ORDER_ARGUMENTS.has(node.name.value);
+      const privateGuideSlug =
+        (fieldName === 'adminVisualGuide' && node.name.value === 'slug') ||
+        (fieldName === 'adminVisualGuides' && node.name.value === 'after');
+      const privateIdentifiers = privateScreenshotOrder || privateGuideSlug;
       if (
         !privateJobCursor &&
         !privateFields &&
         !privateConditions &&
         !lookupUrl &&
-        !privateScreenshotOrder &&
+        !privateIdentifiers &&
         !privateSynonymQueries &&
+        !privateGuideDraft &&
         !Object.prototype.hasOwnProperty.call(SECRET_ARGUMENTS, node.name.value)
       )
         return;
       if (privateSynonymQueries) {
         collectLiteralOccurrences(node.value, collectBoundedSynonymText, true);
-      } else if (privateScreenshotOrder) {
+      } else if (privateIdentifiers) {
         const active = operationName ? (activeDefinitions ??= collectActiveDefinitions(document, operationName)) : null;
         const inActiveOperation =
           !active || ancestors.some(ancestor => 'kind' in ancestor && active.has(ancestor as DefinitionNode));
         collectLiteralOccurrences(node.value, collectBoundedIdentifier, true, inActiveOperation);
+      } else if (privateGuideDraft) {
+        collectGuideDraftLiteral(node.value);
       } else if (node.value.kind === Kind.VARIABLE) {
         collectArgumentVariable(node.value.name.value, privateFields, lookupUrl);
       } else if (privateFields) {
@@ -320,6 +381,8 @@ function redactSensitiveArguments(
       ) {
         const collect = boundedSynonymVariables.has(name) ? collectBoundedSynonymText : collectBoundedIdentifier;
         collectLiteralOccurrences(node.defaultValue, collect, true);
+      } else if (guideDraftVariables.has(name)) {
+        collectGuideDraftLiteral(node.defaultValue);
       } else if (privateFields) {
         collectPrivateLiteral(node.defaultValue, privateFields);
       } else {
@@ -607,13 +670,19 @@ function redactSentryRequestCredentials<T extends Sentry.Event>(event: T): T | n
   const secrets = new Set<string>();
   const propertyNames = new Set<string>();
   const identifierBudget = createIdentifierRedactionBudget();
+  const visitedOperations = new WeakSet<object>();
   const collectOperation = (body: unknown): void => {
     if (identifierBudget.exceeded) return;
     if (Array.isArray(body)) {
-      for (const operation of body) collectOperation(operation);
+      for (const operation of body) {
+        collectOperation(operation);
+        if (identifierBudget.exceeded) break;
+      }
       return;
     }
     if (!body || typeof body !== 'object' || !('query' in body) || typeof body.query !== 'string') return;
+    if (visitedOperations.has(body)) return;
+    visitedOperations.add(body);
     const variables =
       'variables' in body && body.variables && typeof body.variables === 'object'
         ? (body.variables as Record<string, unknown>)
@@ -622,6 +691,7 @@ function redactSentryRequestCredentials<T extends Sentry.Event>(event: T): T | n
       const operationName =
         'operationName' in body && typeof body.operationName === 'string' ? body.operationName : undefined;
       const redacted = redactSensitiveArguments(parse(body.query), variables, identifierBudget, operationName);
+      if (identifierBudget.exceeded) return;
       for (const secret of redacted.secrets) secrets.add(secret);
       for (const name of redacted.propertyNames) propertyNames.add(name);
     } catch {

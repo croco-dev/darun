@@ -457,6 +457,49 @@ type AdminSearchSynonymPreviewResult {
   products: [AdminSearchSynonymPreviewProduct!]!
 }
 
+type AdminVisualGuide {
+  introduction: String!
+  items: [AdminVisualGuideItem!]!
+  published: Boolean!
+  revision: Int!
+  slug: String!
+  title: String!
+}
+
+type AdminVisualGuideItem {
+  imageRevision: Int!
+  reason: String!
+  screenshot: AdminVisualGuideScreenshot
+  screenshotId: ID!
+}
+
+type AdminVisualGuidePage {
+  next: String
+  nodes: [AdminVisualGuideSummary!]!
+}
+
+type AdminVisualGuideScreenshot {
+  id: ID!
+  imageAlt: String!
+  imageRevision: Int!
+  imageUrl: String!
+  productName: String!
+  title: String
+}
+
+type AdminVisualGuideScreenshotPage {
+  next: String
+  nodes: [AdminVisualGuideScreenshot!]!
+}
+
+type AdminVisualGuideSummary {
+  introduction: String!
+  published: Boolean!
+  revision: Int!
+  slug: String!
+  title: String!
+}
+
 type ApplyProductDescriptionCandidatePayload {
   alreadyApplied: Boolean!
   job: ProductDescriptionJob!
@@ -843,6 +886,7 @@ type Mutation {
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
+  saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
   setProductFeatureArchived(input: SetProductFeatureArchivedInput!): UpdateProductFeaturePayload!
@@ -1174,6 +1218,9 @@ type Query {
   adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
   adminSearchSynonymDictionary: AdminSearchSynonymDictionary!
   adminSearchSynonymPreview(draft: SaveAdminSearchSynonymGroupInput!, queries: [String!]!): AdminSearchSynonymPreview!
+  adminVisualGuide(slug: String!): AdminVisualGuide
+  adminVisualGuideScreenshots(after: String, query: String!): AdminVisualGuideScreenshotPage!
+  adminVisualGuides(after: String): AdminVisualGuidePage!
   allCompanies(page: Int!): CompanyPagination!
   allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
@@ -1226,6 +1273,8 @@ type Query {
   visualFlow(id: String!): VisualFlow
   visualFlowSaveStatus(id: String!): VisualSaveStatusPayload!
   visualFlows(after: String, first: Int! = 24, flowType: VisualFlowType, page: Int, platform: VisualPlatform, productSlug: String, query: String, sort: VisualSort): VisualFlowConnection!
+  visualGuide(slug: String!): VisualGuide
+  visualGuides(after: String): VisualGuidePage!
   visualScreenshot(id: String!): VisualScreenshot
   visualScreenshotSaveStatus(id: String!): VisualSaveStatusPayload!
   visualScreenshots(after: String, first: Int! = 24, page: Int, platform: VisualPlatform, productSlug: String, query: String, screenType: VisualScreenType, sort: VisualSort, uiElements: [VisualUiElement!]): VisualScreenshotConnection!
@@ -1628,6 +1677,51 @@ enum VisualFlowType {
   SETTINGS
   SIGN_IN
   SIGN_UP
+}
+
+type VisualGuide {
+  introduction: String!
+  items: [VisualGuideItem!]!
+  slug: String!
+  title: String!
+}
+
+input VisualGuideDraftInput {
+  expectedRevision: Int!
+  introduction: String!
+  items: [VisualGuideItemInput!]!
+  slug: String!
+  title: String!
+}
+
+type VisualGuideItem {
+  reason: String!
+  screenshot: VisualGuideScreenshot!
+}
+
+input VisualGuideItemInput {
+  imageRevision: Int!
+  reason: String!
+  screenshotId: ID!
+}
+
+type VisualGuidePage {
+  next: String
+  nodes: [VisualGuideSummary!]!
+}
+
+type VisualGuideScreenshot {
+  id: ID!
+  imageAlt: String!
+  imageUrl: String!
+  productName: String!
+  title: String
+}
+
+type VisualGuideSummary {
+  introduction: String!
+  slug: String!
+  title: String!
 }
 
 """스크린샷이 속한 제품 플랫폼"""
