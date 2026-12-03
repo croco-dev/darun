@@ -87,7 +87,7 @@ catalog:
   '@as-integrations/aws-lambda': 4.1.0
   cloudinary: 2.11.0
   firebase: 10.14.1
-  # 13.10+ validates the service-account key with node:crypto, which rejects the deployed key that node-forge accepts.
+  # 13.10+ validates the service-account key with node:crypto, which rejects the deployed key; 13.6.1 (node-forge 1.3.1) accepted it.
   firebase-admin: 13.9.0
 
   # Sentry
