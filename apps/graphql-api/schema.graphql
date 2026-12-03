@@ -477,6 +477,12 @@ type FeatureScreenshot {
   imageUrl: String!
 }
 
+input GenerateProductDescriptionFromEvidenceInput {
+  evidenceIds: [String!]!
+  requestId: String
+  slug: String!
+}
+
 input GenerateProductDescriptionInput {
   requestId: String
   slug: String!
@@ -593,6 +599,7 @@ type Mutation {
   editMagazine(input: EditMagazineInput!, slug: String!): EditMagazinePayload!
   editProduct(input: EditProductInput!, slug: String!): EditProductPayload!
   generateProductDescription(input: GenerateProductDescriptionInput!): GenerateProductDescriptionPayload!
+  generateProductDescriptionFromEvidence(input: GenerateProductDescriptionFromEvidenceInput!): GenerateProductDescriptionPayload!
   indexProduct(input: IndexProductInput!): IndexProductPayload!
   materializeResearchedProduct(input: MaterializeResearchedProductInput!): Product!
   publishMagazine(input: PublishMagazineInput!): PublishMagazinePayload!
@@ -743,6 +750,19 @@ type ProductDescriptionCandidateReviewSnapshot {
   candidateDocument: ProductDescriptionReviewDocument!
   evidence: [ProductDescriptionReviewEvidenceItem!]!
   productName: String!
+}
+
+type ProductDescriptionEvidenceGroup {
+  kind: String!
+  limit: Int!
+  options: [ProductDescriptionEvidenceOption!]!
+}
+
+type ProductDescriptionEvidenceOption {
+  evidence: ProductDescriptionReviewEvidenceItem
+  id: String!
+  includedByDefault: Boolean!
+  label: String!
 }
 
 type ProductDescriptionJob {
@@ -938,6 +958,7 @@ type Query {
   """
   productContentSyncStatus(slug: String!): ProductContentSyncOverview!
   productDescriptionCandidateReview(jobId: String!, slug: String!): ProductDescriptionCandidateReview
+  productDescriptionEvidenceOptions(slug: String!): [ProductDescriptionEvidenceGroup!]!
   productDescriptionJob(id: String!): ProductDescriptionJob
   productDescriptionJobPage(after: String, first: Int, status: String): ProductDescriptionJobPage!
   productDescriptionJobs(limit: Int, offset: Int, status: String): [ProductDescriptionJob!]!

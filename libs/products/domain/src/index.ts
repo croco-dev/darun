@@ -197,6 +197,8 @@ export type {
   ProductDescriptionEvidenceItem,
   ProductDescriptionEvidenceHashVersion,
   ProductDescriptionEvidenceSources,
+  ProductDescriptionEvidenceGroup,
+  ProductDescriptionEvidenceSelection,
 } from './services/ProductDescriptionEvidenceProjector';
 export {
   MAX_EVIDENCE_TAGS,
@@ -212,6 +214,8 @@ export {
   safeReaderFacingUrl,
   truncateEvidenceText,
   projectProductDescriptionEvidence,
+  prepareProductDescriptionEvidence,
+  normalizeProductDescriptionEvidenceSelection,
 } from './services/ProductDescriptionEvidenceProjector';
 export { RankingCache } from './services/RankingCache';
 export { RankingService } from './services/RankingService';

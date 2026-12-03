@@ -6,6 +6,7 @@ import { useApolloClient, useLazyQuery, useMutation } from '@apollo/client/react
 import {
   ApplyProductDescriptionCandidateDocument,
   GenerateProductDescriptionDocument,
+  GenerateProductDescriptionFromEvidenceDocument,
   GetProductDescriptionJobDocument,
 } from '@darun/provider-graphql';
 import { notifications } from '@mantine/notifications';
@@ -16,6 +17,24 @@ import { getProductDescriptionRequestId, acknowledgeProductDescriptionRequest } 
 gql(`
   mutation GenerateProductDescription($input: GenerateProductDescriptionInput!) {
     generateProductDescription(input: $input) {
+      product {
+        id
+        name
+        description
+      }
+      job {
+        id
+        productId
+        status
+        message
+        candidateHtml
+        appliedAt
+      }
+    }
+  }
+
+  mutation GenerateProductDescriptionFromEvidence($input: GenerateProductDescriptionFromEvidenceInput!) {
+    generateProductDescriptionFromEvidence(input: $input) {
       product {
         id
         name
@@ -101,6 +120,9 @@ export function useGenerateProductDescriptionButton(
   const apolloClient = useApolloClient();
   // Generation only creates a candidate. Its response can carry an older saved description.
   const [generateDescriptionMutation] = useMutation(GenerateProductDescriptionDocument, { fetchPolicy: 'no-cache' });
+  const [generateFromEvidenceMutation] = useMutation(GenerateProductDescriptionFromEvidenceDocument, {
+    fetchPolicy: 'no-cache',
+  });
   const [applyCandidateMutation] = useMutation(ApplyProductDescriptionCandidateDocument, { fetchPolicy: 'no-cache' });
   const [getProductDescriptionJob] = useLazyQuery(GetProductDescriptionJobDocument, {
     fetchPolicy: 'network-only',
@@ -322,7 +344,7 @@ export function useGenerateProductDescriptionButton(
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (evidenceIds?: string[], onAccepted?: () => void) => {
     if (isSubmittingRef.current || loading) return;
 
     const notificationId = `generating-description-${slug}`;
@@ -353,21 +375,25 @@ export function useGenerateProductDescriptionButton(
         cancelDeadline = () => clearTimeout(deadlineTimer);
       });
 
-      const requestId = getProductDescriptionRequestId({
-        generationSlug: slug,
-      });
-      const request = generateDescriptionMutation({
-        variables: { input: { slug, requestId } },
-        context: { timeout: CLIENT_TIMEOUT_MS },
-      });
+      const target = { generationSlug: slug, evidenceIds };
+      const requestId = getProductDescriptionRequestId(target);
+      const context = { timeout: CLIENT_TIMEOUT_MS };
+      const request =
+        evidenceIds == null
+          ? generateDescriptionMutation({ variables: { input: { slug, requestId } }, context }).then(
+              result => result.data?.generateProductDescription?.job
+            )
+          : generateFromEvidenceMutation({ variables: { input: { slug, requestId, evidenceIds } }, context }).then(
+              result => result.data?.generateProductDescriptionFromEvidence?.job
+            );
       request.catch(() => {});
 
-      const result = await Promise.race([request, deadline]);
+      const initialJob = await Promise.race([request, deadline]);
       cancelDeadline();
-
-      const initialJob = result?.data?.generateProductDescription?.job;
-      if (initialJob?.id && generateRequestRef.current === generateRequest)
-        acknowledgeProductDescriptionRequest({ generationSlug: slug }, requestId);
+      if (initialJob?.id && generateRequestRef.current === generateRequest) {
+        acknowledgeProductDescriptionRequest(target, requestId);
+        onAccepted?.();
+      }
 
       if (!initialJob) {
         if (generateRequestRef.current !== generateRequest) return;

@@ -7,7 +7,9 @@ import { GetProductDescriptionCandidateReviewDocument } from '@darun/provider-gr
 import { Button, RefreshCw, Sparkles } from '@darun/ui';
 import { AdminInput, AdminModal } from '@darun/ui-admin';
 import DOMPurify from 'dompurify';
+import { useState } from 'react';
 import { ProductDescriptionCandidateComparison } from './ProductDescriptionCandidateComparison';
+import { ProductDescriptionEvidencePicker } from './ProductDescriptionEvidencePicker';
 import { useGenerateProductDescriptionButton } from './useGenerateProductDescriptionButton';
 
 gql(`
@@ -66,6 +68,11 @@ export function GenerateProductDescriptionButton({
     handleReopenJob,
     staleApplyNotice,
   } = useGenerateProductDescriptionButton(slug, descriptionJobId, onJobChange, onSaved);
+  const address = JSON.stringify([slug, descriptionJobId]);
+  const [evidencePicker, setEvidencePicker] = useState({ address, open: false });
+  if (evidencePicker.address !== address) setEvidencePicker({ address, open: false });
+  const showEvidencePicker = evidencePicker.address === address && evidencePicker.open;
+  const closeEvidencePicker = () => setEvidencePicker({ address, open: false });
   const candidateHtml = candidateJob?.candidateHtml ?? '';
   const { body, block } = splitProductUsageConditions(candidateHtml);
   const { data, loading, refetch } = useQuery(
@@ -95,7 +102,30 @@ export function GenerateProductDescriptionButton({
         <span className="whitespace-nowrap">{isGenerating ? 'AI 소개 생성 중...' : 'AI 소개 생성'}</span>
       </Button>
 
-      <AdminModal opened={isPreviewOpen} onClose={closePreview} title="AI 소개 초안 검토" maxWidth="max-w-4xl">
+      <Button
+        type="button"
+        variant="base"
+        color="secondary"
+        onClick={() => setEvidencePicker({ address, open: true })}
+        disabled={isGenerating || isApplying}
+      >
+        생성 근거 선택
+      </Button>
+      {showEvidencePicker && (
+        <ProductDescriptionEvidencePicker
+          slug={slug}
+          submitting={isGenerating}
+          onClose={closeEvidencePicker}
+          onSubmit={ids => void handleGenerate(ids, closeEvidencePicker)}
+        />
+      )}
+
+      <AdminModal
+        opened={isPreviewOpen && !showEvidencePicker}
+        onClose={closePreview}
+        title="AI 소개 초안 검토"
+        maxWidth="max-w-4xl"
+      >
         <div className="space-y-4">
           <p className="text-xs text-dark-500 break-words [word-break:keep-all]">
             생성된 AI 소개 초안입니다. 사실에 부합하는지 검토 후 [적용하기]를 눌러 제품 소개로 반영하세요.

@@ -2,8 +2,11 @@ import { Inject, Service, Token } from 'typedi';
 import type { Product } from '../entities/Product';
 import type { ProductDescriptionJobEntity } from '../entities/ProductDescriptionJobEntity';
 import { productDescriptionStaleCandidate } from '../errors/productDescriptionError';
-import { productNotFound } from '../errors/productError';
-import type { AssembledProductDescriptionEvidence } from '../services/ProductDescriptionEvidenceProjector';
+import { ProductError, productNotFound } from '../errors/productError';
+import type {
+  AssembledProductDescriptionEvidence,
+  ProductDescriptionEvidenceSelection,
+} from '../services/ProductDescriptionEvidenceProjector';
 
 export interface ProductDescriptionApplyTransaction {
   run<T>(work: (store: ProductDescriptionApplySession) => Promise<T>): Promise<T>;
@@ -13,7 +16,10 @@ export interface ProductDescriptionApplyTransaction {
 export interface ProductDescriptionApplySession {
   findJob(jobId: string, lock: boolean): Promise<ProductDescriptionJobEntity | null>;
   findLockedProduct(productId: string): Promise<Product | null>;
-  assembleLocked(productId: string): Promise<AssembledProductDescriptionEvidence>;
+  assembleLocked(
+    productId: string,
+    selection?: ProductDescriptionEvidenceSelection
+  ): Promise<AssembledProductDescriptionEvidence>;
   applyLocked(input: { productId: string; candidateHtml: string; editorId?: string }): Promise<Product>;
   markAppliedLocked(jobId: string, appliedAt: Date): Promise<ProductDescriptionJobEntity>;
 }
@@ -56,7 +62,19 @@ export class ApplyProductDescriptionCandidate {
       if (job.status !== 'completed' || !job.candidateHtml) {
         throw new Error('적용 가능한 완료된 AI 소개 초안이 존재하지 않습니다.');
       }
-      const snapshot = await store.assembleLocked(product.id);
+      const snapshot = await store
+        .assembleLocked(product.id, job.evidenceSelection ?? undefined)
+        .catch((error: unknown) => {
+          if (
+            job.evidenceSelection != null &&
+            error instanceof Error &&
+            'code' in error &&
+            error.code === ProductError.InvalidArgs
+          ) {
+            throw productDescriptionStaleCandidate();
+          }
+          throw error;
+        });
       const evidenceMatches =
         job.evidenceHashVersion === 'v2'
           ? snapshot.evidenceHash === job.evidenceHash

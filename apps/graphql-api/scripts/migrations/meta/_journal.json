@@ -288,6 +288,13 @@
       "when": 1796225919507,
       "tag": "0040_product_content_history",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796259174251,
+      "tag": "0041_product_description_evidence_selection",
+      "breakpoints": true
     }
   ]
 }

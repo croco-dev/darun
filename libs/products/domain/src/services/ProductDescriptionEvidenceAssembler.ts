@@ -1,9 +1,17 @@
 import { Token } from 'typedi';
-import type { AssembledProductDescriptionEvidence } from './ProductDescriptionEvidenceProjector';
+import type {
+  AssembledProductDescriptionEvidence,
+  ProductDescriptionEvidenceGroup,
+  ProductDescriptionEvidenceSelection,
+} from './ProductDescriptionEvidenceProjector';
 
 /** Fresh evidence snapshot port; the PostgreSQL adapter owns transactional reads. */
 export interface IProductDescriptionEvidenceAssembler {
-  assemble(productId: string): Promise<AssembledProductDescriptionEvidence>;
+  assemble(
+    productId: string,
+    selection?: ProductDescriptionEvidenceSelection
+  ): Promise<AssembledProductDescriptionEvidence>;
+  prepare(productId: string): Promise<ProductDescriptionEvidenceGroup[]>;
 }
 
 export const ProductDescriptionEvidenceAssemblerToken = new Token<IProductDescriptionEvidenceAssembler>(

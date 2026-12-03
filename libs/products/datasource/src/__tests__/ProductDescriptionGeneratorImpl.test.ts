@@ -102,7 +102,7 @@ describe('ProductDescriptionGeneratorImpl', () => {
       baseDescriptionHtml: '<p>저장된 소개</p>',
     };
     const generated = await new GenerateProductDescriptionCandidate(
-      { assemble: vi.fn().mockResolvedValue(snapshot) },
+      { assemble: vi.fn().mockResolvedValue(snapshot), prepare: vi.fn() },
       new ProductDescriptionGeneratorImpl(llmClient)
     ).execute({ productId: 'prod-1' });
 

@@ -4,6 +4,7 @@ import {
   AddProductScreenshot,
   DeleteProductScreenshot,
   GenerateProductDescriptionCandidate,
+  type ProductDescriptionEvidenceSelection,
   GetProduct,
   RegisterProductCompany,
   UpdateProductLink,
@@ -19,8 +20,11 @@ import { AddProductLinkPayload } from './graphs/AddProductLink';
 import { AddProductScreenshotInput } from './graphs/AddProductScreenshot';
 import { AddProductScreenshotPayload } from './graphs/AddProductScreenshot';
 import { DeleteProductScreenshotPayload } from './graphs/DeleteProductScreenshot';
-import { GenerateProductDescriptionInput } from './graphs/GenerateProductDescription';
-import { GenerateProductDescriptionPayload } from './graphs/GenerateProductDescription';
+import {
+  GenerateProductDescriptionFromEvidenceInput,
+  GenerateProductDescriptionInput,
+  GenerateProductDescriptionPayload,
+} from './graphs/GenerateProductDescription';
 import { Product } from './graphs/Product';
 import { RegisterProductCompanyInput } from './graphs/RegisterProductCompany';
 import { RegisterProductCompanyPayload } from './graphs/RegisterProductCompany';
@@ -38,6 +42,7 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
     updateProductLink: 'fatal',
     registerProductCompany: 'fatal',
     generateProductDescription: 'fatal',
+    generateProductDescriptionFromEvidence: 'fatal',
     deleteProductScreenshot: 'fatal',
     updateProductScreenshot: 'fatal',
   } as const;
@@ -190,10 +195,26 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
   async generateProductDescription(
     @Arg('input') input: GenerateProductDescriptionInput
   ): Promise<GenerateProductDescriptionPayload> {
+    return this.startProductDescription(input);
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Mutation(() => GenerateProductDescriptionPayload)
+  async generateProductDescriptionFromEvidence(
+    @Arg('input') input: GenerateProductDescriptionFromEvidenceInput
+  ): Promise<GenerateProductDescriptionPayload> {
+    return this.startProductDescription(input, { version: 1, ids: input.evidenceIds });
+  }
+
+  private async startProductDescription(
+    input: GenerateProductDescriptionInput,
+    evidenceSelection?: ProductDescriptionEvidenceSelection
+  ): Promise<GenerateProductDescriptionPayload> {
     if (this.productDescriptionJobService) {
       const { product, job } = await this.productDescriptionJobService.requestProductDescriptionJob(
         { slug: input.slug },
-        input.requestId
+        input.requestId,
+        evidenceSelection
       );
 
       return {
@@ -214,6 +235,7 @@ export class ProductMediaMutationResolver extends ProductCoreMutationResolver {
       };
     }
 
+    if (evidenceSelection) throw new Error('소개 생성 작업을 저장할 수 없습니다.');
     const product = await this.getProductUseCase.execute({ slug: input.slug });
 
     if (!product) {

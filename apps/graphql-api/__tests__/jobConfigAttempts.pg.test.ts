@@ -37,9 +37,13 @@ import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { productContentHistory } from '../../../libs/products/datasource/src/entities/ProductContentHistorySchema';
 import { productDescriptionJobs } from '../../../libs/products/datasource/src/entities/ProductDescriptionJobSchema';
+import { productFlows } from '../../../libs/products/datasource/src/entities/ProductFlowsSchema';
+import { productLinks } from '../../../libs/products/datasource/src/entities/ProductLinksSchema';
 import { productResearchJobs } from '../../../libs/products/datasource/src/entities/ProductResearchJobSchema';
 import { products } from '../../../libs/products/datasource/src/entities/ProductSchema';
+import { productScreenshots } from '../../../libs/products/datasource/src/entities/ProductScreenshotsSchema';
 import { PostgresqlProductDescriptionApplyStore } from '../../../libs/products/datasource/src/repositories/PostgresqlProductDescriptionApplyStore';
 import { PostgresqlProductDescriptionEvidenceAssembler } from '../../../libs/products/datasource/src/repositories/PostgresqlProductDescriptionEvidenceAssembler';
 import { PostgresqlProductDescriptionJobRepository } from '../../../libs/products/datasource/src/repositories/PostgresqlProductDescriptionJobRepository';
@@ -1205,6 +1209,321 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
         status: 'failed',
         error: 'original history',
       });
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it('keeps the selected sources through GraphQL, PostgreSQL, the writer and candidate application', async () => {
+    const [other] = await db
+      .insert(products)
+      .values({
+        name: '다른 상품',
+        slug: randomUUID(),
+        summary: '',
+        logoUrl: '',
+        categoryIds: [],
+      })
+      .returning();
+    const [linkA, linkB, linkC, linkD, foreign] = await db
+      .insert(productLinks)
+      .values(
+        ['A', 'B', 'C', 'D', 'E'].map((letter, index) => ({
+          id: product.id.slice(0, 20) + 'L' + letter,
+          productId: index === 4 ? other!.id : product.id,
+          title: `synthetic-link-${letter}`,
+          iconUrl: '',
+          link: `https://example.test/${letter}`,
+          displayLink: letter,
+        }))
+      )
+      .returning();
+    const [flowA, flowB, flowC, emptyFlow] = await db
+      .insert(productFlows)
+      .values(
+        ['A', 'B', 'C', 'D'].map(letter => ({
+          id: product.id.slice(0, 20) + 'F' + letter,
+          productId: product.id,
+          title: `synthetic-flow-${letter}`,
+          description: letter === 'D' ? '' : `flow metadata ${letter}`,
+          platform: 'WEB',
+          flowType: 'OTHER',
+        }))
+      )
+      .returning();
+    const [screenshot] = await db
+      .insert(productScreenshots)
+      .values({
+        productId: product.id,
+        title: '화면 제목',
+        imageAlt: '전달할 대체 텍스트',
+        imageUrl: 'https://example.test/never-send-this-image.png',
+        platform: 'WEB',
+        screenType: 'LIST',
+      })
+      .returning();
+
+    const researchSources = ['A', 'B', 'C', 'D'].map((letter, index) => ({
+      id: `s${index + 1}`,
+      title: `조사 출처 ${letter}`,
+      url: `https://example.test/research/${letter}`,
+      hostname: 'example.test',
+      snippet: `research snippet ${letter}`,
+    }));
+    await db.insert(productResearchJobs).values(
+      [product.id, other!.id].map(materializedProductId => ({
+        requestKey: randomUUID(),
+        officialUrl: 'https://example.test',
+        status: 'completed',
+        materializedProductId,
+        resultJson: JSON.stringify({ version: 1, sources: researchSources }),
+      }))
+    );
+
+    const server = new ApolloServer({
+      schema: buildSchemaSync({
+        resolvers: [ProductMutationResolver, ProductDescriptionMutationResolver, ProductDescriptionQueryResolver],
+        container: Container,
+        authChecker: createAuthChecker(),
+      }),
+      formatError: (formatted, error) => formatServerError(formatted, error, false),
+    });
+    async function run(query: string, variables: Record<string, unknown>, admin = true) {
+      const result = await server.executeOperation<{
+        productDescriptionEvidenceOptions: Array<{
+          kind: string;
+          limit: number;
+          options: Array<{ id: string; includedByDefault: boolean; evidence: { alt?: string } | null }>;
+        }>;
+        generateProductDescriptionFromEvidence: { job: { id: string } };
+        applyProductDescriptionCandidate: { alreadyApplied: boolean; product: { description: string } };
+        retryProductDescriptionJob: { id: string };
+      }>(
+        { query, variables },
+        {
+          contextValue: {
+            getRoles: async () => (admin ? [AuthRole.Admin] : []),
+            getUserIdOrThrow: async () => 'synthetic-editor',
+          },
+        }
+      );
+      if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+      return result.body.singleResult;
+    }
+
+    const prepare = `query ($slug: String!) { productDescriptionEvidenceOptions(slug: $slug) {
+      kind limit options { id includedByDefault evidence { title alt url platform screenType description } }
+    } }`;
+    const generate = `mutation ($input: GenerateProductDescriptionFromEvidenceInput!) {
+      generateProductDescriptionFromEvidence(input: $input) { job { id } }
+    }`;
+    const apply = `mutation ($id: String!) {
+      applyProductDescriptionCandidate(jobId: $id) { alreadyApplied product { description } }
+    }`;
+    const retry = `mutation ($id: String!) { retryProductDescriptionJob(id: $id) { id } }`;
+    const slug = product.slug;
+    const ids = [`link:${linkD!.id}`, `flow:${flowB!.id}`, `flow:${flowC!.id}`, `screenshot:${screenshot!.id}`];
+    const variables = { input: { slug, requestId: randomUUID(), evidenceIds: ids } };
+    try {
+      expect((await run(prepare, { slug }, false)).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      expect((await run(generate, variables, false)).errors?.[0]?.extensions?.code).toBe('UNAUTHORIZED');
+      const catalog = await run(prepare, { slug });
+      expect(catalog.errors).toBeUndefined();
+      const groups = catalog.data!.productDescriptionEvidenceOptions;
+      expect(groups.find(group => group.kind === 'link')).toMatchObject({
+        limit: 3,
+        options: [linkA, linkB, linkC, linkD].map((link, index) => ({
+          id: `link:${link!.id}`,
+          includedByDefault: index < 3,
+        })),
+      });
+      expect(groups.find(group => group.kind === 'flow')?.options.at(-1)).toMatchObject({
+        id: `flow:${emptyFlow!.id}`,
+        includedByDefault: false,
+        evidence: null,
+      });
+      expect(groups.find(group => group.kind === 'screenshot')?.options[0]?.evidence).toEqual({
+        title: '화면 제목',
+        alt: '전달할 대체 텍스트',
+        url: null,
+        platform: 'WEB',
+        screenType: 'LIST',
+        description: null,
+      });
+      expect(JSON.stringify(catalog)).not.toContain('never-send-this-image');
+
+      const optionsForResearch = groups.find(group => group.kind === 'research')!.options;
+      expect(optionsForResearch.map(option => option.includedByDefault)).toEqual([true, true, true, false]);
+      const researchId = optionsForResearch[3]!.id;
+      ids.push(researchId);
+      const sharedUrlFromOtherProduct = (
+        await run(prepare, { slug: other!.slug })
+      ).data!.productDescriptionEvidenceOptions.find(group => group.kind === 'research')!.options[3]!.id;
+      expect(sharedUrlFromOtherProduct).not.toBe(researchId);
+
+      for (const evidenceIds of [
+        [`link:${foreign!.id}`],
+        [sharedUrlFromOtherProduct],
+        [`flow:${emptyFlow!.id}`],
+        [ids[0], ids[0]],
+        [linkA, linkB, linkC, linkD].map(link => `link:${link!.id}`),
+      ]) {
+        const result = await run(generate, { input: { slug, requestId: randomUUID(), evidenceIds } });
+        expect(result.errors?.[0]?.extensions?.code).toBe('product/invalid-args');
+      }
+      expect(
+        await db.select().from(productDescriptionJobs).where(eq(productDescriptionJobs.productId, product.id))
+      ).toHaveLength(0);
+
+      const empty = await run(generate, { input: { slug, requestId: randomUUID(), evidenceIds: [] } });
+      expect(empty.errors).toBeUndefined();
+      expect(await description.findJobById(empty.data!.generateProductDescriptionFromEvidence.job.id)).toMatchObject({
+        evidenceSelection: { version: 1, ids: [] },
+      });
+
+      const result = await run(generate, variables);
+      expect(result.errors).toBeUndefined();
+      const firstId = result.data!.generateProductDescriptionFromEvidence.job.id;
+      expect(await run(generate, { input: { ...variables.input, evidenceIds: [...ids].reverse() } })).toEqual(result);
+      expect(
+        (await run(generate, { input: { ...variables.input, evidenceIds: [] } })).errors?.[0]?.extensions?.code
+      ).toBe('IDEMPOTENCY_KEY_CONFLICT');
+      expect(await description.findJobById(firstId)).toMatchObject({
+        status: 'pending',
+        evidenceSelection: { version: 1, ids: [...ids].sort() },
+      });
+      // Previous workers claim and recover only these two stored statuses.
+      const legacyWorkerStatuses = ['pending', 'in_progress'];
+      async function assertInvisibleToLegacyWorker() {
+        const [row] = await db
+          .select({ status: productDescriptionJobs.status })
+          .from(productDescriptionJobs)
+          .where(eq(productDescriptionJobs.id, firstId));
+        expect(row).toBeDefined();
+        expect(legacyWorkerStatuses).not.toContain(row!.status);
+      }
+      await assertInvisibleToLegacyWorker();
+      expect(await description.findJobs({ status: 'pending' })).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: firstId, status: 'pending' })])
+      );
+      await db
+        .update(productDescriptionJobs)
+        .set({ updatedAt: new Date(0) })
+        .where(eq(productDescriptionJobs.id, firstId));
+      expect(await description.findRecoverableJobs({ now: new Date() })).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: firstId, status: 'pending', dispatchStatus: 'DISPATCH_RESERVED' }),
+        ])
+      );
+
+      const candidate = {
+        intro: { text: '도움말을 확인할 수 있습니다.', evidenceRefs: [ids[0]] },
+        closing: { text: '문서 정보를 제공합니다.', evidenceRefs: ['product:summary'] },
+        sections: [],
+        recommendedIf: [],
+        limitations: [],
+      };
+      const completion = { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(candidate) } }] };
+      transport.create
+        .mockImplementationOnce(async () => {
+          await assertInvisibleToLegacyWorker();
+          expect(await description.findJobById(firstId)).toMatchObject({
+            status: 'in_progress',
+            dispatchStatus: 'RUNNING',
+          });
+          return completion;
+        })
+        .mockResolvedValue(completion);
+      await deliver(descriptionWorker, { jobId: firstId, productId: product.id });
+      expect(transport.create).toHaveBeenCalledTimes(2);
+      const writerRequest = JSON.stringify(transport.create.mock.calls[0]?.[0]);
+      for (const id of ids) expect(writerRequest).toContain(id);
+      for (const id of [linkA!.id, linkB!.id, linkC!.id, foreign!.id, flowA!.id]) {
+        const kind = id === flowA!.id ? 'flow' : 'link';
+        expect(writerRequest).not.toContain(`${kind}:${id}`);
+      }
+      expect(writerRequest).not.toContain('never-send-this-image');
+      expect(writerRequest).toContain('research snippet D');
+      expect(writerRequest).toContain(researchSources[3]!.url);
+      expect(writerRequest).not.toContain('research snippet A');
+      expect(writerRequest).not.toContain(researchSources[0]!.url);
+      const first = await description.findJobById(firstId);
+      expect(first).toMatchObject({ status: 'completed', evidenceHashVersion: 'v2', appliedAt: null });
+      expect(
+        first?.reviewSnapshot?.evidence.items
+          .slice(1)
+          .map(item => item.id)
+          .sort()
+      ).toEqual([...ids].sort());
+      expect((await db.select().from(products).where(eq(products.id, product.id)))[0]?.description).toBe('<p>원문</p>');
+
+      const otherCandidate = await run(generate, { input: { ...variables.input, requestId: randomUUID() } });
+      const otherCandidateId = otherCandidate.data!.generateProductDescriptionFromEvidence.job.id;
+      await deliver(descriptionWorker, { jobId: otherCandidateId, productId: product.id });
+      await db.update(productLinks).set({ title: 'changed selected source' }).where(eq(productLinks.id, linkD!.id));
+      expect((await run(apply, { id: otherCandidateId })).errors?.[0]?.extensions?.code).toBe('STALE_CANDIDATE');
+      expect((await description.findJobById(otherCandidateId))?.appliedAt).toBeNull();
+      const readHistory = () =>
+        db.select().from(productContentHistory).where(eq(productContentHistory.productId, product.id));
+      expect(await readHistory()).toEqual([]);
+
+      await db.update(productLinks).set({ title: linkD!.title }).where(eq(productLinks.id, linkD!.id));
+      await db.update(productLinks).set({ title: 'changed excluded source' }).where(eq(productLinks.id, linkA!.id));
+      const applied = await run(apply, { id: firstId });
+      expect(applied.errors).toBeUndefined();
+      expect(applied.data?.applyProductDescriptionCandidate.product.description).toContain(
+        '도움말을 확인할 수 있습니다.'
+      );
+      const replayedApply = await run(apply, { id: firstId });
+      expect(replayedApply.errors).toBeUndefined();
+      expect(replayedApply.data?.applyProductDescriptionCandidate.alreadyApplied).toBe(true);
+      expect(await readHistory()).toEqual([
+        expect.objectContaining({
+          reason: 'CANDIDATE',
+          editorId: 'synthetic-editor',
+          before: expect.objectContaining({ description: '<p>원문</p>' }),
+          after: expect.objectContaining({
+            description: applied.data?.applyProductDescriptionCandidate.product.description,
+          }),
+        }),
+      ]);
+
+      const failed = await run(generate, { input: { ...variables.input, requestId: randomUUID() } });
+      const failedId = failed.data!.generateProductDescriptionFromEvidence.job.id;
+      // An invalid persisted selection must fail before either external model request.
+      await db
+        .update(productDescriptionJobs)
+        .set({ evidenceSelection: false as never })
+        .where(eq(productDescriptionJobs.id, failedId));
+      const modelCalls = transport.create.mock.calls.length;
+      await deliver(descriptionWorker, { jobId: failedId, productId: product.id });
+      expect(transport.create).toHaveBeenCalledTimes(modelCalls);
+      const [failedRow] = await db.select().from(productDescriptionJobs).where(eq(productDescriptionJobs.id, failedId));
+      // The previous API only accepts pending or failed, and cannot copy a stored selection.
+      expect(['pending', 'failed']).not.toContain(failedRow!.status);
+      expect(await description.findJobs({ status: 'failed' })).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: failedId, status: 'failed' })])
+      );
+      expect((await run(retry, { id: failedId })).errors?.[0]?.extensions?.code).toBe('product/invalid-args');
+
+      await db
+        .update(productDescriptionJobs)
+        .set({ evidenceSelection: { version: 1, ids: [...ids].sort() } })
+        .where(eq(productDescriptionJobs.id, failedId));
+      const retried = await run(retry, { id: failedId });
+      expect(retried.errors).toBeUndefined();
+      expect(await description.findJobById(retried.data!.retryProductDescriptionJob.id)).toMatchObject({
+        status: 'pending',
+        retryOfJobId: failedId,
+        evidenceSelection: { version: 1, ids: [...ids].sort() },
+      });
+      await db.delete(productLinks).where(eq(productLinks.id, linkD!.id));
+      expect(
+        (await run(generate, { input: { ...variables.input, requestId: randomUUID() } })).errors?.[0]?.extensions?.code
+      ).toBe('product/invalid-args');
+      const replay = await run(generate, variables);
+      expect(replay.errors).toBeUndefined();
+      expect(replay.data?.generateProductDescriptionFromEvidence.job.id).toBe(firstId);
     } finally {
       await server.stop();
     }

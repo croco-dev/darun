@@ -126,6 +126,71 @@ describe('pure description evidence projection', () => {
     }
   );
 
+  it('projects only explicit evidence and keeps the hash independent of unselected sources', () => {
+    const sources = structuredClone(source);
+    sources.links = ['a', 'b', 'c', 'd'].map(id => ({
+      id,
+      title: id,
+      link: `https://example.com/${id}`,
+      displayLink: id,
+    }));
+    const selection = { version: 1 as const, ids: ['link:d', 'flow:flow'] };
+    const selected = projectProductDescriptionEvidence(sources, selection);
+    expect(
+      selected.evidence.items
+        .filter(item => ['link', 'screenshot', 'flow', 'research'].includes(item.kind))
+        .map(item => item.id)
+    ).toEqual(['link:d', 'flow:flow']);
+
+    sources.links[0]!.title = '제외된 자료 수정';
+    expect(projectProductDescriptionEvidence(sources, selection).evidenceHash).toBe(selected.evidenceHash);
+    sources.links[3]!.title = '선택된 자료 수정';
+    expect(projectProductDescriptionEvidence(sources, selection).evidenceHash).not.toBe(selected.evidenceHash);
+    sources.links.pop();
+    expect(() => projectProductDescriptionEvidence(sources, selection)).toThrow('선택한 소개 근거');
+  });
+
+  it('keeps idempotent ordering for distinct IDs with the same locale collation', () => {
+    const sources = structuredClone(source);
+    const ids = ['é', 'e\u0301'];
+    sources.links = ids.map((id, index) => ({
+      id,
+      title: `링크 ${index}`,
+      link: `https://example.com/${index}`,
+      displayLink: '',
+    }));
+    const selectedIds = ids.map(id => `link:${id}`);
+    const first = projectProductDescriptionEvidence(sources, { version: 1, ids: selectedIds });
+    const reversed = projectProductDescriptionEvidence(sources, { version: 1, ids: [...selectedIds].reverse() });
+    expect(first.evidence.items.filter(item => item.kind === 'link').map(item => item.id)).toEqual([
+      'link:e\u0301',
+      'link:é',
+    ]);
+    expect(reversed.evidenceHash).toBe(first.evidenceHash);
+  });
+
+  it('keeps mandatory input when all optional evidence is deselected', () => {
+    const skipped = new Set(['link', 'screenshot', 'flow', 'research']);
+    const defaults = projectProductDescriptionEvidence(source);
+    const empty = projectProductDescriptionEvidence(source, { version: 1, ids: [] });
+    expect(defaults.evidence.items.filter(item => skipped.has(item.kind))).toHaveLength(4);
+    expect(empty.evidence.items).toEqual(defaults.evidence.items.filter(item => !skipped.has(item.kind)));
+    expect(empty.evidenceHash).not.toBe(defaults.evidenceHash);
+  });
+
+  it('preserves the existing research line ending normalization for legacy jobs', () => {
+    const sources = structuredClone(source);
+    sources.researchSources[0]!.title = '기존\r\r\n제목';
+    sources.researchSources[0]!.snippet = '기존\r\r\n발췌';
+    expect(
+      projectProductDescriptionEvidence(sources).evidence.items.find(item => item.kind === 'research')
+    ).toMatchObject({
+      id: 'research:r',
+      title: '기존\n제목',
+      snippet: '기존\n발췌',
+    });
+  });
+
   it('hashes the base description separately from evidence', () => {
     const first = projectProductDescriptionEvidence(source);
     const second = projectProductDescriptionEvidence({
@@ -172,7 +237,7 @@ describe('pure description evidence projection', () => {
       description = after;
       return { candidateHtml: '<p>예전 후보</p>' };
     });
-    const usecase = new GenerateProductDescriptionCandidate({ assemble }, { generate });
+    const usecase = new GenerateProductDescriptionCandidate({ assemble, prepare: vi.fn() }, { generate });
     await expect(usecase.execute({ productId: 'p' })).rejects.toThrow('stale:');
   });
 

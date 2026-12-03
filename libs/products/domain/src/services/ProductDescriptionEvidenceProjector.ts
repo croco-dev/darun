@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
+import { productInvalidArgs } from '../errors/productError';
 import type { ProductUsageConditionsSnapshot } from './ProductUsageConditions';
 
 export type ProductDescriptionEvidenceItem =
@@ -192,6 +193,104 @@ export const MAX_EVIDENCE_RESEARCH_SOURCES = 3;
 export const MAX_EVIDENCE_BULLETS = 4;
 export const MAX_EVIDENCE_BULLET_LENGTH = 200;
 
+const evidenceSelectionLimits = {
+  link: MAX_EVIDENCE_LINKS,
+  screenshot: MAX_EVIDENCE_SCREENSHOTS,
+  flow: MAX_EVIDENCE_FLOWS,
+  research: MAX_EVIDENCE_RESEARCH_SOURCES,
+} as const;
+
+type SelectableEvidenceKind = keyof typeof evidenceSelectionLimits;
+
+export type ProductDescriptionEvidenceSelection = { version: 1; ids: string[] };
+
+type EvidenceOption<Item> = {
+  id: string;
+  label: string;
+  evidence: Item | null;
+};
+
+type SelectableEvidenceItem = Extract<ProductDescriptionEvidenceItem, { kind: SelectableEvidenceKind }>;
+
+export type ProductDescriptionEvidenceGroup = {
+  kind: SelectableEvidenceKind;
+  limit: number;
+  options: Array<EvidenceOption<SelectableEvidenceItem> & { includedByDefault: boolean }>;
+};
+
+export function normalizeProductDescriptionEvidenceSelection(
+  selection: ProductDescriptionEvidenceSelection
+): ProductDescriptionEvidenceSelection {
+  if (selection.version !== 1 || !Array.isArray(selection.ids)) {
+    throw productInvalidArgs('지원하지 않는 소개 근거 선택 형식입니다.');
+  }
+
+  const seen = new Set<string>();
+  const counts = { link: 0, screenshot: 0, flow: 0, research: 0 };
+  for (const id of selection.ids) {
+    const kind = typeof id === 'string' && /^(link|screenshot|flow|research):.+$/u.exec(id)?.[1];
+    if (!kind || seen.has(id)) {
+      throw productInvalidArgs('선택한 소개 근거에 잘못되거나 중복된 항목이 있습니다.');
+    }
+    const key = kind as SelectableEvidenceKind;
+    if (++counts[key] > evidenceSelectionLimits[key]) {
+      throw productInvalidArgs('선택한 소개 근거가 종류별 한도를 초과했습니다.');
+    }
+    seen.add(id);
+  }
+  return { version: 1, ids: [...seen].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0)) };
+}
+
+function evidenceOptions(sources: ProductDescriptionEvidenceSources, explicit: boolean) {
+  return {
+    link: collectLinkItems(sources.links, explicit),
+    screenshot: collectScreenshotItems(sources.screenshots, explicit),
+    flow: collectFlowItems(sources.flows, explicit),
+    research: collectResearchItems(sources.researchSources, explicit ? sources.product.id : undefined),
+  };
+}
+
+export function prepareProductDescriptionEvidence(
+  sources: ProductDescriptionEvidenceSources
+): ProductDescriptionEvidenceGroup[] {
+  const options = evidenceOptions(sources, true);
+  return (Object.keys(options) as SelectableEvidenceKind[]).map(kind => {
+    const limit = evidenceSelectionLimits[kind];
+    const counts = new Map<string, number>();
+    for (const option of options[kind]) counts.set(option.id, (counts.get(option.id) ?? 0) + 1);
+    return {
+      kind,
+      limit,
+      options: options[kind].map((option, index) => {
+        const evidence = counts.get(option.id) === 1 ? option.evidence : null;
+        return { ...option, evidence, includedByDefault: evidence != null && index < limit };
+      }),
+    };
+  });
+}
+
+function selectEvidenceItems<Item extends SelectableEvidenceItem>(
+  options: EvidenceOption<Item>[],
+  selectedIds: readonly string[] | undefined,
+  kind: Item['kind']
+): Item[] {
+  if (!selectedIds) return options.flatMap(option => (option.evidence ? [option.evidence] : []));
+
+  const byId = new Map<string, Item | null>();
+  for (const option of options) {
+    byId.set(option.id, byId.has(option.id) ? null : option.evidence);
+  }
+  return selectedIds
+    .filter(id => id.startsWith(`${kind}:`))
+    .map(id => {
+      const evidence = byId.get(id);
+      if (!evidence) {
+        throw productInvalidArgs('선택한 소개 근거를 사용할 수 없습니다. 최신 근거를 확인해 주세요.');
+      }
+      return evidence;
+    });
+}
+
 export type ProductDescriptionEvidenceSources = {
   product: {
     id: string;
@@ -275,7 +374,8 @@ type CanonicalEvidenceData = {
  * legacyEvidenceHash는 같은 입력에서 displayText만 제외한 v1 형식이다.
  */
 export function projectProductDescriptionEvidence(
-  sources: ProductDescriptionEvidenceSources
+  sources: ProductDescriptionEvidenceSources,
+  selection?: ProductDescriptionEvidenceSelection | null
 ): AssembledProductDescriptionEvidence {
   const normalizedProductName = normalizeString(sources.product.name);
   const normalizedProductSummary = normalizeString(sources.product.summary);
@@ -322,10 +422,12 @@ export function projectProductDescriptionEvidence(
   }
 
   const tagItems = collectTagItems(sources.tags);
-  const linkItems = collectLinkItems(sources.links);
-  const screenshotItems = collectScreenshotItems(sources.screenshots);
-  const flowItems = collectFlowItems(sources.flows);
-  const researchItems = collectResearchItems(sources.researchSources);
+  const selectedIds = selection == null ? undefined : normalizeProductDescriptionEvidenceSelection(selection).ids;
+  const options = evidenceOptions(sources, selectedIds !== undefined);
+  const linkItems = selectEvidenceItems(options.link, selectedIds, 'link');
+  const screenshotItems = selectEvidenceItems(options.screenshot, selectedIds, 'screenshot');
+  const flowItems = selectEvidenceItems(options.flow, selectedIds, 'flow');
+  const researchItems = selectEvidenceItems(options.research, selectedIds, 'research');
   items.push(...tagItems, ...linkItems, ...screenshotItems, ...flowItems, ...researchItems);
 
   const canonicalEvidenceData: CanonicalEvidenceData = {
@@ -406,106 +508,114 @@ function collectTagItems(tagNames: string[]): Extract<ProductDescriptionEvidence
 }
 
 function collectLinkItems(
-  links: ProductDescriptionEvidenceSources['links']
-): Extract<ProductDescriptionEvidenceItem, { kind: 'link' }>[] {
-  return [...links]
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .slice(0, MAX_EVIDENCE_LINKS)
-    .flatMap(link => {
-      const safeUrl = safeEvidenceUrl(link.link);
-      if (!safeUrl) {
-        return [];
-      }
-      const title = normalizeString(link.title || link.displayLink || safeUrl);
-      if (!title) {
-        return [];
-      }
-      return [
-        {
-          id: `link:${link.id}` as const,
-          kind: 'link' as const,
-          title,
-          url: safeUrl,
-          displayText: normalizeString(link.displayLink || safeUrl),
-        },
-      ];
-    });
+  links: ProductDescriptionEvidenceSources['links'],
+  all: boolean
+): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'link' }>>[] {
+  const ordered = [...links].sort((a, b) => a.id.localeCompare(b.id));
+  return (all ? ordered : ordered.slice(0, MAX_EVIDENCE_LINKS)).map(link => {
+    const id = `link:${link.id}` as const;
+    const safeUrl = safeEvidenceUrl(link.link);
+    const title = normalizeString(link.title || link.displayLink || safeUrl || '');
+    return {
+      id,
+      label: title,
+      evidence:
+        safeUrl && title
+          ? { id, kind: 'link', title, url: safeUrl, displayText: normalizeString(link.displayLink || safeUrl) }
+          : null,
+    };
+  });
 }
 
 function collectScreenshotItems(
-  screenshots: ProductDescriptionEvidenceSources['screenshots']
-): Extract<ProductDescriptionEvidenceItem, { kind: 'screenshot' }>[] {
-  return [...screenshots]
-    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.id.localeCompare(b.id))
-    .slice(0, MAX_EVIDENCE_SCREENSHOTS)
-    .flatMap(screenshot => {
-      const alt = normalizeString(screenshot.imageAlt || screenshot.title || '');
-      if (!alt) {
-        return [];
-      }
-      return [
-        {
-          id: `screenshot:${screenshot.id}` as const,
-          kind: 'screenshot' as const,
-          ...(screenshot.title ? { title: normalizeString(screenshot.title) } : {}),
-          alt,
-          ...(screenshot.platform ? { platform: screenshot.platform } : {}),
-          ...(screenshot.screenType ? { screenType: screenshot.screenType } : {}),
-        },
-      ];
-    });
+  screenshots: ProductDescriptionEvidenceSources['screenshots'],
+  all: boolean
+): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'screenshot' }>>[] {
+  const ordered = [...screenshots].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.id.localeCompare(b.id));
+  return (all ? ordered : ordered.slice(0, MAX_EVIDENCE_SCREENSHOTS)).map(screenshot => {
+    const id = `screenshot:${screenshot.id}` as const;
+    const alt = normalizeString(screenshot.imageAlt || screenshot.title || '');
+    const title = screenshot.title ? normalizeString(screenshot.title) : undefined;
+    return {
+      id,
+      label: title || alt,
+      evidence: alt
+        ? {
+            id,
+            kind: 'screenshot',
+            ...(title === undefined ? {} : { title }),
+            alt,
+            ...(screenshot.platform ? { platform: screenshot.platform } : {}),
+            ...(screenshot.screenType ? { screenType: screenshot.screenType } : {}),
+          }
+        : null,
+    };
+  });
 }
 
 function collectFlowItems(
-  flows: ProductDescriptionEvidenceSources['flows']
-): Extract<ProductDescriptionEvidenceItem, { kind: 'flow' }>[] {
-  return [...flows]
-    .sort((a, b) => a.id.localeCompare(b.id))
-    .slice(0, MAX_EVIDENCE_FLOWS)
-    .flatMap(flow => {
-      const title = normalizeString(flow.title);
-      const description = normalizeString(flow.description);
-      if (!title || !description) {
-        return [];
-      }
-      const stepCaptions = flow.steps
-        .map(step => normalizeString(step.caption))
-        .filter(caption => caption.length > 0)
-        .slice(0, 5);
-      return [
-        {
-          id: `flow:${flow.id}` as const,
-          kind: 'flow' as const,
-          title,
-          description,
-          platform: normalizeString(flow.platform),
-          stepCount: flow.steps.length,
-          stepCaptions,
-        },
-      ];
-    });
+  flows: ProductDescriptionEvidenceSources['flows'],
+  all: boolean
+): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'flow' }>>[] {
+  const ordered = [...flows].sort((a, b) => a.id.localeCompare(b.id));
+  return (all ? ordered : ordered.slice(0, MAX_EVIDENCE_FLOWS)).map(flow => {
+    const id = `flow:${flow.id}` as const;
+    const title = normalizeString(flow.title);
+    const description = normalizeString(flow.description);
+    const stepCaptions = flow.steps
+      .map(step => normalizeString(step.caption))
+      .filter(caption => caption.length > 0)
+      .slice(0, 5);
+    return {
+      id,
+      label: title,
+      evidence:
+        title && description
+          ? {
+              id,
+              kind: 'flow',
+              title,
+              description,
+              platform: normalizeString(flow.platform),
+              stepCount: flow.steps.length,
+              stepCaptions,
+            }
+          : null,
+    };
+  });
 }
 
 function collectResearchItems(
-  researchSources: ProductDescriptionEvidenceSources['researchSources']
-): Extract<ProductDescriptionEvidenceItem, { kind: 'research' }>[] {
-  return researchSources.slice(0, MAX_EVIDENCE_RESEARCH_SOURCES).flatMap((source, index) => {
+  researchSources: ProductDescriptionEvidenceSources['researchSources'],
+  selectionProductId: string | undefined
+): EvidenceOption<Extract<ProductDescriptionEvidenceItem, { kind: 'research' }>>[] {
+  const ordered =
+    selectionProductId === undefined ? researchSources.slice(0, MAX_EVIDENCE_RESEARCH_SOURCES) : researchSources;
+  return ordered.map((source, index) => {
     const title = normalizeString(source.title);
     const snippet = normalizeString([source.snippet, ...(source.extraSnippets ?? [])].filter(Boolean).join(' '));
     const hostname = normalizeString(source.hostname);
     const safeUrl = safeEvidenceUrl(source.url);
-    if (!title || !snippet || !hostname || !safeUrl) {
-      return [];
-    }
-    return [
-      {
-        id: `research:${source.id || `source-${index}`}` as const,
-        kind: 'research' as const,
-        title: truncateEvidenceText(title, 120),
-        snippet: truncateEvidenceText(snippet, 300),
-        hostname,
-        url: safeUrl,
-      },
-    ];
+    // Research's s1, s2, ... IDs are local to a draft. Bind explicit selections to the Product and source URL.
+    const sourceId =
+      selectionProductId !== undefined && safeUrl
+        ? computeSha256(JSON.stringify([selectionProductId, safeUrl]))
+        : source.id || `source-${index}`;
+    const id = `research:${sourceId}` as const;
+    return {
+      id,
+      label: truncateEvidenceText(title, 120),
+      evidence:
+        title && snippet && hostname && safeUrl
+          ? {
+              id,
+              kind: 'research',
+              title: truncateEvidenceText(title, 120),
+              snippet: truncateEvidenceText(snippet, 300),
+              hostname,
+              url: safeUrl,
+            }
+          : null,
+    };
   });
 }

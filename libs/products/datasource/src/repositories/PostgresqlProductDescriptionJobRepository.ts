@@ -1,5 +1,8 @@
 import {
+  normalizeProductDescriptionEvidenceSelection,
   productIdempotencyKeyConflict,
+  productInvalidArgs,
+  projectProductDescriptionEvidence,
   type ProductDescriptionJobEntity,
   type ProductDescriptionJobSummary,
   type ProductDescriptionJobRepository,
@@ -19,6 +22,8 @@ import DataLoader from 'dataloader';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { type ProductDescriptionJobRow, productDescriptionJobs } from '../entities/ProductDescriptionJobSchema';
+import { readProductDescriptionEvidenceSources } from './PostgresqlProductDescriptionEvidenceAssembler';
+import { lockProductSource } from './productSourceMutex';
 
 const descriptionJobSummaryColumns = {
   id: productDescriptionJobs.id,
@@ -47,6 +52,36 @@ const descriptionJobSummaryColumns = {
 
 type JobDbTx = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
 
+// Keep explicit jobs out of the states that old workers claim or old APIs can retry.
+const selectionJobStatus = {
+  pending: 'evidence_pending',
+  in_progress: 'evidence_in_progress',
+  failed: 'evidence_failed',
+} as const;
+
+function readJobStatus(status: string): ProductDescriptionJobStatus {
+  if (status === selectionJobStatus.pending) return 'pending';
+  if (status === selectionJobStatus.in_progress) return 'in_progress';
+  if (status === selectionJobStatus.failed) return 'failed';
+  return status as ProductDescriptionJobStatus;
+}
+
+function selectedJobStatus(status: ProductDescriptionJobStatus): string | undefined {
+  if (status === 'pending' || status === 'in_progress' || status === 'failed') return selectionJobStatus[status];
+  return undefined;
+}
+
+function writeJobStatus(status: ProductDescriptionJobStatus, hasSelection: boolean): string {
+  return (hasSelection ? selectedJobStatus(status) : undefined) ?? status;
+}
+
+function filterJobStatus(status: ProductDescriptionJobStatus) {
+  const selected = selectedJobStatus(status);
+  return selected
+    ? inArray(productDescriptionJobs.status, [status, selected])
+    : eq(productDescriptionJobs.status, status);
+}
+
 @Service(ProductDescriptionJobRepositoryToken)
 export class PostgresqlProductDescriptionJobRepository implements ProductDescriptionJobRepository {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
@@ -74,6 +109,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
   private toEntity(row: ProductDescriptionJobRow): ProductDescriptionJobEntity {
     return {
       ...this.toSummary(row),
+      evidenceSelection: row.evidenceSelection,
       candidateDocument: row.candidateDocument,
       candidateHtml: row.candidateHtml,
       reviewSnapshot: row.reviewSnapshot,
@@ -84,13 +120,14 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
   private toSummary(
     row: Omit<
       ProductDescriptionJobRow,
-      'candidateDocument' | 'candidateHtml' | 'reviewSnapshot' | 'requestKey' | 'usageConditions'
+      'candidateDocument' | 'candidateHtml' | 'reviewSnapshot' | 'requestKey' | 'usageConditions' | 'evidenceSelection'
     >
   ): ProductDescriptionJobSummary {
+    const status = readJobStatus(row.status);
     return {
       id: row.id,
       productId: row.productId,
-      status: row.status as ProductDescriptionJobStatus,
+      status,
       message: row.message,
       error: row.error,
       evidenceHash: row.evidenceHash,
@@ -107,29 +144,42 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       runNotBefore: row.runNotBefore,
       nextDispatchAt: row.nextDispatchAt,
       retryOfJobId: row.retryOfJobId,
-      dispatchStatus: jobDispatchStatus(row),
+      dispatchStatus: jobDispatchStatus({ ...row, status }),
       appliedAt: row.appliedAt,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
   }
 
-  async createJob(job: {
-    productId: string;
-    requestKey?: string;
-    retryOfJobId?: string;
-    status?: ProductDescriptionJobStatus;
-    message?: string;
-    evidenceHash?: string;
-    baseDescriptionHash?: string;
-  }): Promise<ProductDescriptionJobEntity> {
-    const rows = await this.db
+  async createJob(
+    job: Parameters<ProductDescriptionJobRepository['createJob']>[0]
+  ): Promise<ProductDescriptionJobEntity> {
+    if (job.evidenceSelection == null) return (await this.insertOrReplay(this.db, job)).entity;
+
+    const selection = normalizeProductDescriptionEvidenceSelection(job.evidenceSelection);
+    return this.db.transaction(async tx => {
+      await lockProductSource(tx, job.productId);
+      const { entity, inserted } = await this.insertOrReplay(tx, { ...job, evidenceSelection: selection });
+      if (inserted) {
+        const sources = await readProductDescriptionEvidenceSources(tx, job.productId);
+        projectProductDescriptionEvidence(sources, selection);
+      }
+      return entity;
+    });
+  }
+
+  private async insertOrReplay(
+    db: Pick<JobDbTx, 'select' | 'insert'>,
+    job: Parameters<ProductDescriptionJobRepository['createJob']>[0]
+  ) {
+    const rows = await db
       .insert(productDescriptionJobs)
       .values({
         productId: job.productId,
         requestKey: job.requestKey,
         retryOfJobId: job.retryOfJobId,
-        status: job.status ?? 'pending',
+        ...(job.evidenceSelection ? { evidenceSelection: job.evidenceSelection } : {}),
+        status: writeJobStatus(job.status ?? 'pending', job.evidenceSelection != null),
         message: job.message ?? '소개 생성 작업이 대기 중입니다.',
         evidenceHash: job.evidenceHash,
         baseDescriptionHash: job.baseDescriptionHash,
@@ -138,7 +188,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       .returning();
 
     if (!rows[0] && job.requestKey) {
-      const [existing] = await this.db
+      const [existing] = await db
         .select()
         .from(productDescriptionJobs)
         .where(eq(productDescriptionJobs.requestKey, job.requestKey))
@@ -147,7 +197,14 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
         if (existing.productId !== job.productId || existing.retryOfJobId !== (job.retryOfJobId ?? null)) {
           throw productIdempotencyKeyConflict('요청 ID에 이미 다른 상품 또는 재시도 작업이 연결되어 있습니다.');
         }
-        return this.toEntity(existing);
+        const existingSelection =
+          existing.evidenceSelection == null
+            ? null
+            : normalizeProductDescriptionEvidenceSelection(existing.evidenceSelection);
+        if (JSON.stringify(existingSelection) !== JSON.stringify(job.evidenceSelection ?? null)) {
+          throw productIdempotencyKeyConflict('요청 ID에 이미 다른 소개 근거 선택이 연결되어 있습니다.');
+        }
+        return { entity: this.toEntity(existing), inserted: false };
       }
     }
 
@@ -156,7 +213,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       throw new Error('ProductDescriptionJob creation failed');
     }
 
-    return this.toEntity(row);
+    return { entity: this.toEntity(row), inserted: true };
   }
 
   /** Lease scheduling compares against the database clock, not the worker clock. */
@@ -176,8 +233,9 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
         .where(eq(productDescriptionJobs.id, id))
         .limit(1);
       const row = rows[0];
-      if (!row) {
-        return null;
+      if (!row) return null;
+      if (row.evidenceSelection == null && readJobStatus(row.status) !== row.status) {
+        throw productInvalidArgs('저장된 소개 근거 선택을 읽을 수 없습니다.');
       }
 
       return this.toEntity(row);
@@ -200,25 +258,33 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       // Compare against the database clock: the worker clock can drift from
       // the clock that writes run_not_before/lease_until defaults, and a
       // freshly created job must stay claimable in the same instant.
+      if (!row) return null;
+      const status = readJobStatus(row.status);
       const now = await this.dbNow(tx);
       if (
-        !row ||
-        (row.status !== 'pending' && row.status !== 'in_progress') ||
-        (row.status === 'pending' && row.runNotBefore > now) ||
-        (row.status === 'in_progress' && row.leaseUntil && row.leaseUntil > now)
+        (status !== 'pending' && status !== 'in_progress') ||
+        (status !== row.status && row.evidenceSelection == null) ||
+        (status === 'pending' && row.runNotBefore > now) ||
+        (status === 'in_progress' && row.leaseUntil && row.leaseUntil > now)
       )
         return null;
       if (row.attemptCount >= JOB_MAX_ATTEMPTS) {
         await tx
           .update(productDescriptionJobs)
-          .set({ status: 'failed', error: 'RETRY_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
+          .set({
+            status: writeJobStatus('failed', row.evidenceSelection != null),
+            error: 'RETRY_EXHAUSTED',
+            leaseToken: null,
+            leaseUntil: null,
+            updatedAt: now,
+          })
           .where(eq(productDescriptionJobs.id, row.id));
         return null;
       }
       const [claimed] = await tx
         .update(productDescriptionJobs)
         .set({
-          status: 'in_progress',
+          status: writeJobStatus('in_progress', row.evidenceSelection != null),
           message: 'LLM으로 AI 소개를 생성하고 있습니다...',
           leaseToken: input.leaseToken,
           leaseUntil: input.leaseUntil,
@@ -238,14 +304,19 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
     options?: UpdateProductDescriptionJobOptions
   ): Promise<ProductDescriptionJobEntity | null> {
     const { commitBefore, ...payload } = options ?? {};
+    const status =
+      nextStatus === 'failed'
+        ? sql`case when ${productDescriptionJobs.evidenceSelection} is not null
+          or ${productDescriptionJobs.status} = ${selectionJobStatus.in_progress} then ${writeJobStatus('failed', true)} else ${nextStatus} end`
+        : nextStatus;
     const [row] = await this.db
       .update(productDescriptionJobs)
-      .set({ ...payload, status: nextStatus, updatedAt: new Date() })
+      .set({ ...payload, status, updatedAt: new Date() })
       .where(
         and(
           eq(productDescriptionJobs.id, jobId),
           eq(productDescriptionJobs.leaseToken, leaseToken),
-          eq(productDescriptionJobs.status, 'in_progress'),
+          filterJobStatus('in_progress'),
           gt(
             productDescriptionJobs.leaseUntil,
             sql`clock_timestamp() + ${nextStatus === 'completed' ? JOB_COMMIT_MARGIN_MS : 0} * interval '1 millisecond'`
@@ -266,7 +337,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
           and(
             eq(productDescriptionJobs.id, jobId),
             eq(productDescriptionJobs.leaseToken, leaseToken),
-            eq(productDescriptionJobs.status, 'in_progress')
+            filterJobStatus('in_progress')
           )
         )
         .for('update');
@@ -277,7 +348,10 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
       const [updated] = await tx
         .update(productDescriptionJobs)
         .set({
-          status: exhausted ? 'failed' : 'pending',
+          status: writeJobStatus(
+            exhausted ? 'failed' : 'pending',
+            row.evidenceSelection != null || row.status === selectionJobStatus.in_progress
+          ),
           error,
           message: exhausted ? 'AI 소개 생성에 실패했습니다.' : 'AI 소개 생성 작업을 재시도합니다.',
           leaseToken: null,
@@ -302,9 +376,9 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
           and(
             lte(productDescriptionJobs.nextDispatchAt, now),
             or(
-              and(eq(productDescriptionJobs.status, 'pending'), lte(productDescriptionJobs.runNotBefore, now)),
+              and(filterJobStatus('pending'), lte(productDescriptionJobs.runNotBefore, now)),
               and(
-                eq(productDescriptionJobs.status, 'in_progress'),
+                filterJobStatus('in_progress'),
                 or(isNull(productDescriptionJobs.leaseUntil), lte(productDescriptionJobs.leaseUntil, now))
               )
             )
@@ -315,10 +389,18 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
         .for('update', { skipLocked: true });
       const reserved: ProductDescriptionJobEntity[] = [];
       for (const row of rows) {
-        if (row.attemptCount >= JOB_MAX_ATTEMPTS) {
+        const selected = row.evidenceSelection != null;
+        const missingSelection = !selected && readJobStatus(row.status) !== row.status;
+        if (missingSelection || row.attemptCount >= JOB_MAX_ATTEMPTS) {
           await tx
             .update(productDescriptionJobs)
-            .set({ status: 'failed', error: 'RETRY_EXHAUSTED', leaseToken: null, leaseUntil: null, updatedAt: now })
+            .set({
+              status: writeJobStatus('failed', selected || missingSelection),
+              error: missingSelection ? '저장된 소개 근거 선택을 읽을 수 없습니다.' : 'RETRY_EXHAUSTED',
+              leaseToken: null,
+              leaseUntil: null,
+              updatedAt: now,
+            })
             .where(eq(productDescriptionJobs.id, row.id));
           continue;
         }
@@ -346,7 +428,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
 
       const rows = options?.status
         ? await baseQuery
-            .where(eq(productDescriptionJobs.status, options.status))
+            .where(filterJobStatus(options.status))
             .orderBy(desc(productDescriptionJobs.createdAt), desc(productDescriptionJobs.id))
             .limit(limit)
             .offset(offset)
@@ -371,7 +453,7 @@ export class PostgresqlProductDescriptionJobRepository implements ProductDescrip
         .from(productDescriptionJobs)
         .where(
           and(
-            status ? eq(productDescriptionJobs.status, status) : undefined,
+            status ? filterJobStatus(status) : undefined,
             after
               ? sql`(${productDescriptionJobs.createdAt}, ${productDescriptionJobs.id}) < (${after.createdAt}::timestamp, ${after.id})`
               : undefined

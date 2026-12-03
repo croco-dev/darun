@@ -1,6 +1,9 @@
 import {
   ProductDescriptionEvidenceAssemblerToken,
   projectProductDescriptionEvidence,
+  prepareProductDescriptionEvidence,
+  ProductError,
+  type ProductDescriptionEvidenceSelection,
   productDescriptionEvidenceReadFailed,
   type IProductDescriptionEvidenceAssembler,
   type ProductDescriptionEvidenceSources,
@@ -110,13 +113,23 @@ export async function readProductDescriptionEvidenceSources(
 export class PostgresqlProductDescriptionEvidenceAssembler implements IProductDescriptionEvidenceAssembler {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
 
-  async assemble(productId: string) {
+  async assemble(productId: string, selection?: ProductDescriptionEvidenceSelection) {
+    return this.read(productId, sources => projectProductDescriptionEvidence(sources, selection));
+  }
+
+  async prepare(productId: string) {
+    return this.read(productId, prepareProductDescriptionEvidence);
+  }
+
+  private async read<T>(productId: string, project: (sources: ProductDescriptionEvidenceSources) => T): Promise<T> {
     try {
-      return await this.db.transaction(async tx =>
-        projectProductDescriptionEvidence(await readProductDescriptionEvidenceSources(tx, productId))
-      );
+      return await this.db.transaction(async tx => project(await readProductDescriptionEvidenceSources(tx, productId)));
     } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'product/not-found') {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === ProductError.NotFound || error.code === ProductError.InvalidArgs)
+      ) {
         throw error;
       }
       throw productDescriptionEvidenceReadFailed('snapshot', error);
