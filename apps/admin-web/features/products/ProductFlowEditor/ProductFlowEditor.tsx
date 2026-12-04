@@ -265,6 +265,26 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     steps.length >= MIN_STEPS &&
     steps.length <= MAX_STEPS;
 
+  const reportSaveFailure = (message: string, error?: unknown) => {
+    if (legacyCreateSent.current) {
+      setLegacyCreateUnconfirmed(true);
+      return;
+    }
+
+    const registrationConflict =
+      !isEdit &&
+      CombinedGraphQLErrors.is(error) &&
+      error.errors.some(item => item.extensions?.code === 'IDEMPOTENCY_KEY_CONFLICT');
+    const notificationId = notifications.show({
+      title: '저장 실패',
+      message: registrationConflict
+        ? '이미 저장된 플로와 입력 내용이 다릅니다. 상품 상세의 플로 목록에서 저장된 항목을 확인해 주세요.'
+        : message,
+      color: 'red',
+    });
+    if (!isEdit) createFailureNotification.current = notificationId;
+  };
+
   const handleSave = async () => {
     if (!canSave || saveInFlight.current || legacyCreateSent.current) {
       return;
@@ -310,33 +330,11 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           },
         });
         onSaved(savedId);
-      } else if (legacyCreateSent.current) {
-        setLegacyCreateUnconfirmed(true);
       } else {
-        createFailureNotification.current = notifications.show({
-          title: '저장 실패',
-          message: '플로 생성 결과를 확인할 수 없습니다.',
-          color: 'red',
-        });
+        reportSaveFailure('플로 생성 결과를 확인할 수 없습니다.');
       }
     } catch (error) {
-      // 실패 시 편집 내용을 보존한다. 오류 안내만 표시한다.
-      if (legacyCreateSent.current) {
-        setLegacyCreateUnconfirmed(true);
-        return;
-      }
-      const registrationConflict =
-        !isEdit &&
-        CombinedGraphQLErrors.is(error) &&
-        error.errors.some(item => item.extensions?.code === 'IDEMPOTENCY_KEY_CONFLICT');
-      const notificationId = notifications.show({
-        title: '저장 실패',
-        message: registrationConflict
-          ? '이미 저장된 플로와 입력 내용이 다릅니다. 상품 상세의 플로 목록에서 저장된 항목을 확인해 주세요.'
-          : '플로를 저장하지 못했습니다. 입력 내용을 확인한 뒤 다시 시도해 주세요.',
-        color: 'red',
-      });
-      if (!isEdit) createFailureNotification.current = notificationId;
+      reportSaveFailure('플로를 저장하지 못했습니다. 입력 내용을 확인한 뒤 다시 시도해 주세요.', error);
     } finally {
       saveInFlight.current = false;
       setSaving(false);
