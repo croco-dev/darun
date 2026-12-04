@@ -11,6 +11,7 @@ export type ResearchSourceComparison = { kind: string; anchors: { sourceId: stri
 export type ResearchFeatureAvailabilityEvidence = {
   stage: string;
   anchor: { sourceId: string; excerpt: string };
+  historicalAnchors?: { sourceId: string; excerpt: string }[] | null;
 };
 
 export type HeldResearchFeature = ResearchEvidence & {
@@ -140,6 +141,22 @@ export function ResearchFeatureAvailability({
       <p className="font-semibold">{availabilityLabels[availability.stage] ?? '제공 상태 확인 필요'}</p>
       <blockquote className="my-1 whitespace-pre-wrap">{availability.anchor.excerpt}</blockquote>
       {source && <ResearchSourceLink source={source} />}
+      {availability.historicalAnchors?.length ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer font-medium">이전 제공 상태 근거</summary>
+          <ul className="mt-2 space-y-2">
+            {availability.historicalAnchors.map(anchor => {
+              const archivedSource = sources.get(anchor.sourceId);
+              return (
+                <li key={`${anchor.sourceId}:${anchor.excerpt}`}>
+                  <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
+                  {archivedSource && <ResearchSourceLink source={archivedSource} />}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 }

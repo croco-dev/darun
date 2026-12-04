@@ -1035,7 +1035,10 @@ export class ProductResearchService {
     const classifyFeatureAnchor = createFeatureProductScope(
       inputUrl,
       nameValue,
-      nameAnchors.map(anchor => ({ url: sourceById.get(anchor.sourceId)!.url, excerpt: anchor.excerpt }))
+      nameAnchors.map(anchor => {
+        const source = sourceById.get(anchor.sourceId)!;
+        return { url: source.url, title: source.title, excerpt: anchor.excerpt };
+      })
     );
     if (!Array.isArray(payload.features)) {
       throw new Error('features는 배열이어야 합니다.');

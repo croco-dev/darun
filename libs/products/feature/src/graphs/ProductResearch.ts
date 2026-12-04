@@ -75,6 +75,9 @@ export class ResearchFeatureAvailabilityGraph {
 
   @Field(() => ResearchAnchorGraph)
   anchor: ResearchAnchorGraph;
+
+  @Field(() => [ResearchAnchorGraph], { nullable: true })
+  historicalAnchors?: ResearchAnchorGraph[] | null;
 }
 
 @ObjectType('ResearchFeatureGraph')
@@ -440,7 +443,7 @@ function toResearchFeatureGraph(feature: ProductResearchFeature): ResearchFeatur
     name: feature.name,
     summary: feature.summary,
     emoji: feature.emoji,
-    anchors: [...feature.anchors, ...(feature.availability?.historicalAnchors ?? [])].map(toAnchorGraph),
+    anchors: feature.anchors.map(toAnchorGraph),
     scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
     sourceComparisons:
       feature.sourceComparisons?.map(({ kind, anchors }) => ({
@@ -448,7 +451,11 @@ function toResearchFeatureGraph(feature: ProductResearchFeature): ResearchFeatur
         anchors: anchors.map(toAnchorGraph),
       })) ?? null,
     availability: feature.availability
-      ? { stage: feature.availability.stage, anchor: toAnchorGraph(feature.availability.anchor) }
+      ? {
+          stage: feature.availability.stage,
+          anchor: toAnchorGraph(feature.availability.anchor),
+          historicalAnchors: feature.availability.historicalAnchors?.map(toAnchorGraph) ?? null,
+        }
       : null,
     evidenceType: feature.evidenceType,
   };

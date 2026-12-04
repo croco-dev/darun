@@ -138,6 +138,10 @@ const PRODUCT_RESEARCH_JOB = gql`
               sourceId
               excerpt
             }
+            historicalAnchors {
+              sourceId
+              excerpt
+            }
           }
           scopeAnchors {
             sourceId

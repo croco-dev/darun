@@ -4,7 +4,7 @@ import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { withoutGraphQLFields } from './withoutGraphQLFields';
 
 type ResearchJob = {
-  result?: { promptVersion?: string; features?: { anchors: object[] }[] } | null;
+  result?: { promptVersion?: string; features?: { anchors: object[]; availability?: object | null }[] } | null;
 };
 
 export class ResearchProductScopeUnavailableError extends Error {
@@ -30,6 +30,9 @@ function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
         ...(missing.has('scopeAnchors') ? { scopeAnchors: null } : {}),
         ...(missing.has('sourceComparisons') ? { sourceComparisons: null } : {}),
         ...(missing.has('availability') ? { availability: null } : {}),
+        ...(missing.has('historicalAnchors') && feature.availability
+          ? { availability: { ...feature.availability, historicalAnchors: null } }
+          : {}),
       })),
     },
   };
@@ -38,6 +41,7 @@ function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
 const productScopeFields = new Map([
   ['ResearchAnchorGraph', new Set(['productScope'])],
   ['ResearchFeatureGraph', new Set(['scopeAnchors', 'sourceComparisons', 'availability'])],
+  ['ResearchFeatureAvailabilityGraph', new Set(['historicalAnchors'])],
   ['ProductResearchDraftGraph', new Set(['heldFeatures'])],
 ]);
 // Admin web can deploy before the API adds productScope to research citations.

@@ -1559,7 +1559,14 @@ describe('admin research workspace flow', () => {
         stage === 'LIMITED_BETA'
           ? [{ sourceId: 's1', excerpt: '하루에 500행까지 내보낼 수 있습니다.', productScope: 'TARGET' }]
           : [],
-      availability: { stage, anchor: { sourceId: 's1', excerpt } },
+      availability: {
+        stage,
+        anchor: { sourceId: 's1', excerpt },
+        historicalAnchors:
+          stage === 'RELEASED'
+            ? [{ sourceId: 's1', excerpt: '검색 기능은 초대받은 고객에게만 제공한 비공개 베타였습니다.' }]
+            : null,
+      },
     }));
     scenario.jobResponses = [
       {
@@ -1588,6 +1595,14 @@ describe('admin research workspace flow', () => {
     );
     const beta = await screen.findByText('제한 베타 · 정식 출시 확인 필요');
     expect(within(beta.parentElement!).getByText(proposals[1]!.summary, { selector: 'blockquote' })).toBeTruthy();
+    const released = screen.getByText('정식 출시 근거');
+    const history = within(released.parentElement!).getByText('이전 제공 상태 근거');
+    fireEvent.click(history);
+    expect(
+      within(history.parentElement!).getByText('검색 기능은 초대받은 고객에게만 제공한 비공개 베타였습니다.', {
+        selector: 'blockquote',
+      })
+    ).toBeTruthy();
     const holds = screen.getByRole('region', { name: '출시 확인이 필요한 기능' });
     expect(within(holds).queryByRole('checkbox')).toBeNull();
     fireEvent.click(within(holds).getByText('파일 내보내기 근거', { exact: true }));

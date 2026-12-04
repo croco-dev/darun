@@ -378,7 +378,10 @@ const platformQualifier = new RegExp(
 );
 const denial = '(?:(?:not|no longer) (?:yet )?(?:available|offered|supported)|unavailable|unsupported)';
 const excludedPlatform = new RegExp(
-  '\\b(?:' + denial + " (?:for|on)|(?:does not|doesn’t|doesn't) support) " + platformList,
+  '\\b(?:' +
+    denial +
+    " (?:for|on)|(?:does not|doesn’t|doesn't) support|(?:withdrawn|removed|discontinued) from) " +
+    platformList,
   'giu'
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
@@ -510,23 +513,27 @@ function readScope(excerpt: string, includeParticipation = false) {
   return [new Set(platforms), new Set(plans), new Set(regions)] as const;
 }
 
-function scopeAllowsRelease(release: string, earlier: string): boolean {
-  const before = readScope(earlier, true);
-  const after = readScope(release);
-  const platformsExcluded = Array.from(release.matchAll(excludedPlatform)).flatMap(
+function readExcludedScope(excerpt: string): string[][] {
+  const platforms = Array.from(excerpt.matchAll(excludedPlatform)).flatMap(
     match =>
       match[1]
         ?.toLowerCase()
         .match(platformName)
         ?.map(name => name.replace(/^chrome os$/u, 'chromeos')) ?? []
   );
-  const excluded = [
-    platformsExcluded,
-    Array.from(release.matchAll(excludedPlan), match => normalizeResearchFeatureName(match[1]!)),
-    Array.from(normalizeRegionAbbreviations(release).matchAll(excludedRegion)).flatMap(match =>
+  return [
+    platforms,
+    Array.from(excerpt.matchAll(excludedPlan), match => normalizeResearchFeatureName(match[1]!)),
+    Array.from(normalizeRegionAbbreviations(excerpt).matchAll(excludedRegion)).flatMap(match =>
       namedRegions((match[1] ?? match[2])!)
     ),
   ];
+}
+
+function scopeAllowsRelease(release: string, earlier: string): boolean {
+  const before = readScope(earlier, true);
+  const after = readScope(release);
+  const excluded = readExcludedScope(release);
   return after.every((values, index) => {
     const previous = before[index]!;
     const denied = excluded[index]!;
@@ -609,13 +616,18 @@ export function repeatsSupersededConditions(
 function datedEvent(excerpt: string): readonly [number, number] | undefined {
   const text = normalizeDayFirstDate(withoutReleaseScope(excerpt).replace(generalAudienceQualifier, '').trim());
   const prefix = leadingDate.exec(text)?.[0];
-  if (prefix) return quotedDateRange(prefix);
+  const eventText = prefix ? text.slice(prefix.length) : text;
   // Dates belonging to supported records or eligible users do not date a rollout.
-  const suffix = /\b(?:on|as of|since) ([^.!?]+(?:\.\d{1,2}){0,2})[.!?]?$/iu.exec(text);
-  const dateCanDescribeRelease = suffix && !/\bwith support for\b/iu.test(text.slice(0, suffix.index));
-  if (dateCanDescribeRelease && releaseDateWords.test(normalizeResearchFeatureName(suffix[0]))) {
-    return quotedDateRange(suffix[0]);
-  }
+  const suffix = /\b(?:on|as of|since) ([^.!?]+(?:\.\d{1,2}){0,2})[.!?]?$/iu.exec(eventText);
+  const dateCanDescribeRelease = suffix && !/\bwith support for\b/iu.test(eventText.slice(0, suffix.index));
+  const eventDate =
+    dateCanDescribeRelease && releaseDateWords.test(normalizeResearchFeatureName(suffix[0]))
+      ? quotedDateRange(suffix[0])
+      : undefined;
+  const reportsRelease =
+    /\b(?:announced|confirmed|reported|said)\b[^.!?]*\b(?:was|were|had been|has been|have been) (?:officially )?(?:released|launched|shipped|rolled out)\b/iu;
+  if (prefix) return reportsRelease.test(text) && eventDate ? eventDate : quotedDateRange(prefix);
+  if (eventDate) return eventDate;
   const monthOfEvent = /\bin ([a-z]+ 20\d{2})[.!?]?$/iu.exec(text);
   if (
     monthOfEvent &&
@@ -1439,11 +1451,11 @@ export function determineResearchFeatureAvailability(
       }
     }
   }
-  const earlierReleaseAnchors = (date: readonly [number, number] | undefined) =>
+  const earlierReleases = (date: readonly [number, number] | undefined) =>
     date
-      ? releases.flatMap(candidate => {
+      ? releases.filter(candidate => {
           const candidateDate = datedEvent(candidate.eventExcerpt);
-          return candidateDate && date[0] > candidateDate[1] ? [candidate.anchor] : [];
+          return candidateDate && date[0] > candidateDate[1];
         })
       : [];
   const titleScopeOf = (release: AvailabilityDecision): ResearchAnchor | undefined => {
@@ -1473,7 +1485,7 @@ export function determineResearchFeatureAvailability(
     // broaden the release beyond scope already stated by the release itself.
     const priorEvidence = [
       ...held.map(candidate => candidate.anchor),
-      ...earlierReleaseAnchors(datedEvent(release.eventExcerpt)),
+      ...earlierReleases(datedEvent(release.eventExcerpt)).map(earlier => earlier.anchor),
     ];
     const standaloneScopes = anchors
       .filter(
@@ -1505,10 +1517,30 @@ export function determineResearchFeatureAvailability(
       : []),
   ]);
   if (released) {
+    const releaseScope = (event: AvailabilityDecision) =>
+      [event.scopeExcerpt ?? event.eventExcerpt, ...releaseScopesOf(event).map(scope => scope.excerpt)].join(' ');
+    const currentScope = releaseScope(released);
+    const supersededReleases = earlierReleases(datedEvent(released.eventExcerpt)).filter(earlier => {
+      const earlierScope = releaseScope(earlier);
+      if (scopeAllowsRelease(currentScope, earlierScope)) return true;
+      const priorScope = readScope(earlierScope);
+      const excludesPriorScope = (excerpt: string) =>
+        readExcludedScope(excerpt).some((names, index) => names.some(name => priorScope[index]!.has(name)));
+      const priorDate = datedEvent(earlier.eventExcerpt)!;
+      return (
+        excludesPriorScope(currentScope) ||
+        held.some(
+          event =>
+            event.anchor.productScope === 'TARGET' &&
+            (datedEvent(event.eventExcerpt)?.[0] ?? 0) > priorDate[1] &&
+            excludesPriorScope(event.scopeExcerpt ?? event.eventExcerpt)
+        )
+      );
+    });
     return {
       ...released,
       contextAnchors: earlierAnchors,
-      pastReleases: earlierReleaseAnchors(datedEvent(released.eventExcerpt)),
+      pastReleases: supersededReleases.map(earlier => earlier.anchor),
       releaseScopes: releaseScopesOf(released),
       unrelatedCapabilityAnchors,
     };

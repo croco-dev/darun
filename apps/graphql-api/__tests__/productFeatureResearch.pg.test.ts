@@ -153,16 +153,20 @@ suite('feature research through Apollo and PostgreSQL', () => {
     earlierExcerpts: string[] = [],
     documentation?: { excerpt: string; summary: string }
   ) {
-    const featureSourceId = (index: number) => `s${earlierExcerpts.length + index + 1}`;
+    const identity = 'Existing is an issue tracker.';
+    const featureSourceId = (index: number) => `s${earlierExcerpts.length + index + 2}`;
     const extraExcerpts = documentation ? [documentation.excerpt] : [];
-    const sources = [...earlierExcerpts, ...featureExcerpts, ...extraExcerpts].map((description, index) => ({
-      title: `Manual ${index + 1}`,
-      url: `${officialUrl}${sourcePath}-${index + 1}`,
-      description,
-    }));
+    const sources = [
+      { title: 'Existing', url: officialUrl, description: identity },
+      ...[...earlierExcerpts, ...featureExcerpts, ...extraExcerpts].map((description, index) => ({
+        title: `Manual ${index + 1}`,
+        url: `${officialUrl}${sourcePath}-${index + 1}`,
+        description,
+      })),
+    ];
     const generated = {
       name: 'Existing',
-      nameAnchors: [{ sourceId: featureSourceId(0), excerpt: featureExcerpts[0] }],
+      nameAnchors: [{ sourceId: 's1', excerpt: identity }],
       summary: null,
       summaryAnchors: [],
       categoryCandidates: [],
@@ -252,7 +256,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
       adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
         job {
           result {
-            features { name anchors { excerpt } availability { stage } }
+            features { name anchors { excerpt } availability { stage historicalAnchors { excerpt } } }
             heldFeatures { name availability { stage anchor { excerpt } } }
           }
         }
@@ -276,10 +280,11 @@ suite('feature research through Apollo and PostgreSQL', () => {
             features: [
               {
                 name: 'Pinned filters',
-                anchors: expect.arrayContaining(
-                  [released, documentation.excerpt, ...earlier].map(excerpt => ({ excerpt }))
-                ),
-                availability: { stage: 'RELEASED' },
+                anchors: [released, documentation.excerpt].map(excerpt => ({ excerpt })),
+                availability: {
+                  stage: 'RELEASED',
+                  historicalAnchors: expect.arrayContaining(earlier.map(excerpt => ({ excerpt }))),
+                },
               },
               {
                 name: 'Reminder changes',
@@ -435,6 +440,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
         result: {
           sources: [
             { url: `${officialUrl}onboarding`, snippet: originalExcerpt },
+            { url: `${officialUrl}manual-1`, snippet: excerpts[0] },
             { url: `${officialUrl}manual-2` },
             { url: `${officialUrl}manual-3` },
           ],

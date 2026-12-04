@@ -894,6 +894,34 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: current } });
     });
 
+    it('does not use the report date when an official article describes a past launch', () => {
+      const returned = 'On March 15, 2020, Linear CSV export returned to private beta for invited workspace admins.';
+      const laterReport = 'On April 2, 2020, Linear announced that CSV export was released on March 1, 2020.';
+      expect(draft([{ original: returned }, { original: laterReport }]).heldFeatures?.[0]?.availability?.stage).toBe(
+        'LIMITED_BETA'
+      );
+      expect(draft([{ original: returned }, { original: release }]).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it.each([
+      ['for Android', 'for iOS', 'Export rows to CSV on Android.'],
+      ['in Canada', 'in the United States', 'Export rows to CSV in Canada.'],
+    ])('keeps a previous formal release in a separate scope (%s)', (earlierScope, newerScope, summary) => {
+      const earlier = `On April 2, 2020, Linear launched CSV export ${earlierScope}.`;
+      const newer = `On June 2, 2020, Linear launched CSV export ${newerScope}.`;
+      const result = draft([
+        { original: newer, summary },
+        { original: earlier },
+        { original: earlier, sourceIndex: 1, scope: true },
+      ]);
+      expect(result.heldFeatures).toBeUndefined();
+      expect(result.features[0]?.anchors.map(anchor => anchor.excerpt)).toEqual([newer, earlier]);
+      expect(result.features[0]?.scopeAnchors?.map(anchor => anchor.excerpt)).toEqual(
+        expect.arrayContaining([earlier, newer])
+      );
+      expect(result.features[0]?.availability?.historicalAnchors).toBeUndefined();
+    });
+
     it('keeps a beta on hold when the later release excludes its region or plan', () => {
       for (const [earlier, denied, allowed] of [
         [canadaBeta, 'This feature is not available in Canada.', 'This feature is only available in Canada.'],
@@ -2306,49 +2334,57 @@ describe('ProductResearchService.buildDraftValidator', () => {
   });
 
   it.each([
-    ['https://linear.app/', false],
-    ['https://linear.app/changelog/identity', false],
-    ['https://linear.app/calendar/overview', false],
-    ['https://linear.app/docs/calendar/overview', false],
-    ['https://calendar.example/overview', true],
-  ])('처음 요청한 제품의 베타를 인용하지 않아도 별도 제품의 출시를 반영하지 않는다 (%s)', (identityUrl, external) => {
-    const originalUrl = 'https://linear.app/';
-    const identity = 'Linear Calendar is a separate scheduling product.';
-    const beta = 'On March 1, 2020, Linear CSV export entered private beta for invited workspace admins.';
-    const released = 'On April 2, 2020, Linear Calendar released CSV export to all customers.';
-    const result = ProductResearchService.buildDraftValidator({
-      raw: {
-        ...llmPayload(),
-        name: 'Linear Calendar',
-        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
-        summary: null,
-        summaryAnchors: [],
-        features: [
-          {
-            name: 'CSV export',
-            summary: 'Exports rows to CSV.',
-            anchors: [{ sourceId: 's3', excerpt: released, productNames: ['Linear Calendar'], availabilityHold: null }],
-            scopeAnchors: [],
-          },
+    ['https://linear.app/', false, 'Linear Calendar'],
+    ['https://linear.app/changelog/identity', false, 'Linear Calendar'],
+    ['https://linear.app/calendar/overview', false, 'Linear Calendar'],
+    ['https://linear.app/docs/calendar/overview', false, 'Linear Calendar'],
+    ['https://calendar.example/overview', true, 'Linear Calendar'],
+    ['https://linear.app/changelog/identity', false, 'Calendar'],
+    ['https://linear.app/changelog/identity', false, 'Calendar Pro'],
+  ])(
+    '처음 요청한 제품의 베타를 인용하지 않아도 별도 제품의 출시를 반영하지 않는다 (%s, %s, %s)',
+    (identityUrl, external, name) => {
+      const originalUrl = 'https://linear.app/';
+      const identity = name + ' is a separate scheduling product.';
+      const beta = 'On March 1, 2020, Linear CSV export entered private beta for invited workspace admins.';
+      const released = `On April 2, 2020, ${name} released CSV export to all customers.`;
+      const result = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...llmPayload(),
+          name,
+          nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+          summary: null,
+          summaryAnchors: [],
+          features: [
+            {
+              name: 'CSV export',
+              summary: 'Exports rows to CSV.',
+              anchors: [{ sourceId: 's3', excerpt: released, productNames: [name], availabilityHold: null }],
+              scopeAnchors: [],
+            },
+          ],
+        },
+        originalUrl,
+        sources: [
+          source({
+            url: identityUrl,
+            snippet: identity,
+            ...(external ? { hostname: 'calendar.example', relationToInput: 'EXTERNAL' as const } : {}),
+          }),
+          source({ id: 's2', url: originalUrl + 'changelog/1', snippet: beta }),
+          source({ id: 's3', url: originalUrl + 'changelog/2', snippet: released }),
         ],
-      },
-      originalUrl,
-      sources: [
-        source({
-          url: identityUrl,
-          snippet: identity,
-          ...(external ? { hostname: 'calendar.example', relationToInput: 'EXTERNAL' as const } : {}),
-        }),
-        source({ id: 's2', url: originalUrl + 'changelog/1', snippet: beta }),
-        source({ id: 's3', url: originalUrl + 'changelog/2', snippet: released }),
-      ],
-      categories: [],
-      model: 'test',
-      promptVersion: 'research-v5',
-    });
-    expect(result.features).toEqual([]);
-    expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'LIMITED_BETA', anchor: { excerpt: beta } });
-  });
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v5',
+      });
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: beta },
+      });
+    }
+  );
 
   it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {
     const draft = ProductResearchService.buildDraftValidator({

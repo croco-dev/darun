@@ -211,7 +211,7 @@ function classifyNamedTargetQuote(
 export function createFeatureProductScope(
   inputUrl: URL,
   name: string,
-  identityAnchors: ReadonlyArray<{ url: string; excerpt: string }>
+  identityAnchors: ReadonlyArray<{ url: string; title: string; excerpt: string }>
 ) {
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
@@ -225,6 +225,7 @@ export function createFeatureProductScope(
   });
   const identitySources = identityAnchors.map(anchor => ({
     url: new URL(anchor.url),
+    title: productWords(anchor.title),
     words: productWords(anchor.excerpt),
   }));
   const sourceNamedAlias =
@@ -245,11 +246,20 @@ export function createFeatureProductScope(
     hostLabels.length > 1 &&
     vendorLabels.includes(firstHostLabel) &&
     containsName(displayName, firstHostLabel);
-  const rebrandsRootAsSibling =
-    rootProductName &&
+  const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
+  const confirmedRootName = identitySources.some(
+    source =>
+      source.url.hostname.replace(/^www\./u, '') === inputUrl.hostname.replace(/^www\./u, '') &&
+      source.url.pathname === inputUrl.pathname &&
+      isDirectIdentity(source.title) &&
+      isDirectIdentity(source.words) &&
+      !/\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u.test(source.words)
+  );
+  const requiresRootBinding =
+    !pathName &&
     displayName !== rootProductName &&
-    containsName(displayName, rootProductName) &&
-    !(namesSubdomainProduct && firstHostLabel !== rootProductName);
+    !(namesSubdomainProduct && firstHostLabel !== rootProductName) &&
+    !confirmedRootName;
   if (!pathName && hostLabels.length > 1 && firstHostLabel !== 'www' && containsName(displayName, firstHostLabel)) {
     targetNames.add(firstHostLabel);
   }
@@ -259,18 +269,13 @@ export function createFeatureProductScope(
 
   if (
     (explicit && pathName && !targetNames.has(pathName)) ||
-    (rootProductName &&
-      displayName !== rootProductName &&
-      !identitySources.some(
-        source => source.url.hostname === inputUrl.hostname || source.url.hostname.endsWith('.' + inputUrl.hostname)
-      )) ||
     identitySources.some(source => identifiesOtherProductPage(inputUrl, inputProductName, source.url, displayName))
   ) {
     targetNames.clear();
   }
-  if (rebrandsRootAsSibling) {
+  if (requiresRootBinding) {
     targetNames.clear();
-    targetNames.add(rootProductName);
+    if (rootProductName) targetNames.add(rootProductName);
   }
 
   const target = { inputUrl, pathName: inputProductName, names: targetNames };

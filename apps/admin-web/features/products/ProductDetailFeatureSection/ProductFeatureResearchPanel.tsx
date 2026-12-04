@@ -46,6 +46,10 @@ const WORKSPACE = gql`
                 sourceId
                 excerpt
               }
+              historicalAnchors {
+                sourceId
+                excerpt
+              }
             }
             evidenceType
             anchors {
