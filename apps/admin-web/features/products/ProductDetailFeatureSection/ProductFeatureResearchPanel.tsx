@@ -432,7 +432,6 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
     }
   }
 
-  const heldEvidenceId = useId();
   const staleMessage = '조사 중 서비스 정보가 바뀌었습니다. 다시 조사해 최신 정보와 비교해 주세요.';
   const officialUrl = url ?? job?.officialUrl ?? '';
   const busy = startState.loading || applying;
@@ -496,7 +495,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
             )}
             <HeldResearchFeatures
               features={job?.result?.heldFeatures}
-              sources={buildSources(job?.result?.sources ?? [], heldEvidenceId)}
+              sources={new Map(job?.result?.sources.map(source => [source.id, source]))}
             />
             {workspace.latestApplied && <AppliedEvidence applied={workspace.latestApplied} />}
           </>

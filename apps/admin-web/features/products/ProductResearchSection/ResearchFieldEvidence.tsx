@@ -148,7 +148,7 @@ export function HeldResearchFeatures({
   sources,
 }: {
   features?: HeldResearchFeature[] | null;
-  sources: ReadonlyMap<string, ReviewSource>;
+  sources: ReadonlyMap<string, ResearchSource>;
 }) {
   const id = useId();
   if (!features?.length) return null;
@@ -181,7 +181,7 @@ export function ResearchFieldEvidence({
   children,
 }: {
   field: ResearchFieldCitation;
-  sources: ReadonlyMap<string, ReviewSource>;
+  sources: ReadonlyMap<string, ResearchSource & { targetId?: string }>;
   children: ReactNode;
 }) {
   const anchors = field.evidence?.anchors ?? [];
@@ -214,13 +214,15 @@ export function ResearchFieldEvidence({
                         <p>
                           {source.hostname} · {source.url}
                         </p>
-                        <a
-                          href={`#${encodeURIComponent(source.targetId)}`}
-                          aria-label={`${source.title || source.hostname}의 인용 필드 보기`}
-                          className="underline"
-                        >
-                          인용 필드 보기
-                        </a>
+                        {source.targetId && (
+                          <a
+                            href={`#${encodeURIComponent(source.targetId)}`}
+                            aria-label={`${source.title || source.hostname}의 인용 필드 보기`}
+                            className="underline"
+                          >
+                            인용 필드 보기
+                          </a>
+                        )}
                       </div>
                     ) : (
                       <p className="mt-2 text-xs">연결된 출처를 찾을 수 없습니다.</p>
