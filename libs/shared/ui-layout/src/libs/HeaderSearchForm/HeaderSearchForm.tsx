@@ -41,15 +41,16 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
     >
       <Search
         size={18}
-        className="shrink-0 text-dark-400 transition-colors duration-200 group-focus-within:text-dark-900"
+        className="shrink-0 text-muted-foreground transition-colors duration-200 group-focus-within:text-dark-900"
         aria-hidden="true"
       />
       <input
         aria-label={t('searchAriaLabel')}
-        type="text"
+        type="search"
+        enterKeyHint="search"
         placeholder={t('searchPlaceholder')}
         ref={inputRef}
-        className="w-full border-none bg-transparent text-base tracking-tight text-dark-900 outline-none placeholder:text-dark-500 focus-visible:outline-none sm:text-sm md:text-base"
+        className="w-full appearance-none border-none bg-transparent text-base tracking-tight text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-none sm:text-sm md:text-base [&::-webkit-search-cancel-button]:hidden"
         value={query}
         onChange={(e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
       />
@@ -57,7 +58,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
         <button
           type="button"
           onClick={() => setQuery('')}
-          className="flex h-7 w-7 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-full text-dark-400 transition-all duration-150 hover:bg-surface-200 hover:text-dark-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 motion-reduce:transform-none"
+          className="-my-2 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-surface-200 hover:text-dark-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 motion-reduce:transform-none"
           aria-label={t('clearSearch')}
         >
           <X size={14} aria-hidden="true" />

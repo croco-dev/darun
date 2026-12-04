@@ -13,10 +13,10 @@ export const HeaderLoginButton = bind(
     if (isError) {
       return (
         <div className="flex max-w-48 flex-col items-end gap-1 text-right">
-          <p role="alert" className="text-xs text-dark-600">
+          <p role="alert" className="text-xs text-muted-foreground">
             {t('authError')}
           </p>
-          <Button type="button" kind="text" size="sm" onClick={retry}>
+          <Button type="button" kind="text" size="sm" className="min-h-10 pointer-fine:min-h-0" onClick={retry}>
             {t('authRetry')}
           </Button>
         </div>
@@ -41,7 +41,7 @@ export const HeaderLoginButton = bind(
           type="button"
           kind="text"
           size="sm"
-          className="min-h-[36px] sm:min-h-0 select-none whitespace-nowrap active:scale-[0.98] motion-reduce:transform-none"
+          className="min-h-10 pointer-fine:min-h-0 select-none whitespace-nowrap active:scale-[0.98] motion-reduce:transform-none"
           onClick={isLoggedIn ? logout : login}
           disabled={pendingAction !== null}
           aria-busy={pendingAction !== null}
@@ -49,7 +49,7 @@ export const HeaderLoginButton = bind(
           {label}
         </Button>
         {actionError && (
-          <p role="alert" className="break-keep text-xs text-dark-600">
+          <p role="alert" className="break-keep text-xs text-muted-foreground">
             {t(actionError === 'login' ? 'loginError' : 'logoutError')}
           </p>
         )}
