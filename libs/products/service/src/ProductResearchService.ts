@@ -1137,7 +1137,7 @@ export class ProductResearchService {
             : {}),
           evidenceType: ProductResearchService.evidenceOf(confirmedAnchors, sourceById, inputHostname),
         },
-        availabilityAnchors: [...anchors, ...availabilityScopes],
+        availabilityAnchors: [...anchors, ...availabilityScopes.map(scope => ({ ...scope, scopeOnly: true as const }))],
       });
       featureCandidates.set(key, candidates);
     }
@@ -1150,7 +1150,7 @@ export class ProductResearchService {
         sourceById
       );
       const hasAvailabilityConcern = (feature: ProductResearchFeature) => {
-        const stage = classifyResearchFeatureAvailability(`${feature.name} ${feature.summary}`);
+        const stage = classifyResearchFeatureAvailability(`${feature.name} ${feature.summary}`, feature.name);
         return stage !== undefined && stage !== 'RELEASED';
       };
       const ambiguous = !availability && candidates.find(candidate => hasAvailabilityConcern(candidate.feature));
