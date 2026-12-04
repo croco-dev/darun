@@ -29,7 +29,9 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     return this.db.transaction(async tx => {
       const [row] = await tx.select().from(magazines).where(eq(magazines.id, id)).for('update');
       if (!row) throw magazineNotFound();
-      this.checkRevision(row.revision, expectedRevision);
+      const replayRevision =
+        row.publishedAt && row.publishedFromRevision === row.revision - 1 ? row.publishedFromRevision : undefined;
+      this.checkRevision(row.revision, expectedRevision, replayRevision);
       if (row.publishedAt) return this.mapper(row);
 
       const magazine = this.mapper(row);
@@ -231,11 +233,11 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     });
   }
 
-  private checkRevision(actual: number, expected: number) {
+  private checkRevision(actual: number, expected: number, replayRevision?: number) {
     if (!Number.isInteger(expected) || expected < 0 || expected > 2_147_483_647) {
       throw magazineInvalidArgs('편집 기준 버전이 필요합니다.');
     }
-    if (actual !== expected) throw magazineRevisionConflict();
+    if (actual !== expected && replayRevision !== expected) throw magazineRevisionConflict();
   }
 
   private mapper<MagazineType extends typeof magazines.$inferSelect | typeof magazines.$inferInsert>(

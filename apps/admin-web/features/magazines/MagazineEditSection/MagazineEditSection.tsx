@@ -234,6 +234,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       });
       const result = data?.publishMagazine.magazine;
       if (!result?.publishedAt) throw new Error('Missing publication');
+      setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setMessage('매거진을 발행했습니다.');
     } catch (cause) {
@@ -296,11 +297,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     setLatest(null);
     setConflict(false);
     setError(null);
-    setMessage(
-      keepDraft
-        ? '편집 기준을 최신 저장본으로 바꿨습니다.'
-        : '최신 저장본을 편집기에 반영했습니다. 내용을 확인한 뒤 발행해주세요.'
-    );
+    setMessage(keepDraft ? '편집 기준을 최신 저장본으로 바꿨습니다.' : '최신 저장본을 편집기에 반영했습니다.');
   };
 
   return (
@@ -397,7 +394,13 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           onChange={productReferences => setValues(current => ({ ...current, productReferences }))}
         />
       )}
-      {dirty && <p className="text-sm text-dark-600">저장하지 않은 변경사항이 있습니다. 발행 전에 저장해주세요.</p>}
+      {dirty && !conflict && (
+        <p className="text-sm text-dark-600">
+          {publishedAt
+            ? '저장하면 변경 내용이 공개 글에 반영됩니다.'
+            : '저장하지 않은 변경사항이 있습니다. 발행 전에 저장해주세요.'}
+        </p>
+      )}
       {imageUploading && (
         <p role="status" className="text-sm text-dark-600">
           본문 이미지를 업로드하고 있습니다. 완료 후 저장할 수 있습니다.
@@ -422,6 +425,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           {latest && (
             <section aria-label="최신 저장본" className="flex min-w-0 flex-col gap-3">
               <h2 className="font-medium">최신 저장본</h2>
+              <p>발행 상태: {latest.publishedAt ? '발행됨' : '초안(미발행)'}</p>
+              {latest.publishedAt && !publishedAt && dirty && (
+                <p className="text-sm">내 초안을 유지한 뒤 저장하면 변경 내용이 공개 글에 반영됩니다.</p>
+              )}
               <p className="break-words">제목: {latest.title}</p>
               <p className="break-words">요약: {latest.summary || '없음'}</p>
               {latest.backgroundImageUrl ? (

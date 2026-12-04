@@ -15,6 +15,7 @@ export const magazines = pgTable('magazines', {
   logoImageUrl: varchar('logo_image_url', { length: 255 }),
   authorId: varchar('author_id', { length: 50 }).notNull(),
   publishedAt: timestamp('published_at'),
+  publishedFromRevision: integer('published_from_revision'),
   updatedAt: timestamp('updated_at').default(sql`CURRENT_TIMESTAMP`),
   createdAt: timestamp('created_at')
     .notNull()

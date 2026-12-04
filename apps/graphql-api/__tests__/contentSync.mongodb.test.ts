@@ -4947,9 +4947,60 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
     });
   }
 
-  it.each(['save', 'publish'] as const)(
-    'magazine: 먼저 저장한 뒤 대기 중인 오래된 %s는 충돌한다',
-    async action => {
+  it('magazine: 기존 발행 글은 현재 기준 버전으로만 발행을 재전송할 수 있다', async () => {
+    const id = randomUUID().replaceAll('-', '').slice(0, 26);
+    await control`insert into magazines (id, slug, title, background_image_url, author_id, revision, published_at)
+      values (${id}, ${`legacy-${id}`}, '기존 발행 글', '', 'author', 1, '2021-06-07T08:09:10Z')`;
+    try {
+      const publish = new PublishMagazine(stores[0].magazine);
+      await expect(publish.execute({ id, expectedRevision: 0 })).rejects.toMatchObject({
+        code: 'magazine/revision-conflict',
+      });
+      await expect(publish.execute({ id, expectedRevision: 1 })).resolves.toMatchObject({
+        publishedAt: new Date('2021-06-07T08:09:10Z'),
+        revision: 1,
+      });
+    } finally {
+      await control`delete from magazines where id = ${id}`;
+    }
+  });
+
+  it('magazine: 이전 API가 발행해도 대기하던 초안 버전은 사용할 수 없다', async () => {
+    const id = randomUUID().replaceAll('-', '').slice(0, 26);
+    await control`insert into magazines (id, slug, title, content, background_image_url, author_id, revision)
+      values (${id}, ${`legacy-publisher-${id}`}, '검토한 제목', '검토한 본문', '', 'author', 3)`;
+    try {
+      await control`update magazines set published_at = '2026-11-30T12:00:00Z',
+        updated_at = '2026-11-30T12:00:01Z' where id = ${id}`;
+      await expect(
+        stores[1].magazine.updateById(
+          id,
+          magazine => {
+            magazine.update({ content: '이전 초안' });
+            return magazine;
+          },
+          3
+        )
+      ).rejects.toMatchObject({ code: 'magazine/revision-conflict' });
+      const retry = await new PublishMagazine(stores[0].magazine).execute({ id, expectedRevision: 3 });
+      expect(retry).toMatchObject({
+        content: '검토한 본문',
+        publishedAt: new Date('2026-11-30T12:00:00Z'),
+        updatedAt: new Date('2026-11-30T12:00:01Z'),
+        revision: 4,
+      });
+    } finally {
+      await control`delete from magazines where id = ${id}`;
+    }
+  });
+
+  it.each([
+    ['save', 'save'],
+    ['save', 'publish'],
+    ['publish', 'save'],
+  ] as const)(
+    'magazine: 먼저 %s한 뒤 대기 중인 오래된 %s는 충돌한다',
+    async (firstAction, secondAction) => {
       const id = randomUUID().replaceAll('-', '').slice(0, 26);
       await control`insert into magazines (id, slug, title, summary, content, background_image_url, author_id)
       values (${id}, ${`conflict-${id}`}, '원래 제목', '원래 요약', '검토한 본문', '', 'author')`;
@@ -4959,8 +5010,9 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
         await control.begin(async tx => {
           await tx`select id from magazines where id = ${id} for update`;
           for (const [index, store] of stores.entries()) {
+            const action = index === 0 ? firstAction : secondAction;
             const request =
-              index === 0 || action === 'save'
+              action === 'save'
                 ? store.magazine.updateById(
                     id,
                     value => {
@@ -5000,6 +5052,29 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
           reason: { code: 'magazine/revision-conflict' },
         });
         const saved = await stores[0].magazine.findOneById(id);
+        if (firstAction === 'publish') {
+          expect(saved).toMatchObject({ title: '원래 제목', content: '검토한 본문', revision: 1 });
+          expect(saved?.publishedAt).toBeInstanceOf(Date);
+          const replay = await new PublishMagazine(stores[1].magazine).execute({ id, expectedRevision: 0 });
+          expect(replay).toEqual(saved);
+          const reviewed = await stores[1].magazine.updateById(
+            id,
+            magazine => {
+              magazine.update({ content: '공개 상태를 확인하고 수정한 본문' });
+              return magazine;
+            },
+            1
+          );
+          expect(reviewed).toMatchObject({
+            content: '공개 상태를 확인하고 수정한 본문',
+            publishedAt: saved?.publishedAt,
+            revision: 2,
+          });
+          await expect(
+            new PublishMagazine(stores[0].magazine).execute({ id, expectedRevision: 0 })
+          ).rejects.toMatchObject({ code: 'magazine/revision-conflict' });
+          return;
+        }
         expect(saved).toMatchObject({
           title: 'A의 최신 제목',
           summary: '원래 요약',
@@ -5029,7 +5104,7 @@ screenshotSuite('screenshot deletion checkpoint in isolated PostgreSQL', () => {
             () => {
               throw new Error('rollback');
             },
-            2
+            published.revision
           )
         ).rejects.toThrow('rollback');
         expect(await stores[0].magazine.findOneById(id)).toEqual(published);
