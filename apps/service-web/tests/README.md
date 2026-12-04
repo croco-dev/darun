@@ -14,7 +14,7 @@ pnpm --filter service-web e2e:install
 
 ## E2E 테스트 실행 방법
 
-테스트 실행 방법은 **Compose 모드 (권장)** 와 **Standalone 모드** 두 가지가 있습니다.
+일반 E2E는 **Compose 모드 (권장)** 또는 **Standalone 모드**에서 실행합니다.
 
 ### 1. Compose 모드 (권장)
 
@@ -73,6 +73,16 @@ Docker Compose를 사용하지 않고 로컬 호스트 환경에서 직접 독�
    ```bash
    pnpm --filter service-web e2e
    ```
+
+## 전용 상품 픽스처 테스트
+
+수동 대안과 상품 영역 재시도를 검증하는 `product-section-retry.spec.ts`는 touch 설정에서 실행합니다.
+
+```bash
+pnpm --filter service-web exec playwright test --config playwright.touch.config.ts
+```
+
+이 설정은 픽스처 GraphQL 서버(16470)와 서비스 웹(16471)을 직접 시작합니다. 두 포트를 비워 두면 별도로 Compose를 띄우거나 데이터를 시드할 필요 없이 실행할 수 있습니다.
 
 ---
 

@@ -10,6 +10,7 @@ export default defineConfig({
     'external-logos.spec.ts',
     'home-product-count.spec.ts',
     'compare-table.spec.ts',
+    'product-section-retry.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
