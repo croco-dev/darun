@@ -107,5 +107,6 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|auth).*)'],
+  // `images` holds public/ assets (favicons, the default product logo) that the login page also needs.
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|images/|auth).*)'],
 };
