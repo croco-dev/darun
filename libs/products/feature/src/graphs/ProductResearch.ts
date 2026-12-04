@@ -16,6 +16,9 @@ export class ResearchAnchorGraph {
 
   @Field()
   excerpt: string;
+
+  @Field(() => String, { nullable: true })
+  productScope?: ResearchAnchor['productScope'];
 }
 
 @ObjectType('ResearchTextGraph')
@@ -354,7 +357,7 @@ export class MaterializeResearchedProductInput {
 }
 
 function toAnchorGraph(anchor: ResearchAnchor): ResearchAnchorGraph {
-  return { sourceId: anchor.sourceId, excerpt: anchor.excerpt };
+  return { sourceId: anchor.sourceId, excerpt: anchor.excerpt, productScope: anchor.productScope };
 }
 
 function toTextGraph(text: ResearchText): ResearchTextGraph {

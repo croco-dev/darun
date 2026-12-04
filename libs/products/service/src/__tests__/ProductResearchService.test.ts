@@ -46,6 +46,189 @@ function llmPayload() {
 }
 
 describe('ProductResearchService.buildDraftValidator', () => {
+  it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: llmPayload(),
+      originalUrl: 'https://linear.app/',
+      sources: [source()],
+      categories: [],
+      model: 'test',
+      promptVersion: 'test',
+    });
+    expect(draft.features[0]?.anchors).toEqual([
+      { sourceId: 's1', excerpt: '빠르게 이슈를 관리합니다', productScope: 'UNCONFIRMED' },
+    ]);
+  });
+
+  it.each([
+    ['Suite Mail', 'Mail', 'Mail and Calendar both export their data.'],
+    ['Suite Mail', 'Mail', 'Both Mail and Calendar export their data.'],
+    ['Suite Mail', 'Mail', 'In both Mail and Calendar, you can export your data.'],
+    ['Suite Mail', 'Mail', 'You can export data from both Mail and Calendar.'],
+    ['Suite Mail', 'Mail', 'Mail, Calendar 모두 데이터를 내보낼 수 있습니다.'],
+    ['Mail', 'Suite Mail', 'Suite Mail and Calendar both export their data.'],
+    ['Mail by Suite', 'Mail by Suite', 'Mail by Suite and Calendar both export their data.'],
+    [
+      'Suite Mail for Business',
+      'Suite Mail for Business',
+      'Suite Mail for Business and Calendar both export their data.',
+    ],
+    ['Suite Mail', 'Mail', 'Mail과 Calendar는 데이터를 내보낼 수 있습니다.'],
+    ['Suite Mail', 'Mail', 'Mail and Calendar both allow only administrators to export data.'],
+    ['Suite Mail', 'Mail', 'Mail and Calendar both support CSV exports without a paid plan.'],
+  ])(
+    '공용 문서에서 %s의 별칭 %s를 인식하고 Calendar 전용 기능은 제외한다',
+    (identityName, citedName, sharedPassage) => {
+      const contrast = 'Calendar books rooms, but Mail does not.';
+      const sources = [
+        source({ id: 'mail', url: 'https://suite.example/products/mail', snippet: `${identityName} is an email app.` }),
+        source({ id: 'calendar', url: 'https://suite.example/products/calendar', snippet: 'Calendar books rooms.' }),
+        source({
+          id: 'help',
+          url: 'https://help.suite.example/export',
+          snippet: sharedPassage,
+          extraSnippets: ['Scheduled exports are also available.', contrast],
+        }),
+      ].map(item => ({ ...item, hostname: new URL(item.url).hostname }));
+      const raw = {
+        name: identityName,
+        nameAnchors: [{ sourceId: 'mail', excerpt: sources[0]!.snippet }],
+        features: [
+          {
+            name: 'Room booking',
+            summary: 'Book a room.',
+            anchors: [{ sourceId: 'calendar', excerpt: sources[1]!.snippet, productNames: ['Calendar'] }],
+          },
+          {
+            name: 'Export',
+            summary: 'Export your data.',
+            anchors: [
+              { sourceId: 'help', excerpt: sharedPassage, productNames: [citedName, 'Calendar'] },
+              { sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: [] },
+            ],
+          },
+          {
+            name: 'Scheduled export',
+            summary: 'Schedule exports.',
+            anchors: [{ sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: ['Mail'] }],
+          },
+          {
+            name: 'Room booking comparison',
+            summary: 'Compare room booking.',
+            anchors: [{ sourceId: 'help', excerpt: contrast, productNames: ['Mail', 'Calendar'] }],
+          },
+        ],
+      };
+      const draft = ProductResearchService.buildDraftValidator({
+        raw,
+        originalUrl: 'https://suite.example/products/mail',
+        sources,
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      });
+      expect(draft.features.map(feature => feature.name)).toEqual([
+        'Export',
+        'Scheduled export',
+        'Room booking comparison',
+      ]);
+      expect(draft.features.map(feature => feature.anchors.map(anchor => anchor.productScope))).toEqual([
+        ['TARGET', 'UNCONFIRMED'],
+        ['UNCONFIRMED'],
+        ['UNCONFIRMED'],
+      ]);
+    }
+  );
+
+  it.each([
+    { excerpt: 'Calendar books rooms when an invitation arrives in Mail.', productNames: ['Mail'] },
+    { excerpt: 'Calendar checks all meeting rooms when a request arrives in Mail.', productNames: ['Mail'] },
+    {
+      excerpt: 'Mail and Calendar integration makes it possible to book rooms in Calendar.',
+      productNames: ['Mail'],
+    },
+    {
+      excerpt: 'Calendar is the only product of Mail and Calendar that can book rooms.',
+      productNames: ['Mail', 'Calendar'],
+    },
+  ])('다른 제품 페이지의 $excerpt 발췌는 등록 전 확인 대상으로 둔다', ({ excerpt, productNames }) => {
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        name: 'Mail',
+        nameAnchors: [{ sourceId: 'mail', excerpt: 'Mail handles email.' }],
+        features: [
+          { name: 'Room booking', summary: 'Book a room.', anchors: [{ sourceId: 'calendar', excerpt, productNames }] },
+        ],
+      },
+      originalUrl: 'https://suite.example/products/mail',
+      sources: [
+        source({
+          id: 'mail',
+          hostname: 'suite.example',
+          url: 'https://suite.example/products/mail',
+          snippet: 'Mail handles email.',
+        }),
+        source({
+          id: 'calendar',
+          hostname: 'suite.example',
+          url: 'https://suite.example/products/calendar',
+          snippet: excerpt,
+        }),
+      ],
+      categories: [],
+      model: 'test',
+      promptVersion: 'test',
+    });
+    expect(draft.features[0]?.anchors[0]?.productScope).toBe('UNCONFIRMED');
+  });
+
+  it.each([
+    ['/mail', 'Calendar', '/calendar', 'Calendar books rooms.'],
+    ['/products/mail', 'Calendar', '/products/mail', 'Mail integrates with Calendar.'],
+    ['/products/mail', 'Suite Mail', '/products/mail', 'Suite Mail provides email.'],
+  ])(
+    '제출 경로 %s에서 이름 %s만으로 다른 제품 기능을 기본 제안하지 않는다',
+    (path, name, identityPath, identityQuote) => {
+      const otherProduct = name === 'Suite Mail' ? 'Suite' : 'Calendar';
+      const otherPath = `/products/${otherProduct.toLowerCase()}`;
+      const excerpt = `${otherProduct} books rooms.`;
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          name,
+          nameAnchors: [{ sourceId: 'identity', excerpt: identityQuote }],
+          features: [
+            {
+              name: 'Booking',
+              summary: 'Book a room.',
+              anchors: [{ sourceId: 'feature', excerpt, productNames: [otherProduct] }],
+            },
+          ],
+        },
+        originalUrl: `https://suite.example${path}`,
+        sources: [
+          source({
+            id: 'identity',
+            hostname: 'suite.example',
+            url: `https://suite.example${identityPath}`,
+            snippet: identityQuote,
+          }),
+          source({
+            id: 'feature',
+            hostname: 'suite.example',
+            url: `https://suite.example${otherPath}`,
+            snippet: excerpt,
+          }),
+        ],
+        categories: [],
+        model: 'test',
+        promptVersion: 'test',
+      });
+      expect(draft.features.flatMap(feature => feature.anchors.map(anchor => anchor.productScope))).toEqual(
+        otherProduct === 'Suite' ? [] : ['UNCONFIRMED']
+      );
+    }
+  );
+
   it('생성 schema는 저장 가능한 기능 요약 255자를 한도로 제공한다', () => {
     const schema = ProductResearchService.researchResponseFormat().json_schema.schema;
     expect(schema.properties.features.items.properties.summary.maxLength).toBe(255);

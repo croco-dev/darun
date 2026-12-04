@@ -14,6 +14,10 @@ import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
 import { companyDetailSchemaCompatibility } from '../features/companies/companyDetailSchemaCompatibility';
 import { llmJobHistoryCompatibility } from '../features/llm-jobs/llmJobHistoryCompatibility';
 import { productContentReviewRefreshLink } from '../features/products/productContentReviewRefreshLink';
+import {
+  researchProductScopeSchemaCompatibility,
+  ResearchProductScopeUnavailableError,
+} from '../features/products/researchProductScopeSchemaCompatibility';
 import { screenshotCaptureSchemaCompatibility } from '../features/products/screenshotCaptureSchemaCompatibility';
 
 function logGraphQLErrors(errors: CombinedGraphQLErrors['errors']) {
@@ -36,7 +40,9 @@ function logGraphQLErrors(errors: CombinedGraphQLErrors['errors']) {
 const httpErrorLink = new ErrorLink(({ error, operation }) => {
   const fetchOptions = operation.getContext().fetchOptions as RequestInit | undefined;
   if (error.name === 'AbortError' && fetchOptions?.signal?.aborted) return;
-  if (error instanceof ProductPublishReviewUnavailableError) return;
+  if (error instanceof ProductPublishReviewUnavailableError || error instanceof ResearchProductScopeUnavailableError) {
+    return;
+  }
 
   if (CombinedGraphQLErrors.is(error)) {
     logGraphQLErrors(error.errors);
@@ -97,7 +103,9 @@ const apolloClient = new ApolloClient({
       attempts: {
         max: 3,
         retryIf: (error, operation) =>
-          !(error instanceof ProductPublishReviewUnavailableError) && shouldRetryOperation(error, operation),
+          !(error instanceof ProductPublishReviewUnavailableError) &&
+          !(error instanceof ResearchProductScopeUnavailableError) &&
+          shouldRetryOperation(error, operation),
       },
     }),
     httpErrorLink,
@@ -109,6 +117,7 @@ const apolloClient = new ApolloClient({
     productContentReviewRefreshLink,
     companyDetailSchemaCompatibility,
     screenshotCaptureSchemaCompatibility,
+    researchProductScopeSchemaCompatibility,
     operationExtensionsLink,
     httpLink,
   ]),

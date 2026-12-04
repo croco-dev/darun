@@ -32,6 +32,7 @@ const WORKSPACE = gql`
         status
         officialUrl
         result {
+          promptVersion
           features {
             name
             summary
@@ -39,6 +40,7 @@ const WORKSPACE = gql`
             anchors {
               sourceId
               excerpt
+              productScope
             }
           }
           sources {

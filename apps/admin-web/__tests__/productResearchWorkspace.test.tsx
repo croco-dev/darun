@@ -73,6 +73,7 @@ const completedJob = {
   materializedProductId: null,
   result: {
     originalUrl: 'https://linear.app/',
+    promptVersion: 'research-v2',
     name: { value: 'Linear', anchors: [], evidenceType: 'OFFICIAL' },
     suggestedSlug: 'linear',
     summary: { value: '조사 요약', anchors: [], evidenceType: 'OFFICIAL' },
@@ -691,8 +692,8 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
             ...completedJob.result.features[0],
             name: '🗂️ 프로젝트 추적',
             anchors: [
-              { sourceId: 'external', excerpt: '첫 기능을 설명하는 문장' },
-              { sourceId: 'other', excerpt: '첫 기능의 또 다른 문장' },
+              { sourceId: 'external', excerpt: '첫 기능을 설명하는 문장', productScope: 'TARGET' },
+              { sourceId: 'other', excerpt: '첫 기능의 또 다른 문장', productScope: 'UNCONFIRMED' },
             ],
             evidenceType: 'MULTIPLE_EXTERNAL',
           },
@@ -700,7 +701,9 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
             name: '이력',
             summary: '변경 기록',
             emoji: '✨',
-            anchors: [{ sourceId: 'subdomain', excerpt: '수정 이력을 다시 읽을 수 있습니다.' }],
+            anchors: [
+              { sourceId: 'subdomain', excerpt: '수정 이력을 다시 읽을 수 있습니다.', productScope: 'UNCONFIRMED' },
+            ],
             evidenceType: 'NONE',
           },
           { name: '검색', summary: '전체 문서 검색', emoji: '✨', anchors: [], evidenceType: 'NONE' },
@@ -764,6 +767,9 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
   const feature = within(featureToggle.closest('details')!);
   expect(feature.getByText('첫 기능을 설명하는 문장')).toBeTruthy();
   expect(feature.getByText('첫 기능의 또 다른 문장')).toBeTruthy();
+  expect(feature.getByText('대상 제품의 발췌')).toBeTruthy();
+  expect(feature.getByText('어느 제품인지 확인이 필요한 발췌')).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 1 등록에 포함' }).checked).toBe(true);
   expect(feature.getByText('여러 외부 호스트의 검색 근거')).toBeTruthy();
   const featureName = screen.getByLabelText('기능 1 이름', { selector: 'input' });
   const featureEmoji = screen.getByLabelText('기능 1 이모지', { selector: 'input' });
@@ -775,15 +781,20 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
   expect(feature.getByText('🗂️ 프로젝트 추적')).toBeTruthy();
   expect(feature.getByText('프로젝트 추적', { exact: true })).toBeTruthy();
 
-  const unclassifiedToggle = screen.getByText('기능 2 근거', { selector: 'summary' });
+  const unclassifiedToggle = screen.getByText('기능 2 근거 · 대상 제품 확인 필요', { selector: 'summary' });
   fireEvent.click(unclassifiedToggle);
   const unclassified = within(unclassifiedToggle.closest('details')!);
   expect(unclassified.getByText('분류된 검색 근거 없음')).toBeTruthy();
   expect(unclassified.getByText('수정 이력을 다시 읽을 수 있습니다.')).toBeTruthy();
+  const includeUnconfirmed = screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 2 등록에 포함' });
+  expect(includeUnconfirmed.checked).toBe(false);
+  fireEvent.click(includeUnconfirmed);
+  expect(includeUnconfirmed.checked).toBe(true);
 
   const noEvidenceToggle = screen.getByText('기능 3 근거', { selector: 'summary' });
   fireEvent.click(noEvidenceToggle);
   expect(within(noEvidenceToggle.closest('details')!).getByText('연결된 발췌가 없습니다.')).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 3 등록에 포함' }).checked).toBe(true);
 
   const category = screen.getByLabelText<HTMLInputElement>('업무 도구', { selector: 'input[type="checkbox"]' });
   expect(category.checked).toBe(false);

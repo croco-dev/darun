@@ -52,9 +52,21 @@ type ReviewPrefillSource = {
   name?: { value?: string | null } | null;
   suggestedSlug?: string | null;
   summary?: { value?: string | null } | null;
-  features?: Array<{ name?: string | null; summary?: string | null; emoji?: string | null }> | null;
+  features?: Array<{
+    name?: string | null;
+    summary?: string | null;
+    emoji?: string | null;
+    anchors?: Array<{ productScope?: string | null }>;
+  }> | null;
   tags?: string[] | null;
 };
+
+export function needsFeatureProductReview(anchors: ReadonlyArray<{ productScope?: string | null }> = []): boolean {
+  return (
+    anchors.some(anchor => anchor.productScope === 'UNCONFIRMED') &&
+    !anchors.some(anchor => anchor.productScope === 'TARGET')
+  );
+}
 
 export function createInitialWorkspaceReview(officialUrl = ''): ResearchWorkspaceReviewDraft {
   return { ...RESEARCH_WORKSPACE_DEFAULT_REVIEW, officialUrl, features: [], tags: [], categoryIds: [] };
@@ -91,6 +103,7 @@ export function prefillReviewFromResult(
           name: feature.name ?? '',
           summary: feature.summary ?? '',
           emoji: feature.emoji ?? '✨',
+          ...(needsFeatureProductReview(feature.anchors) ? { excluded: true } : {}),
         })) as ResearchWorkspaceFeatureDraft[]);
   const tags = previous.tags.length > 0 ? previous.tags : [...(result.tags ?? [])];
   return {
