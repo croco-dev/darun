@@ -4,6 +4,7 @@ export const VISUAL_NAV_TABS = [
   { href: '/flows', label: '플로우' },
   { href: '/guides', label: '자료집' },
   { href: '/collections', label: '컬렉션' },
+  { href: '/saves', label: '저장함' },
 ] as const;
 
 export function isTabActive(pathname: string | null, href: string) {
