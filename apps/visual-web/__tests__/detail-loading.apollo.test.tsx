@@ -14,6 +14,8 @@ vi.mock('@darun/utils-router', async importOriginal => ({
   ...(await importOriginal<typeof import('@darun/utils-router')>()),
   useNavigate: () => vi.fn(),
 }));
+// Account save buttons are covered in visual-save-button.test; these tests cover detail loading.
+vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
 vi.mock('../features/saves/useVisualAccount', () => ({ useVisualAccount: () => null }));
 
 const product = {
