@@ -1,3 +1,7 @@
+/* Mantine sits above Tailwind preflight but below utilities so className text sizes win over its `font: inherit` reset. */
+@layer theme, base, mantine, components, utilities;
+@import "@mantine/core/styles.layer.css";
+@import "@mantine/notifications/styles.layer.css";
 @import "tailwindcss";
 
 @config '../../../tailwind.config.ts';
