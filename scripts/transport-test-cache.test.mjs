@@ -89,8 +89,10 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/admin-web/features/companies/companyDetailSchemaCompatibility.ts',
       'apps/admin-web/features/llm-jobs/llmJobHistoryCompatibility.ts',
       'apps/admin-web/features/products/productContentReviewRefreshLink.ts',
+      'apps/admin-web/features/products/researchProductScopeSchemaCompatibility.ts',
       'apps/admin-web/features/products/screenshotCaptureFields.ts',
       'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
+      'apps/admin-web/features/products/withoutGraphQLFields.ts',
       'apps/service-web/app/container.ts',
       'apps/service-web/lib/seo/url.ts',
       'apps/visual-web/app/container.ts',
@@ -132,8 +134,10 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/service-web/lib/seo/url.ts',
       'apps/admin-web/app/container.ts',
       'apps/admin-web/features/companies/companyDetailSchemaCompatibility.ts',
+      'apps/admin-web/features/products/researchProductScopeSchemaCompatibility.ts',
       'apps/admin-web/features/products/screenshotCaptureFields.ts',
       'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
+      'apps/admin-web/features/products/withoutGraphQLFields.ts',
       'apps/visual-web/features/screenshots/screenshotDetailSchemaCompatibility.ts',
     ]) {
       const target = path.join(fixture, relative);
