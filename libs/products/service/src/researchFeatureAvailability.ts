@@ -55,6 +55,7 @@ const participationPlan = new RegExp(
 const planned =
   /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?|intends?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const completedRollout = /completed (?:the |its )?rollout of/u;
+const reportedAvailability = /\b(?:announc(?:e|es|ed)|confirm(?:s|ed)|report(?:s|ed)|say(?:s)?|said)\b/iu;
 const released = new RegExp(
   String.raw`\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:announc(?:ed|es)|pleased to announce) the general availability of|released|launched|shipped|rolled out|${completedRollout.source})\b|정식(?:으로)?\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다`,
   'iu'
@@ -83,6 +84,8 @@ const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year)|this (?:spr
 const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
 const futureReadiness =
   /\b(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready (?:to (?:use|launch|ship)|for (?:use|launch|release))\b/iu;
+const datedIntent =
+  /\b(?:(?:plans?|expects?|aims?|intends?|hopes?|(?:is|are) (?:planning|hoping)) to|(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready)\b/iu;
 const aspirationalLaunch = /\b(?:hopes?|is hoping) to (?:launch|release|ship|introduce|roll out)\b/iu;
 const plannedReleaseTrain = /\b(?:lists?|listed|plans?|scheduled)\b[^.!?]{0,65}\bfor (?:the )?next release train\b/iu;
 const gatedReleaseAudience =
@@ -93,7 +96,7 @@ const negatedRelease =
 const withdrawnAvailability =
   /\b(?:no longer (?:available|offered|supported)|(?:was|were|has been|have been) (?:withdrawn|retired|discontinued)|(?:discontinued|withdrew|retired) [^.!?]+)\b|(?:제공|지원)(?:을|이)?\s*중단/iu;
 const continuation =
-  /^(?:(?:(?:the|this) )?(?:beta cohort|cohort)\b|(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:are eligible|can participate|can use|have access)\b|available\b|availability\b|participants?\b|eligible (?:users|customers|admins|participants)\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch|release)\b|initially\b|invited\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
+  /^(?:(?:(?:the|this) )?(?:beta cohort|cohort)\b|(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:are eligible|can participate|can use|have access)\b|available\b|availability\b|participants?\b|eligible (?:users|customers|admins|participants)\b|participation|eligibility|(?:each|every) (?:workspace|account|user|organi[sz]ation|team)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch|release)\b|initially\b|invited\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
 function continuesSubject(sentence: string): boolean {
   const statement = sentence.replace(/^(?:currently|now|for now|at present|현재|당분간)[,\s]+/iu, '');
   return (
@@ -328,7 +331,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   const announcementDatePrefix = leadingDate.exec(normalized)?.[0];
   if (
     announcementDatePrefix &&
-    /\bannounc(?:e|es|ed)\b/iu.test(excerpt) &&
+    reportedAvailability.test(excerpt) &&
     (released.test(excerpt) || availableToEveryone.test(excerpt))
   ) {
     const announcementDate = quotedDateRange(announcementDatePrefix);
@@ -354,6 +357,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
       return true;
   }
   const isAnnouncement =
+    datedIntent.test(excerpt) ||
     /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debut(?:s|ing)?|arrives|is coming|are coming|to launch|to release|(?:availability|access) (?:begins|starts|opens)|(?:is|are) due|(?:expected|anticipated|projected|slated) (?:by|for|in|on))\b/iu.test(
       excerpt
     ) ||
@@ -478,6 +482,16 @@ const excludedPlatform = new RegExp(
   'giu'
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
+const platformAudience = new RegExp(
+  String.raw`\b(?:only )?(${supportedPlatforms}) (?:users?|customers?|subscribers?)\b`,
+  'giu'
+);
+const platformAudienceQualifier = new RegExp(String.raw`\b(?:to|for) (?:all )?${platformAudience.source}`, 'giu');
+const excludedPlatformAudience = new RegExp(
+  platformAudience.source +
+    String.raw` (?:are not (?:yet )?(?:eligible|supported)|(?:cannot|can not|can't|can’t) (?:access|use|export|download)|have no access)\b`,
+  'giu'
+);
 const exclusivePlatform =
   /(?:^|(?<=[.!?]\s))([\p{L}][\p{L}\p{N}.+-]*(?: [\p{L}][\p{L}\p{N}.+-]*)?) (?:is|are) (?:currently )?the (?:only|sole) supported (?:operating system|platform)s?\b/giu;
 const koreanPlatformNames: Record<string, string> = {
@@ -577,10 +591,12 @@ function namedRegions(region: string): string[] {
 
 function readScope(excerpt: string, includeParticipation = false) {
   const korean = quotedKoreanScope(excerpt);
+  const availablePlatforms = excerpt.replace(excludedPlatform, '').replace(excludedPlatformAudience, '');
   const platforms = [
-    ...Array.from(excerpt.replace(excludedPlatform, '').matchAll(platformQualifier)).flatMap(
+    ...Array.from(availablePlatforms.matchAll(platformQualifier)).flatMap(
       match => match[1]?.toLowerCase().match(platformName) ?? []
     ),
+    ...Array.from(availablePlatforms.matchAll(platformAudience), match => match[1]!.toLowerCase()),
     ...Array.from(excerpt.matchAll(exclusivePlatform)).map(match => match[1]!.toLowerCase()),
     ...Array.from(excerpt.replace(koreanExcludedPlatform, '').matchAll(koreanPlatformQualifier)).map(
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
@@ -626,6 +642,9 @@ function readExcludedScope(excerpt: string): string[][] {
   return [
     [
       ...platforms,
+      ...Array.from(excerpt.matchAll(excludedPlatformAudience), match =>
+        match[1]!.toLowerCase().replace(/^chrome os$/u, 'chromeos')
+      ),
       ...Array.from(
         excerpt.matchAll(koreanExcludedPlatform),
         match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase().replace(/^chrome os$/u, 'chromeos')
@@ -644,6 +663,7 @@ function readExclusiveScope(excerpt: string) {
     [...excerpt.matchAll(pattern)].some(([match]) => explicitlyExclusive.test(match));
   return [
     exclusiveMatches(platformQualifier) ||
+      exclusiveMatches(platformAudience) ||
       excerpt.search(exclusivePlatform) >= 0 ||
       [...excerpt.matchAll(koreanPlatformQualifier)].some(([match]) => /에서만|전용/u.test(match)),
     excerpt.search(standardPlanRestriction) >= 0,
@@ -714,6 +734,9 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(bareRegion, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
     .replace(restrictedRegion, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
     .replace(platformQualifier, '')
+    .replace(platformAudienceQualifier, '')
+    .replace(excludedPlatformAudience, '')
+    .replace(platformAudience, '')
     .replace(excludedPlatform, '')
     .replace(excludedPlan, '')
     .replace(exclusivePlatform, '')
@@ -874,9 +897,8 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
       ? quotedDateRange(monthOfEvent[1]!)
       : undefined;
   const eventDate = dayOfEvent ?? eventMonth;
-  const reportsRelease =
-    /\b(?:announced|confirmed|reported|said)\b[^.!?]*\b(?:(?:was|were|had been|has been|have been) (?:officially )?(?:released|launched|shipped|rolled out)|(?:became|has become|had become) generally available)\b/iu;
-  if (prefix) return reportsRelease.test(text) && eventDate ? eventDate : quotedDateRange(prefix);
+  const reportsRelease = reportedAvailability.test(text) && (released.test(text) || availableToEveryone.test(text));
+  if (prefix) return reportsRelease && eventDate ? eventDate : quotedDateRange(prefix);
   if (eventDate) return eventDate;
   const koreanDate = /\b(20\d{2}년\s*\d{1,2}월\s*\d{1,2}일)(?:에)?(?=\s)/u.exec(text);
   if (koreanDate) return quotedDateRange(koreanDate[1]!);

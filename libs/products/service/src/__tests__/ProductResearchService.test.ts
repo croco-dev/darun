@@ -684,6 +684,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export should be available by June 30, 2025.',
       'Linear CSV export should launch in May 2020.',
       'Linear CSV export will be ready to use in March 2020.',
+      'Linear CSV export will be ready by March 10, 2020.',
+      'Linear plans to bring CSV export to all customers in March 2020.',
+      'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
       const result = draft([{ original, summary: 'Export rows to CSV.' }]);
@@ -891,6 +894,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: onlyIOS, summary }]).features[0]?.availability?.stage).toBe('RELEASED');
       expect(draft([{ original: onlyIOS, summary: 'CSV export works across iOS and Android.' }]).features).toEqual([]);
       expect(draft([{ original: onlyIOS, summary: 'All users can export CSV reports.' }]).features).toEqual([]);
+      const androidClaim = 'Android users can export rows to CSV.';
+      expect(draft([{ original: onlyIOS, summary: androidClaim }]).features).toEqual([]);
+      const android = 'On April 2, 2020, Linear CSV export became generally available on Android.';
+      expect(draft([{ original: android, summary: androidClaim }]).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('requires audience evidence before adopting an explicit all-users claim', () => {
@@ -2858,6 +2865,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const limit = audience + ' Each workspace can export up to 500 rows per day.';
       const result = draft([{ original: beta, title, extraSnippets: [limit] }]);
       expect(result.heldFeatures?.[0]?.anchors).toContainEqual(expect.objectContaining({ excerpt: limit }));
+    });
+
+    it('keeps a quota stated per organization in the invited beta cohort', () => {
+      const excerpt = 'Linear CSV export entered private beta for invited organizations.';
+      const original = excerpt + ' Each organization can export up to 500 rows per day.';
+      expect(draft([{ original, excerpt }]).heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: original },
+      });
     });
 
     it('reconciles held events and formal launches across citations', () => {
