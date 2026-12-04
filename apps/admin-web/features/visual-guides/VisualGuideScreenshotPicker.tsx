@@ -10,7 +10,7 @@ import {
   VisualGuideScreenshotPickerDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { TextInput } from '@mantine/core';
+import { AdminEmptyState, AdminField, AdminInput, AdminLoadingState } from '@darun/ui-admin';
 import { type FormEvent, useState } from 'react';
 
 export function VisualGuideScreenshotPicker({
@@ -47,34 +47,41 @@ export function VisualGuideScreenshotPicker({
 
   return (
     <section className="space-y-4">
-      <h2 className="text-lg font-semibold">공개 화면 찾기</h2>
+      <h2 className="text-lg font-semibold text-foreground">공개 화면 찾기</h2>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
-        <TextInput
-          className="min-w-0 flex-1"
-          label="화면 검색어"
-          placeholder="서비스 이름 또는 화면 제목"
-          maxLength={VISUAL_QUERY_MAX_LENGTH}
-          value={text}
-          onChange={event => setText(event.currentTarget.value)}
-        />
-        <Button type="submit" disabled={disabled}>
+        <AdminField label="화면 검색어" className="min-w-0 flex-1">
+          <AdminInput
+            placeholder="서비스 이름 또는 화면 제목"
+            maxLength={VISUAL_QUERY_MAX_LENGTH}
+            value={text}
+            onChange={event => setText(event.currentTarget.value)}
+          />
+        </AdminField>
+        <Button type="submit" variant="contained" color="primary" disabled={disabled}>
           검색
         </Button>
       </form>
-      {full && <p className="text-sm text-dark-700">화면 30개를 모두 선택했습니다.</p>}
-      {loading && <p role="status">화면을 불러오는 중입니다.</p>}
+      {full && <p className="text-sm text-muted-foreground">화면 30개를 모두 선택했습니다.</p>}
+      {loading && <AdminLoadingState title="화면을 불러오는 중입니다." description="" className="min-h-0 p-4" />}
       {!loading && error && (
-        <p role="alert">{inputError?.message ?? '공개 화면을 불러오지 못했습니다. 다시 검색해 주세요.'}</p>
+        <p role="alert" className="text-sm text-destructive">
+          {inputError?.message ?? '공개 화면을 불러오지 못했습니다. 다시 검색해 주세요.'}
+        </p>
       )}
       {!loading && !error && page && (
         <>
-          {page.nodes.length === 0 && <p>검색 결과가 없습니다.</p>}
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-1">
+          {page.nodes.length === 0 && (
+            <AdminEmptyState
+              title="검색 결과가 없습니다."
+              description="서비스 이름이나 화면 제목을 바꿔 검색해 보세요."
+            />
+          )}
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
             {page.nodes.map(node => {
               const screenshot = readFragment(VisualGuideEditorScreenshotFragmentDoc, node);
               const label = screenshot.title || screenshot.imageAlt;
               return (
-                <li key={screenshot.id} className="flex min-w-0 gap-3 rounded-lg border border-surface-200 p-3">
+                <li key={screenshot.id} className="flex min-w-0 gap-3 rounded-lg border border-border p-3">
                   <img
                     className="h-20 w-16 shrink-0 rounded object-contain"
                     src={screenshot.imageUrl}
@@ -82,8 +89,8 @@ export function VisualGuideScreenshotPicker({
                     loading="lazy"
                   />
                   <div className="min-w-0">
-                    <p className="break-words text-xs text-dark-700">{screenshot.productName}</p>
-                    <p className="break-words text-sm font-semibold">{label}</p>
+                    <p className="break-words text-xs text-muted-foreground">{screenshot.productName}</p>
+                    <p className="break-words text-sm font-semibold text-foreground">{label}</p>
                     <Button
                       variant="text"
                       size="sm"
@@ -99,9 +106,25 @@ export function VisualGuideScreenshotPicker({
             })}
           </ul>
           <div className="flex flex-wrap gap-2">
-            {search?.after && <Button onClick={() => setSearch({ query: search.query, after: null })}>첫 결과</Button>}
+            {search?.after && (
+              <Button
+                variant="contained"
+                color="secondary"
+                size="sm"
+                onClick={() => setSearch({ query: search.query, after: null })}
+              >
+                첫 결과
+              </Button>
+            )}
             {search && page.next && (
-              <Button onClick={() => setSearch({ query: search.query, after: page.next })}>다음 결과</Button>
+              <Button
+                variant="contained"
+                color="secondary"
+                size="sm"
+                onClick={() => setSearch({ query: search.query, after: page.next })}
+              >
+                다음 결과
+              </Button>
             )}
           </div>
         </>

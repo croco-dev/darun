@@ -1,7 +1,7 @@
 'use client';
 
 import { CombinedGraphQLErrors, ServerError, ServerParseError } from '@apollo/client/errors';
-import { cn } from '@darun/ui';
+import { EmptyState, type EmptyStateProps, cn } from '@darun/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 
 type AdminStateProps = {
@@ -178,9 +178,9 @@ export function AdminLoadingState({
 }: AdminStateProps) {
   return (
     <div className={cn('flex flex-col items-center justify-center text-center p-8 min-h-52', className)}>
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-500 shadow-2xs">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
         <svg
-          className="animate-spin motion-reduce:animate-none h-6 w-6 text-dark-500"
+          className="animate-spin motion-reduce:animate-none h-6 w-6 text-muted-foreground"
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
@@ -193,8 +193,8 @@ export function AdminLoadingState({
           />
         </svg>
       </div>
-      <h3 className="text-sm font-semibold text-dark-900">{title}</h3>
-      {description && <p className="text-xs text-dark-500 mt-1">{description}</p>}
+      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      {description && <p className="text-xs text-muted-foreground mt-1">{description}</p>}
     </div>
   );
 }
@@ -202,40 +202,44 @@ export function AdminLoadingState({
 type AdminEmptyStateProps = AdminStateProps & {
   icon?: ReactNode;
   action?: ReactNode;
+  size?: EmptyStateProps['size'];
 };
+
+const defaultEmptyIcon = (
+  <svg
+    className="h-6 w-6 shrink-0"
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth="1.75"
+  >
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M2.25 13.5h3.86a2.25 2.25 0 0 1 2.008 1.24l.885 1.77a2.25 2.25 0 0 0 2.007 1.24h1.98a2.25 2.25 0 0 0 2.007-1.24l.885-1.77a2.25 2.25 0 0 1 2.007-1.24h3.86m-18 0h18a2.25 2.25 0 0 1 2.25 2.25v4.5A2.25 2.25 0 0 1 22.5 21h-21A2.25 2.25 0 0 1 1.5 18.75v-4.5A2.25 2.25 0 0 1 2.25 13.5Z"
+    />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 5.25h16.5m-16.5 4.5h16.5" />
+  </svg>
+);
 
 export function AdminEmptyState({
   title = '데이터가 없습니다.',
   description,
   icon,
   action,
+  size,
   className,
 }: AdminEmptyStateProps) {
   return (
-    <div className={cn('flex flex-col items-center justify-center text-center p-8 min-h-52', className)}>
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-500 shadow-2xs">
-        {icon ?? (
-          <svg
-            className="h-6 w-6 shrink-0 text-dark-500"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="1.75"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M2.25 13.5h3.86a2.25 2.25 0 0 1 2.008 1.24l.885 1.77a2.25 2.25 0 0 0 2.007 1.24h1.98a2.25 2.25 0 0 0 2.007-1.24l.885-1.77a2.25 2.25 0 0 1 2.007-1.24h3.86m-18 0h18a2.25 2.25 0 0 1 2.25 2.25v4.5A2.25 2.25 0 0 1 22.5 21h-21A2.25 2.25 0 0 1 1.5 18.75v-4.5A2.25 2.25 0 0 1 2.25 13.5Z"
-            />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 5.25h16.5m-16.5 4.5h16.5" />
-          </svg>
-        )}
-      </div>
-      <h3 className="text-sm font-semibold text-dark-800 break-words [word-break:keep-all]">{title}</h3>
-      {description && <p className="text-xs text-dark-500 mt-1 break-words [word-break:keep-all]">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
-    </div>
+    <EmptyState
+      title={title}
+      description={description}
+      icon={icon ?? defaultEmptyIcon}
+      action={action}
+      size={size}
+      className={className}
+    />
   );
 }
 
@@ -294,9 +298,9 @@ export function AdminErrorState({
     <div
       className={cn('flex flex-col items-center justify-center text-center p-8 min-h-52 max-w-xl mx-auto', className)}
     >
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-cherry-200 bg-cherry-50 text-cherry-600 shadow-2xs">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-destructive-border bg-destructive-subtle text-destructive shadow-2xs">
         <svg
-          className="h-6 w-6 shrink-0 text-cherry-600"
+          className="h-6 w-6 shrink-0 text-destructive"
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
           viewBox="0 0 24 24"
@@ -310,9 +314,9 @@ export function AdminErrorState({
           />
         </svg>
       </div>
-      <h3 className="text-sm font-semibold text-cherry-700 break-words [word-break:keep-all]">{title}</h3>
+      <h3 className="text-sm font-semibold text-destructive break-words [word-break:keep-all]">{title}</h3>
       {finalDescription && (
-        <p className="text-xs text-dark-500 mt-1 whitespace-pre-wrap break-words [word-break:keep-all]">
+        <p className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap break-words [word-break:keep-all]">
           {finalDescription}
         </p>
       )}
