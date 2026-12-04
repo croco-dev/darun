@@ -206,7 +206,7 @@ type ResearchJobPayload = {
             name: string;
             summary: string;
             emoji: string;
-            scopeAnchors?: ResearchEvidence['anchors'] | null;
+            scopeAnchors?: NonNullable<ResearchEvidence['anchors']> | null;
           })[]
         | null;
       tags?: string[] | null;
@@ -1584,9 +1584,9 @@ export const ProductResearchSection = () => {
                   )}
                 </AdminActions>
                 {scopeEvidenceUnavailable && (
-                  <p role="status" className="text-sm text-dark-700">
+                  <output className="block text-sm text-dark-700">
                     기능 조건을 아직 불러올 수 없습니다. 결과를 새로고침해 주세요.
-                  </p>
+                  </output>
                 )}
                 <p className="text-xs text-dark-500">
                   생성된 서비스는 미발행 상태이며 자동 발행·색인·번역·Description이 실행되지 않습니다.

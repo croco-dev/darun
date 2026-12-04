@@ -81,10 +81,24 @@ const LEASE_MS = JOB_LEASE_MS;
 const RESEARCH_STAGE_BUDGET_MS = 90_000;
 const SEARCH_STAGE_BUDGET_MS = 15_000;
 const MAX_ANCHOR_CORRECTIONS = 1;
-const broadFeatureScope =
-  /무료|무상|유료|(?:모든|전체)\s*(?:플랫폼|기기|요금제|플랜)|\b(?:free[ -]of[ -]charge|(?<![\p{L}\p{N}]\p{Pd})free\b(?!\p{Pd}|\s+(?:form|text|style|hand|format|disk|memory|storage|space|capacity|slots?|bandwidth)\b)|paid\s+(?:plans?|tiers?)|(?:is|are)\s+paid(?=\s*(?:[.!?]|$))|(?:at )?no (?:charge|fee|cost)|(?:all|every)\s+(?:(?:supported|available|major)\s+)?(?:platforms?|devices?|plans?))\b/iu;
-const restrictedFeatureScope =
-  /(?:플랜|요금제|구독|웹|모바일|데스크톱|iOS|Android|Windows|macOS)\s*(?:에서|에만|전용|사용자)|\b(?:only on|exclusive to|only available (?:on|with)|plan only|(?:on|for)\s+(?:the web|iOS|Android|Windows|macOS)|(?:on|with|requires?)\s+(?:(?:an?|the)\s+)?[\w-]+\s+(?:plans?|tiers?|subscriptions?))\b/iu;
+const broadFeatureScopePatterns = [
+  /무료|무상|유료/u,
+  /(?:모든|전체)\s*(?:플랫폼|기기|요금제|플랜)/u,
+  /\bfree[ -]of[ -]charge\b/iu,
+  /\bpaid\s+(?:plans?|tiers?)\b/iu,
+  /\b(?:is|are)\s+paid(?=\s*(?:[.!?]|$))/iu,
+  /\bno (?:charge|fee|cost)\b/iu,
+  /\b(?:all|every)\s+(?:(?:supported|available|major)\s+)?(?:platforms?|devices?|plans?)\b/iu,
+];
+const restrictedFeatureScopePatterns = [
+  /(?:플랜|요금제|구독)\s*(?:에서|에만|전용|사용자)/u,
+  /(?:웹|모바일|데스크톱|iOS|Android|Windows|macOS)\s*(?:에서|에만|전용|사용자)/iu,
+  /\b(?:only on|exclusive to|only available on|only available with|plan only)\b/iu,
+  /\b(?:on|for)\s+(?:the web|iOS|Android|Windows|macOS)\b/iu,
+  /\b(?:on|with|requires?)\s+(?:(?:an?|the)\s+)?[\w-]+\s+(?:plans?|tiers?|subscriptions?)\b/iu,
+];
+const freeFormatTerms = /^\s+(?:form|text|style|hand|format)\b/iu;
+const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|bandwidth)\b/iu;
 const commonScopeWords = new Set([
   'the',
   'and',
@@ -375,8 +389,21 @@ function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+function mentionsBroadFeatureScope(text: string): boolean {
+  if (broadFeatureScopePatterns.some(pattern => pattern.test(text))) return true;
+
+  for (const match of text.matchAll(/\bfree\b/giu)) {
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    if (/[\p{L}\p{N}]\p{Pd}$/u.test(before) || /^\p{Pd}/u.test(after)) continue;
+    if (freeFormatTerms.test(after) || freeCapacityTerms.test(after)) continue;
+    return true;
+  }
+  return false;
+}
+
 function mentionsFeatureScope(excerpt: string): boolean {
-  return restrictedFeatureScope.test(excerpt) || broadFeatureScope.test(excerpt);
+  return restrictedFeatureScopePatterns.some(pattern => pattern.test(excerpt)) || mentionsBroadFeatureScope(excerpt);
 }
 
 function scopeBelongsToCitedFeature(
@@ -759,7 +786,7 @@ export class ProductResearchService {
         ),
       ];
       if (
-        broadFeatureScope.test(`${featureName} ${featureSummary}`) &&
+        mentionsBroadFeatureScope(`${featureName} ${featureSummary}`) &&
         !citedScope.length &&
         !reportedScope.some(
           scope =>

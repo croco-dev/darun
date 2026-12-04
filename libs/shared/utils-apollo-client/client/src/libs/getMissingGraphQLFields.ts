@@ -27,18 +27,13 @@ export function getMissingGraphQLFields(
   }
   if (!Array.isArray(errors) || errors.length === 0) return null;
 
+  const fieldsByType =
+    typeof typeNameOrFields === 'string' ? new Map([[typeNameOrFields, allowedFields]]) : typeNameOrFields;
   const missing = new Set<string>();
   for (const entry of errors) {
     if (entry?.extensions?.code !== 'GRAPHQL_VALIDATION_FAILED' || typeof entry?.message !== 'string') return null;
     const match = missingFieldMessage.exec(entry.message);
-    if (!match) return null;
-    const fields =
-      typeof typeNameOrFields === 'string'
-        ? match[2] === typeNameOrFields
-          ? allowedFields
-          : undefined
-        : typeNameOrFields.get(match[2]);
-    if (!fields?.has(match[1])) return null;
+    if (!match || !fieldsByType.get(match[2])?.has(match[1])) return null;
     missing.add(match[1]);
   }
   return missing;

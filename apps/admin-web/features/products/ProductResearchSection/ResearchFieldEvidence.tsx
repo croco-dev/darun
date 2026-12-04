@@ -48,7 +48,7 @@ export function ResearchSourceLink({ source }: { source: ResearchSource }) {
   );
 }
 
-export function ResearchAnchorProductScope({ productScope }: { productScope?: string | null }) {
+export function ResearchAnchorProductScope({ productScope }: { readonly productScope?: string | null }) {
   if (productScope === 'TARGET') return <p className="mb-1 text-xs font-medium">대상 제품의 발췌</p>;
   if (productScope === 'UNCONFIRMED')
     return <p className="mb-1 text-xs font-medium">어느 제품인지 확인이 필요한 발췌</p>;
