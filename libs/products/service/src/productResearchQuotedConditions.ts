@@ -1,4 +1,4 @@
-const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|at|by|of)\b)[\p{L}\p{N}-]+`;
+const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|at|by|of|and|or)\b)[\p{L}\p{N}-]+`;
 const englishPlan = new RegExp(
   String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plan|tier)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until)\b)`,
   'giu'
@@ -52,7 +52,7 @@ function oneValue<T>(values: T[]): T | undefined {
 function planName(excerpt: string): string | undefined {
   const all = [...excerpt.matchAll(englishPlan), ...excerpt.matchAll(koreanPlan)];
   const name = oneValue(all.map(match => normalizedLabel(match[1]!)));
-  return name && !genericPlans.has(name) ? name : undefined;
+  return name && !genericPlans.has(name) && !/\b(?:and|or)\b|및|또는/u.test(name) ? name : undefined;
 }
 
 function regionName(excerpt: string) {
@@ -100,4 +100,11 @@ export function comparisonExcerptClaim(excerpt: string): string {
     return excerpt.slice(separator + 1).trim();
   }
   return excerpt;
+}
+
+export function productClaimWithQuotedConditions(excerpt: string): string {
+  const claim = comparisonExcerptClaim(excerpt);
+  const introduction = excerpt.slice(0, excerpt.length - claim.length);
+  const [firstClaim] = claim.split(/[,;:]|\b(?:but|while|although|whereas)\b|반면|하지만/iu, 1);
+  return `${introduction}${firstClaim}`.trim();
 }

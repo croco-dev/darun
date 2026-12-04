@@ -9,6 +9,10 @@ const contrastingAttribution = /\b(?:whereas|unlike|except|difference between|on
 const negativeAttribution = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|지원하지/u;
 const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고|반면|하지만/iu;
 const comparisonContrast = /\b(?:but|while|although)\b|반면|하지만/u;
+const comparisonPredicate =
+  /^(?:both\s+)?(?:does|doesn|do|don|can|cannot|may|will|now|currently|never|no longer|is|are|has|have|offers?|supports?|provides?|includes?|charges?|requires?|allows?|lets?|features?|omits?|limits?|restricts?)\b/u;
+const comparisonSubjectParticles = ['은', '는', '이', '가'];
+const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|additional fee|extra fee) is required$/u;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
 
@@ -70,6 +74,14 @@ function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl:
   return sourceName !== inputName && containsName(citedName, sourceName);
 }
 
+function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
+  const inputHost = inputUrl.hostname.replace(/^www\./, '');
+  if (!isSameHostOrSubdomain(citedUrl.hostname, inputHost)) return 'EXTERNAL';
+  const path = productPath(citedUrl);
+  if (path.explicit && path.name && !targetNames.has(path.name)) return 'SIBLING';
+  return 'TARGET_SITE';
+}
+
 function classifyUnnamedQuote(
   purpose: AttributionPurpose,
   inputUrl: URL,
@@ -77,23 +89,39 @@ function classifyUnnamedQuote(
   sourceUrl: string
 ): 'UNCONFIRMED' | undefined {
   if (purpose === 'support') return 'UNCONFIRMED';
-  const citedUrl = new URL(sourceUrl);
-  if (!isSameHostOrSubdomain(citedUrl.hostname, inputUrl.hostname)) return undefined;
-  const path = productPath(citedUrl);
-  return !path.explicit || targetNames.has(path.name) ? 'UNCONFIRMED' : undefined;
+  if (comparisonSourceScope(inputUrl, targetNames, new URL(sourceUrl)) === 'TARGET_SITE') return 'UNCONFIRMED';
+}
+
+function startsWithComparisonSubject(words: string, subject: string): boolean {
+  if (comparisonSubjectParticles.some(particle => words.startsWith(`${subject}${particle} `))) return true;
+  return words.startsWith(`${subject} `) && comparisonPredicate.test(words.slice(subject.length + 1));
+}
+
+function startsWithSharedComparisonSubject(words: string, names: string[]): boolean {
+  if (names.length !== 2) return false;
+  const [first, second] = names;
+  return productConnectives.some(connective =>
+    [`${first}${connective}${second}`, `${second}${connective}${first}`].some(
+      subject => startsWithComparisonSubject(words, subject) || startsWithComparisonSubject(words, `both ${subject}`)
+    )
+  );
 }
 
 function inspectComparisonAttribution(excerpt: string, names: string[], competingNames: string[]) {
   const claim = comparisonExcerptClaim(excerpt);
   const claimWords = productWords(claim);
   const firstClause = productWords(claim.split(comparisonClauseBoundary, 1)[0]!);
-  const startsWithTarget = !competingNames.length && names.some(product => startsWithSubject(firstClause, product));
-  const sharedClaim = competingNames.length > 0 && !/[,;:]/u.test(claim) && sharesAttribution(claimWords, names);
+  const startsWithTarget =
+    !competingNames.length && names.some(product => startsWithComparisonSubject(firstClause, product));
+  const sharedClaim =
+    competingNames.length > 0 && !/[,;:]/u.test(claim) && startsWithSharedComparisonSubject(claimWords, names);
   const denialWords = sharedClaim ? claimWords : firstClause;
   const directlyAttributedDenial = (startsWithTarget || sharedClaim) && negativeAttribution.test(denialWords);
+  const remainingClause = claimWords.slice(firstClause.length).trim();
+  const attributableDenial = directlyAttributedDenial && paymentContinuation.test(remainingClause);
   const attributed =
     !comparisonContrast.test(claimWords) &&
-    (sharedClaim || (startsWithTarget && (firstClause === claimWords || directlyAttributedDenial)));
+    (sharedClaim || (startsWithTarget && (firstClause === claimWords || attributableDenial)));
   return { attributed, directlyAttributedDenial };
 }
 
@@ -163,6 +191,8 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
     if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
+    if (purpose === 'comparison' && comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING')
+      return undefined;
     if (names.some(product => targetNames.has(product))) {
       const citedPathName = productPath(citedUrl).name;
       if (identifiesOtherProductPage(inputUrl, pathName, citedUrl, citedPathName) && mentioned(citedPathName)) {

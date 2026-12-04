@@ -47,7 +47,7 @@ import {
 import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
 import { createFeatureProductScope, type FeatureProductScope } from './productResearchFeatureScope';
-import { quotesHaveDistinctConditions } from './productResearchQuotedConditions';
+import { productClaimWithQuotedConditions, quotesHaveDistinctConditions } from './productResearchQuotedConditions';
 
 export type ProductResearchWebSearch = {
   search(
@@ -476,13 +476,17 @@ function contextualizeComparisonQuote(anchor: ResearchAnchor, source: Normalized
   const statements = [source.title, source.snippet, ...source.extraSnippets].flatMap(passage =>
     Array.from(collectedSentences.segment(normalizeWhitespace(passage)), entry => entry.segment.trim())
   );
-  if (statements.some(statement => sentenceWithoutEnding(statement) === quote)) return anchor;
-
-  const matches = statements.filter(statement => statement.length <= 300 && statement.includes(anchor.excerpt));
-  const context = matches.reduce<string | undefined>(
-    (shortest, statement) => (shortest === undefined || statement.length < shortest.length ? statement : shortest),
-    undefined
+  const enclosing = statements.filter(
+    statement => sentenceWithoutEnding(statement) !== quote && statement.includes(anchor.excerpt)
   );
+  if (enclosing.length === 0 && statements.some(statement => sentenceWithoutEnding(statement) === quote)) return anchor;
+
+  const context = enclosing
+    .filter(statement => statement.length <= 300)
+    .reduce<string | undefined>(
+      (shortest, statement) => (shortest === undefined || statement.length < shortest.length ? statement : shortest),
+      undefined
+    );
   return { ...anchor, excerpt: context ?? anchor.excerpt, productScope: 'UNCONFIRMED' };
 }
 
@@ -512,9 +516,15 @@ function excerptsNameSameFeature(
   const phrase = comparisonFeatureWords(featurePhrase);
   return (
     phrase.length >= 2 &&
+    name.some(word => phrase.includes(word)) &&
     [first, second].every(excerpt => quoteNamesFeature(excerpt, phrase)) &&
     support.some(anchor => anchor.productScope === 'TARGET' && quoteNamesFeature(anchor.excerpt, phrase))
   );
+}
+
+function assertsFreePrice(claim: string): boolean {
+  const priceClaim = claim.replace(/\bat no charge\b/giu, 'free');
+  return /\bfree\b|무료/iu.test(priceClaim) && !/\b(?:not|never|paid|charges?)\b|않|유료/iu.test(priceClaim);
 }
 
 function classifyFeatureSourceComparison(
@@ -525,16 +535,18 @@ function classifyFeatureSourceComparison(
   second: ResearchAnchor,
   support: ResearchAnchor[]
 ): ResearchFeatureSourceComparison['kind'] {
+  const firstClaim = productClaimWithQuotedConditions(first.excerpt);
+  const secondClaim = productClaimWithQuotedConditions(second.excerpt);
   if (
     first.productScope !== 'TARGET' ||
     second.productScope !== 'TARGET' ||
-    !excerptsNameSameFeature(featureName, featurePhrase, first.excerpt, second.excerpt, support)
+    !excerptsNameSameFeature(featureName, featurePhrase, firstClaim, secondClaim, support)
   ) {
     return 'NEEDS_REVIEW';
   }
-  if (kind === 'DIFFERENT_CONDITIONS' && !quotesHaveDistinctConditions(first.excerpt, second.excerpt))
-    return 'NEEDS_REVIEW';
-  return kind;
+  if (quotesHaveDistinctConditions(firstClaim, secondClaim)) return 'DIFFERENT_CONDITIONS';
+  if (kind === 'CONFLICT' && !(assertsFreePrice(firstClaim) && assertsFreePrice(secondClaim))) return 'CONFLICT';
+  return 'NEEDS_REVIEW';
 }
 
 function scopeBelongsToCitedFeature(
