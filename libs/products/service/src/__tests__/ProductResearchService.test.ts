@@ -55,6 +55,12 @@ describe('quoted comparison conditions', () => {
     ['CSV export is free on the Business or Enterprise plan.', 'CSV export costs extra on the Business plan.', false],
     ['Business/Enterprise 플랜에서 CSV 내보내기는 무료입니다.', 'Business 플랜에서 CSV 내보내기는 유료입니다.', false],
     [
+      'Personal 또는 Business 플랜에서 CSV 내보내기는 무료입니다.',
+      'Personal 플랜에서 CSV 내보내기는 유료입니다.',
+      false,
+    ],
+    ['CSV export is free only on the Business plan.', 'CSV export is free only on the Enterprise plan.', false],
+    [
       'CSV export is free on the Business plan.',
       'CSV export costs extra on the Business plan to subsidize free export on the Personal plan.',
       false,
@@ -218,6 +224,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
         second: competingClaim,
       }).features[0]?.sourceComparisons
     ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: competingClaim }] }]);
+    const laterClaim = `Calendar includes ${featureName}, but Linear does not support ${featureName}.`;
+    expect(
+      build([first, { ...second, excerpt: laterClaim, productNames: ['Calendar', 'Linear'] }], {
+        second: laterClaim,
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: laterClaim }] }]);
+    expect(
+      build([first, second], { secondUrl: 'https://linear.app/products/compare' }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
     const unnamedExcerpt = 'CSV export requires an extra fee on the Business plan.';
     const unnamedQuote = { ...second, excerpt: unnamedExcerpt, productNames: [] };
     expect(build([first, unnamedQuote], { second: unnamedExcerpt }).features[0]?.sourceComparisons).toMatchObject([
@@ -299,19 +314,25 @@ describe('ProductResearchService.buildDraftValidator', () => {
           ],
         }).features[0]?.sourceComparisons
       ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
-      const equivalentFree = 'Linear offers CSV export free of charge to paid customers on the Business plan.';
       const directFree = 'Linear offers free CSV export on the Business plan.';
-      const samePlanQuotes = [
-        { ...first, excerpt: directFree },
-        { ...second, excerpt: equivalentFree },
-      ];
-      expect(
-        build(samePlanQuotes, {
-          first: directFree,
-          second: equivalentFree,
-          comparisons: [{ kind: 'CONFLICT', anchors: samePlanQuotes }],
-        }).features[0]?.sourceComparisons
-      ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+      for (const equivalentFree of [
+        'Linear offers CSV export free of charge to paid customers on the Business plan.',
+        'Linear does not charge extra for CSV export on the Business plan.',
+        'Linear offers free CSV export on the Business plan for users who cannot access its API.',
+        'Linear supports CSV export with free text fields on the Business plan.',
+      ]) {
+        const samePlanQuotes = [
+          { ...first, excerpt: directFree },
+          { ...second, excerpt: equivalentFree },
+        ];
+        expect(
+          build(samePlanQuotes, {
+            first: directFree,
+            second: equivalentFree,
+            comparisons: [{ kind: 'CONFLICT', anchors: samePlanQuotes }],
+          }).features[0]?.sourceComparisons
+        ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+      }
     }
     const paraphrasedFree = 'Linear can export comma-separated values free of charge on the Business plan.';
     const pdfFee = 'Linear charges extra to export PDF files on the Business plan.';

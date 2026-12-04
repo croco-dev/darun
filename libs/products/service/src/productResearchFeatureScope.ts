@@ -178,7 +178,7 @@ function classifyNamedTargetQuote(
   }
   const competingNames = quote.names.filter(product => !target.names.has(product));
   if (!needsTargetAttributionReview(quote.excerpt, quote.words, quote.names, competingNames, purpose)) return 'TARGET';
-  if (purpose === 'comparison' && beginsWithTargetComparisonClaim(quote.excerpt, target.names)) return 'UNCONFIRMED';
+  if (purpose === 'comparison') return 'UNCONFIRMED';
   return competingNames.length ? missingTarget : 'UNCONFIRMED';
 }
 
@@ -223,8 +223,11 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
     if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
-    if (purpose === 'comparison' && comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING')
-      return undefined;
+    if (purpose === 'comparison' && comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING') {
+      return names.some(product => targetNames.has(product)) && beginsWithTargetComparisonClaim(excerpt, targetNames)
+        ? 'UNCONFIRMED'
+        : undefined;
+    }
     if (names.some(product => targetNames.has(product))) {
       return classifyNamedTargetQuote({ excerpt, words: excerptWords, names, sourceUrl: citedUrl }, target, purpose);
     }

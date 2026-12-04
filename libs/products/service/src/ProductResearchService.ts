@@ -425,9 +425,7 @@ function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-function mentionsBroadFeatureScope(text: string): boolean {
-  if (broadFeatureScopePatterns.some(pattern => pattern.test(text))) return true;
-
+function hasFreePriceWord(text: string): boolean {
   for (const match of text.matchAll(/\bfree\b/giu)) {
     const before = text.slice(0, match.index);
     const after = text.slice(match.index + match[0].length);
@@ -436,6 +434,10 @@ function mentionsBroadFeatureScope(text: string): boolean {
     return true;
   }
   return false;
+}
+
+function mentionsBroadFeatureScope(text: string): boolean {
+  return broadFeatureScopePatterns.some(pattern => pattern.test(text)) || hasFreePriceWord(text);
 }
 
 function mentionsFeatureScope(excerpt: string): boolean {
@@ -546,16 +548,19 @@ function excerptsNameSameFeature(
 
 function quotedFeaturePosition(claim: string) {
   if (/\b(?:example of|tutorial on|how to)\b/iu.test(claim)) return undefined;
+  if (/\b(?:does not|doesn['’]t|never) charge (?:extra|an? (?:additional )?fee)\b/iu.test(claim)) return 'FREE';
+  const priceClaim = claim.replace(/\b(?:at no (?:extra )?charge|free of charge)\b/giu, 'free');
   const negative =
-    /\b(?:does not|doesn['’]t|do not|don['’]t|never|cannot|not (?:available|supported))\b|않|미지원/iu.test(claim);
-  const freePrice = /\b(?:free(?:\s+of charge)?|at no charge)\b|무료/iu.test(claim);
+    /\b(?:does not|doesn['’]t|do not|don['’]t|never|cannot|not (?:available|supported))\b|않|미지원/iu.test(priceClaim);
+  const freePrice = hasFreePriceWord(priceClaim) || /무료/u.test(priceClaim);
+  const paidPrice =
+    /\b(?:requires? (?:a )?paid|charges? (?:an? |extra |for |\$)|costs? (?:extra|\$))|유료|비용을 부과/iu.test(
+      priceClaim
+    );
+  if (freePrice && paidPrice && !negative) return undefined;
   if (freePrice) return negative ? 'NOT_FREE' : 'FREE';
   if (negative) return 'UNSUPPORTED';
-  if (
-    /\b(?:requires? (?:a )?paid|charges? (?:an? |extra |for |\$)|costs? (?:extra|\$))|유료|비용을 부과/iu.test(claim)
-  ) {
-    return 'PAID';
-  }
+  if (paidPrice) return 'PAID';
   if (/\b(?:supports|includes|offers|provides|allows)\b|지원|제공/iu.test(claim)) return 'SUPPORTED';
 }
 
