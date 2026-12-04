@@ -13,7 +13,7 @@ const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 const betaTransition =
   /\b(?:out of beta|graduat\w* from beta|no longer in beta|formerly in beta)\b|베타(?:를)?\s*(?:종료하고|마치고)/iu;
 const followsEarlierStage =
-  /\b(?:after (?:the )?(?:beta|announcement|preview)|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)/iu;
+  /\b(?:after (?:the )?(?:(?:private|public|limited) )?(?:beta|announcement|preview)|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)/iu;
 const beta =
   /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|private preview|public preview|preview channel|as a preview)\b|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
 const betaAudience =
@@ -23,14 +23,14 @@ const restrictedAvailability =
 const standardPlanRestriction =
   /\b(?:only (?:for|to)|(?:limited|restricted) to) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:the )?([\p{L}\p{N}-]+) (?:subscription|plan|tier)\b/giu;
 const planned =
-  /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled) (?:for|to)|(?:plans?|expects?|aims?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|add|introduce|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
+  /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled) (?:for|to)|(?:plans?|expects?|aims?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|add|introduce|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const released =
   /\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|announced the general availability of|(?:released|launched)\b)\b|정식\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다/iu;
 const availableToEveryone = /\bavailable (?:to|for) (?:all (?:users|customers|workspaces)|everyone|the public)\b/iu;
 const negatedRelease =
   /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when|once|unless|until|provided that|pending approval)\b|(?:미출시|아니|않|취소|중단)/iu;
 const continuation =
-  /^(?:(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|availability\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch)\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
+  /^(?:(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|available\b|availability\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch)\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
 const months = [
   'January',
   'February',
@@ -45,6 +45,12 @@ const months = [
   'November',
   'December',
 ];
+const abbreviatedMonths = [...new Set([...months.map(month => month.slice(0, 3)), 'Sept'])].join('|');
+const shortCalendarDate = new RegExp(
+  '\\b(?:' + months.join('|') + '|' + abbreviatedMonths + ')\\.?\\s+\\d{1,2}\\b',
+  'iu'
+);
+const dateAbbreviation = new RegExp('\\b(' + abbreviatedMonths + ')\\.(?=\\s+\\d)', 'giu');
 const writtenDate = new RegExp(`\\b(${months.join('|')})\\s+(?:(\\d{1,2}),?\\s+)?(20\\d{2})\\b`, 'i');
 const shortDate = new RegExp(
   '^(?:' + months.join('|') + ')\\s+\\d{1,2}\\b|^\\d{1,2}\\s+(?:' + months.join('|') + ')\\b',
@@ -79,12 +85,10 @@ export function classifyResearchFeatureAvailability(
     : withoutFeatureName;
   let text = availabilityClause
     .replace(betaTransition, '')
-    .replace(
-      /\b(?:with support for|(?:generat|publish|manag|test|track)\w*) beta (?:releases|versions|builds)\b/iu,
-      ''
-    );
-  if (released.test(text)) {
-    text = text.replace(historicalBeta, '');
+    .replace(/\b(?:with support for|(?:generat|publish|manag|test|track)\w*) beta (?:releases|versions|builds)\b/iu, '')
+    .replace(/\b(?:released|launched) (?:versions|builds|records|releases)\b/iu, '');
+  if (released.test(text) || availableToEveryone.test(text)) {
+    text = text.replace(historicalBeta, '').replace(followsEarlierStage, '');
   }
   const explicitlyReleased = released.test(text) || availableToEveryone.test(text);
   const statedDate = explicitlyReleased || /\bavailable as of\b/iu.test(text) ? datedEvent(text) : undefined;
@@ -119,7 +123,9 @@ function normalizeDayFirstDate(excerpt: string): string {
 
 function isDatedAnnouncement(excerpt: string): boolean {
   const start = /\bavailable (?:starting|beginning|from|on) /iu.exec(excerpt);
-  if (start) {
+  const pastAvailability =
+    /\b(?:became|was|were|has been|have been|has become) (?:now )?(?:generally )?available\b/iu.test(excerpt);
+  if (start && !pastAvailability) {
     const date = normalizeDayFirstDate(excerpt.slice(start.index + start[0].length));
     if (
       leadingDate.test(date.replace(/[.!?]$/u, ' ')) ||
@@ -130,15 +136,15 @@ function isDatedAnnouncement(excerpt: string): boolean {
       return true;
   }
   const isAnnouncement =
-    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|is coming|are coming)\b/iu.test(
+    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|is coming|are coming|to launch|to release)\b/iu.test(
       excerpt
     ) ||
     (!released.test(excerpt) &&
       (/\b(?:announced|scheduled)\b[^.!?]*\bfor\b/iu.test(excerpt) ||
         /\b(?:announce[ds]|set|confirmed)\b[^.!?]*\b(?:launch|release|target) date\b/iu.test(excerpt) ||
-        /^(?:launch|release|target) date\b/iu.test(excerpt) ||
+        /^(?:the )?(?:launch|release|target) date\b/iu.test(excerpt) ||
         /(?:출시|공개|제공|지원)\s*(?:일|시점)(?:을|를|은|는)?[^.!?]{0,80}(?:확정|결정|예고)/u.test(excerpt)));
-  return isAnnouncement && !!quotedDateRange(excerpt);
+  return isAnnouncement && (!!quotedDateRange(excerpt) || shortCalendarDate.test(excerpt));
 }
 
 function quotedDateRange(excerpt: string): readonly [number, number] | undefined {
@@ -256,7 +262,7 @@ function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = fal
   if (tail === undefined) return false;
   const remaining = withoutReleaseScope(tail)
     .replace(
-      /^(?:(?:to|for) all (?:users|customers|workspaces)|to (?:everyone|the public)|globally|worldwide)(?: |$)/u,
+      /^(?:(?:to|for) all (?:of (?:its|the) )?(?:users|customers|workspaces)|to (?:everyone|the public)|globally|worldwide)(?: |$)/u,
       ''
     )
     .trim();
@@ -289,7 +295,10 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
   if (clauses.length > 1 && (clauses.length !== 2 || !historicalBeta.test(clauses[0]!))) return;
   return clauses.find(clause => {
     if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
-    const text = normalizeResearchFeatureName(normalizeDayFirstDate(clause.trim()).replace(leadingDate, ''));
+    const datedClause = normalizeDayFirstDate(clause.trim()).replace(leadingDate, '');
+    const text = normalizeResearchFeatureName(
+      datedClause.replace(/^after (?:the )?(?:(?:private|public|limited) )?(?:beta|preview|announcement)[,\s]+/iu, '')
+    );
     const productSubject = ['', '의', '은', '는', '이', '가']
       .map(suffix => `${product}${suffix} `)
       .find(prefix => text.startsWith(prefix));
@@ -443,7 +452,12 @@ function sourceContexts(
     if (product && barePredicate?.startsWith(inProduct) && isFeatureSubject(barePredicate.slice(inProduct.length))) {
       return true;
     }
-    if (!requireProduct && isFeatureSubject(barePredicate)) return true;
+    if (!requireProduct && isFeatureSubject(barePredicate)) {
+      const qualifiedBeta = /\b(?:private |public |limited )?beta in ([\p{L}\p{N}]+)$/u.exec(barePredicate ?? '');
+      return (
+        !qualifiedBeta || qualifiedBeta[1] === product || supportedPlatforms.split('|').includes(qualifiedBeta[1]!)
+      );
+    }
     const subject = afterProduct(name);
     if (!subject) return false;
     if (isFeatureSubject(featurePredicate(subject, feature))) return true;
@@ -461,8 +475,9 @@ function sourceContexts(
 
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
     const text = normalizeReviewedResearchText(passage);
-    const segments = Array.from(sentences.segment(text));
-    const parts = segments.map(item => item.segment.trim());
+    const segmentationInput = text.replace(dateAbbreviation, '$1 ');
+    const segments = Array.from(sentences.segment(segmentationInput));
+    const parts = segments.map(item => text.slice(item.index, item.index + item.segment.length).trim());
     const quote = (start: number, end: number) =>
       text.slice(segments[start]!.index, segments[end]?.index ?? text.length).trim();
     const stages = parts.map(part => classifyResearchFeatureAvailability(part, featureName));
@@ -482,9 +497,9 @@ function sourceContexts(
       return false;
     });
     const isAttached = (i: number) => attached[i];
-    const cap = /\b(?:capped|up to|below|daily|per (?:day|week|month))\b|최대|한도/iu;
+    const cap = /\b(?:capped|up to|below|daily|limit|per (?:day|week|month|export|request))\b|최대|한도/iu;
     const isUsageCap = (part: string) =>
-      /^(?:exports?|imports?|uploads?|downloads?|requests?|usage|you\b|beta (?:users|participants|exports)\b|(?:해당|이)\s*기능)/iu.test(
+      /^(?:exports?|imports?|uploads?|downloads?|requests?|usage|you\b|beta (?:users|participants|exports)\b|limit\b|(?:해당|이)\s*기능)/iu.test(
         part
       ) && cap.test(part);
     const contributesScope = (part: string) => withoutReleaseScope(part) !== part;
@@ -713,10 +728,7 @@ export function determineResearchFeatureAvailability(
         return proof ? [{ context, proof }] : [];
       });
       if (proofs.length > 0 && proofs.length === contexts.length) {
-        const scopeExcerpt = [
-          ...contexts.map(context => context.scopeExcerpt ?? context.eventExcerpt),
-          ...anchors.filter(scope => scope.scopeOnly && scope.sourceId === sourceId).map(scope => scope.excerpt),
-        ].join(' ');
+        const scopeExcerpt = contexts.map(context => context.scopeExcerpt ?? context.eventExcerpt).join(' ');
         for (const { context, proof } of proofs) {
           releases.push({
             stage: 'RELEASED',
@@ -762,17 +774,30 @@ export function determineResearchFeatureAvailability(
       }
     }
   }
-  const released = releases.find(release =>
-    held.every(
+  const released = releases.find(release => {
+    // A separately cited condition may narrow this release. It must never
+    // broaden the release beyond scope already stated by the release itself.
+    const standaloneScopes = anchors.filter(
+      scope =>
+        scope.scopeOnly &&
+        scope.sourceId === release.anchor.sourceId &&
+        !held.some(
+          earlier => earlier.anchor.sourceId === scope.sourceId && earlier.anchor.excerpt.includes(scope.excerpt)
+        )
+    );
+    return held.every(
       candidate =>
         (candidate.anchor.productScope !== 'TARGET' &&
           sources.get(candidate.anchor.sourceId)?.relationToInput === 'EXTERNAL' &&
           !` ${normalizeResearchFeatureName(candidate.anchor.excerpt)} `.includes(
             ` ${normalizeResearchFeatureName(productName)} `
           )) ||
-        currentRelease(release, candidate, sources)
-    )
-  );
+        (currentRelease(release, candidate, sources) &&
+          standaloneScopes.every(scope =>
+            scopeAllowsRelease(scope.excerpt, candidate.scopeExcerpt ?? candidate.eventExcerpt)
+          ))
+    );
+  });
   if (released) return { ...released, supportingHolds: held.map(candidate => candidate.anchor) };
   const selected = held.find(candidate => candidate.stage === 'LIMITED_BETA') ?? held[0];
   if (selected) return { ...selected, supportingHolds: held.map(candidate => candidate.anchor) };

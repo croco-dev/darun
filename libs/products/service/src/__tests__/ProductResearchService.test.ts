@@ -670,6 +670,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear has scheduled CSV export for March 1, 2020.',
       'Linear는 CSV export의 출시일을 2020년 3월 1일로 확정했습니다.',
       'Linear confirms CSV export is coming March 1, 2020.',
+      'Linear CSV export was announced for release on Mar. 1, 2020.',
+      'Linear CSV export launches on March 1.',
+      'Linear CSV export to launch March 1, 2020.',
+      'The launch date for Linear CSV export is March 1, 2020.',
       koreanSchedule,
       futureBeta,
       conditional,
@@ -831,6 +835,25 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(historicalScope.features[0]?.availability?.stage).toBe('RELEASED');
     expect(historicalScope.features[0]?.scopeAnchors).toEqual([]);
     expect(historicalScope.features[0]?.anchors.map(anchor => anchor.excerpt).join(' ')).toContain(betaAndroidScope);
+    expect(
+      draft([{ original: 'Linear Release Notes lets teams compare released versions.' }], false, 'Release Notes')
+        .features
+    ).toHaveLength(1);
+    const competingBeta = 'CSV export is in private beta in Calendar.';
+    expect(
+      draft([{ original: release + ' ' + competingBeta, excerpt: release }]).features[0]?.availability?.stage
+    ).toBe('RELEASED');
+    const unnamedScope = 'Available only on iOS.';
+    expect(
+      draft([{ original: androidBeta }, { original: release + ' ' + unnamedScope, excerpt: release }]).features
+    ).toEqual([]);
+    const historicalPlatform = 'Linear CSV export was available on Android.';
+    const separateReleaseProof = [
+      { original: beta + ' ' + historicalPlatform, excerpt: beta, extraSnippets: [iosLaunch] },
+      { original: iosLaunch, sourceIndex: 0 },
+      { original: historicalPlatform, sourceIndex: 0, scope: true },
+    ];
+    expect(draft(separateReleaseProof).features).toEqual([]);
     const standardPlan = 'Linear CSV export is available only for customers on the Enterprise plan.';
     expect(draft([{ original: standardPlan }]).features[0]?.anchors[0]?.excerpt).toBe(standardPlan);
     expect(draft([{ original: sibling }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
@@ -1103,6 +1126,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(draft([{ original: dailyCapQuote, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(
       dailyCapQuote
     );
+    for (const capQualifier of [
+      'Limit: 500 rows per export.',
+      'Available only to invited Canadian workspace admins, up to 500 rows per day.',
+    ]) {
+      const context = [beta, capQualifier].join(' ');
+      expect(draft([{ original: context, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(
+        context
+      );
+    }
     const precedingBeta = [separateBeta, ordinaryAvailability].join(' ');
     expect(
       draft([{ original: precedingBeta, excerpt: ordinaryAvailability }]).heldFeatures?.[0]?.availability?.stage
@@ -1262,6 +1294,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       '2020-04-02: Linear officially released CSV export to all customers.',
       'In April 2020, Linear officially released CSV export to all customers.',
       'Linear CSV export became generally available to all customers in April 2020.',
+      'Linear CSV export became generally available on April 2, 2020.',
+      'On April 2, 2020, after the private beta, Linear CSV export became generally available to all customers.',
+      'On April 2, 2020, Linear released CSV export to all of its customers.',
       'On 2 April 2020, Linear released CSV export to all customers.',
       'On April 2, 2020, Linear officially launched its CSV export feature.',
       'On April 2, 2020, CSV export is generally available in Linear for all customers.',
