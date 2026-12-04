@@ -1162,9 +1162,10 @@ export class ProductResearchService {
         candidate => availability && candidate.availabilityAnchors.includes(availability.citedAnchor)
       );
       const selected = (citedCandidate || ambiguous || first).feature;
-      const mergeAnchors = (field: 'anchors' | 'scopeAnchors') => {
+      const mergeAnchors = (field: 'anchors' | 'scopeAnchors', additional: ResearchAnchor[] = []) => {
         const anchors = candidates.flatMap(candidate => candidate.feature[field] ?? []);
         if (field === 'anchors') anchors.push(...(availability?.supportingHolds ?? []));
+        anchors.push(...additional);
         return [...new Map(anchors.map(anchor => [anchor.sourceId + ':' + anchor.excerpt, anchor])).values()];
       };
       const stage =
@@ -1190,7 +1191,7 @@ export class ProductResearchService {
           : scopeAnchors;
       const resolved = {
         ...selected,
-        anchors: mergeAnchors('anchors'),
+        anchors: mergeAnchors('anchors', stage === 'RELEASED' ? activeScope : []),
         scopeAnchors: activeScope,
         availability: { stage, anchor: availability?.anchor ?? selected.anchors[0]! },
       };
