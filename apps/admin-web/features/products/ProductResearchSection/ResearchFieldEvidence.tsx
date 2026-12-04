@@ -18,6 +18,7 @@ export type HeldResearchFeature = ResearchEvidence & {
   name: string;
   availability: ResearchFeatureAvailabilityEvidence | null;
   scopeAnchors?: ResearchEvidence['anchors'] | null;
+  sourceComparisons?: ResearchSourceComparison[] | null;
 };
 
 export type ResearchSource = { id: string; title: string; url: string; hostname: string; relationToInput?: string };
@@ -187,6 +188,16 @@ export function HeldResearchFeatures({
             <li key={index} className="min-w-0 space-y-2 rounded-lg border border-dark-200 p-3">
               <p className="break-words font-medium">{feature.name}</p>
               <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
+              {!!feature.sourceComparisons?.length && (
+                <ResearchFeatureSourceComparisons
+                  id={`${id}-feature-${index}-comparisons`}
+                  comparisons={feature.sourceComparisons}
+                  sources={sources}
+                  pending
+                >
+                  {null}
+                </ResearchFeatureSourceComparisons>
+              )}
               <ResearchFieldEvidence
                 field={{
                   targetId: `${id}-feature-${index}`,

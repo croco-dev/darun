@@ -53,10 +53,13 @@ const plannedAvailability =
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
+const projectedEvent =
+  /\b(?:expects?|anticipates?|projects?) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b/iu;
 const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
 const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year))\b/iu;
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
+const requiresInvitation = /\bmust be invited (?:in order )?to (?:use|access|participate|try|join)\b/iu;
 const negatedRelease =
   /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when|once|unless|until|provided that|pending approval)\b|(?:미출시|아니|않|취소|중단)/iu;
 const continuation =
@@ -79,7 +82,7 @@ const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
 const deniedAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers|workspaces)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate))\b/iu;
 const genericUsageSubject =
-  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
+  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|can participate)\b/iu;
 const betaLabel =
@@ -202,6 +205,7 @@ export function classifyResearchFeatureAvailability(
   if (
     planned.test(forecast) ||
     plannedAvailability.test(forecast) ||
+    projectedEvent.test(forecast) ||
     plannedBeta.test(forecast) ||
     roadmapStatement.test(forecast) ||
     launchesSoon.test(forecast) ||
@@ -229,6 +233,7 @@ function limitsRollout(excerpt: string): boolean {
   return (
     initialCohort.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
+    requiresInvitation.test(excerpt) ||
     deniedAudience.test(excerpt) ||
     restrictedAvailability.test(excerpt.replace(standardPlanRestriction, ''))
   );
@@ -358,12 +363,12 @@ export function featureNameWithoutAvailabilityLabel(name: string): string {
 }
 
 function featurePredicate(clause: string, feature: string): string | undefined {
-  for (const suffix of ['', '은', '는', '이', '가', '을', '를', ' feature']) {
+  for (const suffix of ['', '은', '는', '이', '가', '을', '를', ' feature', ' 기능', ' 기능은', ' 기능이', ' 기능을']) {
     const named = `${feature}${suffix}`;
     if (clause === named) return '';
     if (clause.startsWith(`${named} `)) {
       const rest = clause.slice(named.length + 1);
-      if (rest !== 'feature' && !rest.startsWith('feature ')) return rest;
+      if (!/^(?:feature|기능(?:은|이|을)?)(?: |$)/u.test(rest)) return rest;
     }
   }
 }
@@ -545,7 +550,7 @@ function readExcludedScope(excerpt: string): string[][] {
   ];
 }
 
-function scopeAllowsRelease(release: string, earlier: string): boolean {
+function scopeAllowsRelease(release: string, earlier: string, earlierIsForecast = false): boolean {
   const before = readScope(earlier, true);
   const after = readScope(release);
   const excluded = readExcludedScope(release);
@@ -553,8 +558,22 @@ function scopeAllowsRelease(release: string, earlier: string): boolean {
     const previous = before[index]!;
     const denied = excluded[index]!;
     if (denied.length && (!previous.size || denied.some(value => previous.has(value)))) return false;
-    return !values.size || (previous.size > 0 && [...previous].every(value => values.has(value)));
+    if (!values.size) return true;
+    if (!previous.size) return earlierIsForecast && !universalScope[index]!.test(earlier);
+    return [...previous].every(value => values.has(value));
   });
+}
+
+function conflictsWithReleaseScope(release: string, condition: string): boolean {
+  const mentioned = readScope(condition, true);
+  const excluded = readExcludedScope(condition);
+  return readScope(release, true).some(
+    (verified, index) =>
+      verified.size > 0 &&
+      ([...mentioned[index]!].some(value => !verified.has(value)) ||
+        excluded[index]!.some(value => verified.has(value)) ||
+        universalScope[index]!.test(condition))
+  );
 }
 
 function withoutReleaseScope(excerpt: string): string {
@@ -600,7 +619,7 @@ export function assertsUnsupportedReleaseScope(
       ([...values].some(value => !available.has(value)) || (exclusively && values.size !== available.size))
     );
   });
-  if (unsupportedScope || !older.length) return unsupportedScope;
+  if (unsupportedScope) return true;
   const limitsIn = (text: string) => {
     const quota = /\b(daily|weekly|monthly|hourly)\b/iu.exec(text)?.[1]?.toLowerCase();
     const frequency = { daily: 'day', weekly: 'week', monthly: 'month', hourly: 'hour' };
@@ -632,7 +651,7 @@ export function assertsUnsupportedReleaseScope(
   if (!mentioned.length) return false;
   const earlier = new Set(older.flatMap(anchor => limitsIn(anchor.excerpt)));
   const supported = new Set(attributable.flatMap(anchor => limitsIn(anchor.excerpt)));
-  return mentioned.some(limit => earlier.has(limit) && !supported.has(limit));
+  return mentioned.some(limit => !supported.has(limit) && (supported.size > 0 || earlier.has(limit)));
 }
 
 function datedEvent(excerpt: string): readonly [number, number] | undefined {
@@ -848,20 +867,33 @@ function currentRelease(
     sources.get(release.anchor.sourceId)?.relationToInput !== 'INPUT_HOST_MATCH'
   )
     return false;
-  if (!scopeAllowsRelease(release.scopeExcerpt ?? release.eventExcerpt, earlier.scopeExcerpt ?? earlier.eventExcerpt))
+  const earlierIsForecast = earlier.stage === 'PLANNED';
+  if (
+    !scopeAllowsRelease(
+      release.scopeExcerpt ?? release.eventExcerpt,
+      earlier.scopeExcerpt ?? earlier.eventExcerpt,
+      earlierIsForecast
+    )
+  )
     return false;
 
   const releaseDate = datedEvent(release.eventExcerpt);
   const earlierText = normalizeDayFirstDate(earlier.eventExcerpt);
-  const statedDate = leadingDate.test(earlierText);
+  const announcement = earlierIsForecast && /\b(?:announced|confirmed|stated) (?=on |in |as of )/iu.exec(earlierText);
+  const announcedAfterVerb =
+    announcement && leadingDate.exec(earlierText.slice(announcement.index + announcement[0].length))?.[0];
+  const explicitAnnouncementDate = announcedAfterVerb ? quotedDateRange(announcedAfterVerb) : undefined;
+  const statedDate = !!explicitAnnouncementDate || leadingDate.test(earlierText);
   const beforeAudience = earlierText.split(
     /\b(?:for|among) (?:invited|selected|workspace|enterprise|customers|participants|admins|users)\b/iu
   )[0]!;
   const datedBeta = earlier.stage === 'LIMITED_BETA' && datedEvent(beforeAudience);
   const earlierDate =
-    datedEvent(earlierText) ?? (datedBeta || (earlier.stage === 'PLANNED' ? quotedDateRange(earlierText) : undefined));
+    explicitAnnouncementDate ??
+    datedEvent(earlierText) ??
+    (datedBeta || (earlierIsForecast ? quotedDateRange(earlierText) : undefined));
   if (releaseDate && earlierDate) {
-    if (earlier.stage === 'PLANNED') {
+    if (earlierIsForecast) {
       const afterAnnouncement = /\bafter (?:the )?announcement\b/iu.test(release.eventExcerpt);
       if (!statedDate) return afterAnnouncement || releaseDate[0] >= earlierDate[0];
       if (afterAnnouncement && releaseDate[0] === earlierDate[1]) return true;
@@ -874,7 +906,7 @@ function currentRelease(
   // The release statement can name the earlier phase even without comparable dates.
   const event = release.eventExcerpt;
   if (
-    earlier.stage === 'PLANNED' &&
+    earlierIsForecast &&
     /\b(?:after (?:the )?announcement|previously announced)\b|예고\s*(?:이후|를\s*거쳐)/iu.test(event)
   )
     return true;
@@ -982,6 +1014,7 @@ function sourceContexts(
     (!predicate ||
       predicate.search(subjectVerb) === 0 ||
       betaLabel.test(predicate) ||
+      /^(?:scheduled|slated|planned|projected|expected|anticipated|upcoming)\b/u.test(predicate) ||
       /^(?:출시|공개|제공|지원|베타|개발|예정)/u.test(predicate));
   const isFeatureObject = (predicate: string | undefined) =>
     predicate !== undefined &&
@@ -1514,13 +1547,18 @@ export function determineResearchFeatureAvailability(
   const releaseScopesOf = (release: AvailabilityDecision): ResearchAnchor[] => {
     const titleScope = titleScopeOf(release);
     const releaseDate = datedEvent(release.eventExcerpt);
-    const snippets = [...(separateScopes.get(release.anchor.sourceId) ?? [])].flatMap(excerpt => {
+    const sourceId = release.anchor.sourceId;
+    const currentLimits = [...(separateLimits.get(sourceId) ?? [])].filter(
+      excerpt => !held.some(candidate => candidate.anchor.sourceId === sourceId) || !!datedEvent(excerpt)
+    );
+    const snippets = [...(separateScopes.get(sourceId) ?? []), ...currentLimits].flatMap(excerpt => {
       const date = datedEvent(excerpt);
       if (date && releaseDate && date[1] < releaseDate[0]) return [];
       return [{ ...release.anchor, excerpt }];
     });
     return titleScope ? [titleScope, ...snippets] : snippets;
   };
+  const conflictingReleases: AvailabilityDecision[] = [];
   const qualifyingReleases = releases.filter(release => {
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
@@ -1537,6 +1575,11 @@ export function determineResearchFeatureAvailability(
       )
       .map(scope => scope.excerpt);
     standaloneScopes.push(...releaseScopesOf(release).map(scope => scope.excerpt));
+    const releaseScope = release.scopeExcerpt ?? release.eventExcerpt;
+    if (standaloneScopes.some(scope => conflictsWithReleaseScope(releaseScope, scope))) {
+      conflictingReleases.push({ ...release, stage: 'REVIEW_REQUIRED' });
+      return false;
+    }
     return held.every(
       candidate =>
         (candidate.anchor.productScope !== 'TARGET' &&
@@ -1547,7 +1590,9 @@ export function determineResearchFeatureAvailability(
             )
           )) ||
         (currentRelease(release, candidate, sources) &&
-          standaloneScopes.every(scope => scopeAllowsRelease(scope, candidate.scopeExcerpt ?? candidate.eventExcerpt)))
+          standaloneScopes.every(scope =>
+            scopeAllowsRelease(scope, candidate.scopeExcerpt ?? candidate.eventExcerpt, candidate.stage === 'PLANNED')
+          ))
     );
   });
   const released = latestAvailability(qualifyingReleases);
@@ -1591,5 +1636,7 @@ export function determineResearchFeatureAvailability(
     latestAvailability(held.filter(candidate => candidate.stage === held[0]?.stage));
   if (selected)
     return { ...selected, contextAnchors: [...earlierAnchors, ...releases.map(candidate => candidate.anchor)] };
+  const conflict = latestAvailability(conflictingReleases);
+  if (conflict) return { ...conflict, contextAnchors: releaseScopesOf(conflict) };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }

@@ -170,6 +170,13 @@ const PRODUCT_RESEARCH_JOB = gql`
             excerpt
             productScope
           }
+          sourceComparisons {
+            kind
+            anchors {
+              sourceId
+              excerpt
+            }
+          }
           availability {
             stage
             anchor {

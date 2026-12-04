@@ -1550,6 +1550,8 @@ describe('admin research workspace flow', () => {
   it('출시 예고와 제한 베타를 원문과 함께 보류하고 정식 출시 기능만 등록한다', async () => {
     testGlobal().researchSearchParams = { researchJobId: 'job-1' };
     const scenario = newScenario();
+    const firstPrice = '관리자 베타에서 파일 내보내기를 무료로 제공합니다.';
+    const secondPrice = '관리자 베타에서 파일 내보내기를 무료로 제공하지 않습니다.';
     const proposals = [
       { name: '알림', stage: 'PLANNED', excerpt: '알림을 다음 달 출시할 예정입니다.' },
       { name: '파일 내보내기', stage: 'LIMITED_BETA', excerpt: '관리자만 초대받아 베타에 참여할 수 있습니다.' },
@@ -1559,7 +1561,18 @@ describe('admin research workspace flow', () => {
       name,
       summary: excerpt,
       anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
-      sourceComparisons: [],
+      sourceComparisons:
+        stage === 'LIMITED_BETA'
+          ? [
+              {
+                kind: 'CONFLICT',
+                anchors: [
+                  { sourceId: 's1', excerpt: firstPrice },
+                  { sourceId: 's2', excerpt: secondPrice },
+                ],
+              },
+            ]
+          : [],
       scopeAnchors:
         stage === 'LIMITED_BETA'
           ? [{ sourceId: 's1', excerpt: '하루에 500행까지 내보낼 수 있습니다.', productScope: 'TARGET' }]
@@ -1589,6 +1602,13 @@ describe('admin research workspace flow', () => {
               hostname: 'linear.app',
               relationToInput: 'INPUT_HOST_MATCH',
             },
+            {
+              id: 's2',
+              title: '베타 요금 안내',
+              url: 'https://linear.app/beta/pricing',
+              hostname: 'linear.app',
+              relationToInput: 'INPUT_HOST_MATCH',
+            },
           ],
         },
       },
@@ -1610,6 +1630,12 @@ describe('admin research workspace flow', () => {
     ).toBeTruthy();
     const holds = screen.getByRole('region', { name: '출시 확인이 필요한 기능' });
     expect(within(holds).queryByRole('checkbox')).toBeNull();
+    const comparison = within(holds).getByRole('region', { name: '출처별 설명 비교' });
+    expect(within(comparison).getByText(firstPrice)).toBeTruthy();
+    expect(within(comparison).getByText(secondPrice)).toBeTruthy();
+    expect(within(comparison).getByRole('link', { name: '베타 요금 안내' }).getAttribute('href')).toBe(
+      'https://linear.app/beta/pricing'
+    );
     fireEvent.click(within(holds).getByText('파일 내보내기 근거', { exact: true }));
     expect(within(holds).getByText('하루에 500행까지 내보낼 수 있습니다.', { selector: 'blockquote' })).toBeTruthy();
     expect(screen.getAllByRole('checkbox', { name: /기능 .* 등록에 포함/ })).toHaveLength(1);
