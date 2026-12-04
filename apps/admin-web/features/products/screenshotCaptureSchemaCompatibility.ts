@@ -1,23 +1,10 @@
-import { Observable, type DocumentNode } from '@apollo/client';
+import { Observable } from '@apollo/client';
 import { ErrorLink } from '@apollo/client/link/error';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { SCREENSHOT_CAPTURE_FIELDS } from './screenshotCaptureFields';
+import { withoutGraphQLFields } from './withoutGraphQLFields';
 
 const captureFieldNames = new Set<string>(['captureImageUrl', ...SCREENSHOT_CAPTURE_FIELDS.map(field => field.name)]);
-type SelectionSet = Extract<DocumentNode['definitions'][number], { kind: 'OperationDefinition' }>['selectionSet'];
-
-function withoutFields(selectionSet: SelectionSet, missing: ReadonlySet<string>): SelectionSet {
-  return {
-    ...selectionSet,
-    selections: selectionSet.selections
-      .filter(selection => selection.kind !== 'Field' || !missing.has(selection.name.value))
-      .map(selection =>
-        selection.kind === 'Field' && selection.selectionSet
-          ? { ...selection, selectionSet: withoutFields(selection.selectionSet, missing) }
-          : selection
-      ),
-  };
-}
 
 // The admin web can deploy before the API. Keep the existing gallery actions available.
 export const screenshotCaptureSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
@@ -29,14 +16,7 @@ export const screenshotCaptureSchemaCompatibility = new ErrorLink(({ error, oper
     client: operation.client,
     getContext: operation.getContext,
     setContext: operation.setContext,
-    query: {
-      ...operation.query,
-      definitions: operation.query.definitions.map(definition =>
-        definition.kind === 'OperationDefinition'
-          ? { ...definition, selectionSet: withoutFields(definition.selectionSet, missing) }
-          : definition
-      ),
-    },
+    query: withoutGraphQLFields(operation.query, missing),
   };
   const emptyFields = Object.fromEntries([...missing].map(field => [field, null]));
   return new Observable(observer => {

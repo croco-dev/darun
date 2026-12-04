@@ -44,6 +44,7 @@ export type ResearchSource = {
 export type ResearchAnchor = {
   sourceId: string;
   excerpt: string;
+  productScope?: 'TARGET' | 'UNCONFIRMED';
 };
 
 export type ProductResearchSupplementResult = {

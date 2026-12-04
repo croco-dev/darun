@@ -94,6 +94,7 @@ const PRODUCT_RESEARCH_JOB = gql`
       materializedProductId
       result {
         originalUrl
+        promptVersion
         name {
           value
           anchors {
@@ -118,6 +119,7 @@ const PRODUCT_RESEARCH_JOB = gql`
           anchors {
             sourceId
             excerpt
+            productScope
           }
           evidenceType
         }

@@ -1472,6 +1472,7 @@ input RequestProductResearchSupplementInput {
 
 type ResearchAnchorGraph {
   excerpt: String!
+  productScope: String
   sourceId: String!
 }
 

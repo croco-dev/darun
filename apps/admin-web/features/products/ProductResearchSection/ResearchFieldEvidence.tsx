@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
+import { needsFeatureProductReview } from './researchWorkspaceState';
 
-export type ResearchEvidence = { anchors?: { sourceId: string; excerpt: string }[]; evidenceType?: string };
+export type ResearchEvidence = {
+  anchors?: { sourceId: string; excerpt: string; productScope?: string | null }[];
+  evidenceType?: string;
+};
 
 export type ResearchSource = { id: string; title: string; url: string; hostname: string; relationToInput?: string };
 
@@ -60,6 +64,7 @@ export function ResearchFieldEvidence({
     <details className="min-w-0 rounded-lg border border-dark-200 bg-white px-3 py-2 text-sm [overflow-wrap:anywhere]">
       <summary id={field.targetId} className="cursor-pointer font-medium text-dark-800 target:text-dark-950">
         {field.label} 근거
+        {needsFeatureProductReview(anchors) && ' · 대상 제품 확인 필요'}
       </summary>
       <div className="mt-3 flex flex-col gap-3 text-dark-700">
         {children}
@@ -74,6 +79,10 @@ export function ResearchFieldEvidence({
                 const source = sources.get(anchor.sourceId);
                 return (
                   <li key={index} className="rounded-md bg-surface-100 p-3">
+                    {anchor.productScope === 'TARGET' && <p className="mb-1 text-xs font-medium">대상 제품의 발췌</p>}
+                    {anchor.productScope === 'UNCONFIRMED' && (
+                      <p className="mb-1 text-xs font-medium">어느 제품인지 확인이 필요한 발췌</p>
+                    )}
                     <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
                     {source ? (
                       <div className="mt-2 flex flex-col items-start gap-1 text-xs">

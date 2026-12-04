@@ -748,7 +748,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
             productResearchJob(id: $id) {
               status result {
                 name { value anchors { sourceId excerpt } }
-                features { name anchors { sourceId excerpt } }
+                features { name anchors { sourceId excerpt productScope } }
                 companyCandidate { name anchors { sourceId excerpt } }
                 sources { id url snippet }
               }
@@ -766,7 +766,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
             },
             features: draftPayload().features.map(({ name, anchors }) => ({
               name,
-              anchors,
+              anchors: anchors.map(anchor => ({ ...anchor, productScope: 'UNCONFIRMED' })),
             })),
             companyCandidate: {
               name: 'Synthetic company',
