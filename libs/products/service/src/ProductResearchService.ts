@@ -1211,10 +1211,17 @@ export class ProductResearchService {
         release.anchor,
         ...anchors.filter(anchor => !includedInRelease(anchor) && !superseded(anchor)),
       ];
+      const proposedName = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(selected.name));
+      const matchesReleaseName =
+        proposedName === normalizeResearchFeatureName(evidenceName) ||
+        evidenceName
+          .match(/\b[A-Z][A-Z0-9+#]{1,}\b/gu)
+          ?.some(identifier => proposedName.split(' ').includes(identifier.toLowerCase()));
       const stage =
         !availability ||
         (currentAnchors &&
-          (hasAvailabilityConcern(selected, evidenceName) ||
+          (!matchesReleaseName ||
+            hasAvailabilityConcern(selected, evidenceName) ||
             repeatsSupersededConditions(selected.summary, pastAnchors, currentAnchors)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;

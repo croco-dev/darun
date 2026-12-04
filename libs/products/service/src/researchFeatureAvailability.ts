@@ -251,7 +251,10 @@ function isDatedAnnouncement(excerpt: string): boolean {
     const plannedDate = availabilityDate && quotedDateRange(availabilityDate);
     if (announcementDate && plannedDate && plannedDate[0] > announcementDate[1]) return true;
   }
-  const start = /\bavailable (?:starting|beginning|from|on) /iu.exec(excerpt);
+  const start =
+    /\bavailable (?:(?:to|for) [^.!?]{1,65}? )?(?:starting|beginning|from|on) (?=\d|[a-z]+\.?\s+\d|tomorrow\b|next\b)/iu.exec(
+      excerpt
+    );
   const pastAvailability =
     /\b(?:became|was|were|has been|have been|has become) (?:now )?(?:generally )?available\b/iu.test(excerpt);
   if (start && !pastAvailability) {
@@ -265,7 +268,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
       return true;
   }
   const isAnnouncement =
-    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debuts|arrives|is coming|are coming|to launch|to release|(?:availability|access) (?:begins|starts)|(?:is|are) due)\b/iu.test(
+    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debuts|arrives|is coming|are coming|to launch|to release|(?:availability|access) (?:begins|starts|opens)|(?:is|are) due)\b/iu.test(
       excerpt
     ) ||
     (!released.test(excerpt) &&
@@ -366,9 +369,9 @@ const platformQualifier = new RegExp(
     '(?: only\\b)?',
   'giu'
 );
+const denial = '(?:(?:not|no longer) (?:yet )?(?:available|offered|supported)|unavailable|unsupported)';
 const excludedPlatform = new RegExp(
-  "\\b(?:(?:not|no longer) (?:yet )?(?:available|offered|supported) (?:for|on)|(?:does not|doesn’t|doesn't) support) " +
-    platformList,
+  '\\b(?:' + denial + " (?:for|on)|(?:does not|doesn’t|doesn't) support) " + platformList,
   'giu'
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
@@ -390,6 +393,13 @@ const regionalAudience =
 const participationRegion =
   /\b(?:users|customers|workspaces|admins|administrators|participants) in ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:can|have|are|with|on|since|as of)\s+|[,.!?]|$)/giu;
 const bareRegion = /\bin ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
+const excludedRegion = new RegExp('\\b' + denial + ' ' + bareRegion.source, 'giu');
+const excludedPlan = new RegExp(
+  '\\b' +
+    denial +
+    ' (?:on|for|to) (?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?([\\p{L}\\p{N}-]+) (?:subscription|plan|tier)\\b',
+  'giu'
+);
 const regionDisplayNames = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
 const letters = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index));
 const macroregions = [
@@ -462,7 +472,7 @@ function readScope(excerpt: string, includeParticipation = false) {
   const regions = [
     ...regionsIn(excerpt, regionalAudience),
     ...(includeParticipation ? regionsIn(excerpt, participationRegion) : []),
-    ...Array.from(excerpt.matchAll(bareRegion)).flatMap(match => namedRegions(match[1]!)),
+    ...Array.from(excerpt.replace(excludedRegion, '').matchAll(bareRegion)).flatMap(match => namedRegions(match[1]!)),
   ];
   return [new Set(platforms), new Set(plans), new Set(regions)] as const;
 }
@@ -470,16 +480,22 @@ function readScope(excerpt: string, includeParticipation = false) {
 function scopeAllowsRelease(release: string, earlier: string): boolean {
   const before = readScope(earlier, true);
   const after = readScope(release);
-  const excluded = Array.from(release.matchAll(excludedPlatform)).flatMap(
+  const platformsExcluded = Array.from(release.matchAll(excludedPlatform)).flatMap(
     match =>
       match[1]
         ?.toLowerCase()
         .match(platformName)
         ?.map(name => name.replace(/^chrome os$/u, 'chromeos')) ?? []
   );
-  if (excluded.length && (!before[0].size || excluded.some(platform => before[0].has(platform)))) return false;
+  const excluded = [
+    platformsExcluded,
+    Array.from(release.matchAll(excludedPlan), match => normalizeResearchFeatureName(match[1]!)),
+    Array.from(release.matchAll(excludedRegion)).flatMap(match => namedRegions(match[1]!)),
+  ];
   return after.every((values, index) => {
     const previous = before[index]!;
+    const denied = excluded[index]!;
+    if (denied.length && (!previous.size || denied.some(value => previous.has(value)))) return false;
     return !values.size || (previous.size > 0 && [...previous].every(value => values.has(value)));
   });
 }
@@ -489,6 +505,8 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(regionalAudience, '')
     .replace(bareRegion, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
     .replace(platformQualifier, '')
+    .replace(excludedPlatform, '')
+    .replace(excludedPlan, '')
     .replace(exclusivePlatform, '')
     .replace(koreanPlatformQualifier, '')
     .replace(standardPlanRestriction, '');
@@ -723,12 +741,16 @@ function latestAvailability(candidates: AvailabilityDecision[]): AvailabilityDec
   let selectedDate: ReturnType<typeof datedEvent>;
   for (const candidate of candidates) {
     const date = datedEvent(candidate.eventExcerpt);
-    const citesSameEvent =
-      selected?.anchor.sourceId === candidate.anchor.sourceId &&
-      selected.eventExcerpt === candidate.eventExcerpt &&
-      !directlyCitesEvent(selected) &&
-      directlyCitesEvent(candidate);
-    if (!selected || (date && (!selectedDate || date[0] > selectedDate[1])) || citesSameEvent) {
+    const sameEvent =
+      selected?.anchor.sourceId === candidate.anchor.sourceId && selected.eventExcerpt === candidate.eventExcerpt;
+    const strongerEvidence =
+      selected &&
+      sameEvent &&
+      ((!directlyCitesEvent(selected) && directlyCitesEvent(candidate)) ||
+        (candidate.stage !== 'RELEASED' &&
+          !!candidate.scopeExcerpt &&
+          (!selected.scopeExcerpt || selected.scopeExcerpt === selected.eventExcerpt)));
+    if (!selected || (date && (!selectedDate || date[0] > selectedDate[1])) || strongerEvidence) {
       selected = candidate;
       selectedDate = date;
     }
@@ -775,7 +797,9 @@ function currentRelease(
     betaClosure.test(release.anchor.excerpt) ||
     followsEarlierStage.test(release.anchor.excerpt) ||
     generalAvailabilityTransition.test(release.anchor.excerpt) ||
-    historicalBeta.test(release.anchor.excerpt);
+    historicalBeta.test(release.anchor.excerpt) ||
+    (historicalBeta.test(earlier.eventExcerpt) &&
+      /\bnow (?:generally available|available to all|released|launched)\b/iu.test(release.eventExcerpt));
   if (!transition) return false;
   if (release.anchor.sourceId === earlier.anchor.sourceId) {
     const source = sources.get(release.anchor.sourceId);
@@ -917,9 +941,14 @@ function sourceContexts(
   const targetSource =
     !!anchor.excerpt && anchor.productScope === 'TARGET' && source.relationToInput === 'INPUT_HOST_MATCH';
   const titledBeta =
-    targetSource &&
+    source.relationToInput === 'INPUT_HOST_MATCH' &&
     classifyResearchFeatureAvailability(source.title, featureName) === 'LIMITED_BETA' &&
-    namesFeature(source.title, true);
+    namesFeature(source.title);
+  const titledTarget =
+    titledBeta &&
+    (targetSource ||
+      namesFeature(source.title, true) ||
+      [source.snippet, ...source.extraSnippets].some(passage => namesFeature(passage, true)));
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
     const text = normalizeReviewedResearchText(passage);
     const segmentationInput = maskCalendarAbbreviationStops(text);
@@ -1028,19 +1057,31 @@ function sourceContexts(
         },
       ];
     });
-    if (titledBeta && !citedTitle) {
-      const firstStatement = parts.findIndex((part, i) => namesFeature(part, true) && stages[i] === undefined);
+    if (titledBeta && passage === source.title && contextHolds.length === 0) {
+      contextHolds.push({
+        excerpt: text,
+        eventExcerpt: text,
+        stage: titledTarget ? 'LIMITED_BETA' : 'REVIEW_REQUIRED',
+        separatePassage: true,
+        targetEvidence: titledTarget,
+      });
+    }
+    if (titledBeta && passage !== source.title) {
+      const describesScope = (part: string) => limitsRollout(part) || eligibility.test(part) || usageLimit.test(part);
+      const namedStatement = parts.findIndex((part, i) => namesFeature(part, true) && stages[i] === undefined);
+      const firstStatement =
+        namedStatement >= 0 ? namedStatement : parts.findIndex((part, i) => isAttached(i) && describesScope(part));
       if (firstStatement >= 0) {
         const end = betaEnd(firstStatement, nextRelease(firstStatement));
-        const scope = excerptScope(firstStatement + 1, end, firstStatement);
-        if (scope && (limitsRollout(scope) || eligibility.test(scope) || usageLimit.test(scope))) {
+        const scope = excerptScope(firstStatement, end, firstStatement);
+        if (describesScope(scope)) {
           contextHolds.push({
             excerpt: quote(firstStatement, end),
             eventExcerpt: normalizeReviewedResearchText(source.title),
             scopeExcerpt: scope,
-            stage: 'LIMITED_BETA',
+            stage: titledTarget ? 'LIMITED_BETA' : 'REVIEW_REQUIRED',
             separatePassage: true,
-            targetEvidence: true,
+            targetEvidence: titledTarget,
           });
         }
       }
@@ -1053,7 +1094,9 @@ function sourceContexts(
             if (
               !stages[index] &&
               predicate &&
-              /^(?:(?:is|are) (?:currently |now )?(?:available|offered|supported)|supports? only)\b/u.test(predicate) &&
+              /^(?:(?:is|are) (?:currently |now )?(?:(?:not |no longer )?(?:available|offered|supported)|unavailable|unsupported)|supports? only|does not support)\b/u.test(
+                predicate
+              ) &&
               hasResearchAvailabilityScope(sentence)
             ) {
               return [
@@ -1304,7 +1347,7 @@ export function determineResearchFeatureAvailability(
   for (const source of sources.values()) {
     if (source.relationToInput !== 'INPUT_HOST_MATCH' || citedSources.has(source.id)) continue;
     const sourceAnchor = { sourceId: source.id, excerpt: '', productScope: 'TARGET' as const };
-    for (const { stage, excerpt, eventExcerpt, scopeExcerpt } of sourceContexts(
+    for (const { stage, excerpt, eventExcerpt, scopeExcerpt, targetEvidence } of sourceContexts(
       sourceAnchor,
       source,
       featureName,
@@ -1312,7 +1355,11 @@ export function determineResearchFeatureAvailability(
       sources
     )) {
       if (stage && stage !== 'RELEASED') {
-        const anchor = { ...sourceAnchor, excerpt };
+        const anchor: ResearchAnchor = {
+          ...sourceAnchor,
+          excerpt,
+          productScope: targetEvidence ? 'TARGET' : 'UNCONFIRMED',
+        };
         held.push({ stage, anchor, citedAnchor: anchor, eventExcerpt, scopeExcerpt });
       }
     }
@@ -1384,7 +1431,9 @@ export function determineResearchFeatureAvailability(
       releaseScopes: releaseScopesOf(released),
     };
   }
-  const selected = latestAvailability(held.filter(candidate => candidate.stage === 'LIMITED_BETA')) ?? held[0];
+  const selected =
+    latestAvailability(held.filter(candidate => candidate.stage === 'LIMITED_BETA')) ??
+    latestAvailability(held.filter(candidate => candidate.stage === held[0]?.stage));
   if (selected) return { ...selected, contextAnchors: [...held, ...releases].map(candidate => candidate.anchor) };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }
