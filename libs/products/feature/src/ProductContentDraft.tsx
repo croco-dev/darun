@@ -11,7 +11,15 @@ import {
   type AdminProductContentDraftStateQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminActions, AdminField, AdminInput, AdminTextarea, Editor, getEditorTableError } from '@darun/ui-admin';
+import {
+  AdminActions,
+  AdminConfirmDialog,
+  AdminField,
+  AdminInput,
+  AdminTextarea,
+  Editor,
+  getEditorTableError,
+} from '@darun/ui-admin';
 import { useRef, useState } from 'react';
 import { normalizeProductDescriptionDraft } from './EditProductDescription/useEditProductDescription';
 import { SavedProductDescription } from './ProductDescription/ProductDescription';
@@ -207,9 +215,15 @@ export function ProductContentDraftEditor({
       }}
       className="space-y-4"
     >
-      {stale && <p role="alert">공개 내용이 바뀌었습니다. 현재 공개본을 확인하고 수정본을 다시 저장해 주세요.</p>}
+      {stale && (
+        <p role="alert" className="text-sm text-warning">
+          공개 내용이 바뀌었습니다. 현재 공개본을 확인하고 수정본을 다시 저장해 주세요.
+        </p>
+      )}
       {draft?.usageConditionsChanged && (
-        <p role="alert">사용 조건이 바뀌었습니다. 최신 조건으로 생성한 후보를 수정본에 가져온 뒤 공개할 수 있습니다.</p>
+        <p role="alert" className="text-sm text-warning">
+          사용 조건이 바뀌었습니다. 최신 조건으로 생성한 후보를 수정본에 가져온 뒤 공개할 수 있습니다.
+        </p>
       )}
       {reviewing || rebasing ? (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -255,16 +269,28 @@ export function ProductContentDraftEditor({
         </>
       )}
       {error && (
-        <p role="alert" className="text-sm text-cherry-700">
+        <p role="alert" className="text-sm text-destructive">
           {error} 입력한 내용은 유지됩니다.
         </p>
       )}
       {message && (
-        <p role="status" className="text-sm text-dark-600">
+        <p role="status" className="text-sm text-muted-foreground">
           {message}
         </p>
       )}
-      {confirmDiscard && <p role="alert">저장된 수정본과 이 창에서 입력한 내용을 폐기합니다.</p>}
+      <AdminConfirmDialog
+        opened={confirmDiscard}
+        title="수정본을 폐기할까요?"
+        confirmLabel="수정본 폐기"
+        cancelLabel="계속 수정"
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          void run(discard);
+        }}
+        onCancel={() => setConfirmDiscard(false)}
+      >
+        <p>저장된 수정본과 이 창에서 입력한 내용이 모두 지워지고 되돌릴 수 없습니다. 현재 공개본은 바뀌지 않습니다.</p>
+      </AdminConfirmDialog>
       <AdminActions>
         {reviewing ? (
           <>
@@ -291,14 +317,13 @@ export function ProductContentDraftEditor({
             {draft && (
               <Button
                 type="button"
-                variant="base"
+                variant="text"
+                color="secondary"
+                className="text-destructive hover:bg-destructive-subtle"
                 disabled={disabled}
-                onClick={() => {
-                  if (confirmDiscard) void run(discard);
-                  else setConfirmDiscard(true);
-                }}
+                onClick={() => setConfirmDiscard(true)}
               >
-                {confirmDiscard ? '수정본 폐기 확인' : '수정본 폐기'}
+                수정본 폐기
               </Button>
             )}
             <Button type="submit" variant="contained" color="secondary" disabled={disabled || (stale && !rebasing)}>

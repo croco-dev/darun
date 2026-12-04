@@ -305,7 +305,13 @@ export function CompanyMergePanel({
                 ))}
               </select>
             </label>
-            <Button type="button" disabled={Boolean(pending) || !targetId} onClick={() => void previewMerge()}>
+            <Button
+              type="button"
+              variant="contained"
+              color="secondary"
+              disabled={Boolean(pending) || !targetId}
+              onClick={() => void previewMerge()}
+            >
               통합 미리보기
             </Button>
           </div>
@@ -313,7 +319,7 @@ export function CompanyMergePanel({
           <p role="status">선택할 수 있는 회사가 없습니다.</p>
         ))}
       {confirmation && (
-        <section className="space-y-3 border-t border-dark-200 pt-4" aria-label="통합 미리보기">
+        <section className="space-y-3 border-t border-border pt-4" aria-label="통합 미리보기">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="min-w-0 space-y-2">
               <h3 className="font-semibold">통합할 회사</h3>
@@ -328,13 +334,10 @@ export function CompanyMergePanel({
               <LinkedProducts products={confirmation.preview.targetProducts} />
             </div>
           </div>
-          <Button
-            type="button"
-            variant="contained"
-            color="primary"
-            disabled={Boolean(pending)}
-            onClick={() => void confirm()}
-          >
+          <p className="text-sm text-warning">
+            통합하면 통합할 회사의 서비스가 대표 회사로 옮겨지고, 관리 화면에서 되돌릴 수 없습니다.
+          </p>
+          <Button type="button" color="danger" disabled={Boolean(pending)} onClick={() => void confirm()}>
             확인한 내용으로 통합
           </Button>
         </section>
@@ -343,7 +346,7 @@ export function CompanyMergePanel({
         <p role="status">{pending === 'merge' ? '회사를 통합하고 있습니다.' : '회사 정보를 불러오고 있습니다.'}</p>
       )}
       {error && (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}

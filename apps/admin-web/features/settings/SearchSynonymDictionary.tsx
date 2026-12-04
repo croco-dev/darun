@@ -16,7 +16,14 @@ import {
   useFragment as readFragment,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminLoadingState, AdminPanel } from '@darun/ui-admin';
+import {
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminErrorState,
+  AdminLoadingState,
+  AdminPanel,
+  AdminTextarea,
+} from '@darun/ui-admin';
 import { type FormEvent, useRef, useState } from 'react';
 
 gql`
@@ -87,7 +94,6 @@ type Preview = CompareAdminSearchSynonymsQuery['adminSearchSynonymPreview'];
 type PreviewSide = Preview['comparisons'][number]['current'];
 type Draft = { group?: Group; text: string; recoveringDeletedGroup?: boolean };
 
-const fieldStyle = 'w-full rounded-lg border border-dark-200 bg-white px-3 py-2 text-sm text-dark-900';
 const lines = (text: string) =>
   text
     .split(/\r?\n/)
@@ -96,9 +102,9 @@ const lines = (text: string) =>
 
 function PreviewResults({ title, result }: Readonly<{ title: string; result: PreviewSide }>) {
   return (
-    <section className="min-w-0 rounded-lg border border-dark-200 p-3">
+    <section className="min-w-0 rounded-lg border border-border p-3">
       <h4 className="font-semibold">{title}</h4>
-      <p className="mt-1 break-words text-sm text-dark-600">확장 검색어 · {result.expandedQuery}</p>
+      <p className="mt-1 break-words text-sm text-muted-foreground">확장 검색어 · {result.expandedQuery}</p>
       {result.products.length ? (
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
           {result.products.map(product => (
@@ -253,11 +259,15 @@ export function SearchSynonymDictionary() {
   if (loading && !dictionary) return <AdminLoadingState />;
   if (!dictionary) {
     return (
-      <AdminPanel className="space-y-3 p-4 sm:p-5">
-        <p role="alert">검색 동의어 사전을 불러오지 못했습니다.</p>
-        <Button type="button" disabled={busy} onClick={() => void refresh()}>
-          다시 불러오기
-        </Button>
+      <AdminPanel>
+        <AdminErrorState
+          title="검색 동의어 사전을 불러오지 못했습니다."
+          action={
+            <Button type="button" variant="contained" color="primary" disabled={busy} onClick={() => void refresh()}>
+              다시 불러오기
+            </Button>
+          }
+        />
       </AdminPanel>
     );
   }
@@ -277,11 +287,10 @@ export function SearchSynonymDictionary() {
   const termsEditor = (
     <label className="block">
       <span className="mb-1 block text-sm font-medium">동의어 (한 줄에 하나, 2~10개)</span>
-      <textarea
+      <AdminTextarea
         ref={termsField}
         rows={4}
         required
-        className={fieldStyle}
         disabled={busy}
         value={draft.text}
         onChange={event => {
@@ -299,9 +308,23 @@ export function SearchSynonymDictionary() {
           <h2 className="text-lg font-semibold">
             사전 {dictionary.revision}번 개정 · {activeGroups.length}/200그룹
           </h2>
-          <Button type="button" disabled={busy} onClick={() => select()}>
+          <Button
+            type="button"
+            variant="contained"
+            color="secondary"
+            size="sm"
+            disabled={busy}
+            onClick={() => select()}
+          >
             새 그룹
           </Button>
+          {activeGroups.length === 0 && (
+            <AdminEmptyState
+              size="sm"
+              title="등록한 동의어 그룹이 없습니다."
+              description="새 그룹을 만들어 같은 뜻의 검색어를 묶어 보세요."
+            />
+          )}
           <ul className="max-h-80 space-y-2 overflow-y-auto p-0.5">
             {activeGroups.map(group => (
               <li key={group.id}>
@@ -309,7 +332,7 @@ export function SearchSynonymDictionary() {
                   type="button"
                   aria-pressed={draft.group?.id === group.id}
                   disabled={busy}
-                  className="w-full break-words rounded-lg border border-dark-200 px-3 py-2 text-left text-sm aria-pressed:border-dark-900"
+                  className="w-full break-words rounded-lg border border-border px-3 py-2 text-left text-sm hover:border-border-strong aria-pressed:border-foreground aria-pressed:bg-muted"
                   onClick={() => select(group)}
                 >
                   {group.terms.join(' · ')}
@@ -344,18 +367,18 @@ export function SearchSynonymDictionary() {
         <div className="space-y-4">
           <h2 className="text-lg font-semibold">{deleted ? '삭제한 그룹' : editorTitle}</h2>
           {draft.group && !deleted && (
-            <p className="break-words text-sm text-dark-600">
+            <p className="break-words text-sm text-muted-foreground">
               저장된 표현 · {draft.group.terms.join(' · ')} (버전 {draft.group.version})
             </p>
           )}
           {deleted && (
-            <p className="break-words text-sm text-dark-600">
+            <p className="break-words text-sm text-muted-foreground">
               삭제 전 표현 · {draft.group?.previousTerms?.join(' · ')}
             </p>
           )}
           {deleted && draft.recoveringDeletedGroup && (
             <>
-              <p className="text-sm text-dark-600">그룹을 되돌리면 입력한 표현으로 계속 편집할 수 있습니다.</p>
+              <p className="text-sm text-muted-foreground">그룹을 되돌리면 입력한 표현으로 계속 편집할 수 있습니다.</p>
               {termsEditor}
             </>
           )}
@@ -364,9 +387,8 @@ export function SearchSynonymDictionary() {
               {termsEditor}
               <label className="block">
                 <span className="mb-1 block text-sm font-medium">비교할 검색어 (한 줄에 하나, 최대 5개)</span>
-                <textarea
+                <AdminTextarea
                   rows={3}
-                  className={fieldStyle}
                   disabled={busy}
                   value={queries}
                   onChange={event => {
@@ -378,12 +400,14 @@ export function SearchSynonymDictionary() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
+                  variant="contained"
+                  color="secondary"
                   disabled={locked || !queries.trim() || !draft.text.trim()}
                   onClick={() => void compare()}
                 >
                   현재 검색과 비교
                 </Button>
-                <Button type="submit" variant="contained" disabled={locked || !draft.text.trim()}>
+                <Button type="submit" variant="contained" color="primary" disabled={locked || !draft.text.trim()}>
                   저장
                 </Button>
               </div>
@@ -395,6 +419,9 @@ export function SearchSynonymDictionary() {
               {draft.group.previousTerms !== null && (
                 <Button
                   type="button"
+                  variant="contained"
+                  color="secondary"
+                  size="sm"
                   disabled={locked}
                   onClick={() => draft.group && void changeGroup(draft.group, 'restore')}
                 >
@@ -402,35 +429,62 @@ export function SearchSynonymDictionary() {
                 </Button>
               )}
               {!deleted && (
-                <Button type="button" disabled={locked} onClick={() => setConfirmDelete(!confirmDelete)}>
-                  {confirmDelete ? '삭제 취소' : '그룹 삭제'}
-                </Button>
-              )}
-              {confirmDelete && (
                 <Button
                   type="button"
+                  variant="text"
+                  color="secondary"
+                  size="sm"
+                  className="text-destructive hover:bg-destructive-subtle"
                   disabled={locked}
-                  onClick={() => draft.group && void changeGroup(draft.group, 'delete')}
+                  onClick={() => setConfirmDelete(true)}
                 >
-                  그룹 삭제 확인
+                  그룹 삭제
                 </Button>
               )}
             </div>
           )}
+          <AdminConfirmDialog
+            opened={confirmDelete && Boolean(draft.group) && !deleted}
+            title="이 동의어 그룹을 삭제할까요?"
+            confirmLabel="그룹 삭제"
+            onConfirm={() => {
+              setConfirmDelete(false);
+              if (draft.group) void changeGroup(draft.group, 'delete');
+            }}
+            onCancel={() => setConfirmDelete(false)}
+          >
+            <p className="break-words font-medium text-foreground">{draft.group?.terms.join(' · ')}</p>
+            <p>
+              삭제하면 검색에서 이 표현들을 더 이상 같은 뜻으로 묶지 않습니다. 최근 삭제한 그룹에서 되돌릴 수 있습니다.
+            </p>
+          </AdminConfirmDialog>
 
           <output className={busy || notice ? 'block' : 'sr-only'}>
             {busy ? '요청을 처리하고 있습니다.' : notice}
           </output>
-          {(failure || loadError) && <p role="alert">{failure || '검색 동의어 사전을 새로 불러오지 못했습니다.'}</p>}
+          {(failure || loadError) && (
+            <p role="alert" className="text-sm text-destructive">
+              {failure || '검색 동의어 사전을 새로 불러오지 못했습니다.'}
+            </p>
+          )}
           {(conflict || loadError) && (
-            <Button type="button" disabled={busy} onClick={() => void refresh()}>
+            <Button
+              type="button"
+              variant="contained"
+              color="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void refresh()}
+            >
               최신 사전 불러오기
             </Button>
           )}
 
           {preview && (
             <section className="space-y-3" aria-label="검색 결과 비교">
-              <p className="text-sm text-dark-600">사전 {preview.baseRevision}번 개정을 기준으로 비교했습니다.</p>
+              <p className="text-sm text-muted-foreground">
+                사전 {preview.baseRevision}번 개정을 기준으로 비교했습니다.
+              </p>
               {preview.comparisons.map(({ query, current, proposed }, index) => (
                 <section key={`${index}:${query}`} className="space-y-2">
                   <h3 className="break-words font-semibold">{query}</h3>
