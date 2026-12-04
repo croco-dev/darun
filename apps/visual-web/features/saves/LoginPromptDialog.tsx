@@ -31,7 +31,7 @@ export function LoginPromptDialog({
             로그인하면 저장한 화면과 플로우를 어느 기기에서든 저장함에서 다시 볼 수 있어요.
           </p>
         </div>
-        <div className="flex w-full flex-col items-stretch gap-2">
+        <div className="flex w-full flex-col items-stretch gap-2 [&>div>button]:w-full">
           <VisualLoginButton redirectTo={redirectTo} />
           <Button type="button" variant="text" color="secondary" size="md" onClick={onClose} className="min-h-11">
             나중에 하기
