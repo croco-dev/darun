@@ -1220,11 +1220,9 @@ export class ProductResearchService {
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById
       );
-      const hasAvailabilityConcern = (feature: ProductResearchFeature, name = feature.name) => {
-        const stage = classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name);
-        return stage !== undefined && stage !== 'RELEASED';
-      };
-      const ambiguous = !availability && candidates.find(candidate => hasAvailabilityConcern(candidate.feature));
+      const assertedAvailability = (feature: ProductResearchFeature, name = feature.name) =>
+        classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name);
+      const ambiguous = !availability && candidates.find(candidate => assertedAvailability(candidate.feature));
       if (!availability && !ambiguous) {
         for (const candidate of candidates) selectableFeatures.set(candidate.index, candidate.feature);
         continue;
@@ -1277,12 +1275,13 @@ export class ProductResearchService {
           ? release.anchor.excerpt
           : undefined;
       const releaseCopy = { ...selected, summary: excerptSummary ?? selected.summary };
+      const copyStage = assertedAvailability(releaseCopy, evidenceName);
       const stage =
         !availability ||
         (currentAnchors &&
           ((!matchesReleaseName && !excerptSummary) ||
             selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
-            hasAvailabilityConcern(releaseCopy, evidenceName) ||
+            (copyStage !== undefined && copyStage !== 'RELEASED') ||
             assertsUnsupportedReleaseScope(releaseCopy.summary, currentAnchors)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;

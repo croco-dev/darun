@@ -45,7 +45,7 @@ const standardPlanRestriction = new RegExp(
   'giu'
 );
 const participationPlan = new RegExp(
-  String.raw`\b(?:on|under|with|using|for) (?:an? |the )?(${namedResearchPlanLabel})${planType}`,
+  String.raw`\b(?:on|under|with|using|for|to) (?:an? |the )?(${namedResearchPlanLabel})${planType}(?: (?:customers|users|members|subscribers))?`,
   'giu'
 );
 const planned =
@@ -91,6 +91,12 @@ const usageLimit =
   /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|daily|limits?|limited to (?=\d)|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
 const usageQuantity =
   /\b(\d[\d,.]*)[-\s]*(rows?|files?|requests?|exports?|downloads?|items?|records?|results?|bytes?|[kmgt]i?b)\b(?: (?:a|per|each|every) (day|week|month|hour|workspace|account|user|export|request)\b)?/giu;
+const releaseUsageQualifier = new RegExp(
+  '^(?:with|subject to) (?:(?:a|the) )?(?:maximum|limit|cap|quota)(?: of)? ' + usageQuantity.source + '$',
+  'iu'
+);
+const unlimitedUsage =
+  /\b(?:unlimited|no (?:\w+ )?(?:limit|cap|quota)|without (?:a |an )?(?:limit|cap|quota))\b|무제한|한도\s*없|제한\s*없이/iu;
 const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
 const deniedAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers|workspaces)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate))\b/iu;
@@ -309,6 +315,9 @@ function isDatedAnnouncement(excerpt: string): boolean {
     ) ||
     (!released.test(excerpt) &&
       (/\b(?:announced|scheduled|set|teased)\b[^.!?]*\bfor\b/iu.test(excerpt) ||
+        /\b(?:(?:planned|projected|scheduled) (?:launch|release|rollout|availability)|(?:launch|release|rollout|availability) (?:is|was) (?:targeted|planned|scheduled|projected|expected))\b/iu.test(
+          excerpt
+        ) ||
         /\b(?:roadmap|(?:projected|targets?|targeted|expected|anticipated)\b[^.!?]*\b(?:launch|release|rollout))\b/iu.test(
           excerpt
         ) ||
@@ -528,9 +537,8 @@ function readScope(excerpt: string, includeParticipation = false) {
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
     ),
   ].map(name => name.replace(/^chrome os$/u, 'chromeos'));
-  const planPatterns = includeParticipation ? [standardPlanRestriction, participationPlan] : [standardPlanRestriction];
   const availablePlans = excerpt.replace(excludedPlan, '');
-  const plans = planPatterns.flatMap(pattern =>
+  const plans = [standardPlanRestriction, participationPlan].flatMap(pattern =>
     Array.from(availablePlans.matchAll(pattern), match => normalizeResearchFeatureName(match[1]!))
   );
 
@@ -622,7 +630,8 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(excludedPlan, '')
     .replace(exclusivePlatform, '')
     .replace(koreanPlatformQualifier, '')
-    .replace(standardPlanRestriction, '');
+    .replace(standardPlanRestriction, '')
+    .replace(participationPlan, '');
   return normalized === withoutScope ? excerpt : withoutScope;
 }
 
@@ -656,7 +665,32 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
     );
   });
   if (unsupportedScope) return true;
+  const claimedExclusions = readExcludedScope(summary);
+  const suppliedExclusions = attributable.map(anchor => readExcludedScope(anchor.excerpt));
+  const verifiedExclusiveScope = attributable.map(anchor => readExclusiveScope(anchor.excerpt));
+  if (
+    claimedExclusions.some((excluded, index) =>
+      excluded.some(
+        value =>
+          availableScope.some(scope => scope[index]!.has(value)) ||
+          !suppliedExclusions.some(
+            (scope, anchorIndex) =>
+              scope[index]!.includes(value) ||
+              (verifiedExclusiveScope[anchorIndex]![index] && availableScope[anchorIndex]![index]!.size > 0)
+          )
+      )
+    )
+  )
+    return true;
   if (assertedScope.filter(values => values.size > 0).length > 1) {
+    const scopeStatements = attributable.flatMap(({ excerpt }) =>
+      Array.from(sentences.segment(maskCalendarAbbreviationStops(excerpt))).flatMap(({ index, segment }) =>
+        excerpt
+          .slice(index, index + segment.length)
+          .split(contrast)
+          .map(clause => readScope(clause, true))
+      )
+    );
     const combinations = assertedScope.reduce<Array<Array<string | null>>>(
       (scopes, values) => scopes.flatMap(scope => (values.size ? [...values] : [null]).map(value => [...scope, value])),
       [[]]
@@ -664,7 +698,7 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
     if (
       combinations.some(
         claimed =>
-          !availableScope.some(scope => claimed.every((value, index) => value === null || scope[index]!.has(value)))
+          !scopeStatements.some(scope => claimed.every((value, index) => value === null || scope[index]!.has(value)))
       )
     )
       return true;
@@ -697,9 +731,10 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
     ];
   };
   const mentioned = limitsIn(summary);
-  if (!mentioned.length) return false;
+  const claimsNoLimit = unlimitedUsage.test(summary);
+  if (!mentioned.length && !claimsNoLimit) return false;
   const supported = new Set(attributable.flatMap(anchor => limitsIn(anchor.excerpt)));
-  return mentioned.some(limit => !supported.has(limit));
+  return (claimsNoLimit && supported.size > 0) || mentioned.some(limit => !supported.has(limit));
 }
 
 function datedEvent(excerpt: string): readonly [number, number] | undefined {
@@ -744,6 +779,7 @@ function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = fal
     releaseDateWords.test(remaining) ||
     (knownPastRelease && releaseMonthWords.test(remaining)) ||
     /^(?:out of beta|after (?:the )?(?:beta|preview|announcement))$/u.test(remaining) ||
+    releaseUsageQualifier.test(remaining) ||
     /^with support for (?!.*\b(?:only|workspaces|customers|users|admins|administrators|partners|participants)\b).+$/u.test(
       remaining
     )

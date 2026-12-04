@@ -669,6 +669,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear expects CSV export to ship in Q2 2020.',
       'Linear CSV export launches on 1st March 2020.',
       'Linear intends to introduce CSV export in March 2020.',
+      'Linear CSV export availability is targeted for March 1, 2020.',
+      "Linear's planned launch of CSV export is March 1, 2020.",
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
       const result = draft([{ original, summary: 'Export rows to CSV.' }]);
       expect(result.features).toEqual([]);
@@ -750,6 +752,62 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = (summary: string) => draft([{ original: android, summary }, { original: ios }]);
       expect(result('CSV export is available on Android in Canada.').features).toEqual([]);
       expect(result('CSV export is available on iOS in Canada.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps platform and region connected when the same excerpt contains multiple claims', () => {
+      const launch = 'On April 2, 2020, Linear launched CSV export for iOS in Canada.';
+      const scope = 'It is also available on Android in the United States.';
+      const current = (summary: string) => draft([{ original: launch + ' ' + scope, excerpt: launch, summary }]);
+      expect(current('CSV export is available on Android in Canada.').features).toEqual([]);
+      expect(current('CSV export is available on Android in the United States.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it('does not drop a plain plan qualifier attached to a launch', () => {
+      const prior = 'On March 1, 2020, Linear CSV export entered private beta for invited admins on the Team plan.';
+      const condition = (plan: string) => ({
+        original: release + ' This feature is available on the ' + plan + ' plan.',
+        excerpt: release,
+        summary: 'Exports rows to CSV.',
+      });
+      expect(draft([{ original: prior }, condition('Enterprise')]).features).toEqual([]);
+      expect(draft([{ original: prior }, condition('Team')]).features[0]?.scopeAnchors).toEqual([
+        expect.objectContaining({ excerpt: condition('Team').original }),
+      ]);
+    });
+
+    it('checks that negative platform claims agree with current release evidence', () => {
+      const result = draft([
+        { original: iosLaunch, summary: 'CSV export is unavailable on iOS.' },
+        { original: iosBeta },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+      const current = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
+      const accurate = 'CSV export does not support Android.';
+      expect(
+        draft([{ original: current, summary: accurate }, { original: iosBeta }]).features[0]?.availability?.stage
+      ).toBe('RELEASED');
+    });
+
+    it('uses an inline quota as current evidence for an otherwise confirmed scoped release', () => {
+      const original =
+        'On April 2, 2020, Linear officially launched CSV export for iOS, with a maximum of 500 rows per export.';
+      const proposed = (summary: string) => draft([{ original, summary }, { original: iosBeta }]);
+      expect(proposed('Export up to 500 rows per export on iOS.').features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: original },
+      });
+      expect(proposed('CSV export has no row limit.').features).toEqual([]);
+    });
+
+    it('never uses an explicit model release claim as a substitute for release evidence', () => {
+      const original = 'Linear CSV export lets users select columns.';
+      const wrong = draft([{ original, summary: 'CSV export was officially released.' }]);
+      expect(wrong.features).toEqual([]);
+      expect(wrong.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+      expect(draft([{ original, summary: 'Select columns to export.' }]).features).toHaveLength(1);
     });
 
     it('holds a cited withdrawal until a later resumption is documented', () => {
