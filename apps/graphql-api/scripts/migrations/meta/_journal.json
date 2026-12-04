@@ -393,6 +393,13 @@
       "when": 1796353526362,
       "tag": "0055_product_flow_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796359846311,
+      "tag": "0056_company_correction_product_visibility",
+      "breakpoints": true
     }
   ]
 }

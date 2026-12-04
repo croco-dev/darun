@@ -11,6 +11,7 @@ import {
 } from '@darun/products-feature';
 import { createTimeoutLink, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
+import { companyDetailSchemaCompatibility } from '../features/companies/companyDetailSchemaCompatibility';
 import { llmJobHistoryCompatibility } from '../features/llm-jobs/llmJobHistoryCompatibility';
 import { productContentReviewRefreshLink } from '../features/products/productContentReviewRefreshLink';
 import { screenshotCaptureSchemaCompatibility } from '../features/products/screenshotCaptureSchemaCompatibility';
@@ -106,6 +107,7 @@ const apolloClient = new ApolloClient({
     llmJobHistoryCompatibility,
     magazineProductSchemaCompatibility,
     productContentReviewRefreshLink,
+    companyDetailSchemaCompatibility,
     screenshotCaptureSchemaCompatibility,
     operationExtensionsLink,
     httpLink,

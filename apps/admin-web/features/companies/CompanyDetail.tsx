@@ -56,6 +56,7 @@ gql`
         slug
         name
         publishedAt
+        visibilityPaused
       }
       corrections {
         ...CompanyCorrectionFields
@@ -108,9 +109,14 @@ type CompanyValues = Omit<Fields, 'startAt'> & { startAt?: string | null };
 const labels = { name: '회사 이름', type: '유형', address: '주소', startAt: '설립일' } as const;
 const fields = ['name', 'type', 'address', 'startAt'] as const;
 const staleMessage = '다른 관리자가 먼저 수정했습니다. 입력한 내용은 보관했습니다.';
-const impactChangedMessage = '연결된 서비스 목록이 바뀌었습니다. 목록을 확인한 뒤 다시 저장해 주세요.';
+const impactChangedMessage = '연결된 서비스 목록이나 공개 상태가 바뀌었습니다. 목록을 확인한 뒤 다시 저장해 주세요.';
 const impactReadError = '연결된 서비스를 다시 확인하지 못했습니다. 다시 시도해 주세요.';
+const visibilityUnavailableMessage = '연결된 서비스의 공개 상태를 불러오지 못했습니다. 공개 상태를 다시 확인해 주세요.';
 const mergeReceiptFields = new Set(['adminCompanyMergeReceipt']);
+
+function hasUnknownProductVisibility(detail: Detail) {
+  return detail.linkedProducts.some(product => product.publishedAt != null && product.visibilityPaused == null);
+}
 
 function formValues(company: CompanyValues): Fields {
   return {
@@ -234,6 +240,7 @@ function CompanyCorrectionForm({
   }
   const changed = fields.some(field => before[field] !== after[field]);
   const needsReview = stale || expectedVersion !== detail.version;
+  const visibilityUnavailable = hasUnknownProductVisibility(detail);
 
   async function reviewLatest() {
     setRefreshing(true);
@@ -260,7 +267,7 @@ function CompanyCorrectionForm({
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!changed || needsReview || submitting.current || refreshing) return;
+    if (!changed || needsReview || visibilityUnavailable || submitting.current || refreshing) return;
     submitting.current = true;
     setRefreshing(true);
     setError('');
@@ -271,6 +278,7 @@ function CompanyCorrectionForm({
         throw new Error(impactReadError);
       });
       if (!latest) throw new Error('회사를 찾을 수 없습니다.');
+      if (hasUnknownProductVisibility(latest)) return;
       if (latest.version !== expectedVersion) {
         setStale(true);
         setError(staleMessage);
@@ -286,6 +294,9 @@ function CompanyCorrectionForm({
             id,
             expectedVersion,
             expectedLinkedProductRevision: latest.linkedProductRevision,
+            confirmedLinkedProductVisibility: latest.linkedProducts.some(product => product.publishedAt != null)
+              ? true
+              : undefined,
             name: after.name,
             type: after.type,
             address: after.address,
@@ -357,7 +368,15 @@ function CompanyCorrectionForm({
                 <Link className="break-all underline" href={`/products/${encodeURIComponent(product.slug)}`}>
                   {product.name}
                 </Link>
-                <span>{product.publishedAt ? '발행' : '미발행'}</span>
+                <span>
+                  {product.publishedAt == null
+                    ? '미발행'
+                    : product.visibilityPaused == null
+                      ? '공개 상태 확인 불가'
+                      : product.visibilityPaused
+                        ? '공개 중지'
+                        : '발행'}
+                </span>
               </li>
             ))}
           </ul>
@@ -412,18 +431,19 @@ function CompanyCorrectionForm({
               {error}
             </p>
           )}
+          {visibilityUnavailable && <p role="alert">{visibilityUnavailableMessage}</p>}
           {saved && <p role="status">회사 정보를 정정했습니다.</p>}
           <div className="flex flex-wrap gap-2">
-            {needsReview && (
+            {(needsReview || visibilityUnavailable) && (
               <Button type="button" disabled={refreshing} onClick={() => void reviewLatest()}>
-                최신 정보 확인
+                {needsReview ? '최신 정보 확인' : '공개 상태 다시 확인'}
               </Button>
             )}
             <Button
               type="submit"
               variant="contained"
               color="primary"
-              disabled={!changed || loading || refreshing || needsReview}
+              disabled={!changed || loading || refreshing || needsReview || visibilityUnavailable}
             >
               {loading ? '저장 중…' : '정정 저장'}
             </Button>

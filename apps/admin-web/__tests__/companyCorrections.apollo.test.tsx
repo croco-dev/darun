@@ -16,6 +16,7 @@ import {
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { CompanyDetail } from '../features/companies/CompanyDetail';
+import { companyDetailSchemaCompatibility } from '../features/companies/companyDetailSchemaCompatibility';
 
 afterEach(cleanup);
 
@@ -26,7 +27,7 @@ function unmergedCompany(id: string) {
   };
 }
 
-it('구형 API에서도 연결된 서비스의 새 영향 목록을 보여 주고 기존 정정을 제출할 수 있다', async () => {
+it('회사 통합을 지원하지 않는 API에서도 바뀐 영향 목록을 확인하고 정정을 다시 제출한다', async () => {
   const company = { __typename: 'Company', id: 'company', name: '기존 회사', type: '', address: '', startAt: null };
   const product = {
     __typename: 'AdminCompanyLinkedProduct',
@@ -34,6 +35,7 @@ it('구형 API에서도 연결된 서비스의 새 영향 목록을 보여 주�
     slug: 'first',
     name: '서비스 A',
     publishedAt: null,
+    visibilityPaused: false,
   };
   const updatedProducts = [
     { ...product, publishedAt: '2026-11-01T00:00:00.000Z' },
@@ -98,7 +100,7 @@ it('구형 API에서도 연결된 서비스의 새 영향 목록을 보여 주�
     fireEvent.change(name, { target: { value: '새 회사' } });
     const save = screen.getByRole('button', { name: '정정 저장' });
     fireEvent.click(save);
-    expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이 바뀌었습니다');
+    expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이나 공개 상태가 바뀌었습니다');
     expect(screen.getByRole('heading', { name: '연결된 서비스 2개' })).toBeVisible();
     expect(within(screen.getByRole('link', { name: '서비스 A' }).parentElement!).getByText('발행')).toBeVisible();
     expect(submissions).toHaveLength(0);
@@ -111,13 +113,14 @@ it('구형 API에서도 연결된 서비스의 새 영향 목록을 보여 주�
           id: company.id,
           expectedVersion: 0,
           expectedLinkedProductRevision: 'changed',
+          confirmedLinkedProductVisibility: true,
           name: '새 회사',
           type: '',
           address: '',
         }),
       ])
     );
-    expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이 바뀌었습니다');
+    expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이나 공개 상태가 바뀌었습니다');
     expect(name).toHaveValue('새 회사');
 
     fireEvent.click(save);
@@ -129,6 +132,217 @@ it('구형 API에서도 연결된 서비스의 새 영향 목록을 보여 주�
     view.unmount();
     client.stop();
   }
+});
+
+it('구형 API에서도 회사 정보를 읽고 작성하며 공개 상태를 읽어 온 뒤에만 정정할 수 있다', async () => {
+  const company = {
+    __typename: 'Company',
+    id: 'company',
+    name: '기존 회사',
+    type: '주식회사',
+    address: '서울',
+    startAt: null,
+  };
+  const product = {
+    __typename: 'AdminCompanyLinkedProduct',
+    id: 'a',
+    slug: 'a',
+    name: '서비스 A',
+    publishedAt: '2026-11-01T00:00:00.000Z',
+  };
+  const mutations: unknown[] = [];
+  let schemaUpgraded = false;
+  const transport = new ApolloLink(
+    operation =>
+      new Observable(observer => {
+        const name = operation.operationName;
+        if (name === 'AdminCompanyDetailOnCompanyDetail' && !schemaUpgraded) {
+          observer.error(
+            new ServerError('Response not successful', {
+              response: new Response(null, { status: 400 }),
+              bodyText: JSON.stringify({
+                errors: [
+                  {
+                    message: 'Cannot query field "visibilityPaused" on type "AdminCompanyLinkedProduct".',
+                    extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+                  },
+                ],
+              }),
+            })
+          );
+        } else if (name === 'AdminCompanyDetailOnCompanyDetail' || name === 'AdminCompanyDetailWithoutVisibility') {
+          observer.next({
+            data: {
+              adminCompanyDetail: {
+                __typename: 'AdminCompanyDetail',
+                company,
+                version: 0,
+                linkedProductRevision: schemaUpgraded ? 'upgraded' : 'legacy',
+                linkedProducts: [schemaUpgraded ? { ...product, visibilityPaused: true } : product],
+                corrections: [],
+              },
+            },
+          });
+        } else if (name === 'AdminCompanyMergeReceiptOnCompanyDetail') {
+          observer.next({ data: { adminCompanyMergeReceipt: null } });
+        } else if (name === 'CorrectAdminCompanyOnCompanyDetail') {
+          mutations.push(operation.variables.input);
+          observer.next({ errors: [{ message: '시험용 저장 응답' }] });
+        }
+        observer.complete();
+      })
+  );
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: ApolloLink.from([companyDetailSchemaCompatibility, transport]),
+  });
+  const view = render(
+    <ApolloProvider client={client}>
+      <CompanyDetail id={company.id} />
+    </ApolloProvider>
+  );
+
+  try {
+    const name = await screen.findByRole('textbox', { name: '회사 이름' });
+    expect(screen.getByText('공개 상태 확인 불가')).toBeVisible();
+    expect(screen.getByRole('heading', { name: '최근 정정 이력' })).toBeVisible();
+    const save = screen.getByRole('button', { name: '정정 저장' });
+    fireEvent.change(name, { target: { value: '새 회사' } });
+    expect(save).toBeDisabled();
+    expect(mutations).toHaveLength(0);
+
+    schemaUpgraded = true;
+    fireEvent.click(screen.getByRole('button', { name: '공개 상태 다시 확인' }));
+    expect(await screen.findByText('공개 중지')).toBeVisible();
+    expect(name).toHaveValue('새 회사');
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent('시험용 저장 응답');
+    expect(mutations).toEqual([
+      expect.objectContaining({
+        name: '새 회사',
+        expectedLinkedProductRevision: 'upgraded',
+        confirmedLinkedProductVisibility: true,
+      }),
+    ]);
+  } finally {
+    view.unmount();
+    client.stop();
+  }
+});
+
+it('공개 상태가 달라지면 작성 내용을 보존하고 바뀐 영향을 확인한 뒤 한 번만 저장한다', async () => {
+  const company = {
+    __typename: 'Company',
+    id: 'company',
+    name: '기존 회사',
+    type: '주식회사',
+    address: '서울',
+    startAt: null,
+  };
+  const request = { query: AdminCompanyDetailOnCompanyDetailDocument, variables: { id: company.id } };
+  const publishedAt = '2026-11-01T00:00:00.000Z';
+  const product = { __typename: 'AdminCompanyLinkedProduct', id: 'a', slug: 'a', name: '서비스 A', publishedAt };
+  const detail = (linkedProductRevision: string, visibilityPaused: boolean) => ({
+    data: {
+      adminCompanyDetail: {
+        __typename: 'AdminCompanyDetail',
+        company,
+        version: 0,
+        linkedProductRevision,
+        linkedProducts: [
+          { ...product, visibilityPaused },
+          { ...product, id: 'b', slug: 'b', name: '서비스 B', visibilityPaused: false },
+          { ...product, id: 'c', slug: 'c', name: '서비스 C', publishedAt: null, visibilityPaused: false },
+        ],
+        corrections: [],
+      },
+    },
+  });
+  const previous = {
+    __typename: 'AdminCompanyCorrectionValues',
+    name: company.name,
+    type: company.type,
+    address: company.address,
+    startAt: company.startAt,
+  };
+  const companyName = '정정한 회사';
+  const memo = '등기 변경';
+  let submissions = 0;
+
+  render(
+    <MockedProvider
+      mocks={[
+        unmergedCompany(company.id),
+        { request, result: detail('paused', true) },
+        { request, result: detail('visible', false), maxUsageCount: 2 },
+        {
+          request: {
+            query: CorrectAdminCompanyOnCompanyDetailDocument,
+            variables: {
+              input: {
+                id: company.id,
+                expectedVersion: 0,
+                expectedLinkedProductRevision: 'visible',
+                confirmedLinkedProductVisibility: true,
+                name: companyName,
+                type: company.type,
+                address: company.address,
+                memo,
+                referenceUrl: '',
+              },
+            },
+          },
+          result: () => {
+            submissions += 1;
+            return {
+              data: {
+                correctAdminCompany: {
+                  __typename: 'AdminCompanyCorrectionPayload',
+                  company: { ...company, name: companyName },
+                  version: 1,
+                  correction: {
+                    __typename: 'AdminCompanyCorrection',
+                    version: 1,
+                    actorId: 'admin',
+                    previous,
+                    current: { ...previous, name: companyName },
+                    memo,
+                    referenceUrl: null,
+                    correctedAt: publishedAt,
+                  },
+                },
+              },
+            };
+          },
+        },
+      ]}
+    >
+      <CompanyDetail id={company.id} />
+    </MockedProvider>
+  );
+
+  const nameInput = await screen.findByRole('textbox', { name: '회사 이름' });
+  const memoInput = screen.getByRole('textbox', { name: '정정 메모 (선택)' });
+  const productRow = (name: string) => within(screen.getByRole('link', { name }).closest('li')!);
+  expect(productRow('서비스 A').getByText('공개 중지', { exact: true })).toBeVisible();
+  expect(productRow('서비스 B').getByText('발행', { exact: true })).toBeVisible();
+  expect(productRow('서비스 C').getByText('미발행', { exact: true })).toBeVisible();
+
+  fireEvent.change(nameInput, { target: { value: companyName } });
+  fireEvent.change(memoInput, { target: { value: memo } });
+  const save = screen.getByRole('button', { name: '정정 저장' });
+  fireEvent.click(save);
+  expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이나 공개 상태가 바뀌었습니다');
+  expect(productRow('서비스 A').getByText('발행', { exact: true })).toBeVisible();
+  expect(nameInput).toHaveValue(companyName);
+  expect(memoInput).toHaveValue(memo);
+  expect(submissions).toBe(0);
+
+  fireEvent.click(save);
+  expect(await screen.findByRole('status')).toHaveTextContent('회사 정보를 정정했습니다.');
+  expect(submissions).toBe(1);
+  expect(save).toBeDisabled();
 });
 
 it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서 표시한다', async () => {
