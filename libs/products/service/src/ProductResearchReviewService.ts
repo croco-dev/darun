@@ -25,6 +25,7 @@ export type ReviewedProductDraftInput = {
   logoUrl: string;
   officialUrl: string;
   officialUrlConfirmed: boolean;
+  featureConditionsReviewed?: boolean;
   categoryIds: string[];
   features: ReviewedResearchFeature[];
   tags: string[];
@@ -115,6 +116,7 @@ export class ProductResearchReviewService {
       logoUrl: logo,
       officialUrl: official,
       officialUrlConfirmed: input.officialUrlConfirmed,
+      ...(input.featureConditionsReviewed === true ? { featureConditionsReviewed: true } : {}),
       categoryIds: [...new Set(input.categoryIds)],
       features,
       tags,

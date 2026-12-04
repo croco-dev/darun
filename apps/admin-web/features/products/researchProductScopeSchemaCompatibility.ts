@@ -14,8 +14,8 @@ export class ResearchProductScopeUnavailableError extends Error {
   }
 }
 
-function withLegacyProductScope(job: ResearchJob | null | undefined) {
-  const result = job?.result;
+function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
+  const result = job.result;
   if (!result?.features) return job;
   return {
     ...job,
@@ -23,19 +23,23 @@ function withLegacyProductScope(job: ResearchJob | null | undefined) {
       ...result,
       features: result.features.map(feature => ({
         ...feature,
-        anchors: feature.anchors.map(anchor => ({ ...anchor, productScope: null })),
+        ...(missing.has('productScope')
+          ? { anchors: feature.anchors.map(anchor => ({ ...anchor, productScope: null })) }
+          : {}),
+        ...(missing.has('scopeAnchors') ? { scopeAnchors: null } : {}),
       })),
     },
   };
 }
 
-const scopeFields = new Set(['productScope']);
+const productScopeFields = new Map([['ResearchAnchorGraph', new Set(['productScope'])]]);
+const registrationFields = new Map([...productScopeFields, ['ResearchFeatureGraph', new Set(['scopeAnchors'])]]);
 
 // Admin web can deploy before the API adds productScope to research citations.
 export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
   const registration = operation.operationName === 'ProductResearchJobWorkspace';
   if (!registration && operation.operationName !== 'AdminProductFeatureResearchWorkspace') return;
-  const missing = getMissingGraphQLFields(error, 'ResearchAnchorGraph', scopeFields);
+  const missing = getMissingGraphQLFields(error, registration ? registrationFields : productScopeFields);
   if (!missing) return;
 
   const retry = {
@@ -53,14 +57,14 @@ export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, o
         const job: ResearchJob | null | undefined = registration ? data?.['productResearchJob'] : workspace?.job;
         // A newer worker's draft needs its actual scope before the editor persists selections.
         const promptVersion = /^research-v(\d+)$/.exec(job?.result?.promptVersion ?? '');
-        if (promptVersion && Number(promptVersion[1]) >= 3) {
+        if (missing.has('productScope') && promptVersion && Number(promptVersion[1]) >= 3) {
           observer.error(new ResearchProductScopeUnavailableError());
           return;
         }
         if (registration && job) {
           observer.next({
             ...result,
-            data: { ...data, productResearchJob: withLegacyProductScope(job) },
+            data: { ...data, productResearchJob: withLegacyScopes(job, missing) },
           });
           return;
         }
@@ -69,7 +73,7 @@ export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, o
             ...result,
             data: {
               ...data,
-              adminProductFeatureResearch: { ...workspace, job: withLegacyProductScope(job) },
+              adminProductFeatureResearch: { ...workspace, job: withLegacyScopes(job, missing) },
             },
           });
           return;

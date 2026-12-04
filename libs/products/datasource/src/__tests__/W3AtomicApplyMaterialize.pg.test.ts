@@ -2346,6 +2346,66 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     expect(result.data?.materializeResearchedProduct).toMatchObject({ publishedAt: null });
   });
 
+  it('requires explicit condition review for a new materialization and preserves idempotent recovery', async () => {
+    Container.set(ProductResearchQueueService, {});
+    Container.set(LlmClient, {});
+    Container.set(LlmSettingService, {});
+    const schema = buildSchemaSync({
+      resolvers: [ProductResearchMutationResolver, ProductResearchQueryResolver],
+      container: Container,
+      authChecker: () => true,
+    });
+    const job = await research();
+    const excerpt = '웹 Pro 플랜에서만 CSV 내보내기를 지원합니다';
+    const anchor = { sourceId: 's1', excerpt };
+    const feature = { name: 'CSV 내보내기', summary: 'CSV 내보내기를 지원합니다', emoji: '✨' };
+    await db
+      .update(productResearchJobs)
+      .set({
+        resultJson: JSON.stringify({
+          version: 1,
+          features: [{ ...feature, anchors: [anchor], scopeAnchors: [anchor] }],
+          sources: [
+            {
+              id: 's1',
+              title: '공식 요금제',
+              url: 'https://example.com/pricing',
+              hostname: 'example.com',
+              snippet: excerpt,
+              extraSnippets: [],
+              relationToInput: 'INPUT_HOST_MATCH',
+            },
+          ],
+        }),
+      })
+      .where(eq(productResearchJobs.id, job.id));
+    const input = { ...review(job.id), features: [feature] };
+    const materialize = (variables: typeof input & { featureConditionsReviewed?: boolean }) =>
+      graphql({
+        schema,
+        source:
+          'mutation($input: MaterializeResearchedProductInput!) { materializeResearchedProduct(input: $input) { id } }',
+        variableValues: { input: variables },
+      });
+    expect((await materialize(input)).errors?.[0]?.message).toContain('요금제·플랫폼 조건을 확인');
+    expect(await db.select().from(products).where(eq(products.slug, input.slug))).toEqual([]);
+    const summary = '웹 Pro 플랜에서 CSV 파일을 내보낼 수 있습니다.';
+    const created = await materialize({
+      ...input,
+      featureConditionsReviewed: true,
+      features: [{ ...feature, summary }],
+    });
+    expect(created.errors).toBeUndefined();
+    const { id } = created.data?.materializeResearchedProduct as { id: string };
+    expect((await db.select().from(productFeatures).where(eq(productFeatures.productId, id)))[0]?.summary).toBe(
+      summary
+    );
+    expect(await materialize(input)).toEqual(created);
+    expect((await db.select().from(productFeatures).where(eq(productFeatures.productId, id)))[0]?.summary).toBe(
+      summary
+    );
+  });
+
   it('materializes only accepted evidence and keeps colliding source IDs separate', async () => {
     const job = await research();
     const other = await research();

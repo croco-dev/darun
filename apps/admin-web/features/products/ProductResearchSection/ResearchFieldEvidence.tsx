@@ -48,6 +48,13 @@ export function ResearchSourceLink({ source }: { source: ResearchSource }) {
   );
 }
 
+export function ResearchAnchorProductScope({ productScope }: { readonly productScope?: string | null }) {
+  if (productScope === 'TARGET') return <p className="mb-1 text-xs font-medium">대상 제품의 발췌</p>;
+  if (productScope === 'UNCONFIRMED')
+    return <p className="mb-1 text-xs font-medium">어느 제품인지 확인이 필요한 발췌</p>;
+  return null;
+}
+
 export function ResearchFieldEvidence({
   field,
   sources,
@@ -79,10 +86,7 @@ export function ResearchFieldEvidence({
                 const source = sources.get(anchor.sourceId);
                 return (
                   <li key={index} className="rounded-md bg-surface-100 p-3">
-                    {anchor.productScope === 'TARGET' && <p className="mb-1 text-xs font-medium">대상 제품의 발췌</p>}
-                    {anchor.productScope === 'UNCONFIRMED' && (
-                      <p className="mb-1 text-xs font-medium">어느 제품인지 확인이 필요한 발췌</p>
-                    )}
+                    <ResearchAnchorProductScope productScope={anchor.productScope} />
                     <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
                     {source ? (
                       <div className="mt-2 flex flex-col items-start gap-1 text-xs">

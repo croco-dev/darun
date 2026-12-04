@@ -16,6 +16,7 @@ function fixture() {
       summary: `이슈 관리 ${index + 1}`,
       emoji: '✨',
       anchors: [anchor],
+      scopeAnchors: [],
     })),
     tags: ['협업'],
     companyCandidate: {

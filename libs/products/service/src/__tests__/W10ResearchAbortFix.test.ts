@@ -270,6 +270,7 @@ describe('W10 body abort fix: 실제 BraveSearchClient와 로컬 전송', () => 
                   summary: '이슈를 빠르게 관리',
                   emoji: '✨',
                   anchors: [{ sourceId: 's3', excerpt: '빠르게 이슈를 관리합니다' }],
+                  scopeAnchors: [],
                 },
               ],
               tags: ['협업'],

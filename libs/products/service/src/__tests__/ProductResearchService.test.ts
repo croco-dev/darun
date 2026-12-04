@@ -35,6 +35,7 @@ function llmPayload() {
         summary: '이슈를 빠르게 관리',
         emoji: '✨',
         anchors: [{ sourceId: 's1', excerpt: '빠르게 이슈를 관리합니다' }],
+        scopeAnchors: [],
       },
     ],
     tags: ['협업'],
@@ -97,11 +98,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
           {
             name: 'Room booking',
             summary: 'Book a room.',
+            scopeAnchors: [],
             anchors: [{ sourceId: 'calendar', excerpt: sources[1]!.snippet, productNames: ['Calendar'] }],
           },
           {
             name: 'Export',
             summary: 'Export your data.',
+            scopeAnchors: [],
             anchors: [
               { sourceId: 'help', excerpt: sharedPassage, productNames: [citedName, 'Calendar'] },
               { sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: [] },
@@ -110,11 +113,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
           {
             name: 'Scheduled export',
             summary: 'Schedule exports.',
+            scopeAnchors: [],
             anchors: [{ sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: ['Mail'] }],
           },
           {
             name: 'Room booking comparison',
             summary: 'Compare room booking.',
+            scopeAnchors: [],
             anchors: [{ sourceId: 'help', excerpt: contrast, productNames: ['Mail', 'Calendar'] }],
           },
         ],
@@ -157,7 +162,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
         name: 'Mail',
         nameAnchors: [{ sourceId: 'mail', excerpt: 'Mail handles email.' }],
         features: [
-          { name: 'Room booking', summary: 'Book a room.', anchors: [{ sourceId: 'calendar', excerpt, productNames }] },
+          {
+            name: 'Room booking',
+            summary: 'Book a room.',
+            anchors: [{ sourceId: 'calendar', excerpt, productNames }],
+            scopeAnchors: [],
+          },
         ],
       },
       originalUrl: 'https://suite.example/products/mail',
@@ -200,6 +210,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
             {
               name: 'Booking',
               summary: 'Book a room.',
+              scopeAnchors: [],
               anchors: [{ sourceId: 'feature', excerpt, productNames: [otherProduct] }],
             },
           ],
@@ -270,6 +281,222 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(build).toThrow(/features\[0\].*(summary|요약)/);
       expect(() => review.validateReviewedInput(input)).toThrow(/기능 1.*255.*초과/);
     }
+  });
+
+  it.each(['CSV 내보내기를 지원합니다', '모든 플랫폼에서 CSV 내보내기를 지원합니다'])(
+    'keeps an exact source condition when the summary reads "%s"',
+    summary => {
+      const scopedExcerpt = '웹 Pro 플랜에서만 CSV 내보내기를 지원합니다';
+      const feature = llmPayload().features[0];
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...llmPayload(),
+          features: [
+            {
+              ...feature,
+              name: 'CSV 내보내기',
+              summary,
+              anchors: [{ sourceId: 's1', excerpt: 'CSV 내보내기를 지원합니다' }],
+              scopeAnchors: [{ sourceId: 's1', excerpt: scopedExcerpt }],
+            },
+            { ...feature, scopeAnchors: [] },
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source({ extraSnippets: [scopedExcerpt, '빠르게 이슈를 관리합니다'] })],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v4',
+      });
+      expect(draft.features[0]).toMatchObject({
+        summary,
+        scopeAnchors: [{ sourceId: 's1', excerpt: scopedExcerpt, productScope: 'UNCONFIRMED' }],
+      });
+      expect(draft.features[1]).toMatchObject({ summary: '이슈를 빠르게 관리', scopeAnchors: [] });
+    }
+  );
+
+  it.each([
+    {
+      excerpt: 'Export CSV files.',
+      condition: 'CSV export requires a Pro subscription.',
+      summary: 'CSV export is available on all supported platforms.',
+      combinedPassage: false,
+    },
+    {
+      excerpt: 'CSV 내보내기 지원.',
+      condition: '이 기능은 웹 Pro 플랜에서만 사용할 수 있습니다.',
+      summary: '모든 플랫폼에서 CSV 내보내기를 지원합니다.',
+      combinedPassage: true,
+    },
+    {
+      excerpt: 'CSV 내보내기 지원.',
+      condition: '단, 웹 Pro 플랜에서만 사용할 수 있습니다.',
+      summary: '모든 플랫폼에서 CSV 내보내기를 지원합니다.',
+      combinedPassage: true,
+    },
+    {
+      name: 'SSO',
+      excerpt: 'SSO is supported.',
+      condition: 'SSO requires a Pro subscription.',
+      summary: 'SSO is available on all supported platforms.',
+      combinedPassage: true,
+    },
+  ])(
+    'keeps a scoped excerpt quoted separately from the feature description',
+    ({ name, excerpt, condition, summary, combinedPassage }) => {
+      const payload = llmPayload();
+      const scopeAnchors = [{ sourceId: 's1', excerpt: condition }];
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          features: [
+            {
+              ...payload.features[0],
+              name: name ?? payload.features[0].name,
+              summary,
+              anchors: [{ sourceId: 's1', excerpt }],
+              scopeAnchors,
+            },
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source({ extraSnippets: combinedPassage ? [`${excerpt} ${condition}`] : [excerpt, condition] })],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v4',
+      });
+      expect(draft.features[0]).toMatchObject({ summary, scopeAnchors });
+    }
+  );
+
+  it.each([
+    { excerpt: '웹 Pro 플랜에서 CSV 내보내기 지원', summary: 'CSV 내보내기를 지원합니다', keepsScope: true },
+    { excerpt: 'CSV 내보내기 지원', summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다', rejects: true },
+    { name: '무료 CSV 내보내기', excerpt: 'CSV 내보내기 지원', summary: 'CSV 내보내기 지원', rejects: true },
+    { name: 'Free CSV export', excerpt: 'Export CSV files.', summary: 'Export CSV files.', rejects: true },
+    { excerpt: 'CSV export requires a Pro subscription.', summary: 'Export CSV files.', keepsScope: true },
+    {
+      excerpt: 'Export CSV files.',
+      summary: 'CSV export is available on all supported platforms.',
+      unrelatedQuote: 'SAML SSO is available with the Business plan.',
+      rejects: true,
+    },
+    {
+      excerpt: 'Share files with the team.',
+      summary: 'File sharing is available on all supported platforms.',
+      unrelatedQuote: 'SAML SSO is available with the Business plan.',
+      rejects: true,
+    },
+    {
+      excerpt: 'CSV 내보내기를 사용할 수 있습니다.',
+      summary: '모든 플랫폼에서 CSV 내보내기를 지원합니다.',
+      unrelatedQuote: 'SAML SSO는 Business 플랜에서만 사용할 수 있습니다.',
+      rejects: true,
+    },
+    {
+      excerpt: 'CSV 내보내기 지원',
+      summary: '모든 플랫폼에서 무료로 CSV를 내보낼 수 있습니다',
+      unrelatedQuote: '무료 데모를 신청하세요.',
+      rejects: true,
+    },
+    { excerpt: 'Export CSV files.', summary: 'CSV export is available on all supported platforms.', rejects: true },
+    { excerpt: 'Enter any text in the answer box', summary: 'Accepts free-form text' },
+    { excerpt: 'View settled invoices', summary: 'View paid invoices' },
+    { excerpt: 'Read articles without advertisements.', summary: 'Read ad-free' },
+    { excerpt: 'Monitor unused disk capacity.', summary: 'Show free disk space' },
+    { name: 'Hands-free voice controls', excerpt: 'Control the app by voice.', summary: 'Use voice controls' },
+  ])(
+    'keeps only evidence-backed conditions for "$summary"',
+    ({ name, excerpt, summary, keepsScope, rejects, unrelatedQuote }) => {
+      const payload = llmPayload();
+      const anchor = { sourceId: 's1', excerpt };
+      const build = () =>
+        ProductResearchService.buildDraftValidator({
+          raw: {
+            ...payload,
+            features: [
+              {
+                ...payload.features[0],
+                name: name ?? payload.features[0].name,
+                summary,
+                anchors: [anchor],
+                scopeAnchors: unrelatedQuote ? [{ sourceId: 's1', excerpt: unrelatedQuote }] : [],
+              },
+            ],
+          },
+          originalUrl: 'https://linear.app/',
+          sources: [source({ extraSnippets: unrelatedQuote ? [excerpt, unrelatedQuote] : [excerpt] })],
+          categories: [],
+          model: 'test',
+          promptVersion: 'research-v4',
+        });
+      if (rejects) {
+        expect(build).toThrow('요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.');
+      } else {
+        expect(build().features[0]).toMatchObject({ summary, scopeAnchors: keepsScope ? [anchor] : [] });
+      }
+    }
+  );
+
+  it('keeps the target feature and discards a condition explicitly attributed to another product', () => {
+    const identity = 'Mail handles email.';
+    const mailExcerpt = 'Mail exports CSV files.';
+    const calendarExcerpt = 'Calendar supports exports with the Pro plan.';
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        name: 'Mail',
+        nameAnchors: [{ sourceId: 'mail', excerpt: identity }],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Export CSV files.',
+            anchors: [{ sourceId: 'mail', excerpt: mailExcerpt, productNames: ['Mail'] }],
+            scopeAnchors: [{ sourceId: 'calendar', excerpt: calendarExcerpt, productNames: ['Calendar'] }],
+          },
+        ],
+      },
+      originalUrl: 'https://suite.example/products/mail',
+      sources: [
+        source({
+          id: 'mail',
+          url: 'https://suite.example/products/mail',
+          hostname: 'suite.example',
+          snippet: identity,
+          extraSnippets: [mailExcerpt],
+        }),
+        source({
+          id: 'calendar',
+          url: 'https://suite.example/products/calendar',
+          hostname: 'suite.example',
+          snippet: calendarExcerpt,
+        }),
+      ],
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v4',
+    });
+    expect(draft.features[0]).toMatchObject({
+      anchors: [{ sourceId: 'mail', excerpt: mailExcerpt, productScope: 'TARGET' }],
+      scopeAnchors: [],
+    });
+  });
+
+  it('rejects a model-supplied condition missing from the cited source', () => {
+    const payload = llmPayload();
+    expect(() =>
+      ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          features: [{ ...payload.features[0], scopeAnchors: [{ sourceId: 's1', excerpt: '모든 플랫폼 무료' }] }],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [source()],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v4',
+      })
+    ).toThrow('features[0].scopeAnchors의 발췌가 출처에 존재하지 않습니다.');
   });
 
   it('accepts a valid anchored payload', () => {
@@ -720,6 +947,7 @@ describe('ProductResearchService.executeResearch', () => {
           summary: '이슈를 빠르게 관리',
           emoji: '✨',
           anchors: [{ sourceId: 's3', excerpt: '빠르게 이슈를 관리합니다' }],
+          scopeAnchors: [],
         },
       ],
       tags: ['협업'],

@@ -20,6 +20,7 @@ export type ValidatedReviewedProductInput = {
   logoUrl: string;
   officialUrl: string;
   officialUrlConfirmed: boolean;
+  featureConditionsReviewed?: boolean;
   categoryIds: string[];
   features: ReviewedResearchFeature[];
   tags: string[];
