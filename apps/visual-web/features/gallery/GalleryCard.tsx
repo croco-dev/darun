@@ -7,7 +7,7 @@ import { ScreenshotImage } from '../screenshots/ScreenshotImage';
 import { GALLERY_GRID_CLASS_NAME, SCREEN_THUMB_FRAME_CLASS_NAME } from './thumbnail';
 
 export const GALLERY_CARD_SIZES =
-  '(min-width: 1440px) 260px, (min-width: 1280px) 20vw, (min-width: 768px) 25vw, (min-width: 576px) 33vw, 50vw';
+  '(min-width: 1440px) 220px, (min-width: 1280px) 16vw, (min-width: 1100px) 20vw, (min-width: 768px) 25vw, (min-width: 576px) 33vw, 50vw';
 
 export type GalleryCardLink = {
   href: string;

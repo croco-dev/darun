@@ -4,4 +4,4 @@ export const SCREEN_THUMB_FRAME_CLASS_NAME =
   'relative aspect-[9/16] w-full overflow-hidden rounded-xl border border-border bg-muted';
 
 export const GALLERY_GRID_CLASS_NAME =
-  'grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-4 md:gap-y-8 xl:grid-cols-5';
+  'grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-4 md:gap-y-8 lg:grid-cols-5 xl:grid-cols-6';
