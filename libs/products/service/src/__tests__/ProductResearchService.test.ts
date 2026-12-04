@@ -683,6 +683,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is expected by June 30, 2025.',
       'Linear CSV export should be available by June 30, 2025.',
       'Linear CSV export should launch in May 2020.',
+      'Linear CSV export will be ready to use in March 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
       const result = draft([{ original, summary: 'Export rows to CSV.' }]);
@@ -814,9 +815,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
-    it('verifies a dated official confirmation as well as an announcement', () => {
-      const original =
-        'On April 2, 2020, Linear confirmed that CSV export is now generally available to all customers.';
+    it.each([
+      'On April 2, 2020, Linear confirmed that CSV export is now generally available to all customers.',
+      'On April 2, 2020, Linear confirmed CSV export is now generally available to all customers.',
+      'On April 2, 2020, Linear introduced CSV export to all customers.',
+    ])('verifies a dated official release statement (%s)', original => {
       expect(draft([{ original: scheduled }, { original }]).features[0]?.availability).toMatchObject({
         stage: 'RELEASED',
         anchor: { excerpt: original },
@@ -1139,10 +1142,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
 
     it.each([
-      ['is now available by invitation only', 'REVIEW_REQUIRED'],
-      ['is now in private beta for invited workspace administrators', 'LIMITED_BETA'],
+      [' and is now available by invitation only', 'REVIEW_REQUIRED'],
+      [' and is now in private beta for invited workspace administrators', 'LIMITED_BETA'],
+      [' and can now be used by invitation only', 'REVIEW_REQUIRED'],
+      ['; it is now in private beta for invited workspace administrators', 'LIMITED_BETA'],
     ])('applies a current restriction after former access in the same sentence (%s)', (current, stage) => {
-      const condition = `Linear CSV export was previously available to all customers and ${current}.`;
+      const condition = `Linear CSV export was previously available to all customers${current}.`;
       const original = release + ' ' + condition;
       for (const extra of [[], [{ original, excerpt: condition, sourceIndex: 0 }]]) {
         const result = draft([{ original, excerpt: release }, ...extra]);

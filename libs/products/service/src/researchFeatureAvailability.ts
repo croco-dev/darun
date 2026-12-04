@@ -63,6 +63,7 @@ const universalAudience =
   /(?:all (?:of (?:its|the) )?(?:users|customers|workspaces)|(?:every|each) (?:user|customer|workspace)|everyone|the public)/
     .source;
 const availableToEveryone = new RegExp('\\bavailable (?:to|for) ' + universalAudience + '\\b', 'iu');
+const introducedToEveryone = new RegExp(String.raw`\bintroduced [^.!?]{1,100} (?:to|for) ${universalAudience}\b`, 'iu');
 const universalAccess = new RegExp(String.raw`\b${universalAudience} (?:can|may|are able to)\b`, 'iu');
 const unrestrictedAudience = new RegExp(String.raw`\b(?:to|for) ${universalAudience}\b`, 'iu');
 const koreanUniversalAccess =
@@ -80,6 +81,8 @@ const projectedEvent =
 const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
 const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter))\b/iu;
 const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
+const futureReadiness =
+  /\b(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready (?:to (?:use|launch|ship)|for (?:use|launch|release))\b/iu;
 const aspirationalLaunch = /\b(?:hopes?|is hoping) to (?:launch|release|ship|introduce|roll out)\b/iu;
 const plannedReleaseTrain = /\b(?:lists?|listed|plans?|scheduled)\b[^.!?]{0,65}\bfor (?:the )?next release train\b/iu;
 const gatedReleaseAudience =
@@ -162,7 +165,10 @@ function formerAccess(statement: string): boolean {
   if (!predicate || contrast.test(statement)) return false;
   // A current restriction can appear before or after a mention of former access.
   const after = statement.slice(predicate.index + predicate[0].length);
-  if (/\band (?:it |they )?(?:is|are|has|have|remains?|requires?|now|currently)\b/iu.test(after)) return false;
+  if (/[;:]|\b(?:now|currently|at present|no longer)\b/iu.test(after)) return false;
+  const coordinated = after.split(/\band\b/iu).slice(1);
+  if (coordinated.some(clause => /\b(?:is|are|has|have|can|may|must|remains?|requires?|needs?)\b/iu.test(clause)))
+    return false;
   const subject = normalizeDayFirstDate(statement.slice(0, predicate.index)).replace(leadingDate, '').toLowerCase();
   return !/[,;:]|\b(?:now|currently|requires?)\b/u.test(subject) && subject.search(subjectVerb) < 0;
 }
@@ -251,7 +257,7 @@ export function classifyResearchFeatureAvailability(
   if (released.test(text) || availableToEveryone.test(text)) {
     text = text.replace(historicalBeta, '').replace(followsEarlierStage, '');
   }
-  const explicitlyReleased = released.test(text) || availableToEveryone.test(text);
+  const explicitlyReleased = released.test(text) || availableToEveryone.test(text) || introducedToEveryone.test(text);
   const statedDate =
     explicitlyReleased || /\bavailable as of\b/iu.test(text)
       ? datedEvent(sharesHistoricalSubject ? availabilityClause : text)
@@ -267,6 +273,7 @@ export function classifyResearchFeatureAvailability(
     launchesSoon.test(forecast) ||
     aspirationalLaunch.test(forecast) ||
     plannedReleaseTrain.test(forecast) ||
+    futureReadiness.test(forecast) ||
     (futureCapability.test(forecast) && futureTiming.test(forecast)) ||
     upcomingLabel.test(forecast) ||
     isDatedAnnouncement(forecast) ||
@@ -884,7 +891,7 @@ export function researchQuotePrecedesRelease(excerpt: string, release: string): 
 const formalReleasePredicate =
   /^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become) generally available|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
 const releaseObject = new RegExp(
-  String.raw`^(?:(?:has|have) )?(?:now )?(?:(?:officially )?(?:released|launched|shipped|rolled out)|announced the general availability of|${completedRollout.source}) (?:its |the |our )?(.+)$`,
+  String.raw`^(?:(?:has|have) )?(?:now )?(?:(?:officially )?(?:released|launched|shipped|rolled out|introduced)|announced the general availability of|${completedRollout.source}) (?:its |the |our )?(.+)$`,
   'u'
 );
 const releaseDateWords =
@@ -981,7 +988,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
         'announced the general availability of '
       )
       .replace(/^announced (?:that )?(?!the general availability of )/u, '')
-      .replace(/^(?:confirmed|reported|said) that /u, '')
+      .replace(/^(?:confirmed|reported|said) (?:that )?/u, '')
       .replace(/^20\d{2}년 \d{1,2}월 \d{1,2}일(?:에)? /u, '');
     const closure = betaClosure.exec(clauseAfterProduct);
     const releaseStatement =
