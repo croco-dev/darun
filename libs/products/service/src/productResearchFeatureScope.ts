@@ -17,6 +17,10 @@ const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|addi
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
 
+export function maskCalendarAbbreviationStops(text: string): string {
+  return text.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/giu, '$1 ');
+}
+
 function sharesAttribution(words: string, names: string[]): boolean {
   if (names.length < 2) return true;
   const [first, second] = names;
@@ -165,7 +169,7 @@ function needsTargetAttributionReview(
     comparison?.attributed === false ||
     contrastingAttribution.test(excerptWords) ||
     (negativeAttribution.test(excerptWords) && !comparison?.directlyAttributedDenial) ||
-    /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
+    /\p{Sentence_Terminal}\s+\S/u.test(maskCalendarAbbreviationStops(excerpt)) ||
     limitedToAnotherProduct ||
     !sharesAttribution(excerptWords, uniqueNames)
   );
