@@ -5,6 +5,12 @@ import { connection } from 'next/server';
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://tier.darun.io';
 
+type SitemapAppRow = {
+  id: string;
+  updated_at: string | null;
+  tiers: { assigned_at: string | null } | null;
+};
+
 // Cache only a complete traversal; a failed page must never replace the catalog.
 const getAppPages = unstable_cache(
   async (): Promise<MetadataRoute.Sitemap> => {
@@ -12,23 +18,33 @@ const getAppPages = unstable_cache(
     let cursor: string | undefined;
 
     while (true) {
-      let query = supabase.from('apps').select('id, updated_at').order('id', { ascending: true }).limit(500);
+      let query = supabase
+        .from('apps')
+        .select('id, updated_at, tiers(assigned_at)')
+        .order('id', { ascending: true })
+        .limit(500);
       if (cursor) query = query.gt('id', cursor);
-      const { data, error } = await query;
+      const { data, error } = await query.overrideTypes<SitemapAppRow[], { merge: false }>();
       if (error || !data) throw new Error('Failed to fetch apps for sitemap');
       if (data.length === 0) return appPages;
 
-      const nextCursor = data[data.length - 1].id as string;
+      const nextCursor = data[data.length - 1].id;
       if (!nextCursor || (cursor && nextCursor <= cursor)) {
         throw new Error('Sitemap app cursor did not advance');
       }
       appPages.push(
-        ...data.map(app => ({
-          url: `${siteUrl}/apps/${app.id}`,
-          lastModified: app.updated_at ? new Date(app.updated_at) : new Date(),
-          changeFrequency: 'weekly' as const,
-          priority: 0.7,
-        }))
+        ...data.map(app => {
+          const appUpdatedAt = app.updated_at ? new Date(app.updated_at) : undefined;
+          const tierAssignedAt = app.tiers?.assigned_at ? new Date(app.tiers.assigned_at) : undefined;
+          const lastModified =
+            tierAssignedAt && (!appUpdatedAt || tierAssignedAt > appUpdatedAt) ? tierAssignedAt : appUpdatedAt;
+          return {
+            url: `${siteUrl}/apps/${app.id}`,
+            lastModified,
+            changeFrequency: 'weekly' as const,
+            priority: 0.7,
+          };
+        })
       );
       cursor = nextCursor;
     }

@@ -1,14 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteApp, searchAndAddApps } from './actions';
+import { deleteApp, searchAndAddApps, updateTier } from './actions';
 
 const fixture = vi.hoisted(() => ({
   client: undefined as unknown,
   fetch: vi.fn(),
   apple: vi.fn(),
 }));
-vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn() }));
+vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn(async () => ({ id: 'fixture-admin' })) }));
 vi.mock('@/utils/supabase/server', () => ({
   createClient: () => fixture.client,
   createAdminClient: () => fixture.client,
@@ -58,6 +58,21 @@ describe('app writes invalidate the sitemap', () => {
       })
     );
     await expect(deleteApp('kept-app')).rejects.toThrow();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('invalidates the sitemap after assigning a new tier', async () => {
+    fixture.fetch.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await updateTier('changed-app', 2);
+
+    expect(revalidatePath).toHaveBeenCalledWith('/sitemap.xml');
+  });
+
+  it('keeps the sitemap cache when the tier assignment fails', async () => {
+    fixture.fetch.mockResolvedValue(new Response(JSON.stringify({ message: 'fixture rejected' }), { status: 403 }));
+
+    await expect(updateTier('unchanged-app', 2)).rejects.toThrow('fixture rejected');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
