@@ -79,7 +79,7 @@ export function ExistingProductCandidatesPanel({
   if (candidates.status === 'idle') return null;
 
   return (
-    <section aria-labelledby={headingId} className="min-w-0 rounded-lg border border-dark-200 bg-dark-50 p-3 sm:p-4">
+    <section aria-labelledby={headingId} className="min-w-0 rounded-lg border border-border bg-muted p-3 sm:p-4">
       <h3 id={headingId} className="text-sm font-semibold text-dark-900">
         기존 서비스 확인
       </h3>

@@ -405,7 +405,7 @@ export function ModelSelectModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <span className="font-mono text-sm font-semibold text-dark-900 group-hover:text-primary transition truncate">
+                        <span className="font-mono text-sm font-semibold text-foreground group-hover:underline underline-offset-2 truncate">
                           {model.id}
                         </span>
                         <span

@@ -63,7 +63,7 @@ function ProductContentReviewListView({
                 <li key={item.id}>
                   <Link
                     href={`/products/${encodeURIComponent(item.slug)}#product-content-review`}
-                    className="block py-3 hover:bg-dark-50 [overflow-wrap:anywhere]"
+                    className="block py-3 hover:bg-muted [overflow-wrap:anywhere]"
                   >
                     <span className="block font-semibold underline">{item.name}</span>
                     <span className="block text-sm text-dark-600">

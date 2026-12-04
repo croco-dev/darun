@@ -85,7 +85,7 @@ function ProductLinkRow({ link, check, request, onCheck, onEdit }: ProductLinkRo
           {label}
         </div>
         {label !== roleLabel && <div className="text-xs text-dark-500">{roleLabel}</div>}
-        {link.isPrimary && <div className="text-xs font-medium text-primary-700 sm:hidden">대표 링크</div>}
+        {link.isPrimary && <div className="text-xs font-semibold text-foreground sm:hidden">대표 링크</div>}
       </td>
       <td className="border-r border-dark-200 px-2 py-3 sm:px-4">
         <div className="truncate text-sm text-dark-900">
@@ -94,7 +94,7 @@ function ProductLinkRow({ link, check, request, onCheck, onEdit }: ProductLinkRo
               href={link.link}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:underline text-primary-700 hover:text-primary-800"
+              className="text-info underline-offset-2 hover:underline hover:text-foreground"
               title={`${link.displayLink} (${link.link})`}
             >
               {link.displayLink} ({link.link})
@@ -109,11 +109,11 @@ function ProductLinkRow({ link, check, request, onCheck, onEdit }: ProductLinkRo
       </td>
       <td className="hidden border-r border-dark-200 px-4 py-3 text-center sm:table-cell">
         {link.isPrimary ? (
-          <span className="inline-flex items-center rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-medium text-primary-700">
+          <span className="inline-flex items-center rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">
             대표 링크
           </span>
         ) : (
-          <span className="inline-flex items-center rounded-full bg-surface-100 px-2.5 py-0.5 text-xs font-medium text-dark-500">
+          <span className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
             일반
           </span>
         )}

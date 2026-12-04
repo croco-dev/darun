@@ -50,7 +50,7 @@ export function SavedProductDescription({ description }: Readonly<{ description?
 
   return (
     <div
-      className="text-sm leading-6 text-dark-900 space-y-2 [&_p]:min-h-[1.5em] [&_a]:text-primary-700 [&_a]:underline [&_a:hover]:text-primary-800 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:text-lg [&_h1]:font-bold [&_h1]:text-dark-950 [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-dark-950 [&_blockquote]:border-l-2 [&_blockquote]:border-dark-300 [&_blockquote]:pl-3 [&_blockquote]:italic [&_code]:bg-dark-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:font-mono [&_img]:max-w-full [&_img]:rounded-lg [&_img]:my-2"
+      className="text-sm leading-6 text-dark-900 space-y-2 [&_p]:min-h-[1.5em] [&_a]:text-info [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-foreground [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h1]:text-lg [&_h1]:font-bold [&_h1]:text-dark-950 [&_h2]:text-base [&_h2]:font-bold [&_h2]:text-dark-950 [&_blockquote]:border-l-2 [&_blockquote]:border-dark-300 [&_blockquote]:pl-3 [&_blockquote]:italic [&_code]:bg-dark-100 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:rounded [&_code]:text-xs [&_code]:font-mono [&_img]:max-w-full [&_img]:rounded-lg [&_img]:my-2"
       dangerouslySetInnerHTML={{
         __html: sanitizedDescription,
       }}
