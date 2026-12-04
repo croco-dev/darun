@@ -9,6 +9,7 @@ const contrastingAttribution = /\b(?:whereas|unlike|except|difference between|on
 const negativeAttribution = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|지원하지/u;
 const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고|반면|하지만/iu;
 const comparisonContrast = /\b(?:but|while|although)\b|반면|하지만/u;
+const delegatedClaim = /\b(?:allows?|lets?|enables?|helps?)\s+[^,;:.]*\b(?:offer|provide|support|charge)\b/iu;
 const comparisonPredicate =
   /^(?:both\s+)?(?:does|doesn|do|don|can|cannot|may|will|now|currently|never|no longer|is|are|has|have|offers?|supports?|provides?|includes?|charges?|requires?|allows?|lets?|features?|omits?|limits?|restricts?)\b/u;
 const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '에서도', '에서만'];
@@ -139,6 +140,7 @@ function inspectComparisonAttribution(excerpt: string, names: string[], competin
   const attributableDenial = directlyAttributedDenial && paymentContinuation.test(remainingClause);
   const attributed =
     !comparisonContrast.test(claimWords) &&
+    !delegatedClaim.test(claim) &&
     (sharedClaim || (startsWithTarget && (firstClause === claimWords || attributableDenial)));
   return { attributed, directlyAttributedDenial };
 }

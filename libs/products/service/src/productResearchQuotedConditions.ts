@@ -56,6 +56,8 @@ const audience = /\b(?:for|by)\s+(?:[\w-]+\s+){0,3}(?:admins?|administrators?|gu
 const otherKoreanScope =
   /[\p{Script=Hangul}]{2,}에서(?:는|만)?(?=$|[\s.,;:!?)])|\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?\s*(?:이전|이후|전|후)/u;
 const unverifiedScopePatterns = [otherPlaceOrDevice, otherPlatform, relativeDate, audience, otherKoreanScope];
+const unverifiedFeatureTail =
+  /\b(?:for(?!\s+free(?: of charge)?\s*[.!?]?$)|with|without|when|if|unless|before|after|during|until|since|while|within|between|where|except|on|in|under|among|per)\b|경우|때만|(?:고객|회원|사용자)만|체험\s*기간|동안/u;
 
 function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -102,8 +104,13 @@ function includesCompoundScope(excerpt: string): boolean {
 
 function hasUnverifiedScope(excerpt: string): boolean {
   if (exclusiveScope.test(excerpt) || includesCompoundScope(excerpt)) return true;
+  if ((excerpt.search(englishPlan) >= 0 || excerpt.search(koreanPlan) >= 0) && !planName(excerpt)) return true;
   const remainder = withoutQuotedConditions(excerpt);
   return unverifiedScopePatterns.some(pattern => pattern.test(remainder));
+}
+
+export function featureTailHasUnverifiedConditions(after: string): boolean {
+  return unverifiedFeatureTail.test(after);
 }
 
 export function withoutQuotedConditions(excerpt: string): string {
