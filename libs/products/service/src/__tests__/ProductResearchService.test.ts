@@ -828,8 +828,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is available to existing customers starting March 1, 2020.',
       'Linear CSV export is available for existing customers starting next month.',
       'Linear CSV export access opens on March 1, 2020.',
+      'Linear CSV export is on our roadmap.',
+      'Our target for Linear CSV export is March 1, 2020.',
     ])('keeps a supported announcement on hold when the model omits the stage (%s)', original => {
       expect(draft([{ original }]).heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+    });
+
+    it('keeps an elapsed Korean target date on hold', () => {
+      const original = 'Linear CSV 내보내기의 출시 목표일은 2020년 3월 1일입니다.';
+      expect(draft([{ original }], false, translated).heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
     });
 
     it.each(['The exported CSV is capped at 500 rows.', 'The exported file is limited to 50 MB.'])(
@@ -839,6 +846,26 @@ describe('ProductResearchService.buildDraftValidator', () => {
         expect(draft([{ original, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
       }
     );
+
+    it('keeps Korean beta eligibility and usage limits attached to a clipped citation', () => {
+      const excerpt = 'Linear CSV 내보내기는 비공개 베타입니다.';
+      const original = [
+        excerpt,
+        '현재 베타 이용 대상은 초대받은 워크스페이스 관리자입니다.',
+        '이용 한도는 주 5회입니다.',
+      ].join(' ');
+      const held = draft([{ original, excerpt }], false, translated).heldFeatures?.[0];
+      expect(held?.availability).toMatchObject({ stage: 'LIMITED_BETA', anchor: { excerpt: original } });
+    });
+
+    it('shows a separately extracted beta limit for the same named feature', () => {
+      const cap = 'Linear CSV export is capped at 500 rows per day.';
+      const earlier = { original: beta, extraSnippets: [cap], summary: 'Export at most 500 rows per day.' };
+      expect(draft([earlier]).heldFeatures?.[0]?.anchors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ excerpt: cap })])
+      );
+      expect(draft([earlier, { original: release }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    });
 
     it('requires the new release to cover the prior platform when the release excludes a platform', () => {
       const original = [release, 'This feature is not available on Android.'].join(' ');
@@ -886,6 +913,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     });
 
+    it.each(['US', 'U.S.', 'United States'])('understands geographic restrictions with %s', region => {
+      const earlier =
+        'On March 1, 2020, Linear CSV export entered private beta for invited admins in the United States.';
+      const exclusion = `This feature is not available in the ${region.replace(/\.$/u, '')}.`;
+      const scoped = `This rollout is available to ${region} customers.`;
+      expect(
+        draft([{ original: earlier }, { original: [release, exclusion].join(' '), excerpt: release }]).features
+      ).toEqual([]);
+      expect(
+        draft([{ original: canadaBeta }, { original: [release, scoped].join(' '), excerpt: release }]).features
+      ).toEqual([]);
+    });
+
     it.each([
       ['CSV export: Private beta', 'REVIEW_REQUIRED'],
       ['Linear CSV export: Private beta', 'LIMITED_BETA'],
@@ -918,6 +958,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
         '한 번에 최대 1,000행을 내보낼 수 있습니다.',
         '한 번에 최대 500행을 내보낼 수 있습니다.',
       ],
+      [
+        'The exported file is limited to 50 MB.',
+        'The exported file is limited to 100 MB.',
+        'The exported file is limited to 50MB.',
+      ],
     ])('keeps an outdated release summary in review (%s)', (oldCondition, newCondition, summary) => {
       const result = draft([
         { original: [iosBeta, oldCondition].join(' '), excerpt: iosBeta, summary },
@@ -934,6 +979,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(feature?.availability?.stage).toBe('RELEASED');
       expect(feature?.anchors.map(anchor => anchor.excerpt)).toEqual([release]);
       expect(feature?.scopeAnchors).toEqual([]);
+    });
+
+    it('keeps copy backed by a different feature in review even when the cited launch is valid', () => {
+      const pdf = 'Linear PDF export lets you preserve embedded fonts.';
+      const result = draft([
+        { original: beta, summary: 'Preserve embedded fonts in PDF exports.' },
+        { original: release },
+        { original: pdf },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
     it('keeps dated announcements and development plans out of selectable features', () => {
@@ -2250,12 +2306,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
   });
 
   it.each([
+    ['https://linear.app/', false],
+    ['https://linear.app/changelog/identity', false],
     ['https://linear.app/calendar/overview', false],
     ['https://linear.app/docs/calendar/overview', false],
     ['https://calendar.example/overview', true],
   ])('처음 요청한 제품의 베타를 인용하지 않아도 별도 제품의 출시를 반영하지 않는다 (%s)', (identityUrl, external) => {
     const originalUrl = 'https://linear.app/';
-    const identity = 'Linear Calendar is a scheduling product.';
+    const identity = 'Linear Calendar is a separate scheduling product.';
     const beta = 'On March 1, 2020, Linear CSV export entered private beta for invited workspace admins.';
     const released = 'On April 2, 2020, Linear Calendar released CSV export to all customers.';
     const result = ProductResearchService.buildDraftValidator({
@@ -2282,14 +2340,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
           ...(external ? { hostname: 'calendar.example', relationToInput: 'EXTERNAL' as const } : {}),
         }),
         source({ id: 's2', url: originalUrl + 'changelog/1', snippet: beta }),
-        source({ id: 's3', url: originalUrl + 'products/linear-calendar/changelog/2', snippet: released }),
+        source({ id: 's3', url: originalUrl + 'changelog/2', snippet: released }),
       ],
       categories: [],
       model: 'test',
       promptVersion: 'research-v5',
     });
     expect(result.features).toEqual([]);
-    expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'LIMITED_BETA', anchor: { excerpt: beta } });
   });
 
   it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {

@@ -1219,10 +1219,13 @@ export class ProductResearchService {
       const activeScope = scopeAnchors.filter(
         scope => attributableScopes.has(anchorKey(scope)) && (includedInRelease(scope) || !superseded(scope))
       );
+      const unrelatedAnchors = new Set(release?.unrelatedCapabilityAnchors?.map(anchorKey));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);
       const currentAnchors = release && [
         release.anchor,
-        ...anchors.filter(anchor => !includedInRelease(anchor) && !superseded(anchor)),
+        ...anchors.filter(
+          anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
+        ),
       ];
       const matchesReleaseName = matchesResearchFeatureName(
         featureNameWithoutAvailabilityLabel(selected.name),
@@ -1232,6 +1235,7 @@ export class ProductResearchService {
         !availability ||
         (currentAnchors &&
           (!matchesReleaseName ||
+            selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
             hasAvailabilityConcern(selected, evidenceName) ||
             repeatsSupersededConditions(selected.summary, pastAnchors, currentAnchors)))
           ? 'REVIEW_REQUIRED'

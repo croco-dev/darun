@@ -240,6 +240,16 @@ export function createFeatureProductScope(
   const rootProductName = !pathName ? productWords(vendorLabels[vendorLabels.length - 1] ?? '') : '';
   const inputProductName = pathName || rootProductName;
   const firstHostLabel = productWords(hostLabels[0] ?? '');
+  const namesSubdomainProduct =
+    !pathName &&
+    hostLabels.length > 1 &&
+    vendorLabels.includes(firstHostLabel) &&
+    containsName(displayName, firstHostLabel);
+  const rebrandsRootAsSibling =
+    rootProductName &&
+    displayName !== rootProductName &&
+    containsName(displayName, rootProductName) &&
+    !(namesSubdomainProduct && firstHostLabel !== rootProductName);
   if (!pathName && hostLabels.length > 1 && firstHostLabel !== 'www' && containsName(displayName, firstHostLabel)) {
     targetNames.add(firstHostLabel);
   }
@@ -257,6 +267,10 @@ export function createFeatureProductScope(
     identitySources.some(source => identifiesOtherProductPage(inputUrl, inputProductName, source.url, displayName))
   ) {
     targetNames.clear();
+  }
+  if (rebrandsRootAsSibling) {
+    targetNames.clear();
+    targetNames.add(rootProductName);
   }
 
   const target = { inputUrl, pathName: inputProductName, names: targetNames };
