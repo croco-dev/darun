@@ -3,6 +3,7 @@ import {
   type ProductResearchJobEntity,
   type ResearchAnchor,
   type ResearchEvidenceType,
+  type ResearchFeatureSourceComparison,
   type ResearchRelationToInput,
   type ResearchSource,
   type ResearchText,
@@ -57,6 +58,15 @@ export class ResearchSourceGraph {
   relationToInput: string;
 }
 
+@ObjectType('ResearchFeatureSourceComparisonGraph')
+export class ResearchFeatureSourceComparisonGraph {
+  @Field(() => String)
+  kind: ResearchFeatureSourceComparison['kind'];
+
+  @Field(() => [ResearchAnchorGraph])
+  anchors: ResearchAnchorGraph[];
+}
+
 @ObjectType('ResearchFeatureGraph')
 export class ResearchFeatureGraph {
   @Field()
@@ -73,6 +83,9 @@ export class ResearchFeatureGraph {
 
   @Field(() => [ResearchAnchorGraph], { nullable: true })
   scopeAnchors?: ResearchAnchorGraph[] | null;
+
+  @Field(() => [ResearchFeatureSourceComparisonGraph], { nullable: true })
+  sourceComparisons?: ResearchFeatureSourceComparisonGraph[] | null;
 
   @Field()
   evidenceType: string;
@@ -352,6 +365,9 @@ export class MaterializeResearchedProductInput {
   @Field(() => Boolean, { nullable: true })
   featureConditionsReviewed?: boolean | null;
 
+  @Field(() => Boolean, { nullable: true })
+  featureComparisonsReviewed?: boolean | null;
+
   @Field(() => [String])
   categoryIds: string[];
 
@@ -419,6 +435,11 @@ export function toProductResearchJobGraph(job: ProductResearchJobEntity): Produc
         emoji: feature.emoji,
         anchors: feature.anchors.map(toAnchorGraph),
         scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
+        sourceComparisons:
+          feature.sourceComparisons?.map(({ kind, anchors }) => ({
+            kind,
+            anchors: anchors.map(toAnchorGraph),
+          })) ?? null,
         evidenceType: feature.evidenceType as string,
       })),
       tags: draft.tags,

@@ -138,6 +138,7 @@ export type {
   ProductResearchWarning,
   ResearchSource,
   ResearchAnchor,
+  ResearchFeatureSourceComparison,
   ResearchText,
   ResearchEvidenceType,
   ResearchRelationToInput,

@@ -21,6 +21,7 @@ export type ValidatedReviewedProductInput = {
   officialUrl: string;
   officialUrlConfirmed: boolean;
   featureConditionsReviewed?: boolean;
+  featureComparisonsReviewed?: boolean;
   categoryIds: string[];
   features: ReviewedResearchFeature[];
   tags: string[];

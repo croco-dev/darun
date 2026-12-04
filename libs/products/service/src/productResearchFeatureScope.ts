@@ -3,8 +3,9 @@ import type { ResearchAnchor } from '@darun/products-domain';
 export type FeatureProductScope = NonNullable<ResearchAnchor['productScope']> | 'OTHER';
 
 const koreanParticles = ['은', '는', '이', '가', '을', '를', '와', '과', '에서', '으로', '로', '에', '도', '의', '만'];
-const qualifiedAttribution =
-  /\b(?:whereas|unlike|except|not|never|cannot|unavailable|difference between|only product|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|제외|달리|지원하지/u;
+const contrastingAttribution = /\b(?:whereas|unlike|except|difference between|only product)\b|제외|달리/u;
+const negativeAttribution = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|지원하지/u;
+const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고|반면|하지만/iu;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
 
@@ -90,20 +91,26 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     targetNames.clear();
   }
 
-  return (rawNames: unknown, excerpt: string, sourceUrl: string): FeatureProductScope => {
+  return (
+    rawNames: unknown,
+    excerpt: string,
+    sourceUrl: string,
+    purpose: 'support' | 'comparison' = 'support'
+  ): FeatureProductScope | undefined => {
+    const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
     if (!targetNames.size || !Array.isArray(rawNames) || !rawNames.length || rawNames.length > 5) {
-      return 'UNCONFIRMED';
+      return missingTarget;
     }
     const excerptWords = productWords(excerpt);
     const mentioned = (product: string) => mentionsName(excerptWords, product);
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
-    if (names.some(product => !product || !mentioned(product))) return 'UNCONFIRMED';
+    if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
     if (names.some(product => targetNames.has(product))) {
       const citedPathName = productPath(citedUrl).name;
       if (identifiesOtherProductPage(inputUrl, pathName, citedUrl, citedPathName) && mentioned(citedPathName)) {
         // A sibling product's page can mention integrations. Keep the quote available for review.
-        return 'UNCONFIRMED';
+        return missingTarget;
       }
       const competingNames = names.filter(product => !targetNames.has(product));
       const limitedToAnotherProduct = competingNames.some(
@@ -111,17 +118,25 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
           exclusivePrefixes.some(prefix => mentioned(`${prefix}${product}`)) ||
           [' 전용', '에서만', '만 지원'].some(suffix => containsName(excerptWords, `${product}${suffix}`))
       );
-      // 비교나 제한을 담은 문구는 제품 이름이 있어도 편집자가 직접 확인한다.
-      return qualifiedAttribution.test(excerptWords) ||
+      // 비교 근거에는 첫 절의 주어가 대상 제품인 부정 진술도 사용할 수 있다.
+      const firstClause = purpose === 'comparison' ? productWords(excerpt.split(comparisonClauseBoundary, 1)[0]!) : '';
+      const startsWithTarget = !competingNames.length && names.some(product => startsWithSubject(firstClause, product));
+      const directlyAttributedDenial = startsWithTarget && negativeAttribution.test(firstClause);
+      const comparisonNeedsReview =
+        purpose === 'comparison' && !(startsWithTarget && (firstClause === excerptWords || directlyAttributedDenial));
+      const needsReview =
+        comparisonNeedsReview ||
+        contrastingAttribution.test(excerptWords) ||
+        (negativeAttribution.test(excerptWords) && !directlyAttributedDenial) ||
         /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
         limitedToAnotherProduct ||
-        !sharesAttribution(excerptWords, [...new Set(names)])
-        ? 'UNCONFIRMED'
-        : 'TARGET';
+        !sharesAttribution(excerptWords, [...new Set(names)]);
+      if (!needsReview) return 'TARGET';
+      return competingNames.length ? missingTarget : 'UNCONFIRMED';
     }
-    if ([...targetNames].some(mentioned)) return 'UNCONFIRMED';
+    if ([...targetNames].some(mentioned)) return missingTarget;
     return names.some(product => identifiesOtherProductPage(inputUrl, pathName, citedUrl, product))
       ? 'OTHER'
-      : 'UNCONFIRMED';
+      : missingTarget;
   };
 }

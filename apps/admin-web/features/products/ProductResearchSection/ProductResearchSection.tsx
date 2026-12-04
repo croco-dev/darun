@@ -8,6 +8,7 @@ import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
   PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
+  PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION,
   inspectReviewedResearchFeature,
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
@@ -34,11 +35,13 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ProductResearchSupplements, useProductResearchSupplements } from './ProductResearchSupplements';
 import {
   ResearchAnchorProductScope,
+  ResearchFeatureSourceComparisons,
   ResearchFieldEvidence,
   ResearchProposalValues,
   ResearchSourceLink,
   ResearchSourceList,
   type ResearchEvidence,
+  type ResearchSourceComparison,
   type ResearchSource,
 } from './ResearchFieldEvidence';
 import {
@@ -129,6 +132,13 @@ const PRODUCT_RESEARCH_JOB = gql`
             excerpt
             productScope
           }
+          sourceComparisons {
+            kind
+            anchors {
+              sourceId
+              excerpt
+            }
+          }
           evidenceType
         }
         tags
@@ -207,6 +217,7 @@ type ResearchJobPayload = {
             summary: string;
             emoji: string;
             scopeAnchors?: NonNullable<ResearchEvidence['anchors']> | null;
+            sourceComparisons?: ResearchSourceComparison[] | null;
           })[]
         | null;
       tags?: string[] | null;
@@ -257,6 +268,7 @@ type MaterializeVariables = {
     officialUrl: string;
     officialUrlConfirmed: boolean;
     featureConditionsReviewed?: boolean;
+    featureComparisonsReviewed?: boolean;
     categoryIds: string[];
     features: { name: string; summary: string; emoji: string }[];
     tags: string[];
@@ -382,10 +394,24 @@ export const ProductResearchSection = () => {
       : null;
   const needsFeatureReview = !job?.materializedProductId;
   const hasScopedFeatures = result?.features?.some(feature => feature.scopeAnchors?.length);
+  const hasSourceComparisons = result?.features?.some(feature => feature.sourceComparisons?.length);
+  const expectsSourceComparisons = result?.promptVersion === PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION;
   const scopeEvidenceUnavailable =
     needsFeatureReview &&
-    result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION &&
-    result.features?.some(feature => feature.scopeAnchors == null);
+    (expectsSourceComparisons || result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION) &&
+    result?.features?.some(feature => feature.scopeAnchors == null);
+  const sourceComparisonsUnavailable =
+    needsFeatureReview &&
+    expectsSourceComparisons &&
+    result?.features?.some(feature => feature.sourceComparisons == null);
+  const hasUnreviewedComparisons =
+    needsFeatureReview &&
+    review.features.some(
+      (feature, index) =>
+        feature.excluded !== true &&
+        Boolean(result?.features?.[index]?.sourceComparisons?.length) &&
+        feature.comparisonReviewed !== true
+    );
   const hasUnreviewedScopes =
     needsFeatureReview &&
     review.features.some(
@@ -676,7 +702,7 @@ export const ProductResearchSection = () => {
   }, [logoPreviewUrl]);
 
   useEffect(() => {
-    if (!result || materializedSlug) {
+    if (!result || materializedSlug || sourceComparisonsUnavailable) {
       return;
     }
     if (!jobId || job?.id !== jobId) {
@@ -690,7 +716,7 @@ export const ProductResearchSection = () => {
       const next = prefillReviewFromResult(previous, result, job?.officialUrl ?? officialUrl);
       return JSON.stringify(next) === JSON.stringify(previous) ? previous : next;
     });
-  }, [result, job, jobId, officialUrl, materializedSlug]);
+  }, [result, job, jobId, officialUrl, materializedSlug, sourceComparisonsUnavailable]);
 
   function beginResearch(kind: PendingResearchRequest['kind'], url: string, startFresh = false) {
     const previous = pendingResearchRef.current;
@@ -949,6 +975,15 @@ export const ProductResearchSection = () => {
       notifications.show({ message: '기능 조건을 아직 불러올 수 없습니다. 결과를 새로고침해 주세요.', color: 'red' });
       return;
     }
+    if (sourceComparisonsUnavailable || hasUnreviewedComparisons) {
+      notifications.show({
+        message: sourceComparisonsUnavailable
+          ? '기능의 출처 비교를 불러올 수 없습니다. 결과를 새로고침해 주세요.'
+          : '출처를 비교한 기능의 등록 여부를 확인해 주세요.',
+        color: 'red',
+      });
+      return;
+    }
     if (hasUnreviewedScopes) {
       notifications.show({ message: '등록할 기능의 요금제·플랫폼 조건을 확인해 주세요.', color: 'red' });
       return;
@@ -992,6 +1027,7 @@ export const ProductResearchSection = () => {
             officialUrl: review.officialUrl.trim() || job.officialUrl,
             officialUrlConfirmed: isOfficialUrlConfirmed,
             ...(hasScopedFeatures && needsFeatureReview ? { featureConditionsReviewed: true } : {}),
+            ...(hasSourceComparisons && needsFeatureReview ? { featureComparisonsReviewed: true } : {}),
             categoryIds: review.categoryIds,
             features: review.features
               .filter(feature => feature.excluded !== true)
@@ -1053,6 +1089,7 @@ export const ProductResearchSection = () => {
   const featureReviews = review.features.map((draft, index) => ({
     draft,
     scopeAnchors: result?.features?.[index]?.scopeAnchors ?? [],
+    comparisons: result?.features?.[index]?.sourceComparisons ?? [],
     citation: {
       targetId: `${evidenceId}-feature-${index}`,
       label: `기능 ${index + 1}`,
@@ -1386,14 +1423,19 @@ export const ProductResearchSection = () => {
                   </div>
                 </fieldset>
 
-                {featureReviews.map(({ draft: feature, citation, scopeAnchors }, index) => (
+                {featureReviews.map(({ draft: feature, citation, scopeAnchors, comparisons }, index) => (
                   <div key={`feature-${index}`} className="flex flex-col gap-2 rounded-lg bg-black/[0.02] p-2">
                     <label className="flex flex-wrap items-center gap-2 text-sm text-dark-900">
                       <input
                         type="checkbox"
                         className="h-4 w-4 shrink-0"
                         checked={feature.excluded !== true}
-                        onChange={event => updateFeature(index, { excluded: !event.currentTarget.checked })}
+                        onChange={event =>
+                          updateFeature(index, {
+                            excluded: !event.currentTarget.checked,
+                            comparisonReviewed: undefined,
+                          })
+                        }
                       />
                       <span>{`기능 ${index + 1} 등록에 포함`}</span>
                     </label>
@@ -1403,7 +1445,11 @@ export const ProductResearchSection = () => {
                           value={feature.name}
                           onChange={event => {
                             const nextValue = event.currentTarget.value;
-                            updateFeature(index, { name: nextValue, scopeReviewed: undefined });
+                            updateFeature(index, {
+                              name: nextValue,
+                              scopeReviewed: undefined,
+                              comparisonReviewed: undefined,
+                            });
                           }}
                         />
                       </AdminField>
@@ -1417,7 +1463,11 @@ export const ProductResearchSection = () => {
                           value={feature.summary}
                           onChange={event => {
                             const nextValue = event.currentTarget.value;
-                            updateFeature(index, { summary: nextValue, scopeReviewed: undefined });
+                            updateFeature(index, {
+                              summary: nextValue,
+                              scopeReviewed: undefined,
+                              comparisonReviewed: undefined,
+                            });
                           }}
                         />
                       </AdminField>
@@ -1432,6 +1482,29 @@ export const ProductResearchSection = () => {
                         />
                       </AdminField>
                     </fieldset>
+                    {comparisons.length > 0 && (
+                      <ResearchFeatureSourceComparisons
+                        id={`${citation.targetId}-source-comparisons`}
+                        comparisons={comparisons}
+                        sources={sources}
+                        pending={needsFeatureReview && feature.comparisonReviewed !== true}
+                      >
+                        {needsFeatureReview && feature.excluded !== true && (
+                          <label className="flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-4 w-4 shrink-0"
+                              checked={feature.comparisonReviewed === true}
+                              onChange={event =>
+                                updateFeature(index, { comparisonReviewed: event.currentTarget.checked })
+                              }
+                              aria-describedby={`${citation.targetId}-source-comparisons`}
+                            />
+                            <span>{`기능 ${index + 1}의 출처별 설명을 확인하고 작성한 내용으로 등록합니다`}</span>
+                          </label>
+                        )}
+                      </ResearchFeatureSourceComparisons>
+                    )}
                     {scopeAnchors.length > 0 && (
                       <div className="flex min-w-0 flex-col gap-2 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]">
                         <p id={`${citation.targetId}-scope`} className="font-medium">
@@ -1575,6 +1648,8 @@ export const ProductResearchSection = () => {
                         job?.status !== 'completed' ||
                         hasFeatureErrors ||
                         hasUnreviewedScopes ||
+                        hasUnreviewedComparisons ||
+                        sourceComparisonsUnavailable ||
                         scopeEvidenceUnavailable ||
                         reviewCandidates.status === 'loading'
                       }
@@ -1586,6 +1661,11 @@ export const ProductResearchSection = () => {
                 {scopeEvidenceUnavailable && (
                   <output className="block text-sm text-dark-700">
                     기능 조건을 아직 불러올 수 없습니다. 결과를 새로고침해 주세요.
+                  </output>
+                )}
+                {sourceComparisonsUnavailable && (
+                  <output className="block text-sm text-dark-700">
+                    기능의 출처 비교를 불러올 수 없습니다. 결과를 새로고침해 주세요.
                   </output>
                 )}
                 <p className="text-xs text-dark-500">

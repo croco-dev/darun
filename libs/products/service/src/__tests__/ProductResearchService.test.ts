@@ -3,6 +3,7 @@ import {
   hashSourceSnapshot,
   normalizeResearchSources,
   type NormalizedResearchSource,
+  type ProductResearchDraftV1,
 } from '@darun/products-domain';
 import { LlmCompletionError, RetryableError } from '@darun/utils-llm';
 import { describe, expect, it, vi } from 'vitest';
@@ -47,6 +48,111 @@ function llmPayload() {
 }
 
 describe('ProductResearchService.buildDraftValidator', () => {
+  it.each([
+    [
+      'CONFLICT',
+      'CSV export',
+      'Linear includes CSV export at no charge on the Business plan.',
+      'Linear requires a paid subscription for CSV export on the Business plan.',
+    ],
+    [
+      'CONFLICT',
+      'CSV export',
+      'Linear includes CSV export at no charge on the Business plan.',
+      'Linear does not include CSV export for free on the Business plan; a paid subscription is required.',
+    ],
+    [
+      'CONFLICT',
+      'CSV 내보내기',
+      'Linear는 Business 플랜에서 CSV 내보내기 기능을 무료로 제공합니다.',
+      'Linear는 Business 플랜에서 CSV 내보내기 기능을 무료로 제공하지 않습니다.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
+      'CSV export',
+      'Linear includes CSV export at no charge on the Personal plan.',
+      'Linear requires a paid subscription for CSV export on the Business plan.',
+    ],
+  ])('같은 기능의 출처별 원문을 %s 쌍으로 보존한다', (kind, featureName, firstExcerpt, secondExcerpt) => {
+    const unrelatedExcerpt = 'Linear imports from Calendar, and Calendar charges extra for CSV export on Business.';
+    const otherProductExcerpt = 'Calendar does not offer free CSV export.';
+    const otherFeatureExcerpt = 'Linear requires a paid subscription for PDF export on the Business plan.';
+    const conditionFirstExcerpt = 'On the Business plan, Linear does not offer free CSV export.';
+    const first = { sourceId: 's1', excerpt: firstExcerpt, productNames: ['Linear'] };
+    const second = { sourceId: 'pricing', excerpt: secondExcerpt, productNames: ['Linear'] };
+    const raw = llmPayload();
+    const build = (anchors: (typeof first)[], extra?: { first?: string; second?: string }) =>
+      ProductResearchService.buildDraftValidator({
+        raw: {
+          ...raw,
+          features: [
+            {
+              ...raw.features[0],
+              name: featureName,
+              summary: 'Export data as CSV.',
+              anchors: [first],
+              sourceComparisons: [{ kind, anchors }],
+            },
+            raw.features[0],
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [
+          source({ extraSnippets: [firstExcerpt, '빠르게 이슈를 관리합니다', ...(extra?.first ? [extra.first] : [])] }),
+          source({
+            id: 'pricing',
+            url: 'https://linear.app/pricing',
+            snippet: secondExcerpt,
+            extraSnippets: extra?.second ? [extra.second] : [],
+          }),
+        ],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v5',
+      });
+    const draft = build([first, second]);
+    expect(draft.features[0]).toMatchObject({
+      sourceComparisons: [
+        {
+          kind,
+          anchors: [
+            { sourceId: 's1', excerpt: firstExcerpt },
+            { sourceId: 'pricing', excerpt: secondExcerpt },
+          ],
+        },
+      ],
+    });
+    expect(draft.features[1]?.sourceComparisons).toEqual([]);
+    expect(build([first, first]).features[0]?.sourceComparisons).toEqual([]);
+    expect(
+      build([first, { ...second, excerpt: otherProductExcerpt, productNames: ['Calendar'] }], {
+        second: otherProductExcerpt,
+      }).features[0]?.sourceComparisons
+    ).toEqual([]);
+    for (const excerpt of [unrelatedExcerpt, otherFeatureExcerpt, conditionFirstExcerpt]) {
+      expect(build([first, { ...second, excerpt }], { second: excerpt }).features[0]?.sourceComparisons).toMatchObject([
+        { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt }] },
+      ]);
+    }
+    const paraphrasedFree = 'Linear can export comma-separated values free of charge on the Business plan.';
+    const pdfFee = 'Linear charges extra to export PDF files on the Business plan.';
+    expect(
+      build(
+        [
+          { ...first, excerpt: paraphrasedFree },
+          { ...second, excerpt: pdfFee },
+        ],
+        {
+          first: paraphrasedFree,
+          second: pdfFee,
+        }
+      ).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: paraphrasedFree }, { excerpt: pdfFee }] }]);
+    expect(() => build([first, { ...second, excerpt: 'Linear offers unlimited CSV exporting.' }])).toThrow(
+      /발췌가 출처에 존재하지 않습니다/
+    );
+  });
+
   it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {
     const draft = ProductResearchService.buildDraftValidator({
       raw: llmPayload(),
@@ -1055,6 +1161,72 @@ describe('ProductResearchService.executeResearch', () => {
       })
     );
     expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['두 출처가 있는 최초 조사', null, 2],
+    ['한 출처만 있는 최초 조사', null, 1],
+    ['기존 서비스 기능 재조사', 'product-1', 2],
+  ] as const)('%s에서 원래 검색 횟수로 수집한 근거만 비교한다', async (_description, refreshProductId, sourceCount) => {
+    const free = 'Linear includes CSV export at no charge on the Business plan.';
+    const paid = 'Linear does not offer free CSV export on the Business plan.';
+    const anchors = [
+      { sourceId: 's1', excerpt: free, productNames: ['Linear'] },
+      { sourceId: 's2', excerpt: paid, productNames: ['Linear'] },
+    ];
+    const fixture = stableFixture({
+      searchResults: [
+        { title: 'Linear', url: 'https://linear.app/', description: free },
+        { title: 'Linear pricing', url: 'https://linear.app/pricing', description: paid },
+      ].slice(0, sourceCount),
+      payload: {
+        ...llmPayload(),
+        nameAnchors: [{ sourceId: 's1', excerpt: 'Linear' }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Export data as CSV.',
+            anchors: [anchors[0]],
+            scopeAnchors: [],
+            sourceComparisons: sourceCount === 2 ? [{ kind: 'CONFLICT', anchors }] : [],
+          },
+        ],
+      },
+    });
+    const deps = executeDeps(fixture);
+    deps.jobRepository.claimJob.mockResolvedValue({
+      claimed: true,
+      job: { id: 'job-1', officialUrl: 'https://linear.app/', refreshProductId },
+    });
+
+    // @ts-expect-error focused dependency shape
+    const result = await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
+    expect(deps.llm.complete).toHaveBeenCalledTimes(1);
+    const calls = deps.llm.complete.mock.calls as unknown as Array<[string, string]>;
+    const prompt = JSON.parse(calls[0][1].split('\n반드시 JSON 객체 하나만 출력하십시오.')[0]);
+    expect(prompt.compareFeatureSources).toBe(refreshProductId === null);
+    expect(prompt.sources.map(({ url }: { url: string }) => url)).toEqual(fixture.searchResults.map(item => item.url));
+    expect(deps.jobRepository.completeJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ result }));
+    const feature = (result as unknown as ProductResearchDraftV1).features[0];
+    if (refreshProductId) {
+      expect(feature?.sourceComparisons).toBeUndefined();
+    } else if (sourceCount === 1) {
+      expect(feature?.sourceComparisons).toEqual([]);
+    } else {
+      expect(feature?.sourceComparisons).toEqual([
+        {
+          kind: 'CONFLICT',
+          anchors: [
+            { sourceId: 's1', excerpt: free, productScope: 'TARGET' },
+            { sourceId: 's2', excerpt: paid, productScope: 'TARGET' },
+          ],
+        },
+      ]);
+    }
   });
 
   const failurePairs = [

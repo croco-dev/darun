@@ -27,13 +27,17 @@ function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
           ? { anchors: feature.anchors.map(anchor => ({ ...anchor, productScope: null })) }
           : {}),
         ...(missing.has('scopeAnchors') ? { scopeAnchors: null } : {}),
+        ...(missing.has('sourceComparisons') ? { sourceComparisons: null } : {}),
       })),
     },
   };
 }
 
 const productScopeFields = new Map([['ResearchAnchorGraph', new Set(['productScope'])]]);
-const registrationFields = new Map([...productScopeFields, ['ResearchFeatureGraph', new Set(['scopeAnchors'])]]);
+const registrationFields = new Map([
+  ...productScopeFields,
+  ['ResearchFeatureGraph', new Set(['scopeAnchors', 'sourceComparisons'])],
+]);
 
 // Admin web can deploy before the API adds productScope to research citations.
 export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {

@@ -4,6 +4,7 @@ export type ResearchWorkspaceFeatureDraft = {
   emoji: string;
   excluded?: boolean;
   scopeReviewed?: boolean;
+  comparisonReviewed?: boolean;
 };
 
 export type ResearchWorkspaceReviewDraft = {
@@ -58,6 +59,7 @@ type ReviewPrefillSource = {
     summary?: string | null;
     emoji?: string | null;
     anchors?: Array<{ productScope?: string | null }>;
+    sourceComparisons?: { kind: string }[] | null;
   }> | null;
   tags?: string[] | null;
 };
@@ -104,7 +106,9 @@ export function prefillReviewFromResult(
           name: feature.name ?? '',
           summary: feature.summary ?? '',
           emoji: feature.emoji ?? '✨',
-          ...(needsFeatureProductReview(feature.anchors) ? { excluded: true } : {}),
+          ...(needsFeatureProductReview(feature.anchors) || feature.sourceComparisons?.length
+            ? { excluded: true }
+            : {}),
         })) as ResearchWorkspaceFeatureDraft[]);
   const tags = previous.tags.length > 0 ? previous.tags : [...(result.tags ?? [])];
   return {

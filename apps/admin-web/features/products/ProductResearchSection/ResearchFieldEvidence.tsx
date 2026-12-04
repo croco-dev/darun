@@ -6,6 +6,8 @@ export type ResearchEvidence = {
   evidenceType?: string;
 };
 
+export type ResearchSourceComparison = { kind: string; anchors: { sourceId: string; excerpt: string }[] };
+
 export type ResearchSource = { id: string; title: string; url: string; hostname: string; relationToInput?: string };
 
 type ReviewSource = ResearchSource & { targetId: string };
@@ -53,6 +55,58 @@ export function ResearchAnchorProductScope({ productScope }: { readonly productS
   if (productScope === 'UNCONFIRMED')
     return <p className="mb-1 text-xs font-medium">어느 제품인지 확인이 필요한 발췌</p>;
   return null;
+}
+
+export function ResearchFeatureSourceComparisons({
+  id,
+  comparisons,
+  sources,
+  pending,
+  children,
+}: {
+  id: string;
+  comparisons: ResearchSourceComparison[];
+  sources: ReadonlyMap<string, ResearchSource>;
+  pending: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      className="flex min-w-0 flex-col gap-3 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]"
+    >
+      <h3 id={id} className="font-medium">
+        출처별 설명 비교
+      </h3>
+      {pending && <p className="font-medium">판단 보류 · 출처별 설명을 확인해 주세요.</p>}
+      {comparisons.map(({ kind, anchors }, index) => (
+        <div key={index}>
+          <p className="mb-2 font-medium">
+            {kind === 'CONFLICT' && '상충 여부를 확인할 발췌'}
+            {kind === 'DIFFERENT_CONDITIONS' && '출처에 나온 적용 조건'}
+            {kind === 'NEEDS_REVIEW' && '두 발췌가 같은 제품과 기능을 설명하는지 확인해 주세요.'}
+          </p>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {anchors.map(anchor => {
+              const source = sources.get(anchor.sourceId);
+              return (
+                <li key={anchor.sourceId} className="min-w-0 rounded-md bg-surface-100 p-3">
+                  <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
+                  {source && (
+                    <div className="mt-2 text-xs">
+                      <ResearchSourceLink source={source} />
+                      <p>{source.url}</p>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+      {children}
+    </section>
+  );
 }
 
 export function ResearchFieldEvidence({
