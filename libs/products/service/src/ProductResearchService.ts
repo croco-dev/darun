@@ -1147,24 +1147,36 @@ export class ProductResearchService {
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById
       );
-      if (!availability) {
+      const hasAvailabilityConcern = (feature: ProductResearchFeature) => {
+        const stage = classifyResearchFeatureAvailability(`${feature.name} ${feature.summary}`);
+        return stage !== undefined && stage !== 'RELEASED';
+      };
+      const ambiguous = !availability && candidates.find(candidate => hasAvailabilityConcern(candidate.feature));
+      if (!availability && !ambiguous) {
         for (const candidate of candidates) selectableFeatures.set(candidate.index, candidate.feature);
         continue;
       }
-      const { citedAnchor, eventExcerpt: _event, ...stageEvidence } = availability;
-      const citedCandidate = candidates.find(candidate => candidate.availabilityAnchors.includes(citedAnchor));
-      const evidence = new Map(
-        candidates.flatMap(candidate =>
-          candidate.feature.anchors.map(anchor => [`${anchor.sourceId}:${anchor.excerpt}`, anchor] as const)
-        )
+      const citedCandidate = candidates.find(
+        candidate => availability && candidate.availabilityAnchors.includes(availability.citedAnchor)
       );
-      const selected = citedCandidate?.feature ?? first.feature;
-      const descriptionStage = classifyResearchFeatureAvailability(`${selected.name} ${selected.summary}`);
+      const selected = (citedCandidate || ambiguous || first).feature;
+      const mergeAnchors = (field: 'anchors' | 'scopeAnchors') => [
+        ...new Map(
+          candidates.flatMap(candidate =>
+            (candidate.feature[field] ?? []).map(anchor => [`${anchor.sourceId}:${anchor.excerpt}`, anchor] as const)
+          )
+        ).values(),
+      ];
       const stage =
-        stageEvidence.stage === 'RELEASED' && descriptionStage && descriptionStage !== 'RELEASED'
+        !availability || (availability.stage === 'RELEASED' && hasAvailabilityConcern(selected))
           ? 'REVIEW_REQUIRED'
-          : stageEvidence.stage;
-      const resolved = { ...selected, anchors: [...evidence.values()], availability: { ...stageEvidence, stage } };
+          : availability.stage;
+      const resolved = {
+        ...selected,
+        anchors: mergeAnchors('anchors'),
+        scopeAnchors: mergeAnchors('scopeAnchors'),
+        availability: { stage, anchor: availability?.anchor ?? selected.anchors[0]! },
+      };
       if (stage === 'RELEASED') selectableFeatures.set(first.index, resolved);
       else heldFeatures.push(resolved);
     }
