@@ -69,7 +69,7 @@ export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, o
         const version = Number(promptVersion?.[1]);
         if (
           (missing.has('productScope') && version >= 3) ||
-          ((missing.has('availability') || missing.has('heldFeatures')) && version >= 5)
+          ((missing.has('availability') || missing.has('heldFeatures')) && version >= 6)
         ) {
           observer.error(new ResearchProductScopeUnavailableError());
           return;

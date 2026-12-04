@@ -16,6 +16,7 @@ type Job = {
     features: {
       anchors: Array<typeof anchor & { productScope?: string | null }>;
       scopeAnchors?: (typeof anchor)[] | null;
+      sourceComparisons?: { kind: string; anchors: (typeof anchor)[] }[];
       availability?: null;
     }[];
   };
@@ -133,7 +134,8 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
   }
 );
 
-it.each(queries.flatMap(query => ['research-v4', 'research-v5'].map(promptVersion => ({ ...query, promptVersion }))))(
+const availabilityVersions = ['research-v4', 'research-v5', 'research-v6'];
+it.each(queries.flatMap(query => availabilityVersions.map(promptVersion => ({ ...query, promptVersion }))))(
   '$operation 조회는 이전 API에서 $promptVersion 제공 상태를 안전하게 처리한다',
   async fixture => {
     const job: Job = {
@@ -143,7 +145,18 @@ it.each(queries.flatMap(query => ['research-v4', 'research-v5'].map(promptVersio
         features: [
           {
             anchors: [{ ...anchor, productScope: 'TARGET' }],
-            ...(fixture.operation === 'ProductResearchJobWorkspace' ? { scopeAnchors: [] } : {}),
+            ...(fixture.operation === 'ProductResearchJobWorkspace'
+              ? {
+                  scopeAnchors: [],
+                  ...(fixture.promptVersion === 'research-v5'
+                    ? {
+                        sourceComparisons: [
+                          { kind: 'CONFLICT', anchors: [anchor, { ...anchor, sourceId: 'source-2' }] },
+                        ],
+                      }
+                    : {}),
+                }
+              : {}),
           },
         ],
       },
@@ -178,7 +191,7 @@ it.each(queries.flatMap(query => ['research-v4', 'research-v5'].map(promptVersio
         variables: fixture.variables,
         fetchPolicy: 'no-cache',
       });
-      if (fixture.promptVersion === 'research-v5') {
+      if (fixture.promptVersion === 'research-v6') {
         await expect(read).rejects.toThrow(ResearchProductScopeUnavailableError);
       } else {
         expect((await read).data).toEqual(

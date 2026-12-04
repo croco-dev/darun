@@ -636,7 +636,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         sources: [source(), ...sources],
         categories: [],
         model: 'test',
-        promptVersion: 'research-v5',
+        promptVersion: 'research-v6',
       });
     };
     const androidBeta = 'On March 1, 2020, Linear CSV export entered private beta for Android.';
@@ -663,6 +663,55 @@ describe('ProductResearchService.buildDraftValidator', () => {
         });
       }
     );
+
+    it('retains source comparisons when a separate proposal supplies the confirmed release', () => {
+      const free = 'Linear offers free CSV export on the Business plan.';
+      const paid = 'Linear does not offer free CSV export on the Business plan.';
+      const quote = (sourceId: string, excerpt: string) => ({ sourceId, excerpt, productNames: ['Linear'] });
+      const [releaseAnchor, freeAnchor, paidAnchor] = [
+        quote('release', release),
+        quote('free', free),
+        quote('paid', paid),
+      ];
+      const raw = llmPayload();
+      const proposal = { ...raw.features[0]!, name: 'CSV export', summary: 'Export rows as CSV.' };
+      const result = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...raw,
+          features: [
+            {
+              ...proposal,
+              anchors: [freeAnchor],
+              sourceComparisons: [{ kind: 'CONFLICT', anchors: [freeAnchor, paidAnchor] }],
+            },
+            { ...proposal, anchors: [releaseAnchor], sourceComparisons: [] },
+          ],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: [
+          source(),
+          source({ id: 'release', url: 'https://linear.app/changelog/1', snippet: release }),
+          source({ id: 'free', url: 'https://linear.app/plans', snippet: free }),
+          source({ id: 'paid', url: 'https://linear.app/pricing', snippet: paid }),
+        ],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v6',
+      });
+      expect(result.features).toHaveLength(1);
+      expect(result.features[0]).toMatchObject({
+        availability: { stage: 'RELEASED', anchor: { sourceId: 'release', excerpt: release } },
+        sourceComparisons: [
+          {
+            kind: 'CONFLICT',
+            anchors: [
+              { sourceId: 'free', excerpt: free },
+              { sourceId: 'paid', excerpt: paid },
+            ],
+          },
+        ],
+      });
+    });
 
     it.each([false, true])('uses the proposal that cites the release directly (%s)', reverse => {
       const original = [scheduled, release].join(' ');
@@ -2272,6 +2321,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               { sourceId: 's3', excerpt: released, productNames: ['FigJam'], availabilityHold: null },
             ],
             scopeAnchors: [],
+            sourceComparisons: [],
           },
         ],
       },
@@ -2279,7 +2329,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       sources,
       categories: [],
       model: 'test',
-      promptVersion: 'research-v5',
+      promptVersion: 'research-v6',
     });
     expect(draft.heldFeatures).toBeUndefined();
     expect(draft.features[0]?.availability).toMatchObject({
@@ -2316,6 +2366,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               { sourceId: 's3', excerpt: siblingRelease, productNames: ['Linear Calendar'], availabilityHold: null },
             ],
             scopeAnchors: [],
+            sourceComparisons: [],
           },
         ],
       },
@@ -2327,7 +2378,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ],
       categories: [],
       model: 'test',
-      promptVersion: 'research-v5',
+      promptVersion: 'research-v6',
     });
     expect(draft.features).toEqual([]);
     expect(draft.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
@@ -2361,6 +2412,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               summary: 'Exports rows to CSV.',
               anchors: [{ sourceId: 's3', excerpt: released, productNames: [name], availabilityHold: null }],
               scopeAnchors: [],
+              sourceComparisons: [],
             },
           ],
         },
@@ -2376,7 +2428,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         ],
         categories: [],
         model: 'test',
-        promptVersion: 'research-v5',
+        promptVersion: 'research-v6',
       });
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability).toMatchObject({

@@ -434,12 +434,12 @@ export const ProductResearchSection = () => {
   const needsFeatureReview = !job?.materializedProductId;
   const hasScopedFeatures = result?.features?.some(feature => feature.scopeAnchors?.length);
   const hasSourceComparisons = result?.features?.some(feature => feature.sourceComparisons?.length);
-  const expectsSourceComparisons = result?.promptVersion === PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION;
+  const expectsSourceComparisons =
+    result?.promptVersion === PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION ||
+    result?.promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION;
   const scopeEvidenceUnavailable =
     needsFeatureReview &&
-    (expectsSourceComparisons ||
-      result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION ||
-      result?.promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION) &&
+    (expectsSourceComparisons || result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION) &&
     result?.features?.some(feature => feature.scopeAnchors == null);
   const sourceComparisonsUnavailable =
     needsFeatureReview &&

@@ -28,7 +28,6 @@ import {
 import type { ProductResearchDispatchStatus } from '@darun/products-domain';
 import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
-  PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION,
   PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
   PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT,
   PRODUCT_RESEARCH_SUPPLEMENT_QUESTION_LIMIT,
@@ -220,14 +219,15 @@ const featureAnchorSchema = {
 } as const;
 
 const comparisonAnchorSchema = {
-  ...featureAnchorSchema,
+  ...researchAnchorSchema,
   properties: {
-    ...featureAnchorSchema.properties,
+    ...researchAnchorSchema.properties,
     productNames: {
       ...featureAnchorSchema.properties.productNames,
       description: '발췌에서 기능을 지원하거나 지원하지 않는다고 명시한 제품 이름을 원문 그대로 적습니다.',
     },
   },
+  required: [...researchAnchorSchema.required, 'productNames'],
 } as const;
 
 const featureSourceComparisonsSchema = {
@@ -1244,8 +1244,15 @@ export class ProductResearchService {
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const isReleased = stage === 'RELEASED';
+      const sourceComparisons = new Map<string, ResearchFeatureSourceComparison>();
+      for (const candidate of candidates) {
+        for (const comparison of candidate.feature.sourceComparisons ?? []) {
+          ProductResearchService.retainFeatureSourceComparison(sourceComparisons, comparison);
+        }
+      }
       const resolved = {
         ...selected,
+        ...(input.compareFeatureSources !== false ? { sourceComparisons: [...sourceComparisons.values()] } : {}),
         name:
           isReleased && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
             ? evidenceName
@@ -1368,40 +1375,58 @@ export class ProductResearchService {
         anchors,
         sourceById,
         pairField,
-        (names, excerpt, url) => classifyFeatureAnchor(names, excerpt, url, 'comparison')
+        (names, excerpt, url) => classifyFeatureAnchor(names, excerpt, url, 'comparison'),
+        'comparison'
       );
       if (!quotedFirst?.productScope || !quotedSecond?.productScope || quotedFirst.sourceId === quotedSecond.sourceId)
         continue;
       const first = contextualizeComparisonQuote(quotedFirst, sourceById.get(quotedFirst.sourceId)!);
       const second = contextualizeComparisonQuote(quotedSecond, sourceById.get(quotedSecond.sourceId)!);
       if (sentenceWithoutEnding(first.excerpt) === sentenceWithoutEnding(second.excerpt)) continue;
-      const firstKey = JSON.stringify([first.sourceId, first.excerpt]);
-      const secondKey = JSON.stringify([second.sourceId, second.excerpt]);
-      const key = JSON.stringify(firstKey < secondKey ? [firstKey, secondKey] : [secondKey, firstKey]);
       const comparisonKind = classifyFeatureSourceComparison(kind, featureName, featurePhrase, first, second, support);
-      const retainedKind = comparisons.get(key)?.kind;
-      if (
-        retainedKind === undefined ||
-        comparisonKind === 'NEEDS_REVIEW' ||
-        (retainedKind === 'DIFFERENT_CONDITIONS' && comparisonKind === 'CONFLICT')
-      ) {
-        comparisons.set(key, { kind: comparisonKind, anchors: [first, second] });
-      }
+      ProductResearchService.retainFeatureSourceComparison(comparisons, {
+        kind: comparisonKind,
+        anchors: [first, second],
+      });
     }
     return [...comparisons.values()];
+  }
+
+  private static retainFeatureSourceComparison(
+    comparisons: Map<string, ResearchFeatureSourceComparison>,
+    comparison: ResearchFeatureSourceComparison
+  ) {
+    const [first, second] = comparison.anchors;
+    const firstKey = JSON.stringify([first.sourceId, first.excerpt]);
+    const secondKey = JSON.stringify([second.sourceId, second.excerpt]);
+    const key = JSON.stringify(firstKey < secondKey ? [firstKey, secondKey] : [secondKey, firstKey]);
+    const retainedKind = comparisons.get(key)?.kind;
+    if (
+      retainedKind === undefined ||
+      comparison.kind === 'NEEDS_REVIEW' ||
+      (retainedKind === 'DIFFERENT_CONDITIONS' && comparison.kind === 'CONFLICT')
+    ) {
+      comparisons.set(key, comparison);
+    }
   }
 
   private static validateAnchors(
     raw: unknown,
     sourceById: Map<string, NormalizedResearchSource>,
     fieldName: string,
-    classifyFeatureAnchor?: ReturnType<typeof createFeatureProductScope>
+    classifyFeatureAnchor?: (names: unknown, excerpt: string, url: string) => FeatureProductScope | undefined,
+    purpose: 'support' | 'comparison' = 'support'
   ): ResearchAvailabilityAnchor[] {
     if (!Array.isArray(raw) || raw.length === 0) {
       throw new Error(`${fieldName}에는 최소 1개의 근거가 필요합니다.`);
     }
     if (raw.length > 5) throw new Error(`${fieldName}의 근거 수가 제한을 초과했습니다.`);
-    const properties = classifyFeatureAnchor ? featureAnchorSchema.properties : researchAnchorSchema.properties;
+    const properties =
+      purpose === 'comparison'
+        ? comparisonAnchorSchema.properties
+        : classifyFeatureAnchor
+          ? featureAnchorSchema.properties
+          : researchAnchorSchema.properties;
     const anchors = new Map<
       string,
       Omit<ResearchAvailabilityAnchor, 'productScope'> & { productScope?: FeatureProductScope }

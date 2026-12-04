@@ -189,25 +189,6 @@ function needsTargetAttributionReview(
   );
 }
 
-function classifyNamedTargetQuote(
-  quote: { excerpt: string; words: string; names: string[]; sourceUrl: URL },
-  target: { inputUrl: URL; pathName: string; names: Set<string> },
-  purpose: AttributionPurpose
-): FeatureProductScope | undefined {
-  const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
-  const citedPath = productPath(quote.sourceUrl).name;
-  if (
-    identifiesOtherProductPage(target.inputUrl, target.pathName, quote.sourceUrl, citedPath) &&
-    mentionsFeatureProduct(quote.words, citedPath, purpose)
-  ) {
-    return missingTarget;
-  }
-  const competingNames = quote.names.filter(product => !target.names.has(product));
-  if (!needsTargetAttributionReview(quote.excerpt, quote.words, quote.names, competingNames, purpose)) return 'TARGET';
-  if (purpose === 'comparison') return 'UNCONFIRMED';
-  return competingNames.length ? missingTarget : 'UNCONFIRMED';
-}
-
 export function createFeatureProductScope(
   inputUrl: URL,
   name: string,
@@ -278,7 +259,6 @@ export function createFeatureProductScope(
     if (rootProductName) targetNames.add(rootProductName);
   }
 
-  const target = { inputUrl, pathName: inputProductName, names: targetNames };
   const classify = (
     rawNames: unknown,
     excerpt: string,
@@ -304,13 +284,20 @@ export function createFeatureProductScope(
       }
     }
     if (namedTarget) {
-      const citedPathName = productPath(citedUrl).name;
-      if (
-        purpose === 'support' && [citedPathName, ...names].some(
-          product => mentioned(product) && identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product)
+      const citedPath = productPath(citedUrl);
+      if (purpose === 'support') {
+        const citedProducts = citedPath.explicit ? [...names, citedPath.name] : names;
+        if (
+          citedProducts.some(
+            product => mentioned(product) && identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product)
+          )
         )
-      ) return missingTarget;
-      return classifyNamedTargetQuote({ excerpt, words: excerptWords, names, sourceUrl: citedUrl }, target, purpose);
+          return missingTarget;
+      }
+      const competingNames = names.filter(product => !targetNames.has(product));
+      return needsTargetAttributionReview(excerpt, excerptWords, names, competingNames, purpose)
+        ? 'UNCONFIRMED'
+        : 'TARGET';
     }
     if ([...targetNames].some(mentioned)) return missingTarget;
     return names.some(product => identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product))
