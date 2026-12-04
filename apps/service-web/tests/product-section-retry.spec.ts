@@ -97,7 +97,7 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
       }
     );
 
-    await page.goto(`/${locale}/search/product?query=section-retry-fixture`);
+    await page.goto(`/${locale}/search/product?query=section-retry-fixture`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
     await page.getByRole('link', { name: /Figma E2E/ }).click();
 
@@ -116,6 +116,7 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
     await expect(notice).toHaveText(failureMessage);
     expect(galleryQueries).toBe(1);
     expect(failedImageRequests).toHaveLength(1);
+    if (locale === 'en') expect(new URL(failedImageRequests[0]).pathname).toBe('/_next/image');
 
     await gallery.focus();
     await page.keyboard.press('Tab');
@@ -133,6 +134,7 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
       await expect.poll(() => failedImageRequests.length).toBe(2);
       await expect(retry).toBeDisabled();
       await expect(retry).toBeFocused();
+      await expect(recovered).toHaveCount(0);
       await page.keyboard.press('Enter');
     } finally {
       releaseRetry.resolve();
@@ -159,6 +161,15 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
     await page.keyboard.press('Tab');
     await expect(gallery.getByRole('button', { name: 'Expand image: Touch preview 2' })).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await recovered.hover();
+    const zoomIcon = gallery.locator('svg.lucide-maximize2').nth(1);
+    const iconBounds = await zoomIcon.boundingBox();
+    expect(iconBounds).not.toBeNull();
+    await page.mouse.click(iconBounds!.x + iconBounds!.width / 2, iconBounds!.y + iconBounds!.height / 2);
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);

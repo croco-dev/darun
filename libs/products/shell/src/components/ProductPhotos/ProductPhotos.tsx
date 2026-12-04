@@ -31,7 +31,11 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
       className={cn('group relative shrink-0 snap-start', state !== 'original' && 'h-56 w-72 sm:h-64 sm:w-80')}
     >
       {state !== 'failed' && (
-        <div className={isRetrying ? 'invisible' : undefined}>
+        <div
+          inert={isRetrying}
+          aria-hidden={isRetrying || undefined}
+          className={cn('relative mx-auto w-fit max-w-full', isRetrying && 'opacity-0')}
+        >
           <Zoom>
             <Image
               src={photo.imageUrl}
