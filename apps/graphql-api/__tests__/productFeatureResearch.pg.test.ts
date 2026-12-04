@@ -150,10 +150,12 @@ suite('feature research through Apollo and PostgreSQL', () => {
     jobId: string,
     sourcePath = 'manual',
     featureExcerpts = excerpts,
-    earlierExcerpts: string[] = []
+    earlierExcerpts: string[] = [],
+    documentation?: { excerpt: string; summary: string }
   ) {
     const featureSourceId = (index: number) => `s${earlierExcerpts.length + index + 1}`;
-    const sources = [...earlierExcerpts, ...featureExcerpts].map((description, index) => ({
+    const extraExcerpts = documentation ? [documentation.excerpt] : [];
+    const sources = [...earlierExcerpts, ...featureExcerpts, ...extraExcerpts].map((description, index) => ({
       title: `Manual ${index + 1}`,
       url: `${officialUrl}${sourcePath}-${index + 1}`,
       description,
@@ -171,7 +173,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
       warnings: [],
       features: ['Pinned filters', 'CSV export', 'Reminder changes'].map((name, index) => ({
         name,
-        summary: featureExcerpts[index],
+        summary: index === 0 && documentation ? documentation.summary : featureExcerpts[index],
         emoji: 'Unreviewed model marker',
         anchors: [
           {
@@ -180,6 +182,16 @@ suite('feature research through Apollo and PostgreSQL', () => {
             productNames: ['Existing'],
             availabilityHold: featureExcerpts[index]?.includes('private beta') ? 'LIMITED_BETA' : null,
           },
+          ...(index === 0 && documentation
+            ? [
+                {
+                  sourceId: featureSourceId(featureExcerpts.length),
+                  excerpt: documentation.excerpt,
+                  productNames: ['Existing'],
+                  availabilityHold: null,
+                },
+              ]
+            : []),
         ],
         scopeAnchors: [],
       })),
@@ -221,9 +233,13 @@ suite('feature research through Apollo and PostgreSQL', () => {
       'On February 1, 2020, Existing Pinned filters entered private beta for invited owners.',
       'On February 15, 2020, Existing Pinned filters entered private beta for invited workspace administrators.',
     ];
-    await complete(jobId, 'manual', [released, limited, excerpts[2]!], earlier);
+    const documentation = {
+      excerpt: 'Existing Pinned filters lets you keep a filter at the top of a shared issue view.',
+      summary: 'Keep a filter at the top of a shared issue view.',
+    };
+    await complete(jobId, 'manual', [released, limited, excerpts[2]!], earlier, documentation);
     expect((await jobs.findById(jobId))?.result?.features[0]?.anchors.map(anchor => anchor.excerpt)).toEqual(
-      expect.arrayContaining([released, ...earlier])
+      expect.arrayContaining([released, ...earlier, documentation.excerpt])
     );
     const legacyQuery = `query($jobId: ID) {
       adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
@@ -238,7 +254,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
             heldFeatures { name availability { stage anchor { excerpt } } }
           }
         }
-        latestApplied { changes { after { name } } sources { snippet } }
+        latestApplied { changes { after { name summary } } sources { snippet } }
       }
     }`;
     const legacy = await run(legacyQuery, { jobId });
@@ -270,12 +286,16 @@ suite('feature research through Apollo and PostgreSQL', () => {
             ],
           },
         },
-        latestApplied: { changes: [{ after: { name: 'Pinned filters' } }], sources: [{ snippet: released }] },
+        latestApplied: {
+          changes: [{ after: { name: 'Pinned filters', summary: documentation.summary } }],
+          sources: [{ snippet: released }, { snippet: documentation.excerpt }],
+        },
       },
     });
     const evidence = await assembler.assemble('product-a');
     expect(evidence.evidence.items.flatMap(item => (item.kind === 'research' ? [item.snippet] : []))).toEqual([
       released,
+      documentation.excerpt,
     ]);
   });
 

@@ -18,7 +18,7 @@ const generalAvailabilityTransition =
 const followsEarlierStage =
   /\b(?:after (?:the )?(?:(?:private|public|limited) )?(?:beta|announcement|preview)|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)/iu;
 const beta =
-  /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|preview channel|as a preview)\b|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
+  /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|(?:closed|invitation[- ]only) (?:testing|trial|pilot) (?:cohort|group|program)|preview channel|as a preview)\b|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
 const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
@@ -184,6 +184,8 @@ function isDatedAnnouncement(excerpt: string): boolean {
         /\b(?:roadmap|(?:projected|targeted|expected|anticipated)\b[^.!?]*\b(?:launch|release|rollout))\b/iu.test(
           excerpt
         ) ||
+        /\bplans? (?:an? |the )?[^.!?]{0,80}\b(?:launch|release|rollout)\b/iu.test(excerpt) ||
+        (/\b(?:expects?|anticipates?) [^.!?]{1,75}\b/iu.test(excerpt) && calendarMonth.test(excerpt)) ||
         /\b(?:announce[ds]|set|confirmed)\b[^.!?]*\b(?:launch|release|target) date\b/iu.test(excerpt) ||
         /^coming\s/iu.test(excerpt) ||
         /^(?:the )?(?:launch|release|target) date\b/iu.test(excerpt) ||
@@ -351,7 +353,7 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
 }
 
 const formalReleasePredicate =
-  /^(?:(?:is|are|was|were) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become|has been|have been) generally available|(?:has|have) (?:now )?(?:reached|entered) general availability|정식(?:으로)? (?:출시|공개|제공)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
+  /^(?:(?:is|are|was|were) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become|has been|have been) generally available|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
 const releaseDateWords =
   /^(?:on|as of|since) (?:(?:20\d{2} \d{1,2} \d{1,2}|[a-z]+ \d{1,2} 20\d{2})|20\d{2}년 \d{1,2}월 \d{1,2}일)$/u;
 
@@ -558,42 +560,33 @@ function citedFeatureSubject(anchor: ResearchAvailabilityAnchor, products: reado
   if (predicate > 0 && predicate <= 81) return subject.slice(0, predicate).trim();
 }
 
-function resolveLocalizedFeatureName(
+export function sourceNameForResearchFeature(
   featureName: string,
   productNames: readonly string[],
   anchors: ResearchAvailabilityAnchor[],
   sources: Map<string, NormalizedResearchSource>
 ): string {
   if (!/\p{Script=Hangul}/u.test(featureName)) return featureName;
-  const official = anchors.filter(
-    anchor =>
-      !anchor.scopeOnly &&
-      anchor.productScope === 'TARGET' &&
-      sources.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH'
-  );
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
-  const names = new Set(
-    official
-      .map(anchor => citedFeatureSubject(anchor, products))
-      .filter(name => name !== undefined && !/\p{Script=Hangul}/u.test(name))
-  );
-  const [name] = names;
-  // A translated label can use a name attested by the cited subject and an explicit release quote.
-  if (
-    names.size === 1 &&
-    name &&
-    official.some(anchor =>
-      sourceContexts(anchor, sources.get(anchor.sourceId)!, name, productNames, sources).some(
-        context =>
-          !context.separatePassage &&
-          context.stage === 'RELEASED' &&
-          findFeatureRelease(context.eventExcerpt, name, productNames)
-      )
-    )
-  ) {
-    return name;
+  const displayed = normalizeResearchFeatureName(featureName);
+  const names = new Set<string>();
+  for (const anchor of anchors) {
+    if (anchor.productScope !== 'TARGET' || sources.get(anchor.sourceId)?.relationToInput !== 'INPUT_HOST_MATCH')
+      continue;
+    const stage = classifyResearchFeatureAvailability(anchor.excerpt, featureName);
+    if (stage !== 'PLANNED' && stage !== 'LIMITED_BETA') continue;
+    const quote = normalizeSentence(anchor.excerpt);
+    if (quote.includes(displayed)) return featureName;
+    const clause = afterProduct(quote, products);
+    const scheduledObject =
+      /^(?:(?:plans? to|expects? to|aims? to|will|is scheduled to) (?:release|launch|ship|introduce|roll out)) (?:its |the |our )?(.+?) (?:(?:on|in|by) .*\d|next (?:week|month|quarter|year))\b/u.exec(
+        clause ?? ''
+      )?.[1];
+    const name = citedFeatureSubject(anchor, products) ?? scheduledObject;
+    if (name && !/\p{Script=Hangul}/u.test(name)) names.add(name);
   }
-  return featureName;
+  // A later release can prove availability for this name only after the held quote identifies it.
+  return names.size === 1 ? [...names][0]! : featureName;
 }
 
 function sourceContexts(
@@ -886,12 +879,11 @@ function sourceContexts(
 }
 
 export function determineResearchFeatureAvailability(
-  displayName: string,
+  featureName: string,
   productNames: readonly string[],
   anchors: ResearchAvailabilityAnchor[],
   sources: Map<string, NormalizedResearchSource>
 ): AvailabilityDecision | undefined {
-  const featureName = resolveLocalizedFeatureName(displayName, productNames, anchors, sources);
   const held: AvailabilityDecision[] = [];
   const releases: AvailabilityDecision[] = [];
   let unrelatedRelease: AvailabilityDecision | undefined;

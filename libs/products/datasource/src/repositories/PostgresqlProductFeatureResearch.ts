@@ -143,16 +143,7 @@ export class PostgresqlProductFeatureResearch {
         }
         const current = featureId == null ? undefined : byId.get(featureId);
         if (featureId != null && !current) throw productInvalidArgs('이 서비스에서 사용 중인 기능을 선택해 주세요.');
-        const release = feature.availability?.stage === 'RELEASED' ? feature.availability.anchor : undefined;
-        // The draft retains earlier events for review. Adoption uses the release and its current conditions.
-        const anchors = release
-          ? [
-              release,
-              ...(feature.scopeAnchors ?? []).filter(
-                scope => scope.sourceId !== release.sourceId || !release.excerpt.includes(scope.excerpt)
-              ),
-            ]
-          : feature.anchors;
+        const anchors = feature.availability?.currentAnchors ?? feature.anchors;
         return { proposal, current, text: text.feature, anchors };
       });
 

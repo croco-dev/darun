@@ -674,6 +674,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export goes live in March.',
       'Linear projected a March 2020 release for CSV export.',
       'Linear lists CSV export on its March 2020 roadmap.',
+      'Linear plans a March 1, 2020 launch for CSV export.',
+      'Linear expects CSV export in March 2020.',
       'Linear is launching CSV export on March 1, 2020.',
       'Linear is rolling out CSV export on March 1, 2020.',
       'Linear expects to launch CSV export in April 2027.',
@@ -784,6 +786,35 @@ describe('ProductResearchService.buildDraftValidator', () => {
       availability: { stage: 'RELEASED', anchor: { excerpt: release } },
     });
     expect(draft([{ original: scheduled }, { original: sibling }], false, translated).features).toEqual([]);
+    const namedForecast = 'Linear plans to launch CSV export on March 1, 2020.';
+    const namedRelease = 'On April 2, 2020, Linear CSV export became generally available to all customers.';
+    const localizedForecast = 'Linear는 2020년 3월 1일 CSV 내보내기를 출시할 예정입니다.';
+    const otherFeatureRelease = namedRelease.replace('CSV export', 'PDF export');
+    for (const forecast of [namedForecast, localizedForecast]) {
+      expect(draft([{ original: forecast }, { original: otherFeatureRelease }], false, translated).features).toEqual(
+        []
+      );
+    }
+    expect(
+      draft([{ original: namedForecast }, { original: namedRelease }], false, translated).features[0]?.availability
+        ?.stage
+    ).toBe('RELEASED');
+    const localizedRelease = 'Linear는 2020년 4월 2일 CSV 내보내기를 모든 고객에게 출시했습니다.';
+    expect(
+      draft([{ original: localizedForecast }, { original: localizedRelease }], false, translated).features[0]
+        ?.availability?.stage
+    ).toBe('RELEASED');
+    const bilingualProposals = draft(
+      [
+        { original: namedForecast, proposalName: translated },
+        { original: namedRelease, proposalName: 'CSV export' },
+      ],
+      true
+    );
+    expect(bilingualProposals.heldFeatures).toBeUndefined();
+    expect(bilingualProposals.features.map(feature => feature.availability?.stage)).toEqual(['RELEASED']);
+    const closedBeta = 'Linear CSV export is accessible exclusively to members of the closed testing cohort.';
+    expect(draft([{ original: closedBeta }]).heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     const repeatedHeading = 'Linear CSV export is now available';
     const formalBody = `On April 2, 2020, ${repeatedHeading} to all customers.`;
     const fullRelease = { original: formalBody, excerpt: repeatedHeading, title: repeatedHeading };

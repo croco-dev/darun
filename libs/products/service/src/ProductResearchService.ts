@@ -62,6 +62,7 @@ import {
   featureNameWithoutAvailabilityLabel,
   normalizeResearchFeatureName,
   researchAvailabilityHolds,
+  sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
 } from './researchFeatureAvailability';
 
@@ -1012,7 +1013,12 @@ export class ProductResearchService {
     const heldFeatures: ProductResearchDraftV1['features'] = [];
     const featureCandidates = new Map<
       string,
-      { index: number; feature: ProductResearchFeature; availabilityAnchors: ResearchAvailabilityAnchor[] }[]
+      {
+        index: number;
+        feature: ProductResearchFeature;
+        evidenceName: string;
+        availabilityAnchors: ResearchAvailabilityAnchor[];
+      }[]
     >();
     const classifyFeatureAnchor = createFeatureProductScope(
       inputUrl,
@@ -1114,10 +1120,17 @@ export class ProductResearchService {
             );
           })
       );
-      const key = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName)) || featureName;
+      const evidenceName = sourceNameForResearchFeature(
+        featureNameWithoutAvailabilityLabel(featureName),
+        classifyFeatureAnchor.targetNames,
+        anchors,
+        sourceById
+      );
+      const key = normalizeResearchFeatureName(evidenceName) || featureName;
       const candidates = featureCandidates.get(key) ?? [];
       candidates.push({
         index,
+        evidenceName,
         feature: {
           name: featureName,
           summary: featureSummary,
@@ -1145,7 +1158,7 @@ export class ProductResearchService {
     for (const candidates of featureCandidates.values()) {
       const first = candidates[0]!;
       const availability = determineResearchFeatureAvailability(
-        featureNameWithoutAvailabilityLabel(first.feature.name),
+        first.evidenceName,
         classifyFeatureAnchor.targetNames,
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById
@@ -1173,29 +1186,29 @@ export class ProductResearchService {
         !availability || (availability.stage === 'RELEASED' && hasAvailabilityConcern(selected))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
+      const release = stage === 'RELEASED' ? availability : undefined;
+      const includedInRelease = (anchor: ResearchAnchor) =>
+        !!release && release.anchor.sourceId === anchor.sourceId && release.anchor.excerpt.includes(anchor.excerpt);
+      const superseded = (anchor: ResearchAnchor) =>
+        release?.supportingHolds?.some(
+          past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt)
+        );
       const scopeAnchors = mergeAnchors('scopeAnchors');
-      const activeScope =
-        stage === 'RELEASED' && availability
-          ? scopeAnchors.filter(scope => {
-              if (
-                scope.sourceId === availability.anchor.sourceId &&
-                availability.anchor.excerpt.includes(scope.excerpt)
-              ) {
-                return true;
-              }
-              return !availability.supportingHolds?.some(
-                earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt)
-              );
-            })
-          : scopeAnchors;
+      const activeScope = scopeAnchors.filter(scope => includedInRelease(scope) || !superseded(scope));
+      const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);
+      const currentAnchors = release && [
+        release.anchor,
+        ...anchors.filter(anchor => !includedInRelease(anchor) && !superseded(anchor)),
+      ];
       const resolved = {
         ...selected,
-        anchors: mergeAnchors(
-          'anchors',
-          stage === 'RELEASED' && availability ? [...activeScope, availability.anchor] : []
-        ),
+        anchors,
         scopeAnchors: activeScope,
-        availability: { stage, anchor: availability?.anchor ?? selected.anchors[0]! },
+        availability: {
+          stage,
+          anchor: availability?.anchor ?? selected.anchors[0]!,
+          ...(currentAnchors ? { currentAnchors } : {}),
+        },
       };
       if (stage === 'RELEASED') selectableFeatures.set(first.index, resolved);
       else heldFeatures.push(resolved);

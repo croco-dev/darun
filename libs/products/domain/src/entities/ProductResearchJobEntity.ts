@@ -57,6 +57,7 @@ export type ResearchFeatureAvailabilityStage = 'PLANNED' | 'LIMITED_BETA' | 'REL
 export type ResearchFeatureAvailability = {
   stage: ResearchFeatureAvailabilityStage;
   anchor: ResearchAnchor;
+  currentAnchors?: ResearchAnchor[];
 };
 
 export type ProductResearchSupplementResult = {
