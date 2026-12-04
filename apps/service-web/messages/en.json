@@ -106,7 +106,10 @@
     "photo": {
       "title": "Screenshots",
       "description": "Explore the actual interface and product screenshots.",
-      "empty": "Screenshots are not yet available."
+      "empty": "Screenshots are not yet available.",
+      "loadError": "Could not load this image.",
+      "retry": "Retry image",
+      "retrying": "Retrying image…"
     },
     "company": {
       "title": "Company Information",

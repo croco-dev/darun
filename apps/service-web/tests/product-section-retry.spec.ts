@@ -31,6 +31,153 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImageUrls] of [
+  [
+    'ko',
+    390,
+    '스크린샷',
+    '이미지 다시 불러오기',
+    '이미지를 불러오지 못했습니다.',
+    [0, 1, 2].map(index => `/images/default-product-icon.svg?gallery-retry=${index}`),
+  ],
+  [
+    'en',
+    1280,
+    'Screenshots',
+    'Retry image',
+    'Could not load this image.',
+    ['/images/android-chrome-512x512.png', '/images/main-hero-banner.png', '/images/android-chrome-192x192.png'],
+  ],
+] as const) {
+  test(`${locale} can retry one gallery image without reloading the other screenshots`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    const imageRequests: string[] = [];
+    const failedImageRequests: string[] = [];
+    let galleryQueries = 0;
+    const releaseRetry = Promise.withResolvers<void>();
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (
+        message.type() === 'error' &&
+        !(failedImageRequests.includes(message.location().url) && message.text().includes('503'))
+      ) {
+        errors.push(message.text());
+      }
+    });
+    await page.route('**/graphql', async route => {
+      const request = route.request();
+      if (request.method() !== 'POST' || request.postDataJSON().operationName !== 'GetPhotosOnProductPhotos') {
+        return route.continue();
+      }
+      galleryQueries++;
+      const response = await route.fetch();
+      const payload = await response.json();
+      payload.data.productBySlug.screenshots.forEach((photo: { imageUrl: string }, index: number) => {
+        photo.imageUrl = galleryImageUrls[index];
+      });
+      return route.fulfill({ response, json: payload });
+    });
+    const sourceUrl = (url: URL) =>
+      url.pathname === '/_next/image' ? (url.searchParams.get('url') ?? '') : url.pathname + url.search;
+    await page.route(
+      url => url.hostname === 'localhost' && galleryImageUrls.some(imageUrl => imageUrl === sourceUrl(url)),
+      async route => {
+        const requestUrl = route.request().url();
+        const imageUrl = sourceUrl(new URL(requestUrl));
+        imageRequests.push(imageUrl);
+        if (imageUrl === galleryImageUrls[1]) {
+          failedImageRequests.push(requestUrl);
+          if (failedImageRequests.length === 2) await releaseRetry.promise;
+          if (failedImageRequests.length <= 2) {
+            return route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' } });
+          }
+        }
+        return route.continue();
+      }
+    );
+
+    await page.goto(`/${locale}/search/product?query=section-retry-fixture`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+    await page.getByRole('link', { name: /Figma E2E/ }).click();
+
+    const gallery = page.getByRole('region', { name: galleryName, exact: true });
+    const first = gallery.getByRole('img', { name: 'Touch preview 1', exact: true });
+    const third = gallery.getByRole('img', { name: 'Touch preview 3', exact: true });
+    const recovered = gallery.getByRole('img', { name: 'Touch preview 2', exact: true });
+    const retry = gallery.getByRole('button', { name: retryLabel });
+    const notice = gallery.getByRole('status');
+    await expect(first).toHaveJSProperty('complete', true);
+    await expect(third).toHaveJSProperty('complete', true);
+    const firstImage = await first.elementHandle();
+    const thirdImage = await third.elementHandle();
+    await expect(gallery.getByText('Touch preview 2', { exact: true })).toBeVisible();
+    await expect(retry).toBeEnabled();
+    await expect(notice).toHaveText(failureMessage);
+    expect(galleryQueries).toBe(1);
+    expect(failedImageRequests).toHaveLength(1);
+    if (locale === 'en') expect(new URL(failedImageRequests[0]).pathname).toBe('/_next/image');
+
+    await gallery.focus();
+    await page.keyboard.press('Tab');
+    await expect(gallery.getByRole('button', { name: 'Expand image: Touch preview 1' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(retry).toBeFocused();
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    if (locale === 'ko') await expect.poll(() => gallery.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    const scrollLeft = await gallery.evaluate(element => element.scrollLeft);
+    await gallery.screenshot({ path: info.outputPath('image-retry-focused.png'), scale: 'css' });
+    const siblingRequests = imageRequests.filter(url => url !== galleryImageUrls[1]);
+
+    try {
+      await page.keyboard.press('Enter');
+      await expect.poll(() => failedImageRequests.length).toBe(2);
+      await expect(retry).toBeDisabled();
+      await expect(retry).toBeFocused();
+      await expect(recovered).toHaveCount(0);
+      await page.keyboard.press('Enter');
+    } finally {
+      releaseRetry.resolve();
+    }
+    await expect(retry).toBeEnabled();
+    await expect(retry).toBeFocused();
+    await expect(notice).toHaveText(failureMessage);
+    expect(await gallery.evaluate(element => element.scrollLeft)).toBe(scrollLeft);
+    expect(failedImageRequests).toHaveLength(2);
+
+    await page.keyboard.press('Enter');
+    await expect(recovered).toBeVisible();
+    await expect.poll(() => recovered.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(retry).toHaveCount(0);
+    expect(await gallery.evaluate(element => element.scrollLeft)).toBe(scrollLeft);
+    expect(await first.evaluate((image, original) => image === original, firstImage)).toBe(true);
+    expect(await third.evaluate((image, original) => image === original, thirdImage)).toBe(true);
+    expect(imageRequests.filter(url => url !== galleryImageUrls[1])).toEqual(siblingRequests);
+    expect(failedImageRequests).toEqual(Array(3).fill(failedImageRequests[0]));
+    expect(galleryQueries).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await gallery.screenshot({ path: info.outputPath('image-retry-recovered.png'), scale: 'css' });
+
+    const zoomedScreenshot = page.getByRole('dialog').getByRole('img', { name: 'Touch preview 2', exact: true });
+    await page.keyboard.press('Tab');
+    await expect(gallery.getByRole('button', { name: 'Expand image: Touch preview 2' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(zoomedScreenshot).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await recovered.hover();
+    const zoomIcon = gallery.locator('svg.lucide-maximize2').nth(1);
+    const iconBounds = await zoomIcon.boundingBox();
+    expect(iconBounds).not.toBeNull();
+    await page.mouse.click(iconBounds!.x + iconBounds!.width / 2, iconBounds!.y + iconBounds!.height / 2);
+    await expect(zoomedScreenshot).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
 for (const [locale, width, label, description] of [
   ['ko', 390, '추천 이유', '초대 없이 <example> 공동 편집'],
   ['en', 1280, 'How it differs', 'Only local files are supported'],
