@@ -499,9 +499,31 @@ function comparisonFeatureWords(text: string): string[] {
   ).filter(word => !commonScopeWords.has(word));
 }
 
+const koreanFeatureParticles = new Set([
+  '이',
+  '가',
+  '은',
+  '는',
+  '을',
+  '를',
+  '에',
+  '에서',
+  '에서는',
+  '으로',
+  '만',
+  '도',
+]);
+
+function sameFeatureWord(actual: string | undefined, expected: string): boolean {
+  if (actual === expected) return true;
+  if (!actual?.startsWith(expected) || !/\p{Script=Hangul}$/u.test(expected)) return false;
+  return koreanFeatureParticles.has(actual.slice(expected.length));
+}
+
 function quoteNamesFeature(excerpt: string, phrase: string[]): boolean {
   if (phrase.length === 0) return false;
-  return ` ${comparisonFeatureWords(excerpt).join(' ')} `.includes(` ${phrase.join(' ')} `);
+  const words = comparisonFeatureWords(excerpt);
+  return words.some((_, start) => phrase.every((word, offset) => sameFeatureWord(words[start + offset], word)));
 }
 
 function excerptsNameSameFeature(
@@ -522,13 +544,30 @@ function excerptsNameSameFeature(
   );
 }
 
-function assertsFreePrice(claim: string): boolean {
-  const priceClaim = claim.replace(/\bat no charge\b/giu, 'free');
-  return /\bfree\b|무료/iu.test(priceClaim) && !/\b(?:not|never|paid|charges?)\b|않|유료/iu.test(priceClaim);
+function quotedFeaturePosition(claim: string) {
+  if (/\b(?:example of|tutorial on|how to)\b/iu.test(claim)) return undefined;
+  const negative =
+    /\b(?:does not|doesn['’]t|do not|don['’]t|never|cannot|not (?:available|supported))\b|않|미지원/iu.test(claim);
+  const freePrice = /\b(?:free(?:\s+of charge)?|at no charge)\b|무료/iu.test(claim);
+  if (freePrice) return negative ? 'NOT_FREE' : 'FREE';
+  if (negative) return 'UNSUPPORTED';
+  if (
+    /\b(?:requires? (?:a )?paid|charges? (?:an? |extra |for |\$)|costs? (?:extra|\$))|유료|비용을 부과/iu.test(claim)
+  ) {
+    return 'PAID';
+  }
+  if (/\b(?:supports|includes|offers|provides|allows)\b|지원|제공/iu.test(claim)) return 'SUPPORTED';
+}
+
+function opposedFeaturePositions(firstClaim: string, secondClaim: string): boolean {
+  const first = quotedFeaturePosition(firstClaim);
+  const second = quotedFeaturePosition(secondClaim);
+  const positions = new Set([first, second]);
+  if (positions.has('FREE') && (positions.has('NOT_FREE') || positions.has('PAID'))) return true;
+  return positions.has('UNSUPPORTED') && (positions.has('SUPPORTED') || positions.has('FREE') || positions.has('PAID'));
 }
 
 function classifyFeatureSourceComparison(
-  kind: 'CONFLICT' | 'DIFFERENT_CONDITIONS',
   featureName: string,
   featurePhrase: string,
   first: ResearchAnchor,
@@ -545,7 +584,7 @@ function classifyFeatureSourceComparison(
     return 'NEEDS_REVIEW';
   }
   if (quotesHaveDistinctConditions(firstClaim, secondClaim)) return 'DIFFERENT_CONDITIONS';
-  if (kind === 'CONFLICT' && !(assertsFreePrice(firstClaim) && assertsFreePrice(secondClaim))) return 'CONFLICT';
+  if (opposedFeaturePositions(firstClaim, secondClaim)) return 'CONFLICT';
   return 'NEEDS_REVIEW';
 }
 
@@ -1063,7 +1102,7 @@ export class ProductResearchService {
     const comparisons = new Map<string, ResearchFeatureSourceComparison>();
     for (const [index, pair] of raw.entries()) {
       const pairField = `${field}[${index}]`;
-      const { kind, anchors, featurePhrase } = readFeatureSourceComparison(pair, pairField);
+      const { anchors, featurePhrase } = readFeatureSourceComparison(pair, pairField);
       const [quotedFirst, quotedSecond] = ProductResearchService.validateAnchors(
         anchors,
         sourceById,
@@ -1078,7 +1117,7 @@ export class ProductResearchService {
       const firstKey = JSON.stringify([first.sourceId, first.excerpt]);
       const secondKey = JSON.stringify([second.sourceId, second.excerpt]);
       const key = JSON.stringify(firstKey < secondKey ? [firstKey, secondKey] : [secondKey, firstKey]);
-      const comparisonKind = classifyFeatureSourceComparison(kind, featureName, featurePhrase, first, second, support);
+      const comparisonKind = classifyFeatureSourceComparison(featureName, featurePhrase, first, second, support);
       const retainedKind = comparisons.get(key)?.kind;
       if (
         retainedKind === undefined ||

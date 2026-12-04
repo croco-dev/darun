@@ -11,7 +11,7 @@ const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고
 const comparisonContrast = /\b(?:but|while|although)\b|반면|하지만/u;
 const comparisonPredicate =
   /^(?:both\s+)?(?:does|doesn|do|don|can|cannot|may|will|now|currently|never|no longer|is|are|has|have|offers?|supports?|provides?|includes?|charges?|requires?|allows?|lets?|features?|omits?|limits?|restricts?)\b/u;
-const comparisonSubjectParticles = ['은', '는', '이', '가'];
+const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '에서도', '에서만'];
 const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|additional fee|extra fee) is required$/u;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
@@ -107,6 +107,18 @@ function startsWithSharedComparisonSubject(words: string, names: string[]): bool
   );
 }
 
+function beginsWithTargetComparisonClaim(excerpt: string, targetNames: Set<string>): boolean {
+  const claimWords = productWords(comparisonExcerptClaim(excerpt));
+  return [...targetNames].some(name => startsWithComparisonSubject(claimWords, name));
+}
+
+function mentionsFeatureProduct(words: string, name: string, purpose: AttributionPurpose): boolean {
+  if (mentionsName(words, name)) return true;
+  return (
+    purpose === 'comparison' && comparisonSubjectParticles.some(particle => containsName(words, `${name}${particle}`))
+  );
+}
+
 function inspectComparisonAttribution(excerpt: string, names: string[], competingNames: string[]) {
   const claim = comparisonExcerptClaim(excerpt);
   const claimWords = productWords(claim);
@@ -151,6 +163,25 @@ function needsTargetAttributionReview(
   );
 }
 
+function classifyNamedTargetQuote(
+  quote: { excerpt: string; words: string; names: string[]; sourceUrl: URL },
+  target: { inputUrl: URL; pathName: string; names: Set<string> },
+  purpose: AttributionPurpose
+): FeatureProductScope | undefined {
+  const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
+  const citedPath = productPath(quote.sourceUrl).name;
+  if (
+    identifiesOtherProductPage(target.inputUrl, target.pathName, quote.sourceUrl, citedPath) &&
+    mentionsFeatureProduct(quote.words, citedPath, purpose)
+  ) {
+    return missingTarget;
+  }
+  const competingNames = quote.names.filter(product => !target.names.has(product));
+  if (!needsTargetAttributionReview(quote.excerpt, quote.words, quote.names, competingNames, purpose)) return 'TARGET';
+  if (purpose === 'comparison' && beginsWithTargetComparisonClaim(quote.excerpt, target.names)) return 'UNCONFIRMED';
+  return competingNames.length ? missingTarget : 'UNCONFIRMED';
+}
+
 export function createFeatureProductScope(inputUrl: URL, name: string, identitySources: string[]) {
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
@@ -175,6 +206,7 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     targetNames.clear();
   }
 
+  const target = { inputUrl, pathName, names: targetNames };
   return (
     rawNames: unknown,
     excerpt: string,
@@ -187,21 +219,14 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     }
     if (rawNames.length === 0) return classifyUnnamedQuote(purpose, inputUrl, targetNames, sourceUrl);
     const excerptWords = productWords(excerpt);
-    const mentioned = (product: string) => mentionsName(excerptWords, product);
+    const mentioned = (product: string) => mentionsFeatureProduct(excerptWords, product, purpose);
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
     if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
     if (purpose === 'comparison' && comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING')
       return undefined;
     if (names.some(product => targetNames.has(product))) {
-      const citedPathName = productPath(citedUrl).name;
-      if (identifiesOtherProductPage(inputUrl, pathName, citedUrl, citedPathName) && mentioned(citedPathName)) {
-        // A sibling product's page can mention integrations. Keep the quote available for review.
-        return missingTarget;
-      }
-      const competingNames = names.filter(product => !targetNames.has(product));
-      if (!needsTargetAttributionReview(excerpt, excerptWords, names, competingNames, purpose)) return 'TARGET';
-      return competingNames.length ? missingTarget : 'UNCONFIRMED';
+      return classifyNamedTargetQuote({ excerpt, words: excerptWords, names, sourceUrl: citedUrl }, target, purpose);
     }
     if ([...targetNames].some(mentioned)) return missingTarget;
     return names.some(product => identifiesOtherProductPage(inputUrl, pathName, citedUrl, product))

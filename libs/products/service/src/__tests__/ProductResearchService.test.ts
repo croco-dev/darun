@@ -53,6 +53,12 @@ describe('quoted comparison conditions', () => {
     ['CSV export helps teams plan reporting.', 'CSV export lets managers plan reporting.', false],
     ['CSV export is free on the Business Plus plan.', 'CSV export costs extra on the Enterprise Plus plan.', true],
     ['CSV export is free on the Business or Enterprise plan.', 'CSV export costs extra on the Business plan.', false],
+    ['Business/Enterprise 플랜에서 CSV 내보내기는 무료입니다.', 'Business 플랜에서 CSV 내보내기는 유료입니다.', false],
+    [
+      'CSV export is free on the Business plan.',
+      'CSV export costs extra on the Business plan to subsidize free export on the Personal plan.',
+      false,
+    ],
     ['CSV export is free in the EU region.', 'CSV export costs extra in the European Union region.', false],
     ['CSV export is free in the US region.', 'CSV export costs extra in the North America region.', false],
     ['In North America, CSV export is free.', 'In South America, CSV export costs extra.', true],
@@ -79,8 +85,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
     [
       'CONFLICT',
       'CSV 내보내기',
-      'Linear는 Business 플랜에서 CSV 내보내기 기능을 무료로 제공합니다.',
-      'Linear는 Business 플랜에서 CSV 내보내기 기능을 무료로 제공하지 않습니다.',
+      'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공합니다.',
+      'Linear에서는 Business 플랜에서 CSV 내보내기에 별도 비용을 부과합니다.',
     ],
     [
       'DIFFERENT_CONDITIONS',
@@ -111,6 +117,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
       '채팅',
       'Linear는 Personal 플랜에서 채팅 기능을 무료로 제공합니다.',
       'Linear는 Business 플랜에서 채팅 기능에 별도의 비용을 부과합니다.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
+      'CSV 내보내기',
+      'Linear는 개인용 요금제에서 CSV 내보내기를 무료로 제공합니다.',
+      'Linear는 기업용 요금제에서 CSV 내보내기에 별도 비용을 부과합니다.',
     ],
   ])('같은 기능의 출처별 원문을 %s 쌍으로 보존한다', (kind, featureName, firstExcerpt, secondExcerpt) => {
     const unrelatedExcerpt = 'Linear imports from Calendar, and Calendar charges extra for CSV export on Business.';
@@ -186,7 +198,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(
       build([first, second], { comparisons: [{ kind: swappedKind, anchors: [first, second] }] }).features[0]
         ?.sourceComparisons
-    ).toMatchObject([{ kind: kind === 'CONFLICT' ? 'NEEDS_REVIEW' : 'DIFFERENT_CONDITIONS' }]);
+    ).toMatchObject([{ kind }]);
     expect(
       build([first, { ...second, excerpt: otherProductExcerpt, productNames: ['Calendar'] }], {
         second: otherProductExcerpt,
@@ -200,6 +212,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
         { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt }] },
       ]);
     }
+    const competingClaim = `Linear does not support ${featureName}, but Calendar does.`;
+    expect(
+      build([first, { ...second, excerpt: competingClaim, productNames: ['Linear', 'Calendar'] }], {
+        second: competingClaim,
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: competingClaim }] }]);
     const unnamedExcerpt = 'CSV export requires an extra fee on the Business plan.';
     const unnamedQuote = { ...second, excerpt: unnamedExcerpt, productNames: [] };
     expect(build([first, unnamedQuote], { second: unnamedExcerpt }).features[0]?.sourceComparisons).toMatchObject([
@@ -279,6 +297,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
           comparisons: [
             { kind: 'CONFLICT', anchors: [audienceFirst, audienceSecond], featurePhrase: 'enterprise customers' },
           ],
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+      const equivalentFree = 'Linear offers CSV export free of charge to paid customers on the Business plan.';
+      const directFree = 'Linear offers free CSV export on the Business plan.';
+      const samePlanQuotes = [
+        { ...first, excerpt: directFree },
+        { ...second, excerpt: equivalentFree },
+      ];
+      expect(
+        build(samePlanQuotes, {
+          first: directFree,
+          second: equivalentFree,
+          comparisons: [{ kind: 'CONFLICT', anchors: samePlanQuotes }],
         }).features[0]?.sourceComparisons
       ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
     }

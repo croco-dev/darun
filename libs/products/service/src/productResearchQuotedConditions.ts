@@ -1,9 +1,9 @@
-const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|at|by|of|and|or)\b)[\p{L}\p{N}-]+`;
+const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
 const englishPlan = new RegExp(
-  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plan|tier)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until)\b)`,
+  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plan|tier)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
   'giu'
 );
-const koreanPlan = /([\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*)\s+(?:플랜|요금제)/gu;
+const koreanPlan = /([A-Z][A-Za-z0-9-]*(?:\s+[A-Z][A-Za-z0-9-]*){0,3}|[\p{Script=Hangul}\d-]+)\s+(?:플랜|요금제)/gu;
 const quotedDate =
   /(?:\b(?:as of|effective)\s+(\d{4}(?:-\d{2}(?:-\d{2})?)?)\b|(\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?)\s*기준)/giu;
 const leadingCondition =
@@ -51,6 +51,7 @@ function oneValue<T>(values: T[]): T | undefined {
 
 function planName(excerpt: string): string | undefined {
   const all = [...excerpt.matchAll(englishPlan), ...excerpt.matchAll(koreanPlan)];
+  if (all.some(match => /[/／]\s*$/u.test(excerpt.slice(0, match.index)))) return undefined;
   const name = oneValue(all.map(match => normalizedLabel(match[1]!)));
   return name && !genericPlans.has(name) && !/\b(?:and|or)\b|및|또는/u.test(name) ? name : undefined;
 }
