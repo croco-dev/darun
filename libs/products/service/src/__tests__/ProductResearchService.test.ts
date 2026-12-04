@@ -575,6 +575,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         sourceIndex?: number;
         proposalIndex?: number;
         external?: boolean;
+        summary?: string;
       }[],
       separateProposals = false
     ) => {
@@ -593,7 +594,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
         productNames: [otherProduct ? 'Calendar' : 'Linear'],
         ...(availabilityHold ? { availabilityHold } : {}),
       }));
-      const feature = { ...payload.features[0], name: 'CSV export' };
+      const feature = {
+        ...payload.features[0],
+        name: 'CSV export',
+        summary: quotes[0]?.summary ?? payload.features[0]!.summary,
+      };
       return ProductResearchService.buildDraftValidator({
         raw: {
           ...payload,
@@ -703,6 +708,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
     ]) {
       expect(draft([{ original: scheduled }, { original }]).features).toEqual([]);
     }
+    const ambiguousAudience =
+      'On April 2, 2020, Linear officially released CSV export, while eligibility is determined case by case.';
+    expect(draft([{ original: scheduled }, { original: ambiguousAudience }]).features).toEqual([]);
+    const staleContent = draft([{ original: release, summary: 'Only invited users can try CSV export.' }]);
+    expect(staleContent.features).toEqual([]);
+    expect(staleContent.heldFeatures?.[0]?.availability).toMatchObject({
+      stage: 'REVIEW_REQUIRED',
+      anchor: { excerpt: release },
+    });
+    const clippedRelease = 'On April 2, 2020, Linear CSV export is generally available';
+    expect(
+      draft([
+        { original: scheduled },
+        { original: `${clippedRelease} to the first 50 workspaces.`, excerpt: clippedRelease },
+      ]).features
+    ).toEqual([]);
     const qualifiedTrial = 'Linear made CSV export generally available as an experimental trial.';
     expect(draft([{ original: qualifiedTrial }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     const ordinaryAvailability = 'Linear CSV export is now available.';
@@ -777,8 +798,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ]).features[0]?.availability?.stage
     ).toBe('RELEASED');
     const retrospective =
-      'Linear CSV export was previously in private beta, but Linear CSV export is now generally available to all customers.';
+      'Linear CSV export was in private beta, but Linear CSV export is now generally available to all customers.';
     expect(draft([{ original: retrospective }]).features[0]?.availability?.stage).toBe('RELEASED');
+    const noDateGraduation = 'Linear released CSV export out of beta.';
+    expect(draft([{ original: initialBeta }, { original: noDateGraduation }]).features[0]?.availability?.stage).toBe(
+      'RELEASED'
+    );
+    expect(
+      draft([
+        { original: `${beta} ${noDateGraduation}`, excerpt: beta },
+        { original: noDateGraduation, sourceIndex: 0 },
+      ]).features[0]?.availability?.stage
+    ).toBe('RELEASED');
+    const quotedRestrictionDate = 'Only workspace admins who joined before January 1, 2019 can participate.';
+    expect(
+      draft([{ original: release }, { original: `${initialBeta} ${quotedRestrictionDate}`, excerpt: initialBeta }])
+        .features
+    ).toEqual([]);
     const externalHold =
       'On May 3, 2020, Linear CSV export remains in private beta and is not available to general users.';
     expect(draft([{ original: release }, { original: externalHold, external: true }]).features).toEqual([]);
@@ -800,6 +836,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     ).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: earlierThanForecast } });
     for (const original of [
       release,
+      'On April 2, 2020, Linear announced the general availability of CSV export.',
       'Linear CSV export was released to all customers on April 2, 2020.',
       'Linear는 2020년 4월 2일에 CSV export를 정식 출시했습니다.',
       'On April 2, 2020, Linear made CSV export generally available to all customers.',

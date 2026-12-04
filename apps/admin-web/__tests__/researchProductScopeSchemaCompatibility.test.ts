@@ -53,9 +53,11 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
       ...job,
       result: {
         ...job.result,
+        heldFeatures: null,
         features: [
           {
             anchors: [{ ...anchor, productScope: null }],
+            availability: null,
             ...(fixture.operation === 'ProductResearchJobWorkspace' ? { scopeAnchors: null } : {}),
           },
         ],
@@ -80,6 +82,14 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
                 message: 'Cannot query field "productScope" on type "ResearchAnchorGraph".',
                 extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
               },
+              {
+                message: 'Cannot query field "availability" on type "ResearchFeatureGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+              {
+                message: 'Cannot query field "heldFeatures" on type "ProductResearchDraftGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
               ...(fixture.operation === 'ProductResearchJobWorkspace'
                 ? [
                     {
@@ -95,6 +105,8 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
       }
       expect(query).toContain('excerpt');
       expect(query).not.toContain('scopeAnchors');
+      expect(query).not.toContain('availability');
+      expect(query).not.toContain('heldFeatures');
       expect(query).toContain('promptVersion');
       return Response.json({ data: fixture.response(job) });
     });

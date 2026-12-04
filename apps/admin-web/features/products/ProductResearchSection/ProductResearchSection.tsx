@@ -161,6 +161,11 @@ const PRODUCT_RESEARCH_JOB = gql`
             excerpt
             productScope
           }
+          scopeAnchors {
+            sourceId
+            excerpt
+            productScope
+          }
           availability {
             stage
             anchor {

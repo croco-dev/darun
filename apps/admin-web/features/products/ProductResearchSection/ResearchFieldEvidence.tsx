@@ -16,6 +16,7 @@ export type ResearchFeatureAvailabilityEvidence = {
 export type HeldResearchFeature = ResearchEvidence & {
   name: string;
   availability: ResearchFeatureAvailabilityEvidence | null;
+  scopeAnchors?: ResearchEvidence['anchors'] | null;
 };
 
 export type ResearchSource = { id: string; title: string; url: string; hostname: string; relationToInput?: string };
@@ -158,18 +159,30 @@ export function HeldResearchFeatures({
         출시 확인이 필요한 기능
       </h3>
       <ul className="grid gap-3">
-        {features.map((feature, index) => (
-          <li key={index} className="min-w-0 space-y-2 rounded-lg border border-dark-200 p-3">
-            <p className="break-words font-medium">{feature.name}</p>
-            <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
-            <ResearchFieldEvidence
-              field={{ targetId: `${id}-feature-${index}`, label: feature.name, evidence: feature }}
-              sources={sources}
-            >
-              {null}
-            </ResearchFieldEvidence>
-          </li>
-        ))}
+        {features.map((feature, index) => {
+          const allAnchors = new Map(
+            [...(feature.anchors ?? []), ...(feature.scopeAnchors ?? [])].map(anchor => [
+              `${anchor.sourceId}:${anchor.excerpt}`,
+              anchor,
+            ])
+          );
+          return (
+            <li key={index} className="min-w-0 space-y-2 rounded-lg border border-dark-200 p-3">
+              <p className="break-words font-medium">{feature.name}</p>
+              <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
+              <ResearchFieldEvidence
+                field={{
+                  targetId: `${id}-feature-${index}`,
+                  label: feature.name,
+                  evidence: { ...feature, anchors: [...allAnchors.values()] },
+                }}
+                sources={sources}
+              >
+                {null}
+              </ResearchFieldEvidence>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

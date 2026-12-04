@@ -1555,7 +1555,10 @@ describe('admin research workspace flow', () => {
       name,
       summary: excerpt,
       anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
-      scopeAnchors: [],
+      scopeAnchors:
+        stage === 'LIMITED_BETA'
+          ? [{ sourceId: 's1', excerpt: '하루에 500행까지 내보낼 수 있습니다.', productScope: 'TARGET' }]
+          : [],
       availability: { stage, anchor: { sourceId: 's1', excerpt } },
     }));
     scenario.jobResponses = [
@@ -1587,6 +1590,8 @@ describe('admin research workspace flow', () => {
     expect(within(beta.parentElement!).getByText(proposals[1]!.summary, { selector: 'blockquote' })).toBeTruthy();
     const holds = screen.getByRole('region', { name: '출시 확인이 필요한 기능' });
     expect(within(holds).queryByRole('checkbox')).toBeNull();
+    fireEvent.click(within(holds).getByText('파일 내보내기 근거', { exact: true }));
+    expect(within(holds).getByText('하루에 500행까지 내보낼 수 있습니다.', { selector: 'blockquote' })).toBeTruthy();
     expect(screen.getAllByRole('checkbox', { name: /기능 .* 등록에 포함/ })).toHaveLength(1);
     fireEvent.change(document.querySelector('input[name="review-logo-url"]')!, {
       target: { value: 'https://linear.app/logo.png' },

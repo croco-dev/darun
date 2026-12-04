@@ -62,6 +62,11 @@ const WORKSPACE = gql`
               excerpt
               productScope
             }
+            scopeAnchors {
+              sourceId
+              excerpt
+              productScope
+            }
             availability {
               stage
               anchor {

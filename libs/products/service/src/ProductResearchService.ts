@@ -57,6 +57,7 @@ import {
   withoutQuotedConditions,
 } from './productResearchQuotedConditions';
 import {
+  classifyResearchFeatureAvailability,
   determineResearchFeatureAvailability,
   normalizeResearchFeatureName,
   researchAvailabilityHolds,
@@ -1150,19 +1151,21 @@ export class ProductResearchService {
         for (const candidate of candidates) selectableFeatures.set(candidate.index, candidate.feature);
         continue;
       }
-      const { citedAnchor, ...stageEvidence } = availability;
+      const { citedAnchor, eventExcerpt: _event, ...stageEvidence } = availability;
       const citedCandidate = candidates.find(candidate => candidate.availabilityAnchors.includes(citedAnchor));
       const evidence = new Map(
         candidates.flatMap(candidate =>
           candidate.feature.anchors.map(anchor => [`${anchor.sourceId}:${anchor.excerpt}`, anchor] as const)
         )
       );
-      const resolved = {
-        ...(citedCandidate?.feature ?? first.feature),
-        anchors: [...evidence.values()],
-        availability: stageEvidence,
-      };
-      if (availability.stage === 'RELEASED') selectableFeatures.set(first.index, resolved);
+      const selected = citedCandidate?.feature ?? first.feature;
+      const descriptionStage = classifyResearchFeatureAvailability(`${selected.name} ${selected.summary}`);
+      const stage =
+        stageEvidence.stage === 'RELEASED' && descriptionStage && descriptionStage !== 'RELEASED'
+          ? 'REVIEW_REQUIRED'
+          : stageEvidence.stage;
+      const resolved = { ...selected, anchors: [...evidence.values()], availability: { ...stageEvidence, stage } };
+      if (stage === 'RELEASED') selectableFeatures.set(first.index, resolved);
       else heldFeatures.push(resolved);
     }
 

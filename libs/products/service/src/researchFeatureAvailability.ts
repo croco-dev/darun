@@ -18,11 +18,11 @@ const beta =
 const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
-  /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program)|hand[- ]picked group|a handful of|design partners|subject to approval)\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,75}\bonly\b|\bonly\b[^.!?]{0,75}\b(?:can (?:use|access|participate)|(?:have|has) access|eligible)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
+  /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program)|hand[- ]picked group|a handful of|design partners|subject to approval)\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,75}\bonly\b|\bonly\b[^.!?]{0,75}\b(?:can (?:use|access|participate|try)|(?:have|has) access|eligible)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
 const planned =
   /\b(?:upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|target (?:date|release)|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled) (?:for|to)|plans? to|set to|expected to|not yet|(?:release|launch) date|(?:launches|releases|rolls out|goes live|ships) (?:on|in|next)|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|add|introduce|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const released =
-  /\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:released|launched)\b)\b|정식\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다/iu;
+  /\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|announced the general availability of|(?:released|launched)\b)\b|정식\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다/iu;
 const negatedRelease =
   /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when|once|unless|until|provided that|pending approval)\b|(?:미출시|아니|않|취소|중단)/iu;
 const continuation =
@@ -46,12 +46,13 @@ const numericDate = /\b(20\d{2})[-.](\d{1,2})[-.](\d{1,2})\b|\b(20\d{2})년\s*(\
 
 const dayFirstDate = new RegExp(`\\b(\\d{1,2})\\s+(${months.join('|')})\\s+(20\\d{2})\\b`, 'gi');
 const eligibility = /\b(?:only|restricted|limited|participat\w*|eligible)\b|대상|초대|한정|전용|참여|제한/iu;
+const historicalBeta = /\b(?:was|were) (?:previously )?in (?:(?:private|public) )?(?:beta|preview)\b/iu;
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
 
-function classify(excerpt: string): ResearchFeatureAvailability['stage'] | undefined {
+export function classifyResearchFeatureAvailability(excerpt: string): ResearchFeatureAvailability['stage'] | undefined {
   let text = excerpt.replace(betaTransition, '');
   if (released.test(text)) {
-    text = text.replace(/\b(?:was|were) previously in (?:(?:private|public) )?(?:beta|preview)\b/giu, '');
+    text = text.replace(historicalBeta, '');
   }
   if (planned.test(text) || (numericDate.test(text) && /(?:출시|공개|제공|지원)\s*(?:됩니다|합니다)/u.test(text))) {
     return 'PLANNED';
@@ -143,8 +144,10 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
   const feature = normalizeResearchFeatureName(featureName);
   if (!product || !feature) return;
 
-  return excerpt.split(contrast).find(clause => {
-    if (classify(clause) !== 'RELEASED') return false;
+  const clauses = excerpt.split(contrast);
+  if (clauses.length > 1 && (clauses.length !== 2 || !historicalBeta.test(clauses[0]!))) return;
+  return clauses.find(clause => {
+    if (classifyResearchFeatureAvailability(clause) !== 'RELEASED') return false;
     const text = normalizeResearchFeatureName(normalizeDayFirstDate(clause.trim()).replace(leadingDate, ''));
     const productSubject = ['', '의', '은', '는', '이', '가']
       .map(suffix => `${product}${suffix} `)
@@ -174,17 +177,32 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
       const prefix = 'generally available';
       if (tail?.startsWith(prefix) && confirmsGeneralRelease(tail.slice(prefix.length).trim())) return true;
     }
-    const object = /^(?:(?:has|have) )?(?:now )?(?:officially )?(?:released|launched) (?:its |the |our )?(.+)$/u.exec(
-      clauseAfterProduct
-    )?.[1];
+    const object =
+      /^(?:(?:has|have) )?(?:now )?(?:(?:officially )?(?:released|launched)|announced the general availability of) (?:its |the |our )?(.+)$/u.exec(
+        clauseAfterProduct
+      )?.[1];
     const tail = object === undefined ? undefined : featurePredicate(object, feature);
     return confirmsGeneralRelease(tail);
   });
 }
 
-function currentRelease(release: ResearchAnchor, earlier: ResearchFeatureAvailability): boolean {
-  const releaseDate = quotedDateRange(release.excerpt);
-  const earlierText = normalizeDayFirstDate(earlier.anchor.excerpt);
+type ClassifiedExcerpt = {
+  excerpt: string;
+  eventExcerpt: string;
+  stage: ResearchFeatureAvailability['stage'] | undefined;
+};
+type AvailabilityDecision = ResearchFeatureAvailability & {
+  citedAnchor: ResearchAvailabilityAnchor;
+  eventExcerpt: string;
+};
+
+function currentRelease(
+  release: AvailabilityDecision,
+  earlier: AvailabilityDecision,
+  sources: Map<string, NormalizedResearchSource>
+): boolean {
+  const releaseDate = quotedDateRange(release.eventExcerpt);
+  const earlierText = normalizeDayFirstDate(earlier.eventExcerpt);
   const statedDate = leadingDate.exec(earlierText)?.[0];
   const earlierDate = quotedDateRange(statedDate ?? earlierText);
   if (releaseDate && earlierDate) {
@@ -193,41 +211,59 @@ function currentRelease(release: ResearchAnchor, earlier: ResearchFeatureAvailab
       (earlier.stage === 'PLANNED' && !statedDate && releaseDate[0] === earlierDate[1])
     );
   }
-  if (earlierDate && !releaseDate) return false;
-  return (
-    release.sourceId === earlier.anchor.sourceId &&
-    (betaTransition.test(release.excerpt) || followsEarlierStage.test(release.excerpt))
-  );
+  const transition =
+    betaTransition.test(release.anchor.excerpt) ||
+    followsEarlierStage.test(release.anchor.excerpt) ||
+    historicalBeta.test(release.anchor.excerpt);
+  if (!transition) return false;
+  if (earlierDate && !releaseDate) {
+    const source = sources.get(release.anchor.sourceId);
+    if (!source || earlier.anchor.sourceId !== release.anchor.sourceId) return false;
+    return [source.snippet, ...source.extraSnippets].some(passage => {
+      const text = normalizeReviewedResearchText(passage);
+      const earlierPosition = text.indexOf(earlier.eventExcerpt);
+      return earlierPosition >= 0 && text.indexOf(release.eventExcerpt) > earlierPosition;
+    });
+  }
+  const relatedTransition =
+    release.anchor.sourceId === earlier.anchor.sourceId ||
+    [release.anchor.sourceId, earlier.anchor.sourceId].every(
+      id => sources.get(id)?.relationToInput === 'INPUT_HOST_MATCH'
+    );
+  return relatedTransition;
 }
-
-type ClassifiedExcerpt = { excerpt: string; stage: ResearchFeatureAvailability['stage'] | undefined };
 
 function sourceContexts(anchor: ResearchAvailabilityAnchor, source: NormalizedResearchSource): ClassifiedExcerpt[] {
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
     const parts = Array.from(sentences.segment(normalizeReviewedResearchText(passage)), item => item.segment.trim());
     return parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       if (!sentence.includes(anchor.excerpt)) return [];
-      const detected = classify(sentence);
+      const detected = classifyResearchFeatureAvailability(sentence);
       const stage = !detected || detected === 'RELEASED' ? (anchor.availabilityHold ?? detected) : detected;
       if (stage === 'LIMITED_BETA') {
         const following = parts.slice(index + 1);
-        const nextRelease = following.findIndex(part => classify(part) === 'RELEASED');
+        const nextRelease = following.findIndex(part => classifyResearchFeatureAvailability(part) === 'RELEASED');
         const details = nextRelease < 0 ? following : following.slice(0, nextRelease);
-        return [{ excerpt: [sentence, ...details].join(' '), stage }];
+        return [{ excerpt: [sentence, ...details].join(' '), eventExcerpt: sentence, stage }];
       }
       const next = parts[index + 1];
       const addsRestriction =
         next &&
-        continuation.test(next) &&
-        (betaAudience.test(next) || eligibility.test(next) || restrictedAvailability.test(next));
+        (restrictedAvailability.test(next) ||
+          (eligibility.test(next) && betaAudience.test(next)) ||
+          (continuation.test(next) && (betaAudience.test(next) || eligibility.test(next))));
       return addsRestriction
-        ? [{ excerpt: `${sentence} ${next}`, stage: stage === 'PLANNED' ? stage : ('REVIEW_REQUIRED' as const) }]
-        : [{ excerpt: sentence, stage }];
+        ? [
+            {
+              excerpt: `${sentence} ${next}`,
+              eventExcerpt: sentence,
+              stage: stage === 'PLANNED' ? stage : 'REVIEW_REQUIRED',
+            },
+          ]
+        : [{ excerpt: sentence, eventExcerpt: sentence, stage }];
     });
   });
 }
-
-type AvailabilityDecision = ResearchFeatureAvailability & { citedAnchor: ResearchAvailabilityAnchor };
 
 export function determineResearchFeatureAvailability(
   featureName: string,
@@ -245,22 +281,36 @@ export function determineResearchFeatureAvailability(
     const states =
       contexts.length > 0
         ? contexts
-        : [{ excerpt: anchor.excerpt, stage: classify(anchor.excerpt) ?? anchor.availabilityHold }];
-    for (const { stage, excerpt } of states) {
-      if (stage && stage !== 'RELEASED')
-        held.push({ stage, anchor: { sourceId, productScope, excerpt }, citedAnchor: anchor });
+        : [
+            {
+              excerpt: anchor.excerpt,
+              eventExcerpt: anchor.excerpt,
+              stage: classifyResearchFeatureAvailability(anchor.excerpt) ?? anchor.availabilityHold,
+            },
+          ];
+    for (const { stage, excerpt, eventExcerpt } of states) {
+      if (stage && stage !== 'RELEASED') {
+        held.push({ stage, anchor: { sourceId, productScope, excerpt }, citedAnchor: anchor, eventExcerpt });
+      }
     }
     if (anchor.productScope === 'TARGET' && states.every(({ stage }) => stage === 'RELEASED')) {
-      const release = findFeatureRelease(anchor.excerpt, featureName, productName)?.trim();
-      if (release) {
-        releases.push({ stage: 'RELEASED', anchor: { sourceId, productScope, excerpt: release }, citedAnchor: anchor });
+      const proofs = states.map(state => findFeatureRelease(state.excerpt, featureName, productName)?.trim());
+      const [proof] = proofs;
+      if (proof && proofs.every(candidate => candidate === proof)) {
+        releases.push({
+          stage: 'RELEASED',
+          anchor: { sourceId, productScope, excerpt: states[0]!.excerpt },
+          citedAnchor: anchor,
+          eventExcerpt: proof,
+        });
       } else if (
         ` ${normalizeResearchFeatureName(anchor.excerpt)} `.includes(` ${normalizeResearchFeatureName(featureName)} `)
       ) {
         held.push({
           stage: 'REVIEW_REQUIRED',
-          anchor: { sourceId, productScope, excerpt: anchor.excerpt },
+          anchor: { sourceId, productScope, excerpt: states[0]!.excerpt },
           citedAnchor: anchor,
+          eventExcerpt: states[0]!.eventExcerpt,
         });
       }
     }
@@ -274,7 +324,7 @@ export function determineResearchFeatureAvailability(
             !` ${normalizeResearchFeatureName(candidate.anchor.excerpt)} `.includes(
               ` ${normalizeResearchFeatureName(productName)} `
             )) ||
-          currentRelease(release.anchor, candidate)
+          currentRelease(release, candidate, sources)
       )
     ) ??
     held.find(candidate => candidate.stage === 'LIMITED_BETA') ??

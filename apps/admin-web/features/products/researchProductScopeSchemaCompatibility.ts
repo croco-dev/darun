@@ -37,19 +37,14 @@ function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
 
 const productScopeFields = new Map([
   ['ResearchAnchorGraph', new Set(['productScope'])],
-  ['ResearchFeatureGraph', new Set(['availability'])],
+  ['ResearchFeatureGraph', new Set(['scopeAnchors', 'sourceComparisons', 'availability'])],
   ['ProductResearchDraftGraph', new Set(['heldFeatures'])],
 ]);
-const registrationFields = new Map([
-  ...productScopeFields,
-  ['ResearchFeatureGraph', new Set(['scopeAnchors', 'sourceComparisons', 'availability'])],
-]);
-
 // Admin web can deploy before the API adds productScope to research citations.
 export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
   const registration = operation.operationName === 'ProductResearchJobWorkspace';
   if (!registration && operation.operationName !== 'AdminProductFeatureResearchWorkspace') return;
-  const missing = getMissingGraphQLFields(error, registration ? registrationFields : productScopeFields);
+  const missing = getMissingGraphQLFields(error, productScopeFields);
   if (!missing) return;
 
   const retry = {
