@@ -10,14 +10,14 @@ const beta = /\b(?:beta|early access)\b|베타|얼리\s*액세스/iu;
 const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
-  /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist)\b|\b(?:available|open|accessible)\s+(?:only\s+)?(?:to|for)\s+invited\b|\b(?:available|open|accessible)\s+only\s+(?:to|for)\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
+  /\b(?:invite[- ]only|by invitation only|(?:restricted|limited) to invited|limited rollout|waitlist)\b|\b(?:available|open|accessible)\s+(?:only\s+)?(?:to|for)\s+invited\b|\b(?:available|open|accessible)\s+only\s+(?:to|for)\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
 const planned =
-  /\b(?:upcoming|coming soon|(?:planned|scheduled) (?:for|to)|plans? to|set to|expected to|not yet|(?:release|launch) date|(?:launches|releases) on|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|아직[^.!?]*(?:않|없)/iu;
+  /\b(?:upcoming|coming soon|(?:planned|scheduled) (?:for|to)|plans? to|set to|expected to|not yet|(?:release|launch) date|(?:launches|releases|rolls out|goes live|ships) on|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|아직[^.!?]*(?:않|없)/iu;
 const released =
   /\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:released|launched)\b[^.!?]{0,100}\bto all (?:users|customers|workspaces))\b|정식\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다/iu;
 const negatedRelease = /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when)\b|(?:미출시|아니|않|취소|중단)/iu;
 const continuation =
-  /^(?:(?:the|this) (?:beta|preview)|access|participation|(?:이번|해당|이)\s*베타|참여\s*대상|이용\s*대상)/iu;
+  /^(?:(?:the|this) (?:beta|preview)|access|participation|only|(?:이번|해당|이)\s*베타|참여\s*대상|이용\s*대상)/iu;
 const months = [
   'January',
   'February',
@@ -35,34 +35,48 @@ const months = [
 const writtenDate = new RegExp(`\\b(${months.join('|')})\\s+(?:(\\d{1,2}),?\\s+)?(20\\d{2})\\b`, 'i');
 const numericDate = /\b(20\d{2})[-.](\d{1,2})[-.](\d{1,2})\b|\b(20\d{2})년\s*(\d{1,2})월(?:\s*(\d{1,2})일)?/u;
 
+const dayFirstDate = new RegExp(`\\b(\\d{1,2})\\s+(${months.join('|')})\\s+(20\\d{2})\\b`, 'gi');
+const eligibility = /\b(?:only|restricted|limited|participat\w*|eligible)\b|대상|초대|한정|전용|참여|제한/iu;
+const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
+
 function classify(excerpt: string): ResearchFeatureAvailability['stage'] | undefined {
   const text = excerpt.replace(betaTransition, '');
-  if (planned.test(text)) return 'PLANNED';
-  if (beta.test(text) || restrictedAvailability.test(text)) return 'LIMITED_BETA';
+  if (planned.test(text) || (numericDate.test(text) && /(?:출시|공개|제공|지원)\s*(?:됩니다|합니다)/u.test(text))) {
+    return 'PLANNED';
+  }
+  if (beta.test(text)) return 'LIMITED_BETA';
+  if (restrictedAvailability.test(text)) return 'REVIEW_REQUIRED';
   if (released.test(text)) return negatedRelease.test(text) ? 'PLANNED' : 'RELEASED';
 }
 
-function quotedDateRange(excerpt: string): readonly [number, number] | undefined {
-  const numberDates = [...excerpt.matchAll(new RegExp(numericDate, 'gu'))];
-  const wordDates = [...excerpt.matchAll(new RegExp(writtenDate, 'gi'))];
-  if (numberDates.length + wordDates.length > 1) return;
-  const [numbers] = numberDates;
-  const [words] = wordDates;
-  const yearOnly = /\b(?:in|as of) (20\d{2})\b|\b(20\d{2})년/u.exec(excerpt);
-  const year = Number(numbers?.[1] ?? numbers?.[4] ?? words?.[3] ?? yearOnly?.[1] ?? yearOnly?.[2]);
-  if (!year) return;
-  const month = numbers
-    ? Number(numbers[2] ?? numbers[5])
-    : words
-      ? months.findIndex(name => name.toLowerCase() === words[1]!.toLowerCase()) + 1
-      : 0;
-  const dayText = numbers?.[3] ?? numbers?.[6] ?? words?.[2];
-  const day = dayText === undefined ? undefined : Number(dayText);
-  if ((numbers && !month) || month > 12 || (day !== undefined && day < 1)) return;
+function dateRange(year: number, month?: number, day?: number): readonly [number, number] | undefined {
   if (!month) return [Date.UTC(year, 0, 1), Date.UTC(year, 11, 31)];
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  if (day !== undefined && day > last) return;
+  if (month < 1 || month > 12 || (day !== undefined && (day < 1 || day > last))) return;
   return [Date.UTC(year, month - 1, day ?? 1), Date.UTC(year, month - 1, day ?? last)];
+}
+
+function normalizeDayFirstDate(excerpt: string): string {
+  return excerpt.replace(dayFirstDate, '$2 $1, $3');
+}
+
+function quotedDateRange(excerpt: string): readonly [number, number] | undefined {
+  const text = normalizeDayFirstDate(excerpt);
+  const monthNumber = (name: string) => months.findIndex(month => month.toLowerCase() === name.toLowerCase()) + 1;
+  const ranges = [
+    ...Array.from(text.matchAll(new RegExp(numericDate, 'gu')), date =>
+      dateRange(Number(date[1] ?? date[4]), Number(date[2] ?? date[5]), Number(date[3] ?? date[6]) || undefined)
+    ),
+    ...Array.from(text.matchAll(new RegExp(writtenDate, 'gi')), date =>
+      dateRange(Number(date[3]), monthNumber(date[1]!), Number(date[2]) || undefined)
+    ),
+  ];
+  if (ranges.length === 0) {
+    const year = /\b(?:in|as of) (20\d{2})\b|\b(20\d{2})년/u.exec(text);
+    return year ? dateRange(Number(year[1] ?? year[2])) : undefined;
+  }
+  if (ranges.some(range => !range)) return;
+  return [Math.min(...ranges.map(range => range![0])), Math.max(...ranges.map(range => range![1]))];
 }
 
 function normalizedWords(text: string): string {
@@ -73,34 +87,49 @@ function normalizedWords(text: string): string {
     .trim();
 }
 
-function identifiesFeatureRelease(excerpt: string, featureName: string, productName: string) {
-  const subject = excerpt.replace(
+function featurePredicate(clause: string, feature: string): string | undefined {
+  for (const suffix of ['', '은', '는', '이', '가', '을', '를', ' feature']) {
+    const named = `${feature}${suffix}`;
+    if (clause === named) return '';
+    if (clause.startsWith(`${named} `)) {
+      const rest = clause.slice(named.length + 1);
+      if (rest !== 'feature' && !rest.startsWith('feature ')) return rest;
+    }
+  }
+}
+
+function identifiesFeatureRelease(excerpt: string, featureName: string, productName: string): boolean {
+  const withoutDate = normalizeDayFirstDate(excerpt).replace(
     /^(?:(?:on |in |as of )?(?:\d{4}[-.]\d{1,2}[-.]\d{1,2}|[a-z]+ \d{1,2},? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[,\s]+)/iu,
     ''
   );
-  const text = normalizedWords(subject);
   const product = normalizedWords(productName);
   const feature = normalizedWords(featureName);
   if (!product || !feature) return false;
-  const productSubject = ['', '은', '는', '이', '가']
-    .map(suffix => `${product}${suffix} `)
-    .find(prefix => text.startsWith(prefix));
-  if (!productSubject) return text.startsWith(`${feature} is `) && text.endsWith(` in ${product}`);
 
-  const predicate = text.slice(productSubject.length).replace(/^s /u, '');
-  const hasFeature = (clause: string) =>
-    ['', '은', '는', '이', '가', '을', '를'].some(suffix => {
-      const named = `${feature}${suffix}`;
-      if (clause === named) return true;
-      return (
-        clause.startsWith(`${named} `) &&
-        /^(?:is|are|was|were|has|have|entered|reached|to|for|on|as|out|after|정식)\b|^정식 /u.test(
-          clause.slice(named.length + 1)
-        )
-      );
-    });
-  const releaseObject = /\b(?:released|launched) (.+)$/u.exec(predicate)?.[1];
-  return hasFeature(predicate) || (releaseObject !== undefined && hasFeature(releaseObject));
+  return withoutDate.split(contrast).some(clause => {
+    const text = normalizedWords(clause);
+    const productSubject = ['', '의', '은', '는', '이', '가']
+      .map(suffix => `${product}${suffix} `)
+      .find(prefix => text.startsWith(prefix));
+    const formalPredicate =
+      /^(?:(?:is|are|was|were) (?:now )?(?:generally available|officially released)|(?:has|have) (?:now )?(?:reached|entered) general availability|정식 (?:출시|공개|제공))/u;
+    if (!productSubject) {
+      const predicate = featurePredicate(text, feature);
+      if (!predicate || !formalPredicate.test(predicate)) return false;
+      const [, context] = predicate.split(' in ');
+      return context === product || Boolean(context?.startsWith(`${product} for `));
+    }
+
+    const clauseAfterProduct = text.slice(productSubject.length).replace(/^s /u, '');
+    const predicate = featurePredicate(clauseAfterProduct, feature);
+    if (predicate && formalPredicate.test(predicate)) return true;
+    const object = /^(?:(?:has|have) )?(?:now )?(?:officially )?(?:released|launched) (?:its |the |our )?(.+)$/u.exec(
+      clauseAfterProduct
+    )?.[1];
+    const tail = object === undefined ? undefined : featurePredicate(object, feature);
+    return tail === '' || (tail !== undefined && /^(?:to|for|on|as|out|after)\b/u.test(tail));
+  });
 }
 
 function currentRelease(release: ResearchAnchor, earlier: ResearchAnchor): boolean {
@@ -117,7 +146,9 @@ function sourceContexts(anchor: ResearchAnchor, source: NormalizedResearchSource
       if (!sentence.includes(anchor.excerpt)) return [];
       const next = parts[index + 1];
       return [
-        classify(sentence) === 'LIMITED_BETA' && next && continuation.test(next) && betaAudience.test(next)
+        next &&
+        continuation.test(next) &&
+        (betaAudience.test(next) || (classify(sentence) === 'LIMITED_BETA' && eligibility.test(next)))
           ? `${sentence} ${next}`
           : sentence,
       ];
@@ -140,7 +171,7 @@ export function determineResearchFeatureAvailability(
     const excerpts = contexts.length > 0 ? contexts : [anchor.excerpt];
     const states = excerpts.map(excerpt => ({ stage: classify(excerpt), excerpt }));
     for (const { stage, excerpt } of states) {
-      if (stage === 'LIMITED_BETA' || stage === 'PLANNED') held.push({ stage, anchor: { ...anchor, excerpt } });
+      if (stage && stage !== 'RELEASED') held.push({ stage, anchor: { ...anchor, excerpt } });
     }
     if (
       anchor.productScope === 'TARGET' &&
@@ -152,7 +183,14 @@ export function determineResearchFeatureAvailability(
     }
   }
   return (
-    releases.find(release => held.every(candidate => currentRelease(release.anchor, candidate.anchor))) ??
+    releases.find(release =>
+      held.every(
+        candidate =>
+          (candidate.anchor.productScope !== 'TARGET' &&
+            sources.get(candidate.anchor.sourceId)?.relationToInput === 'EXTERNAL') ||
+          currentRelease(release.anchor, candidate.anchor)
+      )
+    ) ??
     held.find(candidate => candidate.stage === 'LIMITED_BETA') ??
     held[0]
   );

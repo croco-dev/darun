@@ -47,7 +47,7 @@ export type ResearchAnchor = {
   productScope?: 'TARGET' | 'UNCONFIRMED';
 };
 
-export type ResearchFeatureAvailabilityStage = 'PLANNED' | 'LIMITED_BETA' | 'RELEASED';
+export type ResearchFeatureAvailabilityStage = 'PLANNED' | 'LIMITED_BETA' | 'RELEASED' | 'REVIEW_REQUIRED';
 
 export type ResearchFeatureAvailability = {
   stage: ResearchFeatureAvailabilityStage;
