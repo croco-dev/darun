@@ -4,12 +4,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminPage from './page';
 
-const fixture = vi.hoisted(() => ({ tier: 1, updateTier: vi.fn() }));
+const fixture = vi.hoisted(() => ({ tier: 1, updateTier: vi.fn(), addToast: vi.fn() }));
 vi.mock('./actions', () => ({ updateTier: fixture.updateTier }));
+vi.mock('@darun/ui', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/ui')>()),
+  useToast: () => ({ addToast: fixture.addToast }),
+}));
 vi.mock('@/utils/supabase/server', () => ({
   createClient: () => {
     const query = {
       select: () => query,
+      gt: () => query,
+      is: () => query,
       order: () => query,
       range: () => query,
       overrideTypes: () => ({
@@ -44,9 +50,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(tier: number) {
+async function render(tier: number, searchParams: { filter?: string } = {}) {
   fixture.tier = tier;
-  const page = await AdminPage({ searchParams: Promise.resolve({}) });
+  const page = await AdminPage({ searchParams: Promise.resolve(searchParams) });
   await act(async () => root.render(page));
 }
 
@@ -136,5 +142,42 @@ describe('관리자 티어 선택값', () => {
       ['calendar-app', 3],
       ['calendar-app', 1],
     ]);
+  });
+
+  it('일반 목록에서는 저장 성공을 행 안에만 표시하고 알림을 띄우지 않는다', async () => {
+    fixture.updateTier.mockResolvedValueOnce(undefined);
+    await render(0);
+    await choose(2);
+    expect(status()).toBe('저장됨');
+    expect(fixture.addToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('티어 미분류 목록', () => {
+  afterEach(async () => {
+    const { discardUnsavedMemos } = await import('@/components/admin/unsaved-memos');
+    discardUnsavedMemos();
+  });
+
+  it('저장하지 않은 메모가 있는 행은 티어를 바꾸지 못하게 하고 이유를 보여 준다', async () => {
+    const { setMemoDirty } = await import('@/components/admin/unsaved-memos');
+    await render(0, { filter: 'unassigned' });
+    expect(trigger().disabled).toBe(false);
+
+    await act(async () => setMemoDirty('calendar-app', true));
+    expect(trigger().disabled).toBe(true);
+    const reason = document.getElementById(trigger().getAttribute('aria-describedby')!);
+    expect(reason?.textContent).toContain('메모를 먼저 저장해 주세요');
+
+    await act(async () => setMemoDirty('calendar-app', false));
+    expect(trigger().disabled).toBe(false);
+    expect(trigger().getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('행이 목록에서 빠져도 남는 알림으로 저장 결과를 알린다', async () => {
+    fixture.updateTier.mockResolvedValueOnce(undefined);
+    await render(0, { filter: 'unassigned' });
+    await choose(3);
+    expect(fixture.addToast).toHaveBeenCalledExactlyOnceWith('‘Calendar’ 앱을 3티어로 정했습니다.', 'success');
   });
 });

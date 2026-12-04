@@ -214,7 +214,12 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                       </Link>
                     </td>
                     <td className="px-4 py-4 align-top">
-                      <TierSelect appId={app.id} appName={app.name} initialTier={app.tier} />
+                      <TierSelect
+                        appId={app.id}
+                        appName={app.name}
+                        initialTier={app.tier}
+                        leavesListOnSave={pageState.unassignedOnly}
+                      />
                     </td>
                     <td className="min-w-[240px] px-4 py-4 align-top">
                       <MemoEditor appId={app.id} appName={app.name} initialContent={app.memo} />

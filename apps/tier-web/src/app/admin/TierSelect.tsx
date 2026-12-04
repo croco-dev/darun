@@ -1,7 +1,9 @@
 'use client';
 
+import { useIsMemoDirty } from '@/components/admin/unsaved-memos';
 import { selectClassName } from '@/components/styles';
-import { Check, ChevronDown, Loader2 } from '@darun/ui';
+import { getTierLabel } from '@/utils/tier';
+import { Check, ChevronDown, Loader2, useToast } from '@darun/ui';
 import { useOptimistic, useState, useTransition } from 'react';
 import { updateTier } from './actions';
 
@@ -9,6 +11,8 @@ interface TierSelectProps {
   appId: string;
   appName: string;
   initialTier: number;
+  /** True in the unassigned view, where a saved tier removes the row and everything shown inside it. */
+  leavesListOnSave?: boolean;
 }
 
 const TIER_OPTIONS = [
@@ -20,11 +24,14 @@ const TIER_OPTIONS = [
 
 type SaveResult = 'idle' | 'saved' | 'failed';
 
-export function TierSelect({ appId, appName, initialTier }: TierSelectProps) {
+export function TierSelect({ appId, appName, initialTier, leavesListOnSave = false }: TierSelectProps) {
   // Shows the chosen tier while saving; once the save settles the latest server tier wins again.
   const [displayedTier, setDisplayedTier] = useOptimistic(initialTier);
   const [isSaving, startSaving] = useTransition();
   const [result, setResult] = useState<SaveResult>('idle');
+  const { addToast } = useToast();
+  const hasUnsavedMemo = useIsMemoDirty(appId);
+  const blockedByMemo = leavesListOnSave && hasUnsavedMemo;
 
   const handleChange = (tier: number) => {
     setResult('idle');
@@ -33,6 +40,8 @@ export function TierSelect({ appId, appName, initialTier }: TierSelectProps) {
       try {
         await updateTier(appId, tier);
         setResult('saved');
+        if (leavesListOnSave && tier !== 0)
+          addToast(`‘${appName}’ 앱을 ${getTierLabel(tier)}로 정했습니다.`, 'success');
       } catch {
         setResult('failed');
       }
@@ -45,7 +54,8 @@ export function TierSelect({ appId, appName, initialTier }: TierSelectProps) {
         <select
           aria-label={`${appName} 티어`}
           value={String(displayedTier)}
-          disabled={isSaving}
+          disabled={isSaving || blockedByMemo}
+          aria-describedby={blockedByMemo ? `${appId}-tier-blocked` : undefined}
           onChange={event => handleChange(Number(event.target.value))}
           className={selectClassName}
         >
@@ -74,6 +84,11 @@ export function TierSelect({ appId, appName, initialTier }: TierSelectProps) {
           </>
         )}
       </p>
+      {blockedByMemo && (
+        <p id={`${appId}-tier-blocked`} className="max-w-xs text-xs text-warning">
+          메모를 먼저 저장해 주세요. 티어를 정하면 이 앱이 미분류 목록에서 빠집니다.
+        </p>
+      )}
       {!isSaving && result === 'failed' && (
         <p role="alert" className="max-w-xs text-sm text-destructive">
           티어를 저장하지 못했습니다. 이전 티어를 유지합니다. 다시 시도해 주세요.

@@ -31,6 +31,14 @@ export function useUnsavedMemoCount() {
   return useSyncExternalStore(subscribe, countUnsavedMemos, () => 0);
 }
 
+export function useIsMemoDirty(appId: string) {
+  return useSyncExternalStore(
+    subscribe,
+    () => dirtyAppIds.has(appId),
+    () => false
+  );
+}
+
 export function useDiscardEpoch() {
   return useSyncExternalStore(
     subscribe,

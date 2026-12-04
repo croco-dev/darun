@@ -107,3 +107,19 @@ it('selects every addable app at once and keeps the preview when adding fails', 
   expect(checkbox('id1').checked).toBe(true);
   expect(input().value).toBe('생산성 앱');
 });
+
+it('pauses adding while memo drafts are unsaved because the list below would refresh', async () => {
+  const { discardUnsavedMemos, setMemoDirty } = await import('@/components/admin/unsaved-memos');
+  previewAppStoreApps.mockResolvedValueOnce(results);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  await act(async () => checkbox('id1').click());
+  try {
+    await act(async () => setMemoDirty('row-with-draft', true));
+    expect(button('선택한 1개 추가').disabled).toBe(true);
+    expect(container.textContent).toContain('저장하지 않은 메모 1개가 있어 추가를 멈췄습니다.');
+  } finally {
+    await act(async () => discardUnsavedMemos());
+  }
+  expect(button('선택한 1개 추가').disabled).toBe(false);
+});
