@@ -899,7 +899,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       { original: separatePlanRestriction, scope: true },
     ]);
     expect(acrossSources.features).toEqual([]);
-    expect(acrossSources.heldFeatures?.[0]?.scopeAnchors.map(anchor => anchor.excerpt)).toContain(
+    expect(acrossSources.heldFeatures?.[0]?.scopeAnchors?.map(anchor => anchor.excerpt)).toContain(
       separatePlanRestriction
     );
     const proportionalRollout = 'Linear rolled out CSV export to 25% of workspaces on May 1, 2025.';
@@ -919,7 +919,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       { original: release },
       { original: identifiedCurrentScope, sourceIndex: 0, scope: true },
     ]);
-    expect(preservedCurrentScope.features[0]?.scopeAnchors.map(anchor => anchor.excerpt)).toContain(
+    expect(preservedCurrentScope.features[0]?.scopeAnchors?.map(anchor => anchor.excerpt)).toContain(
       identifiedCurrentScope
     );
     expect(preservedCurrentScope.features[0]?.anchors.map(anchor => anchor.excerpt)).toContain(identifiedCurrentScope);
