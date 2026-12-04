@@ -724,14 +724,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(held?.anchors).toEqual(expect.arrayContaining([expect.objectContaining({ excerpt: canada })]));
     });
 
-    it('uses the platform scope stated by the official release title', () => {
-      const title = 'Linear CSV export for iOS';
+    it.each([
+      'Linear CSV export for iOS',
+      'Linear CSV export is now generally available on iOS only',
+      'Linear CSV export is not available on Android',
+    ])('uses the platform scope stated by the official release title (%s)', title => {
       expect(draft([{ original: androidBeta }, { original: release, title }]).features).toEqual([]);
       expect(draft([{ original: iosBeta }, { original: release, title }]).features[0]).toMatchObject({
         availability: { stage: 'RELEASED' },
         scopeAnchors: [expect.objectContaining({ excerpt: title })],
       });
     });
+
+    it.each(['Linear CSV export: Private beta', 'CSV export: Private beta'])(
+      'uses the dated beta statement when the source title repeats its stage (%s)',
+      title => {
+        for (const excerpt of [beta, title]) {
+          const result = draft([{ original: beta, title, excerpt }, { original: release }]);
+          expect(result.features[0]?.availability, excerpt).toMatchObject({
+            stage: 'RELEASED',
+            anchor: { excerpt: release },
+          });
+          expect(result.heldFeatures).toBeUndefined();
+        }
+      }
+    );
 
     it('keeps a forecast on hold until a source tied to the requested product confirms the release', () => {
       expect(
@@ -1097,6 +1114,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(wrongFeature.heldFeatures?.[0]).toMatchObject({
         name: '화면 공유',
         availability: { stage: 'REVIEW_REQUIRED', anchor: { excerpt: release } },
+      });
+      const differentOperation = draft(
+        [{ original: scheduled, summary: 'CSV 파일에서 이슈를 가져옵니다.' }, { original: release }],
+        false,
+        'CSV 가져오기'
+      );
+      expect(differentOperation.features).toEqual([]);
+      expect(differentOperation.heldFeatures?.[0]).toMatchObject({
+        name: 'CSV 가져오기',
+        availability: { stage: 'REVIEW_REQUIRED' },
       });
       expect(draft([{ original: scheduled }, { original: sibling }], false, translated).features).toEqual([]);
       const namedForecast = 'Linear plans to launch CSV export on March 1, 2020.';
@@ -2220,6 +2247,49 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
     expect(draft.features).toEqual([]);
     expect(draft.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+  });
+
+  it.each([
+    ['https://linear.app/calendar/overview', false],
+    ['https://linear.app/docs/calendar/overview', false],
+    ['https://calendar.example/overview', true],
+  ])('처음 요청한 제품의 베타를 인용하지 않아도 별도 제품의 출시를 반영하지 않는다 (%s)', (identityUrl, external) => {
+    const originalUrl = 'https://linear.app/';
+    const identity = 'Linear Calendar is a scheduling product.';
+    const beta = 'On March 1, 2020, Linear CSV export entered private beta for invited workspace admins.';
+    const released = 'On April 2, 2020, Linear Calendar released CSV export to all customers.';
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...llmPayload(),
+        name: 'Linear Calendar',
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Exports rows to CSV.',
+            anchors: [{ sourceId: 's3', excerpt: released, productNames: ['Linear Calendar'], availabilityHold: null }],
+            scopeAnchors: [],
+          },
+        ],
+      },
+      originalUrl,
+      sources: [
+        source({
+          url: identityUrl,
+          snippet: identity,
+          ...(external ? { hostname: 'calendar.example', relationToInput: 'EXTERNAL' as const } : {}),
+        }),
+        source({ id: 's2', url: originalUrl + 'changelog/1', snippet: beta }),
+        source({ id: 's3', url: originalUrl + 'products/linear-calendar/changelog/2', snippet: released }),
+      ],
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v5',
+    });
+    expect(result.features).toEqual([]);
+    expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
   });
 
   it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {

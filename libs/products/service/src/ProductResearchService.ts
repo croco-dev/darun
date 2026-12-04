@@ -450,6 +450,19 @@ function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+function matchesResearchFeatureName(proposal: string, evidence: string): boolean {
+  const operation = new Map([
+    ['내보내기', 'export'],
+    ['가져오기', 'import'],
+  ]);
+  const canonicalName = (name: string) =>
+    normalizeResearchFeatureName(name)
+      .split(' ')
+      .map(word => operation.get(word) ?? word)
+      .join(' ');
+  return canonicalName(proposal) === canonicalName(evidence);
+}
+
 function hasFreePriceWord(text: string): boolean {
   for (const match of text.matchAll(/\bfree\b/giu)) {
     const before = text.slice(0, match.index);
@@ -1156,7 +1169,7 @@ export class ProductResearchService {
         candidates.flatMap(candidate => candidate.availabilityAnchors.filter(anchor => !anchor.scopeOnly)),
         sourceById
       );
-      const key = normalizeResearchFeatureName(evidenceName) || label;
+      const key = normalizeResearchFeatureName(matchesResearchFeatureName(label, evidenceName) ? evidenceName : label);
       const matching = proposalsByEvidence.get(key);
       if (matching) matching.candidates.push(...candidates);
       else proposalsByEvidence.set(key, { evidenceName, candidates });
@@ -1211,12 +1224,10 @@ export class ProductResearchService {
         release.anchor,
         ...anchors.filter(anchor => !includedInRelease(anchor) && !superseded(anchor)),
       ];
-      const proposedName = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(selected.name));
-      const matchesReleaseName =
-        proposedName === normalizeResearchFeatureName(evidenceName) ||
+      const matchesReleaseName = matchesResearchFeatureName(
+        featureNameWithoutAvailabilityLabel(selected.name),
         evidenceName
-          .match(/\b[A-Z][A-Z0-9+#]{1,}\b/gu)
-          ?.some(identifier => proposedName.split(' ').includes(identifier.toLowerCase()));
+      );
       const stage =
         !availability ||
         (currentAnchors &&

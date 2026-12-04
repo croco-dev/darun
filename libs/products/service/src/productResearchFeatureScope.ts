@@ -61,23 +61,35 @@ function mentionsName(words: string, name: string): boolean {
   );
 }
 
+function pathProductName(segment: string | undefined): string {
+  try {
+    return segment ? productWords(decodeURIComponent(segment)) : '';
+  } catch {
+    return '';
+  }
+}
+
 function productPath(url: URL): { name: string; explicit: boolean } {
   const segments = url.pathname.split('/').filter(Boolean);
   const productIndex = segments.findIndex(segment => /^products?$/i.test(segment));
   const explicit = productIndex >= 0;
   const segment = explicit ? segments[productIndex + 1] : segments.length === 1 ? segments[0] : undefined;
-  try {
-    return { name: segment ? productWords(decodeURIComponent(segment)) : '', explicit };
-  } catch {
-    return { name: '', explicit };
-  }
+  return { name: pathProductName(segment), explicit };
 }
 
 function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl: URL, citedName: string): boolean {
   if (!inputName || inputUrl.hostname !== sourceUrl.hostname) return false;
   const { name: sourceName, explicit } = productPath(sourceUrl);
-  return (
-    sourceName !== inputName && containsName(citedName, sourceName) && (explicit || !containsName(citedName, inputName))
+  const rootedInput = inputUrl.pathname === '/';
+  const candidates =
+    sourceName || !rootedInput ? [sourceName] : sourceUrl.pathname.split('/').filter(Boolean).map(pathProductName);
+  return candidates.some(
+    candidate =>
+      candidate !== inputName &&
+      containsName(citedName, candidate) &&
+      (explicit ||
+        !containsName(citedName, inputName) ||
+        (rootedInput && (citedName === `${inputName} ${candidate}` || citedName === `${candidate} by ${inputName}`)))
   );
 }
 
@@ -226,6 +238,7 @@ export function createFeatureProductScope(
   const targetNames = new Set([displayName]);
   if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
   const rootProductName = !pathName ? productWords(vendorLabels[vendorLabels.length - 1] ?? '') : '';
+  const inputProductName = pathName || rootProductName;
   const firstHostLabel = productWords(hostLabels[0] ?? '');
   if (!pathName && hostLabels.length > 1 && firstHostLabel !== 'www' && containsName(displayName, firstHostLabel)) {
     targetNames.add(firstHostLabel);
@@ -236,14 +249,17 @@ export function createFeatureProductScope(
 
   if (
     (explicit && pathName && !targetNames.has(pathName)) ||
-    identitySources.some(source =>
-      identifiesOtherProductPage(inputUrl, pathName || rootProductName, source.url, displayName)
-    )
+    (rootProductName &&
+      displayName !== rootProductName &&
+      !identitySources.some(
+        source => source.url.hostname === inputUrl.hostname || source.url.hostname.endsWith('.' + inputUrl.hostname)
+      )) ||
+    identitySources.some(source => identifiesOtherProductPage(inputUrl, inputProductName, source.url, displayName))
   ) {
     targetNames.clear();
   }
 
-  const target = { inputUrl, pathName, names: targetNames };
+  const target = { inputUrl, pathName: inputProductName, names: targetNames };
   const classify = (
     rawNames: unknown,
     excerpt: string,
@@ -269,10 +285,16 @@ export function createFeatureProductScope(
       }
     }
     if (namedTarget) {
+      const citedPathName = productPath(citedUrl).name;
+      if (
+        purpose === 'support' && [citedPathName, ...names].some(
+          product => mentioned(product) && identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product)
+        )
+      ) return missingTarget;
       return classifyNamedTargetQuote({ excerpt, words: excerptWords, names, sourceUrl: citedUrl }, target, purpose);
     }
     if ([...targetNames].some(mentioned)) return missingTarget;
-    return names.some(product => identifiesOtherProductPage(inputUrl, pathName, citedUrl, product))
+    return names.some(product => identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product))
       ? 'OTHER'
       : missingTarget;
   };

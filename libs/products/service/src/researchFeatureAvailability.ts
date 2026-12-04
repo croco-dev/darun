@@ -111,6 +111,8 @@ const reportedEvent = /\b(?:estimate|predict|track|monitor|see|show|check|foreca
 const subjectVerb =
   /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
 const generalAvailabilityLabel = /\s*\((?:ga|general availability)\)/giu;
+const scopedAvailabilityPredicate =
+  /^(?:on|for|only|exclusive|available|supports? only|does not support|(?:(?:is|are|has been|have been) )?(?:currently |now )?(?:(?:not |no longer )?(?:generally available|available|offered|supported)|unavailable|unsupported))\b/u;
 const audienceSubject =
   /^(?:the|this|that|it|its|another|some|any|all|on|in|free|pro|team|plus|premium|enterprise|mobile|desktop)\b|\b(?:users?|customers?|participants?|admins?|administrators?|owners?|teams?|members?|workspaces?|accounts?|organizations?|plans?|tiers?|regions?|cohorts?)\b/u;
 
@@ -949,6 +951,21 @@ function sourceContexts(
     (targetSource ||
       namesFeature(source.title, true) ||
       [source.snippet, ...source.extraSnippets].some(passage => namesFeature(passage, true)));
+  const betaDatedInBody = titledBeta
+    ? [source.snippet, ...source.extraSnippets]
+        .flatMap(passage => {
+          const text = normalizeReviewedResearchText(passage);
+          return Array.from(sentences.segment(maskCalendarAbbreviationStops(text)), segment =>
+            text.slice(segment.index, segment.index + segment.segment.length).trim()
+          );
+        })
+        .find(
+          statement =>
+            namesFeature(statement, true) &&
+            classifyResearchFeatureAvailability(statement, featureName) === 'LIMITED_BETA' &&
+            !!datedEvent(statement)
+        )
+    : undefined;
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
     const text = normalizeReviewedResearchText(passage);
     const segmentationInput = maskCalendarAbbreviationStops(text);
@@ -1049,24 +1066,27 @@ function sourceContexts(
       return [
         {
           excerpt: quote(start, end),
-          eventExcerpt: sentence,
+          eventExcerpt: stage === 'LIMITED_BETA' && passage === source.title ? (betaDatedInBody ?? sentence) : sentence,
           scopeExcerpt: excerptScope(start, end, index),
           stage,
           separatePassage: true,
-          targetEvidence: namesFeature(sentence, true) || (containsQuote && anchor.productScope === 'TARGET'),
+          targetEvidence:
+            namesFeature(sentence, true) ||
+            (containsQuote && anchor.productScope === 'TARGET') ||
+            (stage === 'LIMITED_BETA' && passage === source.title && !!betaDatedInBody),
         },
       ];
     });
     if (titledBeta && passage === source.title && contextHolds.length === 0) {
       contextHolds.push({
         excerpt: text,
-        eventExcerpt: text,
+        eventExcerpt: betaDatedInBody ?? text,
         stage: titledTarget ? 'LIMITED_BETA' : 'REVIEW_REQUIRED',
         separatePassage: true,
         targetEvidence: titledTarget,
       });
     }
-    if (titledBeta && passage !== source.title) {
+    if (titledBeta && !betaDatedInBody && passage !== source.title) {
       const describesScope = (part: string) => limitsRollout(part) || eligibility.test(part) || usageLimit.test(part);
       const namedStatement = parts.findIndex((part, i) => namesFeature(part, true) && stages[i] === undefined);
       const firstStatement =
@@ -1092,11 +1112,9 @@ function sourceContexts(
             const subject = afterProduct(normalizeSentence(sentence), products);
             const predicate = subject && featurePredicate(subject, displayedFeature);
             if (
-              !stages[index] &&
+              (!stages[index] || stages[index] === 'RELEASED') &&
               predicate &&
-              /^(?:(?:is|are) (?:currently |now )?(?:(?:not |no longer )?(?:available|offered|supported)|unavailable|unsupported)|supports? only|does not support)\b/u.test(
-                predicate
-              ) &&
+              scopedAvailabilityPredicate.test(predicate) &&
               hasResearchAvailabilityScope(sentence)
             ) {
               return [
@@ -1139,9 +1157,10 @@ function sourceContexts(
         return [
           {
             excerpt: quote(start, end),
-            eventExcerpt: sentence,
+            eventExcerpt: passage === source.title ? (betaDatedInBody ?? sentence) : sentence,
             scopeExcerpt: excerptScope(start, end, index),
             stage,
+            targetEvidence: passage === source.title && !!betaDatedInBody,
           },
         ];
       }
@@ -1379,7 +1398,7 @@ export function determineResearchFeatureAvailability(
     const condition =
       featurePredicate(normalized, feature) ??
       featurePredicate(afterProduct(normalized, productNames.map(normalizeResearchFeatureName)) ?? '', feature);
-    if (condition && /^(?:on|for|only|exclusive|available)\b/u.test(condition) && hasResearchAvailabilityScope(title)) {
+    if (condition && scopedAvailabilityPredicate.test(condition) && hasResearchAvailabilityScope(title)) {
       return { ...release.anchor, excerpt: normalizeReviewedResearchText(title) };
     }
   };
