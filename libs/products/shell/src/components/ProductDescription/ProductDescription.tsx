@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText } from '@darun/ui';
+import { EmptyState, FileText } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import DOMPurify from 'isomorphic-dompurify';
 import { useTranslations } from 'next-intl';
@@ -96,11 +96,8 @@ export function ProductDescriptionContent({
 }) {
   if (!description) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-10 text-center">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-500 shadow-2xs">
-          <FileText size={18} className="stroke-[2] shrink-0" aria-hidden="true" />
-        </div>
-        <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">{emptyLabel}</p>
+      <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
+        <EmptyState size="sm" titleAs="p" icon={<FileText size={18} aria-hidden="true" />} title={emptyLabel} />
       </div>
     );
   }

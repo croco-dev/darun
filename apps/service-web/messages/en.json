@@ -110,17 +110,14 @@
     },
     "feature": {
       "title": "Features",
-      "description": "Discover the core capabilities and key features provided.",
       "empty": "No feature information available yet."
     },
     "description": {
       "title": "Overview",
-      "description": "Explore the key characteristics and detailed introduction of the service.",
       "empty": "Overview information is not available yet."
     },
     "photo": {
       "title": "Screenshots",
-      "description": "Explore the actual interface and product screenshots.",
       "empty": "Screenshots are not yet available.",
       "loadError": "Could not load this image.",
       "retry": "Retry image",
@@ -151,7 +148,7 @@
     "action": {
       "upvote": "Upvote",
       "upvoted": "Upvoted",
-      "voteSuccess": "Your vote has been submitted!",
+      "voteSuccess": "Upvoted.",
       "alreadyVoted": "You have already voted for this product.",
       "rateLimit": "Too many vote attempts. Please try again in a minute.",
       "voteFailed": "Failed to vote. Please try again.",
@@ -168,6 +165,9 @@
       "limit": "You can compare two services at a time. Remove an existing selection first.",
       "storageError": "Could not save your comparison. Check your browser storage settings and try again.",
       "viewCompare": "Compare selected services"
+    },
+    "missing": {
+      "title": "Not added yet"
     }
   },
   "Alternative": {
@@ -177,8 +177,7 @@
     },
     "section": {
       "title": "Alternative Services",
-      "description": "We show services that offer similar features.",
-      "moreButton": "Find more alternative services"
+      "moreButton": "See all alternatives"
     },
     "more": {
       "title": "More alternative services",

@@ -17,7 +17,7 @@ export const ProductSummaryLink = ({ slug }: ProductSummaryLinkProps) => {
       aria-label={locale === 'ko' ? '상품 링크' : 'Product links'}
       className="flex flex-wrap items-center gap-2.5 empty:hidden"
     >
-      <Suspense fallback={<ProductSectionLoading />}>
+      <Suspense fallback={<ProductSectionLoading kind="links" />}>
         <ProductLinks slug={slug} />
       </Suspense>
     </div>

@@ -1,10 +1,11 @@
 'use client';
 
-import { SectionHeader } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 import { ProductFeatureList } from '../../components';
-import { ProductSectionLoading } from '../../components/ProductSectionContent';
+import { useProductFeatureList } from '../../components/ProductFeatureList/useProductFeatureList';
+import { useReportMissingSection } from '../../components/ProductMissingSections';
+import { ProductDetailSection, ProductSectionLoading } from '../../components/ProductSectionContent';
 
 type ProductDetailFeatureSectionProps = {
   slug: string;
@@ -14,15 +15,28 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
   const t = useTranslations('ProductDetail');
 
   return (
-    <section
-      className="flex flex-col gap-4 scroll-mt-[var(--product-section-offset,8rem)] md:gap-5"
-      id="features"
-      tabIndex={-1}
+    <Suspense
+      fallback={
+        <ProductDetailSection id="features" title={t('feature.title')}>
+          <ProductSectionLoading kind="features" />
+        </ProductDetailSection>
+      }
     >
-      <SectionHeader title={t('feature.title')} subtitle={t('feature.description')} />
-      <Suspense fallback={<ProductSectionLoading />}>
-        <ProductFeatureList slug={slug} />
-      </Suspense>
-    </section>
+      <ProductFeatureSectionContent slug={slug} />
+    </Suspense>
   );
 };
+
+function ProductFeatureSectionContent({ slug }: ProductDetailFeatureSectionProps) {
+  const t = useTranslations('ProductDetail');
+  const features = useProductFeatureList({ slug });
+  const isMissing = !features.error && features.features.length === 0;
+  useReportMissingSection('features', isMissing);
+  if (isMissing) return null;
+
+  return (
+    <ProductDetailSection id="features" title={t('feature.title')}>
+      <ProductFeatureList.ViewComponent {...features} />
+    </ProductDetailSection>
+  );
+}

@@ -18,7 +18,7 @@ const scenarios = [
   [korean, 'screenshot', 'GetPhotosOnProductPhotos', '스크린샷', 'Touch preview 1'],
   [english, 'features', 'ProductWithFeaturesOnProductFeatureList', 'Features', 'Touch feature'],
   [english, 'company-info', 'ProductBySlugOnProductCompany', 'Company Information', 'Fixture Company'],
-  [korean, 'alternatives', 'ProductBySlugOnAlternativeProductList', '다른 서비스', 'Fixture Alternative'],
+  [korean, 'alternatives', 'ProductBySlugOnAlternativeProductList', '대안 서비스', 'Fixture Alternative'],
 ] as const;
 
 test.use({ isMobile: false, hasTouch: false });

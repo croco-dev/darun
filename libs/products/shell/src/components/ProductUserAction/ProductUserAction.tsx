@@ -76,49 +76,44 @@ export const ProductUserAction = bind(
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="shadow"
-          color="secondary"
+          color={voted ? 'primary' : 'secondary'}
           size="md"
           onClick={upvoteProduct}
-          disabled={loading || voted}
+          // A completed vote stays fully opaque; disabled styling would read as a failed or unavailable action.
+          disabled={loading}
+          aria-disabled={voted || undefined}
           data-testid="upvote-btn"
           aria-label={voteLabel}
           aria-pressed={voted}
+          aria-busy={loading || undefined}
           title={voteLabel}
-          className={`group h-10 sm:h-11 px-3.5 sm:px-4 transition-all duration-150 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none ${
-            voted
-              ? 'border-dark-900 bg-dark-900 text-white shadow-button hover:bg-dark-800 hover:border-dark-800'
-              : 'border-dark-150 bg-white text-dark-800 shadow-button hover:border-dark-300 hover:bg-surface-100 hover:text-dark-950 hover:shadow-button-hover'
-          }`}
+          className={`group h-10 gap-2 px-3.5 sm:h-11 sm:px-4 ${voted ? 'cursor-default active:scale-100' : ''}`}
         >
-          <div className="flex items-center justify-center gap-1.5">
-            {loading ? (
-              <div
-                data-testid="upvote-loading"
-                className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-b-transparent motion-reduce:animate-none"
-              />
-            ) : error ? (
-              <span
-                data-testid="upvote-error"
-                className="inline-flex items-center justify-center text-cherry-600"
-                title={error}
-              >
-                <AlertCircle size={16} className="stroke-[2.25] shrink-0" aria-hidden="true" />
-              </span>
-            ) : (
-              <Heart
-                size={16}
-                aria-hidden="true"
-                className={`shrink-0 transition-colors duration-150 ${
-                  voted ? 'fill-white text-white' : 'fill-transparent text-dark-500 group-hover:text-dark-900'
-                }`}
-              />
-            )}
+          {loading ? (
             <span
-              className={`select-none whitespace-nowrap text-sm font-semibold tabular-nums transition-colors duration-150 ${voted ? 'text-white' : 'text-dark-700 group-hover:text-dark-900'}`}
-            >
-              {voteCount === null ? '—' : voteCount.toLocaleString(locale)}
+              data-testid="upvote-loading"
+              className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-b-transparent motion-reduce:animate-none"
+            />
+          ) : error ? (
+            <span data-testid="upvote-error" className="inline-flex items-center text-destructive" title={error}>
+              <AlertCircle size={16} className="shrink-0 stroke-[2.25]" aria-hidden="true" />
             </span>
-          </div>
+          ) : (
+            <Heart
+              size={16}
+              aria-hidden="true"
+              className={`shrink-0 transition-colors duration-150 ${
+                voted ? 'fill-current' : 'fill-transparent text-muted-foreground group-hover:text-foreground'
+              }`}
+            />
+          )}
+          <span className="select-none whitespace-nowrap">{voteLabel}</span>
+          <span
+            aria-hidden="true"
+            className={`select-none border-l pl-2 tabular-nums ${voted ? 'border-white/30' : 'border-border text-muted-foreground'}`}
+          >
+            {voteCount === null ? '—' : voteCount.toLocaleString(locale)}
+          </span>
         </Button>
         {voteCountUnavailable && <VoteCountRetry loading={voteCountLoading} retry={retryVoteCount} />}
         <CompareButton slug={slug} source="direct" />
