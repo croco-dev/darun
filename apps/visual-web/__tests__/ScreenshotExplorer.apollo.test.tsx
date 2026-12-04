@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type * as RouterContextModule from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import type * as SearchContextModule from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { useMemo, useSyncExternalStore } from 'react';
@@ -58,6 +58,17 @@ function RouteFixture({ children }: { children: ReactNode }) {
       <SearchParamsContext.Provider value={params}>{children}</SearchParamsContext.Provider>
     </AppRouterContext.Provider>
   );
+}
+
+const EMPTY_RESULTS = /^(조건에 맞는 결과가 없어요\.|아직 공개된 .+ 없어요\.)$/;
+const PLATFORM_LABELS: Record<string, string> = { '': '전체', WEB: '웹', IOS: 'iOS', ANDROID: 'Android' };
+function chooseFilter(label: string, value: string) {
+  if (label === '플랫폼') {
+    const group = screen.getByRole('radiogroup', { name: '플랫폼' });
+    fireEvent.click(within(group).getByRole('radio', { name: PLATFORM_LABELS[value] }));
+    return;
+  }
+  fireEvent.change(screen.getByRole('combobox', { name: label }), { target: { value } });
 }
 
 const clients: ApolloClient[] = [];
@@ -150,79 +161,51 @@ async function switchFlowSearch(query: string) {
   expect(screen.getByText(`플로 ${query}-1`)).toBeTruthy();
 }
 
-it('이전 조건의 더보기 실패가 새 조건의 버튼과 오류를 바꾸지 않는다', async () => {
+const pageLink = (name: string) => screen.getByRole<HTMLAnchorElement>('link', { name });
+const followLink = async (name: string) => {
+  const href = pageLink(name).getAttribute('href')!;
+  await act(async () => navigate(href));
+};
+
+it('플로우 목록은 다음 페이지를 주소에 남기고 이전 페이지로 돌아갈 수 있다', async () => {
   const pending = await mountFlowPagination();
   expect(screen.getByText('플로 A-1')).toBeTruthy();
-  const previousMore = screen.getByRole<HTMLButtonElement>('button', { name: '더 보기' });
-  fireEvent.click(previousMore);
-  expect(previousMore.isConnected).toBe(true);
-  expect(previousMore.disabled).toBe(true);
-  expect(previousMore.textContent).toBe('불러오는 중...');
-  await switchFlowSearch('B');
-  const currentMore = screen.getByRole<HTMLButtonElement>('button', { name: '더 보기' });
-  expect(currentMore.disabled).toBe(false);
-  await act(async () => pending[0].fail());
-  expect(screen.queryByRole('alert')).toBeNull();
-  expect(currentMore.isConnected).toBe(true);
-  expect(currentMore.disabled).toBe(false);
-  expect(currentMore.textContent).toBe('더 보기');
+  expect(screen.queryByRole('link', { name: '이전' })).toBeNull();
+  expect(screen.getByText('1페이지')).toBeTruthy();
+
+  await followLink('다음');
+  expect(new URLSearchParams(window.location.search).get('after')).toBe('A-1');
+  await act(async () => pending[0].succeed());
+  expect(await screen.findByText('플로 A-2')).toBeTruthy();
   expect(screen.queryByText('플로 A-1')).toBeNull();
+  expect(screen.getByText('2페이지')).toBeTruthy();
+
+  await followLink('이전');
+  const params = new URLSearchParams(window.location.search);
+  expect(params.has('after')).toBe(false);
+  expect(params.has('trail')).toBe(false);
+  expect(params.get('q')).toBe('A');
+  expect(await screen.findByText('플로 A-1')).toBeTruthy();
 });
 
-it.each(['succeed', 'fail'] as const)('이전 조건의 %s 완료가 현재 더보기의 로딩을 끝내지 않는다', async outcome => {
+it('이전 조건의 다음 페이지 응답이 새 조건의 목록을 바꾸지 않는다', async () => {
   const pending = await mountFlowPagination();
-  expect(screen.getByText('플로 A-1')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  await followLink('다음');
   await switchFlowSearch('B');
-  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
-  expect(pending.map(request => request.query)).toEqual(['A', 'B']);
-  await act(async () => pending[0][outcome]());
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '불러오는 중...' }).disabled).toBe(true);
-  expect(screen.queryByRole('alert')).toBeNull();
-  await act(async () => pending[1].succeed());
-  await screen.findByText('플로 B-2');
+  await act(async () => pending[0].succeed());
+  expect(screen.queryByText('플로 A-2')).toBeNull();
   expect(screen.getByText('플로 B-1')).toBeTruthy();
-  expect(screen.queryByText('플로 A-2')).toBeNull();
-  expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
 });
 
-it('같은 플로 검색으로 돌아오면 이전 더보기 응답이 새 목록을 바꾸지 않는다', async () => {
+it('다음 페이지를 불러오지 못하면 다시 시도하거나 첫 페이지로 돌아갈 수 있다', async () => {
   const pending = await mountFlowPagination();
-  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
-  await switchFlowSearch('B');
-  await switchFlowSearch('A');
-  await act(async () => pending[0].succeed());
-  expect(screen.queryByText('플로 A-2')).toBeNull();
-  expect(screen.getByText('플로 A-1')).toBeTruthy();
-});
-
-it('같은 플로 검색으로 돌아온 뒤 더 보기는 새 요청의 결과만 표시한다', async () => {
-  const pending = await mountFlowPagination();
-  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
-  await switchFlowSearch('B');
-  await switchFlowSearch('A');
-  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
-  expect(pending.map(request => request.query)).toEqual(['A', 'A']);
-  await act(async () => pending[1].succeed('현재 공개 플로'));
-  expect(screen.getByText('현재 공개 플로')).toBeTruthy();
-  await act(async () => pending[0].succeed());
-  expect(screen.queryByText('플로 A-2')).toBeNull();
-  expect(screen.getByText('현재 공개 플로')).toBeTruthy();
-});
-
-it('현재 조건의 오류는 표시하고 같은 커서로 재시도해 누적 결과를 보존한다', async () => {
-  const pending = await mountFlowPagination();
-  expect(screen.getByText('플로 A-1')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
+  await followLink('다음');
   await act(async () => pending[0].fail());
-  expect(screen.getByRole('alert').textContent).toContain('더 불러오지 못했어요');
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: '더 보기' }).disabled).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: '더 보기' }));
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain('플로우를 불러오지 못했어요');
+  expect(pageLink('첫 페이지로').getAttribute('href')).toBe('/flows?q=A');
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
   await act(async () => pending[1].succeed());
-  await screen.findByText('플로 A-2');
-  expect(screen.getByText('플로 A-1')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
+  expect(await screen.findByText('플로 A-2')).toBeTruthy();
 });
 
 function mount(
@@ -361,7 +344,7 @@ function mount(
   return requests;
 }
 
-const input = () => screen.getByRole<HTMLInputElement>('combobox', { name: '스크린샷 검색' });
+const input = () => screen.getByRole<HTMLInputElement>('combobox', { name: '화면 검색' });
 const variables = {
   query: null,
   platform: null,
@@ -463,9 +446,9 @@ const filterCases = [
 for (const filter of filterCases) {
   it(`${filter.label}: catalog draft survives filter navigation and submits only explicitly`, async () => {
     const requests = mount();
-    await screen.findByText('검색 결과가 없습니다.');
+    await screen.findByText(EMPTY_RESULTS);
     fireEvent.change(input(), { target: { value: '결제 화면 초안' } });
-    fireEvent.change(screen.getByRole('combobox', { name: filter.label }), { target: { value: filter.value } });
+    chooseFilter(filter.label, filter.value);
     await waitFor(() => expect(requests.at(-1)?.variables).toEqual({ ...variables, ...filter.variables }));
     expect(input().value).toBe('결제 화면 초안');
     expect(window.location.pathname + window.location.search).toBe(`/?${filter.param}=${filter.value}`);
@@ -483,13 +466,13 @@ for (const filter of filterCases) {
 
   it(`${filter.label}: removing the last individual filter preserves an unsubmitted draft`, async () => {
     mount(`/?${filter.param}=${filter.value}`);
-    await screen.findByText('검색 결과가 없습니다.');
+    await screen.findByText(EMPTY_RESULTS);
     fireEvent.change(input(), { target: { value: '돌아온 초안' } });
-    fireEvent.change(screen.getByRole('combobox', { name: filter.label }), { target: { value: '' } });
+    chooseFilter(filter.label, '');
     expect(window.location.search).toBe('');
     expect(input().value).toBe('돌아온 초안');
-    await screen.findByText('검색 결과가 없습니다.');
-    fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }));
+    await screen.findByText(EMPTY_RESULTS);
+    fireEvent.click(screen.getByRole('button', { name: '검색·필터 초기화' }));
     expect(input().value).toBe('');
     expect(window.location.search).toBe('');
   });
@@ -497,10 +480,10 @@ for (const filter of filterCases) {
 
 it.each(filterCases)('$label changes retain the applied query without submitting the draft', async filter => {
   const requests = mount('/?q=기존검색');
-  await screen.findByText('검색 결과가 없습니다.');
+  await screen.findByText(EMPTY_RESULTS);
   expect(input().value).toBe('기존검색');
   fireEvent.change(input(), { target: { value: '아직 미제출' } });
-  fireEvent.change(screen.getByRole('combobox', { name: filter.label }), { target: { value: filter.value } });
+  chooseFilter(filter.label, filter.value);
   await waitFor(() =>
     expect(requests.at(-1)?.variables).toEqual({ ...variables, ...filter.variables, query: '기존검색' })
   );
@@ -538,7 +521,7 @@ it('keeps the selected UI term explanation when there are no matching screenshot
 
 it('actual route q changes synchronize the draft, including returning to the catalog', async () => {
   mount('/?q=기존검색');
-  await screen.findByText('검색 결과가 없습니다.');
+  await screen.findByText(EMPTY_RESULTS);
   fireEvent.change(input(), { target: { value: '아직 미제출' } });
   for (const [route, expected] of [
     ['/?q=뒤로검색', '뒤로검색'],
@@ -555,16 +538,16 @@ it('actual route q changes synchronize the draft, including returning to the cat
 
 it.each(['/', '/?platform=IOS'])('explicit reset clears the draft at %s', async route => {
   mount(route);
-  await screen.findByText('검색 결과가 없습니다.');
+  await screen.findByText(EMPTY_RESULTS);
   fireEvent.change(input(), { target: { value: '지울 초안' } });
-  fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }));
+  fireEvent.click(screen.getByRole('button', { name: '검색·필터 초기화' }));
   expect(input().value).toBe('');
   expect(window.location.pathname + window.location.search).toBe('/');
 });
 
 it.each(['/', '/?platform=IOS'])('service suggestion selection clears the draft at %s', async route => {
   const requests = mount(route);
-  await screen.findByText('검색 결과가 없습니다.');
+  await screen.findByText(EMPTY_RESULTS);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   fireEvent.change(input(), { target: { value: '합성' } });
   await act(() => vi.advanceTimersByTimeAsync(300));
@@ -585,16 +568,16 @@ it.each(['/', '/?platform=IOS'])('service suggestion selection clears the draft 
 
 it('the actual flow consumer keeps its own draft, explicit submit and reset behavior', async () => {
   const requests = mount('/flows?q=기존플로우', 'flows');
-  await screen.findByText('검색 결과가 없습니다.');
-  const flowInput = screen.getByRole<HTMLInputElement>('combobox', { name: '플로 검색' });
+  await screen.findByText(EMPTY_RESULTS);
+  const flowInput = screen.getByRole<HTMLInputElement>('combobox', { name: '플로우 검색' });
   expect(flowInput.value).toBe('기존플로우');
   fireEvent.change(flowInput, { target: { value: '결제 플로우' } });
-  fireEvent.change(screen.getByRole('combobox', { name: '플랫폼' }), { target: { value: 'WEB' } });
+  chooseFilter('플랫폼', 'WEB');
   expect(flowInput.value).toBe('결제 플로우');
   expect(new URLSearchParams(window.location.search).get('q')).toBe('기존플로우');
   fireEvent.submit(screen.getByRole('search'));
   await waitFor(() => expect(requests.at(-1)?.variables).toMatchObject({ query: '결제 플로우', platform: 'WEB' }));
-  fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }));
+  fireEvent.click(screen.getByRole('button', { name: '검색·필터 초기화' }));
   expect(flowInput.value).toBe('');
   expect(window.location.pathname + window.location.search).toBe('/flows');
 });
@@ -603,7 +586,7 @@ const searchConsumers = [
   {
     consumer: 'screenshots',
     path: '/',
-    label: '스크린샷 검색',
+    label: '화면 검색',
     filters: '&platform=IOS&screenType=SIGN_IN&element=BUTTON&product=fixture-app',
     operation: 'VisualScreenshotsOnExplorer',
     expected: { platform: 'IOS', screenType: 'SIGN_IN', uiElements: ['BUTTON'], productSlug: 'fixture-app' },
@@ -611,7 +594,7 @@ const searchConsumers = [
   {
     consumer: 'flows',
     path: '/flows',
-    label: '플로 검색',
+    label: '플로우 검색',
     filters: '&platform=WEB&flowType=ONBOARDING&product=fixture-app',
     operation: 'VisualFlowsOnExplorer',
     expected: { platform: 'WEB', flowType: 'ONBOARDING', productSlug: 'fixture-app' },
@@ -641,7 +624,7 @@ it.each(suggestionConsumers)(
   '$consumer at $path: input clicks preserve debounce, results and refocus search',
   async ({ consumer, path, label }) => {
     const requests = mount(path, consumer, <button type="button">외부 영역</button>);
-    await screen.findByText('검색 결과가 없습니다.');
+    await screen.findByText(EMPTY_RESULTS);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const search = screen.getByLabelText<HTMLInputElement>(label);
     clickSearchInput(search);
@@ -688,7 +671,7 @@ it.each(suggestionConsumers)(
   async ({ consumer, path, label }) => {
     const pending: Array<() => void> = [];
     mount(path, consumer, <button type="button">외부 영역</button>, pending);
-    await screen.findByText('검색 결과가 없습니다.');
+    await screen.findByText(EMPTY_RESULTS);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const search = screen.getByLabelText<HTMLInputElement>(label);
     act(() => search.focus());
@@ -721,7 +704,7 @@ it.each(suggestionConsumers)(
   async ({ consumer, path, label }) => {
     const pending: Array<() => void> = [];
     mount(path, consumer, undefined, pending);
-    await screen.findByText('검색 결과가 없습니다.');
+    await screen.findByText(EMPTY_RESULTS);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const search = screen.getByLabelText<HTMLInputElement>(label);
     clickSearchInput(search);
@@ -760,14 +743,14 @@ it.each(searchConsumers)(
     // Drain the actual hook effects; invalid input must not be replaced by an unfiltered request.
     await act(async () => {});
     expect(requests).toEqual([]);
-    expect(screen.queryByText('검색 결과가 없습니다.')).toBeNull();
+    expect(screen.queryByText(EMPTY_RESULTS)).toBeNull();
     expect(screen.queryByText(/검색 결과 0개/)).toBeNull();
     expect(screen.queryByRole('navigation', { name: '결과 페이지' })).toBeNull();
     const search = screen.getByLabelText<HTMLInputElement>(label);
     expect(search.value).toBe(overlong);
     fireEvent.change(search, { target: { value: `  ${valid}  ` } });
     fireEvent.submit(screen.getByRole('search'));
-    await screen.findByText('검색 결과가 없습니다.');
+    await screen.findByText(EMPTY_RESULTS);
     expect(requests).toEqual([
       {
         operation,
@@ -789,7 +772,7 @@ it.each(searchConsumers)(
   '$consumer: submitting 101 characters never issues a list request or shows prior success',
   async ({ consumer, path, label, filters, operation }) => {
     const requests = mount(`${path}?q=기존검색${filters}`, consumer);
-    await screen.findByText('검색 결과가 없습니다.');
+    await screen.findByText(EMPTY_RESULTS);
     expect(requests.filter(request => request.operation === operation)).toHaveLength(1);
     requests.splice(0);
     fireEvent.change(screen.getByLabelText(label), { target: { value: '다'.repeat(101) } });
@@ -797,7 +780,7 @@ it.each(searchConsumers)(
     await screen.findByText('검색어는 100자 이하로 입력해 주세요.');
     await act(async () => {});
     expect(requests).toEqual([]);
-    expect(screen.queryByText('검색 결과가 없습니다.')).toBeNull();
+    expect(screen.queryByText(EMPTY_RESULTS)).toBeNull();
     expect(screen.queryByText(/검색 결과 0개/)).toBeNull();
   }
 );
@@ -844,7 +827,7 @@ it('앱 자동완성에서 화면이 있는 동명 상품을 선택하고 새로
     { id: 'extended-9', name: '합성 서비스 Plus', slug: 'extended-service' },
   ];
   const requests = mount('/apps?q=이전검색&after=old-cursor', 'apps', undefined, undefined, apps);
-  await screen.findByText('검색 결과가 없습니다.');
+  await screen.findByText(EMPTY_RESULTS);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const search = screen.getByLabelText<HTMLInputElement>('앱 검색');
   fireEvent.change(search, { target: { value: '합성' } });

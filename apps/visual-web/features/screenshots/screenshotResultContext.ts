@@ -17,7 +17,10 @@ export function screenshotResultParams(source: URLSearchParams) {
   const filters = readScreenshotFilters(source);
   const params = new URLSearchParams(buildExplorerUrl('/', filters, 'screenType', {}).slice(2));
   const after = source.get('after');
-  if (after) params.set('after', after);
+  if (after) {
+    for (const cursor of source.getAll('trail')) params.append('trail', cursor);
+    params.set('after', after);
+  }
   return params;
 }
 

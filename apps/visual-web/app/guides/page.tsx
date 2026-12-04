@@ -1,6 +1,11 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { VisualGuideIndexDocument } from '@darun/provider-graphql';
+import { EmptyState } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
+import { ExplorerHeading } from '../../features/explorer/ExplorerHeading';
+import { ListPagination } from '../../features/explorer/ListPagination';
+import { buildPageNavigation } from '../../features/explorer/pageTrail';
+import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { container } from '../serverContainer';
 import { VisualLayout } from '../VisualLayout';
 
@@ -9,9 +14,16 @@ export const metadata = {
   alternates: { canonical: '/guides' },
 };
 
-export default async function GuidesPage({ searchParams }: { searchParams: Promise<{ after?: string | string[] }> }) {
-  const { after: cursor } = await searchParams;
+export default async function GuidesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ after?: string | string[]; trail?: string | string[] }>;
+}) {
+  const { after: cursor, trail } = await searchParams;
   const after = typeof cursor === 'string' ? cursor : null;
+  const pageParams = new URLSearchParams();
+  if (after) pageParams.set('after', after);
+  for (const value of typeof trail === 'string' ? [trail] : (trail ?? [])) pageParams.append('trail', value);
   const { data } = await container.serverApolloClient
     .query({
       query: VisualGuideIndexDocument,
@@ -32,40 +44,42 @@ export default async function GuidesPage({ searchParams }: { searchParams: Promi
 
   return (
     <VisualLayout>
-      <section className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 md:py-14">
-        <h1 className="text-3xl font-bold tracking-tight text-dark-900 md:text-4xl">화면 자료집</h1>
+      <section className={visualContainerClassName('flex flex-col gap-6 py-5 md:py-8')}>
+        <ExplorerHeading title="화면 자료집" description="주제별로 고른 화면과 고른 이유를 한 편씩 읽어 보세요." />
         {page?.nodes.length ? (
-          <ul className="mt-6 divide-y divide-surface-200 border-y border-surface-200">
+          <ul className="max-w-3xl divide-y divide-border border-y border-border">
             {page.nodes.map(guide => (
-              <li key={guide.slug} className="py-5">
+              <li key={guide.slug}>
                 <Link
                   href={`/guides/${guide.slug}`}
                   prefetch={false}
-                  className="inline-block break-words text-lg font-semibold text-dark-900 hover:underline"
+                  className="group flex flex-col gap-2 rounded-lg py-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
-                  {guide.title}
+                  <span className="break-words text-lg font-semibold text-foreground group-hover:underline">
+                    {guide.title}
+                  </span>
+                  <span className="line-clamp-3 break-words text-sm leading-relaxed text-muted-foreground">
+                    {guide.introduction}
+                  </span>
                 </Link>
-                <p className="mt-2 line-clamp-3 break-words text-dark-700">{guide.introduction}</p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-6 text-dark-700">
-            {after ? '이 페이지에 표시할 자료집이 없습니다.' : '공개된 자료집이 없습니다.'}
-          </p>
+          <EmptyState
+            title={after ? '이 페이지에는 자료집이 없어요.' : '아직 공개된 자료집이 없어요.'}
+            titleAs="p"
+            className="rounded-2xl bg-muted"
+            action={
+              after ? (
+                <Link href="/guides" className="text-sm font-semibold text-foreground underline underline-offset-4">
+                  첫 페이지로
+                </Link>
+              ) : undefined
+            }
+          />
         )}
-        <div className="mt-6 flex flex-wrap gap-4 text-sm font-semibold text-dark-900">
-          {after && (
-            <Link href="/guides" prefetch={false}>
-              첫 페이지
-            </Link>
-          )}
-          {page?.next && (
-            <Link href={`/guides?after=${encodeURIComponent(page.next)}`} prefetch={false}>
-              다음 페이지
-            </Link>
-          )}
-        </div>
+        <ListPagination {...buildPageNavigation('/guides', pageParams, page?.next ?? null)} />
       </section>
     </VisualLayout>
   );

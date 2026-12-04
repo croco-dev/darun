@@ -4,8 +4,17 @@ import { Button } from '@darun/ui';
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppCardGrid, AppCardGridSkeleton } from '../apps/AppCardGrid';
-import { CatalogPagination } from '../apps/CatalogPagination';
+import { ExplorerHeading } from '../explorer/ExplorerHeading';
 import { ExplorerShell } from '../explorer/ExplorerShell';
+import {
+  FilterRow,
+  RemovableFilterChip,
+  ResetFiltersButton,
+  SearchField,
+  SegmentedFilter,
+  SelectFilter,
+} from '../explorer/FilterControls';
+import { buildPageNavigation } from '../explorer/pageTrail';
 import type { ExplorerSearchDraft } from '../explorer/useExplorerQuery';
 import {
   buildExplorerUrl,
@@ -97,26 +106,18 @@ function View(
   const glossaryEntry = element ? UI_ELEMENT_GLOSSARY[element] : undefined;
   const hasSuggestions = props.suggestions.length > 0;
   const hasFilters = !!(searchInput.trim() || platform || screenType || element || product);
+  const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
   return (
     <ExplorerShell
-      hero={<h1 className="sr-only">화면 탐색</h1>}
-      state={{
-        ...props,
-        totalCount: props.totalCount,
-        hasNextPage: props.pagination ? false : props.hasNextPage,
-        hasFilters,
-      }}
+      hero={<ExplorerHeading title="화면" description="서비스의 실제 화면을 앱, 화면 유형, UI 요소로 찾아보세요." />}
+      state={{ ...props, hasFilters }}
       searchForm={
-        <form onSubmit={props.onSearchSubmit} role="search" className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="relative min-w-0 basis-full md:basis-56 md:flex-1">
-            <label htmlFor="screenshot-search" className="sr-only">
-              스크린샷 검색
-            </label>
-            <input
-              ref={searchInputRef}
+        <form onSubmit={props.onSearchSubmit} role="search" className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <SearchField
               id="screenshot-search"
-              type="search"
-              autoComplete="off"
+              label="화면 검색"
+              inputRef={searchInputRef}
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={hasSuggestions}
@@ -124,81 +125,59 @@ function View(
               value={searchInput}
               onChange={event => props.onSearchInputChange(event.currentTarget.value)}
               onFocus={props.onSearchInputFocus}
-              placeholder="앱, 화면 검색"
+              placeholder="앱 이름이나 화면으로 검색"
               data-visual-search="screenshots"
-              className="min-h-11 w-full rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
-            />
-            <ProductSearchSuggest
-              inputId="screenshot-search"
-              inputRef={searchInputRef}
-              inputValue={searchInput}
-              suggestions={props.suggestions}
-              isSearching={props.isSearchingSuggestions}
-              onSelect={props.onSuggestionSelect}
-              onClose={props.onSuggestClose}
-            />
+            >
+              <ProductSearchSuggest
+                inputId="screenshot-search"
+                inputRef={searchInputRef}
+                inputValue={searchInput}
+                suggestions={props.suggestions}
+                isSearching={props.isSearchingSuggestions}
+                onSelect={props.onSuggestionSelect}
+                onClose={props.onSuggestClose}
+              />
+            </SearchField>
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              size="md"
+              className="min-h-12 shrink-0 rounded-2xl"
+            >
+              검색
+            </Button>
           </div>
-          {[
-            {
-              id: 'platform',
-              label: '플랫폼',
-              value: platform,
-              options: VISUAL_PLATFORM_OPTIONS,
-              change: props.onPlatformChange,
-            },
-            {
-              id: 'screen-type',
-              label: '화면 유형',
-              value: screenType,
-              options: VISUAL_SCREEN_TYPE_OPTIONS,
-              change: props.onScreenTypeChange,
-            },
-            {
-              id: 'element',
-              label: 'UI 요소',
-              value: element,
-              options: VISUAL_UI_ELEMENT_OPTIONS,
-              change: props.onElementChange,
-            },
-          ].map(filter => (
-            <select
-              key={filter.id}
-              id={`screenshot-${filter.id}`}
-              aria-label={filter.label}
-              value={filter.value ?? ''}
-              onChange={event => filter.change(event.currentTarget.value)}
-              className="min-h-11 min-w-0 max-w-full flex-1 cursor-pointer rounded-lg border border-dark-150 bg-white px-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60 sm:flex-none"
-            >
-              <option value="">{filter.label}</option>
-              {filter.options.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          ))}
-          <Button type="submit" variant="contained" color="primary" size="md" className="min-h-11 shrink-0">
-            검색
-          </Button>
-          {product && (
-            <button
-              type="button"
-              onClick={props.onProductClear}
-              className="min-h-11 max-w-full truncate rounded-lg bg-surface-100 px-3 text-sm text-dark-700"
-              aria-label={`${product} 서비스 필터 해제`}
-            >
-              {product} ×
-            </button>
-          )}
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={props.onClearFilters}
-              className="min-h-11 px-2 text-xs text-dark-600 underline underline-offset-4"
-            >
-              초기화
-            </button>
-          )}
+          <FilterRow>
+            <SegmentedFilter
+              label="플랫폼"
+              value={platform}
+              options={VISUAL_PLATFORM_OPTIONS}
+              onChange={props.onPlatformChange}
+            />
+            <SelectFilter
+              id="screenshot-screen-type"
+              label="화면 유형"
+              value={screenType}
+              options={VISUAL_SCREEN_TYPE_OPTIONS}
+              onChange={props.onScreenTypeChange}
+            />
+            <SelectFilter
+              id="screenshot-element"
+              label="UI 요소"
+              value={element}
+              options={VISUAL_UI_ELEMENT_OPTIONS}
+              onChange={props.onElementChange}
+            />
+            {product && productName && (
+              <RemovableFilterChip
+                label={productName}
+                removeLabel={`${productName} 서비스 필터 해제`}
+                onRemove={props.onProductClear}
+              />
+            )}
+            {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
+          </FilterRow>
         </form>
       }
       filterDescription={
@@ -237,17 +216,8 @@ function View(
           </GalleryGrid>
         )
       }
-      children={
-        props.pagination ? (
-          <CatalogPagination
-            {...props.pagination}
-            loading={props.loading}
-            networkError={props.networkError}
-            queryLengthError={props.queryLengthError}
-          />
-        ) : undefined
-      }
-      resourceName={catalogMode ? '앱' : '스크린샷'}
+      resourceName={catalogMode ? '앱' : '화면'}
+      emptyTitle="아직 공개된 화면이 없어요."
       unitName={catalogMode ? '개의 앱' : '개의 화면'}
     />
   );
@@ -264,8 +234,7 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
   const navigate = useNavigate();
   const catalog = useScreenshotCatalog();
   const { cards, loading, networkError, retry } = catalog;
-  const params = new URLSearchParams();
-  if (catalog.endCursor) params.set('after', catalog.endCursor);
+  const searchParams = useSearchParams();
   const { suggestions, isSearching, clearSuggestions, suggest } = useProductSearchSuggest();
   const { searchInput, setSearchInput } = searchDraft;
   const navigateFilter = (next: Parameters<typeof buildExplorerUrl>[3]) =>
@@ -295,13 +264,9 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
       queryLengthError={false}
       totalCount={catalog.totalCount}
       pagination={{
+        ...buildPageNavigation('/', searchParams, catalog.hasNextPage ? catalog.endCursor : null),
         firstHref: '/',
-        nextHref: catalog.hasNextPage && catalog.endCursor ? `/?${params}` : null,
-        isFirstPage: catalog.isFirstPage,
       }}
-      hasNextPage={false}
-      loadingMore={false}
-      loadMoreError={false}
       searchInput={searchInput}
       platform={null}
       secondary={null}
@@ -324,7 +289,6 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
       onElementChange={value => navigateFilter({ element: value || null })}
       onClearFilters={clear}
       onProductClear={clear}
-      onLoadMore={retry}
       suggestions={suggestions}
       isSearchingSuggestions={isSearching}
       onSuggestionSelect={onSuggestionSelect}

@@ -3,10 +3,11 @@
 import { Button } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
+import { ExplorerHeading } from '../explorer/ExplorerHeading';
 import { ExplorerShell } from '../explorer/ExplorerShell';
+import { ResetFiltersButton, SearchField } from '../explorer/FilterControls';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { AppCardGrid, AppCardGridSkeleton } from './AppCardGrid';
-import { CatalogPagination } from './CatalogPagination';
 import { AppExplorerState, useAppExplorer } from './useAppExplorer';
 
 const View = (props: AppExplorerState) => {
@@ -40,39 +41,35 @@ const View = (props: AppExplorerState) => {
         networkError,
         cards,
         totalCount,
-        hasNextPage: false,
-        loadingMore: false,
-        loadMoreError: false,
         hasFilters,
         onClearFilters,
-        onLoadMore: () => {},
         retry,
+        pagination: props.pagination,
       }}
-      hero={<h1 className="sr-only">앱</h1>}
+      hero={
+        <ExplorerHeading
+          title="앱"
+          description="앱마다 대표 화면을 모아 봤어요. 앱을 고르면 전체 화면과 플로우를 볼 수 있어요."
+        />
+      }
       searchForm={
         <form onSubmit={onSearchSubmit} role="search" className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <div className="relative min-w-0 flex-1">
-              <label htmlFor="app-search" className="sr-only">
-                앱 검색
-              </label>
-              <input
-                ref={searchInputRef}
-                id="app-search"
-                type="search"
-                autoComplete="off"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded={hasSuggestions}
-                aria-controls={hasSuggestions ? 'app-search-suggest-listbox' : undefined}
-                value={searchInput}
-                onChange={event => onSearchInputChange(event.currentTarget.value)}
-                onFocus={onSearchInputFocus}
-                placeholder="서비스명으로 검색"
-                data-visual-search="apps"
-                aria-describedby={query !== null ? 'app-search-status' : undefined}
-                className="min-h-11 w-full rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
-              />
+          <div className="flex min-w-0 items-center gap-2">
+            <SearchField
+              id="app-search"
+              label="앱 검색"
+              inputRef={searchInputRef}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={hasSuggestions}
+              aria-controls={hasSuggestions ? 'app-search-suggest-listbox' : undefined}
+              value={searchInput}
+              onChange={event => onSearchInputChange(event.currentTarget.value)}
+              onFocus={onSearchInputFocus}
+              placeholder="서비스 이름으로 검색"
+              data-visual-search="apps"
+              aria-describedby={query !== null ? 'app-search-status' : undefined}
+            >
               <ProductSearchSuggest
                 inputId="app-search"
                 inputRef={searchInputRef}
@@ -82,32 +79,23 @@ const View = (props: AppExplorerState) => {
                 onSelect={onSuggestionSelect}
                 onClose={onSuggestClose}
               />
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="submit"
-                variant="contained"
-                color="primary"
-                size="md"
-                className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
-              >
-                <span className="whitespace-nowrap">검색</span>
-              </Button>
-              {hasFilters && (
-                <Button
-                  type="button"
-                  variant="text"
-                  color="primary"
-                  size="md"
-                  onClick={onClearFilters}
-                  className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
-                >
-                  <span className="whitespace-nowrap">초기화</span>
-                </Button>
-              )}
-            </div>
+            </SearchField>
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              size="md"
+              className="min-h-12 shrink-0 rounded-2xl active:scale-[0.98] motion-reduce:transform-none"
+            >
+              <span className="whitespace-nowrap">검색</span>
+            </Button>
+            {hasFilters && <ResetFiltersButton onClick={onClearFilters} />}
           </div>
-          <p id="app-search-status" className={query !== null ? 'text-xs text-dark-600' : 'sr-only'} aria-live="polite">
+          <p
+            id="app-search-status"
+            className={query !== null ? 'text-xs text-muted-foreground' : 'sr-only'}
+            aria-live="polite"
+          >
             {query !== null && !queryLengthError && !loading && !networkError
               ? `‘${query}’ 검색 결과 ${totalCount}개`
               : ''}
@@ -116,15 +104,8 @@ const View = (props: AppExplorerState) => {
       }
       skeleton={<AppCardGridSkeleton />}
       grid={<AppCardGrid cards={cards} />}
-      children={
-        <CatalogPagination
-          {...props.pagination}
-          loading={loading}
-          networkError={networkError}
-          queryLengthError={queryLengthError}
-        />
-      }
       resourceName="앱"
+      emptyTitle="아직 공개된 앱이 없어요."
       unitName="개의 앱"
     />
   );

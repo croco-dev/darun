@@ -3,7 +3,16 @@
 import { Button } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
+import { ExplorerHeading } from '../explorer/ExplorerHeading';
 import { ExplorerShell } from '../explorer/ExplorerShell';
+import {
+  FilterRow,
+  RemovableFilterChip,
+  ResetFiltersButton,
+  SearchField,
+  SegmentedFilter,
+  SelectFilter,
+} from '../explorer/FilterControls';
 import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import { visualContainerClassName } from '../layout/visualContainer';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
@@ -71,23 +80,26 @@ const View = (props: FlowExplorerState) => {
   const hasSuggestions = suggestions.length > 0;
   const hasFilters = searchInput.trim().length > 0 || platform !== null || flowType !== null || product !== null;
 
+  const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
+
   return (
     <div className="w-full py-5 md:py-8">
-      <div className={visualContainerClassName('flex flex-col gap-5')}>
+      <div className={visualContainerClassName()}>
         <ExplorerShell
           state={{ ...props, hasFilters }}
-          hero={<h1 className="sr-only">플로우 탐색</h1>}
+          hero={
+            <ExplorerHeading
+              title="플로우"
+              description="가입, 결제, 검색처럼 한 가지 일을 끝내는 화면 흐름을 단계별로 보세요."
+            />
+          }
           searchForm={
-            <form onSubmit={onSearchSubmit} role="search" className="flex flex-col gap-2 lg:flex-row lg:items-center">
-              <div className="relative min-w-0 w-full lg:flex-1">
-                <label htmlFor="flow-search" className="sr-only">
-                  플로 검색
-                </label>
-                <input
-                  ref={searchInputRef}
+            <form onSubmit={onSearchSubmit} role="search" className="flex min-w-0 flex-col gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <SearchField
                   id="flow-search"
-                  type="search"
-                  autoComplete="off"
+                  label="플로우 검색"
+                  inputRef={searchInputRef}
                   role="combobox"
                   aria-autocomplete="list"
                   aria-expanded={hasSuggestions}
@@ -95,94 +107,59 @@ const View = (props: FlowExplorerState) => {
                   value={searchInput}
                   onChange={event => onSearchInputChange(event.currentTarget.value)}
                   onFocus={onSearchInputFocus}
-                  placeholder="앱, 플로 검색"
+                  placeholder="앱 이름이나 플로우로 검색"
                   data-visual-search="flows"
-                  className="min-h-11 w-full rounded-xl border border-dark-150 bg-white px-3.5 py-2.5 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
-                />
-                <ProductSearchSuggest
-                  inputId="flow-search"
-                  inputRef={searchInputRef}
-                  inputValue={searchInput}
-                  suggestions={suggestions}
-                  isSearching={isSearchingSuggestions}
-                  onSelect={onSuggestionSelect}
-                  onClose={onSuggestClose}
-                />
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <label htmlFor="flow-platform" className="sr-only">
-                  플랫폼
-                </label>
-                <select
-                  id="flow-platform"
-                  value={platform ?? ''}
-                  onChange={event => onPlatformChange(event.currentTarget.value)}
-                  className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
                 >
-                  <option value="">전체 플랫폼</option>
-                  {VISUAL_PLATFORM_OPTIONS.map(option => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <label htmlFor="flow-type" className="sr-only">
-                  플로 유형
-                </label>
-                <select
-                  id="flow-type"
-                  value={flowType ?? ''}
-                  onChange={event => onFlowTypeChange(event.currentTarget.value)}
-                  className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
-                >
-                  <option value="">전체 유형</option>
-                  {VISUAL_FLOW_TYPE_OPTIONS.map(option => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  <ProductSearchSuggest
+                    inputId="flow-search"
+                    inputRef={searchInputRef}
+                    inputValue={searchInput}
+                    suggestions={suggestions}
+                    isSearching={isSearchingSuggestions}
+                    onSelect={onSuggestionSelect}
+                    onClose={onSuggestClose}
+                  />
+                </SearchField>
                 <Button
                   type="submit"
                   variant="contained"
                   color="primary"
                   size="md"
-                  className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-12 shrink-0 rounded-2xl active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">검색</span>
                 </Button>
-                {product !== null && (
-                  <Button
-                    type="button"
-                    variant="shadow"
-                    color="primary"
-                    size="sm"
-                    onClick={() => onProductClear()}
-                    className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
-                  >
-                    <span className="max-w-48 truncate">{product}</span>
-                    <span aria-hidden="true" className="ml-1 font-bold">
-                      ×
-                    </span>
-                    <span className="sr-only">서비스 필터 해제</span>
-                  </Button>
-                )}
-                {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={props.onClearFilters}
-                    className="min-h-11 px-2 text-xs text-dark-600 underline underline-offset-4"
-                  >
-                    초기화
-                  </button>
-                )}
               </div>
+              <FilterRow>
+                <SegmentedFilter
+                  label="플랫폼"
+                  value={platform}
+                  options={VISUAL_PLATFORM_OPTIONS}
+                  onChange={onPlatformChange}
+                />
+                <SelectFilter
+                  id="flow-type"
+                  label="플로우 유형"
+                  value={flowType}
+                  options={VISUAL_FLOW_TYPE_OPTIONS}
+                  onChange={onFlowTypeChange}
+                />
+                {product !== null && productName && (
+                  <RemovableFilterChip
+                    label={productName}
+                    removeLabel={`${productName} 서비스 필터 해제`}
+                    onRemove={onProductClear}
+                  />
+                )}
+                {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
+              </FilterRow>
             </form>
           }
           skeleton={<GalleryGridSkeleton />}
           grid={<FlowCardGrid cards={cards} />}
-          resourceName="플로"
-          unitName="개의 플로"
+          resourceName="플로우"
+          unitName="개의 플로우"
+          emptyTitle="아직 공개된 플로우가 없어요."
         />
       </div>
     </div>

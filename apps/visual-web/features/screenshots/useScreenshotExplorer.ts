@@ -98,7 +98,6 @@ const SCREENSHOT_OPTIONS = {
   document: VisualScreenshotsOnExplorerDocument,
   connectionKey: 'visualScreenshots',
   pageSize: VISUAL_SCREENSHOTS_WITH_LOOKAHEAD,
-  boundedPagination: true,
   basePath: '/',
   secondaryParamKey: 'screenType',
   clearFiltersTo: '/',
@@ -117,7 +116,6 @@ const SCREENSHOT_OPTIONS = {
   },
   getNodeId: (node: ScreenshotNode) => node.id,
   refetchLabel: 'Failed to refetch screenshots',
-  loadMoreLabel: 'Failed to load more screenshots',
 } as const;
 
 function readConnection(data: unknown) {

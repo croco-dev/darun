@@ -1,12 +1,15 @@
 'use client';
 
-import type { DocumentNode, ObservableQuery } from '@apollo/client';
+import type { DocumentNode } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient } from '@apollo/client/react';
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useProductSearchSuggest } from '../product-search/useProductSearchSuggest';
 import type { ProductSuggestion } from '../product-search/useProductSearchSuggest';
+import { buildPageNavigation, firstPageHref, type PageNavigation } from './pageTrail';
+
+export type ExplorerPagination = PageNavigation & { firstHref: string };
 
 export const VISUAL_QUERY_MAX_LENGTH = 100;
 
@@ -30,9 +33,6 @@ export type ExplorerBaseState<TCard> = {
   networkError: boolean;
   cards: TCard[];
   totalCount: number;
-  hasNextPage: boolean;
-  loadingMore: boolean;
-  loadMoreError: boolean;
   searchInput: string;
   platform: string | null;
   secondary: string | null;
@@ -46,14 +46,13 @@ export type ExplorerBaseState<TCard> = {
   onElementChange?: (value: string) => void;
   onClearFilters: () => void;
   onProductClear: () => void;
-  onLoadMore: () => void;
   retry: () => void;
   suggestions: ProductSuggestion[];
   isSearchingSuggestions: boolean;
   onSuggestionSelect: (product: ProductSuggestion) => void;
   onSuggestClose: () => void;
   onSearchInputFocus: () => void;
-  pagination?: { firstHref: string; nextHref: string | null; isFirstPage: boolean };
+  pagination: ExplorerPagination;
 };
 
 type BuildUrlNext = {
@@ -84,8 +83,6 @@ type ExplorerQueryOptions<TNode, TCard> = {
     | undefined;
   getNodeId: (node: TNode) => string | undefined;
   refetchLabel: string;
-  loadMoreLabel: string;
-  boundedPagination?: boolean;
 };
 
 type EdgeLike<TNode> = { node?: TNode | null } | null;
@@ -142,21 +139,6 @@ export function buildExplorerUrl(
   return queryString.length > 0 ? `${basePath}?${queryString}` : basePath;
 }
 
-function mergeEdges<TCard>(previousCards: TCard[], incomingCards: TCard[], getId: (card: TCard) => string) {
-  const seen = new Set(previousCards.map(card => getId(card)));
-  const merged = [...previousCards];
-  for (const card of incomingCards) {
-    const id = getId(card);
-    if (!seen.has(id)) {
-      seen.add(id);
-      merged.push(card);
-    }
-  }
-  return merged;
-}
-
-export { mergeEdges as mergeCardsForTest };
-
 export function useExplorerQuery<TNode, TCard>(
   options: ExplorerQueryOptions<TNode, TCard>,
   searchDraft?: ExplorerSearchDraft
@@ -184,7 +166,7 @@ export function useExplorerQuery<TNode, TCard>(
   }, [query, ownsSearchDraft]);
 
   const queryLengthError = isOverlongExplorerQuery(query);
-  const after = options.boundedPagination ? searchParams.get('after') : null;
+  const after = searchParams.get('after');
 
   const observable = useMemo(
     () =>
@@ -204,7 +186,6 @@ export function useExplorerQuery<TNode, TCard>(
               after,
             },
             notifyOnNetworkStatusChange: true,
-            // Keep an earlier fetchMore from writing into a new view of the same filters.
             fetchPolicy: 'no-cache',
             context: { queryDeduplication: false },
           }),
@@ -220,10 +201,6 @@ export function useExplorerQuery<TNode, TCard>(
     });
     return () => subscription.unsubscribe();
   }, [observable]);
-
-  const [paginationState, setPaginationState] = useState({ observable, loading: false, error: false });
-  const loadingMore = paginationState.observable === observable && paginationState.loading;
-  const loadMoreError = paginationState.observable === observable && paginationState.error;
 
   const data = result?.data as unknown;
   const rawEdges = (options.getEdges(data) ?? []) as EdgeLike<TNode>[];
@@ -250,61 +227,6 @@ export function useExplorerQuery<TNode, TCard>(
     buildExplorerUrl(options.basePath, filters, options.secondaryParamKey, next, elementParamKey);
 
   const navigateTo = (next: BuildUrlNext) => navigate(buildUrl(next));
-
-  const onLoadMore = () => {
-    if (!observable) return;
-    if (options.boundedPagination) {
-      if (hasNextPage && endCursor !== null) {
-        const params = new URLSearchParams(searchParams);
-        params.set('after', endCursor);
-        navigate(`${options.basePath}?${params}`);
-      }
-      return;
-    }
-    if (loadingMore || !hasNextPage || endCursor === null) {
-      return;
-    }
-    setPaginationState({ observable, loading: true, error: false });
-    (observable as ObservableQuery)
-      .fetchMore({
-        variables: { after: endCursor },
-        updateQuery: (previous: unknown, { fetchMoreResult }: { fetchMoreResult: unknown }) => {
-          const _previousConnection = options.getConnection(previous);
-          const incomingConnection = options.getConnection(fetchMoreResult);
-          if (!incomingConnection) {
-            return previous as never;
-          }
-          const previousEdges = (options.getEdges(previous) ?? []) as EdgeLike<TNode>[];
-          const incomingEdges = (options.getEdges(fetchMoreResult) ?? []) as EdgeLike<TNode>[];
-          const previousIds = new Set(
-            previousEdges
-              .map(edge => edge?.node && options.getNodeId(edge.node))
-              .filter((id): id is string => typeof id === 'string')
-          );
-          const mergedEdges = [
-            ...previousEdges,
-            ...incomingEdges.filter(edge => {
-              const id = edge?.node ? options.getNodeId(edge.node) : undefined;
-              return typeof id === 'string' && !previousIds.has(id);
-            }),
-          ];
-          return {
-            ...(previous as Record<string, unknown>),
-            [options.connectionKey]: {
-              ...(incomingConnection as Record<string, unknown>),
-              edges: mergedEdges,
-            },
-          } as never;
-        },
-      })
-      .catch((e: unknown) => {
-        console.error(options.loadMoreLabel, e);
-        setPaginationState(current => (current.observable === observable ? { ...current, error: true } : current));
-      })
-      .finally(() => {
-        setPaginationState(current => (current.observable === observable ? { ...current, loading: false } : current));
-      });
-  };
 
   const handleSearchInputChange = (value: string) => {
     setSearchInput(value);
@@ -362,9 +284,6 @@ export function useExplorerQuery<TNode, TCard>(
     networkError,
     cards,
     totalCount: connection?.totalCount ?? 0,
-    hasNextPage,
-    loadingMore,
-    loadMoreError,
     searchInput,
     platform,
     secondary,
@@ -381,22 +300,11 @@ export function useExplorerQuery<TNode, TCard>(
       clearSuggestions();
       navigateTo({ product: null });
     },
-    onLoadMore,
     retry,
-    pagination: options.boundedPagination
-      ? {
-          firstHref: buildUrl({}),
-          nextHref:
-            hasNextPage && endCursor !== null
-              ? (() => {
-                  const params = new URLSearchParams(searchParams);
-                  params.set('after', endCursor);
-                  return `${options.basePath}?${params}`;
-                })()
-              : null,
-          isFirstPage: after === null,
-        }
-      : undefined,
+    pagination: {
+      ...buildPageNavigation(options.basePath, searchParams, hasNextPage ? endCursor : null),
+      firstHref: firstPageHref(options.basePath, searchParams),
+    },
     suggestions,
     isSearchingSuggestions,
     onSuggestionSelect,

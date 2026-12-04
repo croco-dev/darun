@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildExplorerUrl, mergeCardsForTest } from '../features/explorer/useExplorerQuery';
+import { buildExplorerUrl } from '../features/explorer/useExplorerQuery';
 import type { ExplorerFilters } from '../features/explorer/useExplorerQuery';
 import { VISUAL_UI_ELEMENT_OPTIONS, isVisualUiElementValue } from '../features/explorer/visualTaxonomy';
 
@@ -34,12 +34,5 @@ describe('P1-1 explorer URL builder', () => {
     expect(isVisualUiElementValue('BUTTON')).toBe(true);
     expect(isVisualUiElementValue('SIDEBAR')).toBe(false);
     expect(VISUAL_UI_ELEMENT_OPTIONS.some(option => option.value === 'BUTTON')).toBe(true);
-  });
-});
-
-describe('P1-1 explorer edge merge', () => {
-  it('중복 id를 제거하고 병합한다', () => {
-    const merged = mergeCardsForTest([{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }], card => card.id);
-    expect(merged.map(card => card.id)).toEqual(['a', 'b', 'c']);
   });
 });

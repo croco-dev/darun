@@ -90,7 +90,6 @@ const FLOW_OPTIONS = {
   getConnection: (data: unknown) => (data as VisualFlowsOnExplorerQuery | undefined)?.visualFlows,
   getNodeId: (node: FlowNode) => node.id,
   refetchLabel: 'Failed to refetch flows',
-  loadMoreLabel: 'Failed to load more flows',
 } as const;
 
 export function useFlowExplorer(): FlowExplorerState {

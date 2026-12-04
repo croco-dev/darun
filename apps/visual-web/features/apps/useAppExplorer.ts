@@ -2,10 +2,12 @@
 
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useState } from 'react';
+import { buildPageNavigation, firstPageHref } from '../explorer/pageTrail';
 import {
   isOverlongExplorerQuery,
   readExplorerProductParam,
   readExplorerQueryParam,
+  type ExplorerPagination,
 } from '../explorer/useExplorerQuery';
 import type { ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { useProductSearchSuggest } from '../product-search/useProductSearchSuggest';
@@ -34,7 +36,7 @@ export type AppExplorerState = {
   onSuggestionSelect: (product: ProductSuggestion) => void;
   onSuggestClose: () => void;
   onSearchInputFocus: () => void;
-  pagination: { firstHref: string; nextHref: string | null; isFirstPage: boolean };
+  pagination: ExplorerPagination;
 };
 
 export function useAppExplorer(): AppExplorerState {
@@ -87,10 +89,6 @@ export function useAppExplorer(): AppExplorerState {
 
   const searched = query === null ? null : apps;
   const visibleCards = apps;
-  const firstParams = new URLSearchParams(searchParams);
-  firstParams.delete('after');
-  const nextParams = new URLSearchParams(firstParams);
-  if (catalog.endCursor) nextParams.set('after', catalog.endCursor);
   const hasFilters = query !== null || product !== null;
 
   return {
@@ -118,9 +116,8 @@ export function useAppExplorer(): AppExplorerState {
     onSuggestClose: clearSuggestions,
     onSearchInputFocus,
     pagination: {
-      firstHref: `/apps${firstParams.size ? `?${firstParams}` : ''}`,
-      nextHref: catalog.hasNextPage && catalog.endCursor ? `/apps?${nextParams}` : null,
-      isFirstPage: catalog.isFirstPage,
+      ...buildPageNavigation('/apps', searchParams, catalog.hasNextPage ? catalog.endCursor : null),
+      firstHref: firstPageHref('/apps', searchParams),
     },
   };
 }
