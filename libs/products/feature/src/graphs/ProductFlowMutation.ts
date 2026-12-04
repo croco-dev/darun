@@ -18,6 +18,9 @@ export class CreateProductFlowInput {
   @Field(() => String)
   productSlug: string;
 
+  @Field(() => String, { nullable: true })
+  requestId?: string | null;
+
   @Field(() => String)
   title: string;
 

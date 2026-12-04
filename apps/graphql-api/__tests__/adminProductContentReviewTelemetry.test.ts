@@ -1333,6 +1333,22 @@ it.each([
   expect(sentryRequestRedaction.beforeSend({ request: { data: body } })).toBeNull();
 });
 
+it.each(['inline', 'variables'] as const)('플로 등록의 %s 요청 ID를 진단 전송 전에 가린다', encoding => {
+  const requestId = randomUUID();
+  const query =
+    encoding === 'inline'
+      ? `mutation RegisterFlow { createProductFlow(input: {requestId: "${requestId}"}) { flow { id } } }`
+      : 'mutation RegisterFlow($input: CreateProductFlowInput!) { createProductFlow(input: $input) { flow { id } } }';
+  const variables = encoding === 'variables' ? { input: { requestId } } : undefined;
+  const event = sentryRequestRedaction.beforeSend({
+    request: { method: 'POST', data: { query, variables } },
+    extra: { query, variables, failure: `Rejected request ${requestId}` },
+  });
+
+  expect(event?.extra?.['failure']).toBe('Rejected request [REDACTED]');
+  expect(JSON.stringify(event)).not.toContain(requestId);
+});
+
 it('화면 비교 묶음 제목과 목적, 라벨을 진단 전송 전에 가린다', () => {
   const title = `비공개 묶음 ${randomUUID()}`;
   const purpose = `비공개 비교 목적 ${randomUUID()}`;

@@ -185,7 +185,7 @@ function setup({
               key={route}
               slug="alpha"
               flowId={route === 'new' ? undefined : route}
-              onSaved={() => setRoute('list')}
+              onSaved={id => setRoute(route === 'new' ? id : 'list')}
               onCancel={() => setRoute('list')}
             />
           )}
@@ -201,7 +201,7 @@ async function addStep(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
 }
 
-it('reads the saved creation once after returning to an unmounted list, then opens its saved draft', async () => {
+it('opens the saved flow, then refreshes the previously unmounted list once', async () => {
   const { Harness, requests } = setup();
   render(<Harness />);
   await screen.findByText('alpha 기존 플로');
@@ -217,13 +217,15 @@ it('reads the saved creation once after returning to an unmounted list, then ope
     target: { value: '저장한 첫 안내' },
   });
   fireEvent.click(screen.getByRole('button', { name: '플로 등록' }));
+  await screen.findByRole('button', { name: '플로 수정' });
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('새 가입 흐름'));
+  expect(screen.getByLabelText<HTMLInputElement>('단계 1 설명').value).toBe('저장한 첫 안내');
+  expect(requests.filter(name => name === 'GetProductFlowOnEditor')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
   await screen.findByText('새 가입 흐름');
   expect(screen.getAllByText('새 가입 흐름')).toHaveLength(1);
   expect(requests.filter(name => name === 'GetProductFlowsOnDetailSection')).toHaveLength(2);
   expect(requests.filter(name => name === 'CreateProductFlowOnEditor')).toHaveLength(1);
-  fireEvent.click(screen.getByRole('link', { name: '새 가입 흐름 플로 수정' }));
-  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('새 가입 흐름'));
-  expect(screen.getByLabelText<HTMLInputElement>('단계 1 설명').value).toBe('저장한 첫 안내');
 });
 
 it('refreshes edited title, steps, cover and captions while keeping another product cache intact', async () => {
@@ -294,6 +296,8 @@ it('retries only the read when the list fails after a successful creation', asyn
   await addStep('화면 1');
   await addStep('화면 2');
   fireEvent.click(screen.getByRole('button', { name: '플로 등록' }));
+  await screen.findByRole('button', { name: '플로 수정' });
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
   fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
   await screen.findByText('한 번만 만든 플로');
   expect(requests.filter(name => name === 'CreateProductFlowOnEditor')).toHaveLength(1);

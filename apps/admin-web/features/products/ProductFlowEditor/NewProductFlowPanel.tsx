@@ -13,10 +13,11 @@ export function NewProductFlowPanel({ slug }: NewProductFlowPageProps) {
 
   return (
     <ProductFlowEditor
+      key={slug}
       slug={slug}
-      onSaved={() => {
+      onSaved={flowId => {
         notifications.show({ message: '플로가 등록되었습니다.', color: 'teal' });
-        navigate(`/products/${encodeURIComponent(slug)}`);
+        navigate(`/products/${encodeURIComponent(slug)}/flows/${encodeURIComponent(flowId)}/edit`);
       }}
       onCancel={() => navigate(`/products/${encodeURIComponent(slug)}`)}
     />

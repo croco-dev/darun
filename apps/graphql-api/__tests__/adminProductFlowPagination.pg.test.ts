@@ -4,14 +4,26 @@ import {
   PostgresqlProductRepository,
   PostgresqlProductScreenshotRepository,
 } from '@darun/products-datasource';
-import { GetAdminProductFlow, GetAdminProductFlows, GetProduct, GetProductScreenshots } from '@darun/products-domain';
-import { VisualFlowQueryResolver } from '@darun/products-feature/server';
+import {
+  CreateProductFlow,
+  DeleteProductFlow,
+  GetAdminProductFlow,
+  GetAdminProductFlows,
+  GetProduct,
+  GetProductScreenshots,
+  UpdateProductFlow,
+} from '@darun/products-domain';
+import { ProductFlowMutationResolver, VisualFlowQueryResolver } from '@darun/products-feature/server';
 import { AuthRole, createAuthChecker, createServer, type GraphQLContext } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres, { type Sql } from 'postgres';
+import { Container } from 'typedi';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { ProductContentSyncRegistrarToken } from '../../../libs/products/datasource/src/repositories/productContentSync';
+import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
 
 const url = process.env.ADMIN_FLOW_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
@@ -35,6 +47,8 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
       throw new Error('Requires isolated local darun_admin_flows database');
     }
     vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'admin-flow-fixture-secret');
+    vi.stubEnv('VISUAL_FLOW_WRITES_ENABLED', 'true');
+    Container.set(ProductContentSyncRegistrarToken, { register: registerProductContentSync });
     client = postgres(url!, { max: 2, connect_timeout: 5 });
     await migrate(drizzle(client), { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
     await client`delete from products where id in ('admin-draft', 'admin-other')`;
@@ -59,19 +73,28 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
 
     const db = drizzle(client, { logger: { logQuery: (sql, params) => queries.push({ sql, params }) } });
     const flows = new PostgresqlProductFlowRepository(db);
-    const resolver = new VisualFlowQueryResolver(
+    const getProduct = new GetProduct(new PostgresqlProductRepository(db));
+    const getScreenshots = new GetProductScreenshots(new PostgresqlProductScreenshotRepository(db));
+    const queryResolver = new VisualFlowQueryResolver(
       undefined!,
       undefined!,
-      new GetAdminProductFlows(flows, new GetProduct(new PostgresqlProductRepository(db))),
+      new GetAdminProductFlows(flows, getProduct),
       new GetAdminProductFlow(flows),
       undefined!,
-      new GetProductScreenshots(new PostgresqlProductScreenshotRepository(db))
+      getScreenshots
+    );
+    const mutationResolver = new ProductFlowMutationResolver(
+      getProduct,
+      getScreenshots,
+      new CreateProductFlow(flows),
+      new UpdateProductFlow(flows),
+      new DeleteProductFlow(flows)
     );
     server = createServer({
       options: {
-        resolvers: [VisualFlowQueryResolver],
+        resolvers: [VisualFlowQueryResolver, ProductFlowMutationResolver],
         authChecker: createAuthChecker(),
-        container: { get: () => resolver },
+        container: { get: resolver => (resolver === ProductFlowMutationResolver ? mutationResolver : queryResolver) },
       },
       config: { playground: false },
     });
@@ -79,6 +102,7 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
 
   afterAll(async () => {
     vi.unstubAllEnvs();
+    Container.remove(ProductContentSyncRegistrarToken);
     await server?.stop();
     await client?.end({ timeout: 5 });
   });
@@ -203,5 +227,127 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
         ],
       },
     });
+  });
+
+  async function createFlow(
+    input: {
+      productSlug: string;
+      title: string;
+      requestId?: string;
+      steps: Array<{ screenshotId: string; caption: string }>;
+    },
+    admin = true
+  ) {
+    const result = await server.executeOperation<{ createProductFlow: { flow: { id: string } } }>(
+      {
+        query: `mutation($input: CreateProductFlowInput!) { createProductFlow(input: $input) { flow { id } } }`,
+        variables: { input: { description: '', platform: 'WEB', flowType: 'SEARCH', ...input } },
+      },
+      { contextValue: contextValue(admin) }
+    );
+    if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+    return result.body.singleResult;
+  }
+
+  async function createRegistrationFixture() {
+    const productSlug = randomUUID().slice(0, 26);
+    const steps = ['first', 'second'].map(caption => ({ screenshotId: randomUUID().slice(0, 26), caption }));
+    await client`insert into products (id, slug, name, summary, logo_url, published_at)
+      values (${productSlug}, ${productSlug}, 'Flow registration fixture', '', '', now())`;
+    for (const step of steps) {
+      await client`insert into product_screenshots (id, product_id, image_url, image_alt, platform)
+        values (${step.screenshotId}, ${productSlug}, '/step.png', ${step.caption}, 'WEB')`;
+    }
+    return { productSlug, title: 'Retryable flow', steps, requestId: randomUUID() };
+  }
+
+  async function deleteRegistrationFixture(productId: string) {
+    await client.begin(async tx => {
+      await tx`delete from product_content_sync_intents where product_id = ${productId}`;
+      await tx`delete from products where id = ${productId}`;
+      await tx`delete from product_screenshots where product_id = ${productId}`;
+    });
+  }
+
+  it('동일한 동시 요청과 응답 유실 후 재시도는 플로 ID와 동기화 효과를 한 번만 확정한다', async () => {
+    const input = await createRegistrationFixture();
+    try {
+      const [first, simultaneous] = await Promise.all([createFlow(input), createFlow(input)]);
+      expect(first.errors).toBeUndefined();
+      expect(simultaneous.errors).toBeUndefined();
+      const id = first.data?.createProductFlow.flow.id;
+      expect(id).toEqual(expect.any(String));
+      expect(simultaneous.data?.createProductFlow.flow.id).toBe(id);
+      expect((await createFlow(input)).data?.createProductFlow.flow.id).toBe(id);
+      expect(await client`select id from product_flows where product_id = ${input.productSlug}`).toEqual([{ id }]);
+      expect(
+        await client`select screenshot_id, caption from product_flow_steps where flow_id = ${id} order by position`
+      ).toEqual(input.steps.map(({ screenshotId, caption }) => ({ screenshot_id: screenshotId, caption })));
+      expect(await client`select content_revision::text from products where id = ${input.productSlug}`).toEqual([
+        { content_revision: '1' },
+      ]);
+      expect(
+        await client`select kind from product_content_sync_intents where product_id = ${input.productSlug}`
+      ).toEqual([{ kind: 'search' }]);
+    } finally {
+      await deleteRegistrationFixture(input.productSlug);
+    }
+  });
+
+  it('다른 대상이나 입력에 같은 등록 ID를 사용하면 거절하고 별도의 등록은 허용한다', async () => {
+    const input = await createRegistrationFixture();
+    const other = await createRegistrationFixture();
+    try {
+      const first = await createFlow(input);
+      expect(first.errors).toBeUndefined();
+      const id = first.data?.createProductFlow.flow.id;
+      expect(id).toEqual(expect.any(String));
+      for (const conflict of [
+        { ...input, steps: [...input.steps].reverse() },
+        { ...input, productSlug: other.productSlug },
+      ]) {
+        const result = await createFlow(conflict);
+        expect(result.errors?.[0].extensions?.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+        expect(result.data).toBeNull();
+      }
+      expect(await client`select id from product_flows where product_id = ${other.productSlug}`).toEqual([]);
+      expect(await client`select id from product_flows where product_id = ${input.productSlug}`).toEqual([{ id }]);
+
+      const separate = await createFlow({ ...input, requestId: randomUUID() });
+      expect(separate.errors).toBeUndefined();
+      expect(separate.data?.createProductFlow.flow.id).toEqual(expect.any(String));
+      expect(separate.data?.createProductFlow.flow.id).not.toBe(id);
+      const legacy = await createFlow({ ...input, requestId: undefined });
+      expect(legacy.errors).toBeUndefined();
+      expect(await client`select id from product_flows where product_id = ${input.productSlug}`).toHaveLength(3);
+    } finally {
+      await deleteRegistrationFixture(input.productSlug);
+      await deleteRegistrationFixture(other.productSlug);
+    }
+  });
+
+  it('실패한 등록은 재시도를 막지 않고 삭제된 플로의 재시도는 플로를 다시 만들지 않는다', async () => {
+    const input = await createRegistrationFixture();
+    try {
+      const denied = await createFlow(input, false);
+      expect(denied.errors?.[0].extensions?.code).toBe('UNAUTHORIZED');
+      const malformed = await createFlow({ ...input, requestId: 'invalid' });
+      expect(malformed.errors?.[0].extensions?.code).toBe('product-flow/invalid-args');
+      const invalid = await createFlow({
+        ...input,
+        steps: [input.steps[0], { screenshotId: 'missing', caption: '' }],
+      });
+      expect(invalid.errors?.[0].extensions?.code).toBe('product-flow/invalid-args');
+      expect(await client`select id from product_flows where product_id = ${input.productSlug}`).toEqual([]);
+
+      const created = await createFlow(input);
+      expect(created.errors).toBeUndefined();
+      await client`delete from product_flows where id = ${created.data?.createProductFlow.flow.id}`;
+      const replay = await createFlow(input);
+      expect(replay.errors?.[0].extensions?.code).toBe('product-flow/not-found');
+      expect(await client`select id from product_flows where product_id = ${input.productSlug}`).toEqual([]);
+    } finally {
+      await deleteRegistrationFixture(input.productSlug);
+    }
   });
 });

@@ -386,6 +386,13 @@
       "when": 1796349125435,
       "tag": "0054_purple_jamie_braddock",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796353526362,
+      "tag": "0055_product_flow_registration",
+      "breakpoints": true
     }
   ]
 }

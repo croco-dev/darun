@@ -61,7 +61,11 @@ export interface ProductFlowRepository {
    * validateSteps로 단계 무결성(소속·플랫폼·중복·존재)을 검증한다.
    * 검증이나 저장이 실패하면 트랜잭션은 rollback되고 기존 상태가 보존된다.
    */
-  insert(flow: ProductFlow, validateSteps: (lockedScreenshots: ProductScreenshot[]) => void): Promise<ProductFlow>;
+  insert(
+    flow: ProductFlow,
+    validateSteps: (lockedScreenshots: ProductScreenshot[]) => void,
+    requestId?: string
+  ): Promise<ProductFlow>;
   /**
    * flow row를 잠근 뒤 단계 screenshot rows를 ID 오름차순으로 잠그고,
    * 검증 통과 시 본문과 단계 전체를 교체한다.
