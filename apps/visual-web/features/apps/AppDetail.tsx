@@ -51,7 +51,7 @@ const View = (props: AppDetailState & { slug: string }) => {
           color="primary"
           size="sm"
           onClick={() => retry()}
-          className="min-h-[44px] active:scale-[0.98] motion-reduce:transform-none"
+          className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
         >
           <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
           <span className="whitespace-nowrap">다시 시도</span>
@@ -72,7 +72,7 @@ const View = (props: AppDetailState & { slug: string }) => {
       >
         <Link
           href="/apps"
-          className="inline-flex min-h-[44px] shrink-0 items-center rounded font-semibold transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+          className="inline-flex min-h-11 shrink-0 items-center rounded font-semibold transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
         >
           앱
         </Link>
@@ -121,7 +121,7 @@ const View = (props: AppDetailState & { slug: string }) => {
               </h2>
               <Link
                 href={screenshotsHref}
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
               >
                 전체 보기 →
               </Link>
@@ -167,7 +167,7 @@ const View = (props: AppDetailState & { slug: string }) => {
               </h2>
               <Link
                 href={flowsHref}
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
               >
                 전체 보기 →
               </Link>

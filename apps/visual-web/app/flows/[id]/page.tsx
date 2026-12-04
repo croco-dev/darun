@@ -3,6 +3,7 @@ import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { cache, Suspense } from 'react';
 import { FlowDetail } from '../../../features/flows';
+import { visualContainerClassName } from '../../../features/layout/visualContainer';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -41,8 +42,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function FlowDetailSkeleton() {
   return (
-    <div className="w-full py-8 md:py-12">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 md:px-6" aria-busy="true">
+    <div className="w-full py-5 md:py-8">
+      <div className={visualContainerClassName('flex flex-col gap-6')} aria-busy="true">
         <div className="h-8 w-2/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" aria-hidden="true" />
         <div
           className="min-h-72 w-full animate-pulse rounded-2xl bg-surface-200 motion-reduce:animate-none"

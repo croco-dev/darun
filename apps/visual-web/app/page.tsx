@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import { Suspense } from 'react';
+import { visualContainerClassName } from '../features/layout/visualContainer';
 import { ScreenshotExplorer } from '../features/screenshots';
 import { VisualLayout } from './VisualLayout';
 
@@ -24,7 +25,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default function Page() {
   return (
     <VisualLayout>
-      <div className="mx-auto w-full max-w-[1440px] px-4 py-5 md:px-8 md:py-8">
+      <div className={visualContainerClassName('py-5 md:py-8')}>
         <Suspense fallback={<p className="py-12 text-sm text-dark-600">화면을 불러오는 중…</p>}>
           <ScreenshotExplorer />
         </Suspense>

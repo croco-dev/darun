@@ -15,7 +15,7 @@ export default function NotFound() {
           </p>
           <Link
             href="/"
-            className="mt-2 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-dark-900 px-4 py-2 text-sm font-semibold text-white transition-opacity active:scale-[0.98] hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 motion-reduce:transform-none"
+            className="mt-2 inline-flex min-h-11 items-center justify-center rounded-xl bg-dark-900 px-4 py-2 text-sm font-semibold text-white transition-opacity active:scale-[0.98] hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 motion-reduce:transform-none"
           >
             <span className="whitespace-nowrap">Visual 홈으로</span>
           </Link>

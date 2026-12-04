@@ -6,6 +6,7 @@ import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { ExplorerShell } from '../explorer/ExplorerShell';
+import { visualContainerClassName } from '../layout/visualContainer';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
@@ -124,7 +125,7 @@ const View = (props: FlowExplorerState) => {
 
   return (
     <div className="w-full py-5 md:py-8">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 md:px-8">
+      <div className={visualContainerClassName('flex flex-col gap-5')}>
         <ExplorerShell
           state={{ ...props, hasFilters }}
           hero={<h1 className="sr-only">플로우 탐색</h1>}
@@ -148,7 +149,7 @@ const View = (props: FlowExplorerState) => {
                   onFocus={onSearchInputFocus}
                   placeholder="앱, 플로 검색"
                   data-visual-search="flows"
-                  className="min-h-[44px] w-full rounded-xl border border-dark-150 bg-white px-3.5 py-2.5 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
+                  className="min-h-11 w-full rounded-xl border border-dark-150 bg-white px-3.5 py-2.5 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
                 />
                 <ProductSearchSuggest
                   inputId="flow-search"
@@ -168,7 +169,7 @@ const View = (props: FlowExplorerState) => {
                   id="flow-platform"
                   value={platform ?? ''}
                   onChange={event => onPlatformChange(event.currentTarget.value)}
-                  className="min-h-[44px] min-w-0 max-w-full cursor-pointer rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
+                  className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
                 >
                   <option value="">전체 플랫폼</option>
                   {VISUAL_PLATFORM_OPTIONS.map(option => (
@@ -184,7 +185,7 @@ const View = (props: FlowExplorerState) => {
                   id="flow-type"
                   value={flowType ?? ''}
                   onChange={event => onFlowTypeChange(event.currentTarget.value)}
-                  className="min-h-[44px] min-w-0 max-w-full cursor-pointer rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
+                  className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
                 >
                   <option value="">전체 유형</option>
                   {VISUAL_FLOW_TYPE_OPTIONS.map(option => (
@@ -198,7 +199,7 @@ const View = (props: FlowExplorerState) => {
                   variant="contained"
                   color="primary"
                   size="md"
-                  className="min-h-[44px] shrink-0 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">검색</span>
                 </Button>
@@ -209,7 +210,7 @@ const View = (props: FlowExplorerState) => {
                     color="primary"
                     size="sm"
                     onClick={() => onProductClear()}
-                    className="min-h-[44px] shrink-0 active:scale-[0.98] motion-reduce:transform-none"
+                    className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
                   >
                     <span className="max-w-48 truncate">{product}</span>
                     <span aria-hidden="true" className="ml-1 font-bold">

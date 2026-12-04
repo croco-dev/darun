@@ -128,7 +128,7 @@ function ImageRequest({
             setStatus('loading');
             setAttempt(value => value + 1);
           }}
-          className="min-h-[44px] max-w-full flex-wrap gap-1.5"
+          className="min-h-11 max-w-full flex-wrap gap-1.5"
         >
           <RefreshCw size={16} aria-hidden="true" />
           <span className="min-w-0 break-words">이미지 다시 시도</span>
@@ -142,7 +142,7 @@ function ImageRequest({
           size="sm"
           onClick={onZoom}
           aria-haspopup="dialog"
-          className="absolute right-3 bottom-3 min-h-[44px] min-w-[44px] gap-1.5"
+          className="absolute right-3 bottom-3 min-h-11 min-w-11 gap-1.5"
         >
           <Maximize2 size={16} aria-hidden="true" />
           <span>확대</span>

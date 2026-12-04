@@ -6,6 +6,7 @@ import { bind } from '@darun/utils-structure-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
+import { visualContainerClassName } from '../layout/visualContainer';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
@@ -113,7 +114,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   if (status === 'loading') {
     return (
       <div className="w-full py-5 md:py-8">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 md:px-8" aria-busy="true">
+        <div className={visualContainerClassName('flex flex-col gap-6')} aria-busy="true">
           <div
             className="h-8 w-2/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none"
             aria-hidden="true"
@@ -139,7 +140,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   if (status === 'error' || detail === null) {
     return (
       <div className="w-full py-5 md:py-8">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 md:px-8">
+        <div className={visualContainerClassName('flex flex-col gap-4')}>
           <div
             role="alert"
             className="flex flex-col items-center gap-3 rounded-2xl border border-dark-200 bg-surface-50 p-8 text-center"
@@ -153,7 +154,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               color="primary"
               size="sm"
               onClick={() => retry()}
-              className="min-h-[44px] active:scale-[0.98] motion-reduce:transform-none"
+              className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
             >
               <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">다시 시도</span>
@@ -192,7 +193,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
 
   return (
     <div className="w-full py-5 md:py-8">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 md:px-8">
+      <div className={visualContainerClassName('flex flex-col gap-5')}>
         <header className="flex flex-col gap-2">
           <p className="flex min-w-0 items-center gap-2.5">
             {detail.product.logoUrl.length > 0 && (
@@ -250,7 +251,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               color="secondary"
               size="sm"
               onClick={handleShare}
-              className="min-h-[44px] active:scale-[0.98] motion-reduce:transform-none"
+              className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
             >
               <Link2 size={16} className="shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">링크 복사</span>
@@ -310,7 +311,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                             onClick={() => goToStep(stepNumber)}
                             aria-label={`단계 ${stepNumber}로 이동`}
                             aria-current={isActive ? 'step' : undefined}
-                            className={`flex min-h-[44px] w-24 flex-col items-center gap-1 rounded-lg border bg-white p-1.5 transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 motion-reduce:transform-none motion-reduce:transition-none ${
+                            className={`flex min-h-11 w-24 flex-col items-center gap-1 rounded-lg border bg-white p-1.5 transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 motion-reduce:transform-none motion-reduce:transition-none ${
                               isActive ? 'border-dark-900' : 'border-dark-150 hover:border-dark-300'
                             }`}
                           >
@@ -367,7 +368,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                   size="sm"
                   onClick={() => goToStep(activeStepNumber - 1)}
                   disabled={!hasPrevStep}
-                  className="min-h-[44px] flex-1 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-11 flex-1 active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <ChevronLeft size={16} className="shrink-0" aria-hidden="true" />
                   <span className="whitespace-nowrap">이전</span>
@@ -380,7 +381,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                   size="sm"
                   onClick={() => goToStep(activeStepNumber + 1)}
                   disabled={!hasNextStep}
-                  className="min-h-[44px] flex-1 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-11 flex-1 active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">다음</span>
                   <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
@@ -390,7 +391,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               {activeStep && (
                 <Link
                   href={`/screenshots/${encodeURIComponent(activeStep.screenshot.id)}`}
-                  className="inline-flex min-h-[44px] items-center self-start rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 items-center self-start rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
                 >
                   화면 상세 보기 →
                 </Link>
@@ -406,7 +407,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
             variant="contained"
             color="primary"
             size="md"
-            className="min-h-[44px] active:scale-[0.98] motion-reduce:transform-none"
+            className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
           >
             <span className="whitespace-nowrap">이 서비스의 플로</span>
           </Button>
@@ -414,7 +415,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
             href={`https://darun.io/ko/products/${encodeURIComponent(detail.product.slug)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-dark-150 bg-white px-3.5 py-2 text-sm font-semibold text-dark-900 transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-dark-150 bg-white px-3.5 py-2 text-sm font-semibold text-dark-900 transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
           >
             <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">서비스 소개</span>
@@ -430,7 +431,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               </h2>
               <Link
                 href={`/apps/${encodeURIComponent(detail.product.slug)}`}
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
               >
                 전체 보기 →
               </Link>
@@ -487,7 +488,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               color="primary"
               size="sm"
               onClick={() => setZoomedFlowId(null)}
-              className="min-h-[44px]"
+              className="min-h-11"
             >
               닫기
             </Button>
@@ -509,7 +510,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               size="sm"
               disabled={!hasPrevStep}
               onClick={() => goToStep(activeStepNumber - 1)}
-              className="min-h-[44px]"
+              className="min-h-11"
             >
               이전 단계
             </Button>
@@ -520,7 +521,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               size="sm"
               disabled={!hasNextStep}
               onClick={() => goToStep(activeStepNumber + 1)}
-              className="min-h-[44px]"
+              className="min-h-11"
             >
               다음 단계
             </Button>

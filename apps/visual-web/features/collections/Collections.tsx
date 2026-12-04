@@ -421,7 +421,7 @@ export function Collections() {
           <p className="text-sm text-dark-600">마음에 드는 화면에서 저장을 눌러 모아보세요.</p>
           <Link
             href="/"
-            className="mt-2 inline-flex min-h-[44px] items-center rounded-xl border border-dark-150 bg-white px-4 py-2 text-sm font-semibold text-dark-800 hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+            className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-dark-150 bg-white px-4 py-2 text-sm font-semibold text-dark-800 hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
           >
             화면 둘러보기
           </Link>

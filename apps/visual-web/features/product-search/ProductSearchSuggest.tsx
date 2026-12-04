@@ -204,7 +204,7 @@ export function ProductSearchSuggest({
               id={`${inputId}-suggest-option-${index}`}
               role="option"
               aria-selected={index === activeIndex}
-              className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-sm select-none transition-colors ${
+              className={`flex min-h-11 cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-sm select-none transition-colors ${
                 index === activeIndex ? 'bg-surface-100 text-dark-900' : 'text-dark-700 hover:bg-surface-50'
               }`}
               onMouseEnter={() => setActiveIndex(index)}

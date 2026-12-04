@@ -6,6 +6,7 @@ import { bind } from '@darun/utils-structure-react';
 import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
+import { visualContainerClassName } from '../layout/visualContainer';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
@@ -44,7 +45,7 @@ function CopyLinkButton({ id }: { id: string }) {
             .then(() => setStatus('copied'))
             .catch(() => setStatus('failed'));
         }}
-        className="min-h-[44px] shrink-0 active:scale-[0.98] motion-reduce:transform-none"
+        className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
       >
         <span className="whitespace-nowrap">링크 복사</span>
       </Button>
@@ -98,7 +99,7 @@ const View = ({
   if (status === 'loading') {
     return (
       <div className="w-full py-5 md:py-8">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 md:px-8" aria-busy="true">
+        <div className={visualContainerClassName('flex flex-col gap-6')} aria-busy="true">
           <div
             className="h-8 w-2/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none"
             aria-hidden="true"
@@ -124,7 +125,7 @@ const View = ({
   if (status === 'error' || detail === null) {
     return (
       <div className="w-full py-5 md:py-8">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 md:px-8">
+        <div className={visualContainerClassName('flex flex-col gap-4')}>
           <div
             role="alert"
             className="flex flex-col items-center gap-3 rounded-2xl border border-dark-200 bg-surface-50 p-8 text-center"
@@ -138,7 +139,7 @@ const View = ({
               color="primary"
               size="sm"
               onClick={() => retry()}
-              className="min-h-[44px] active:scale-[0.98] motion-reduce:transform-none"
+              className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
             >
               <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">다시 시도</span>
@@ -175,7 +176,7 @@ const View = ({
 
   return (
     <div className="w-full py-5 md:py-8">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-4 md:px-8">
+      <div className={visualContainerClassName('flex flex-col gap-5')}>
         <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <img
@@ -281,7 +282,7 @@ const View = ({
                 variant="contained"
                 color="primary"
                 size="md"
-                className="min-h-[44px] w-full active:scale-[0.98] motion-reduce:transform-none"
+                className="min-h-11 w-full active:scale-[0.98] motion-reduce:transform-none"
               >
                 <span className="whitespace-nowrap">이 서비스의 화면</span>
               </Button>
@@ -289,7 +290,7 @@ const View = ({
                 href={`https://darun.io/ko/products/${encodeURIComponent(product.slug)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dark-150 bg-white px-3.5 py-2 text-sm font-semibold text-dark-900 transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dark-150 bg-white px-3.5 py-2 text-sm font-semibold text-dark-900 transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
               >
                 <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">서비스 소개</span>
@@ -313,7 +314,7 @@ const View = ({
               </h2>
               <Link
                 href={`/apps/${encodeURIComponent(product.slug)}`}
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
               >
                 전체 보기 →
               </Link>
@@ -352,7 +353,7 @@ const View = ({
               </h2>
               <Link
                 href={`/apps/${encodeURIComponent(product.slug)}`}
-                className="inline-flex min-h-[44px] shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
               >
                 전체 보기 →
               </Link>
@@ -397,7 +398,7 @@ const View = ({
                   variant="shadow"
                   color="secondary"
                   size="sm"
-                  className="min-h-[44px] aria-disabled:cursor-wait aria-disabled:opacity-70"
+                  className="min-h-11 aria-disabled:cursor-wait aria-disabled:opacity-70"
                   aria-disabled={loadingMoreFlows}
                   onBlur={() => setFlowPageTrigger(null)}
                   onClick={event => {
@@ -438,7 +439,7 @@ const View = ({
             color="primary"
             size="sm"
             onClick={() => setZoomedScreenshotId(null)}
-            className="min-h-[44px] active:scale-[0.98] motion-reduce:transform-none"
+            className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
           >
             <span className="whitespace-nowrap">닫기</span>
           </Button>

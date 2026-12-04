@@ -155,7 +155,7 @@ const View = (props: AppExplorerState) => {
                 placeholder="서비스명으로 검색"
                 data-visual-search="apps"
                 aria-describedby={query !== null ? 'app-search-status' : undefined}
-                className="min-h-[44px] w-full rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
+                className="min-h-11 w-full rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
               />
               <ProductSearchSuggest
                 inputId="app-search"
@@ -173,7 +173,7 @@ const View = (props: AppExplorerState) => {
                 variant="contained"
                 color="primary"
                 size="md"
-                className="min-h-[44px] shrink-0 active:scale-[0.98] motion-reduce:transform-none"
+                className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
               >
                 <span className="whitespace-nowrap">검색</span>
               </Button>
@@ -184,7 +184,7 @@ const View = (props: AppExplorerState) => {
                   color="primary"
                   size="md"
                   onClick={onClearFilters}
-                  className="min-h-[44px] shrink-0 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">초기화</span>
                 </Button>

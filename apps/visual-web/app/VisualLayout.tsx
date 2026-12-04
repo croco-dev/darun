@@ -3,6 +3,7 @@
 import { Logo, Search } from '@darun/ui';
 import { Link, usePathname, useRouter, useSearchParams } from '@darun/utils-router';
 import { FormEvent, ReactNode, Suspense, useCallback, useEffect, useRef } from 'react';
+import { visualContainerClassName } from '../features/layout/visualContainer';
 import { VISUAL_NAV_TABS, isTabActive } from './visualNav';
 
 const COMPATIBLE_EXPLORER_ROUTES: Record<string, true> = {
@@ -177,7 +178,7 @@ function VisualHeader() {
           />
           <kbd
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 hidden items-center rounded border border-dark-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-dark-600 sm:inline-flex"
+            className="pointer-events-none absolute right-2.5 hidden items-center rounded border border-dark-200 bg-white px-1.5 py-0.5 text-2xs font-medium text-dark-600 sm:inline-flex"
           >
             ⌘K
           </kbd>
@@ -230,7 +231,7 @@ export function VisualLayout({ children }: { children: ReactNode }) {
         본문으로 건너뛰기
       </a>
       <header className="sticky top-0 z-40 w-full border-b border-dark-150 bg-white">
-        <div className="mx-auto w-full max-w-[1440px] px-4 md:px-8">
+        <div className={visualContainerClassName()}>
           <Suspense fallback={<VisualHeaderFallback />}>
             <VisualHeader />
           </Suspense>
@@ -240,7 +241,11 @@ export function VisualLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="mt-8 border-t border-dark-100 py-5">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 text-xs text-dark-600 md:px-8">
+        <div
+          className={visualContainerClassName(
+            'flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-xs text-dark-600'
+          )}
+        >
           {/* eslint-disable-next-line react-hooks/purity -- 저작권 표기는 렌더 시점의 연도를 보여준다. */}
           <p>© {new Date().getFullYear()} 다른 Visual</p>
           <div className="flex flex-wrap items-center gap-5">
