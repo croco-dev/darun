@@ -676,6 +676,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear lists CSV export on its March 2020 roadmap.',
       'Linear plans a March 1, 2020 launch for CSV export.',
       'Linear expects CSV export in March 2020.',
+      'On January 1, 2020, Linear announced the general availability of CSV export on April 2, 2020.',
+      'On January 1, 2020, Linear announced the general availability of CSV export on April 2, 2099.',
       'Linear is launching CSV export on March 1, 2020.',
       'Linear is rolling out CSV export on March 1, 2020.',
       'Linear expects to launch CSV export in April 2027.',
@@ -782,7 +784,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
     ).toEqual([]);
     const translated = 'CSV 내보내기';
     expect(draft([{ original: scheduled }, { original: release }], false, translated).features[0]).toMatchObject({
-      name: translated,
+      name: 'CSV export',
+      availability: { stage: 'RELEASED', anchor: { excerpt: release } },
+    });
+    expect(draft([{ original: scheduled }, { original: release }], false, '화면 공유').features[0]).toMatchObject({
+      name: 'CSV export',
       availability: { stage: 'RELEASED', anchor: { excerpt: release } },
     });
     expect(draft([{ original: scheduled }, { original: sibling }], false, translated).features).toEqual([]);
@@ -815,6 +821,34 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(bilingualProposals.features.map(feature => feature.availability?.stage)).toEqual(['RELEASED']);
     const closedBeta = 'Linear CSV export is accessible exclusively to members of the closed testing cohort.';
     expect(draft([{ original: closedBeta }]).heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    const aprilLaunch = 'On April 2, 2020, Linear launched CSV export for Android.';
+    const juneLaunch = 'On June 2, 2020, Linear launched CSV export for iOS.';
+    const mayAndroidBeta = 'On May 1, 2020, Linear CSV export entered private beta for Android.';
+    expect(
+      draft([
+        { original: mayAndroidBeta },
+        {
+          original: aprilLaunch,
+          excerpt: 'Linear launched CSV export',
+          extraSnippets: [juneLaunch],
+        },
+      ]).features
+    ).toEqual([]);
+    const sourceWithLaterRelease = [scheduled, release].join(' ');
+    expect(
+      draft([{ original: sourceWithLaterRelease, excerpt: scheduled, availabilityHold: 'PLANNED' }]).features[0]
+        ?.availability
+    ).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+    const beforeTargetDate = 'On February 20, 2020, Linear released CSV export after the announcement.';
+    expect(draft([{ original: scheduled }, { original: beforeTargetDate }]).features[0]?.availability?.stage).toBe(
+      'RELEASED'
+    );
+    for (const original of [
+      'On April 2, 2020, Linear CSV export is out of private beta and now generally available to all customers.',
+      'As of April 2, 2020, Linear CSV export is generally available to every customer.',
+    ]) {
+      expect(draft([{ original: beta }, { original }]).features[0]?.availability?.stage).toBe('RELEASED');
+    }
     const repeatedHeading = 'Linear CSV export is now available';
     const formalBody = `On April 2, 2020, ${repeatedHeading} to all customers.`;
     const fullRelease = { original: formalBody, excerpt: repeatedHeading, title: repeatedHeading };
@@ -1313,10 +1347,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ).toBe(original);
     }
     const citedCapability = 'Linear CSV export lets you select columns.';
+    const betaHeading = 'Linear CSV export: Private beta';
+    expect(draft([{ original: citedCapability, title: betaHeading }]).heldFeatures?.[0]?.availability?.stage).toBe(
+      'LIMITED_BETA'
+    );
+    const titledBetaBody = [citedCapability, audience, 'Each workspace can export 500 rows a day.'].join(' ');
     expect(
-      draft([{ original: citedCapability, title: 'Linear CSV export: Private beta' }]).heldFeatures?.[0]?.availability
-        ?.stage
-    ).toBe('LIMITED_BETA');
+      draft([{ original: titledBetaBody, title: betaHeading, excerpt: betaHeading }]).heldFeatures?.[0]?.anchors
+    ).toContainEqual({ sourceId: 'claim-0', productScope: 'TARGET', excerpt: titledBetaBody });
     const sameNamedBeta = 'Linear CSV export is in private beta for invited workspace admins.';
     for (const capability of [citedCapability, 'Linear CSV export is supported.']) {
       expect(

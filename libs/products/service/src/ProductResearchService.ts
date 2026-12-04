@@ -1202,6 +1202,10 @@ export class ProductResearchService {
       ];
       const resolved = {
         ...selected,
+        name:
+          release && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(first.evidenceName)
+            ? first.evidenceName
+            : selected.name,
         anchors,
         scopeAnchors: activeScope,
         availability: {

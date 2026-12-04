@@ -12,7 +12,9 @@ export type ResearchAvailabilityAnchor = ResearchAnchor & {
 
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 const betaTransition =
-  /\b(?:out of beta|graduat\w* from beta|no longer in beta|formerly in beta)\b|베타(?:를)?\s*(?:종료하고|마치고)/iu;
+  /\b(?:out of|graduat\w* from|no longer in|formerly in) (?:(?:private|public|limited|closed) )?beta\b|베타(?:를)?\s*(?:종료하고|마치고)/iu;
+const betaGraduation =
+  /\b(?:is out of|has graduated from) (?:(?:private|public|limited|closed) )?beta and (?:is )?(?:now )?(?=generally available\b)/iu;
 const generalAvailabilityTransition =
   /\b(?:moved|transitioned|graduated) from (?:(?:an?|the) )?(?:(?:private|public|limited) )?beta to general availability\b/iu;
 const followsEarlierStage =
@@ -29,9 +31,11 @@ const planned =
   /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const released =
   /\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|announced the general availability of|(?:released|launched|shipped|rolled out)\b)\b|정식(?:으로)?\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다/iu;
-const availableToEveryone = /\bavailable (?:to|for) (?:all (?:users|customers|workspaces)|everyone|the public)\b/iu;
-const generalAudienceQualifier =
-  /\b(?:(?:to|for) (?:all (?:of (?:its|the) )?(?:users|customers|workspaces)|everyone|the public)|globally|worldwide)\b/iu;
+const universalAudience =
+  /(?:all (?:of (?:its|the) )?(?:users|customers|workspaces)|(?:every|each) (?:user|customer|workspace)|everyone|the public)/
+    .source;
+const availableToEveryone = new RegExp('\\bavailable (?:to|for) ' + universalAudience + '\\b', 'iu');
+const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudience + '|globally|worldwide)\\b', 'iu');
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
 const upcomingLabel = /^upcoming (?:feature|release|launch)\b/iu;
 const negatedRelease =
@@ -106,6 +110,7 @@ export function classifyResearchFeatureAvailability(
     : withoutFeatureName;
   let text = availabilityClause
     .replace(generalAvailabilityTransition, 'reached general availability')
+    .replace(betaGraduation, 'is now ')
     .replace(betaTransition, '')
     .replace(/\b(?:with support for|(?:generat|publish|manag|test|track)\w*) beta (?:releases|versions|builds)\b/iu, '')
     .replace(
@@ -162,6 +167,15 @@ function normalizeDayFirstDate(excerpt: string): string {
 }
 
 function isDatedAnnouncement(excerpt: string): boolean {
+  const normalized = normalizeDayFirstDate(excerpt);
+  const announcementDatePrefix = leadingDate.exec(normalized)?.[0];
+  if (announcementDatePrefix && /\bannounced the general availability of\b/iu.test(excerpt)) {
+    const announcementDate = quotedDateRange(announcementDatePrefix);
+    const announcement = normalized.slice(announcementDatePrefix.length);
+    const availabilityDate = /\b(?:on|from|starting|beginning|as of) ([^!?]+)[.!?]?$/iu.exec(announcement)?.[1];
+    const plannedDate = availabilityDate && quotedDateRange(availabilityDate);
+    if (announcementDate && plannedDate && plannedDate[0] > announcementDate[1]) return true;
+  }
   const start = /\bavailable (?:starting|beginning|from|on) /iu.exec(excerpt);
   const pastAvailability =
     /\b(?:became|was|were|has been|have been|has become) (?:now )?(?:generally )?available\b/iu.test(excerpt);
@@ -375,6 +389,7 @@ function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = fal
 
 function formalReleaseTail(predicate: string): string | undefined {
   const statement = predicate
+    .replace(betaGraduation, 'is now ')
     .replace(/^20\d{2}년 \d{1,2}월 \d{1,2}일(?:에)? /u, '')
     .replace(/^(?:모든|전체) (?:고객|사용자|워크스페이스)(?:에게|에) /u, '');
   const transition = generalAvailabilityTransition.exec(statement);
@@ -501,6 +516,7 @@ function currentRelease(
     datedEvent(earlierText) ?? (datedBeta || (earlier.stage === 'PLANNED' ? quotedDateRange(earlierText) : undefined));
   if (releaseDate && earlierDate) {
     if (earlier.stage === 'PLANNED') {
+      if (!statedDate && /\bafter (?:the )?announcement\b/iu.test(release.eventExcerpt)) return true;
       return releaseDate[0] >= (statedDate ? earlierDate[1] : earlierDate[0]);
     }
     if (releaseDate[0] > earlierDate[1]) return true;
@@ -569,7 +585,7 @@ export function sourceNameForResearchFeature(
   if (!/\p{Script=Hangul}/u.test(featureName)) return featureName;
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
   const displayed = normalizeResearchFeatureName(featureName);
-  const names = new Set<string>();
+  const names = new Map<string, string>();
   for (const anchor of anchors) {
     if (anchor.productScope !== 'TARGET' || sources.get(anchor.sourceId)?.relationToInput !== 'INPUT_HOST_MATCH')
       continue;
@@ -583,10 +599,16 @@ export function sourceNameForResearchFeature(
         clause ?? ''
       )?.[1];
     const name = citedFeatureSubject(anchor, products) ?? scheduledObject;
-    if (name && !/\p{Script=Hangul}/u.test(name)) names.add(name);
+    if (!name || /\p{Script=Hangul}/u.test(name)) continue;
+    const words = name.split(' ').map(word => word.replace(/\+/g, '\\+'));
+    const literal = new RegExp(
+      '(?<![\\p{L}\\p{N}+#])' + words.join('[^\\p{L}\\p{N}+#]+') + '(?![\\p{L}\\p{N}+#])',
+      'iu'
+    ).exec(anchor.excerpt)?.[0];
+    if (literal) names.set(name, literal);
   }
   // A later release can prove availability for this name only after the held quote identifies it.
-  return names.size === 1 ? [...names][0]! : featureName;
+  return names.size === 1 ? [...names.values()][0]! : featureName;
 }
 
 function sourceContexts(
@@ -656,6 +678,12 @@ function sourceContexts(
       return !!offeredObject && isFeatureObject(featurePredicate(offeredObject, feature));
     });
 
+  const targetSource =
+    !!anchor.excerpt && anchor.productScope === 'TARGET' && source.relationToInput === 'INPUT_HOST_MATCH';
+  const titledBeta =
+    targetSource &&
+    classifyResearchFeatureAvailability(source.title, featureName) === 'LIMITED_BETA' &&
+    namesFeature(source.title, true);
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
     const text = normalizeReviewedResearchText(passage);
     const segmentationInput = maskCalendarAbbreviationStops(text);
@@ -724,12 +752,9 @@ function sourceContexts(
       }
       return start;
     };
-    const containsQuote = !!anchor.excerpt && text.includes(anchor.excerpt);
-    const citedTitle =
-      !!anchor.excerpt &&
-      passage === source.title &&
-      anchor.productScope === 'TARGET' &&
-      source.relationToInput === 'INPUT_HOST_MATCH';
+    const firstQuote = anchor.excerpt ? text.indexOf(anchor.excerpt) : -1;
+    const containsQuote = firstQuote >= 0;
+    const citedTitle = targetSource && passage === source.title;
     const contextHolds = parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       const stage = stages[index];
       if (!stage || stage === 'RELEASED') return [];
@@ -754,14 +779,41 @@ function sourceContexts(
         },
       ];
     });
+    if (titledBeta && !citedTitle) {
+      const firstStatement = parts.findIndex((part, i) => namesFeature(part, true) && stages[i] === undefined);
+      if (firstStatement >= 0) {
+        const end = betaEnd(firstStatement, nextRelease(firstStatement));
+        const scope = excerptScope(firstStatement + 1, end, firstStatement);
+        if (scope && (limitsRollout(scope) || eligibility.test(scope) || usageLimit.test(scope))) {
+          contextHolds.push({
+            excerpt: quote(firstStatement, end),
+            eventExcerpt: normalizeReviewedResearchText(source.title),
+            scopeExcerpt: scope,
+            stage: 'LIMITED_BETA',
+            separatePassage: true,
+            targetEvidence: true,
+          });
+        }
+      }
+    }
     if (!containsQuote) return contextHolds;
+    const firstCitedIndex = segments.findIndex(
+      segment => segment.index <= firstQuote && segment.index + segment.segment.length > firstQuote
+    );
+    const firstCitedStage = stages[firstCitedIndex] ?? anchor.availabilityHold;
+    const citedHold = firstCitedStage && firstCitedStage !== 'RELEASED';
     const exactContexts = segments.flatMap<ClassifiedExcerpt>((segment, index) => {
       const quoteStart = text.indexOf(anchor.excerpt, segment.index);
-      if (quoteStart < 0 || quoteStart >= segment.index + segment.segment.length) return [];
+      const startsWithCitation = quoteStart >= 0 && quoteStart < segment.index + segment.segment.length;
+      const followsCitation =
+        targetSource && citedHold && segment.index >= firstQuote + anchor.excerpt.length && !!releaseProofs[index];
+      if (!startsWithCitation && !followsCitation) return [];
       const sentence = parts[index]!;
       const detected = stages[index];
       const stage =
-        detected === 'PLANNED' || detected === 'LIMITED_BETA' ? detected : (anchor.availabilityHold ?? detected);
+        detected === 'PLANNED' || detected === 'LIMITED_BETA' || !startsWithCitation
+          ? detected
+          : (anchor.availabilityHold ?? detected);
       const stop = nextRelease(index);
 
       if (stage === 'LIMITED_BETA') {
@@ -934,14 +986,13 @@ export function determineResearchFeatureAvailability(
         return proof ? [{ context, proof }] : [];
       });
       if (proofs.length === releaseContexts.length) {
-        const scopeExcerpt = releaseContexts.map(context => context.scopeExcerpt ?? context.eventExcerpt).join(' ');
         for (const { context, proof } of proofs) {
           releases.push({
             stage: 'RELEASED',
             anchor: { sourceId, productScope, excerpt: context.excerpt },
             citedAnchor: anchor,
             eventExcerpt: proof,
-            scopeExcerpt,
+            scopeExcerpt: context.scopeExcerpt,
           });
         }
       } else {
