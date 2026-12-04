@@ -43,7 +43,7 @@ const regionByName = new Map(
 );
 const regionNames = regions.flatMap(region => region.aliases).join('|');
 const quotedRegion = new RegExp(
-  String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(?<![\p{L}\p{N}])(${regionNames})\s*(?:지역(?:에서는|에서만|에서|의|에)?|에서(?:는|만)?)(?=$|[\s.,;:!?)]))`,
+  String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(?<![\p{L}\p{N}])(${regionNames})(?:\s*(?:지역(?:에서는|에서만|에서|의|에)?|에서(?:는|만)?)|\s+(?:users?|customers?|residents?))(?=$|[\s.,;:!?)]))`,
   'giu'
 );
 const quotedPlatform = /\b(?:on|in|for)\s+(?:the\s+)?(desktop app|mobile app|ios app|android app|web app)\b/giu;

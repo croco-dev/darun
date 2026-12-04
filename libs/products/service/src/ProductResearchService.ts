@@ -583,7 +583,14 @@ function commonQuotedFeature(
     return phrase;
 }
 
-type QuotedFeaturePosition = 'FREE' | 'NOT_FREE' | 'PAID' | 'SUBSCRIPTION_REQUIRED' | 'SUPPORTED' | 'UNSUPPORTED';
+type QuotedFeaturePosition =
+  | 'FREE'
+  | 'NOT_FREE'
+  | 'PAID'
+  | 'NOT_PAID'
+  | 'SUBSCRIPTION_REQUIRED'
+  | 'SUPPORTED'
+  | 'UNSUPPORTED';
 
 function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeaturePosition | undefined {
   const reference = quotedFeatureReference(claim, feature);
@@ -592,17 +599,18 @@ function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeatureP
   const after = reference.after.replace(/^\s*기능(?:이|가|은|는|을|를|에|의)\s+/u, ' ');
   if (featureTailHasUnverifiedConditions(after)) return undefined;
   if (/\b(?:example of|tutorial on|how to)\b/iu.test(claim)) return undefined;
-  if (/\b(?:does not|doesn['’]t|never) charge (?:extra |an? (?:additional )?fee )?for\s*$/u.test(before)) return 'FREE';
+  if (/\b(?:does not|doesn['’]t|never) charges? (?:extra |an? (?:additional )?fee )?for\s*$/u.test(before))
+    return 'FREE';
   if (
-    /\b(?:does not|doesn['’]t|never) require\b[^.;]*\b(?:paid|payment|fee)\b/u.test(before) ||
+    /\b(?:does not|doesn['’]t|never) requires?\b[^.;]*\b(?:paid|payment|fee)\b/u.test(before) ||
     /비용을 부과하지/u.test(after)
   ) {
     return undefined;
   }
-  if (/^\s*유료(?:가|는)?\s*아(?:니|닙)/u.test(after)) return 'FREE';
+  if (/^\s*유료(?:가|는)?\s*아(?:니|닙)/u.test(after)) return 'NOT_PAID';
   if (/^\s*무료(?:가|는)?\s*아(?:니|닙)/u.test(after)) return 'NOT_FREE';
   const negative =
-    /\b(?:(?:does not|doesn['’]t|do not|don['’]t|never|cannot)\s+(?:include|offer|support|provide|allow|export)|not (?:available|supported))\b|(?:제공|지원|포함)하지\s*않|미지원/iu.test(
+    /\b(?:(?:does not|doesn['’]t|do not|don['’]t|never|cannot)\s+(?:includes?|offers?|supports?|provides?|allows?|exports?)|not (?:available|supported))\b|(?:제공|지원|포함)하지\s*않|미지원/iu.test(
       claim
     );
   const freePrice =
@@ -615,10 +623,10 @@ function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeatureP
     /^\s*(?:(?:is|are)\s+paid\b|costs?\s+(?:extra\b|\$\d)|requires? (?:an? )?(?:payment|additional fee)\b|유료|(?:별도의?\s*)?비용을 부과)/u.test(
       after
     );
-  if (freePrice && paidPrice && !negative) return undefined;
+  if (freePrice && paidPrice) return undefined;
   if (freePrice) return negative ? 'NOT_FREE' : 'FREE';
+  if (paidPrice) return negative ? 'NOT_PAID' : 'PAID';
   if (negative) return 'UNSUPPORTED';
-  if (paidPrice) return 'PAID';
   if (
     /\brequires?\s+(?:a\s+)?paid subscription\s+for\s*$/u.test(before) ||
     /^\s*requires?\s+(?:a\s+)?paid subscription\b/u.test(after)
@@ -629,6 +637,7 @@ function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeatureP
 
 function opposedFeaturePositions(positions: ReadonlySet<QuotedFeaturePosition | undefined>): boolean {
   if (positions.has('FREE') && (positions.has('NOT_FREE') || positions.has('PAID'))) return true;
+  if (positions.has('PAID') && positions.has('NOT_PAID')) return true;
   return (
     positions.has('UNSUPPORTED') &&
     (positions.has('SUPPORTED') ||

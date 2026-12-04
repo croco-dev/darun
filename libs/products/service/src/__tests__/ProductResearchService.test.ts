@@ -155,6 +155,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
     ],
     [
       'DIFFERENT_CONDITIONS',
+      'CSV export',
+      'Linear offers EU users free CSV export on the Business plan.',
+      'Linear offers US users paid CSV export on the Business plan.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
       'CSV 내보내기',
       'Linear는 일본에서 CSV 내보내기를 무료로 제공합니다.',
       'Linear는 미국에서 CSV 내보내기에 별도 비용을 부과합니다.',
@@ -416,6 +422,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
         [
           'Linear allows Calendar to offer free CSV export on the Business plan.',
           'Linear charges extra for CSV export on the Business plan.',
+        ],
+        [
+          'Linear offers free CSV export on the Business plan.',
+          'Linear never charges for CSV export on the Business plan.',
+        ],
+        [
+          'Linear offers free CSV export on the Business plan.',
+          'Linear does not offer paid CSV export on the Business plan.',
         ],
       ]) {
         const anchors = [
