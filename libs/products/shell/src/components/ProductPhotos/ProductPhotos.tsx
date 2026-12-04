@@ -19,7 +19,6 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
   const t = useTranslations('ProductDetail.photo');
   const descriptionId = useId();
   const cardRef = useRef<HTMLDivElement>(null);
-  const retryRef = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<'original' | 'failed' | 'retrying' | 'recovered'>('original');
   const isRetrying = state === 'retrying';
   const showPlaceholder = state === 'failed' || isRetrying;
@@ -46,7 +45,8 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
               onError={() => setState('failed')}
               onLoad={() => {
                 if (isRetrying) {
-                  if (retryRef.current === document.activeElement) cardRef.current?.focus({ preventScroll: true });
+                  const card = cardRef.current;
+                  if (card?.contains(document.activeElement)) card.focus({ preventScroll: true });
                   setState('recovered');
                 }
               }}
@@ -63,11 +63,8 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
           <span id={descriptionId} className="line-clamp-3 text-xs text-dark-500 wrap-anywhere">
             {photo.imageAlt}
           </span>
-          <p role="status" className="text-sm text-dark-700">
-            {t(isRetrying ? 'retrying' : 'loadError')}
-          </p>
+          <output className="text-sm text-dark-700">{t(isRetrying ? 'retrying' : 'loadError')}</output>
           <Button
-            ref={retryRef}
             type="button"
             size="sm"
             aria-describedby={descriptionId}
