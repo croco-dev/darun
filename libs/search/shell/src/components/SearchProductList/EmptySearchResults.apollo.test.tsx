@@ -24,6 +24,7 @@ vi.mock('@darun/utils-router', () => ({
 }));
 vi.mock('@darun/products-shell', () => ({
   ProductCard: ({ product }: { product: { name: string } }) => <article>{product.name}</article>,
+  ProductCardSkeleton: () => <div aria-hidden="true" />,
   getCategoryIcon: () => '',
 }));
 

@@ -1,12 +1,13 @@
 'use client';
 
+import { ProductCardSkeleton } from '@darun/products-shell';
 import {
   CategoryShortcutGrid,
   PopularQueriesStripe,
   SearchProductResult,
   TrendingProductPreview,
 } from '@darun/search-shell';
-import { Breadcrumb, ContentArea, PageHeading, SectionHeader } from '@darun/ui';
+import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
 import { normalizeSearchQuery } from './normalizeSearchQuery';
@@ -43,10 +44,7 @@ export function SearchProductPage({ searchParams }: Props) {
                 fallback={
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:gap-3" aria-hidden="true">
                     {Array.from({ length: 8 }).map((_, i) => (
-                      <div
-                        key={String(i)}
-                        className="h-14 animate-pulse rounded-xl border border-dark-150/80 bg-surface-100 motion-reduce:animate-none"
-                      />
+                      <Skeleton key={String(i)} className="h-15 rounded-xl" />
                     ))}
                   </div>
                 }
@@ -61,10 +59,7 @@ export function SearchProductPage({ searchParams }: Props) {
                     aria-hidden="true"
                   >
                     {Array.from({ length: 8 }).map((_, i) => (
-                      <div
-                        key={String(i)}
-                        className="h-44 sm:h-48 animate-pulse rounded-card-lg border border-dark-150/90 bg-surface-100 motion-reduce:animate-none"
-                      />
+                      <ProductCardSkeleton key={String(i)} ranked />
                     ))}
                   </div>
                 }

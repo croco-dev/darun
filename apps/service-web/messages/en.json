@@ -74,7 +74,8 @@
       "popularQueriesTitle": "Search examples",
       "categoriesTitle": "Categories",
       "trendingTitle": "Trending services",
-      "trendingEmpty": "No trending services found"
+      "trendingEmpty": "No trending services found",
+      "categoriesEmpty": "No categories yet. Search by service name in the box above."
     },
     "list": {
       "resultCount": "{count, plural, one {# service found} other {# services found}}",

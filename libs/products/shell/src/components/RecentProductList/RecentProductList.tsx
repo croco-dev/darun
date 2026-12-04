@@ -1,21 +1,28 @@
 'use client';
 
-import { Sparkles } from '@darun/ui';
+import { EmptyState, Sparkles } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductCard } from '../ProductCard';
+import { ProductSectionContent } from '../ProductSectionContent';
 import { useRecentProductList } from './useRecentProductList';
 
-export const RecentProductList = bind(useRecentProductList, ({ products, locale }) => {
+export const RecentProductList = bind(useRecentProductList, ({ products, locale, error, refetch }) => (
+  <ProductSectionContent error={error} refetch={refetch}>
+    <RecentProductListContent products={products} locale={locale} />
+  </ProductSectionContent>
+));
+
+function RecentProductListContent({
+  products,
+  locale,
+}: Pick<ReturnType<typeof useRecentProductList>, 'products' | 'locale'>) {
   const t = useTranslations('home');
 
   if (products.length === 0) {
     return (
-      <div className="flex min-h-44 flex-col items-center justify-center rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-10 text-center">
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-500 shadow-2xs">
-          <Sparkles size={22} className="stroke-[2] shrink-0" aria-hidden="true" />
-        </div>
-        <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">{t('recent.empty')}</p>
+      <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
+        <EmptyState size="sm" titleAs="p" icon={<Sparkles size={18} aria-hidden="true" />} title={t('recent.empty')} />
       </div>
     );
   }
@@ -32,4 +39,4 @@ export const RecentProductList = bind(useRecentProductList, ({ products, locale 
       ))}
     </div>
   );
-});
+}

@@ -66,12 +66,12 @@ export function ProductDetailSection({
 const cardClassName = 'rounded-card-lg border border-border bg-background shadow-card';
 
 const skeletons = {
-  links: (
+  links: () => (
     <div className="flex items-center gap-2.5">
       <Skeleton className="h-10 w-36 rounded-xl sm:h-11 sm:w-40" />
     </div>
   ),
-  photos: (
+  photos: () => (
     <div className={`${cardClassName} overflow-hidden p-4 sm:p-5 md:p-6`}>
       <div className="flex gap-3.5 overflow-hidden">
         <Skeleton className="h-56 w-80 shrink-0 rounded-xl sm:h-64 sm:w-96" />
@@ -79,7 +79,7 @@ const skeletons = {
       </div>
     </div>
   ),
-  features: (
+  features: () => (
     <div className="flex flex-col gap-3.5 sm:gap-4">
       {['w-36', 'w-40'].map(width => (
         <div key={width} className={`${cardClassName} p-5 sm:p-6`}>
@@ -94,7 +94,7 @@ const skeletons = {
       ))}
     </div>
   ),
-  alternatives: (
+  alternatives: () => (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
       {['w-28', 'w-32'].map(width => (
         <div key={width} className={`${cardClassName} p-4 sm:p-5`}>
@@ -109,7 +109,7 @@ const skeletons = {
       ))}
     </div>
   ),
-  company: (
+  company: () => (
     <div className={`${cardClassName} p-5 sm:p-6 md:p-8`}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
         <Skeleton className="h-12 rounded-xl" />
@@ -122,7 +122,7 @@ const skeletons = {
 export type ProductSectionSkeletonKind = keyof typeof skeletons;
 
 export function ProductSectionSkeleton({ kind }: { kind: ProductSectionSkeletonKind }) {
-  return <div aria-hidden="true">{skeletons[kind]}</div>;
+  return <div aria-hidden="true">{skeletons[kind]()}</div>;
 }
 
 // The skeleton matches the route loading block so the section does not change shape while it loads.

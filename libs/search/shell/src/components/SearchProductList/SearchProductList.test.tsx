@@ -280,7 +280,7 @@ describe('SearchProductList', () => {
       )
     );
     const retry = Array.from(container.querySelectorAll('button')).find(
-      button => button.textContent === '추천 수 다시 조회'
+      button => (button.getAttribute('aria-label') ?? button.textContent) === '추천 수 다시 조회'
     );
     expect(retry).toBeDefined();
     await act(async () => retry!.click());

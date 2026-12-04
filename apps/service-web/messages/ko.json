@@ -66,7 +66,8 @@
       "popularQueriesTitle": "검색 예시",
       "categoriesTitle": "카테고리",
       "trendingTitle": "인기 서비스",
-      "trendingEmpty": "집계된 인기 서비스가 없습니다"
+      "trendingEmpty": "집계된 인기 서비스가 없습니다",
+      "categoriesEmpty": "등록된 카테고리가 아직 없습니다. 위 검색창에서 서비스 이름으로 찾아보세요."
     },
     "list": {
       "resultCount": "총 {count}개의 서비스",

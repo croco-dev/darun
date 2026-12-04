@@ -3,11 +3,12 @@
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { ChevronRight, SectionHeader, SectionWrapper, TrendingUp } from '@darun/ui';
+import { ChevronRight, EmptyState, SectionHeader, SectionWrapper, TrendingUp } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ProductCard } from '../../components/ProductCard';
+import { ProductSectionContent } from '../../components/ProductSectionContent';
 
 const TRENDING_PRODUCTS_QUERY = gql`
   query TrendingProductsOnTrendingProductSection($locale: String!) {
@@ -51,13 +52,16 @@ type TrendingProductsViewProps = {
   emptyLabel: string;
   rankingMoreHref: string;
   locale: string;
+  error?: Error;
+  refetch: () => Promise<unknown>;
 };
 
 function useTrendingProducts(): TrendingProductsViewProps {
   const locale = useLocale();
   const t = useTranslations('home');
-  const { data } = useSuspenseQuery<TrendingProductsQueryData>(TRENDING_PRODUCTS_QUERY, {
+  const { data, error, refetch } = useSuspenseQuery<TrendingProductsQueryData>(TRENDING_PRODUCTS_QUERY, {
     fetchPolicy: 'network-only',
+    errorPolicy: 'all',
     variables: {
       locale,
     },
@@ -71,6 +75,8 @@ function useTrendingProducts(): TrendingProductsViewProps {
     emptyLabel: t('trending.empty'),
     rankingMoreHref: `/${locale}/ranking`,
     locale,
+    error,
+    refetch,
   };
 }
 
@@ -82,6 +88,8 @@ const TrendingProductsView = ({
   emptyLabel,
   rankingMoreHref,
   locale,
+  error,
+  refetch,
 }: TrendingProductsViewProps) => {
   return (
     <SectionWrapper background="white" spacing="md" className="border-t border-dark-100/70">
@@ -103,36 +111,35 @@ const TrendingProductsView = ({
             </Link>
           }
         />
-        {products.length === 0 ? (
-          <div className="flex min-h-44 flex-col items-center justify-center rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-10 text-center">
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-500 shadow-2xs">
-              <TrendingUp size={22} className="shrink-0 stroke-[2]" aria-hidden="true" />
+        <ProductSectionContent error={error} refetch={refetch}>
+          {products.length === 0 ? (
+            <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
+              <EmptyState size="sm" titleAs="p" icon={<TrendingUp size={18} aria-hidden="true" />} title={emptyLabel} />
             </div>
-            <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">{emptyLabel}</p>
-          </div>
-        ) : (
-          <div
-            role="group"
-            aria-label={title}
-            className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5"
-          >
-            {products.map((product, index) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                rank={index + 1}
-                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}
-                source="trending"
-                onClick={() =>
-                  track(AnalyticsEvents.RANKED_PRODUCT_CLICKED, {
-                    productSlug: product.slug,
-                    source: 'trending',
-                  })
-                }
-              />
-            ))}
-          </div>
-        )}
+          ) : (
+            <div
+              role="group"
+              aria-label={title}
+              className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5"
+            >
+              {products.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  rank={index + 1}
+                  href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}
+                  source="trending"
+                  onClick={() =>
+                    track(AnalyticsEvents.RANKED_PRODUCT_CLICKED, {
+                      productSlug: product.slug,
+                      source: 'trending',
+                    })
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </ProductSectionContent>
       </div>
     </SectionWrapper>
   );
