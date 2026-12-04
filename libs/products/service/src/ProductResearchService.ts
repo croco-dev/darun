@@ -1171,10 +1171,27 @@ export class ProductResearchService {
         !availability || (availability.stage === 'RELEASED' && hasAvailabilityConcern(selected))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
+      const scopeAnchors = mergeAnchors('scopeAnchors');
+      const activeScope =
+        stage === 'RELEASED' && availability
+          ? scopeAnchors.filter(scope => {
+              if (
+                scope.sourceId === availability.anchor.sourceId &&
+                availability.anchor.excerpt.includes(scope.excerpt)
+              ) {
+                return true;
+              }
+              return !availability.supportingHolds?.some(
+                earlier =>
+                  earlier.sourceId === scope.sourceId &&
+                  (earlier.sourceId !== availability.anchor.sourceId || earlier.excerpt.includes(scope.excerpt))
+              );
+            })
+          : scopeAnchors;
       const resolved = {
         ...selected,
         anchors: mergeAnchors('anchors'),
-        scopeAnchors: mergeAnchors('scopeAnchors'),
+        scopeAnchors: activeScope,
         availability: { stage, anchor: availability?.anchor ?? selected.anchors[0]! },
       };
       if (stage === 'RELEASED') selectableFeatures.set(first.index, resolved);

@@ -30,7 +30,7 @@ const availableToEveryone = /\bavailable (?:to|for) (?:all (?:users|customers|wo
 const negatedRelease =
   /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when|once|unless|until|provided that|pending approval)\b|(?:미출시|아니|않|취소|중단)/iu;
 const continuation =
-  /^(?:(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|availability\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) feature\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
+  /^(?:(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|availability\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch)\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
 const months = [
   'January',
   'February',
@@ -130,7 +130,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
       return true;
   }
   const isAnnouncement =
-    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping)\b/iu.test(
+    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|is coming|are coming)\b/iu.test(
       excerpt
     ) ||
     (!released.test(excerpt) &&
@@ -193,7 +193,7 @@ const platformQualifier = new RegExp(
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
 const regionalAudience =
-  /\b(?:to|for) all (?:users|customers|workspaces) in ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
+  /\b(?:(?:to|for) all (?:users|customers|workspaces) in|only (?:available |offered )?in|(?:available|offered) only in) ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
 const participationRegion =
   /\b(?:users|customers|workspaces|admins|administrators|participants) in ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:can|have|are|with|on|since|as of)\s+|[,.!?]|$)/giu;
 
@@ -250,7 +250,9 @@ const formalReleasePredicate =
 const releaseDateWords =
   /^(?:on|as of|since) (?:(?:20\d{2} \d{1,2} \d{1,2}|[a-z]+ \d{1,2} 20\d{2})|20\d{2}년 \d{1,2}월 \d{1,2}일)$/u;
 
-function confirmsGeneralRelease(tail: string | undefined): boolean {
+const releaseMonthWords = new RegExp('\\bin (?:' + months.join('|').toLowerCase() + ') 20\\d{2}$', 'u');
+
+function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = false): boolean {
   if (tail === undefined) return false;
   const remaining = withoutReleaseScope(tail)
     .replace(
@@ -261,6 +263,7 @@ function confirmsGeneralRelease(tail: string | undefined): boolean {
   return (
     remaining === '' ||
     releaseDateWords.test(remaining) ||
+    (knownPastRelease && releaseMonthWords.test(remaining)) ||
     /^(?:out of beta|after (?:the )?(?:beta|preview|announcement))$/u.test(remaining) ||
     /^with support for (?!.*\b(?:only|workspaces|customers|users|admins|administrators|partners|participants)\b).+$/u.test(
       remaining
@@ -308,7 +311,14 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
       .replace(/^s /u, '')
       .replace(/^20\d{2}년 \d{1,2}월 \d{1,2}일(?:에)? /u, '');
     const predicate = featurePredicate(clauseAfterProduct, feature);
-    if (predicate && confirmsGeneralRelease(formalReleaseTail(predicate))) return true;
+    if (
+      predicate &&
+      confirmsGeneralRelease(
+        formalReleaseTail(predicate),
+        /^(?:became|has become|has been|have been|was|were)\b/u.test(predicate)
+      )
+    )
+      return true;
     const madeAvailable = /^(?:(?:has|have) )?made (?:its |the |our )?(.+)$/u.exec(clauseAfterProduct)?.[1];
     if (madeAvailable) {
       const tail = featurePredicate(madeAvailable, feature);
@@ -326,7 +336,7 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
         clauseAfterProduct
       )?.[1];
     const tail = object === undefined ? undefined : featurePredicate(object, feature);
-    return confirmsGeneralRelease(tail);
+    return confirmsGeneralRelease(tail, true);
   });
 }
 
@@ -411,35 +421,42 @@ function sourceContexts(
 ): ClassifiedExcerpt[] {
   const feature = normalizeResearchFeatureName(featureName);
   const product = normalizeResearchFeatureName(productName);
+  const normalizeSentence = (sentence: string) =>
+    normalizeResearchFeatureName(normalizeDayFirstDate(sentence).replace(leadingDate, ''));
+  const productPrefixes = ['', '의', '은', '는', '이', '가'].map(suffix => product + suffix + ' ');
+  const afterProduct = (sentence: string) => {
+    const prefix = productPrefixes.find(value => product && sentence.startsWith(value));
+    return prefix ? sentence.slice(prefix.length).replace(/^s /u, '') : undefined;
+  };
+  const subjectVerb =
+    /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|supports?|offers?|plans?|starts?|started|launched|released|goes|rolls|ships|comes|looks?)\b/u;
+  const isFeatureSubject = (predicate: string | undefined) =>
+    predicate !== undefined &&
+    (!predicate || predicate.search(subjectVerb) === 0 || /^(?:출시|공개|제공|지원|베타|개발|예정)/u.test(predicate));
+  const isFeatureObject = (predicate: string | undefined) =>
+    predicate !== undefined && (!predicate || /^(?:for|on|in|to|with|next|soon|today|tomorrow)\b/u.test(predicate));
   const namesFeature = (sentence: string, requireProduct = false) => {
     if (!feature) return false;
-    const name = normalizeResearchFeatureName(normalizeDayFirstDate(sentence).replace(leadingDate, ''));
+    const name = normalizeSentence(sentence);
     const barePredicate = featurePredicate(name, feature);
-    if (!requireProduct && barePredicate !== undefined) {
-      return (
-        !barePredicate.startsWith('in ') ||
-        barePredicate.startsWith('in ' + product + ' ') ||
-        /^(?:in (?:a |the )?(?:(?:private|public|limited|closed|open) )?beta|in development|in preview)\b/u.test(
-          barePredicate
-        )
-      );
+    const inProduct = 'in ' + product + ' ';
+    if (product && barePredicate?.startsWith(inProduct) && isFeatureSubject(barePredicate.slice(inProduct.length))) {
+      return true;
     }
-    const productPrefix = ['', '의', '은', '는', '이', '가']
-      .map(suffix => product + suffix + ' ')
-      .find(prefix => product && name.startsWith(prefix));
-    if (!productPrefix) return false;
-    const subject = name.slice(productPrefix.length).replace(/^s /u, '');
-    if (featurePredicate(subject, feature) !== undefined) return true;
+    if (!requireProduct && isFeatureSubject(barePredicate)) return true;
+    const subject = afterProduct(name);
+    if (!subject) return false;
+    if (isFeatureSubject(featurePredicate(subject, feature))) return true;
     const betaObject =
       /^(?:(?:has|have) )?(?:opened|started|launched|announced|introduced) (?:an? |the )?(?:(?:private|public|limited) )?beta (?:for|of) (.+)$/u.exec(
         subject
       )?.[1];
-    if (betaObject && featurePredicate(betaObject, feature) !== undefined) return true;
+    if (betaObject && isFeatureObject(featurePredicate(betaObject, feature))) return true;
     const plannedObject =
       /^(?:plans? to|will|expects? to|aims? to|is scheduled to) (?:release|launch|offer|support|ship|add|introduce|roll out) (?:its |the |our )?(.+)$/u.exec(
         subject
       )?.[1];
-    return !!plannedObject && featurePredicate(plannedObject, feature) !== undefined;
+    return !!plannedObject && isFeatureObject(featurePredicate(plannedObject, feature));
   };
 
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
@@ -449,11 +466,25 @@ function sourceContexts(
     const quote = (start: number, end: number) =>
       text.slice(segments[start]!.index, segments[end]?.index ?? text.length).trim();
     const stages = parts.map(part => classifyResearchFeatureAvailability(part, featureName));
-    const related = parts.map(part => namesFeature(part));
-    const isAttached = (i: number) => related[i] || continuation.test(parts[i]!);
-    const cap = /\b(?:capped|up to|per day)\b|최대|한도/iu;
+    const releaseProofs = parts.map((part, index) =>
+      stages[index] === 'RELEASED' ? findFeatureRelease(part, featureName, productName) : undefined
+    );
+    const related = parts.map((part, index) => namesFeature(part) || !!releaseProofs[index]);
+    let relatedSubject = true;
+    const attached = parts.map((part, index) => {
+      if (related[index]) {
+        relatedSubject = true;
+        return true;
+      }
+      if (continuation.test(part)) return relatedSubject;
+      const subject = afterProduct(normalizeSentence(part));
+      if ((subject && subject.search(subjectVerb) > 0) || stages[index] === 'RELEASED') relatedSubject = false;
+      return false;
+    });
+    const isAttached = (i: number) => attached[i];
+    const cap = /\b(?:capped|up to|below|daily|per (?:day|week|month))\b|최대|한도/iu;
     const isUsageCap = (part: string) =>
-      /^(?:exports?|imports?|uploads?|downloads?|requests?|usage|you\b|beta (?:users|participants)\b|(?:해당|이)\s*기능)/iu.test(
+      /^(?:exports?|imports?|uploads?|downloads?|requests?|usage|you\b|beta (?:users|participants|exports)\b|(?:해당|이)\s*기능)/iu.test(
         part
       ) && cap.test(part);
     const contributesScope = (part: string) => withoutReleaseScope(part) !== part;
@@ -742,7 +773,7 @@ export function determineResearchFeatureAvailability(
         currentRelease(release, candidate, sources)
     )
   );
-  if (released) return released;
+  if (released) return { ...released, supportingHolds: held.map(candidate => candidate.anchor) };
   const selected = held.find(candidate => candidate.stage === 'LIMITED_BETA') ?? held[0];
   if (selected) return { ...selected, supportingHolds: held.map(candidate => candidate.anchor) };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
