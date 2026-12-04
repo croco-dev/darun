@@ -4,18 +4,32 @@ import React, { createContext, useContext, useState, useCallback, useEffect, use
 
 import { AlertCircle, CheckCircle2, X } from '../icons';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastOptions {
+  /** A follow-up such as undo. The toast stays longer so the action can be reached. */
+  action?: ToastAction;
+}
+
 export interface Toast {
   id: string;
   message: string;
   type: 'success' | 'error';
+  action?: ToastAction;
   exiting?: boolean;
 }
 
 interface ToastContextValue {
   toasts: Toast[];
-  addToast: (message: string, type: 'success' | 'error') => void;
+  addToast: (message: string, type: 'success' | 'error', options?: ToastOptions) => void;
   removeToast: (id: string) => void;
 }
+
+const TOAST_DURATION_MS = 5000;
+const ACTION_TOAST_DURATION_MS = 8000;
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
@@ -43,16 +57,18 @@ export function ToastProvider({
     toastTimersRef.current.set(id, [cleanupTimer]);
   }, []);
 
-  const addToast = useCallback((message: string, type: 'success' | 'error') => {
+  const addToast = useCallback((message: string, type: 'success' | 'error', options?: ToastOptions) => {
     const id = Math.random().toString(36).substring(2, 9);
-    setToasts(prev => [...prev, { id, message, type }]);
+    const action = options?.action;
+    const duration = action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS;
+    setToasts(prev => [...prev, { id, message, type, action }]);
     const exitTimerId = setTimeout(() => {
       setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true } : t)));
-    }, 4500);
+    }, duration - 500);
     const removeTimerId = setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
       toastTimersRef.current.delete(id);
-    }, 5000);
+    }, duration);
     toastTimersRef.current.set(id, [exitTimerId, removeTimerId]);
   }, []);
 
@@ -93,6 +109,18 @@ export function ToastProvider({
             <span className="text-sm font-semibold tracking-tight text-white/95 break-words [word-break:keep-all]">
               {toast.message}
             </span>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onClick();
+                  removeToast(toast.id);
+                }}
+                className="inline-flex min-h-9 shrink-0 items-center rounded-lg px-2.5 text-sm font-bold whitespace-nowrap text-white underline underline-offset-4 transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              >
+                {toast.action.label}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => removeToast(toast.id)}
