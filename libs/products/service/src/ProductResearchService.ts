@@ -1196,8 +1196,10 @@ export class ProductResearchService {
       });
       proposalsByLabel.set(key, candidates);
     }
-    const sourcedName = ({ sourceName, availabilityAnchors }: FeatureCandidate) =>
+    const sourcedName = ({ sourceName, availabilityAnchors, feature }: FeatureCandidate) =>
       sourceName &&
+      (/\p{Script=Hangul}/u.test(feature.name) ||
+        matchesResearchFeatureName(featureNameWithoutAvailabilityLabel(feature.name), sourceName)) &&
       availabilityAnchors.some(
         anchor =>
           !anchor.scopeOnly &&
@@ -1284,7 +1286,7 @@ export class ProductResearchService {
       const activeScope = scopeAnchors.filter(
         scope => attributableScopes.has(anchorKey(scope)) && (includedInRelease(scope) || !superseded(scope))
       );
-      const unrelatedAnchors = new Set(release?.unrelatedCapabilityAnchors?.map(anchorKey));
+      const unrelatedAnchors = new Set(release?.unrelatedCitationAnchors?.map(anchorKey));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);
       const currentAnchors = release && [
         release.anchor,

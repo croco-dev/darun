@@ -759,16 +759,21 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
   const mentioned = limitsIn(summary);
   const claimsNoLimit = unlimitedUsage.test(summary);
   if (!mentioned.length && !claimsNoLimit) return false;
-  const quotaEvidence = attributable.flatMap(anchor =>
-    researchAvailabilityStatements(anchor.excerpt).map(excerpt => ({ ...anchor, excerpt, limits: limitsIn(excerpt) }))
-  );
+  const quotaEvidence = attributable.flatMap(anchor => {
+    let scopedStatement: string | undefined;
+    return researchAvailabilityStatements(anchor.excerpt).map(statement => {
+      if (readScope(statement, true).some(values => values.size > 0)) scopedStatement = statement;
+      const excerpt = scopedStatement && scopedStatement !== statement ? `${scopedStatement} ${statement}` : statement;
+      return { ...anchor, excerpt, limits: limitsIn(statement), unlimited: unlimitedUsage.test(statement) };
+    });
+  });
   const supportsSummaryScope = (anchor: ResearchAnchor) =>
     readScope(anchor.excerpt, true).every(values => values.size === 0) ||
     !assertsUnsupportedReleaseConditions(summary, [anchor]);
   return (
     (claimsNoLimit &&
       (quotaEvidence.some(anchor => anchor.limits.length > 0 && supportsSummaryScope(anchor)) ||
-        !quotaEvidence.some(anchor => unlimitedUsage.test(anchor.excerpt) && supportsSummaryScope(anchor)))) ||
+        !quotaEvidence.some(anchor => anchor.unlimited && supportsSummaryScope(anchor)))) ||
     mentioned.some(
       limit => !quotaEvidence.some(anchor => anchor.limits.includes(limit) && supportsSummaryScope(anchor))
     )
@@ -968,7 +973,7 @@ type AvailabilityDecision = AvailabilityEvent & {
   contextAnchors?: ResearchAnchor[];
   pastReleases?: ResearchAnchor[];
   releaseScopes?: ResearchAnchor[];
-  unrelatedCapabilityAnchors?: ResearchAnchor[];
+  unrelatedCitationAnchors?: ResearchAnchor[];
 };
 
 function directlyCitesEvent({ citedAnchor, eventExcerpt }: AvailabilityDecision): boolean {
@@ -998,11 +1003,18 @@ function latestAvailability(candidates: AvailabilityDecision[]): AvailabilityDec
   return selected;
 }
 
-function canNarrowUnknownScope(release: AvailabilityEvent, earlier: AvailabilityEvent): boolean {
-  return (
-    earlier.stage === 'PLANNED' ||
-    (earlier.stage === 'LIMITED_BETA' &&
-      (betaGraduation.test(release.eventExcerpt) || generalAvailabilityTransition.test(release.eventExcerpt)))
+function coversEarlierAvailabilityScope(
+  release: AvailabilityEvent,
+  earlier: AvailabilityEvent,
+  scope: string
+): boolean {
+  // Forecasts describe what was promised. The release establishes what shipped.
+  if (earlier.stage === 'PLANNED') return true;
+  return scopeAllowsRelease(
+    scope,
+    earlier.scopeExcerpt ?? earlier.eventExcerpt,
+    earlier.stage === 'LIMITED_BETA' &&
+      (betaGraduation.test(release.eventExcerpt) || generalAvailabilityTransition.test(release.eventExcerpt))
   );
 }
 
@@ -1017,14 +1029,7 @@ function currentRelease(
   )
     return false;
   const earlierIsForecast = earlier.stage === 'PLANNED';
-  if (
-    !scopeAllowsRelease(
-      release.scopeExcerpt ?? release.eventExcerpt,
-      earlier.scopeExcerpt ?? earlier.eventExcerpt,
-      canNarrowUnknownScope(release, earlier)
-    )
-  )
-    return false;
+  if (!coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt)) return false;
 
   const releaseDate = datedEvent(release.eventExcerpt);
   const earlierText = normalizeDayFirstDate(earlier.eventExcerpt);
@@ -1164,7 +1169,9 @@ function sourceContexts(
     (!predicate ||
       predicate.search(subjectVerb) === 0 ||
       betaLabel.test(predicate) ||
-      /^(?:scheduled|slated|planned|projected|expected|anticipated|upcoming)\b/u.test(predicate) ||
+      /^(?:scheduled|slated|planned|projected|expected|anticipated|upcoming|launching|releasing|shipping|rolling out)\b/u.test(
+        predicate
+      ) ||
       /^(?:출시|공개|제공|지원|베타|개발|예정)/u.test(predicate));
   const isFeatureObject = (predicate: string | undefined) =>
     predicate !== undefined &&
@@ -1268,7 +1275,9 @@ function sourceContexts(
       return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
     const describesRollout = (part: string) =>
-      /^(?:the (?:beta )?program\b|(?:regional|market|platform) (?:access|availability)\b)/iu.test(part) &&
+      /^(?:the (?:beta )?program\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:sign[- ]?ups?|registration)\b)/iu.test(
+        part
+      ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
     const isQualifier = (part: string) =>
       continuesSubject(part) ||
@@ -1560,7 +1569,7 @@ export function determineResearchFeatureAvailability(
   const releases: AvailabilityDecision[] = [];
   const separateScopes = new Map<string, Set<string>>();
   const separateLimits = new Map<string, Set<string>>();
-  const unrelatedCapabilityAnchors: ResearchAnchor[] = [];
+  const unrelatedCitationAnchors: ResearchAnchor[] = [];
   const products = productNames.map(normalizeResearchFeatureName);
   const feature = normalizeResearchFeatureName(featureName);
   const recordConditions = (source: NormalizedResearchSource, contexts: ClassifiedExcerpt[]) => {
@@ -1581,10 +1590,27 @@ export function determineResearchFeatureAvailability(
   for (const anchor of anchors) {
     const source = sources.get(anchor.sourceId);
     if (!source) continue;
+    const citedSubject = citedFeatureSubject(anchor, products);
+    const { sourceId, productScope, excerpt } = anchor;
+    const citedStage = classifyResearchFeatureAvailability(excerpt, featureName);
+    if (
+      citedSubject &&
+      (citedStage === 'PLANNED' || citedStage === 'LIMITED_BETA') &&
+      featurePredicate(citedSubject, feature) === undefined &&
+      !` ${normalizeResearchFeatureName(excerpt)} `.includes(` ${feature} `)
+    ) {
+      unrelatedCitationAnchors.push(anchor);
+      unrelatedRelease ??= {
+        stage: 'REVIEW_REQUIRED',
+        anchor: { sourceId, productScope, excerpt },
+        citedAnchor: anchor,
+        eventExcerpt: excerpt,
+      };
+      continue;
+    }
     const sourceEvidence = sourceContexts(anchor, source, featureName, productNames, sources);
     recordConditions(source, sourceEvidence);
     const contexts = sourceEvidence.filter(context => !context.separatePassage);
-    const { sourceId, productScope } = anchor;
     const states: ClassifiedExcerpt[] =
       contexts.length > 0
         ? contexts
@@ -1592,13 +1618,11 @@ export function determineResearchFeatureAvailability(
             {
               excerpt: anchor.excerpt,
               eventExcerpt: anchor.excerpt,
-              stage: classifyResearchFeatureAvailability(anchor.excerpt, featureName) ?? anchor.availabilityHold,
+              stage: citedStage ?? anchor.availabilityHold,
             },
           ];
     if (states.some(state => state.stage === undefined)) {
-      const citedSubject = citedFeatureSubject(anchor, products);
-      if (citedSubject && featurePredicate(citedSubject, feature) === undefined)
-        unrelatedCapabilityAnchors.push(anchor);
+      if (citedSubject && featurePredicate(citedSubject, feature) === undefined) unrelatedCitationAnchors.push(anchor);
       else hasCapabilityEvidence = true;
     }
     for (const { stage, excerpt, eventExcerpt, scopeExcerpt, targetEvidence } of [
@@ -1753,13 +1777,7 @@ export function determineResearchFeatureAvailability(
             )
           )) ||
         (currentRelease(release, candidate, sources) &&
-          standaloneScopes.every(scope =>
-            scopeAllowsRelease(
-              scope,
-              candidate.scopeExcerpt ?? candidate.eventExcerpt,
-              canNarrowUnknownScope(release, candidate)
-            )
-          ))
+          standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope)))
     );
   });
   const released = latestAvailability(qualifyingReleases);
@@ -1810,7 +1828,7 @@ export function determineResearchFeatureAvailability(
       contextAnchors: earlierAnchors,
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
       releaseScopes: currentConditions,
-      unrelatedCapabilityAnchors,
+      unrelatedCitationAnchors,
     };
   }
   const selected =
