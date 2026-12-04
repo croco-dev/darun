@@ -118,6 +118,12 @@ function hasUnknownProductVisibility(detail: Detail) {
   return detail.linkedProducts.some(product => product.publishedAt != null && product.visibilityPaused == null);
 }
 
+function linkedProductVisibilityLabel(product: Detail['linkedProducts'][number]) {
+  if (product.publishedAt == null) return '미발행';
+  if (product.visibilityPaused == null) return '공개 상태 확인 불가';
+  return product.visibilityPaused ? '공개 중지' : '발행';
+}
+
 function formValues(company: CompanyValues): Fields {
   return {
     name: company.name,
@@ -368,15 +374,7 @@ function CompanyCorrectionForm({
                 <Link className="break-all underline" href={`/products/${encodeURIComponent(product.slug)}`}>
                   {product.name}
                 </Link>
-                <span>
-                  {product.publishedAt == null
-                    ? '미발행'
-                    : product.visibilityPaused == null
-                      ? '공개 상태 확인 불가'
-                      : product.visibilityPaused
-                        ? '공개 중지'
-                        : '발행'}
-                </span>
+                <span>{linkedProductVisibilityLabel(product)}</span>
               </li>
             ))}
           </ul>
