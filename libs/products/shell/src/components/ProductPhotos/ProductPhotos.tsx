@@ -1,10 +1,10 @@
 'use client';
 
-import { Maximize2, Sparkles } from '@darun/ui';
+import { Button, cn, Maximize2, Sparkles } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import Zoom from 'react-medium-image-zoom';
 import { ProductSectionContent } from '../ProductSectionContent';
 import { useProductPhotos } from './useProductPhotos';
@@ -16,33 +16,72 @@ type ProductPhotosViewProps = {
 };
 
 const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: string } }) => {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const hasError = Boolean(photo.imageUrl && failedUrl === photo.imageUrl);
-
-  if (hasError) {
-    return (
-      <div className="flex h-56 w-72 sm:h-64 sm:w-80 shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-dark-200 bg-surface-100 p-4 text-center">
-        <Sparkles size={18} className="text-dark-400 stroke-[1.75] shrink-0" aria-hidden="true" />
-        <span className="text-xs text-dark-500 break-words [word-break:keep-all]">{photo.imageAlt}</span>
-      </div>
-    );
-  }
+  const t = useTranslations('ProductDetail.photo');
+  const descriptionId = useId();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const [state, setState] = useState<'original' | 'failed' | 'retrying' | 'recovered'>('original');
+  const isRetrying = state === 'retrying';
+  const showPlaceholder = state === 'failed' || isRetrying;
 
   return (
-    <div className="group relative shrink-0 snap-start">
-      <Zoom>
-        <Image
-          src={photo.imageUrl}
-          alt={photo.imageAlt}
-          width={640}
-          height={360}
-          onError={() => setFailedUrl(photo.imageUrl)}
-          className="h-56 sm:h-64 w-auto rounded-xl border border-dark-150/90 bg-white object-contain p-1 shadow-2xs transition-all duration-200 hover:border-dark-300 hover:shadow-md cursor-zoom-in"
-        />
-      </Zoom>
-      <div className="pointer-events-none select-none absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-lg bg-dark-900/70 text-white opacity-80 backdrop-blur-sm transition-opacity duration-200 sm:opacity-0 group-hover:opacity-100">
-        <Maximize2 size={13} className="stroke-[2.25] shrink-0" aria-hidden="true" />
-      </div>
+    <div
+      ref={cardRef}
+      tabIndex={-1}
+      className={cn('group relative shrink-0 snap-start', state !== 'original' && 'h-56 w-72 sm:h-64 sm:w-80')}
+    >
+      {state !== 'failed' && (
+        <div className={isRetrying ? 'invisible' : undefined}>
+          <Zoom>
+            <Image
+              src={photo.imageUrl}
+              alt={photo.imageAlt}
+              width={640}
+              height={360}
+              loading={isRetrying ? 'eager' : undefined}
+              onError={() => setState('failed')}
+              onLoad={() => {
+                if (isRetrying) {
+                  if (retryRef.current === document.activeElement) cardRef.current?.focus({ preventScroll: true });
+                  setState('recovered');
+                }
+              }}
+              className="mx-auto h-56 w-auto rounded-xl border border-dark-150/90 bg-white object-contain p-1 shadow-2xs transition-all duration-200 hover:border-dark-300 hover:shadow-md cursor-zoom-in sm:h-64"
+            />
+          </Zoom>
+          <div className="pointer-events-none select-none absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-lg bg-dark-900/70 text-white opacity-80 backdrop-blur-sm transition-opacity duration-200 sm:opacity-0 group-hover:opacity-100">
+            <Maximize2 size={13} className="stroke-[2.25] shrink-0" aria-hidden="true" />
+          </div>
+        </div>
+      )}
+      {showPlaceholder && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-dark-200 bg-surface-100 p-4 text-center">
+          <span id={descriptionId} className="line-clamp-3 text-xs text-dark-500 wrap-anywhere">
+            {photo.imageAlt}
+          </span>
+          <p role="status" className="text-sm text-dark-700">
+            {t(isRetrying ? 'retrying' : 'loadError')}
+          </p>
+          <Button
+            ref={retryRef}
+            type="button"
+            size="sm"
+            aria-describedby={descriptionId}
+            aria-disabled={isRetrying || undefined}
+            className="min-h-11 aria-disabled:opacity-50 sm:min-h-0"
+            onFocus={event => {
+              if (event.currentTarget.matches(':focus-visible')) {
+                event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+              }
+            }}
+            onClick={() => {
+              if (!isRetrying) setState('retrying');
+            }}
+          >
+            {t('retry')}
+          </Button>
+        </div>
+      )}
     </div>
   );
 };
