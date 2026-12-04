@@ -468,6 +468,28 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
     }
   });
 
+  it('매거진 저장 한도 초과를 PostgreSQL 쓰기 전에 공개 입력 오류로 반환한다', async () => {
+    const admin = { contextValue: { getRoles: async () => [AuthRole.Admin], getUserIdOrThrow: async () => 'user-a' } };
+    const operations = [
+      {
+        query: 'mutation($input: CreateMagazineInput!) { createMagazine(input: $input) { magazine { id } } }',
+        variables: { input: { title: '한'.repeat(151), backgroundImageUrl: '' } },
+      },
+      {
+        query:
+          'mutation($input: EditMagazineInput!) { editMagazine(slug: "article-1", input: $input) { magazine { id } } }',
+        variables: { input: { expectedRevision: 0, summary: '🙂'.repeat(256) } },
+      },
+    ];
+    for (const operation of operations) {
+      queries = [];
+      const response = await server.executeOperation(operation, admin);
+      if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(response.body.singleResult.errors?.[0].extensions?.code).toBe('magazine/invalid-args');
+      expect(queries.filter(query => /^\s*(insert|update|delete)\b/i.test(query))).toEqual([]);
+    }
+  });
+
   it.each([0, 101, -1, 1.5])('first=%s를 SQL 없이 거절한다', async first => {
     queries = [];
     const result = await graphql({

@@ -1,6 +1,7 @@
 import { Inject, Service } from 'typedi';
 import { Magazine } from '../entities/Magazine';
 import { magazineCreateFailed, magazineInvalidArgs } from '../errors/magazineError';
+import { getMagazineLengthErrors } from '../magazineFieldLengths';
 import type { MagazineRepository } from '../repositories/MagazineRepository';
 import { MagazineRepositoryToken } from '../repositories/MagazineRepository';
 import { isValidMagazineSlug } from '../slug/isValidMagazineSlug';
@@ -38,6 +39,9 @@ export class CreateMagazine {
       logoImageUrl,
       authorId,
     });
+
+    const [lengthError] = Object.values(getMagazineLengthErrors(magazine));
+    if (lengthError) throw magazineInvalidArgs(lengthError);
 
     if (!isValidMagazineSlug(magazine.slug)) {
       throw magazineInvalidArgs('상세 주소로 사용할 수 없는 슬러그입니다.');

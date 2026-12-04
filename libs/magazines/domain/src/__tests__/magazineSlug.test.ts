@@ -93,3 +93,48 @@ describe('매거진의 상세 주소', () => {
     });
   });
 });
+
+describe('매거진 저장 길이', () => {
+  const maxTitle = '가'.repeat(254) + '🙂';
+  const maxSummary = '🙂'.repeat(255);
+  const maxSlug = '한'.repeat(149) + '🙂';
+
+  it.each([
+    { title: maxTitle + '나', slug: '짧은-주소' },
+    { title: '제목', summary: maxSummary + '나' },
+    { title: '제목', slug: maxSlug + '나' },
+  ])('한도를 넘는 생성·편집 입력은 저장소 호출 전에 거절한다', async fields => {
+    const { create, edit, insert, updateById } = fixture();
+    await expect(create.execute({ ...fields, authorId: 'author', backgroundImageUrl: '' })).rejects.toMatchObject({
+      code: MagazineError.InvalidArgs,
+    });
+    await expect(edit.execute({ ...fields, id: 'mag-1', expectedRevision: 0 })).rejects.toMatchObject({
+      code: MagazineError.InvalidArgs,
+    });
+    expect(insert).not.toHaveBeenCalled();
+    expect(updateById).not.toHaveBeenCalled();
+  });
+
+  it('저장 가능한 최대 길이를 허용하고 제목만 바꿀 때는 기존 주소를 유지한다', async () => {
+    const { create, edit } = fixture();
+    const fields = { title: maxTitle, summary: maxSummary, slug: maxSlug };
+    expect(await create.execute({ ...fields, authorId: 'author', backgroundImageUrl: '' })).toMatchObject(fields);
+    expect(
+      await edit.execute({ id: 'mag-1', expectedRevision: 0, title: maxTitle, summary: maxSummary })
+    ).toMatchObject({
+      title: maxTitle,
+      summary: maxSummary,
+      slug: '기존-주소',
+    });
+  });
+
+  it('자동 주소는 소문자로 변환한 결과의 길이를 검사한다', async () => {
+    const { create, insert } = fixture();
+    const values = { authorId: 'author', backgroundImageUrl: '' };
+    expect(await create.execute({ ...values, title: maxSlug })).toMatchObject({ slug: maxSlug });
+    await expect(create.execute({ ...values, title: 'A'.repeat(149) + 'İ' })).rejects.toMatchObject({
+      code: MagazineError.InvalidArgs,
+    });
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
+});
