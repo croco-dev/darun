@@ -287,6 +287,9 @@ export function createFeatureProductScope(
     )
       ? new Set([...targetNames, displayName])
       : targetNames;
+  const sourceProductNames = new Set([...targetNames, inputProductName].filter(Boolean));
+  const isSiblingSource = (sourceUrl: string) =>
+    comparisonSourceScope(inputUrl, sourceProductNames, new URL(sourceUrl)) === 'SIBLING';
 
   const classify = (
     rawNames: unknown,
@@ -316,7 +319,7 @@ export function createFeatureProductScope(
     if (namedTarget) {
       if (purpose === 'support') {
         if (
-          comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING' ||
+          isSiblingSource(sourceUrl) ||
           names.some(product => identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product))
         )
           return missingTarget;
@@ -332,5 +335,5 @@ export function createFeatureProductScope(
       : missingTarget;
   };
 
-  return Object.assign(classify, { targetNames: [...targetNames] });
+  return Object.assign(classify, { targetNames: [...targetNames], isSiblingSource });
 }

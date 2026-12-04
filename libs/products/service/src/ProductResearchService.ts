@@ -1241,7 +1241,8 @@ export class ProductResearchService {
         evidenceName,
         classifyFeatureAnchor.targetNames,
         candidates.flatMap(candidate => candidate.availabilityAnchors),
-        sourceById
+        sourceById,
+        classifyFeatureAnchor.isSiblingSource
       );
       const assertedAvailability = (feature: ProductResearchFeature, name = feature.name) =>
         classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name);
