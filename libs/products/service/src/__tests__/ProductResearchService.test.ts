@@ -120,6 +120,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
     [
       'CONFLICT',
       'CSV export',
+      'Linear offers free CSV export on the Business plan.',
+      'Linear offers no free CSV export on the Business plan.',
+    ],
+    [
+      'CONFLICT',
+      'CSV export',
       'Linear offers CSV export on the Business plan for free.',
       'Linear offers paid CSV export on the Business plan.',
     ],
@@ -182,6 +188,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
       '채팅',
       'Linear는 Personal 플랜에서 채팅 기능을 무료로 제공합니다.',
       'Linear는 Business 플랜에서 채팅 기능에 별도의 비용을 부과합니다.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
+      '템플릿',
+      'Linear는 Personal 플랜에서 템플릿을 무료로 제공합니다.',
+      'Linear는 Business 플랜에서 템플릿에 별도의 결제가 필요합니다.',
     ],
     [
       'DIFFERENT_CONDITIONS',
@@ -430,6 +442,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
         [
           'Linear offers free CSV export on the Business plan.',
           'Linear does not offer paid CSV export on the Business plan.',
+        ],
+        [
+          'Linear offers no free CSV export on the Business plan.',
+          'Linear charges extra for CSV export on the Business plan.',
         ],
       ]) {
         const anchors = [
