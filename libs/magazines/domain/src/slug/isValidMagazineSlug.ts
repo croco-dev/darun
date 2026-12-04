@@ -5,5 +5,5 @@ export function isValidMagazineSlug(slug: string): boolean {
 }
 
 export function magazineSlugFromTitle(title: string) {
-  return title.toLowerCase().replaceAll(' ', '-');
+  return title.toLowerCase().replace(/ /g, '-');
 }
