@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Dialog, Plus } from '@darun/ui';
+import { Check, cn, Dialog, FolderPlus, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useState } from 'react';
 import {
@@ -69,21 +69,23 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   };
 
   return (
-    <span className={`inline-flex ${className ?? ''}`}>
+    <span className={cn('inline-flex', className)}>
       <button
         type="button"
         onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
         aria-expanded={open}
-        aria-pressed={isSaved}
-        aria-label={isSaved ? `저장됨 (${savedCount}개 컬렉션), 컬렉션 선택 열기` : '컬렉션에 저장'}
-        className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 ${
+        aria-label={isSaved ? `컬렉션에 담기, ${savedCount}개 컬렉션에 담겨 있음` : '컬렉션에 담기'}
+        className={cn(
+          'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors duration-150',
+          focusRingClassName,
           isSaved
-            ? 'bg-surface-100 text-dark-900 hover:bg-surface-200'
-            : 'text-dark-600 hover:bg-surface-100 hover:text-dark-900'
-        }`}
+            ? 'border-border-strong bg-muted text-foreground hover:bg-secondary'
+            : 'border-border bg-background text-foreground hover:border-border-strong hover:bg-muted'
+        )}
       >
-        {isSaved ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-        {isSaved ? `저장됨${savedCount > 1 ? ` · ${savedCount}` : ''}` : '저장'}
+        {isSaved ? <Check size={16} aria-hidden="true" /> : <FolderPlus size={16} aria-hidden="true" />}
+        {isSaved ? `컬렉션에 담김${savedCount > 1 ? ` · ${savedCount}` : ''}` : '컬렉션에 담기'}
       </button>
       <Dialog
         open={open}
@@ -92,14 +94,14 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
         className="w-[min(24rem,calc(100vw-2rem))] max-w-96"
       >
         <div className="w-full rounded-2xl bg-white p-5 sm:p-6">
-          <p id={titleId} className="text-lg font-bold tracking-tight text-dark-900">
-            컬렉션에 저장
-          </p>
-          <p className="mt-2 mb-5 text-xs leading-relaxed text-dark-600">
-            이 브라우저에만 저장됩니다. 계정과 동기화되지 않습니다.
+          <h2 id={titleId} className="text-lg font-bold tracking-tight text-foreground">
+            컬렉션에 담기
+          </h2>
+          <p className="mt-2 mb-5 text-xs leading-relaxed text-muted-foreground">
+            컬렉션은 이 브라우저에만 보관돼요. 다른 기기나 계정 저장함에서는 보이지 않아요.
           </p>
           {storageError || saveError ? (
-            <p role="alert" className="rounded-lg bg-surface-100 px-2.5 py-2 text-xs text-dark-600">
+            <p role="alert" className="rounded-lg bg-muted px-2.5 py-2 text-xs text-muted-foreground">
               {storageError ?? saveError}
             </p>
           ) : null}
@@ -120,18 +122,20 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             />
           </div>
           {loading ? (
-            <p role="status" className="px-1 py-2 text-xs text-dark-600">
+            <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
               컬렉션을 불러오는 중입니다.
             </p>
           ) : collections.length === 0 ? (
-            <p className="px-1 py-2 text-xs text-dark-600">아직 컬렉션이 없습니다. 아래에서 새로 만드세요.</p>
+            <p className="px-1 py-2 text-xs text-muted-foreground">
+              아직 컬렉션이 없어요. 아래에 이름을 적어 새로 만들어 보세요.
+            </p>
           ) : (
             <ul className="max-h-56 space-y-1 overflow-y-auto py-1">
               {collections.map(c => {
                 const checked = c.items.some(i => i.kind === item.kind && i.id === item.id);
                 return (
                   <li key={c.id}>
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-dark-800 hover:bg-surface-50 focus-within:ring-2 focus-within:ring-dark-900/60">
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-muted focus-within:ring-2 focus-within:ring-ring/60">
                       <input
                         type="checkbox"
                         checked={checked}
@@ -140,7 +144,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
                         className="h-4 w-4 accent-dark-900"
                       />
                       <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-                      <span className="shrink-0 text-xs text-dark-600 tabular-nums">{c.items.length}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{c.items.length}</span>
                     </label>
                   </li>
                 );
@@ -152,7 +156,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               event.preventDefault();
               void create();
             }}
-            className="mt-3 flex gap-2 border-t border-dark-100 pt-4"
+            className="mt-3 flex gap-2 border-t border-border pt-4"
           >
             <input
               value={draft}
@@ -166,12 +170,12 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               placeholder="새 컬렉션 이름"
               maxLength={60}
               aria-label="새 컬렉션 이름"
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 placeholder:text-dark-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-white px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             />
             <button
               type="submit"
               disabled={loading || writing || draft.trim() === ''}
-              className="min-h-11 shrink-0 rounded-lg bg-dark-900 px-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+              className="min-h-11 shrink-0 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
             >
               만들기
             </button>
@@ -180,15 +184,15 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-dark-600 hover:bg-surface-50 hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+              className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               닫기 (Esc)
             </button>
             <Link
               href="/collections"
-              className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-dark-700 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+              className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
-              전체 보기
+              컬렉션 보기
             </Link>
           </div>
         </div>

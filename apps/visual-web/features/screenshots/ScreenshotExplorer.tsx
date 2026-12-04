@@ -4,7 +4,6 @@ import { Button } from '@darun/ui';
 import { Link, useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
 import { CatalogPagination } from '../apps/CatalogPagination';
-import { SaveButton } from '../collections/SaveButton';
 import { ExplorerShell } from '../explorer/ExplorerShell';
 import type { ExplorerSearchDraft } from '../explorer/useExplorerQuery';
 import {
@@ -15,6 +14,7 @@ import {
 } from '../explorer/useExplorerQuery';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { useProductSearchSuggest, type ProductSuggestion } from '../product-search/useProductSearchSuggest';
+import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ScreenshotImage } from './ScreenshotImage';
 import {
   screenshotResultCardId,
@@ -84,16 +84,7 @@ function ScreenshotPreview({
           }
         />
         <div className="flex justify-end pt-1">
-          <SaveButton
-            item={{
-              kind: 'screenshot',
-              id: card.id,
-              title,
-              imageUrl: card.imageUrl,
-              href: detailHref,
-              productName: card.product.name,
-            }}
-          />
+          <VisualSaveButton kind="screenshot" id={card.id} enabled appearance="card" />
         </div>
       </div>
       {showIdentity && (

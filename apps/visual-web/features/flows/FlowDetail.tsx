@@ -1,10 +1,11 @@
 'use client';
 
-import { Button, ChevronLeft, ChevronRight, Dialog, ExternalLink, Link2, RefreshCw } from '@darun/ui';
+import { Button, ChevronLeft, ChevronRight, Chip, Dialog, ExternalLink, RefreshCw } from '@darun/ui';
 import { Link, notFound, useSearchParams } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
+import { CopyLinkButton } from '../detail/CopyLinkButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
 import { visualContainerClassName } from '../layout/visualContainer';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
@@ -23,7 +24,6 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const searchParams = useSearchParams();
   const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const stepImageRef = useRef<HTMLElement>(null);
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const [zoomedFlowId, setZoomedFlowId] = useState<string | null>(null);
 
   // UI와 URL은 1부터 시작하는 단계 번호를 사용한다. GraphQL steps의 position은 0부터 시작한다.
@@ -46,7 +46,6 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
         '',
         `/flows/${encodeURIComponent(detail?.id ?? '')}${stepSearch(searchParams.toString(), stepNumber)}`
       );
-      setCopyState('idle');
     },
     [detail?.id, searchParams, stepCount]
   );
@@ -173,67 +172,53 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const platformLabel = VISUAL_PLATFORM_LABELS[detail.platform] ?? detail.platform;
   const flowTypeLabel = VISUAL_FLOW_TYPE_LABELS[detail.flowType] ?? detail.flowType;
 
-  const handleShare = async () => {
-    try {
-      if (
-        typeof navigator === 'undefined' ||
-        !navigator.clipboard ||
-        typeof navigator.clipboard.writeText !== 'function'
-      ) {
-        throw new Error('clipboard unavailable');
-      }
-      const url = new URL(window.location.href);
-      url.search = stepSearch(url.search, activeStepNumber);
-      await navigator.clipboard.writeText(url.href);
-      setCopyState('copied');
-    } catch {
-      setCopyState('error');
-    }
-  };
-
   return (
     <div className="w-full py-5 md:py-8">
       <div className={visualContainerClassName('flex flex-col gap-5')}>
-        <header className="flex flex-col gap-2">
-          <p className="flex min-w-0 items-center gap-2.5">
-            {detail.product.logoUrl.length > 0 && (
-              <img
-                src={detail.product.logoUrl}
-                alt={`${detail.product.name} 로고`}
-                loading="lazy"
-                onError={event => {
-                  event.currentTarget.style.display = 'none';
-                }}
-                className="h-8 w-8 shrink-0 rounded-lg border border-dark-150 bg-white object-contain"
-              />
-            )}
-            <Link
-              href={`/flows?product=${encodeURIComponent(detail.product.slug)}`}
-              className="min-w-0 truncate text-sm font-medium text-dark-700 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
-            >
-              {detail.product.name}
-            </Link>
-          </p>
-          <h1 className="break-words [overflow-wrap:anywhere] text-xl font-bold leading-tight tracking-tight text-dark-900">
-            {detail.title}
-          </h1>
-          <ul className="flex flex-wrap items-center gap-1.5" aria-label="플로 정보">
-            <li className="rounded-full border border-dark-150 bg-white px-2.5 py-1 text-xs text-dark-600">
-              {platformLabel}
-            </li>
-            <li className="rounded-full border border-dark-150 bg-white px-2.5 py-1 text-xs text-dark-600">
-              {flowTypeLabel}
-            </li>
-            <li className="rounded-full border border-dark-150 bg-white px-2.5 py-1 text-xs text-dark-600 tabular-nums">
-              {stepCount}단계
-            </li>
-          </ul>
-          {detail.description.trim().length > 0 && (
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-dark-600 [overflow-wrap:anywhere]">
-              {detail.description}
+        <header className="flex min-w-0 flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="flex min-w-0 items-center gap-2.5">
+              {detail.product.logoUrl.length > 0 && (
+                <img
+                  src={detail.product.logoUrl}
+                  alt=""
+                  loading="lazy"
+                  onError={event => {
+                    event.currentTarget.style.display = 'none';
+                  }}
+                  className="h-8 w-8 shrink-0 rounded-lg border border-border bg-background object-contain"
+                />
+              )}
+              <Link
+                href={`/apps/${encodeURIComponent(detail.product.slug)}`}
+                className="min-w-0 truncate rounded text-sm font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                {detail.product.name}
+              </Link>
             </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="break-words [overflow-wrap:anywhere] text-xl font-bold leading-tight tracking-tight text-foreground md:text-2xl">
+              {detail.title}
+            </h1>
+            <ul className="flex flex-wrap items-center gap-1.5" aria-label="플로우 정보">
+              <li>
+                <Chip variant="circle">{platformLabel}</Chip>
+              </li>
+              <li>
+                <Chip variant="circle">{flowTypeLabel}</Chip>
+              </li>
+              <li>
+                <Chip variant="circle" className="tabular-nums">
+                  {stepCount}단계
+                </Chip>
+              </li>
+            </ul>
+            {detail.description.trim().length > 0 && (
+              <p className="max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+                {detail.description}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-start gap-2">
             <VisualSaveButton kind="flow" id={detail.id} enabled />
             <SaveButton
               item={{
@@ -245,31 +230,20 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                 productName: detail.product.name,
               }}
             />
-            <Button
-              type="button"
-              variant="shadow"
-              color="secondary"
-              size="sm"
-              onClick={handleShare}
-              className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
-            >
-              <Link2 size={16} className="shrink-0" aria-hidden="true" />
-              <span className="whitespace-nowrap">링크 복사</span>
-            </Button>
+            <CopyLinkButton
+              getUrl={() => {
+                const url = new URL(window.location.href);
+                url.search = stepSearch(url.search, activeStepNumber);
+                return url.href;
+              }}
+            />
             <Link
               href={flowComparisonHref(detail.id)}
               prefetch={false}
-              className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-dark-700 underline underline-offset-4 focus-visible:outline-2"
+              className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-foreground underline underline-offset-4 focus-visible:outline-2"
             >
               같은 유형의 플로 비교
             </Link>
-            <span aria-live="polite" className="text-xs text-dark-600">
-              {copyState === 'copied'
-                ? '링크를 복사했어요.'
-                : copyState === 'error'
-                  ? '링크 복사에 실패했어요. 주소창의 URL을 직접 복사해 주세요.'
-                  : ''}
-            </span>
           </div>
         </header>
 

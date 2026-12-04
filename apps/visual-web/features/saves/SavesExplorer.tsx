@@ -32,7 +32,7 @@ function SavedScreenshotCardGrid({ cards }: { cards: ScreenshotCard[] }) {
         <li key={card.id}>
           <Link
             href={`/screenshots/${encodeURIComponent(card.id)}`}
-            className="group block overflow-hidden rounded-2xl border border-dark-150 bg-white shadow-2xs transition hover:border-dark-300 hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+            className="group block overflow-hidden rounded-2xl border border-border bg-white shadow-2xs transition hover:border-border-strong hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
           >
             <div className="aspect-[4/3] w-full overflow-hidden bg-surface-100">
               <ResponsiveScreenshotImage
@@ -48,10 +48,10 @@ function SavedScreenshotCardGrid({ cards }: { cards: ScreenshotCard[] }) {
               />
             </div>
             <div className="flex flex-col gap-1 p-3.5">
-              <span className="truncate text-sm font-bold text-dark-900">{card.title ?? card.imageAlt}</span>
-              <span className="flex items-center gap-2 text-xs text-dark-500">
+              <span className="truncate text-sm font-bold text-foreground">{card.title ?? card.imageAlt}</span>
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="truncate">{card.product.name}</span>
-                <span aria-hidden="true" className="text-dark-300">
+                <span aria-hidden="true" className="text-border-strong">
                   ·
                 </span>
                 <span className="shrink-0">
@@ -59,7 +59,7 @@ function SavedScreenshotCardGrid({ cards }: { cards: ScreenshotCard[] }) {
                     ? SCREENSHOT_PLATFORM_LABELS[card.platform]
                     : UNCLASSIFIED_LABEL}
                 </span>
-                <span aria-hidden="true" className="text-dark-300">
+                <span aria-hidden="true" className="text-border-strong">
                   ·
                 </span>
                 <span className="shrink-0">
@@ -83,7 +83,7 @@ function SavedFlowCardGrid({ cards }: { cards: FlowCard[] }) {
         <li key={card.id}>
           <Link
             href={`/flows/${encodeURIComponent(card.id)}`}
-            className="group block overflow-hidden rounded-2xl border border-dark-150 bg-white shadow-2xs transition hover:border-dark-300 hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+            className="group block overflow-hidden rounded-2xl border border-border bg-white shadow-2xs transition hover:border-border-strong hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
           >
             <div className="aspect-[4/3] w-full overflow-hidden bg-surface-100">
               <ResponsiveScreenshotImage
@@ -95,22 +95,22 @@ function SavedFlowCardGrid({ cards }: { cards: FlowCard[] }) {
               />
             </div>
             <div className="flex flex-col gap-1 p-3.5">
-              <span className="flex items-center gap-1.5 truncate text-sm font-bold text-dark-900">
-                <Layers size={14} className="shrink-0 text-dark-400" aria-hidden="true" />
+              <span className="flex items-center gap-1.5 truncate text-sm font-bold text-foreground">
+                <Layers size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                 {card.title}
               </span>
-              <span className="flex items-center gap-2 text-xs text-dark-500">
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
                 <span className="truncate">{card.product.name}</span>
-                <span aria-hidden="true" className="text-dark-300">
+                <span aria-hidden="true" className="text-border-strong">
                   ·
                 </span>
                 <span className="shrink-0">{VISUAL_PLATFORM_LABELS[card.platform] ?? card.platform}</span>
-                <span aria-hidden="true" className="text-dark-300">
+                <span aria-hidden="true" className="text-border-strong">
                   ·
                 </span>
                 <span className="shrink-0">{VISUAL_FLOW_TYPE_LABELS[card.flowType] ?? card.flowType}</span>
               </span>
-              <span className="text-xs text-dark-400 tabular-nums">{card.stepCount}단계</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{card.stepCount}단계</span>
             </div>
           </Link>
         </li>
@@ -123,7 +123,7 @@ function SavesSkeletons() {
   return (
     <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
       {Array.from({ length: 6 }, (_, index) => (
-        <li key={index} className="overflow-hidden rounded-2xl border border-dark-150 bg-white">
+        <li key={index} className="overflow-hidden rounded-2xl border border-border bg-white">
           <div className="aspect-[4/3] w-full animate-pulse bg-surface-200 motion-reduce:animate-none" />
           <div className="flex flex-col gap-2 p-3.5">
             <div className="h-4 w-3/4 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" />
@@ -152,8 +152,8 @@ function SavesAccount({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {identifier && (
-          <p className="min-w-0 text-sm wrap-anywhere text-dark-600">
-            <span className="font-semibold text-dark-900">현재 계정:</span> {identifier}
+          <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+            <span className="font-semibold text-foreground">현재 계정:</span> {identifier}
           </p>
         )}
         <Button
@@ -173,7 +173,7 @@ function SavesAccount({
         </Button>
       </div>
       {failed && (
-        <p role="alert" className="text-sm text-dark-700">
+        <p role="alert" className="text-sm text-foreground">
           로그아웃하지 못했어요. 다시 시도해 주세요.
         </p>
       )}
@@ -208,24 +208,29 @@ export function SavesExplorer() {
   }, [showAccountControl, state.tab]);
 
   return (
-    <div className="flex w-full flex-col gap-6 md:gap-10">
-      {showAccountControl && (
-        <SavesAccount
-          identifier={state.user?.email || accountId}
-          pending={signingOut}
-          failed={logout?.status === 'error'}
-          onSignOut={() => {
-            const owner = accountId ?? logout?.accountId;
-            if (owner && !signingOut) void signOut(owner);
-          }}
-          onFocusChange={focused => {
-            logoutFocused.current = focused;
-          }}
-        />
-      )}
-      {state.status === 'loaded' && (
-        <p className="text-sm text-dark-500">계정에 저장한 항목입니다. 이 브라우저의 컬렉션과는 별개입니다.</p>
-      )}
+    <div className="flex w-full flex-col gap-6">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">저장함</h1>
+          <p className="text-sm text-muted-foreground break-words [word-break:keep-all]">
+            계정에 저장한 화면과 플로우예요. 어느 기기에서든 같은 목록을 볼 수 있어요.
+          </p>
+        </div>
+        {showAccountControl && (
+          <SavesAccount
+            identifier={state.user?.email || accountId}
+            pending={signingOut}
+            failed={logout?.status === 'error'}
+            onSignOut={() => {
+              const owner = accountId ?? logout?.accountId;
+              if (owner && !signingOut) void signOut(owner);
+            }}
+            onFocusChange={focused => {
+              logoutFocused.current = focused;
+            }}
+          />
+        )}
+      </div>
       <div
         role="tablist"
         aria-label="저장 목록"
@@ -260,7 +265,7 @@ export function SavesExplorer() {
                 const next = TABS[(index + offset + TABS.length) % TABS.length];
                 tabButtons.current[next.value]?.focus();
               }}
-              className="min-h-11 rounded-full border border-dark-150 bg-white px-4 py-2 text-sm font-semibold text-dark-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 aria-selected:border-dark-900 aria-selected:bg-dark-900 aria-selected:font-bold aria-selected:text-white"
+              className="min-h-11 rounded-full border border-border bg-white px-4 py-2 text-sm font-semibold text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 aria-selected:border-primary aria-selected:bg-primary aria-selected:font-bold aria-selected:text-white"
             >
               {label}
               {totalCount !== null && <span className="ml-1 tabular-nums">({totalCount})</span>}
@@ -276,7 +281,7 @@ export function SavesExplorer() {
           aria-labelledby={`${id}-${value}-tab`}
           tabIndex={0}
           hidden={state.tab !== value}
-          className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-dark-900/60"
+          className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring/60"
         >
           {state.tab === value && !(state.status === 'login-required' && logout) && <SavesPanelContent state={state} />}
         </div>
@@ -298,8 +303,8 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
   if (state.status === 'login-required') {
     return (
       <div className="flex w-full flex-col items-center gap-3 pb-16 text-center">
-        <p className="text-lg font-bold text-dark-900">저장은 로그인 후 이용할 수 있어요.</p>
-        <p className="text-sm text-dark-500">로그인하면 저장한 화면과 플로우를 여기서 모아볼 수 있어요.</p>
+        <p className="text-lg font-bold text-foreground">저장은 로그인 후 이용할 수 있어요.</p>
+        <p className="text-sm text-muted-foreground">로그인하면 저장한 화면과 플로우를 여기서 모아 볼 수 있어요.</p>
         <VisualLoginButton redirectTo="/saves" />
       </div>
     );
@@ -308,7 +313,7 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
   if (state.status === 'error') {
     return (
       <div role="alert" className="flex w-full flex-col items-center gap-3 pb-16 text-center">
-        <p className="text-lg font-bold text-dark-900">저장 목록을 불러오지 못했어요.</p>
+        <p className="text-lg font-bold text-foreground">저장 목록을 불러오지 못했어요.</p>
         <Button type="button" variant="shadow" size="sm" onClick={state.retry}>
           다시 시도
         </Button>
@@ -324,8 +329,8 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
     <div className="flex flex-col gap-6 md:gap-10">
       {totalCount === 0 ? (
         <div className="flex w-full flex-col items-center gap-2 py-16 text-center">
-          <p className="text-base font-bold text-dark-900">{emptyLabel}</p>
-          <p className="text-sm text-dark-500">마음에 드는 화면이나 플로우를 저장해 보세요.</p>
+          <p className="text-base font-bold text-foreground">{emptyLabel}</p>
+          <p className="text-sm text-muted-foreground">화면이나 플로우에서 저장 버튼을 누르면 여기에 모여요.</p>
         </div>
       ) : (
         <>

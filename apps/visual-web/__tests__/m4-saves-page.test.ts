@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client/core';
 import { MyVisualSavedFlowsDocument, MyVisualSavedScreenshotsDocument } from '@darun/provider-graphql';
+import { ToastProvider } from '@darun/ui';
 import { act, createElement, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -935,7 +936,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
   }
 
   it.each([
@@ -958,7 +959,24 @@ describe('browser collection write boundaries', () => {
 
     expect(trigger.isConnected).toBe(false);
     expect(document.activeElement).toBe(removeButton(expected));
-    expect(host.querySelector('[role=status]')?.textContent).toContain(`${removed} 항목을 컬렉션에서 제거했습니다.`);
+    expect(host.querySelector('[data-testid=toast-success]')?.textContent).toContain(
+      `${removed} 항목을 컬렉션에서 뺐어요.`
+    );
+  });
+
+  it('puts a removed item back in its original place when the removal is undone', async () => {
+    const items = ['First', 'Middle', 'Last'].map(title => ({ ...item, id: title, title }));
+    await renderCollections([{ id: 'c', name: 'Collection', createdAt: 1, items }]);
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Middle 항목을 컬렉션에서 제거"]')!;
+    await act(async () => trigger.click());
+    const undo = Array.from(host.querySelectorAll('button')).find(button => button.textContent === '되돌리기')!;
+    await act(async () => undo.click());
+    const titles = Array.from(host.querySelectorAll('button[data-remove-item]')).map(button =>
+      button.getAttribute('aria-label')?.replace(' 항목을 컬렉션에서 제거', '')
+    );
+    expect(titles).toEqual(['First', 'Middle', 'Last']);
+    const persisted = JSON.parse(localStorage.getItem(RECORD_KEY) ?? 'null') as unknown;
+    expect(JSON.stringify(persisted)).toContain('Middle');
   });
 
   it('focuses the same collection heading when its final item is removed', async () => {
@@ -977,7 +995,7 @@ describe('browser collection write boundaries', () => {
 
     expect(trigger.isConnected).toBe(false);
     expect(document.activeElement).toBe(host.querySelector('#collection-c'));
-    expect(host.querySelector('#collection-c')?.closest('section')?.textContent).toContain('저장한 항목이 없습니다.');
+    expect(host.querySelector('#collection-c')?.closest('section')?.textContent).toContain('담은 항목이 없어요.');
   });
 
   it.each(['body', 'main'])('restores focus after a pointer removal with focus on %s', async focusedElement => {
@@ -1149,7 +1167,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     const button = [...host.querySelectorAll('button')].find(button => button.textContent === '컬렉션 삭제')!;
     button.focus();
     await act(async () => button.click());
@@ -1163,7 +1181,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     const release = deferCollectionWrites();
     const button = [...host.querySelectorAll('button')].find(button => button.textContent === '컬렉션 삭제')!;
     button.focus();
@@ -1191,7 +1209,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     const release = deferCollectionWrites();
     const remove = host.querySelector<HTMLButtonElement>('button[aria-label="Screen 항목을 컬렉션에서 제거"]')!;
     const next = host.querySelector<HTMLAnchorElement>('a[href="/screenshots/b"]')!;
@@ -1203,7 +1221,9 @@ describe('browser collection write boundaries', () => {
 
     expect(remove.isConnected).toBe(false);
     expect(document.activeElement).toBe(next);
-    expect(host.querySelector('[role=status]')?.textContent).toContain('Screen 항목을 컬렉션에서 제거했습니다.');
+    expect(host.querySelector('[data-testid=toast-success]')?.textContent).toContain(
+      'Screen 항목을 컬렉션에서 뺐어요.'
+    );
   });
 
   it('commits a late legacy save even when a newer legacy snapshot no longer contains it', async () => {
@@ -1218,7 +1238,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     const earlierWrite = JSON.stringify([{ ...legacy, items: [item, late] }]);
     await act(async () => {
       window.dispatchEvent(
@@ -1243,7 +1263,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     expect(localStorage.getItem(RECORD_KEY)).toBeNull();
 
     const legacy = { id: 'c', name: 'Collection', createdAt: 1, items: [item] };
@@ -1263,7 +1283,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     const release = deferCollectionWrites();
 
     await act(async () => {
@@ -1287,7 +1307,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     const record = localStorage.getItem(RECORD_KEY);
     const release = deferCollectionWrites();
     const raw = JSON.stringify([{ id: 'c', name: 'Legacy', createdAt: 1, items: [item] }]);
@@ -1318,7 +1338,7 @@ describe('browser collection write boundaries', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root!.render(createElement(Collections)));
+    await act(async () => root!.render(createElement(ToastProvider, null, createElement(Collections))));
     const button = [...host.querySelectorAll('button')].find(button => button.textContent === '컬렉션 삭제')!;
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');

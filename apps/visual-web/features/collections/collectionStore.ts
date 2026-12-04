@@ -472,7 +472,12 @@ export function deleteCollection(id: string, { onlyIfEmpty = false } = {}) {
 
 type AddToCollectionResult = 'saved' | 'already-saved' | 'collection-removed' | 'failed';
 
-export async function addToCollection(collectionId: string, item: SavedItem): Promise<AddToCollectionResult> {
+/** `position` puts an item back where it was, for undoing a removal. Without it the item goes last. */
+export async function addToCollection(
+  collectionId: string,
+  item: SavedItem,
+  position?: number
+): Promise<AddToCollectionResult> {
   if (!isSavedItem(item) || !isSafeItem(item)) return 'failed';
   const toSave = withCollectionMemo(item, item.memo ?? '');
   return withCollectionWrite<AddToCollectionResult>('failed', async current => {
@@ -488,7 +493,7 @@ export async function addToCollection(collectionId: string, item: SavedItem): Pr
     }
     await persist(
       current,
-      current.collections.map(c => (c === collection ? { ...c, items: [...c.items, toSave] } : c))
+      current.collections.map(c => (c === collection ? { ...c, items: insertAt(c.items, toSave, position) } : c))
     );
     return 'saved';
   });
@@ -528,6 +533,12 @@ export function updateCollectionMemo(
     );
     return { status: 'saved' };
   });
+}
+
+function insertAt(items: SavedItem[], item: SavedItem, position: number | undefined): SavedItem[] {
+  if (position === undefined) return [...items, item];
+  const index = Math.max(0, Math.min(position, items.length));
+  return [...items.slice(0, index), item, ...items.slice(index)];
 }
 
 export function removeFromCollection(collectionId: string, kind: SavedItemKind, id: string) {

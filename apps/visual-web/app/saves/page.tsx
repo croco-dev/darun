@@ -1,4 +1,6 @@
+import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
+import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { SavesExplorer } from '../../features/saves/SavesExplorer';
 import { VisualLayout } from '../VisualLayout';
 
@@ -9,9 +11,12 @@ export const metadata = {
 
 function SavesExplorerSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 md:gap-10 md:px-6">
-      <div className="h-8 w-48 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" aria-hidden="true" />
-      <span className="sr-only">저장한 화면을 준비하는 중</span>
+    <div className="flex flex-col gap-6">
+      <Skeleton className="h-9 w-32 rounded" />
+      <Skeleton className="h-4 w-72 max-w-full rounded" />
+      <span role="status" className="sr-only">
+        저장함을 불러오는 중이에요.
+      </span>
     </div>
   );
 }
@@ -19,7 +24,7 @@ function SavesExplorerSkeleton() {
 export default function SavesPage() {
   return (
     <VisualLayout>
-      <div className="w-full py-8 md:py-12">
+      <div className={visualContainerClassName('py-5 md:py-8')}>
         <Suspense fallback={<SavesExplorerSkeleton />}>
           <SavesExplorer />
         </Suspense>

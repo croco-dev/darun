@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client/core';
+import { ToastProvider } from '@darun/ui';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +35,10 @@ let host: HTMLDivElement;
 let requests: Request[];
 let props: { kind: 'screenshot' | 'flow'; id: string; enabled: boolean };
 const button = () => host.querySelector<HTMLButtonElement>('button')!;
-const render = async () => act(async () => root.render(createElement(VisualSaveButton, props)));
+const openLogin = async () => act(async () => button().click());
+const loginDialogText = () => host.querySelector('dialog')?.textContent ?? '';
+const render = async () =>
+  act(async () => root.render(createElement(ToastProvider, null, createElement(VisualSaveButton, props))));
 const signIn = async (id: string | null) =>
   act(async () => auth.observers.forEach(observer => observer(id ? { id } : null)));
 
@@ -70,6 +74,20 @@ beforeEach(() => {
   root = createRoot(host);
   props = { kind: 'screenshot', id: 'screen-A', enabled: true };
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false;
+      },
+    },
+  });
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -77,6 +95,8 @@ afterEach(async () => {
   host.remove();
   auth.observers.clear();
   vi.restoreAllMocks();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
 });
 
 describe.each(['screenshot', 'flow'] as const)('%s save readiness', kind => {
@@ -86,7 +106,8 @@ describe.each(['screenshot', 'flow'] as const)('%s save readiness', kind => {
     expect(button().disabled).toBe(true);
     expect(button().hasAttribute('aria-pressed')).toBe(false);
     await signIn('account-A');
-    expect(button().textContent).toContain('저장 상태 확인 중');
+    expect(button().textContent).toBe('저장');
+    expect(button().getAttribute('aria-busy')).toBe('true');
     expect(button().disabled).toBe(true);
     await act(async () => button().click());
     expect(requests).toHaveLength(1);
@@ -172,7 +193,8 @@ describe.each(['screenshot', 'flow'] as const)('%s save readiness', kind => {
     });
     await act(async () => requests[4].respond(true));
     await signIn(null);
-    expect(host.textContent).toContain('로그인');
+    await openLogin();
+    expect(loginDialogText()).toContain('Google로 로그인');
   });
 });
 
@@ -186,8 +208,14 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
       await act(async () => button().click());
     }
     await act(async () => requests.at(-1)!.reject('UNAUTHENTICATED', '세션을 다시 확인해 주세요.'));
-    expect(button().textContent).toContain('Google로 로그인');
+    expect(button().textContent).toBe('저장');
+    expect(button().disabled).toBe(false);
     expect(host.querySelector('[role=alert]')).toBeNull();
+    const requestsBeforeLogin = requests.length;
+    await openLogin();
+    expect(loginDialogText()).toContain('저장하려면 로그인해 주세요');
+    expect(loginDialogText()).toContain('Google로 로그인');
+    expect(requests).toHaveLength(requestsBeforeLogin);
     const requestCount = requests.length;
     // Firebase can refresh the token without changing the account ID or route.
     await signIn('account-A');
@@ -198,7 +226,8 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
     expect(requests.at(-1)!.variables).toEqual({ id: props.id });
     await act(async () => requests.at(-1)!.respond(true));
     expect(button().getAttribute('aria-pressed')).toBe('true');
-    expect(button().textContent).toContain('계정에 저장됨');
+    expect(button().textContent).toBe('저장됨');
+    expect(host.querySelector('dialog')?.open).toBe(false);
   });
 
   it('keeps signed-out token events in the login state without querying', async () => {
@@ -206,7 +235,8 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
     await render();
     await signIn(null);
     await signIn(null);
-    expect(button().textContent).toContain('Google로 로그인');
+    await openLogin();
+    expect(loginDialogText()).toContain('Google로 로그인');
     expect(requests).toHaveLength(0);
   });
 
@@ -222,7 +252,7 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
         if (failure === 'network') requests[1].fail();
         else requests[1].reject('INTERNAL_SERVER_ERROR', 'Status unavailable');
       });
-      expect(host.textContent).not.toContain('Google로 로그인');
+      expect(loginDialogText()).not.toContain('Google로 로그인');
       expect(host.querySelector('[role=alert]')?.textContent).toContain('저장 상태를 확인하지 못했어요');
       const retry = [...host.querySelectorAll('button')].find(item => item.textContent === '다시 확인')!;
       await act(async () => retry.click());
@@ -244,9 +274,9 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
         await act(async () => button().click());
       }
       await act(async () => requests.at(-1)!.reject('INTERNAL_SERVER_ERROR', 'UNAUTHENTICATED'));
-      expect(host.textContent).not.toContain('Google로 로그인');
+      expect(loginDialogText()).not.toContain('Google로 로그인');
       expect(host.querySelector('[role=alert]')?.textContent).toContain(
-        phase === 'status' ? '저장 상태를 확인하지 못했어요' : '저장에 실패했어요'
+        phase === 'status' ? '저장 상태를 확인하지 못했어요' : '저장하지 못했어요'
       );
       const retry = [...host.querySelectorAll('button')].find(
         item => item.textContent === (phase === 'status' ? '다시 확인' : '다시 시도')
@@ -259,4 +289,30 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
       expect(button().getAttribute('aria-pressed')).toBe('true');
     }
   );
+});
+
+describe('save feedback', () => {
+  it('confirms a save only after the server answers and offers the saves page', async () => {
+    await render();
+    await signIn('account-A');
+    await act(async () => requests[0].respond(false));
+    await act(async () => button().click());
+    expect(host.textContent).not.toContain('저장함에 저장했어요');
+    await act(async () => requests[1].respond(true));
+    const toast = host.querySelector('[role=status]');
+    expect(toast?.textContent).toContain('화면을 저장함에 저장했어요.');
+    expect(toast?.querySelector('button')?.textContent).toBe('저장함 보기');
+  });
+
+  it('asks a signed-out visitor to log in and return to the page they were on', async () => {
+    window.history.replaceState(null, '', '/flows?platform=IOS');
+    props = { ...props, appearance: 'card' } as typeof props;
+    await render();
+    await signIn(null);
+    expect(button().getAttribute('aria-label')).toBe('화면 저장');
+    await openLogin();
+    expect(host.querySelector('dialog')?.open).toBe(true);
+    expect(loginDialogText()).toContain('저장하려면 로그인해 주세요');
+    window.history.replaceState(null, '', '/');
+  });
 });

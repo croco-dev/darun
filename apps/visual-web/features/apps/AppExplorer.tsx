@@ -4,7 +4,6 @@ import { Button } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
-import { SaveButton } from '../collections/SaveButton';
 import { ExplorerShell } from '../explorer/ExplorerShell';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
@@ -37,16 +36,6 @@ function AppCardGrid({ cards }: { cards: AppCard[] }) {
                   <span className="block text-xs text-dark-500 tabular-nums">화면 {card.screenshotCount}개</span>
                 </span>
               </Link>
-              <SaveButton
-                item={{
-                  kind: 'app',
-                  id: card.id,
-                  title: card.name,
-                  imageUrl: card.logoUrl || DEFAULT_ICON,
-                  href: `/apps/${encodeURIComponent(card.slug)}`,
-                  productName: card.name,
-                }}
-              />
             </div>
             <ul className="grid grid-cols-3 gap-2">
               {card.screenshots.map(screenshot => (

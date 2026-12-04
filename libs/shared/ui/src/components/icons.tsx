@@ -19,6 +19,7 @@ export {
   Copy,
   ExternalLink,
   FileText,
+  FolderPlus,
   Globe,
   Heart,
   Home,
@@ -45,4 +46,6 @@ export {
   User,
   X,
   Zap,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';

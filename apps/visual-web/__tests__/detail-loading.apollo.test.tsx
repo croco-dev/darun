@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { ToastProvider } from '@darun/ui';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -9,6 +10,10 @@ import { useFlowDetail } from '../features/flows/useFlowDetail';
 import { ScreenshotDetail } from '../features/screenshots/ScreenshotDetail';
 import { useScreenshotDetail } from '../features/screenshots/useScreenshotDetail';
 
+vi.mock('@darun/utils-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/utils-router')>()),
+  useNavigate: () => vi.fn(),
+}));
 vi.mock('../features/saves/useVisualAccount', () => ({ useVisualAccount: () => null }));
 
 const product = {
@@ -160,7 +165,11 @@ function fixture(
   clients.push(client);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   function Wrapper({ children }: { children: ReactNode }) {
-    return <ApolloProvider client={client}>{children}</ApolloProvider>;
+    return (
+      <ApolloProvider client={client}>
+        <ToastProvider>{children}</ToastProvider>
+      </ApolloProvider>
+    );
   }
   return { calls, pending, wrapper: Wrapper };
 }

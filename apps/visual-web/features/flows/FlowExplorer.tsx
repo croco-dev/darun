@@ -4,11 +4,11 @@ import { Button, Layers } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
-import { SaveButton } from '../collections/SaveButton';
 import { ExplorerShell } from '../explorer/ExplorerShell';
 import { visualContainerClassName } from '../layout/visualContainer';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
+import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
 import {
   VISUAL_PLATFORM_LABELS,
@@ -68,16 +68,7 @@ function FlowCardGrid({ cards }: { cards: FlowCard[] }) {
             </div>
           </Link>
           <div className="flex items-center justify-end">
-            <SaveButton
-              item={{
-                kind: 'flow',
-                id: card.id,
-                title: card.title,
-                imageUrl: card.coverImageUrl,
-                href: `/flows/${encodeURIComponent(card.id)}`,
-                productName: card.product.name,
-              }}
-            />
+            <VisualSaveButton kind="flow" id={card.id} enabled appearance="card" />
           </div>
         </li>
       ))}

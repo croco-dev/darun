@@ -1,10 +1,11 @@
 'use client';
 
-import { Button, Dialog, ExternalLink, RefreshCw } from '@darun/ui';
+import { Button, Chip, Dialog, ExternalLink, RefreshCw } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
+import { CopyLinkButton } from '../detail/CopyLinkButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
 import { visualContainerClassName } from '../layout/visualContainer';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
@@ -22,50 +23,6 @@ import {
   isVisualPlatformValue,
   isVisualScreenTypeValue,
 } from './visualClassifications';
-
-function CopyLinkButton({ id }: { id: string }) {
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <Button
-        type="button"
-        variant="shadow"
-        color="secondary"
-        size="sm"
-        onClick={() => {
-          if (typeof window === 'undefined' || !window.navigator.clipboard?.writeText) {
-            setStatus('failed');
-            return;
-          }
-          const url = new URL(window.location.href);
-          url.searchParams.delete('results');
-          window.navigator.clipboard
-            .writeText(url.href)
-            .then(() => setStatus('copied'))
-            .catch(() => setStatus('failed'));
-        }}
-        className="min-h-11 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
-      >
-        <span className="whitespace-nowrap">링크 복사</span>
-      </Button>
-      {status !== 'idle' && (
-        <p role="status" className="text-xs break-words [word-break:keep-all]">
-          {status === 'copied' ? (
-            <span className="text-dark-500">링크를 복사했어요.</span>
-          ) : (
-            <span className="text-cherry-600">
-              링크 복사에 실패했어요.{' '}
-              <Link href={`/screenshots/${encodeURIComponent(id)}`} className="underline underline-offset-4">
-                공유용 주소 열기
-              </Link>
-            </span>
-          )}
-        </p>
-      )}
-    </div>
-  );
-}
 
 const View = ({
   status,
@@ -172,54 +129,67 @@ const View = ({
   const screenTypeLabel =
     screenType && isVisualScreenTypeValue(screenType) ? VISUAL_SCREEN_TYPE_LABELS[screenType] : UNCLASSIFIED_LABEL;
   const appHref = `/apps/${encodeURIComponent(product.slug)}`;
+  const platformKnown = Boolean(platform && isVisualPlatformValue(platform));
+  const screenTypeKnown = Boolean(screenType && isVisualScreenTypeValue(screenType));
   const loadMoreLabel = loadMoreFlowsError ? '관련 플로 다시 시도' : '관련 플로 더 보기';
 
   return (
     <div className="w-full py-5 md:py-8">
       <div className={visualContainerClassName('flex flex-col gap-5')}>
-        <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <header className="flex min-w-0 flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <img
               src={product.logoUrl || '/images/default-product-icon.svg'}
-              alt={`${product.name} 로고`}
-              className="h-10 w-10 shrink-0 rounded-xl border border-dark-150 bg-surface-100 object-cover"
+              alt=""
+              className="h-11 w-11 shrink-0 rounded-xl border border-border bg-muted object-cover"
             />
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <Link href={appHref} className="truncate text-xs font-semibold text-dark-600 hover:underline">
+            <div className="flex min-w-0 flex-col gap-1">
+              <Link
+                href={appHref}
+                className="self-start truncate rounded text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline"
+              >
                 {product.name}
               </Link>
-              <h1 className="break-words [overflow-wrap:anywhere] text-xl font-bold leading-tight tracking-tight text-dark-900">
+              <h1 className="break-words [overflow-wrap:anywhere] text-xl font-bold leading-tight tracking-tight text-foreground md:text-2xl">
                 {displayTitle}
               </h1>
+              {(platformKnown || screenTypeKnown) && (
+                <ul aria-label="화면 정보" className="flex flex-wrap gap-1.5 pt-0.5">
+                  {platformKnown && (
+                    <li>
+                      <Chip variant="circle">{platformLabel}</Chip>
+                    </li>
+                  )}
+                  {screenTypeKnown && (
+                    <li>
+                      <Chip variant="circle">{screenTypeLabel}</Chip>
+                    </li>
+                  )}
+                </ul>
+              )}
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {platform && isVisualPlatformValue(platform) && (
-              <span className="rounded-full bg-surface-100 px-2.5 py-1 text-xs font-semibold text-dark-700">
-                {platformLabel}
-              </span>
-            )}
-            {screenType && isVisualScreenTypeValue(screenType) && (
-              <span className="rounded-full bg-surface-100 px-2.5 py-1 text-xs font-semibold text-dark-700">
-                {screenTypeLabel}
-              </span>
-            )}
-            <span className="flex flex-wrap items-center gap-2 sm:ml-auto">
-              <VisualSaveButton kind="screenshot" id={id} enabled={status === 'loaded'} />
-              <SaveButton
-                item={{
-                  kind: 'screenshot',
-                  id,
-                  title: displayTitle,
-                  imageUrl,
-                  href: `/screenshots/${encodeURIComponent(id)}`,
-                  productName: product.name,
-                }}
-              />
-              <CopyLinkButton id={id} />
-            </span>
+          <div className="flex shrink-0 flex-wrap items-start gap-2">
+            <VisualSaveButton kind="screenshot" id={id} enabled={status === 'loaded'} />
+            <SaveButton
+              item={{
+                kind: 'screenshot',
+                id,
+                title: displayTitle,
+                imageUrl,
+                href: `/screenshots/${encodeURIComponent(id)}`,
+                productName: product.name,
+              }}
+            />
+            <CopyLinkButton
+              getUrl={() => {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('results');
+                return url.href;
+              }}
+            />
           </div>
-        </div>
+        </header>
 
         <Suspense>
           <ScreenshotResultNavigation id={id} />

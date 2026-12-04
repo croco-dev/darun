@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FlowExplorer } from '../features/flows/FlowExplorer';
 import type { FlowExplorerState } from '../features/flows/useFlowExplorer';
 
+// Account save state needs a signed-in session; these tests cover list rendering and paging.
+vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
+
 vi.mock('../features/collections/SaveButton', () => ({ SaveButton: () => null }));
 vi.mock('../features/product-search/ProductSearchSuggest', () => ({ ProductSearchSuggest: () => null }));
 

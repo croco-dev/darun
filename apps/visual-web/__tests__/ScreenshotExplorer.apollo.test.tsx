@@ -16,6 +16,9 @@ import { ScreenshotExplorer } from '../features/screenshots/ScreenshotExplorer';
 import { ScreenshotResultNavigation } from '../features/screenshots/ScreenshotResultNavigation';
 import { useScreenshotExplorer } from '../features/screenshots/useScreenshotExplorer';
 
+// Account save state needs a signed-in session; these tests cover list rendering and paging.
+vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
+
 // Supply the actual Next contexts instead of mocking the explorer, its hooks,
 // the router adapter or Apollo. popstate rerenders the route boundary.
 // pnpm installs distinct Next peer instances for the app and utils-router.

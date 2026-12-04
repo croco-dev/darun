@@ -1,3 +1,4 @@
+import { ToastProvider } from '@darun/ui';
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,9 +67,11 @@ for (const surface of ['Collections', 'SaveButton'] as const) {
   describe(`${surface} 이름 입력`, () => {
     async function openInput(): Promise<HTMLInputElement> {
       await act(async () => {
-        render(surface === 'Collections' ? <Collections /> : <SaveButton item={item} />);
+        render(
+          <ToastProvider>{surface === 'Collections' ? <Collections /> : <SaveButton item={item} />}</ToastProvider>
+        );
       });
-      if (surface === 'SaveButton') fireEvent.click(screen.getByRole('button', { name: '컬렉션에 저장' }));
+      if (surface === 'SaveButton') fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
       return screen.getByRole('textbox', { name: '새 컬렉션 이름' });
     }
 
@@ -96,7 +99,7 @@ for (const surface of ['Collections', 'SaveButton'] as const) {
       expect(localStorage.getItem(RECORD_KEY)).toBeNull();
       expect(persisted()).toEqual([]);
       expect(await savedIn('flow', 'checkout-42')).toEqual([]);
-      expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+      expect(screen.queryByRole('heading', { level: 2, name: /결제 참고/ })).toBeNull();
       expect(screen.queryByRole('checkbox')).toBeNull();
 
       fireEvent.compositionEnd(input, { data: '고' });
@@ -149,7 +152,7 @@ it('저장 dialog는 메모 입력에 포커스하고 닫기 후 trigger로 돌�
   await act(async () => {
     render(<SaveButton item={item} />);
   });
-  const trigger = screen.getByRole('button', { name: '컬렉션에 저장' });
+  const trigger = screen.getByRole('button', { name: '컬렉션에 담기' });
   trigger.focus();
   fireEvent.click(trigger);
   expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '메모 (선택)' }));
@@ -162,7 +165,7 @@ it('컬렉션과 첫 항목을 한 번에 확정해 두 번째 쓰기가 필요�
   await act(async () => {
     render(<SaveButton item={item} />);
   });
-  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
   const input = screen.getByRole('textbox', { name: '새 컬렉션 이름' });
   // eslint-disable-next-line @typescript-eslint/unbound-method -- the original is called with call(this) below.
   const setItem = Storage.prototype.setItem;
@@ -182,9 +185,9 @@ it('컬렉션과 첫 항목을 한 번에 확정해 두 번째 쓰기가 필요�
   expect(writes).toHaveBeenCalledTimes(1);
   expect(persisted()).toMatchObject([{ name: '참고', items: [item] }]);
   expect(screen.getByRole('checkbox')).toHaveProperty('checked', true);
-  expect(
-    screen.getByRole('button', { name: '저장됨 (1개 컬렉션), 컬렉션 선택 열기' }).getAttribute('aria-pressed')
-  ).toBe('true');
+  const trigger = screen.getByRole('button', { name: '컬렉션에 담기, 1개 컬렉션에 담겨 있음' });
+  expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+  expect(trigger.hasAttribute('aria-pressed')).toBe(false);
 });
 
 it('쓰기 차단 시 기존 원문과 이름을 보존하고 재시도하면 첫 항목과 함께 한 번만 생성한다', async () => {
@@ -204,7 +207,7 @@ it('쓰기 차단 시 기존 원문과 이름을 보존하고 재시도하면 �
   await act(async () => {
     render(<SaveButton item={item} />);
   });
-  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
   const input = screen.getByRole('textbox', { name: '새 컬렉션 이름' });
   const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
     throw new DOMException('synthetic quota', 'QuotaExceededError');
