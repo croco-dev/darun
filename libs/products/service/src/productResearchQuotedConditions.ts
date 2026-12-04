@@ -1,14 +1,15 @@
-const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
+const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|its|their|your|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
 const englishPlan = new RegExp(
-  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
+  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|its|their|your|a)\s+)?|for\s+(?:the|our|its|their|your|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
   'giu'
 );
-const koreanPlan = /([A-Z][A-Za-z0-9-]*(?:\s+[A-Z][A-Za-z0-9-]*){0,3}|[\p{Script=Hangul}\d-]+)\s+(?:플랜|요금제)/giu;
+const koreanPlan =
+  /([A-Z][A-Za-z0-9-]*(?:\s+[A-Z][A-Za-z0-9-]*){0,3}|[\p{Script=Hangul}\d-]+)\s+(?:플랜|요금제)(?:에서는|에서만|에서|에|의)?/giu;
 const quotedDate =
-  /(?:\b(?:as of|effective)\s+(\d{4}(?:-\d{2}(?:-\d{2})?)?)\b|(\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?)\s*기준)/giu;
+  /(?:\b(?:as of|effective|during|throughout|in)\s+(\d{4}(?:-\d{2}(?:-\d{2})?)?)\b|(\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?)\s*기준)/giu;
 const effectiveDate = /\beffective\s+\d{4}\b/iu;
 const leadingCondition =
-  /^(?:(?:on|under|within|in|across|with|for|as of|effective)\b|[\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*\s+(?:플랜|요금제|지역)(?:에서는|에서|의|에)|[\p{Script=Hangul}]+에서|\d{4}년)/iu;
+  /^(?:(?:on|under|within|in|across|with|for|as of|effective|during|throughout)\b|[\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*\s+(?:플랜|요금제|지역)(?:에서는|에서|의|에)|[\p{Script=Hangul}]+에서|\d{4}년)/iu;
 const genericPlans = new Set([
   'all',
   'any',
@@ -33,6 +34,9 @@ const regions = [
   { label: 'United Kingdom', aliases: ['United Kingdom', 'UK', '영국'] },
   { label: 'South Korea', aliases: ['South Korea', 'Korea', '한국', '대한민국'] },
   { label: 'Japan', aliases: ['Japan', '일본'] },
+  { label: 'Oceania', aliases: ['Oceania', '오세아니아'] },
+  { label: 'Australia', aliases: ['Australia', '호주'], parent: 'Oceania' },
+  { label: 'New Zealand', aliases: ['New Zealand', '뉴질랜드'], parent: 'Oceania' },
 ];
 const regionByName = new Map(
   regions.flatMap(region => region.aliases.map(name => [name.toLowerCase(), region] as const))
@@ -47,7 +51,7 @@ const scopePatterns = [englishPlan, koreanPlan, quotedRegion, quotedDate, quoted
 const exclusiveScope = /\b(?:only|exclusively|exclusive to)\b|에서만|전용/iu;
 const otherPlaceOrDevice = /\b(?:in|within|across|on)\s+(?:the\s+)?\p{Lu}[\p{L}\p{N}-]*/u;
 const otherPlatform = /\b(?:on|in|for)\s+(?:macOS|Windows|Linux|iOS|Android)\b/iu;
-const relativeDate = /\b(?:before|after|since|until|starting|as of|effective)\s+(?:[A-Za-z]+\s+)?\d{4}\b/iu;
+const relativeDate = /\b(?:19|20)\d{2}\b/u;
 const audience = /\b(?:for|by)\s+(?:[\w-]+\s+){0,3}(?:admins?|administrators?|guests?|customers?|users?|accounts?)\b/iu;
 const otherKoreanScope =
   /[\p{Script=Hangul}]{2,}에서(?:는|만)?(?=$|[\s.,;:!?)])|\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?\s*(?:이전|이후|전|후)/u;
@@ -98,8 +102,12 @@ function includesCompoundScope(excerpt: string): boolean {
 
 function hasUnverifiedScope(excerpt: string): boolean {
   if (exclusiveScope.test(excerpt) || includesCompoundScope(excerpt)) return true;
-  const remainder = scopePatterns.reduce((text, pattern) => text.replace(pattern, ' '), excerpt);
+  const remainder = withoutQuotedConditions(excerpt);
   return unverifiedScopePatterns.some(pattern => pattern.test(remainder));
+}
+
+export function withoutQuotedConditions(excerpt: string): string {
+  return scopePatterns.reduce((text, pattern) => text.replace(pattern, ' '), excerpt).replace(/\s+/g, ' ');
 }
 
 function haveDistinctSnapshots(first: string, second: string): boolean {

@@ -229,13 +229,15 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
     if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
-    if (purpose === 'comparison' && comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING') {
-      return names.some(product => targetNames.has(product)) &&
-        containsTargetComparisonClaim(excerpt, names, targetNames)
-        ? 'UNCONFIRMED'
-        : undefined;
+    const namedTarget = names.some(product => targetNames.has(product));
+    if (purpose === 'comparison') {
+      const sibling = comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING';
+      if (sibling || !namedTarget) {
+        const mentionedNames = [...names, ...[...targetNames].filter(mentioned)];
+        return containsTargetComparisonClaim(excerpt, mentionedNames, targetNames) ? 'UNCONFIRMED' : undefined;
+      }
     }
-    if (names.some(product => targetNames.has(product))) {
+    if (namedTarget) {
       return classifyNamedTargetQuote({ excerpt, words: excerptWords, names, sourceUrl: citedUrl }, target, purpose);
     }
     if ([...targetNames].some(mentioned)) return missingTarget;

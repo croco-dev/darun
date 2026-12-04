@@ -79,6 +79,7 @@ describe('quoted comparison conditions', () => {
     ['CSV export is free in the US or in Canada.', 'CSV export costs extra in the US.', false],
     ['In North America, CSV export is free.', 'In South America, CSV export costs extra.', true],
     ['As of 2026, CSV export is free.', 'Effective 2026-01-01, CSV export costs extra.', false],
+    ['During 2025, CSV export is free.', 'During 2026, CSV export costs extra.', true],
     ['Effective 2025 through 2027, CSV export is free.', 'Effective 2026, CSV export costs extra.', false],
     ['Effective 2025, CSV export is free.', 'Effective 2026, CSV export costs extra.', false],
     ['CSV 내보내기는 EU 지역에서 무료입니다.', 'CSV 내보내기는 독일에서 유료입니다.', false],
@@ -88,11 +89,11 @@ describe('quoted comparison conditions', () => {
   });
 
   it.each([
-    ['in Australia', 'in New Zealand'],
+    ['in the Northern market', 'in the Southern market'],
     ['on macOS', 'on Windows'],
     ['before March 2026', 'after March 2026'],
     ['for administrators', 'for guests'],
-    ['호주에서', '뉴질랜드에서'],
+    ['북부에서', '남부에서'],
   ])('leaves unverified scope %s and %s for review', (first, second) => {
     const free = `CSV export is free ${first}.`;
     const paid = `CSV export costs extra ${second}.`;
@@ -107,13 +108,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'CONFLICT',
       'CSV export',
       'Linear includes CSV export at no charge on the Business plan.',
-      'Linear requires a paid subscription for CSV export on the Business plan.',
+      'Linear charges extra for CSV export on its Business plan.',
     ],
     [
       'CONFLICT',
       'CSV export',
       'Linear includes CSV export at no charge on the Business plan.',
       'Linear does not include CSV export for free on the Business plan; a paid subscription is required.',
+    ],
+    [
+      'CONFLICT',
+      'CSV export',
+      'Linear offers CSV export on the Business plan for free.',
+      'Linear offers paid CSV export on the Business plan.',
     ],
     [
       'CONFLICT',
@@ -154,8 +161,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
     [
       'DIFFERENT_CONDITIONS',
       'CSV export',
-      'As of 2025, Linear offers free CSV export.',
-      'As of 2026, Linear charges for CSV export on the Business plan.',
+      'During 2025, Linear offers free CSV export.',
+      'During 2026, Linear charges for CSV export on the Business plan.',
     ],
     [
       'DIFFERENT_CONDITIONS',
@@ -369,7 +376,41 @@ describe('ProductResearchService.buildDraftValidator', () => {
           comparisons: [{ kind: 'CONFLICT', anchors: regional }],
         }).features[0]?.sourceComparisons
       ).toMatchObject([
-        { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: australia.excerpt }, { excerpt: newZealand.excerpt }] },
+        { kind: 'DIFFERENT_CONDITIONS', anchors: [{ excerpt: australia.excerpt }, { excerpt: newZealand.excerpt }] },
+      ]);
+      for (const [firstQuote, secondQuote] of [
+        [
+          'Linear includes CSV export at no charge on the Business plan.',
+          'Linear requires a paid subscription for CSV export on the Business plan.',
+        ],
+        [
+          'Linear provides CSV export with free training on the Business plan.',
+          'Linear charges extra for CSV export on the Business plan.',
+        ],
+        [
+          'Linear supports CSV export on the Business plan.',
+          'Linear does not support CSV export templates on the Business plan.',
+        ],
+      ]) {
+        const anchors = [
+          { ...first, excerpt: firstQuote },
+          { ...second, excerpt: secondQuote },
+        ];
+        expect(
+          build(anchors, {
+            first: firstQuote,
+            second: secondQuote,
+            comparisons: [{ kind: 'CONFLICT', anchors }],
+          }).features[0]?.sourceComparisons
+        ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstQuote }, { excerpt: secondQuote }] }]);
+      }
+      expect(
+        build([{ ...first, excerpt: sharedExcerpt, productNames: ['Calendar'] }, conditionFirst], {
+          first: sharedExcerpt,
+          second: conditionFirstExcerpt,
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([
+        { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: sharedExcerpt }, { excerpt: conditionFirstExcerpt }] },
       ]);
       expect(
         build([first, second], {

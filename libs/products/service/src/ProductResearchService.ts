@@ -51,6 +51,7 @@ import {
   productClaimWithQuotedConditions,
   quotesHaveDistinctConditions,
   quotesHaveSharedConditions,
+  withoutQuotedConditions,
 } from './productResearchQuotedConditions';
 
 export type ProductResearchWebSearch = {
@@ -527,45 +528,67 @@ function sameFeatureWord(actual: string | undefined, expected: string): boolean 
   return koreanFeatureParticles.has(actual.slice(expected.length));
 }
 
-function quoteNamesFeature(excerpt: string, phrase: string[]): boolean {
-  if (phrase.length === 0) return false;
-  const words = comparisonFeatureWords(excerpt);
-  return words.some((_, start) => phrase.every((word, offset) => sameFeatureWord(words[start + offset], word)));
+const featureReferenceEnd =
+  /^(?:\s*$|[^\p{L}\p{N}\s]|\s+(?:[^\p{L}\p{N}\s]|(?:as|at|before|after|during|throughout|on|in|under|within|across|for|with|from|to|and|or|is|are|isn|aren|costs?|requires?|was|were|remains?|may|can|needs?|only|free|paid)\b|기능))/u;
+
+function quotedFeatureReference(excerpt: string, phrase: string[]) {
+  if (phrase.length === 0) return undefined;
+  const text = excerpt.normalize('NFKC').toLowerCase();
+  const words = [...text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].filter(match => !commonScopeWords.has(match[0]));
+  for (const [start, match] of words.entries()) {
+    if (!phrase.every((word, offset) => sameFeatureWord(words[start + offset]?.[0], word))) continue;
+    const end = words[start + phrase.length - 1]!;
+    const after = text.slice(end.index + end[0].length);
+    if (/\p{Script=Hangul}$/u.test(end[0]) || featureReferenceEnd.test(after)) {
+      return { before: text.slice(0, match.index), after };
+    }
+  }
 }
 
-function excerptsNameSameFeature(
+function commonQuotedFeature(
   featureName: string,
   featurePhrase: string,
   first: string,
   second: string,
   support: ResearchAnchor[]
-): boolean {
+): string[] | undefined {
   const name = comparisonFeatureWords(featureName);
-  if ([first, second].every(excerpt => quoteNamesFeature(excerpt, name))) return true;
+  if ([first, second].every(excerpt => quotedFeatureReference(excerpt, name))) return name;
   const phrase = comparisonFeatureWords(featurePhrase);
-  return (
+  if (
     phrase.length >= 2 &&
     name.some(word => phrase.includes(word)) &&
-    [first, second].every(excerpt => quoteNamesFeature(excerpt, phrase)) &&
-    support.some(anchor => anchor.productScope === 'TARGET' && quoteNamesFeature(anchor.excerpt, phrase))
-  );
+    [first, second].every(excerpt => quotedFeatureReference(excerpt, phrase)) &&
+    support.some(anchor => anchor.productScope === 'TARGET' && quotedFeatureReference(anchor.excerpt, phrase))
+  )
+    return phrase;
 }
 
-function quotedFeaturePosition(claim: string) {
+function quotedFeaturePosition(claim: string, feature: string[]) {
+  const reference = quotedFeatureReference(withoutQuotedConditions(claim), feature);
+  if (!reference) return undefined;
+  const { before, after } = reference;
   if (/\b(?:example of|tutorial on|how to)\b/iu.test(claim)) return undefined;
-  if (/\b(?:does not|doesn['’]t|never) charge (?:extra|for|an? (?:additional )?fee)\b/iu.test(claim)) return 'FREE';
-  if (/\b(?:does not|doesn['’]t|never) require\b[^.;]*\b(?:paid|payment|fee)\b|비용을 부과하지/iu.test(claim)) {
+  if (/\b(?:does not|doesn['’]t|never) charge (?:extra |an? (?:additional )?fee )?for\s*$/u.test(before)) return 'FREE';
+  if (
+    /\b(?:does not|doesn['’]t|never) require\b[^.;]*\b(?:paid|payment|fee)\b/u.test(before) ||
+    /비용을 부과하지/u.test(after)
+  ) {
     return undefined;
   }
-  const priceClaim = claim.replace(/\b(?:at no (?:extra )?charge|free of charge)\b/giu, 'free');
   const negative =
     /\b(?:(?:does not|doesn['’]t|do not|don['’]t|never|cannot)\s+(?:include|offer|support|provide|allow|export)|not (?:available|supported))\b|(?:제공|지원|포함)하지\s*않|미지원/iu.test(
-      priceClaim
+      claim
     );
-  const freePrice = hasFreePriceWord(priceClaim) || /무료/u.test(priceClaim);
+  const freePrice =
+    /(?:\bfree|무료(?:로|인)?)\s*$/u.test(before) ||
+    /^\s*(?:(?:is|are|for|was)\s+)?(?:free\b|at no (?:extra )?(?:charge|cost)\b|무료)/u.test(after);
   const paidPrice =
-    /\b(?:requires? (?:a )?(?:paid subscription|payment|additional fee)|charges? (?:an? |extra |for |\$)|costs? (?:extra|\$))|유료|비용을 부과/iu.test(
-      priceClaim
+    /\b(?:paid|(?:charges?(?: (?:extra|(?:an? )?(?:additional )?fee|\$\d+(?:\.\d+)?))?|requires? (?:an? )?(?:payment|(?:additional |extra )?fee)) for)\s*$/u.test(
+      before
+    ) ||
+    /^\s*(?:(?:is|are)\s+paid\b|costs?\s+(?:extra\b|\$\d)|requires? (?:an? )?(?:payment|additional fee)\b|유료|(?:별도\s*)?비용을 부과)/u.test(
+      after
     );
   if (freePrice && paidPrice && !negative) return undefined;
   if (freePrice) return negative ? 'NOT_FREE' : 'FREE';
@@ -574,9 +597,9 @@ function quotedFeaturePosition(claim: string) {
   if (/\b(?:supports|includes|offers|provides|allows)\b|지원|제공/iu.test(claim)) return 'SUPPORTED';
 }
 
-function opposedFeaturePositions(firstClaim: string, secondClaim: string): boolean {
-  const first = quotedFeaturePosition(firstClaim);
-  const second = quotedFeaturePosition(secondClaim);
+function opposedFeaturePositions(firstClaim: string, secondClaim: string, feature: string[]): boolean {
+  const first = quotedFeaturePosition(firstClaim, feature);
+  const second = quotedFeaturePosition(secondClaim, feature);
   const positions = new Set([first, second]);
   if (positions.has('FREE') && (positions.has('NOT_FREE') || positions.has('PAID'))) return true;
   return positions.has('UNSUPPORTED') && (positions.has('SUPPORTED') || positions.has('FREE') || positions.has('PAID'));
@@ -592,18 +615,14 @@ function classifyFeatureSourceComparison(
 ): ResearchFeatureSourceComparison['kind'] {
   const firstClaim = productClaimWithQuotedConditions(first.excerpt);
   const secondClaim = productClaimWithQuotedConditions(second.excerpt);
-  if (
-    first.productScope !== 'TARGET' ||
-    second.productScope !== 'TARGET' ||
-    !excerptsNameSameFeature(featureName, featurePhrase, firstClaim, secondClaim, support)
-  ) {
-    return 'NEEDS_REVIEW';
-  }
+  if (first.productScope !== 'TARGET' || second.productScope !== 'TARGET') return 'NEEDS_REVIEW';
+  const feature = commonQuotedFeature(featureName, featurePhrase, firstClaim, secondClaim, support);
+  if (!feature) return 'NEEDS_REVIEW';
   if (quotesHaveDistinctConditions(firstClaim, secondClaim)) return 'DIFFERENT_CONDITIONS';
   if (
     kind === 'CONFLICT' &&
     quotesHaveSharedConditions(firstClaim, secondClaim) &&
-    opposedFeaturePositions(firstClaim, secondClaim)
+    opposedFeaturePositions(firstClaim, secondClaim, feature)
   ) {
     return 'CONFLICT';
   }
