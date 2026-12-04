@@ -17,6 +17,7 @@ export const RankedProductSection = ({ recent = false }: { recent?: boolean }) =
     <SectionWrapper background="transparent" spacing="md">
       <div className="flex flex-col gap-5 sm:gap-6 md:gap-8">
         <Breadcrumb
+          touchTarget
           data-testid="breadcrumb-ranking"
           ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
           items={[

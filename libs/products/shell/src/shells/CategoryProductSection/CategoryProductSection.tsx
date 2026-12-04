@@ -212,6 +212,7 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
     <SectionWrapper background="transparent" spacing="md">
       <div className="flex flex-col gap-6 md:gap-8">
         <Breadcrumb
+          touchTarget
           ariaLabel={isKorean ? '탐색 경로' : 'Breadcrumb'}
           items={[
             { label: isKorean ? '홈' : 'Home', href: `/${locale}` },
