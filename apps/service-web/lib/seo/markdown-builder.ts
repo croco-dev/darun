@@ -87,6 +87,15 @@ function markdownDestination(raw: string | undefined): string | null {
   );
 }
 
+function externalMarkdownLink(rawUrl: string | null | undefined, title?: string | null): string | null {
+  const url = safeUrl(rawUrl);
+  if (!url) return null;
+
+  const destination = url.replace(/[\\()<>]/g, '\\$&').replace(/&/g, '&amp;');
+  const label = markdownText(title || url, { keepNonBreakingSpaces: true });
+  return `[${label}](${destination})`;
+}
+
 function trimMarkdownBlock(content: string): string {
   // A hard break at the end of a Markdown block cannot form a line break.
   return content.replace(/(?:\\\n[ \t]*)+$/, '').trim();
@@ -350,24 +359,18 @@ export function buildProductMarkdown(params: {
   if (product.company) {
     lines.push('', isKo ? '## 회사 정보' : '## Company', '');
     lines.push(`- ${isKo ? '회사명' : 'Company'}: ${markdownText(product.company.name)}`);
-    const verifiedUrl = safeUrl(product.company.websiteUrl);
-    if (verifiedUrl) {
-      lines.push(`- ${isKo ? '웹사이트' : 'Website'}: [${escapeMarkdown(verifiedUrl)}](${verifiedUrl})`);
+    const website = externalMarkdownLink(product.company.websiteUrl);
+    if (website) {
+      lines.push(`- ${isKo ? '웹사이트' : 'Website'}: ${website}`);
     }
   }
 
-  if (product.links && product.links.length > 0) {
-    const validLinks = product.links
-      .map(l => ({ ...l, verified: safeUrl(l.url) }))
-      .filter((l): l is typeof l & { verified: string } => l.verified !== null);
-
-    if (validLinks.length > 0) {
-      lines.push('', isKo ? '## 외부 서비스 링크' : '## External Links', '');
-      for (const link of validLinks) {
-        const title = link.title ? escapeMarkdown(link.title) : link.verified;
-        lines.push(`- [${title}](${link.verified})`);
-      }
-    }
+  const externalLinks = product.links
+    ?.map(({ url, title }) => externalMarkdownLink(url, title))
+    .filter(link => link !== null);
+  if (externalLinks?.length) {
+    lines.push('', isKo ? '## 외부 서비스 링크' : '## External Links', '');
+    for (const link of externalLinks) lines.push(`- ${link}`);
   }
 
   const timestamp = product.updatedAt ?? product.publishedAt;

@@ -70,7 +70,16 @@ const product = (slug: string) => ({
   tags: () => readField(slug, 'tags', [{ name: '태그' }]),
   features: () => readField(slug, 'features', [{ name: '기능', emoji: '📋', summary: '기능 요약' }]),
   ownedCompany: () => readField(slug, 'ownedCompany', slug === 'alpha' ? { name: companyName } : null),
-  links: () => readField(slug, 'links', [{ title: '공식 사이트', link: 'https://alpha.example/start' }]),
+  links: () =>
+    readField(slug, 'links', [
+      {
+        title: '공식 사이트',
+        link:
+          slug === 'external-links'
+            ? 'https://alpha.example/start)more?edition=%28pro%29&lang=ko'
+            : 'https://alpha.example/start',
+      },
+    ]),
   alternativeDetails: () => {
     fieldReads.push(`${slug}.alternativeDetails`);
     return slug === 'empty'
@@ -288,6 +297,15 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(body).toContain('Alpha &lt;Studio&gt; &amp; 팀');
     expect(body).not.toContain('<Studio>');
     expect(fieldReads.filter(read => read === 'alpha.ownedCompany')).toHaveLength(2);
+  });
+
+  it('상품 Markdown 응답에서 닫는 괄호 뒤의 경로와 쿼리까지 링크에 포함한다', async () => {
+    const response = await GET(...request(['ko', 'products', 'external-links']));
+    expect(response.status).toBe(200);
+    const rendered = new MarkdownIt().render(await response.text());
+    expect(rendered).toContain(
+      '<a href="https://alpha.example/start)more?edition=%28pro%29&amp;lang=ko">공식 사이트</a>'
+    );
   });
 
   it('Markdown 목록은 257개 글을 끝까지 읽고 중간 오류에는 500으로 실패한다', async () => {
