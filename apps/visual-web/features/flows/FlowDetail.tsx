@@ -380,15 +380,19 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
           >
             <span className="whitespace-nowrap">이 서비스의 플로우</span>
           </Button>
-          <a
+          <Button
+            as="a"
             href={`https://darun.io/ko/products/${encodeURIComponent(detail.product.slug)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-dark-150 bg-white px-3.5 py-2 text-sm font-semibold text-dark-900 transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+            variant="shadow"
+            color="secondary"
+            size="md"
+            className="min-h-11"
           >
             <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">서비스 소개</span>
-          </a>
+          </Button>
         </div>
 
         <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />

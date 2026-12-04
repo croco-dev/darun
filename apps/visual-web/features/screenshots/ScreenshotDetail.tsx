@@ -281,7 +281,7 @@ const View = ({
             {(hasMoreFlows || flowPageTrigger) && (
               <div className="flex flex-col items-center gap-2">
                 {loadMoreFlowsError && (
-                  <p role="alert" className="text-sm text-dark-600">
+                  <p role="alert" className="text-sm text-destructive">
                     다음 관련 플로우를 불러오지 못했어요.
                   </p>
                 )}

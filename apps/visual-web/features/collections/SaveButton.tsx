@@ -141,7 +141,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
                         checked={checked}
                         aria-disabled={writing}
                         onChange={event => void changeSaved(c.id, event.currentTarget.checked)}
-                        className="h-4 w-4 accent-dark-900"
+                        className="h-4 w-4 accent-primary"
                       />
                       <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
                       <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{c.items.length}</span>

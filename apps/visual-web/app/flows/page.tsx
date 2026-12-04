@@ -1,3 +1,4 @@
+import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
 import { FlowExplorer } from '../../features/flows';
 import { visualContainerClassName } from '../../features/layout/visualContainer';
@@ -12,7 +13,8 @@ function FlowExplorerSkeleton() {
   return (
     <div className="w-full py-5 md:py-8">
       <div className={visualContainerClassName('flex flex-col gap-5')}>
-        <div className="h-8 w-64 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" aria-hidden="true" />
+        <Skeleton className="h-8 w-40 rounded" />
+        <Skeleton className="h-12 w-full rounded-2xl" />
         <span className="sr-only">플로 탐색을 준비하는 중</span>
       </div>
     </div>

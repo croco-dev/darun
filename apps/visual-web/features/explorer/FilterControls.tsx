@@ -72,7 +72,7 @@ export function SegmentedFilter({
               if (!checked) onChange(choice.value);
             }}
             className={cn(
-              'inline-flex min-h-10 items-center rounded-[10px] px-3 text-sm font-semibold whitespace-nowrap transition-colors',
+              'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition-colors',
               focusRingClassName,
               checked ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
             )}
