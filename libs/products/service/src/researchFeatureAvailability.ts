@@ -267,12 +267,15 @@ function sourceContexts(
   const feature = normalizeResearchFeatureName(featureName);
   const product = normalizeResearchFeatureName(productName);
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
-    const parts = Array.from(sentences.segment(normalizeReviewedResearchText(passage)), item => item.segment.trim());
-    return parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
-      if (!sentence.includes(anchor.excerpt)) return [];
+    const text = normalizeReviewedResearchText(passage);
+    const parts = Array.from(sentences.segment(text));
+    return parts.flatMap<ClassifiedExcerpt>((segment, index) => {
+      const quoteStart = text.indexOf(anchor.excerpt, segment.index);
+      if (quoteStart < 0 || quoteStart >= segment.index + segment.segment.length) return [];
+      const sentence = segment.segment.trim();
       const detected = classifyResearchFeatureAvailability(sentence);
       const stage = !detected || detected === 'RELEASED' ? (anchor.availabilityHold ?? detected) : detected;
-      const following = parts.slice(index + 1);
+      const following = parts.slice(index + 1).map(item => item.segment.trim());
       const nextRelease = following.findIndex(part => classifyResearchFeatureAvailability(part) === 'RELEASED');
       const details = nextRelease < 0 ? following : following.slice(0, nextRelease);
       if (stage === 'LIMITED_BETA') {
@@ -345,7 +348,7 @@ export function determineResearchFeatureAvailability(
       }
     }
     if (anchor.productScope === 'TARGET' && states.every(({ stage }) => stage === 'RELEASED')) {
-      const proofs = states.map(state => findFeatureRelease(state.excerpt, featureName, productName)?.trim());
+      const proofs = contexts.map(state => findFeatureRelease(state.excerpt, featureName, productName)?.trim());
       const [proof] = proofs;
       if (proof && proofs.every(candidate => candidate === proof)) {
         releases.push({

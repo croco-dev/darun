@@ -785,6 +785,21 @@ describe('ProductResearchService.buildDraftValidator', () => {
       anchor: { excerpt: laterQualifier },
     });
 
+    const capabilityRelease = 'Linear released CSV export with support for custom fields.';
+    const uncutRestriction = 'Workspace access is limited to invited administrators.';
+    const fullCapabilityRelease = [capabilityRelease, uncutRestriction].join(' ');
+    const partialRestriction = draft([
+      {
+        original: fullCapabilityRelease,
+        excerpt: capabilityRelease + ' Workspace access is limited',
+      },
+    ]);
+    expect(partialRestriction.features).toEqual([]);
+    expect(partialRestriction.heldFeatures?.[0]?.availability).toMatchObject({
+      stage: 'REVIEW_REQUIRED',
+      anchor: { excerpt: fullCapabilityRelease },
+    });
+
     const limitedLater =
       'On 2020-05-01, Linear CSV export entered a private beta for invited Canadian workspace admins.';
     const conflictingProposalRows = draft([{ original: release }, { original: limitedLater }], true);
