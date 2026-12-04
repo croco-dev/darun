@@ -29,7 +29,7 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape' && e.key !== 'Tab') return;
     if (document.querySelector('dialog:modal')) return;
-    if (openModalStack.at(-1) !== stackToken) return;
+    if (openModalStack[openModalStack.length - 1] !== stackToken) return;
 
     if (e.key === 'Escape') {
       onClose();
