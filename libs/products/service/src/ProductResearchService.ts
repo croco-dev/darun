@@ -58,6 +58,7 @@ import {
 } from './productResearchQuotedConditions';
 import {
   determineResearchFeatureAvailability,
+  normalizeResearchFeatureName,
   researchAvailabilityHolds,
   type ResearchAvailabilityAnchor,
 } from './researchFeatureAvailability';
@@ -1097,11 +1098,19 @@ export class ProductResearchService {
       const availabilityScopes = reportedScope.filter(
         scope =>
           scope.excerpt.toLowerCase().includes(featureName.toLowerCase()) ||
-          anchors.some(anchor =>
-            scopeBelongsToCitedFeature(scope, anchor, sourceById.get(scope.sourceId)!, featureName)
-          )
+          anchors.some(anchor => {
+            const source = sourceById.get(scope.sourceId)!;
+            if (scopeBelongsToCitedFeature(scope, anchor, source, featureName)) return true;
+            return (
+              scope.availabilityHold &&
+              scope.sourceId === anchor.sourceId &&
+              [source.snippet, ...source.extraSnippets].some(passage =>
+                normalizeWhitespace(passage).includes(`${anchor.excerpt} ${scope.excerpt}`)
+              )
+            );
+          })
       );
-      const key = normalizeWhitespace(featureName.normalize('NFKC')).toLowerCase();
+      const key = normalizeResearchFeatureName(featureName) || featureName;
       const candidates = featureCandidates.get(key) ?? [];
       candidates.push({
         index,
@@ -1141,20 +1150,18 @@ export class ProductResearchService {
         for (const candidate of candidates) selectableFeatures.set(candidate.index, candidate.feature);
         continue;
       }
-      const citedCandidate = candidates.find(candidate =>
-        candidate.availabilityAnchors.some(
-          anchor =>
-            anchor.sourceId === availability.anchor.sourceId &&
-            (availability.anchor.excerpt.includes(anchor.excerpt) ||
-              anchor.excerpt.includes(availability.anchor.excerpt))
-        )
-      );
+      const { citedAnchor, ...stageEvidence } = availability;
+      const citedCandidate = candidates.find(candidate => candidate.availabilityAnchors.includes(citedAnchor));
       const evidence = new Map(
         candidates.flatMap(candidate =>
           candidate.feature.anchors.map(anchor => [`${anchor.sourceId}:${anchor.excerpt}`, anchor] as const)
         )
       );
-      const resolved = { ...(citedCandidate?.feature ?? first.feature), anchors: [...evidence.values()], availability };
+      const resolved = {
+        ...(citedCandidate?.feature ?? first.feature),
+        anchors: [...evidence.values()],
+        availability: stageEvidence,
+      };
       if (availability.stage === 'RELEASED') selectableFeatures.set(first.index, resolved);
       else heldFeatures.push(resolved);
     }

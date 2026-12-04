@@ -571,21 +571,24 @@ describe('ProductResearchService.buildDraftValidator', () => {
         excerpt?: string;
         otherProduct?: boolean;
         scope?: boolean;
-        availabilityHold?: 'PLANNED' | 'LIMITED_BETA';
+        availabilityHold?: 'PLANNED' | 'LIMITED_BETA' | 'REVIEW_REQUIRED';
+        sourceIndex?: number;
+        proposalIndex?: number;
+        external?: boolean;
       }[],
       separateProposals = false
     ) => {
       const payload = llmPayload();
-      const sources = quotes.map(({ original, otherProduct }, index) =>
+      const sources = quotes.map(({ original, otherProduct, external }, index) =>
         source({
           id: `claim-${index}`,
-          url: otherProduct ? 'https://calendar.example/news' : `https://linear.app/changelog/${index}`,
+          url: otherProduct || external ? 'https://calendar.example/news' : `https://linear.app/changelog/${index}`,
           snippet: original,
-          ...(otherProduct ? { hostname: 'calendar.example', relationToInput: 'EXTERNAL' as const } : {}),
+          ...(otherProduct || external ? { hostname: 'calendar.example', relationToInput: 'EXTERNAL' as const } : {}),
         })
       );
-      const anchors = quotes.map(({ original, excerpt, otherProduct, availabilityHold }, index) => ({
-        sourceId: `claim-${index}`,
+      const anchors = quotes.map(({ original, excerpt, otherProduct, availabilityHold, sourceIndex }, index) => ({
+        sourceId: `claim-${sourceIndex ?? index}`,
         excerpt: excerpt ?? original,
         productNames: [otherProduct ? 'Calendar' : 'Linear'],
         ...(availabilityHold ? { availabilityHold } : {}),
@@ -595,12 +598,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
         raw: {
           ...payload,
           features: separateProposals
-            ? anchors.map((anchor, index) => ({
-                ...feature,
-                name: index === 0 ? 'CSV export' : 'CSV  Export',
-                summary: anchor.excerpt,
-                anchors: [anchor],
-              }))
+            ? [...new Set(quotes.map((quote, index) => quote.proposalIndex ?? index))].map(proposalIndex => {
+                const citations = anchors.filter(
+                  (_, index) => (quotes[index]?.proposalIndex ?? index) === proposalIndex
+                );
+                return {
+                  ...feature,
+                  name: proposalIndex === 0 ? 'CSV export' : 'CSV-Export',
+                  summary: citations[0]!.excerpt,
+                  anchors: citations,
+                };
+              })
             : [
                 {
                   ...feature,
@@ -688,6 +696,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'On April 2, 2020, Linear CSV export was officially released to a pilot group of 10 workspace owners.',
       'On April 2, 2020, Linear CSV export was officially released for enterprise administrators who receive an invitation.',
       'Linear officially launched CSV export out of beta.',
+      'On April 2, 2020, Linear CSV export is generally available once workspace administrators receive approval.',
+      'On April 2, 2020, Linear released CSV export on the preview channel.',
+      'On April 2, 2020, Linear CSV export was officially released as a preview for a handful of design partners.',
+      'On April 2, 2020, Linear CSV export is officially released to a hand-picked group of ten workspace administrators.',
     ]) {
       expect(draft([{ original: scheduled }, { original }]).features).toEqual([]);
     }
@@ -747,6 +759,38 @@ describe('ProductResearchService.buildDraftValidator', () => {
         { original: `${releaseWithRestriction} ${access}`, excerpt: releaseWithRestriction },
       ]).features
     ).toEqual([]);
+
+    const hintedAudience = 'Workspace admins in Canada are the only eligible participants.';
+    const heldWithSecondaryEvidence = draft([
+      { original: `${releaseWithRestriction} ${hintedAudience}`, excerpt: releaseWithRestriction },
+      { original: hintedAudience, scope: true, availabilityHold: 'REVIEW_REQUIRED', sourceIndex: 0 },
+    ]);
+    expect(heldWithSecondaryEvidence.features).toEqual([]);
+    const graduation = 'On April 2, 2020, Linear released CSV export out of beta.';
+    const initialBeta = 'Linear CSV export entered private beta.';
+    expect(
+      draft([
+        { original: `${initialBeta} ${graduation}`, excerpt: initialBeta },
+        { original: graduation, sourceIndex: 0 },
+      ]).features[0]?.availability?.stage
+    ).toBe('RELEASED');
+    const retrospective =
+      'Linear CSV export was previously in private beta, but Linear CSV export is now generally available to all customers.';
+    expect(draft([{ original: retrospective }]).features[0]?.availability?.stage).toBe('RELEASED');
+    const externalHold =
+      'On May 3, 2020, Linear CSV export remains in private beta and is not available to general users.';
+    expect(draft([{ original: release }, { original: externalHold, external: true }]).features).toEqual([]);
+    const proof = 'On April 2, 2020, Linear CSV export is generally available to all customers.';
+    expect(
+      draft(
+        [
+          { original: scheduled, proposalIndex: 0 },
+          { original: 'CSV export is generally available to all customers.', sourceIndex: 2, proposalIndex: 0 },
+          { original: proof, proposalIndex: 1 },
+        ],
+        true
+      ).features[0]?.summary
+    ).toBe(proof);
 
     const earlierThanForecast = 'On February 2, 2020, Linear launched CSV export.';
     expect(
