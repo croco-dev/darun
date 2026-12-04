@@ -222,7 +222,7 @@ for (const [suffix, groupName] of [
   test(`older API keeps the existing alternatives in ${groupName} HTML`, async ({ page }) => {
     await page.goto(url);
     const group = page.getByRole('group', { name: groupName, exact: true });
-    await expect(group.getByRole('link', { name: /Recent Fixture/ })).toBeVisible();
+    await expect(group.getByRole('link', { name: /^Recent Fixture/ })).toBeVisible();
     await expect(group.locator('dl')).toHaveCount(0);
   });
 

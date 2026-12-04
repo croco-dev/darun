@@ -2,7 +2,7 @@
 
 import { Button, SectionHeader, Skeleton } from '@darun/ui';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useTransition, type ReactNode } from 'react';
 
 const panelClassName = 'rounded-card-lg border border-border bg-muted px-4 py-5 text-sm text-muted-foreground sm:px-5';
 
@@ -16,6 +16,7 @@ export function ProductSectionContent({
   children: ReactNode;
 }) {
   const t = useTranslations('ProductDetail.sectionStatus');
+  const [retrying, startRetry] = useTransition();
   if (!error) return children;
 
   return (
@@ -25,11 +26,16 @@ export function ProductSectionContent({
         type="button"
         size="sm"
         className="min-h-11 sm:min-h-0"
+        disabled={retrying}
+        aria-busy={retrying}
         onClick={event => {
-          // Keep keyboard focus inside the section when the retry button is replaced by loading.
+          // Keep keyboard focus inside the section while the retry button is disabled.
           event.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+          // A transition keeps the section mounted instead of swapping it for the suspense fallback.
           // Apollo exposes a failed retry through the same query's error state.
-          void refetch().catch(() => {});
+          startRetry(() => {
+            void refetch().catch(() => {});
+          });
         }}
       >
         {t('retry')}
