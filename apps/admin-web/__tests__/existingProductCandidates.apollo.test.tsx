@@ -139,6 +139,7 @@ it('checks the serialized research URL and the exact values that review material
   const url = `https://known.example/%EC%A0%9C%ED%92%88?title=${encodeURIComponent(title)}`;
   const reviewUrl = 'https://known.example/enterprise-workflow-configuration';
   const job = {
+    __typename: 'ProductResearchJob',
     id: 'job-fixture',
     status: 'completed',
     errorCode: null,
@@ -147,6 +148,7 @@ it('checks the serialized research URL and the exact values that review material
     materializedProductId: null,
     result: {
       originalUrl: url,
+      promptVersion: 'research-v2',
       name: { value: 'Suggested name', anchors: [], evidenceType: 'OFFICIAL' },
       suggestedSlug: 'new-slug',
       summary: { value: 'Summary', anchors: [], evidenceType: 'OFFICIAL' },

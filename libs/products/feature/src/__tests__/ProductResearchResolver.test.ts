@@ -346,7 +346,21 @@ describe('ProductResearchGraphSchema', () => {
     expect(ProductResearchQueryResolver).toBeTruthy();
   });
 
-  it('maps reference-only candidates without touching persisted semantics', () => {
+  it('maps reference-only candidates and reads scope evidence from new and legacy research results', () => {
+    const feature = {
+      name: 'CSV 내보내기',
+      summary: 'CSV 내보내기를 지원합니다',
+      emoji: '✨',
+      anchors: [{ sourceId: 's1', excerpt: 'CSV 내보내기' }],
+      evidenceType: 'INPUT_HOST' as const,
+    };
+    const scopeAnchors = [
+      {
+        sourceId: 's1',
+        excerpt: '웹 Pro 플랜에서만 CSV 내보내기를 지원합니다',
+        productScope: 'UNCONFIRMED' as const,
+      },
+    ];
     const graph = ProductResearchGraphs.toProductResearchJobGraph(
       jobEntity({
         status: 'completed',
@@ -359,7 +373,10 @@ describe('ProductResearchGraphSchema', () => {
           },
           summary: null,
           categoryCandidates: [{ categoryId: 'cat-1', reason: '후보' }],
-          features: [],
+          features: [
+            { ...feature, scopeAnchors },
+            { ...feature, name: '이전 제안' },
+          ],
           tags: [],
           companyCandidate: { name: 'Linear Inc', anchors: [{ sourceId: 's1', excerpt: 'Linear' }] },
           alternativeCandidates: [{ name: 'Asana', anchors: [{ sourceId: 's1', excerpt: 'Linear' }] }],
@@ -374,5 +391,6 @@ describe('ProductResearchGraphSchema', () => {
     expect(graph.result?.companyCandidate?.name).toBe('Linear Inc');
     expect(graph.result?.alternativeCandidates).toHaveLength(1);
     expect(graph.result?.categoryCandidates).toHaveLength(1);
+    expect(graph.result?.features.map(item => item.scopeAnchors)).toEqual([scopeAnchors, null]);
   });
 });

@@ -168,6 +168,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
         summary: excerpts[index],
         emoji: 'Unreviewed model marker',
         anchors: [{ sourceId: `s${index + 1}`, excerpt: excerpts[index] }],
+        scopeAnchors: [],
       })),
     };
     const completed = await research.executeResearch(jobId, {

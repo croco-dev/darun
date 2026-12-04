@@ -49,6 +49,7 @@ import {
   readWorkspaceDraft,
 } from '../features/products/ProductResearchSection/researchWorkspaceDrafts';
 import { RESEARCH_WORKSPACE_STORAGE_KEY } from '../features/products/ProductResearchSection/researchWorkspaceState';
+import { researchProductScopeSchemaCompatibility } from '../features/products/researchProductScopeSchemaCompatibility';
 
 function readSavedWorkspace(key: string): string | null {
   const jobId = key.startsWith(`${RESEARCH_WORKSPACE_STORAGE_KEY}:`)
@@ -65,6 +66,7 @@ function navigated(): string[] {
 }
 
 const completedJob = {
+  __typename: 'ProductResearchJob',
   id: 'job-1',
   status: 'completed',
   errorCode: null,
@@ -77,7 +79,16 @@ const completedJob = {
     name: { value: 'Linear', anchors: [], evidenceType: 'OFFICIAL' },
     suggestedSlug: 'linear',
     summary: { value: '조사 요약', anchors: [], evidenceType: 'OFFICIAL' },
-    features: [{ name: '이슈 추적', summary: '빠른 이슈 관리', emoji: '✨', anchors: [], evidenceType: 'OFFICIAL' }],
+    features: [
+      {
+        name: '이슈 추적',
+        summary: '빠른 이슈 관리',
+        emoji: '✨',
+        anchors: [],
+        scopeAnchors: null,
+        evidenceType: 'OFFICIAL',
+      },
+    ],
     tags: ['협업'],
     warnings: [],
     sources: [
@@ -238,7 +249,10 @@ function makeClient(scenario: Scenario) {
       }
     });
   });
-  return new ApolloClient({ cache: new InMemoryCache(), link });
+  return new ApolloClient({
+    cache: new InMemoryCache(),
+    link: ApolloLink.from([researchProductScopeSchemaCompatibility, link]),
+  });
 }
 
 function newScenario(): Scenario {
@@ -704,9 +718,10 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
             anchors: [
               { sourceId: 'subdomain', excerpt: '수정 이력을 다시 읽을 수 있습니다.', productScope: 'UNCONFIRMED' },
             ],
+            scopeAnchors: null,
             evidenceType: 'NONE',
           },
-          { name: '검색', summary: '전체 문서 검색', emoji: '✨', anchors: [], evidenceType: 'NONE' },
+          { ...completedJob.result.features[0], name: '검색', summary: '전체 문서 검색', evidenceType: 'NONE' },
         ],
         categoryCandidates: [
           { categoryId: 'work', reason: '팀의 작업을 관리하는 도구입니다.' },
@@ -1263,6 +1278,150 @@ describe('admin research workspace flow', () => {
     await waitFor(() => expect(materializations).toHaveLength(1));
     expectReviewDisabled(form, true);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('이전 API가 원문 조건 필드를 모르면 기존 조사 결과를 열 수 있다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [
+      new GraphQLError('Cannot query field "scopeAnchors" on type "ResearchFeatureGraph". Did you mean "anchors"?', {
+        extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+      }),
+      completedJob,
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    expect(await screen.findByDisplayValue('빠른 이슈 관리')).toBeTruthy();
+    expect(scenario.jobQueries).toEqual(['job-1', 'job-1']);
+    expect(screen.queryByText('원문에 나온 요금제·플랫폼 조건')).toBeNull();
+  });
+
+  it.each([false, true])('이전 API가 새 작업의 조건을 읽지 못해도 등록 여부를 보존한다 (%s)', async materialized => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [
+      new GraphQLError('Cannot query field "scopeAnchors" on type "ResearchFeatureGraph".', {
+        extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+      }),
+      {
+        ...completedJob,
+        materializedProductId: materialized ? 'prod-existing' : null,
+        result: {
+          ...completedJob.result,
+          promptVersion: 'research-v4',
+          features: [
+            { name: '이슈 추적', summary: '빠른 이슈 관리', emoji: '✨', anchors: [], evidenceType: 'OFFICIAL' },
+          ],
+        },
+      },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const field = await screen.findByRole('textbox', { name: '기능 1 설명' });
+    const submit = screen.getByRole('button', { name: '검토 내용으로 미발행 생성' }) as HTMLButtonElement;
+    fireEvent.change(document.querySelector('input[name="review-logo-url"]')!, {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    if (materialized) {
+      await waitFor(() => expect(submit.disabled).toBe(false));
+      fireEvent.click(submit);
+      await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+      expect(scenario.materializeVars[0]).not.toMatchObject({ input: { featureConditionsReviewed: true } });
+    } else {
+      expect(screen.getByText('기능 조건을 아직 불러올 수 없습니다. 결과를 새로고침해 주세요.')).toBeTruthy();
+      expect(submit.disabled).toBe(true);
+      fireEvent.submit(field.closest('form')!);
+      expect(scenario.materializeVars).toEqual([]);
+    }
+  });
+
+  it('원문 조건을 표시하고 다시 열어도 검토자가 고친 기능 설명으로 등록한다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const excerpt = '웹 Pro 플랜에서만 CSV 내보내기를 지원합니다';
+    const corrected = '웹 Pro 플랜에서 CSV 파일을 내보낼 수 있습니다.';
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          promptVersion: 'research-v4',
+          features: [
+            {
+              ...completedJob.result.features[0],
+              name: 'CSV 내보내기',
+              summary: 'CSV 내보내기를 지원합니다',
+              scopeAnchors: [{ sourceId: 's1', excerpt, productScope: 'UNCONFIRMED' }],
+              anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
+            },
+            {
+              ...completedJob.result.features[0],
+              anchors: [{ sourceId: 's1', excerpt: '이슈를 관리합니다', productScope: 'TARGET' }],
+              scopeAnchors: [],
+            },
+          ],
+          sources: [{ id: 's1', title: '요금제 안내', url: 'https://linear.app/pricing', hostname: 'linear.app' }],
+        },
+      },
+    ];
+    const mount = () =>
+      render(
+        <ApolloProvider client={makeClient(scenario)}>
+          <ProductResearchSection />
+        </ApolloProvider>
+      );
+    mount();
+    const field = await screen.findByRole('textbox', { name: '기능 1 설명' });
+    const confirmName = '기능 1 이름과 설명에 원문 조건을 반영했습니다';
+    const submitName = '검토 내용으로 미발행 생성';
+    const confirm = screen.getByRole('checkbox', { name: confirmName }) as HTMLInputElement;
+    const conditions = within(screen.getByRole('list', { name: '원문에 나온 요금제·플랫폼 조건' }));
+    expect(conditions.getByText(excerpt)).toBeTruthy();
+    expect(conditions.getByText('어느 제품인지 확인이 필요한 발췌')).toBeTruthy();
+    expect(conditions.getByRole('link', { name: '요금제 안내' }).getAttribute('href')).toBe(
+      'https://linear.app/pricing'
+    );
+    expect(screen.getAllByRole('checkbox', { name: /원문 조건을 반영했습니다/ })).toHaveLength(1);
+    fireEvent.submit(field.closest('form')!);
+    expect(scenario.materializeVars).toEqual([]);
+    fireEvent.click(confirm);
+    fireEvent.change(field, { target: { value: corrected } });
+    expect(confirm.checked).toBe(false);
+    expect((screen.getByRole('button', { name: submitName }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(confirm);
+    fireEvent.change(document.querySelector('input[name="review-logo-url"]')!, {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    await waitFor(() =>
+      expect(JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!).review.features[0]).toMatchObject({
+        summary: corrected,
+        scopeReviewed: true,
+      })
+    );
+    cleanup();
+    mount();
+    await screen.findByDisplayValue(corrected);
+    expect(((await screen.findByRole('checkbox', { name: confirmName })) as HTMLInputElement).checked).toBe(true);
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: submitName }) as HTMLButtonElement).disabled).toBe(false)
+    );
+    fireEvent.click(screen.getByRole('button', { name: submitName }));
+    await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+    expect(scenario.materializeVars[0]).toMatchObject({
+      input: {
+        featureConditionsReviewed: true,
+        features: [
+          { name: 'CSV 내보내기', summary: corrected, emoji: '✨' },
+          { name: '이슈 추적', summary: '빠른 이슈 관리', emoji: '✨' },
+        ],
+      },
+    });
   });
 
   it.each([256, 300])('기존 %i자 기능 설명을 보존하고 필드 오류를 고친 뒤에만 등록한다', async length => {

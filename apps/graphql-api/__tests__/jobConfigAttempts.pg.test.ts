@@ -689,6 +689,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
           summary: `검토 메모 ${index + 1}`,
           emoji: '✨',
           anchors: [anchor],
+          scopeAnchors: [],
         })),
         tags: [],
         companyCandidate: {

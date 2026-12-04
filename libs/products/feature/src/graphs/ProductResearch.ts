@@ -71,6 +71,9 @@ export class ResearchFeatureGraph {
   @Field(() => [ResearchAnchorGraph])
   anchors: ResearchAnchorGraph[];
 
+  @Field(() => [ResearchAnchorGraph], { nullable: true })
+  scopeAnchors?: ResearchAnchorGraph[] | null;
+
   @Field()
   evidenceType: string;
 }
@@ -346,6 +349,9 @@ export class MaterializeResearchedProductInput {
   @Field(() => Boolean)
   officialUrlConfirmed: boolean;
 
+  @Field(() => Boolean, { nullable: true })
+  featureConditionsReviewed?: boolean | null;
+
   @Field(() => [String])
   categoryIds: string[];
 
@@ -412,6 +418,7 @@ export function toProductResearchJobGraph(job: ProductResearchJobEntity): Produc
         summary: feature.summary,
         emoji: feature.emoji,
         anchors: feature.anchors.map(toAnchorGraph),
+        scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
         evidenceType: feature.evidenceType as string,
       })),
       tags: draft.tags,

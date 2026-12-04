@@ -887,6 +887,7 @@ type ManualAlternativeDescription {
 
 input MaterializeResearchedProductInput {
   categoryIds: [String!]!
+  featureConditionsReviewed: Boolean
   features: [ReviewedResearchFeatureInput!]!
   logoUrl: String!
   name: String!
@@ -1492,6 +1493,7 @@ type ResearchFeatureGraph {
   emoji: String!
   evidenceType: String!
   name: String!
+  scopeAnchors: [ResearchAnchorGraph!]
   summary: String!
 }
 

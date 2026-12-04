@@ -3,6 +3,7 @@ export type ResearchWorkspaceFeatureDraft = {
   summary: string;
   emoji: string;
   excluded?: boolean;
+  scopeReviewed?: boolean;
 };
 
 export type ResearchWorkspaceReviewDraft = {

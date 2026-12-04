@@ -7,6 +7,7 @@ import {
   PRODUCT_RESEARCH_FEATURE_NAME_MAX_LENGTH,
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
+  PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
   inspectReviewedResearchFeature,
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
@@ -32,8 +33,10 @@ import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProductResearchSupplements, useProductResearchSupplements } from './ProductResearchSupplements';
 import {
+  ResearchAnchorProductScope,
   ResearchFieldEvidence,
   ResearchProposalValues,
+  ResearchSourceLink,
   ResearchSourceList,
   type ResearchEvidence,
   type ResearchSource,
@@ -121,6 +124,11 @@ const PRODUCT_RESEARCH_JOB = gql`
             excerpt
             productScope
           }
+          scopeAnchors {
+            sourceId
+            excerpt
+            productScope
+          }
           evidenceType
         }
         tags
@@ -189,10 +197,18 @@ type ResearchJobPayload = {
     materializedProductId?: string | null;
     result?: {
       originalUrl: string;
+      promptVersion?: string;
       name?: (ResearchEvidence & { value?: string }) | null;
       suggestedSlug?: string;
       summary?: (ResearchEvidence & { value?: string }) | null;
-      features?: (ResearchEvidence & { name: string; summary: string; emoji: string })[] | null;
+      features?:
+        | (ResearchEvidence & {
+            name: string;
+            summary: string;
+            emoji: string;
+            scopeAnchors?: ResearchEvidence['anchors'] | null;
+          })[]
+        | null;
       tags?: string[] | null;
       warnings?: string[] | null;
       sources?: ResearchSource[] | null;
@@ -240,6 +256,7 @@ type MaterializeVariables = {
     logoUrl: string;
     officialUrl: string;
     officialUrlConfirmed: boolean;
+    featureConditionsReviewed?: boolean;
     categoryIds: string[];
     features: { name: string; summary: string; emoji: string }[];
     tags: string[];
@@ -363,6 +380,20 @@ export const ProductResearchSection = () => {
     tagCount > PRODUCT_RESEARCH_MAX_TAGS
       ? `현재 ${tagCount}개입니다. 태그를 ${PRODUCT_RESEARCH_MAX_TAGS}개 이내로 줄여 주세요.`
       : null;
+  const needsFeatureReview = !job?.materializedProductId;
+  const hasScopedFeatures = result?.features?.some(feature => feature.scopeAnchors?.length);
+  const scopeEvidenceUnavailable =
+    needsFeatureReview &&
+    result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION &&
+    result.features?.some(feature => feature.scopeAnchors == null);
+  const hasUnreviewedScopes =
+    needsFeatureReview &&
+    review.features.some(
+      (feature, index) =>
+        feature.excluded !== true &&
+        Boolean(result?.features?.[index]?.scopeAnchors?.length) &&
+        feature.scopeReviewed !== true
+    );
   const featureErrors = review.features.map(feature => {
     if (feature.excluded === true) return null;
     const inspected = inspectReviewedResearchFeature(feature);
@@ -914,6 +945,14 @@ export const ProductResearchSection = () => {
       notifications.show({ message: tagsError, color: 'red' });
       return;
     }
+    if (scopeEvidenceUnavailable) {
+      notifications.show({ message: '기능 조건을 아직 불러올 수 없습니다. 결과를 새로고침해 주세요.', color: 'red' });
+      return;
+    }
+    if (hasUnreviewedScopes) {
+      notifications.show({ message: '등록할 기능의 요금제·플랫폼 조건을 확인해 주세요.', color: 'red' });
+      return;
+    }
     if (hasFeatureErrors) {
       notifications.show({ message: '등록할 기능의 입력 오류를 확인해 주세요.', color: 'red' });
       return;
@@ -952,6 +991,7 @@ export const ProductResearchSection = () => {
             logoUrl,
             officialUrl: review.officialUrl.trim() || job.officialUrl,
             officialUrlConfirmed: isOfficialUrlConfirmed,
+            ...(hasScopedFeatures && needsFeatureReview ? { featureConditionsReviewed: true } : {}),
             categoryIds: review.categoryIds,
             features: review.features
               .filter(feature => feature.excluded !== true)
@@ -1012,6 +1052,7 @@ export const ProductResearchSection = () => {
   // 기능 초안은 조사 결과와 같은 순서를 유지하며 포함 여부만 바뀐다.
   const featureReviews = review.features.map((draft, index) => ({
     draft,
+    scopeAnchors: result?.features?.[index]?.scopeAnchors ?? [],
     citation: {
       targetId: `${evidenceId}-feature-${index}`,
       label: `기능 ${index + 1}`,
@@ -1345,7 +1386,7 @@ export const ProductResearchSection = () => {
                   </div>
                 </fieldset>
 
-                {featureReviews.map(({ draft: feature, citation }, index) => (
+                {featureReviews.map(({ draft: feature, citation, scopeAnchors }, index) => (
                   <div key={`feature-${index}`} className="flex flex-col gap-2 rounded-lg bg-black/[0.02] p-2">
                     <label className="flex flex-wrap items-center gap-2 text-sm text-dark-900">
                       <input
@@ -1362,7 +1403,7 @@ export const ProductResearchSection = () => {
                           value={feature.name}
                           onChange={event => {
                             const nextValue = event.currentTarget.value;
-                            updateFeature(index, { name: nextValue });
+                            updateFeature(index, { name: nextValue, scopeReviewed: undefined });
                           }}
                         />
                       </AdminField>
@@ -1376,7 +1417,7 @@ export const ProductResearchSection = () => {
                           value={feature.summary}
                           onChange={event => {
                             const nextValue = event.currentTarget.value;
-                            updateFeature(index, { summary: nextValue });
+                            updateFeature(index, { summary: nextValue, scopeReviewed: undefined });
                           }}
                         />
                       </AdminField>
@@ -1391,6 +1432,42 @@ export const ProductResearchSection = () => {
                         />
                       </AdminField>
                     </fieldset>
+                    {scopeAnchors.length > 0 && (
+                      <div className="flex min-w-0 flex-col gap-2 rounded-md bg-white p-3 text-sm [overflow-wrap:anywhere]">
+                        <p id={`${citation.targetId}-scope`} className="font-medium">
+                          원문에 나온 요금제·플랫폼 조건
+                        </p>
+                        <ul aria-labelledby={`${citation.targetId}-scope`} className="grid gap-2">
+                          {scopeAnchors.map(anchor => {
+                            const source = sources.get(anchor.sourceId);
+                            return (
+                              <li key={`${anchor.sourceId}-${anchor.excerpt}`}>
+                                <ResearchAnchorProductScope productScope={anchor.productScope} />
+                                <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
+                                {source && (
+                                  <div className="flex flex-wrap items-baseline gap-x-2">
+                                    <ResearchSourceLink source={source} />
+                                    <span className="text-xs text-dark-600">{source.hostname}</span>
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        {needsFeatureReview && feature.excluded !== true && (
+                          <label className="flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-4 w-4 shrink-0"
+                              checked={feature.scopeReviewed === true}
+                              onChange={event => updateFeature(index, { scopeReviewed: event.currentTarget.checked })}
+                              aria-describedby={`${citation.targetId}-scope`}
+                            />
+                            <span>{`기능 ${index + 1} 이름과 설명에 원문 조건을 반영했습니다`}</span>
+                          </label>
+                        )}
+                      </div>
+                    )}
                     <ResearchFieldEvidence field={citation} sources={sources}>
                       <ResearchProposalValues
                         values={[
@@ -1497,6 +1574,8 @@ export const ProductResearchSection = () => {
                         (jobId !== null && acceptingSupplementOn.has(jobId)) ||
                         job?.status !== 'completed' ||
                         hasFeatureErrors ||
+                        hasUnreviewedScopes ||
+                        scopeEvidenceUnavailable ||
                         reviewCandidates.status === 'loading'
                       }
                     >
@@ -1504,6 +1583,11 @@ export const ProductResearchSection = () => {
                     </Button>
                   )}
                 </AdminActions>
+                {scopeEvidenceUnavailable && (
+                  <p role="status" className="text-sm text-dark-700">
+                    기능 조건을 아직 불러올 수 없습니다. 결과를 새로고침해 주세요.
+                  </p>
+                )}
                 <p className="text-xs text-dark-500">
                   생성된 서비스는 미발행 상태이며 자동 발행·색인·번역·Description이 실행되지 않습니다.
                 </p>

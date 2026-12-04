@@ -86,6 +86,7 @@ export type ProductResearchDraftV1 = {
     summary: string;
     emoji: string;
     anchors: ResearchAnchor[];
+    scopeAnchors?: ResearchAnchor[];
     evidenceType: ResearchEvidenceType;
   }>;
   tags: string[];

@@ -10,7 +10,13 @@ import { ResearchProductScopeUnavailableError } from '../features/products/resea
 const anchor = { sourceId: 'source-1', excerpt: '기존 연구 발췌' };
 type Job = {
   id: string;
-  result: { promptVersion: string; features: { anchors: Array<typeof anchor & { productScope?: string | null }> }[] };
+  result: {
+    promptVersion: string;
+    features: {
+      anchors: Array<typeof anchor & { productScope?: string | null }>;
+      scopeAnchors?: (typeof anchor)[] | null;
+    }[];
+  };
 };
 const queries: {
   operation: string;
@@ -43,7 +49,15 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
     };
     const legacyJob: Job = {
       ...job,
-      result: { ...job.result, features: [{ anchors: [{ ...anchor, productScope: null }] }] },
+      result: {
+        ...job.result,
+        features: [
+          {
+            anchors: [{ ...anchor, productScope: null }],
+            ...(fixture.operation === 'ProductResearchJobWorkspace' ? { scopeAnchors: null } : {}),
+          },
+        ],
+      },
     };
     const upgradedJob: Job = {
       ...job,
@@ -64,12 +78,21 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
                 message: 'Cannot query field "productScope" on type "ResearchAnchorGraph".',
                 extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
               },
+              ...(fixture.operation === 'ProductResearchJobWorkspace'
+                ? [
+                    {
+                      message: 'Cannot query field "scopeAnchors" on type "ResearchFeatureGraph".',
+                      extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+                    },
+                  ]
+                : []),
             ],
           },
           { status: 400 }
         );
       }
       expect(query).toContain('excerpt');
+      expect(query).not.toContain('scopeAnchors');
       expect(query).toContain('promptVersion');
       return Response.json({ data: fixture.response(job) });
     });
