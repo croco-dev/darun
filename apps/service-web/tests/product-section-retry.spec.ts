@@ -158,10 +158,11 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await gallery.screenshot({ path: info.outputPath('image-retry-recovered.png'), scale: 'css' });
 
+    const zoomedScreenshot = page.getByRole('dialog').getByRole('img', { name: 'Touch preview 2', exact: true });
     await page.keyboard.press('Tab');
     await expect(gallery.getByRole('button', { name: 'Expand image: Touch preview 2' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(zoomedScreenshot).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
@@ -170,7 +171,7 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
     const iconBounds = await zoomIcon.boundingBox();
     expect(iconBounds).not.toBeNull();
     await page.mouse.click(iconBounds!.x + iconBounds!.width / 2, iconBounds!.y + iconBounds!.height / 2);
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(zoomedScreenshot).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(errors).toEqual([]);
