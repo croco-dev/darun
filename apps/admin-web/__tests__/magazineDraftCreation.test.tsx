@@ -128,7 +128,7 @@ it.each([
 });
 
 it('정규화한 제목·요약의 한도를 안내하고 짧은 주소로 초안을 저장한다', async () => {
-  const request = vi.fn(
+  const request = vi.fn<ApolloLink.RequestHandler>(
     () =>
       new Observable(observer => {
         observer.next({ data: { createMagazine: { magazine: { __typename: 'Magazine', id: 'm', slug: 'short' } } } });
