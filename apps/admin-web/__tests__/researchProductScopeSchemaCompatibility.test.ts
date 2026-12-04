@@ -12,6 +12,7 @@ type Job = {
   id: string;
   result: {
     promptVersion: string;
+    heldFeatures?: null;
     features: {
       anchors: Array<typeof anchor & { productScope?: string | null }>;
       scopeAnchors?: (typeof anchor)[] | null;
@@ -139,12 +140,16 @@ it.each(queries.flatMap(query => ['research-v4', 'research-v5'].map(promptVersio
       if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
       const { query } = JSON.parse(init.body);
       expect(query).toContain('productScope');
-      if (query.includes('availability')) {
+      if (query.includes('availability') || query.includes('heldFeatures')) {
         return Response.json(
           {
             errors: [
               {
                 message: 'Cannot query field "availability" on type "ResearchFeatureGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+              {
+                message: 'Cannot query field "heldFeatures" on type "ProductResearchDraftGraph".',
                 extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
               },
             ],
@@ -167,7 +172,11 @@ it.each(queries.flatMap(query => ['research-v4', 'research-v5'].map(promptVersio
         expect((await read).data).toEqual(
           fixture.response({
             ...job,
-            result: { ...job.result, features: [{ ...job.result.features[0]!, availability: null }] },
+            result: {
+              ...job.result,
+              heldFeatures: null,
+              features: [{ ...job.result.features[0]!, availability: null }],
+            },
           })
         );
       }

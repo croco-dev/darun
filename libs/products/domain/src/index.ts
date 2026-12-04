@@ -144,6 +144,7 @@ export type {
   ResearchEvidenceType,
   ResearchRelationToInput,
   ProductResearchDraftV1,
+  ProductResearchFeature,
   ProductResearchSupplement,
   ProductResearchSupplementResult,
 } from './entities/ProductResearchJobEntity';

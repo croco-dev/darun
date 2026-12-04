@@ -4,7 +4,7 @@ import {
   productIdempotencyKeyConflict,
   productInvalidArgs,
 } from '@darun/products-domain';
-import { inspectReviewedResearchFeature, isResearchFeatureOnHold } from '@darun/products-domain/research';
+import { inspectReviewedResearchFeature } from '@darun/products-domain/research';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, asc, desc, eq } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
@@ -137,9 +137,6 @@ export class PostgresqlProductFeatureResearch {
       const prepared = ordered.map(({ proposal, featureId }) => {
         const feature = Number.isInteger(proposal) && proposal >= 0 ? draft.features[proposal] : undefined;
         if (!feature) throw productInvalidArgs('조사 결과에 있는 기능을 선택해 주세요.');
-        if (isResearchFeatureOnHold(feature.availability?.stage)) {
-          throw productInvalidArgs('출시 예정이거나 제한 베타인 기능은 정식 출시를 확인한 뒤 반영해 주세요.');
-        }
         const text = inspectReviewedResearchFeature({ name: feature.name, summary: feature.summary, emoji: '✨' });
         if (text.invalidName || text.missingSummary || text.summaryTooLong) {
           throw productInvalidArgs('저장할 수 없는 기능 제안입니다.');

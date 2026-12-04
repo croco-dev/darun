@@ -1255,6 +1255,7 @@ type ProductResearchDraftGraph {
   categoryCandidates: [ResearchCategoryCandidateGraph!]!
   companyCandidate: ResearchCandidateGraph
   features: [ResearchFeatureGraph!]!
+  heldFeatures: [ResearchFeatureGraph!]
   model: String!
   name: ResearchTextGraph!
   originalUrl: String!
@@ -1540,7 +1541,6 @@ input RetryProductResearchInput {
 input ReviewedResearchFeatureInput {
   emoji: String
   name: String!
-  proposal: Int
   summary: String!
 }
 

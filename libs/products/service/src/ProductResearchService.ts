@@ -995,6 +995,7 @@ export class ProductResearchService {
     }
 
     const features: ProductResearchDraftV1['features'] = [];
+    const heldFeatures: ProductResearchDraftV1['features'] = [];
     const classifyFeatureAnchor = createFeatureProductScope(
       inputUrl,
       nameValue,
@@ -1079,7 +1080,8 @@ export class ProductResearchService {
         throw new Error(`features[${index}]의 요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.`);
       }
       const availability = determineResearchFeatureAvailability(featureName, nameValue, anchors, sourceById);
-      features.push({
+      const proposals = availability && availability.stage !== 'RELEASED' ? heldFeatures : features;
+      proposals.push({
         ...(availability ? { availability } : {}),
         name: featureName,
         summary: featureSummary,
@@ -1100,7 +1102,7 @@ export class ProductResearchService {
           : {}),
         evidenceType: ProductResearchService.evidenceOf(confirmedAnchors, sourceById, inputHostname),
       });
-      if (features.length >= RESEARCH_LIMITS.maxFeatures) {
+      if (features.length + heldFeatures.length >= RESEARCH_LIMITS.maxFeatures) {
         break;
       }
     }
@@ -1154,7 +1156,7 @@ export class ProductResearchService {
     if (!sources.some(source => source.relationToInput === 'INPUT_HOST_MATCH')) {
       warnings.add('NO_INPUT_HOST_SOURCES');
     }
-    if (sources.length < 3 || features.length === 0) {
+    if (sources.length < 3 || features.length + heldFeatures.length === 0) {
       warnings.add('SPARSE_FACTS');
     }
 
@@ -1174,6 +1176,7 @@ export class ProductResearchService {
         summaryValue === null ? null : { value: summaryValue, anchors: summaryAnchors, evidenceType: summaryEvidence },
       categoryCandidates,
       features,
+      ...(heldFeatures.length > 0 ? { heldFeatures } : {}),
       tags,
       companyCandidate,
       alternativeCandidates,

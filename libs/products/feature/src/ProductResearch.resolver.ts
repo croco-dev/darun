@@ -251,7 +251,6 @@ export class ProductResearchMutationResolver {
       ...(input.featureComparisonsReviewed === true ? { featureComparisonsReviewed: true } : {}),
       categoryIds: input.categoryIds,
       features: input.features.map(feature => ({
-        ...(feature.proposal != null ? { proposal: feature.proposal } : {}),
         name: feature.name,
         summary: feature.summary,
         emoji: feature.emoji ?? '✨',

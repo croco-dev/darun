@@ -1,5 +1,6 @@
 import {
   type ProductResearchDraftV1,
+  type ProductResearchFeature,
   type ProductResearchJobEntity,
   type ResearchAnchor,
   type ResearchEvidenceType,
@@ -143,6 +144,9 @@ export class ProductResearchDraftGraph {
 
   @Field(() => [ResearchFeatureGraph])
   features: ResearchFeatureGraph[];
+
+  @Field(() => [ResearchFeatureGraph], { nullable: true })
+  heldFeatures?: ResearchFeatureGraph[] | null;
 
   @Field(() => [String])
   tags: string[];
@@ -338,9 +342,6 @@ export class RetryProductResearchInput {
 
 @InputType('ReviewedResearchFeatureInput')
 export class ReviewedResearchFeatureInput {
-  @Field(() => Int, { nullable: true })
-  proposal?: number | null;
-
   @Field()
   name: string;
 
@@ -434,6 +435,25 @@ function toCandidateGraph(
   };
 }
 
+function toResearchFeatureGraph(feature: ProductResearchFeature): ResearchFeatureGraph {
+  return {
+    name: feature.name,
+    summary: feature.summary,
+    emoji: feature.emoji,
+    anchors: feature.anchors.map(toAnchorGraph),
+    scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
+    sourceComparisons:
+      feature.sourceComparisons?.map(({ kind, anchors }) => ({
+        kind,
+        anchors: anchors.map(toAnchorGraph),
+      })) ?? null,
+    availability: feature.availability
+      ? { stage: feature.availability.stage, anchor: toAnchorGraph(feature.availability.anchor) }
+      : null,
+    evidenceType: feature.evidenceType,
+  };
+}
+
 export function toProductResearchJobGraph(job: ProductResearchJobEntity): ProductResearchJob {
   let result: ProductResearchDraftGraph | null = null;
   const draft: ProductResearchDraftV1 | null = job.result;
@@ -444,22 +464,8 @@ export function toProductResearchJobGraph(job: ProductResearchJobEntity): Produc
       name: toTextGraph(draft.identity.name),
       suggestedSlug: draft.identity.suggestedSlug,
       summary: draft.summary ? toTextGraph(draft.summary) : null,
-      features: draft.features.map(feature => ({
-        name: feature.name,
-        summary: feature.summary,
-        emoji: feature.emoji,
-        anchors: feature.anchors.map(toAnchorGraph),
-        scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
-        sourceComparisons:
-          feature.sourceComparisons?.map(({ kind, anchors }) => ({
-            kind,
-            anchors: anchors.map(toAnchorGraph),
-          })) ?? null,
-        availability: feature.availability
-          ? { stage: feature.availability.stage, anchor: toAnchorGraph(feature.availability.anchor) }
-          : null,
-        evidenceType: feature.evidenceType as string,
-      })),
+      features: draft.features.map(toResearchFeatureGraph),
+      heldFeatures: draft.heldFeatures?.map(toResearchFeatureGraph) ?? null,
       tags: draft.tags,
       warnings: draft.warnings,
       sources: draft.sources.map(toSourceGraph),

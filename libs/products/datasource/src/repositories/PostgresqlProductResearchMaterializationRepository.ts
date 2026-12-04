@@ -7,11 +7,7 @@ import {
   productInvalidArgs,
   productSlugAlreadyExists,
 } from '@darun/products-domain';
-import {
-  PRODUCT_RESEARCH_MAX_TAGS,
-  isResearchFeatureOnHold,
-  normalizeResearchTags,
-} from '@darun/products-domain/research';
+import { PRODUCT_RESEARCH_MAX_TAGS, normalizeResearchTags } from '@darun/products-domain/research';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
@@ -117,15 +113,6 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         if (!jobRow.resultJson) {
           throw productInvalidArgs('완료된 조사 결과가 없습니다.');
         }
-        const proposals = parseProductResearchResult(jobRow.resultJson)?.features ?? [];
-        const heldProposals = proposals.map(feature => isResearchFeatureOnHold(feature.availability?.stage));
-        if (heldProposals.some(Boolean)) {
-          for (const { proposal } of input.features) {
-            if (proposal == null || !Number.isInteger(proposal) || heldProposals[proposal] !== false) {
-              throw productInvalidArgs('조사 결과를 새로고침하고 정식 출시를 확인한 기능만 등록해 주세요.');
-            }
-          }
-        }
         if (
           input.features.length > 0 &&
           input.featureComparisonsReviewed !== true &&
@@ -136,7 +123,7 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         if (
           input.features.length > 0 &&
           input.featureConditionsReviewed !== true &&
-          proposals.some(feature => feature.scopeAnchors?.length)
+          parseProductResearchResult(jobRow.resultJson)?.features?.some(feature => feature.scopeAnchors?.length)
         ) {
           throw productInvalidArgs('화면을 새로고침하고 등록할 기능의 요금제·플랫폼 조건을 확인해 주세요.');
         }
