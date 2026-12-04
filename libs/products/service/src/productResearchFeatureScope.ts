@@ -225,6 +225,7 @@ export function createFeatureProductScope(
     );
   const targetNames = new Set([displayName]);
   if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
+  const rootProductName = !pathName ? productWords(vendorLabels[vendorLabels.length - 1] ?? '') : '';
   const firstHostLabel = productWords(hostLabels[0] ?? '');
   if (!pathName && hostLabels.length > 1 && firstHostLabel !== 'www' && containsName(displayName, firstHostLabel)) {
     targetNames.add(firstHostLabel);
@@ -235,7 +236,9 @@ export function createFeatureProductScope(
 
   if (
     (explicit && pathName && !targetNames.has(pathName)) ||
-    identitySources.some(source => identifiesOtherProductPage(inputUrl, pathName, source.url, displayName))
+    identitySources.some(source =>
+      identifiesOtherProductPage(inputUrl, pathName || rootProductName, source.url, displayName)
+    )
   ) {
     targetNames.clear();
   }

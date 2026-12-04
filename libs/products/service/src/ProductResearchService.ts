@@ -1168,8 +1168,8 @@ export class ProductResearchService {
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById
       );
-      const hasAvailabilityConcern = (feature: ProductResearchFeature) => {
-        const stage = classifyResearchFeatureAvailability(`${feature.name} ${feature.summary}`, feature.name);
+      const hasAvailabilityConcern = (feature: ProductResearchFeature, name = feature.name) => {
+        const stage = classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name);
         return stage !== undefined && stage !== 'RELEASED';
       };
       const ambiguous = !availability && candidates.find(candidate => hasAvailabilityConcern(candidate.feature));
@@ -1188,7 +1188,7 @@ export class ProductResearchService {
         return [...new Map(anchors.map(anchor => [anchor.sourceId + ':' + anchor.excerpt, anchor])).values()];
       };
       const stage =
-        !availability || (availability.stage === 'RELEASED' && hasAvailabilityConcern(selected))
+        !availability || (availability.stage === 'RELEASED' && hasAvailabilityConcern(selected, evidenceName))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const release = stage === 'RELEASED' ? availability : undefined;
