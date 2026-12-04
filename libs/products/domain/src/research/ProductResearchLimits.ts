@@ -12,10 +12,6 @@ export function normalizeReviewedResearchText(value: string): string {
 
 export const PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION = 'research-v5';
 
-export function isResearchFeatureOnHold(stage: string | null | undefined): boolean {
-  return stage === 'PLANNED' || stage === 'LIMITED_BETA';
-}
-
 export const PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION = 'research-v4';
 export const PRODUCT_RESEARCH_FEATURE_NAME_MAX_LENGTH = 100;
 export const PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH = 255;

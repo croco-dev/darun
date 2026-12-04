@@ -21,6 +21,7 @@ function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
     ...job,
     result: {
       ...result,
+      ...(missing.has('heldFeatures') ? { heldFeatures: null } : {}),
       features: result.features.map(feature => ({
         ...feature,
         ...(missing.has('productScope')
@@ -36,6 +37,7 @@ function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
 const productScopeFields = new Map([
   ['ResearchAnchorGraph', new Set(['productScope'])],
   ['ResearchFeatureGraph', new Set(['availability'])],
+  ['ProductResearchDraftGraph', new Set(['heldFeatures'])],
 ]);
 const registrationFields = new Map([
   ...productScopeFields,
@@ -65,7 +67,10 @@ export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, o
         // A newer worker's draft needs its actual scope before the editor persists selections.
         const promptVersion = /^research-v(\d+)$/.exec(job?.result?.promptVersion ?? '');
         const version = Number(promptVersion?.[1]);
-        if ((missing.has('productScope') && version >= 3) || (missing.has('availability') && version >= 5)) {
+        if (
+          (missing.has('productScope') && version >= 3) ||
+          ((missing.has('availability') || missing.has('heldFeatures')) && version >= 5)
+        ) {
           observer.error(new ResearchProductScopeUnavailableError());
           return;
         }

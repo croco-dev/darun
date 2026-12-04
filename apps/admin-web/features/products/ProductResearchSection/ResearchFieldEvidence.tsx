@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { needsFeatureProductReview } from './researchWorkspaceState';
 
 export type ResearchEvidence = {
@@ -9,6 +9,11 @@ export type ResearchEvidence = {
 export type ResearchFeatureAvailabilityEvidence = {
   stage: string;
   anchor: { sourceId: string; excerpt: string };
+};
+
+export type HeldResearchFeature = ResearchEvidence & {
+  name: string;
+  availability: ResearchFeatureAvailabilityEvidence | null;
 };
 
 export type ResearchSource = { id: string; title: string; url: string; hostname: string; relationToInput?: string };
@@ -81,6 +86,38 @@ export function ResearchFeatureAvailability({
       <blockquote className="my-1 whitespace-pre-wrap">{availability.anchor.excerpt}</blockquote>
       {source && <ResearchSourceLink source={source} />}
     </div>
+  );
+}
+
+export function HeldResearchFeatures({
+  features,
+  sources,
+}: {
+  features?: HeldResearchFeature[] | null;
+  sources: ReadonlyMap<string, ReviewSource>;
+}) {
+  const id = useId();
+  if (!features?.length) return null;
+  return (
+    <section aria-labelledby={id} className="grid min-w-0 gap-3">
+      <h3 id={id} className="font-semibold">
+        출시 확인이 필요한 기능
+      </h3>
+      <ul className="grid gap-3">
+        {features.map((feature, index) => (
+          <li key={index} className="min-w-0 space-y-2 rounded-lg border border-dark-200 p-3">
+            <p className="break-words font-medium">{feature.name}</p>
+            <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
+            <ResearchFieldEvidence
+              field={{ targetId: `${id}-feature-${index}`, label: feature.name, evidence: feature }}
+              sources={sources}
+            >
+              {null}
+            </ResearchFieldEvidence>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

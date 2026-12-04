@@ -10,7 +10,6 @@ import {
   PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
   PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
   inspectReviewedResearchFeature,
-  isResearchFeatureOnHold,
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
   normalizeResearchTags,
@@ -35,6 +34,8 @@ import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProductResearchSupplements, useProductResearchSupplements } from './ProductResearchSupplements';
 import {
+  HeldResearchFeatures,
+  type HeldResearchFeature,
   ResearchAnchorProductScope,
   ResearchFeatureAvailability,
   type ResearchFeatureAvailabilityEvidence,
@@ -142,6 +143,22 @@ const PRODUCT_RESEARCH_JOB = gql`
           }
           evidenceType
         }
+        heldFeatures {
+          name
+          evidenceType
+          anchors {
+            sourceId
+            excerpt
+            productScope
+          }
+          availability {
+            stage
+            anchor {
+              sourceId
+              excerpt
+            }
+          }
+        }
         tags
         warnings
         sources {
@@ -221,6 +238,7 @@ type ResearchJobPayload = {
             availability?: ResearchFeatureAvailabilityEvidence | null;
           })[]
         | null;
+      heldFeatures?: HeldResearchFeature[] | null;
       tags?: string[] | null;
       warnings?: string[] | null;
       sources?: ResearchSource[] | null;
@@ -270,7 +288,7 @@ type MaterializeVariables = {
     officialUrlConfirmed: boolean;
     featureConditionsReviewed?: boolean;
     categoryIds: string[];
-    features: { proposal?: number; name: string; summary: string; emoji: string }[];
+    features: { name: string; summary: string; emoji: string }[];
     tags: string[];
   };
 };
@@ -399,18 +417,16 @@ export const ProductResearchSection = () => {
     (result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION ||
       result?.promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION) &&
     result.features?.some(feature => feature.scopeAnchors == null);
-  const heldFeatures = result?.features?.map(feature => isResearchFeatureOnHold(feature.availability?.stage)) ?? [];
   const hasUnreviewedScopes =
     needsFeatureReview &&
     review.features.some(
       (feature, index) =>
         feature.excluded !== true &&
-        !heldFeatures[index] &&
         Boolean(result?.features?.[index]?.scopeAnchors?.length) &&
         feature.scopeReviewed !== true
     );
-  const featureErrors = review.features.map((feature, index) => {
-    if (feature.excluded === true || heldFeatures[index]) return null;
+  const featureErrors = review.features.map(feature => {
+    if (feature.excluded === true) return null;
     const inspected = inspectReviewedResearchFeature(feature);
     let summaryError: string | null = null;
     if (inspected.missingSummary) {
@@ -1008,18 +1024,13 @@ export const ProductResearchSection = () => {
             officialUrlConfirmed: isOfficialUrlConfirmed,
             ...(hasScopedFeatures && needsFeatureReview ? { featureConditionsReviewed: true } : {}),
             categoryIds: review.categoryIds,
-            features: review.features.flatMap((feature, proposal) =>
-              feature.excluded === true || heldFeatures[proposal]
-                ? []
-                : [
-                    {
-                      ...(heldFeatures.some(Boolean) ? { proposal } : {}),
-                      name: feature.name.trim(),
-                      summary: feature.summary.trim(),
-                      emoji: feature.emoji.trim() || '✨',
-                    },
-                  ]
-            ),
+            features: review.features
+              .filter(feature => feature.excluded !== true)
+              .map(feature => ({
+                name: feature.name.trim(),
+                summary: feature.summary.trim(),
+                emoji: feature.emoji.trim() || '✨',
+              })),
             tags: review.tags,
           },
         },
@@ -1413,17 +1424,13 @@ export const ProductResearchSection = () => {
                       <input
                         type="checkbox"
                         className="h-4 w-4 shrink-0"
-                        checked={feature.excluded !== true && !heldFeatures[index]}
-                        disabled={heldFeatures[index]}
+                        checked={feature.excluded !== true}
                         onChange={event => updateFeature(index, { excluded: !event.currentTarget.checked })}
                       />
                       <span>{`기능 ${index + 1} 등록에 포함`}</span>
                     </label>
                     <ResearchFeatureAvailability availability={availability} sources={sources} />
-                    <fieldset
-                      disabled={feature.excluded === true || heldFeatures[index]}
-                      className="flex min-w-0 flex-col gap-2"
-                    >
+                    <fieldset disabled={feature.excluded === true} className="flex min-w-0 flex-col gap-2">
                       <AdminField label={`기능 ${index + 1} 이름`} error={featureErrors[index]?.name}>
                         <AdminInput
                           value={feature.name}
@@ -1480,7 +1487,7 @@ export const ProductResearchSection = () => {
                             );
                           })}
                         </ul>
-                        {needsFeatureReview && feature.excluded !== true && !heldFeatures[index] && (
+                        {needsFeatureReview && feature.excluded !== true && (
                           <label className="flex items-start gap-2">
                             <input
                               type="checkbox"
@@ -1505,6 +1512,8 @@ export const ProductResearchSection = () => {
                     </ResearchFieldEvidence>
                   </div>
                 ))}
+
+                <HeldResearchFeatures features={result.heldFeatures} sources={sources} />
 
                 <AdminField
                   label="태그 (쉼표 구분)"

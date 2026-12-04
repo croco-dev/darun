@@ -76,6 +76,16 @@ export type ResearchText = {
   evidenceType: ResearchEvidenceType;
 };
 
+export type ProductResearchFeature = {
+  name: string;
+  summary: string;
+  emoji: string;
+  anchors: ResearchAnchor[];
+  scopeAnchors?: ResearchAnchor[];
+  availability?: ResearchFeatureAvailability;
+  evidenceType: ResearchEvidenceType;
+};
+
 export type ProductResearchDraftV1 = {
   version: 1;
   originalUrl: string;
@@ -88,15 +98,8 @@ export type ProductResearchDraftV1 = {
     categoryId: string;
     reason: string;
   }>;
-  features: Array<{
-    name: string;
-    summary: string;
-    emoji: string;
-    anchors: ResearchAnchor[];
-    scopeAnchors?: ResearchAnchor[];
-    availability?: ResearchFeatureAvailability;
-    evidenceType: ResearchEvidenceType;
-  }>;
+  features: ProductResearchFeature[];
+  heldFeatures?: ProductResearchFeature[];
   tags: string[];
   companyCandidate: { name: string; website?: string; anchors: ResearchAnchor[] } | null;
   alternativeCandidates: Array<{ name: string; website?: string; anchors: ResearchAnchor[] }>;
