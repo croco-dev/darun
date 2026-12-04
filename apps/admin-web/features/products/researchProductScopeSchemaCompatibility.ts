@@ -27,13 +27,20 @@ function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
           ? { anchors: feature.anchors.map(anchor => ({ ...anchor, productScope: null })) }
           : {}),
         ...(missing.has('scopeAnchors') ? { scopeAnchors: null } : {}),
+        ...(missing.has('availability') ? { availability: null } : {}),
       })),
     },
   };
 }
 
-const productScopeFields = new Map([['ResearchAnchorGraph', new Set(['productScope'])]]);
-const registrationFields = new Map([...productScopeFields, ['ResearchFeatureGraph', new Set(['scopeAnchors'])]]);
+const productScopeFields = new Map([
+  ['ResearchAnchorGraph', new Set(['productScope'])],
+  ['ResearchFeatureGraph', new Set(['availability'])],
+]);
+const registrationFields = new Map([
+  ...productScopeFields,
+  ['ResearchFeatureGraph', new Set(['scopeAnchors', 'availability'])],
+]);
 
 // Admin web can deploy before the API adds productScope to research citations.
 export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
@@ -57,7 +64,8 @@ export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, o
         const job: ResearchJob | null | undefined = registration ? data?.['productResearchJob'] : workspace?.job;
         // A newer worker's draft needs its actual scope before the editor persists selections.
         const promptVersion = /^research-v(\d+)$/.exec(job?.result?.promptVersion ?? '');
-        if (missing.has('productScope') && promptVersion && Number(promptVersion[1]) >= 3) {
+        const version = Number(promptVersion?.[1]);
+        if ((missing.has('productScope') && version >= 3) || (missing.has('availability') && version >= 5)) {
           observer.error(new ResearchProductScopeUnavailableError());
           return;
         }

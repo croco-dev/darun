@@ -8,7 +8,9 @@ import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
   PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
+  PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
   inspectReviewedResearchFeature,
+  isResearchFeatureOnHold,
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
   normalizeResearchTags,
@@ -34,6 +36,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ProductResearchSupplements, useProductResearchSupplements } from './ProductResearchSupplements';
 import {
   ResearchAnchorProductScope,
+  ResearchFeatureAvailability,
+  type ResearchFeatureAvailabilityEvidence,
   ResearchFieldEvidence,
   ResearchProposalValues,
   ResearchSourceLink,
@@ -124,6 +128,13 @@ const PRODUCT_RESEARCH_JOB = gql`
             excerpt
             productScope
           }
+          availability {
+            stage
+            anchor {
+              sourceId
+              excerpt
+            }
+          }
           scopeAnchors {
             sourceId
             excerpt
@@ -207,6 +218,7 @@ type ResearchJobPayload = {
             summary: string;
             emoji: string;
             scopeAnchors?: NonNullable<ResearchEvidence['anchors']> | null;
+            availability?: ResearchFeatureAvailabilityEvidence | null;
           })[]
         | null;
       tags?: string[] | null;
@@ -258,7 +270,7 @@ type MaterializeVariables = {
     officialUrlConfirmed: boolean;
     featureConditionsReviewed?: boolean;
     categoryIds: string[];
-    features: { name: string; summary: string; emoji: string }[];
+    features: { proposal?: number; name: string; summary: string; emoji: string }[];
     tags: string[];
   };
 };
@@ -384,18 +396,21 @@ export const ProductResearchSection = () => {
   const hasScopedFeatures = result?.features?.some(feature => feature.scopeAnchors?.length);
   const scopeEvidenceUnavailable =
     needsFeatureReview &&
-    result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION &&
+    (result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION ||
+      result?.promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION) &&
     result.features?.some(feature => feature.scopeAnchors == null);
+  const heldFeatures = result?.features?.map(feature => isResearchFeatureOnHold(feature.availability?.stage)) ?? [];
   const hasUnreviewedScopes =
     needsFeatureReview &&
     review.features.some(
       (feature, index) =>
         feature.excluded !== true &&
+        !heldFeatures[index] &&
         Boolean(result?.features?.[index]?.scopeAnchors?.length) &&
         feature.scopeReviewed !== true
     );
-  const featureErrors = review.features.map(feature => {
-    if (feature.excluded === true) return null;
+  const featureErrors = review.features.map((feature, index) => {
+    if (feature.excluded === true || heldFeatures[index]) return null;
     const inspected = inspectReviewedResearchFeature(feature);
     let summaryError: string | null = null;
     if (inspected.missingSummary) {
@@ -993,13 +1008,18 @@ export const ProductResearchSection = () => {
             officialUrlConfirmed: isOfficialUrlConfirmed,
             ...(hasScopedFeatures && needsFeatureReview ? { featureConditionsReviewed: true } : {}),
             categoryIds: review.categoryIds,
-            features: review.features
-              .filter(feature => feature.excluded !== true)
-              .map(feature => ({
-                name: feature.name.trim(),
-                summary: feature.summary.trim(),
-                emoji: feature.emoji.trim() || '✨',
-              })),
+            features: review.features.flatMap((feature, proposal) =>
+              feature.excluded === true || heldFeatures[proposal]
+                ? []
+                : [
+                    {
+                      ...(heldFeatures.some(Boolean) ? { proposal } : {}),
+                      name: feature.name.trim(),
+                      summary: feature.summary.trim(),
+                      emoji: feature.emoji.trim() || '✨',
+                    },
+                  ]
+            ),
             tags: review.tags,
           },
         },
@@ -1053,6 +1073,7 @@ export const ProductResearchSection = () => {
   const featureReviews = review.features.map((draft, index) => ({
     draft,
     scopeAnchors: result?.features?.[index]?.scopeAnchors ?? [],
+    availability: result?.features?.[index]?.availability,
     citation: {
       targetId: `${evidenceId}-feature-${index}`,
       label: `기능 ${index + 1}`,
@@ -1386,18 +1407,23 @@ export const ProductResearchSection = () => {
                   </div>
                 </fieldset>
 
-                {featureReviews.map(({ draft: feature, citation, scopeAnchors }, index) => (
+                {featureReviews.map(({ draft: feature, citation, scopeAnchors, availability }, index) => (
                   <div key={`feature-${index}`} className="flex flex-col gap-2 rounded-lg bg-black/[0.02] p-2">
                     <label className="flex flex-wrap items-center gap-2 text-sm text-dark-900">
                       <input
                         type="checkbox"
                         className="h-4 w-4 shrink-0"
-                        checked={feature.excluded !== true}
+                        checked={feature.excluded !== true && !heldFeatures[index]}
+                        disabled={heldFeatures[index]}
                         onChange={event => updateFeature(index, { excluded: !event.currentTarget.checked })}
                       />
                       <span>{`기능 ${index + 1} 등록에 포함`}</span>
                     </label>
-                    <fieldset disabled={feature.excluded === true} className="flex min-w-0 flex-col gap-2">
+                    <ResearchFeatureAvailability availability={availability} sources={sources} />
+                    <fieldset
+                      disabled={feature.excluded === true || heldFeatures[index]}
+                      className="flex min-w-0 flex-col gap-2"
+                    >
                       <AdminField label={`기능 ${index + 1} 이름`} error={featureErrors[index]?.name}>
                         <AdminInput
                           value={feature.name}
@@ -1454,7 +1480,7 @@ export const ProductResearchSection = () => {
                             );
                           })}
                         </ul>
-                        {needsFeatureReview && feature.excluded !== true && (
+                        {needsFeatureReview && feature.excluded !== true && !heldFeatures[index] && (
                           <label className="flex items-start gap-2">
                             <input
                               type="checkbox"

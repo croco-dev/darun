@@ -6,6 +6,7 @@ export const ProductResearchMaterializationRepositoryToken = new Token<ProductRe
 );
 
 export type ReviewedResearchFeature = {
+  proposal?: number;
   name: string;
   summary: string;
   emoji: string;

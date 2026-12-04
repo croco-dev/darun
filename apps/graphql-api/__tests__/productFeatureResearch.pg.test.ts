@@ -146,15 +146,15 @@ suite('feature research through Apollo and PostgreSQL', () => {
     { productId = 'product-a', expectedRevision = '9', admin = true } = {}
   ) => run(applyMutation, { input: { productId, jobId, expectedRevision, selections } }, admin);
 
-  async function complete(jobId: string, sourcePath = 'manual') {
-    const sources = excerpts.map((description, index) => ({
+  async function complete(jobId: string, sourcePath = 'manual', featureExcerpts = excerpts) {
+    const sources = featureExcerpts.map((description, index) => ({
       title: `Manual ${index + 1}`,
       url: `${officialUrl}${sourcePath}-${index + 1}`,
       description,
     }));
     const generated = {
       name: 'Existing',
-      nameAnchors: [{ sourceId: 's1', excerpt: excerpts[0] }],
+      nameAnchors: [{ sourceId: 's1', excerpt: featureExcerpts[0] }],
       summary: null,
       summaryAnchors: [],
       categoryCandidates: [],
@@ -165,9 +165,9 @@ suite('feature research through Apollo and PostgreSQL', () => {
       warnings: [],
       features: ['Pinned filters', 'CSV export', 'Reminder changes'].map((name, index) => ({
         name,
-        summary: excerpts[index],
+        summary: featureExcerpts[index],
         emoji: 'Unreviewed model marker',
-        anchors: [{ sourceId: `s${index + 1}`, excerpt: excerpts[index] }],
+        anchors: [{ sourceId: `s${index + 1}`, excerpt: featureExcerpts[index] }],
         scopeAnchors: [],
       })),
     };
@@ -193,6 +193,72 @@ suite('feature research through Apollo and PostgreSQL', () => {
     await complete(jobId, sourcePath);
     return jobId;
   }
+
+  it('returns the beta limitation and rejects applying the held proposal alongside an eligible proposal', async () => {
+    const jobId = await newJob();
+    const limited = 'CSV export is available in private beta to invited workspace admins.';
+    await complete(jobId, 'manual', [excerpts[0]!, limited, excerpts[2]!]);
+    const workspace = await run(
+      `
+      query($jobId: ID) {
+        adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
+          job { result { features { availability { stage anchor { sourceId excerpt } } } } }
+        }
+      }
+    `,
+      { jobId }
+    );
+    expect(workspace.errors).toBeUndefined();
+    expect(workspace.data).toEqual({
+      adminProductFeatureResearch: {
+        job: {
+          result: {
+            features: [
+              { availability: null },
+              { availability: { stage: 'LIMITED_BETA', anchor: { sourceId: 's2', excerpt: limited } } },
+              { availability: null },
+            ],
+          },
+        },
+      },
+    });
+    expect((await apply(jobId)).errors?.[0]?.message).toContain('정식 출시를 확인한 뒤 반영');
+    const unchanged = await sql`select name, summary from product_features where id = 'feature-a'`;
+    expect(unchanged).toEqual([{ name: 'Search', summary: 'Old search' }]);
+    expect((await apply(jobId, [update])).errors).toBeUndefined();
+  });
+
+  it('rejects held or unidentified proposals before creating a new unpublished service', async () => {
+    const planned = 'CSV export is planned for next month.';
+    const job = await jobs.createPendingJob({ requestKey: randomUUID(), officialUrl });
+    await complete(job.id, 'manual', [excerpts[0]!, planned, excerpts[2]!]);
+
+    const mutation = `
+      mutation($input: MaterializeResearchedProductInput!) {
+        materializeResearchedProduct(input: $input) { id slug }
+      }
+    `;
+    const input = {
+      researchJobId: job.id,
+      name: 'Availability fixture',
+      slug: 'availability-fixture',
+      summary: 'Research fixture.',
+      logoUrl: 'https://fixture.example/logo.png',
+      officialUrl,
+      officialUrlConfirmed: false,
+      categoryIds: [],
+      tags: [],
+    };
+    const feature = { name: 'Edited proposal', summary: 'Reviewed description.' };
+    const save = (features: (typeof feature & { proposal?: number })[]) =>
+      run(mutation, { input: { ...input, features } });
+    expect((await save([feature])).errors?.[0]?.message).toContain('정식 출시를 확인한 기능만');
+    expect((await save([{ ...feature, proposal: 1 }])).errors?.[0]?.message).toContain('정식 출시를 확인한 기능만');
+    expect(await sql`select id from products where slug = ${input.slug}`).toEqual([]);
+    const created = await save([{ ...feature, proposal: 0 }]);
+    expect(created.errors).toBeUndefined();
+    expect(created.data?.['materializeResearchedProduct']).toMatchObject({ slug: input.slug });
+  });
 
   it('keeps research read-only, then changes exactly the selected features and carries adopted excerpts to evidence', async () => {
     const jobId = await newCompletedJob();

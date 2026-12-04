@@ -6,6 +6,11 @@ export type ResearchEvidence = {
   evidenceType?: string;
 };
 
+export type ResearchFeatureAvailabilityEvidence = {
+  stage: string;
+  anchor: { sourceId: string; excerpt: string };
+};
+
 export type ResearchSource = { id: string; title: string; url: string; hostname: string; relationToInput?: string };
 
 type ReviewSource = ResearchSource & { targetId: string };
@@ -53,6 +58,30 @@ export function ResearchAnchorProductScope({ productScope }: { readonly productS
   if (productScope === 'UNCONFIRMED')
     return <p className="mb-1 text-xs font-medium">어느 제품인지 확인이 필요한 발췌</p>;
   return null;
+}
+
+const availabilityLabels: Record<string, string> = {
+  PLANNED: '출시 예정 · 출시 확인 필요',
+  LIMITED_BETA: '제한 베타 · 정식 출시 확인 필요',
+  RELEASED: '정식 출시 근거',
+};
+
+export function ResearchFeatureAvailability({
+  availability,
+  sources,
+}: {
+  availability?: ResearchFeatureAvailabilityEvidence | null;
+  sources: ReadonlyMap<string, ResearchSource>;
+}) {
+  if (!availability) return null;
+  const source = sources.get(availability.anchor.sourceId);
+  return (
+    <div className="min-w-0 rounded-md bg-white p-3 text-sm text-dark-800 [overflow-wrap:anywhere]">
+      <p className="font-semibold">{availabilityLabels[availability.stage] ?? '제공 상태 확인 필요'}</p>
+      <blockquote className="my-1 whitespace-pre-wrap">{availability.anchor.excerpt}</blockquote>
+      {source && <ResearchSourceLink source={source} />}
+    </div>
+  );
 }
 
 export function ResearchFieldEvidence({

@@ -47,6 +47,13 @@ export type ResearchAnchor = {
   productScope?: 'TARGET' | 'UNCONFIRMED';
 };
 
+export type ResearchFeatureAvailabilityStage = 'PLANNED' | 'LIMITED_BETA' | 'RELEASED';
+
+export type ResearchFeatureAvailability = {
+  stage: ResearchFeatureAvailabilityStage;
+  anchor: ResearchAnchor;
+};
+
 export type ProductResearchSupplementResult = {
   answer: string | null;
   unresolvedReason: string | null;
@@ -87,6 +94,7 @@ export type ProductResearchDraftV1 = {
     emoji: string;
     anchors: ResearchAnchor[];
     scopeAnchors?: ResearchAnchor[];
+    availability?: ResearchFeatureAvailability;
     evidenceType: ResearchEvidenceType;
   }>;
   tags: string[];
