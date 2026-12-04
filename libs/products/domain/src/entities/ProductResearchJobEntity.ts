@@ -47,6 +47,11 @@ export type ResearchAnchor = {
   productScope?: 'TARGET' | 'UNCONFIRMED';
 };
 
+export type ResearchFeatureSourceComparison = {
+  kind: 'CONFLICT' | 'DIFFERENT_CONDITIONS' | 'NEEDS_REVIEW';
+  anchors: [ResearchAnchor, ResearchAnchor];
+};
+
 export type ProductResearchSupplementResult = {
   answer: string | null;
   unresolvedReason: string | null;
@@ -87,6 +92,7 @@ export type ProductResearchDraftV1 = {
     emoji: string;
     anchors: ResearchAnchor[];
     scopeAnchors?: ResearchAnchor[];
+    sourceComparisons?: ResearchFeatureSourceComparison[];
     evidenceType: ResearchEvidenceType;
   }>;
   tags: string[];

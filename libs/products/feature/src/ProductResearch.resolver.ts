@@ -248,6 +248,7 @@ export class ProductResearchMutationResolver {
       officialUrl: input.officialUrl,
       officialUrlConfirmed: input.officialUrlConfirmed,
       ...(input.featureConditionsReviewed === true ? { featureConditionsReviewed: true } : {}),
+      ...(input.featureComparisonsReviewed === true ? { featureComparisonsReviewed: true } : {}),
       categoryIds: input.categoryIds,
       features: input.features.map(feature => ({
         name: feature.name,

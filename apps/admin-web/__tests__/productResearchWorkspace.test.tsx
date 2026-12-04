@@ -86,6 +86,7 @@ const completedJob = {
         emoji: '✨',
         anchors: [],
         scopeAnchors: null,
+        sourceComparisons: null,
         evidenceType: 'OFFICIAL',
       },
     ],
@@ -719,6 +720,7 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
               { sourceId: 'subdomain', excerpt: '수정 이력을 다시 읽을 수 있습니다.', productScope: 'UNCONFIRMED' },
             ],
             scopeAnchors: null,
+            sourceComparisons: null,
             evidenceType: 'NONE',
           },
           { ...completedJob.result.features[0], name: '검색', summary: '전체 문서 검색', evidenceType: 'NONE' },
@@ -739,23 +741,26 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
   ];
   scenario.categoryResponses = [[{ id: 'work', slug: 'work', labelKo: '업무 도구', labelEn: 'Work' }]];
   testGlobal().researchSearchParams = { researchJobId: 'job-1' };
-  render(
-    <ApolloProvider client={makeClient(scenario)}>
-      <ProductResearchSection />
-    </ApolloProvider>
-  );
+  await act(async () => {
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+  });
 
-  const nameToggle = await screen.findByText('서비스 이름 근거', { selector: 'summary' });
+  const nameToggle = screen.getByText('서비스 이름 근거', { selector: 'summary' });
+  const review = within(nameToggle.closest('form')!);
   fireEvent.click(nameToggle);
   const name = within(nameToggle.closest('details')!);
   expect(name.getByText('이름을 뒷받침하는 문장')).toBeTruthy();
   expect(name.queryByText('요약을 뒷받침하는 문장')).toBeNull();
   expect(name.getByText('입력 사이트와 같은 호스트의 검색 근거')).toBeTruthy();
 
-  const summaryToggle = screen.getByText('요약 근거', { selector: 'summary' });
+  const summaryToggle = review.getByText('요약 근거', { selector: 'summary' });
   fireEvent.click(summaryToggle);
   const summary = within(summaryToggle.closest('details')!);
-  fireEvent.change(screen.getByLabelText('요약', { selector: 'textarea' }), {
+  fireEvent.change(review.getByLabelText('요약', { selector: 'textarea' }), {
     target: { value: '운영자가 고친 요약' },
   });
   expect(summary.getByText('조사 요약')).toBeTruthy();
@@ -763,31 +768,29 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
   expect(summary.getByText('요약을 뒷받침하는 문장')).toBeTruthy();
   expect(summary.queryByText('첫 기능을 설명하는 문장')).toBeNull();
   expect(summary.getByText('외부 호스트 한 곳의 검색 근거')).toBeTruthy();
-  expect(summary.getByRole('link', { name: 'docs.example 안내' }).getAttribute('href')).toBe(
+  expect(summary.getByText('docs.example 안내', { selector: 'a[href]' }).getAttribute('href')).toBe(
     'https://docs.example/guide'
   );
 
-  const sourceJump = summary.getByRole('link', { name: 'docs.example 안내의 인용 필드 보기' });
+  const sourceJump = summary.getByLabelText('docs.example 안내의 인용 필드 보기', { selector: 'a[href]' });
   const sourceItem = document.getElementById(decodeURIComponent(sourceJump.getAttribute('href')!.slice(1)))!;
-  const citations = within(sourceItem)
-    .getAllByRole('link')
-    .filter(link => link.getAttribute('href')?.startsWith('#'));
+  const citations = Array.from(sourceItem.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'));
   expect(citations.map(link => link.textContent)).toEqual(['요약 근거', '기능 1 근거']);
-  expect(document.getElementById(decodeURIComponent((citations[0] as HTMLAnchorElement).hash.slice(1)))).toBe(
-    summaryToggle
-  );
+  expect(document.getElementById(decodeURIComponent(citations[0]!.hash.slice(1)))).toBe(summaryToggle);
 
-  const featureToggle = screen.getByText('기능 1 근거', { selector: 'summary' });
+  const featureToggle = review.getByText('기능 1 근거', { selector: 'summary' });
   fireEvent.click(featureToggle);
   const feature = within(featureToggle.closest('details')!);
   expect(feature.getByText('첫 기능을 설명하는 문장')).toBeTruthy();
   expect(feature.getByText('첫 기능의 또 다른 문장')).toBeTruthy();
   expect(feature.getByText('대상 제품의 발췌')).toBeTruthy();
   expect(feature.getByText('어느 제품인지 확인이 필요한 발췌')).toBeTruthy();
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 1 등록에 포함' }).checked).toBe(true);
+  expect(
+    review.getByLabelText<HTMLInputElement>('기능 1 등록에 포함', { selector: 'input[type="checkbox"]' }).checked
+  ).toBe(true);
   expect(feature.getByText('여러 외부 호스트의 검색 근거')).toBeTruthy();
-  const featureName = screen.getByLabelText('기능 1 이름', { selector: 'input' });
-  const featureEmoji = screen.getByLabelText('기능 1 이모지', { selector: 'input' });
+  const featureName = review.getByLabelText('기능 1 이름', { selector: 'input' });
+  const featureEmoji = review.getByLabelText('기능 1 이모지', { selector: 'input' });
   act(() => {
     fireEvent.change(featureName, { target: { value: '프로젝트 추적' } });
     fireEvent.change(featureEmoji, { target: { value: '✨ 🗂️' } });
@@ -796,22 +799,26 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
   expect(feature.getByText('🗂️ 프로젝트 추적')).toBeTruthy();
   expect(feature.getByText('프로젝트 추적', { exact: true })).toBeTruthy();
 
-  const unclassifiedToggle = screen.getByText('기능 2 근거 · 대상 제품 확인 필요', { selector: 'summary' });
+  const unclassifiedToggle = review.getByText('기능 2 근거 · 대상 제품 확인 필요', { selector: 'summary' });
   fireEvent.click(unclassifiedToggle);
   const unclassified = within(unclassifiedToggle.closest('details')!);
   expect(unclassified.getByText('분류된 검색 근거 없음')).toBeTruthy();
   expect(unclassified.getByText('수정 이력을 다시 읽을 수 있습니다.')).toBeTruthy();
-  const includeUnconfirmed = screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 2 등록에 포함' });
+  const includeUnconfirmed = review.getByLabelText<HTMLInputElement>('기능 2 등록에 포함', {
+    selector: 'input[type="checkbox"]',
+  });
   expect(includeUnconfirmed.checked).toBe(false);
   fireEvent.click(includeUnconfirmed);
   expect(includeUnconfirmed.checked).toBe(true);
 
-  const noEvidenceToggle = screen.getByText('기능 3 근거', { selector: 'summary' });
+  const noEvidenceToggle = review.getByText('기능 3 근거', { selector: 'summary' });
   fireEvent.click(noEvidenceToggle);
   expect(within(noEvidenceToggle.closest('details')!).getByText('연결된 발췌가 없습니다.')).toBeTruthy();
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 3 등록에 포함' }).checked).toBe(true);
+  expect(
+    review.getByLabelText<HTMLInputElement>('기능 3 등록에 포함', { selector: 'input[type="checkbox"]' }).checked
+  ).toBe(true);
 
-  const category = screen.getByLabelText<HTMLInputElement>('업무 도구', { selector: 'input[type="checkbox"]' });
+  const category = review.getByLabelText<HTMLInputElement>('업무 도구', { selector: 'input[type="checkbox"]' });
   expect(category.checked).toBe(false);
   const reasonList = document.getElementById(category.getAttribute('aria-describedby')!)!;
   expect(
@@ -1341,6 +1348,199 @@ describe('admin research workspace flow', () => {
     }
   });
 
+  it.each(['research-v4', 'research-v5'])(
+    '이전 API에서 출처 비교를 읽을 수 없는 %s 초안을 구분한다',
+    async promptVersion => {
+      testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+      const scenario = newScenario();
+      scenario.jobResponses = [
+        new GraphQLError('Cannot query field "sourceComparisons" on type "ResearchFeatureGraph".', {
+          extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+        }),
+        {
+          ...completedJob,
+          result: {
+            ...completedJob.result,
+            promptVersion,
+            features: [{ ...completedJob.result.features[0], scopeAnchors: [] }],
+          },
+        },
+      ];
+      render(
+        <ApolloProvider client={makeClient(scenario)}>
+          <ProductResearchSection />
+        </ApolloProvider>
+      );
+      const submit = await screen.findByRole<HTMLButtonElement>('button', { name: '검토 내용으로 미발행 생성' });
+      expect(scenario.jobQueries).toEqual(['job-1', 'job-1']);
+      const missingComparisons = '기능의 출처 비교를 불러올 수 없습니다. 결과를 새로고침해 주세요.';
+      if (promptVersion === 'research-v5') {
+        expect(screen.getByText(missingComparisons)).toBeTruthy();
+        expect(screen.queryByDisplayValue('빠른 이슈 관리')).toBeNull();
+        expect(submit.disabled).toBe(true);
+      } else {
+        expect(screen.queryByText(missingComparisons)).toBeNull();
+        expect(await screen.findByDisplayValue('빠른 이슈 관리')).toBeTruthy();
+        await waitFor(() => expect(submit.disabled).toBe(false));
+      }
+    }
+  );
+
+  it('상충 원문은 보류하고 적용 조건을 확인한 기능과 비교가 없는 기능을 등록한다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const free = 'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공합니다.';
+    const paid = 'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공하지 않습니다.';
+    const personal = 'Linear는 Personal 플랜에서 템플릿을 무료로 제공합니다.';
+    const business = 'Linear는 Business 플랜에서 템플릿에 별도의 결제가 필요합니다.';
+    const feature = { ...completedJob.result.features[0]!, scopeAnchors: [] };
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          promptVersion: 'research-v5',
+          features: [
+            {
+              ...feature,
+              name: 'CSV 내보내기',
+              summary: 'CSV 내보내기는 무료입니다.',
+              sourceComparisons: [
+                {
+                  kind: 'CONFLICT',
+                  anchors: [
+                    { sourceId: 's1', excerpt: free },
+                    { sourceId: 's2', excerpt: paid },
+                  ],
+                },
+              ],
+            },
+            {
+              ...feature,
+              name: '템플릿',
+              sourceComparisons: [
+                {
+                  kind: 'DIFFERENT_CONDITIONS',
+                  anchors: [
+                    { sourceId: 's1', excerpt: personal },
+                    { sourceId: 's2', excerpt: business },
+                  ],
+                },
+              ],
+            },
+            { ...feature, sourceComparisons: [] },
+          ],
+          sources: [
+            completedJob.result.sources[0],
+            { id: 's2', title: '요금제 안내', url: 'https://linear.app/pricing', hostname: 'linear.app' },
+          ],
+        },
+      },
+    ];
+    await act(async () => {
+      render(
+        <ApolloProvider client={makeClient(scenario)}>
+          <ProductResearchSection />
+        </ApolloProvider>
+      );
+    });
+    const [conflict, different] = screen.getAllByRole('region', { name: '출처별 설명 비교' });
+    const conflicting = within(conflict!);
+    expect(conflicting.getByText(/판단 보류/)).toBeTruthy();
+    expect(conflicting.getByText(free)).toBeTruthy();
+    expect(conflicting.getByText(paid)).toBeTruthy();
+    expect(conflicting.getByRole('link', { name: 'Linear' }).getAttribute('href')).toBe('https://linear.app/');
+    expect(conflicting.getByRole('link', { name: '요금제 안내' }).getAttribute('href')).toBe(
+      'https://linear.app/pricing'
+    );
+    const scoped = within(different!);
+    expect(scoped.getByText('출처에 나온 적용 조건')).toBeTruthy();
+    expect(scoped.getByText(personal)).toBeTruthy();
+    expect(scoped.getByText(business)).toBeTruthy();
+    expect(scoped.getByText(/판단 보류/)).toBeTruthy();
+    const includeConflict = screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 1 등록에 포함' });
+    expect(includeConflict.checked).toBe(false);
+    const includeScoped = screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 2 등록에 포함' });
+    expect(includeScoped.checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '기능 3 등록에 포함' }).checked).toBe(true);
+    fireEvent.change(document.querySelector('input[name="review-logo-url"]')!, {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: '검토 내용으로 미발행 생성' });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(includeConflict);
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.closest('form')!);
+    expect(scenario.materializeVars).toEqual([]);
+    const confirm = conflicting.getByRole<HTMLInputElement>('checkbox', { name: /출처별 설명을 확인하고/ });
+    fireEvent.click(confirm);
+    expect(submit.disabled).toBe(false);
+    fireEvent.change(screen.getByRole('textbox', { name: '기능 1 설명' }), {
+      target: { value: 'CSV 파일을 내보낼 수 있습니다.' },
+    });
+    expect(confirm.checked).toBe(false);
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(includeConflict);
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(includeScoped);
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(scoped.getByRole('checkbox', { name: /출처별 설명을 확인하고/ }));
+    expect(scoped.queryByText(/판단 보류/)).toBeNull();
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(scenario.materializeVars).toEqual([
+        expect.objectContaining({
+          input: expect.objectContaining({
+            featureComparisonsReviewed: true,
+            features: [expect.objectContaining({ name: '템플릿' }), expect.objectContaining({ name: '이슈 추적' })],
+          }),
+        }),
+      ])
+    );
+  });
+
+  it('출처 하나만 있는 최초 조사 결과를 비교 확인 없이 등록한다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const excerpt = 'Linear는 이슈 추적 기능을 지원합니다.';
+    const feature = {
+      ...completedJob.result.features[0]!,
+      anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
+      scopeAnchors: [],
+      sourceComparisons: [],
+    };
+    scenario.jobResponses = [
+      { ...completedJob, result: { ...completedJob.result, promptVersion: 'research-v5', features: [feature] } },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+
+    const description = await screen.findByRole('textbox', { name: '기능 1 설명' });
+    const review = within(description.closest('form')!);
+    const evidence = review.getByText('기능 1 근거', { selector: 'summary' });
+    fireEvent.click(evidence);
+    const sourceEvidence = within(evidence.closest('details')!);
+    expect(sourceEvidence.getByText(excerpt)).toBeTruthy();
+    expect(sourceEvidence.getByRole('link', { name: 'Linear' }).getAttribute('href')).toBe('https://linear.app/');
+    expect(review.queryByRole('region', { name: '출처별 설명 비교' })).toBeNull();
+    expect(review.getByRole<HTMLInputElement>('checkbox', { name: '기능 1 등록에 포함' }).checked).toBe(true);
+    fireEvent.change(review.getByRole('textbox', { name: '또는 로고 URL 직접 입력' }), {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    const submit = review.getByRole<HTMLButtonElement>('button', { name: '검토 내용으로 미발행 생성' });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+    expect(scenario.materializeVars[0]).toMatchObject({
+      input: { features: [{ name: feature.name, summary: feature.summary, emoji: feature.emoji }] },
+    });
+    expect(scenario.materializeVars[0]).not.toHaveProperty('input.featureComparisonsReviewed');
+  });
+
   it('원문 조건을 표시하고 다시 열어도 검토자가 고친 기능 설명으로 등록한다', async () => {
     testGlobal().researchSearchParams = { researchJobId: 'job-1' };
     const scenario = newScenario();
@@ -1358,12 +1558,14 @@ describe('admin research workspace flow', () => {
               name: 'CSV 내보내기',
               summary: 'CSV 내보내기를 지원합니다',
               scopeAnchors: [{ sourceId: 's1', excerpt, productScope: 'UNCONFIRMED' }],
+              sourceComparisons: null,
               anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
             },
             {
               ...completedJob.result.features[0],
               anchors: [{ sourceId: 's1', excerpt: '이슈를 관리합니다', productScope: 'TARGET' }],
               scopeAnchors: [],
+              sourceComparisons: null,
             },
           ],
           sources: [{ id: 's1', title: '요금제 안내', url: 'https://linear.app/pricing', hostname: 'linear.app' }],

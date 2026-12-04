@@ -1,10 +1,19 @@
-import type { ResearchAnchor } from '@darun/products-domain';
+import { isSameHostOrSubdomain, type ResearchAnchor } from '@darun/products-domain';
+import { comparisonExcerptClaim } from './productResearchQuotedConditions';
 
 export type FeatureProductScope = NonNullable<ResearchAnchor['productScope']> | 'OTHER';
+type AttributionPurpose = 'support' | 'comparison';
 
 const koreanParticles = ['은', '는', '이', '가', '을', '를', '와', '과', '에서', '으로', '로', '에', '도', '의', '만'];
-const qualifiedAttribution =
-  /\b(?:whereas|unlike|except|not|never|cannot|unavailable|difference between|only product|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|제외|달리|지원하지/u;
+const contrastingAttribution = /\b(?:whereas|unlike|except|difference between|only product)\b|제외|달리/u;
+const negativeAttribution = /\b(?:not|never|cannot|unavailable|(?:isn|aren|doesn|don|didn|can|won) t)\b|않|지원하지/u;
+const comparisonClauseBoundary = /[,;:]|\b(?:and|but|while|although)\b|그리고|반면|하지만/iu;
+const comparisonContrast = /\b(?:but|while|although)\b|반면|하지만/u;
+const delegatedClaim = /\b(?:allows?|lets?|enables?|helps?)\s+[^,;:.]*\b(?:offer|provide|support|charge)\b/iu;
+const comparisonPredicate =
+  /^(?:both\s+)?(?:does|doesn|do|don|can|cannot|may|will|now|currently|never|no longer|is|are|has|have|offers?|supports?|provides?|includes?|charges?|requires?|allows?|lets?|features?|omits?|limits?|restricts?)\b/u;
+const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '에서도', '에서만'];
+const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|additional fee|extra fee) is required$/u;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
 
@@ -66,6 +75,121 @@ function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl:
   return sourceName !== inputName && containsName(citedName, sourceName);
 }
 
+function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
+  const inputHost = inputUrl.hostname.replace(/^www\./, '');
+  if (!isSameHostOrSubdomain(citedUrl.hostname, inputHost)) return 'EXTERNAL';
+  const path = productPath(citedUrl);
+  if (path.explicit && path.name && !targetNames.has(path.name)) return 'SIBLING';
+  return 'TARGET_SITE';
+}
+
+function classifyUnnamedQuote(
+  purpose: AttributionPurpose,
+  inputUrl: URL,
+  targetNames: Set<string>,
+  sourceUrl: string
+): 'UNCONFIRMED' | undefined {
+  if (purpose === 'support') return 'UNCONFIRMED';
+  if (comparisonSourceScope(inputUrl, targetNames, new URL(sourceUrl)) === 'TARGET_SITE') return 'UNCONFIRMED';
+}
+
+function startsWithComparisonSubject(words: string, subject: string): boolean {
+  if (comparisonSubjectParticles.some(particle => words.startsWith(`${subject}${particle} `))) return true;
+  return words.startsWith(`${subject} `) && comparisonPredicate.test(words.slice(subject.length + 1));
+}
+
+function startsWithSharedComparisonSubject(words: string, names: string[]): boolean {
+  if (names.length !== 2) return false;
+  const [first, second] = names;
+  return productConnectives.some(connective =>
+    [`${first}${connective}${second}`, `${second}${connective}${first}`].some(
+      subject => startsWithComparisonSubject(words, subject) || startsWithComparisonSubject(words, `both ${subject}`)
+    )
+  );
+}
+
+function containsTargetComparisonClaim(excerpt: string, names: string[], targetNames: Set<string>): boolean {
+  const claim = comparisonExcerptClaim(excerpt);
+  return (
+    startsWithSharedComparisonSubject(productWords(claim), [...new Set(names)]) ||
+    claim
+      .split(comparisonClauseBoundary)
+      .map(productWords)
+      .some(clause => [...targetNames].some(name => startsWithComparisonSubject(clause, name)))
+  );
+}
+
+function mentionsFeatureProduct(words: string, name: string, purpose: AttributionPurpose): boolean {
+  if (mentionsName(words, name)) return true;
+  return (
+    purpose === 'comparison' && comparisonSubjectParticles.some(particle => containsName(words, `${name}${particle}`))
+  );
+}
+
+function inspectComparisonAttribution(excerpt: string, names: string[], competingNames: string[]) {
+  const claim = comparisonExcerptClaim(excerpt);
+  const claimWords = productWords(claim);
+  const firstClause = productWords(claim.split(comparisonClauseBoundary, 1)[0]!);
+  const startsWithTarget =
+    !competingNames.length && names.some(product => startsWithComparisonSubject(firstClause, product));
+  const sharedClaim =
+    competingNames.length > 0 && !/[,;:]/u.test(claim) && startsWithSharedComparisonSubject(claimWords, names);
+  const denialWords = sharedClaim ? claimWords : firstClause;
+  const directlyAttributedDenial = (startsWithTarget || sharedClaim) && negativeAttribution.test(denialWords);
+  const remainingClause = claimWords.slice(firstClause.length).trim();
+  const attributableDenial = directlyAttributedDenial && paymentContinuation.test(remainingClause);
+  const attributed =
+    !comparisonContrast.test(claimWords) &&
+    !delegatedClaim.test(claim) &&
+    (sharedClaim || (startsWithTarget && (firstClause === claimWords || attributableDenial)));
+  return { attributed, directlyAttributedDenial };
+}
+
+function needsTargetAttributionReview(
+  excerpt: string,
+  excerptWords: string,
+  names: string[],
+  competingNames: string[],
+  purpose: AttributionPurpose
+): boolean {
+  const limitedToAnotherProduct = competingNames.some(
+    product =>
+      exclusivePrefixes.some(prefix => mentionsName(excerptWords, `${prefix}${product}`)) ||
+      [' 전용', '에서만', '만 지원'].some(suffix => containsName(excerptWords, `${product}${suffix}`))
+  );
+  const uniqueNames = [...new Set(names)];
+  // 비교 근거에는 첫 진술의 주어가 대상 제품인 부정 진술도 사용할 수 있다.
+  const comparison =
+    purpose === 'comparison' ? inspectComparisonAttribution(excerpt, uniqueNames, competingNames) : null;
+  return (
+    comparison?.attributed === false ||
+    contrastingAttribution.test(excerptWords) ||
+    (negativeAttribution.test(excerptWords) && !comparison?.directlyAttributedDenial) ||
+    /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
+    limitedToAnotherProduct ||
+    !sharesAttribution(excerptWords, uniqueNames)
+  );
+}
+
+function classifyNamedTargetQuote(
+  quote: { excerpt: string; words: string; names: string[]; sourceUrl: URL },
+  target: { inputUrl: URL; pathName: string; names: Set<string> },
+  purpose: AttributionPurpose
+): FeatureProductScope | undefined {
+  const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
+  const citedPath = productPath(quote.sourceUrl).name;
+  if (
+    identifiesOtherProductPage(target.inputUrl, target.pathName, quote.sourceUrl, citedPath) &&
+    mentionsFeatureProduct(quote.words, citedPath, purpose)
+  ) {
+    return missingTarget;
+  }
+  const competingNames = quote.names.filter(product => !target.names.has(product));
+  if (!needsTargetAttributionReview(quote.excerpt, quote.words, quote.names, competingNames, purpose)) return 'TARGET';
+  if (purpose === 'comparison') return 'UNCONFIRMED';
+  return competingNames.length ? missingTarget : 'UNCONFIRMED';
+}
+
 export function createFeatureProductScope(inputUrl: URL, name: string, identitySources: string[]) {
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
@@ -90,38 +214,37 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     targetNames.clear();
   }
 
-  return (rawNames: unknown, excerpt: string, sourceUrl: string): FeatureProductScope => {
-    if (!targetNames.size || !Array.isArray(rawNames) || !rawNames.length || rawNames.length > 5) {
-      return 'UNCONFIRMED';
+  const target = { inputUrl, pathName, names: targetNames };
+  return (
+    rawNames: unknown,
+    excerpt: string,
+    sourceUrl: string,
+    purpose: AttributionPurpose = 'support'
+  ): FeatureProductScope | undefined => {
+    const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
+    if (!targetNames.size || !Array.isArray(rawNames) || rawNames.length > 5) {
+      return missingTarget;
     }
+    if (rawNames.length === 0) return classifyUnnamedQuote(purpose, inputUrl, targetNames, sourceUrl);
     const excerptWords = productWords(excerpt);
-    const mentioned = (product: string) => mentionsName(excerptWords, product);
+    const mentioned = (product: string) => mentionsFeatureProduct(excerptWords, product, purpose);
     const names = rawNames.map(value => (typeof value === 'string' && value.length <= 100 ? productWords(value) : ''));
-    if (names.some(product => !product || !mentioned(product))) return 'UNCONFIRMED';
+    if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
-    if (names.some(product => targetNames.has(product))) {
-      const citedPathName = productPath(citedUrl).name;
-      if (identifiesOtherProductPage(inputUrl, pathName, citedUrl, citedPathName) && mentioned(citedPathName)) {
-        // A sibling product's page can mention integrations. Keep the quote available for review.
-        return 'UNCONFIRMED';
+    const namedTarget = names.some(product => targetNames.has(product));
+    if (purpose === 'comparison') {
+      const sibling = comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING';
+      if (sibling || !namedTarget) {
+        const mentionedNames = [...names, ...[...targetNames].filter(mentioned)];
+        return containsTargetComparisonClaim(excerpt, mentionedNames, targetNames) ? 'UNCONFIRMED' : undefined;
       }
-      const competingNames = names.filter(product => !targetNames.has(product));
-      const limitedToAnotherProduct = competingNames.some(
-        product =>
-          exclusivePrefixes.some(prefix => mentioned(`${prefix}${product}`)) ||
-          [' 전용', '에서만', '만 지원'].some(suffix => containsName(excerptWords, `${product}${suffix}`))
-      );
-      // 비교나 제한을 담은 문구는 제품 이름이 있어도 편집자가 직접 확인한다.
-      return qualifiedAttribution.test(excerptWords) ||
-        /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
-        limitedToAnotherProduct ||
-        !sharesAttribution(excerptWords, [...new Set(names)])
-        ? 'UNCONFIRMED'
-        : 'TARGET';
     }
-    if ([...targetNames].some(mentioned)) return 'UNCONFIRMED';
+    if (namedTarget) {
+      return classifyNamedTargetQuote({ excerpt, words: excerptWords, names, sourceUrl: citedUrl }, target, purpose);
+    }
+    if ([...targetNames].some(mentioned)) return missingTarget;
     return names.some(product => identifiesOtherProductPage(inputUrl, pathName, citedUrl, product))
       ? 'OTHER'
-      : 'UNCONFIRMED';
+      : missingTarget;
   };
 }

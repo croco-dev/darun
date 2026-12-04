@@ -17,6 +17,7 @@ function fixture() {
       emoji: '✨',
       anchors: [anchor],
       scopeAnchors: [],
+      sourceComparisons: [],
     })),
     tags: ['협업'],
     companyCandidate: {

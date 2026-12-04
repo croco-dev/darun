@@ -1,3 +1,4 @@
+import type { ResearchAnchor } from '@darun/products-domain';
 import 'reflect-metadata';
 import type { ProductResearchJobEntity } from '@darun/products-domain';
 import { ProductResearchService } from '@darun/products-service';
@@ -361,6 +362,15 @@ describe('ProductResearchGraphSchema', () => {
         productScope: 'UNCONFIRMED' as const,
       },
     ];
+    const comparisons = [
+      {
+        kind: 'CONFLICT' as const,
+        anchors: [
+          { sourceId: 's1', excerpt: 'Pro는 CSV를 무료로 내보냅니다', productScope: 'TARGET' as const },
+          { sourceId: 's2', excerpt: 'Pro에서 CSV 내보내기는 유료입니다', productScope: 'TARGET' as const },
+        ] as [ResearchAnchor, ResearchAnchor],
+      },
+    ];
     const graph = ProductResearchGraphs.toProductResearchJobGraph(
       jobEntity({
         status: 'completed',
@@ -374,7 +384,7 @@ describe('ProductResearchGraphSchema', () => {
           summary: null,
           categoryCandidates: [{ categoryId: 'cat-1', reason: '후보' }],
           features: [
-            { ...feature, scopeAnchors },
+            { ...feature, scopeAnchors, sourceComparisons: comparisons },
             { ...feature, name: '이전 제안' },
           ],
           tags: [],
@@ -392,5 +402,6 @@ describe('ProductResearchGraphSchema', () => {
     expect(graph.result?.alternativeCandidates).toHaveLength(1);
     expect(graph.result?.categoryCandidates).toHaveLength(1);
     expect(graph.result?.features.map(item => item.scopeAnchors)).toEqual([scopeAnchors, null]);
+    expect(graph.result?.features.map(item => item.sourceComparisons)).toEqual([comparisons, null]);
   });
 });

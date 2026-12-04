@@ -3,9 +3,11 @@ import {
   hashSourceSnapshot,
   normalizeResearchSources,
   type NormalizedResearchSource,
+  type ProductResearchDraftV1,
 } from '@darun/products-domain';
 import { LlmCompletionError, RetryableError } from '@darun/utils-llm';
 import { describe, expect, it, vi } from 'vitest';
+import { quotesHaveDistinctConditions, quotesHaveSharedConditions } from '../productResearchQuotedConditions';
 import { ProductResearchReviewService } from '../ProductResearchReviewService';
 import { ProductResearchService } from '../ProductResearchService';
 
@@ -22,7 +24,7 @@ function source(overrides: Partial<NormalizedResearchSource> = {}): NormalizedRe
   };
 }
 
-function llmPayload() {
+function llmPayload(featureSourceId = 's1') {
   return {
     name: 'Linear',
     nameAnchors: [{ sourceId: 's1', excerpt: 'Linear는 이슈' }],
@@ -34,8 +36,9 @@ function llmPayload() {
         name: '이슈 관리',
         summary: '이슈를 빠르게 관리',
         emoji: '✨',
-        anchors: [{ sourceId: 's1', excerpt: '빠르게 이슈를 관리합니다' }],
+        anchors: [{ sourceId: featureSourceId, excerpt: '빠르게 이슈를 관리합니다' }],
         scopeAnchors: [],
+        sourceComparisons: [],
       },
     ],
     tags: ['협업'],
@@ -46,7 +49,498 @@ function llmPayload() {
   };
 }
 
+describe('quoted comparison conditions', () => {
+  it.each([
+    ['CSV export helps teams plan reporting.', 'CSV export lets managers plan reporting.', false],
+    ['CSV export is free on the Business Plus plan.', 'CSV export costs extra on the Enterprise Plus plan.', true],
+    ['CSV export is free on Personal plans.', 'CSV export costs extra on Business plans.', true],
+    ['personal 플랜에서 CSV 내보내기는 무료입니다.', 'business 플랜에서 CSV 내보내기는 유료입니다.', true],
+    ['CSV export is free on the Business or Enterprise plan.', 'CSV export costs extra on the Business plan.', false],
+    ['Business/Enterprise 플랜에서 CSV 내보내기는 무료입니다.', 'Business 플랜에서 CSV 내보내기는 유료입니다.', false],
+    [
+      'Personal 또는 Business 플랜에서 CSV 내보내기는 무료입니다.',
+      'Personal 플랜에서 CSV 내보내기는 유료입니다.',
+      false,
+    ],
+    ['CSV export is free only on the Business plan.', 'CSV export is free only on the Enterprise plan.', false],
+    ['CSV export is free only on the Business plan.', 'CSV export is paid on the Personal plan.', false],
+    [
+      'CSV export is free on the Business plan or the Personal plan.',
+      'CSV export costs extra on the Personal plan.',
+      false,
+    ],
+    [
+      'CSV export is free on the Business plan.',
+      'CSV export costs extra on the Business plan to subsidize free export on the Personal plan.',
+      false,
+    ],
+    ['CSV export is free in the EU region.', 'CSV export costs extra in the European Union region.', false],
+    ['CSV export is free in the US region.', 'CSV export costs extra in the North America region.', false],
+    ['CSV export is free in the US or in Canada.', 'CSV export costs extra in the US.', false],
+    ['In North America, CSV export is free.', 'In South America, CSV export costs extra.', true],
+    ['As of 2026, CSV export is free.', 'Effective 2026-01-01, CSV export costs extra.', false],
+    ['During 2025, CSV export is free.', 'During 2026, CSV export costs extra.', true],
+    ['Effective 2025 through 2027, CSV export is free.', 'Effective 2026, CSV export costs extra.', false],
+    ['Effective 2025, CSV export is free.', 'Effective 2026, CSV export costs extra.', false],
+    ['CSV 내보내기는 EU 지역에서 무료입니다.', 'CSV 내보내기는 독일에서 유료입니다.', false],
+    ['CSV export is free on the desktop app.', 'CSV export costs extra on the mobile app.', true],
+  ])('compares literal scope in %s and %s', (first, second, distinct) => {
+    expect(quotesHaveDistinctConditions(first, second)).toBe(distinct);
+  });
+
+  it.each([
+    ['in the Northern market', 'in the Southern market'],
+    ['on selected plans', 'on some plans'],
+    ['on macOS', 'on Windows'],
+    ['before March 2026', 'after March 2026'],
+    ['for administrators', 'for guests'],
+    ['북부에서', '남부에서'],
+  ])('leaves unverified scope %s and %s for review', (first, second) => {
+    const free = `CSV export is free ${first}.`;
+    const paid = `CSV export costs extra ${second}.`;
+    expect(quotesHaveSharedConditions(free, paid)).toBe(false);
+    expect(quotesHaveDistinctConditions(free, paid)).toBe(false);
+  });
+});
+
 describe('ProductResearchService.buildDraftValidator', () => {
+  const csvExport = 'CSV export';
+  const csvExportKo = 'CSV 내보내기';
+  const businessWithoutFee = 'Linear includes CSV export at no charge on the Business plan.';
+  const businessWithoutFeeKo = 'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공합니다.';
+
+  type ComparisonFixture = readonly [feature: string, first: string, second: string];
+  const comparisonsByKind: Record<'CONFLICT' | 'DIFFERENT_CONDITIONS', Record<string, ComparisonFixture>> = {
+    CONFLICT: {
+      possessivePlanName: [csvExport, businessWithoutFee, 'Linear charges extra for CSV export on its Business plan.'],
+      negatedFreeFeature: [
+        csvExport,
+        businessWithoutFee,
+        'Linear does not include CSV export for free on the Business plan; a paid subscription is required.',
+      ],
+      noFreeOffer: [
+        csvExport,
+        'Linear offers free CSV export on the Business plan.',
+        'Linear offers no free CSV export on the Business plan.',
+      ],
+      paidFeatureOffer: [
+        csvExport,
+        'Linear offers CSV export on the Business plan for free.',
+        'Linear offers paid CSV export on the Business plan.',
+      ],
+      koreanAdditionalFee: [
+        csvExportKo,
+        businessWithoutFeeKo,
+        'Linear에서는 Business 플랜에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+      koreanFreeDenial: [
+        csvExportKo,
+        businessWithoutFeeKo,
+        'Linear에서는 Business 플랜에서 CSV 내보내기가 무료가 아닙니다.',
+      ],
+    },
+    DIFFERENT_CONDITIONS: {
+      paidSubscription: [
+        csvExport,
+        'Linear includes CSV export at no charge on the Personal plan.',
+        'Linear requires a paid subscription for CSV export on the Business plan.',
+      ],
+      multiWordPlanNames: [
+        csvExport,
+        'On the Personal Plus plan, Linear offers free CSV export.',
+        'On the Business Plus plan, Linear charges an additional fee for CSV export.',
+      ],
+      regionBeforeClaim: [
+        csvExport,
+        'In the EU, Linear offers free CSV export.',
+        'In the US, Linear charges for CSV export on the Business plan.',
+      ],
+      regionalUserCohorts: [
+        csvExport,
+        'Linear offers EU users free CSV export on the Business plan.',
+        'Linear offers US users paid CSV export on the Business plan.',
+      ],
+      koreanRegionParticles: [
+        csvExportKo,
+        'Linear는 일본에서 CSV 내보내기를 무료로 제공합니다.',
+        'Linear는 미국에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+      koreanEuropeanRegions: [
+        csvExportKo,
+        'Linear는 독일에서 CSV 내보내기를 무료로 제공합니다.',
+        'Linear는 프랑스에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+      differentYears: [
+        csvExport,
+        'During 2025, Linear offers free CSV export.',
+        'During 2026, Linear charges for CSV export on the Business plan.',
+      ],
+      chatFeatureNoun: [
+        '채팅',
+        'Linear는 Personal 플랜에서 채팅 기능을 무료로 제공합니다.',
+        'Linear는 Business 플랜에서 채팅 기능에 별도의 비용을 부과합니다.',
+      ],
+      templateSeparatePayment: [
+        '템플릿',
+        'Linear는 Personal 플랜에서 템플릿을 무료로 제공합니다.',
+        'Linear는 Business 플랜에서 템플릿에 별도의 결제가 필요합니다.',
+      ],
+      localizedPlanNames: [
+        csvExportKo,
+        'Linear는 개인용 요금제에서 CSV 내보내기를 무료로 제공합니다.',
+        'Linear는 기업용 요금제에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+    },
+  };
+  const comparisonCases = Object.entries(comparisonsByKind).flatMap(([kind, fixtures]) =>
+    Object.entries(fixtures).map(([name, [featureName, firstExcerpt, secondExcerpt]]) => ({
+      name,
+      kind,
+      featureName,
+      firstExcerpt,
+      secondExcerpt,
+    }))
+  );
+
+  it.each(comparisonCases)('비교 발췌를 출처와 함께 보존한다 ($kind, $name)', fixture => {
+    const { kind, featureName, firstExcerpt, secondExcerpt } = fixture;
+    const unrelatedExcerpt = 'Linear imports from Calendar, and Calendar charges extra for CSV export on Business.';
+    const otherProductExcerpt = 'Calendar does not offer free CSV export.';
+    const otherFeatureExcerpt = 'Linear charges for PDF export plus CSV import on the Business plan.';
+    const conditionFirstExcerpt = 'On the Business plan, Linear does not offer free CSV export.';
+    const first = { sourceId: 's1', excerpt: firstExcerpt, productNames: ['Linear'] };
+    const second = { sourceId: 'pricing', excerpt: secondExcerpt, productNames: ['Linear'] };
+    const raw = llmPayload();
+    const build = (
+      anchors: (typeof first)[],
+      extra?: {
+        first?: string;
+        second?: string;
+        secondTitle?: string;
+        secondSnippet?: string;
+        secondUrl?: string;
+        originalUrl?: string;
+        draftName?: string;
+        comparisons?: { kind: string; anchors: (typeof first)[]; featurePhrase?: string }[];
+      }
+    ) =>
+      ProductResearchService.buildDraftValidator({
+        raw: {
+          ...raw,
+          features: [
+            {
+              ...raw.features[0],
+              name: extra?.draftName ?? featureName,
+              summary: 'Export data as CSV.',
+              anchors: [first],
+              sourceComparisons: extra?.comparisons ?? [{ kind, anchors }],
+            },
+            raw.features[0],
+          ],
+        },
+        originalUrl: extra?.originalUrl ?? 'https://linear.app/',
+        sources: [
+          source({
+            extraSnippets: [firstExcerpt, '빠르게 이슈를 관리합니다', ...(extra?.first ? [extra.first] : [])],
+          }),
+          source({
+            id: 'pricing',
+            url: extra?.secondUrl ?? 'https://linear.app/pricing',
+            title: extra?.secondTitle ?? 'Linear 공식',
+            snippet: extra?.secondSnippet ?? secondExcerpt,
+            extraSnippets: extra?.second ? [extra.second] : [],
+          }),
+        ],
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v5',
+      });
+    const draft = build([first, second]);
+    expect(draft.features[0]).toMatchObject({
+      sourceComparisons: [
+        {
+          kind,
+          anchors: [
+            { sourceId: 's1', excerpt: firstExcerpt },
+            { sourceId: 'pricing', excerpt: secondExcerpt },
+          ],
+        },
+      ],
+    });
+    expect(draft.features[1]?.sourceComparisons).toEqual([]);
+    expect(build([first, first]).features[0]?.sourceComparisons).toEqual([]);
+    expect(
+      build([first, second], {
+        comparisons: [
+          { kind, anchors: [first, second] },
+          { kind, anchors: [second, first] },
+        ],
+      }).features[0]?.sourceComparisons
+    ).toEqual(draft.features[0]?.sourceComparisons);
+    const swappedKind = kind === 'CONFLICT' ? 'DIFFERENT_CONDITIONS' : 'CONFLICT';
+    expect(
+      build([first, second], { comparisons: [{ kind: swappedKind, anchors: [first, second] }] }).features[0]
+        ?.sourceComparisons
+    ).toMatchObject([{ kind: kind === 'CONFLICT' ? 'NEEDS_REVIEW' : 'DIFFERENT_CONDITIONS' }]);
+    expect(
+      build([first, { ...second, excerpt: otherProductExcerpt, productNames: ['Calendar'] }], {
+        second: otherProductExcerpt,
+      }).features[0]?.sourceComparisons
+    ).toEqual([]);
+    const contrastExcerpt = 'Linear does not include PDF export, but CSV export remains free on the Business plan.';
+    const unrelatedDenial = 'Linear does not support PDF export; Calendar offers free CSV export on the Business plan.';
+    const indirectProduct = 'Linear customers use Calendar for free CSV export on the Business plan.';
+    for (const excerpt of [unrelatedExcerpt, otherFeatureExcerpt, contrastExcerpt, unrelatedDenial, indirectProduct]) {
+      expect(build([first, { ...second, excerpt }], { second: excerpt }).features[0]?.sourceComparisons).toMatchObject([
+        { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt }] },
+      ]);
+    }
+    const competingClaim = `Linear does not support ${featureName}, but Calendar does.`;
+    expect(
+      build([first, { ...second, excerpt: competingClaim, productNames: ['Linear', 'Calendar'] }], {
+        second: competingClaim,
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: competingClaim }] }]);
+    const laterClaim = `Calendar includes ${featureName}, but Linear does not support ${featureName}.`;
+    expect(
+      build([first, { ...second, excerpt: laterClaim, productNames: ['Calendar', 'Linear'] }], {
+        second: laterClaim,
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: laterClaim }] }]);
+    expect(
+      build([first, { ...second, excerpt: laterClaim, productNames: ['Calendar', 'Linear'] }], {
+        second: laterClaim,
+        secondUrl: 'https://linear.app/products/compare',
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: laterClaim }] }]);
+    expect(
+      build([first, second], { secondUrl: 'https://linear.app/products/compare' }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+    const unnamedExcerpt = 'CSV export requires an extra fee on the Business plan.';
+    const unnamedQuote = { ...second, excerpt: unnamedExcerpt, productNames: [] };
+    expect(build([first, unnamedQuote], { second: unnamedExcerpt }).features[0]?.sourceComparisons).toMatchObject([
+      { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: unnamedExcerpt }] },
+    ]);
+    expect(
+      build([first, unnamedQuote], {
+        second: unnamedExcerpt,
+        secondUrl: 'https://docs.linear.app/pricing',
+        originalUrl: 'https://www.linear.app/',
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+    expect(
+      build([first, unnamedQuote], {
+        second: unnamedExcerpt,
+        secondUrl: 'https://linear.app/products/calendar',
+      }).features[0]?.sourceComparisons
+    ).toEqual([]);
+    const sharedExcerpt = `Linear and Calendar both offer free ${featureName} on the Business plan.`;
+    const sharedQuote = { ...first, excerpt: sharedExcerpt, productNames: ['Linear', 'Calendar'] };
+    const conditionFirst = { ...second, excerpt: conditionFirstExcerpt };
+    expect(
+      build(
+        [
+          { ...conditionFirst, sourceId: first.sourceId },
+          { ...sharedQuote, sourceId: second.sourceId },
+        ],
+        {
+          first: conditionFirstExcerpt,
+          second: sharedExcerpt,
+          secondUrl: 'https://linear.app/products/compare',
+        }
+      ).features[0]?.sourceComparisons
+    ).toMatchObject([
+      { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: conditionFirstExcerpt }, { excerpt: sharedExcerpt }] },
+    ]);
+    expect(
+      build([sharedQuote, conditionFirst], {
+        first: sharedExcerpt,
+        second: conditionFirstExcerpt,
+        comparisons: [{ kind: 'CONFLICT', anchors: [sharedQuote, conditionFirst] }],
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([
+      {
+        kind: featureName === 'CSV export' ? 'CONFLICT' : 'NEEDS_REVIEW',
+        anchors: [{ excerpt: sharedExcerpt }, { excerpt: conditionFirstExcerpt }],
+      },
+    ]);
+    const sharedDenial = `Linear and Calendar do not offer free ${featureName} on the Business plan.`;
+    expect(
+      build([sharedQuote, { ...sharedQuote, sourceId: second.sourceId, excerpt: sharedDenial }], {
+        first: sharedExcerpt,
+        second: sharedDenial,
+        comparisons: [
+          {
+            kind: 'CONFLICT',
+            anchors: [sharedQuote, { ...sharedQuote, sourceId: second.sourceId, excerpt: sharedDenial }],
+          },
+        ],
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'CONFLICT' }]);
+    const misleadingWords = `Linear offers free ${featureName} on the Business plan`;
+    const misleadingQuote = `${misleadingWords}.`;
+    const wholeStatement = `The claim that ${misleadingWords} is false.`;
+    expect(
+      build([first, { ...second, excerpt: misleadingQuote }], {
+        secondTitle: misleadingQuote,
+        secondSnippet: wholeStatement,
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: wholeStatement }] }]);
+    const unrelatedPricing = `Linear does not offer free ${featureName}; see pricing for the Enterprise plan.`;
+    const crossReference = { ...second, excerpt: unrelatedPricing };
+    expect(
+      build([first, crossReference], {
+        second: unrelatedPricing,
+        comparisons: [{ kind: 'DIFFERENT_CONDITIONS', anchors: [first, crossReference] }],
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+    if (featureName === 'CSV 내보내기') {
+      const free = { ...first, excerpt: 'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공합니다.' };
+      const notPaid = { ...second, excerpt: 'Linear에서는 Business 플랜에서 CSV 내보내기가 유료가 아닙니다.' };
+      expect(
+        build([free, notPaid], {
+          first: free.excerpt,
+          second: notPaid.excerpt,
+          comparisons: [{ kind: 'CONFLICT', anchors: [free, notPaid] }],
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+    }
+    if (featureName === 'CSV export') {
+      const australia = { ...first, excerpt: 'Linear offers free CSV export in Australia.' };
+      const newZealand = { ...second, excerpt: 'Linear charges extra for CSV export in New Zealand.' };
+      const regional = [australia, newZealand];
+      expect(
+        build(regional, {
+          first: australia.excerpt,
+          second: newZealand.excerpt,
+          comparisons: [{ kind: 'CONFLICT', anchors: regional }],
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([
+        { kind: 'DIFFERENT_CONDITIONS', anchors: [{ excerpt: australia.excerpt }, { excerpt: newZealand.excerpt }] },
+      ]);
+      for (const [firstQuote, secondQuote] of [
+        [
+          'Linear includes CSV export at no charge on the Business plan.',
+          'Linear requires a paid subscription for CSV export on the Business plan.',
+        ],
+        [
+          'Linear provides CSV export with free training on the Personal plan.',
+          'Linear charges extra for CSV export on the Business plan.',
+        ],
+        [
+          'Linear supports CSV export on the Business plan.',
+          'Linear does not support CSV export templates on the Business plan.',
+        ],
+        [
+          'Linear offers free CSV export for personal use on the Business plan.',
+          'Linear charges extra for CSV export for commercial use on the Business plan.',
+        ],
+        [
+          'Linear allows Calendar to offer free CSV export on the Business plan.',
+          'Linear charges extra for CSV export on the Business plan.',
+        ],
+        [
+          'Linear offers free CSV export on the Business plan.',
+          'Linear never charges for CSV export on the Business plan.',
+        ],
+        [
+          'Linear offers free CSV export on the Business plan.',
+          'Linear does not offer paid CSV export on the Business plan.',
+        ],
+        [
+          'Linear offers no free CSV export on the Business plan.',
+          'Linear charges extra for CSV export on the Business plan.',
+        ],
+      ]) {
+        const anchors = [
+          { ...first, excerpt: firstQuote },
+          { ...second, excerpt: secondQuote },
+        ];
+        expect(
+          build(anchors, {
+            first: firstQuote,
+            second: secondQuote,
+            comparisons: [{ kind: 'CONFLICT', anchors }],
+          }).features[0]?.sourceComparisons
+        ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstQuote }, { excerpt: secondQuote }] }]);
+      }
+      const pdf = { ...first, excerpt: 'Linear supports PDF export on the Business plan.' };
+      const csv = { ...second, excerpt: 'Linear does not support CSV export on the Business plan.' };
+      expect(
+        build([pdf, csv], {
+          draftName: 'Export',
+          first: pdf.excerpt,
+          second: csv.excerpt,
+          comparisons: [{ kind: 'CONFLICT', anchors: [pdf, csv] }],
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+      expect(
+        build([{ ...first, excerpt: sharedExcerpt, productNames: ['Calendar'] }, conditionFirst], {
+          first: sharedExcerpt,
+          second: conditionFirstExcerpt,
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([
+        { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: sharedExcerpt }, { excerpt: conditionFirstExcerpt }] },
+      ]);
+      expect(
+        build([first, second], {
+          draftName: 'CSV 내보내기',
+          comparisons: [{ kind, anchors: [first, second], featurePhrase: 'CSV export' }],
+        }).features[0]?.sourceComparisons
+      ).toEqual(draft.features[0]?.sourceComparisons);
+      const audienceFirst = { ...first, excerpt: 'Linear includes free CSV export for enterprise customers.' };
+      const audienceSecond = { ...second, excerpt: 'Linear charges extra for PDF export for enterprise customers.' };
+      expect(
+        build([audienceFirst, audienceSecond], {
+          first: audienceFirst.excerpt,
+          second: audienceSecond.excerpt,
+          draftName: 'CSV 내보내기',
+          comparisons: [
+            { kind: 'CONFLICT', anchors: [audienceFirst, audienceSecond], featurePhrase: 'enterprise customers' },
+          ],
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+      const directFree = 'Linear offers free CSV export on the Business plan.';
+      for (const equivalentFree of [
+        'Linear offers CSV export free of charge to paid customers on the Business plan.',
+        'Linear does not charge extra for CSV export on the Business plan.',
+        'Linear does not charge for CSV export on the Business plan.',
+        'Linear does not require a paid subscription for CSV export on the Business plan.',
+        'Linear offers free CSV export on the Business plan for users who cannot access its API.',
+        'Linear supports CSV export with free text fields on the Business plan.',
+      ]) {
+        const samePlanQuotes = [
+          { ...first, excerpt: directFree },
+          { ...second, excerpt: equivalentFree },
+        ];
+        expect(
+          build(samePlanQuotes, {
+            first: directFree,
+            second: equivalentFree,
+            comparisons: [{ kind: 'CONFLICT', anchors: samePlanQuotes }],
+          }).features[0]?.sourceComparisons
+        ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
+      }
+    }
+    const paraphrasedFree = 'Linear can export comma-separated values free of charge on the Business plan.';
+    const pdfFee = 'Linear charges extra to export PDF files on the Business plan.';
+    expect(
+      build(
+        [
+          { ...first, excerpt: paraphrasedFree },
+          { ...second, excerpt: pdfFee },
+        ],
+        {
+          first: paraphrasedFree,
+          second: pdfFee,
+        }
+      ).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: paraphrasedFree }, { excerpt: pdfFee }] }]);
+    expect(() => build([first, { ...second, excerpt: 'Linear offers unlimited CSV exporting.' }])).toThrow(
+      /발췌가 출처에 존재하지 않습니다/
+    );
+  });
+
   it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {
     const draft = ProductResearchService.buildDraftValidator({
       raw: llmPayload(),
@@ -99,12 +593,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
             name: 'Room booking',
             summary: 'Book a room.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [{ sourceId: 'calendar', excerpt: sources[1]!.snippet, productNames: ['Calendar'] }],
           },
           {
             name: 'Export',
             summary: 'Export your data.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [
               { sourceId: 'help', excerpt: sharedPassage, productNames: [citedName, 'Calendar'] },
               { sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: [] },
@@ -114,12 +610,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
             name: 'Scheduled export',
             summary: 'Schedule exports.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [{ sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: ['Mail'] }],
           },
           {
             name: 'Room booking comparison',
             summary: 'Compare room booking.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [{ sourceId: 'help', excerpt: contrast, productNames: ['Mail', 'Calendar'] }],
           },
         ],
@@ -167,6 +665,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
             summary: 'Book a room.',
             anchors: [{ sourceId: 'calendar', excerpt, productNames }],
             scopeAnchors: [],
+            sourceComparisons: [],
           },
         ],
       },
@@ -211,6 +710,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               name: 'Booking',
               summary: 'Book a room.',
               scopeAnchors: [],
+              sourceComparisons: [],
               anchors: [{ sourceId: 'feature', excerpt, productNames: [otherProduct] }],
             },
           ],
@@ -453,6 +953,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
             summary: 'Export CSV files.',
             anchors: [{ sourceId: 'mail', excerpt: mailExcerpt, productNames: ['Mail'] }],
             scopeAnchors: [{ sourceId: 'calendar', excerpt: calendarExcerpt, productNames: ['Calendar'] }],
+            sourceComparisons: [],
           },
         ],
       },
@@ -935,27 +1436,7 @@ describe('ProductResearchService.executeResearch', () => {
       { title: '외부 리뷰 A', url: 'https://a.example/review', description: 'Linear는 이슈 트래킹 도구입니다' },
       { title: '외부 리뷰 B', url: 'https://b.example/review', description: '빠르게 이슈를 관리합니다' },
     ];
-    const payload = overrides.payload ?? {
-      name: 'Linear',
-      nameAnchors: [{ sourceId: 's1', excerpt: 'Linear는 이슈' }],
-      summary: '이슈 트래킹 도구',
-      summaryAnchors: [{ sourceId: 's1', excerpt: '이슈 트래킹 도구입니다' }],
-      categoryCandidates: [],
-      features: [
-        {
-          name: '이슈 관리',
-          summary: '이슈를 빠르게 관리',
-          emoji: '✨',
-          anchors: [{ sourceId: 's3', excerpt: '빠르게 이슈를 관리합니다' }],
-          scopeAnchors: [],
-        },
-      ],
-      tags: ['협업'],
-      companyCandidate: null,
-      alternativeCandidates: [],
-      suggestedSlug: 'linear',
-      warnings: [],
-    };
+    const payload = overrides.payload ?? llmPayload('s3');
     const sources = normalizeResearchSources(
       searchResults.map(result => ({
         title: result.title,
@@ -1055,6 +1536,93 @@ describe('ProductResearchService.executeResearch', () => {
       })
     );
     expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
+  it('최초 조사 응답에서 출처 비교 목록이 누락되면 검토가 끝난 초안을 저장하지 않는다', async () => {
+    const payload = llmPayload();
+    const feature = {
+      ...payload.features[0],
+      anchors: [{ sourceId: 's3', excerpt: '빠르게 이슈를 관리합니다' }],
+      sourceComparisons: undefined,
+    };
+    const deps = executeDeps(stableFixture({ payload: { ...payload, features: [feature] } }));
+
+    // @ts-expect-error focused dependency shape
+    await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+    expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
+    expect(deps.jobRepository.failJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCode: 'INVALID_GENERATION',
+        errorMessage: expect.stringContaining('features[0].sourceComparisons'),
+      })
+    );
+  });
+
+  it.each([
+    ['두 출처가 있는 최초 조사', null, 2],
+    ['한 출처만 있는 최초 조사', null, 1],
+    ['기존 서비스 기능 재조사', 'product-1', 2],
+  ] as const)('%s에서 원래 검색 횟수로 수집한 근거만 비교한다', async (_description, refreshProductId, sourceCount) => {
+    const free = 'Linear includes CSV export at no charge on the Business plan.';
+    const paid = 'Linear does not offer free CSV export on the Business plan.';
+    const anchors = [
+      { sourceId: 's1', excerpt: free, productNames: ['Linear'] },
+      { sourceId: 's2', excerpt: paid, productNames: ['Linear'] },
+    ];
+    const fixture = stableFixture({
+      searchResults: [
+        { title: 'Linear', url: 'https://linear.app/', description: free },
+        { title: 'Linear pricing', url: 'https://linear.app/pricing', description: paid },
+      ].slice(0, sourceCount),
+      payload: {
+        ...llmPayload(),
+        nameAnchors: [{ sourceId: 's1', excerpt: 'Linear' }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Export data as CSV.',
+            anchors: [anchors[0]],
+            scopeAnchors: [],
+            sourceComparisons: sourceCount === 2 ? [{ kind: 'CONFLICT', anchors }] : [],
+          },
+        ],
+      },
+    });
+    const deps = executeDeps(fixture);
+    deps.jobRepository.claimJob.mockResolvedValue({
+      claimed: true,
+      job: { id: 'job-1', officialUrl: 'https://linear.app/', refreshProductId },
+    });
+
+    // @ts-expect-error focused dependency shape
+    const result = await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
+    expect(deps.llm.complete).toHaveBeenCalledTimes(1);
+    const calls = deps.llm.complete.mock.calls as unknown as Array<[string, string]>;
+    const prompt = JSON.parse(calls[0][1].split('\n반드시 JSON 객체 하나만 출력하십시오.')[0]);
+    expect(prompt.compareFeatureSources).toBe(refreshProductId === null);
+    expect(prompt.sources.map(({ url }: { url: string }) => url)).toEqual(fixture.searchResults.map(item => item.url));
+    expect(deps.jobRepository.completeJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ result }));
+    const feature = (result as unknown as ProductResearchDraftV1).features[0];
+    if (refreshProductId) {
+      expect(feature?.sourceComparisons).toBeUndefined();
+    } else if (sourceCount === 1) {
+      expect(feature?.sourceComparisons).toEqual([]);
+    } else {
+      expect(feature?.sourceComparisons).toEqual([
+        {
+          kind: 'CONFLICT',
+          anchors: [
+            { sourceId: 's1', excerpt: free, productScope: 'TARGET' },
+            { sourceId: 's2', excerpt: paid, productScope: 'TARGET' },
+          ],
+        },
+      ]);
+    }
   });
 
   const failurePairs = [

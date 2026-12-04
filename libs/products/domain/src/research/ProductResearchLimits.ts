@@ -11,6 +11,7 @@ export function normalizeReviewedResearchText(value: string): string {
 }
 
 export const PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION = 'research-v4';
+export const PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION = 'research-v5';
 export const PRODUCT_RESEARCH_FEATURE_NAME_MAX_LENGTH = 100;
 export const PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH = 255;
 export const PRODUCT_RESEARCH_FEATURE_EMOJI_MAX_LENGTH = 30;

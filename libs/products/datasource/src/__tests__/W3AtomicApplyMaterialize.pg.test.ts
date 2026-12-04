@@ -2406,6 +2406,68 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
     );
   });
 
+  it.each(['CONFLICT', 'DIFFERENT_CONDITIONS'])(
+    'holds %s evidence for new registration until the editor submits a decision',
+    async kind => {
+      Container.set(ProductResearchQueueService, {});
+      Container.set(LlmClient, {});
+      Container.set(LlmSettingService, {});
+      const schema = buildSchemaSync({
+        resolvers: [ProductResearchMutationResolver, ProductResearchQueryResolver],
+        container: Container,
+        authChecker: () => true,
+      });
+      const job = await research();
+      const feature = { name: 'CSV 내보내기', summary: 'CSV 내보내기를 지원합니다', emoji: '✨' };
+      const anchors = [
+        { sourceId: 's1', excerpt: 'Business 요금제는 CSV 내보내기를 무료로 제공합니다.' },
+        { sourceId: 's2', excerpt: 'Business 요금제는 CSV 내보내기에 별도의 비용을 부과합니다.' },
+      ];
+      await db
+        .update(productResearchJobs)
+        .set({
+          resultJson: JSON.stringify({
+            version: 1,
+            features: [{ ...feature, anchors, sourceComparisons: [{ kind, anchors }] }],
+            sources: anchors.map(({ sourceId, excerpt }) => ({
+              id: sourceId,
+              title: '요금제 안내',
+              url: `https://example.com/pricing/${sourceId}`,
+              hostname: 'example.com',
+              snippet: excerpt,
+              extraSnippets: [],
+              relationToInput: 'INPUT_HOST_MATCH',
+            })),
+          }),
+        })
+        .where(eq(productResearchJobs.id, job.id));
+
+      const input = { ...review(job.id), features: [feature] };
+      const materialize = (
+        variables: typeof input & { featureConditionsReviewed?: boolean; featureComparisonsReviewed?: boolean }
+      ) =>
+        graphql({
+          schema,
+          source:
+            'mutation($input: MaterializeResearchedProductInput!) { materializeResearchedProduct(input: $input) { id } }',
+          variableValues: { input: variables },
+        });
+      const held = await materialize({ ...input, featureConditionsReviewed: true });
+      expect(held.errors?.[0]?.message).toContain('출처를 비교한 기능의 등록 여부');
+      expect(await db.select().from(products).where(eq(products.slug, input.slug))).toEqual([]);
+
+      const other = { ...feature, name: '이슈 관리', summary: '이슈를 빠르게 관리합니다.' };
+      const created = await materialize({ ...input, featureComparisonsReviewed: true, features: [other] });
+      expect(created.errors).toBeUndefined();
+      const { id } = created.data?.materializeResearchedProduct as { id: string };
+      const saved = await db.select().from(productFeatures).where(eq(productFeatures.productId, id));
+      expect(saved.map(({ name, summary }) => ({ name, summary }))).toEqual([
+        { name: other.name, summary: other.summary },
+      ]);
+      expect(await materialize(input)).toEqual(created);
+    }
+  );
+
   it('materializes only accepted evidence and keeps colliding source IDs separate', async () => {
     const job = await research();
     const other = await research();

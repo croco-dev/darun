@@ -113,12 +113,17 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         if (!jobRow.resultJson) {
           throw productInvalidArgs('완료된 조사 결과가 없습니다.');
         }
-        if (
-          input.features.length > 0 &&
-          input.featureConditionsReviewed !== true &&
-          parseProductResearchResult(jobRow.resultJson)?.features?.some(feature => feature.scopeAnchors?.length)
-        ) {
-          throw productInvalidArgs('화면을 새로고침하고 등록할 기능의 요금제·플랫폼 조건을 확인해 주세요.');
+        if (input.features.length > 0) {
+          const features = parseProductResearchResult(jobRow.resultJson)?.features ?? [];
+          if (
+            input.featureComparisonsReviewed !== true &&
+            features.some(feature => feature.sourceComparisons?.length)
+          ) {
+            throw productInvalidArgs('화면을 새로고침하고 출처를 비교한 기능의 등록 여부를 확인해 주세요.');
+          }
+          if (input.featureConditionsReviewed !== true && features.some(feature => feature.scopeAnchors?.length)) {
+            throw productInvalidArgs('화면을 새로고침하고 등록할 기능의 요금제·플랫폼 조건을 확인해 주세요.');
+          }
         }
         if (new URL(jobRow.officialUrl).toString() !== input.officialUrl && input.officialUrlConfirmed !== true) {
           throw productInvalidArgs('변경한 공식 URL을 명시적으로 확인해 주세요.');
