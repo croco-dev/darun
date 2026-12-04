@@ -292,7 +292,11 @@ describe.each(['screenshot', 'flow'] as const)('%s session recovery', kind => {
 });
 
 describe('save feedback', () => {
-  it('confirms a save only after the server answers and offers the saves page', async () => {
+  it.each([
+    ['screenshot', '화면을 저장함에 저장했어요.'],
+    ['flow', '플로우를 저장함에 저장했어요.'],
+  ] as const)('confirms a %s save only after the server answers and offers the saves page', async (kind, message) => {
+    props.kind = kind;
     await render();
     await signIn('account-A');
     await act(async () => requests[0].respond(false));
@@ -300,7 +304,7 @@ describe('save feedback', () => {
     expect(host.textContent).not.toContain('저장함에 저장했어요');
     await act(async () => requests[1].respond(true));
     const toast = host.querySelector('[role=status]');
-    expect(toast?.textContent).toContain('화면을 저장함에 저장했어요.');
+    expect(toast?.textContent).toContain(message);
     expect(toast?.querySelector('button')?.textContent).toBe('저장함 보기');
   });
 
@@ -310,6 +314,7 @@ describe('save feedback', () => {
     await render();
     await signIn(null);
     expect(button().getAttribute('aria-label')).toBe('화면 저장');
+    expect(button().getAttribute('aria-busy')).toBe('false');
     await openLogin();
     expect(host.querySelector('dialog')?.open).toBe(true);
     expect(loginDialogText()).toContain('저장하려면 로그인해 주세요');

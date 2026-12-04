@@ -110,7 +110,11 @@ function View(
   return (
     <ExplorerShell
       hero={<ExplorerHeading title="화면" description="서비스의 실제 화면을 앱, 화면 유형, UI 요소로 찾아보세요." />}
-      state={{ ...props, hasFilters }}
+      state={{
+        ...props,
+        hasFilters,
+        hasAppliedFilters: Boolean(props.query || platform || screenType || element || product),
+      }}
       searchForm={
         <form onSubmit={props.onSearchSubmit} role="search" className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 items-center gap-2">

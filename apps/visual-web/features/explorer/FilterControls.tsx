@@ -56,7 +56,7 @@ export function SegmentedFilter({
   const current = value ?? '';
   return (
     <div
-      role="radiogroup"
+      role="group"
       aria-label={label}
       className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-muted p-0.5"
     >
@@ -66,8 +66,7 @@ export function SegmentedFilter({
           <button
             key={choice.value || 'all'}
             type="button"
-            role="radio"
-            aria-checked={checked}
+            aria-pressed={checked}
             onClick={() => {
               if (!checked) onChange(choice.value);
             }}
@@ -115,7 +114,7 @@ export function SelectFilter({
         id={id}
         value={value ?? ''}
         onChange={event => onChange(event.currentTarget.value)}
-        className="min-h-11 cursor-pointer appearance-none bg-transparent py-2 pr-8 pl-1.5 text-sm font-semibold text-foreground focus:outline-none"
+        className="min-h-11 cursor-pointer appearance-none bg-transparent py-2 pr-8 pl-1.5 text-base font-semibold text-foreground focus:outline-none sm:text-sm"
       >
         <option value="">{allLabel}</option>
         {options.map(option => (

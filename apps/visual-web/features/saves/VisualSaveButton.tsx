@@ -3,6 +3,7 @@
 import { Bookmark, Button, cn, focusRingClassName, useToast } from '@darun/ui';
 import { useNavigate } from '@darun/utils-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { withObjectParticle } from '../text/particle';
 import { LoginPromptDialog } from './LoginPromptDialog';
 import { useVisualSaveButton } from './useVisualSaveButton';
 
@@ -63,13 +64,15 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
     pendingToast.current = null;
     if (toggleError) {
       if (isCard) {
-        addToast(`${kindLabel}을 저장하지 못했어요.`, 'error', { action: { label: '다시 시도', onClick: retry } });
+        addToast(`${withObjectParticle(kindLabel)} 저장하지 못했어요.`, 'error', {
+          action: { label: '다시 시도', onClick: retry },
+        });
       }
       return;
     }
     if (saved === goal) {
       addToast(
-        goal ? `${kindLabel}을 저장함에 저장했어요.` : `${kindLabel} 저장을 해제했어요.`,
+        goal ? `${withObjectParticle(kindLabel)} 저장함에 저장했어요.` : `${kindLabel} 저장을 해제했어요.`,
         'success',
         goal ? { action: { label: '저장함 보기', onClick: () => navigate('/saves') } } : undefined
       );
@@ -77,7 +80,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
   }, [isToggling, toggleError, saved, isCard, kindLabel, addToast, retry, navigate]);
 
   const ready = status === 'ready';
-  const busy = status === 'loading' || isToggling;
+  const busy = !needsLogin && (status === 'loading' || isToggling);
   const disabled = needsLogin ? false : !enabled || isToggling || (isCard ? status === 'loading' : !ready);
   const label = saved && ready ? '저장됨' : '저장';
   const pressed = !needsLogin && ready ? saved : undefined;

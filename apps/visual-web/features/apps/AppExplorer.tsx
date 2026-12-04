@@ -42,6 +42,7 @@ const View = (props: AppExplorerState) => {
         cards,
         totalCount,
         hasFilters,
+        hasAppliedFilters: hasFilters,
         onClearFilters,
         retry,
         pagination: props.pagination,

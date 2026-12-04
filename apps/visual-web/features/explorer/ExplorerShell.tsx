@@ -3,6 +3,7 @@
 import { Button, EmptyState, ImageOff, RefreshCw, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import type { ReactNode } from 'react';
+import { withObjectParticle } from '../text/particle';
 import { ListPagination } from './ListPagination';
 import type { ExplorerPagination } from './useExplorerQuery';
 
@@ -12,17 +13,14 @@ export type ExplorerShellState = {
   networkError: boolean;
   cards: unknown[];
   totalCount: number;
+  /** A draft or an applied search/filter; offers the reset action. */
   hasFilters: boolean;
+  /** Only filters already in the URL; decides whether an empty list means "no match". */
+  hasAppliedFilters: boolean;
   onClearFilters: () => void;
   retry: () => void;
   pagination: ExplorerPagination;
 };
-
-function withObjectParticle(word: string) {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  const hasFinalConsonant = code >= 0 && code <= 11171 && code % 28 !== 0;
-  return `${word}${hasFinalConsonant ? '을' : '를'}`;
-}
 
 export function ExplorerShell({
   state,
@@ -102,8 +100,8 @@ export function ExplorerShell({
     body = (
       <EmptyState
         icon={<Search size={22} />}
-        title={state.hasFilters ? '조건에 맞는 결과가 없어요.' : emptyTitle}
-        description={state.hasFilters ? '검색어를 바꾸거나 필터를 줄여 보세요.' : undefined}
+        title={state.hasAppliedFilters ? '조건에 맞는 결과가 없어요.' : emptyTitle}
+        description={state.hasAppliedFilters ? '검색어를 바꾸거나 필터를 줄여 보세요.' : undefined}
         titleAs="p"
         className="rounded-2xl bg-muted"
         action={

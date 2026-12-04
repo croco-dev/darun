@@ -86,7 +86,11 @@ const View = (props: FlowExplorerState) => {
     <div className="w-full py-5 md:py-8">
       <div className={visualContainerClassName()}>
         <ExplorerShell
-          state={{ ...props, hasFilters }}
+          state={{
+            ...props,
+            hasFilters,
+            hasAppliedFilters: Boolean(props.query || platform || flowType || product),
+          }}
           hero={
             <ExplorerHeading
               title="플로우"

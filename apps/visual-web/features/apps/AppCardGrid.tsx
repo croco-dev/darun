@@ -3,6 +3,7 @@
 import { cn, focusRingClassName, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
+import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
 import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
 
@@ -63,7 +64,7 @@ export function AppCardGrid({ cards }: { cards: readonly AppCard[] }) {
               {card.screenshots.map(screenshot => {
                 const title = screenshot.title || screenshot.imageAlt || `${card.name} 화면`;
                 return (
-                  <li key={screenshot.id} className="min-w-0">
+                  <li key={screenshot.id} className="relative min-w-0">
                     <ScreenshotImage
                       src={screenshot.imageUrl}
                       alt={screenshot.imageAlt || title}
@@ -71,6 +72,9 @@ export function AppCardGrid({ cards }: { cards: readonly AppCard[] }) {
                       linkLabel={`${title} 화면 보기`}
                       cardSizes={PREVIEW_SIZES}
                     />
+                    <div className="absolute top-1.5 right-1.5 z-10">
+                      <VisualSaveButton kind="screenshot" id={screenshot.id} enabled appearance="card" />
+                    </div>
                   </li>
                 );
               })}

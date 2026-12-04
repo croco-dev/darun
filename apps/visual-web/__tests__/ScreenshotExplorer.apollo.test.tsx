@@ -65,8 +65,8 @@ const EMPTY_RESULTS = /^(조건에 맞는 결과가 없어요\.|아직 공개된
 const PLATFORM_LABELS: Record<string, string> = { '': '전체', WEB: '웹', IOS: 'iOS', ANDROID: 'Android' };
 function chooseFilter(label: string, value: string) {
   if (label === '플랫폼') {
-    const group = screen.getByRole('radiogroup', { name: '플랫폼' });
-    fireEvent.click(within(group).getByRole('radio', { name: PLATFORM_LABELS[value] }));
+    const group = screen.getByRole('group', { name: '플랫폼' });
+    fireEvent.click(within(group).getByRole('button', { name: PLATFORM_LABELS[value] }));
     return;
   }
   fireEvent.change(screen.getByRole('combobox', { name: label }), { target: { value } });
@@ -473,6 +473,9 @@ for (const filter of filterCases) {
     expect(window.location.search).toBe('');
     expect(input().value).toBe('돌아온 초안');
     await screen.findByText(EMPTY_RESULTS);
+    // An unsubmitted draft does not filter the list, so the empty list is not a search miss.
+    expect(screen.getByText('아직 공개된 화면이 없어요.')).toBeTruthy();
+    expect(screen.queryByText('조건에 맞는 결과가 없어요.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '검색·필터 초기화' }));
     expect(input().value).toBe('');
     expect(window.location.search).toBe('');
