@@ -9,10 +9,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-const { getClient, intlMiddleware } = vi.hoisted(() => ({ getClient: vi.fn(), intlMiddleware: vi.fn() }));
-vi.mock('../app/getServerClient', () => ({ getClient }));
+const { intlMiddleware } = vi.hoisted(() => ({ intlMiddleware: vi.fn() }));
+vi.mock('../app/getServerClient', async importOriginal => {
+  const { getClient } = await importOriginal<typeof import('../app/getServerClient')>();
+  return { getClient: vi.fn(getClient) };
+});
+vi.mock('next-client-cookies/server', () => ({
+  getCookies: () => {
+    throw new Error('Public Markdown requests must not read cookies');
+  },
+}));
 vi.mock('next-intl/middleware', () => ({ default: () => intlMiddleware }));
 import { GET, HEAD } from '../app/api/markdown/[...path]/route';
+import { getClient as serverGetClient } from '../app/getServerClient';
 import en from '../messages/en.json';
 import ko from '../messages/ko.json';
 import middleware, { config } from '../middleware';
@@ -21,6 +30,8 @@ import { contentHtml, contentMarkdown } from './markdown-content.fixture';
 const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
 const matchMarkdownRoute = getRouteMatcher(getRouteRegex('/api/markdown/[...path]'));
+const getClient = vi.mocked(serverGetClient);
+const realGetClient = getClient.getMockImplementation();
 vi.mock('next-intl/server', () => ({
   getTranslations: async ({ locale, namespace }: { locale: string; namespace: 'Magazine.info' | 'Magazine.index' }) => {
     const messages = (locale === 'en' ? en : ko).Magazine;
@@ -74,13 +85,21 @@ const product = (slug: string) => ({
   },
 });
 
-function request(path: string[], sibling = false) {
+function request(path: string[], sibling = false, method: 'GET' | 'HEAD' = 'GET') {
   return [
     new NextRequest(`http://localhost/api/markdown/${path.join('/')}`, {
+      method,
       headers: sibling ? { 'x-darun-sibling-md': '1' } : {},
     }),
     { params: Promise.resolve({ path }) },
   ] as const;
+}
+
+function useGraphQLTransport(fetch: typeof globalThis.fetch) {
+  if (!realGetClient) throw new Error('Missing the production GraphQL client fixture');
+  vi.stubEnv('GRAPHQL_INTERNAL_URL', 'https://fixture.invalid/graphql');
+  vi.stubGlobal('fetch', fetch);
+  getClient.mockImplementation(realGetClient);
 }
 
 function magazineRequest(locale: string, segment: string | null, method: 'GET' | 'HEAD', sibling: boolean) {
@@ -252,7 +271,12 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       })
     );
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    getClient.mockReset();
+  });
 
   it('상품 Markdown은 회사 이름을 다시 읽고 이전 응답을 공유 캐시에 보관하지 않는다', async () => {
     const before = await GET(...request(['ko', 'products', 'alpha']));
@@ -318,21 +342,113 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect((await GET(get.request, get.context)).status).toBe(500);
   });
 
-  it('GraphQL 전송의 404는 공개 목록의 조회 오류로 전달한다', async () => {
+  it.each([
+    { path: ['products', 'alpha'] },
+    { path: ['products', 'alpha', 'alternatives'] },
+    { path: ['compare', 'alpha', 'beta'] },
+    { path: ['magazines', 'design'] },
+    { path: ['magazines'] },
+  ])('GraphQL 전송의 404는 $path 문서의 조회 오류로 전달한다', async ({ path }) => {
+    useGraphQLTransport(async () => new Response('Missing GraphQL endpoint', { status: 404 }));
+    const get = await GET(...request(['en', ...path]));
+    const head = await HEAD(...request(['en', ...path], false, 'HEAD'));
+    expect(get.status).toBe(500);
+    expect(head.status).toBe(500);
+    expect(get.headers.get('Content-Type')).toBe('text/markdown; charset=utf-8');
+    expect(get.headers.get('Cache-Control')).toBe('no-store');
+    expect(get.headers.get('X-Robots-Tag')).toBe('noindex, follow');
+    expect([...head.headers]).toEqual([...get.headers]);
+    const body = await get.text();
+    expect(body).toContain('Please try again shortly.');
+    expect(body).not.toContain('Missing GraphQL endpoint');
+    expect(await head.text()).toBe('');
+  });
+
+  it('지원하지 않는 상품 하위 경로는 GraphQL 조회 없이 404를 반환한다', async () => {
+    const fetch = vi.fn(async () => new Response('Missing GraphQL endpoint', { status: 404 }));
     getClient.mockReturnValue(
       new ApolloClient({
         cache: new InMemoryCache(),
-        link: new HttpLink({
-          uri: 'https://fixture.invalid/graphql',
-          fetch: async () => new Response('Missing GraphQL endpoint', { status: 404 }),
-        }),
+        link: new HttpLink({ uri: 'https://fixture.invalid/graphql', fetch }),
       })
     );
-    const get = magazineRequest('en', null, 'GET', false);
-    const response = await GET(get.request, get.context);
-    expect(response.status).toBe(500);
-    expect(await response.text()).toContain('Something went wrong');
+    const path = ['en', 'products', 'alpha', 'unsupported'];
+    const get = await GET(...request(path));
+    const head = await HEAD(...request(path, false, 'HEAD'));
+    expect(get.status).toBe(404);
+    expect(head.status).toBe(404);
+    expect(await head.text()).toBe('');
+    expect(fetch).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { httpStatus: 200, errors: [{ path: ['productBySlug'], extensions: { code: 'NOT_FOUND' } }], status: 404 },
+    { httpStatus: 404, errors: [{ path: ['productBySlug'], extensions: { code: 'NOT_FOUND' } }], status: 500 },
+    { httpStatus: 404, errors: [], status: 500 },
+    { httpStatus: 400, errors: [{ path: ['productBySlug'], extensions: { code: 'NOT_FOUND' } }], status: 500 },
+    {
+      httpStatus: 200,
+      errors: [{ path: ['productBySlug', 'company'], extensions: { code: 'NOT_FOUND' } }],
+      status: 500,
+    },
+    {
+      httpStatus: 200,
+      errors: [
+        { path: ['productBySlug'], extensions: { code: 'NOT_FOUND' } },
+        { path: ['productBySlug', 'features'], extensions: { code: 'INTERNAL_SERVER_ERROR' } },
+      ],
+      status: 500,
+    },
+  ])(
+    'GraphQL HTTP $httpStatus 및 응답 오류 $errors를 문서 상태 $status로 분류한다',
+    async ({ httpStatus, errors, status }) => {
+      useGraphQLTransport(async () =>
+        Response.json(
+          {
+            data: { productBySlug: null },
+            ...(errors.length && {
+              errors: errors.map(error => ({ message: 'Fixture GraphQL error', ...error })),
+            }),
+          },
+          { status: httpStatus, headers: { 'Content-Type': 'application/graphql-response+json' } }
+        )
+      );
+      const path = ['en', 'products', 'alpha'];
+      const get = await GET(...request(path));
+      const head = await HEAD(...request(path, false, 'HEAD'));
+      expect(get.status).toBe(status);
+      expect(head.status).toBe(status);
+      expect(await head.text()).toBe('');
+    }
+  );
+
+  it.each([
+    { path: ['products', 'alpha'], field: 'alternativeDetails', type: 'Product', root: 'productBySlug' },
+    { path: ['magazines', 'design'], field: 'featuredProducts', type: 'Magazine', root: 'magazineBySlug' },
+  ])(
+    '$path의 스키마 호환 재시도는 HTTP 400에서 유지하고 HTTP 404에서 중단한다',
+    async ({ path, field, type, root }) => {
+      const headers = { 'Content-Type': 'application/graphql-response+json' };
+      const validationError = {
+        message: `Cannot query field "${field}" on type "${type}".`,
+        extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+      };
+      const fetch = vi.fn<typeof globalThis.fetch>();
+      useGraphQLTransport(fetch);
+
+      fetch.mockImplementationOnce(async () => Response.json({ errors: [validationError] }, { status: 404, headers }));
+      fetch.mockImplementation(async () => Response.json({ data: { [root]: null } }, { headers }));
+      expect((await GET(...request(['en', ...path]))).status).toBe(500);
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      fetch.mockClear();
+      fetch
+        .mockResolvedValueOnce(Response.json({ errors: [validationError] }, { status: 400, headers }))
+        .mockResolvedValueOnce(Response.json({ data: { [root]: null } }, { headers }));
+      expect((await GET(...request(['en', ...path]))).status).toBe(404);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+  );
 
   it.each([
     ['ko', 'products', 'alpha'],

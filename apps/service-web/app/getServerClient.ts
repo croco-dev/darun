@@ -3,8 +3,8 @@ import { SetContextLink } from '@apollo/client/link/context';
 import { getCookies } from 'next-client-cookies/server';
 import { container } from './serverContainer';
 
-export const getClient = (options?: { static?: boolean }) => {
-  const client = container.serverApolloClient;
+export const getClient = (options?: { static?: boolean; beforeHttpLink?: ApolloLink }) => {
+  const client = container.createServerApolloClient(options?.beforeHttpLink);
 
   const authLink = new SetContextLink(async ({ headers }) => {
     const canUseCookies = !options?.static;

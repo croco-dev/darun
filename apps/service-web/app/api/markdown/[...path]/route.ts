@@ -1,3 +1,5 @@
+import { ApolloLink, Observable } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { getTranslations } from 'next-intl/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
@@ -204,30 +206,46 @@ function safeDecode(value: string): string {
   }
 }
 
-function isNotFoundError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const err = error as Record<string, unknown>;
-  if (err['status'] === 404 || err['statusCode'] === 404 || err['code'] === 404 || err['code'] === 'NOT_FOUND') {
-    return true;
+const requireSuccessfulTransport = new ApolloLink(
+  (operation, forward) =>
+    new Observable(observer =>
+      forward(operation).subscribe({
+        next(result) {
+          const response: Response | undefined = operation.getContext()['response'];
+          const isGraphQLRequestError =
+            response?.status === 400 &&
+            !result.data &&
+            result.errors?.length &&
+            result.errors.every(error => error.path === undefined);
+          if (response && !response.ok && !isGraphQLRequestError) {
+            observer.error(new Error(`GraphQL HTTP request failed with status ${response.status}`));
+            return;
+          }
+          observer.next(result);
+        },
+        error: error => observer.error(error),
+        complete: () => observer.complete(),
+      })
+    )
+);
+
+async function readDocument<T, K extends keyof T>(query: Promise<{ data: T | undefined }>, field: K) {
+  try {
+    const { data } = await query;
+    return data?.[field];
+  } catch (error) {
+    if (
+      CombinedGraphQLErrors.is(error) &&
+      error.errors.length > 0 &&
+      error.errors.every(
+        ({ path, extensions }) =>
+          path?.length === 1 && path[0] === field && (extensions?.code === 'NOT_FOUND' || extensions?.code === 404)
+      )
+    ) {
+      return null;
+    }
+    throw error;
   }
-  const graphQLErrors = (err['graphQLErrors'] ?? err['graphQlErrors']) as
-    | Array<{ extensions?: { code?: unknown } }>
-    | undefined;
-  if (
-    Array.isArray(graphQLErrors) &&
-    graphQLErrors.some(e => e?.extensions?.code === 'NOT_FOUND' || e?.extensions?.code === 404)
-  ) {
-    return true;
-  }
-  const networkError = err['networkError'] as Record<string, unknown> | undefined;
-  if (
-    networkError &&
-    typeof networkError === 'object' &&
-    (networkError['statusCode'] === 404 || networkError['status'] === 404)
-  ) {
-    return true;
-  }
-  return false;
 }
 
 function buildErrorMarkdown(locale: PublicLocale): string {
@@ -261,7 +279,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       ? absolutePublicUrl(isMagazineIndex ? 'ko' : locale, canonicalPathname)
       : magazineCanonicalUrl(magazineSlug);
 
-  const client = getClient({ static: true });
+  const client = getClient({ static: true, beforeHttpLink: requireSuccessfulTransport });
 
   const createResponse = (body: string, status = 200, options: { noindex?: boolean; noStore?: boolean } = {}) => {
     const headers = new Headers();
@@ -351,17 +369,22 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
     // 4. Products: detail or alternatives
     if (subPath[0] === 'products' && subPath.length >= 2) {
       const slug = safeDecode(subPath[1] ?? '');
-      if (!slug) return createResponse(buildNotFoundMarkdown({ locale }), 404);
+      const isAlternatives = subPath.length === 3 && subPath[2] === 'alternatives';
+      if (!slug || (subPath.length !== 2 && !isAlternatives)) {
+        return createResponse(buildNotFoundMarkdown({ locale }), 404);
+      }
 
       // 4a. /products/:slug/alternatives
-      if (subPath.length === 3 && subPath[2] === 'alternatives') {
-        const result = await client.query({
-          query: PRODUCT_ALTERNATIVES_QUERY,
-          variables: { slug, locale },
-          fetchPolicy: 'no-cache',
-          context: { fetchOptions: { cache: 'no-store' } },
-        });
-        const product = result.data?.productBySlug;
+      if (isAlternatives) {
+        const product = await readDocument(
+          client.query({
+            query: PRODUCT_ALTERNATIVES_QUERY,
+            variables: { slug, locale },
+            fetchPolicy: 'no-cache',
+            context: { fetchOptions: { cache: 'no-store' } },
+          }),
+          'productBySlug'
+        );
         if (!product) {
           return createResponse(buildNotFoundMarkdown({ locale }), 404);
         }
@@ -377,30 +400,30 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         return createResponse(body, 200, { noindex: product.alternativeDetails.length === 0, noStore: true });
       }
 
-      const result = await client.query({
-        query: PRODUCT_QUERY,
-        variables: { slug, locale },
-        fetchPolicy: 'no-cache',
-        context: { fetchOptions: { cache: 'no-store' } },
-      });
-      const product = result.data?.productBySlug;
+      // 4b. /products/:slug
+      const product = await readDocument(
+        client.query({
+          query: PRODUCT_QUERY,
+          variables: { slug, locale },
+          fetchPolicy: 'no-cache',
+          context: { fetchOptions: { cache: 'no-store' } },
+        }),
+        'productBySlug'
+      );
       if (!product) {
         return createResponse(buildNotFoundMarkdown({ locale }), 404);
       }
 
-      // 4b. /products/:slug
-      if (subPath.length === 2) {
-        const body = buildProductMarkdown({
-          locale,
-          product,
-          alternatives: product.alternativeDetails.map(({ product, reason, difference }) => ({
-            ...product,
-            reason,
-            difference,
-          })),
-        });
-        return createResponse(body, 200, { noStore: true });
-      }
+      const body = buildProductMarkdown({
+        locale,
+        product,
+        alternatives: product.alternativeDetails.map(({ product, reason, difference }) => ({
+          ...product,
+          reason,
+          difference,
+        })),
+      });
+      return createResponse(body, 200, { noStore: true });
     }
 
     // 5. Category: /categories/:slug
@@ -408,11 +431,14 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       const slug = safeDecode(subPath[1] ?? '');
       if (!slug) return createResponse(buildNotFoundMarkdown({ locale }), 404);
 
-      const [categoryResult, products] = await Promise.all([
-        client.query({
-          query: CATEGORY_QUERY,
-          variables: { slug },
-        }),
+      const [category, products] = await Promise.all([
+        readDocument(
+          client.query({
+            query: CATEGORY_QUERY,
+            variables: { slug },
+          }),
+          'categoryBySlug'
+        ),
         (async () => {
           type Item = { name: string; slug: string; summary?: string | null };
           const products: Item[] = [];
@@ -433,7 +459,6 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         })(),
       ]);
 
-      const category = categoryResult.data?.categoryBySlug;
       if (!category) {
         return createResponse(buildNotFoundMarkdown({ locale }), 404);
       }
@@ -455,19 +480,9 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       const slug2 = safeDecode(subPath[2] ?? '');
       if (!slug1 || !slug2) return createResponse(buildNotFoundMarkdown({ locale }), 404);
 
-      const [prod1Result, prod2Result] = await Promise.all([
-        client.query({
-          query: COMPARE_PRODUCT_QUERY,
-          variables: { slug: slug1, locale },
-        }),
-        client.query({
-          query: COMPARE_PRODUCT_QUERY,
-          variables: { slug: slug2, locale },
-        }),
-      ]);
-
-      const prod1 = prod1Result.data?.productBySlug;
-      const prod2 = prod2Result.data?.productBySlug;
+      const readProduct = (slug: string) =>
+        readDocument(client.query({ query: COMPARE_PRODUCT_QUERY, variables: { slug, locale } }), 'productBySlug');
+      const [prod1, prod2] = await Promise.all([readProduct(slug1), readProduct(slug2)]);
 
       if (!prod1 || !prod2) {
         return createResponse(buildNotFoundMarkdown({ locale }), 404);
@@ -510,12 +525,13 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
     if (magazineSlug !== undefined) {
       if (!magazineSlug) return createResponse(buildNotFoundMarkdown({ locale }), 404);
 
-      const result = await client.query({
-        query: MAGAZINE_QUERY,
-        variables: { slug: magazineSlug },
-      });
-
-      const mag = result.data?.magazineBySlug;
+      const mag = await readDocument(
+        client.query({
+          query: MAGAZINE_QUERY,
+          variables: { slug: magazineSlug },
+        }),
+        'magazineBySlug'
+      );
       if (!mag) {
         return createResponse(buildNotFoundMarkdown({ locale }), 404);
       }
@@ -541,9 +557,6 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
     return createResponse(buildNotFoundMarkdown({ locale }), 404);
   } catch (error) {
     console.error('Error serving markdown representation:', error);
-    if (!isMagazineIndex && isNotFoundError(error)) {
-      return createResponse(buildNotFoundMarkdown({ locale }), 404);
-    }
     return createResponse(buildErrorMarkdown(locale), 500, { noindex: true });
   }
 }
