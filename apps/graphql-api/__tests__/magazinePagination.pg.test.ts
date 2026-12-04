@@ -425,6 +425,49 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
     }
   });
 
+  it('다른 관리자가 발행한 뒤 이전 초안 저장은 공개 본문을 바꾸지 않는다', async () => {
+    const slug = 'publication-conflict';
+    await client`insert into magazines (id, slug, title, content, background_image_url, author_id)
+      values ('mag-pub-conflict', ${slug}, '공개할 글', '검토한 본문', '', 'user-a')`;
+    const admin = { contextValue: { getRoles: async () => [AuthRole.Admin] } };
+    try {
+      const publish = await server.executeOperation(
+        {
+          query: `mutation Publish($slug: String!) {
+            publishMagazine(input: {slug: $slug, expectedRevision: 0}) { magazine { revision publishedAt } }
+          }`,
+          variables: { slug },
+        },
+        admin
+      );
+      if (publish.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(publish.body.singleResult.errors).toBeUndefined();
+
+      const edit = await server.executeOperation(
+        {
+          query: `mutation Edit($slug: String!) {
+            editMagazine(slug: $slug, input: {expectedRevision: 0, content: "이전 탭의 초안"}) { magazine { content } }
+          }`,
+          variables: { slug },
+        },
+        admin
+      );
+      if (edit.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(edit.body.singleResult.errors?.[0].extensions?.code).toBe('magazine/revision-conflict');
+
+      const read = await graphql({
+        schema,
+        source: 'query Read($slug: String!) { magazineBySlug(slug: $slug) { content } }',
+        variableValues: { slug },
+        contextValue: {},
+      });
+      expect(read.errors).toBeUndefined();
+      expect(read.data).toEqual({ magazineBySlug: { content: '검토한 본문' } });
+    } finally {
+      await client`delete from magazines where slug = ${slug}`;
+    }
+  });
+
   it.each([0, 101, -1, 1.5])('first=%s를 SQL 없이 거절한다', async first => {
     queries = [];
     const result = await graphql({

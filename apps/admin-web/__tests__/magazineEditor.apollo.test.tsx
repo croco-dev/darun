@@ -501,7 +501,7 @@ describe('magazine draft editor with real Apollo operations', () => {
     await flush(() =>
       publish.resolve({
         publishMagazine: {
-          magazine: { ...saved, publishedAt: '2026-10-25T10:00:00Z' },
+          magazine: { ...saved, revision: 2, publishedAt: '2026-10-25T10:00:00Z' },
         },
       })
     );
@@ -510,6 +510,10 @@ describe('magazine draft editor with real Apollo operations', () => {
       'https://darun.io/ko/magazines/draft-a'
     );
     expect(screen.queryByRole('button', { name: '발행' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('글 제목'), { target: { value: '발행 후 수정' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    const editPublished = await fixture.take('EditMagazineOnAdminEditor');
+    expect(editPublished.variables.input).toMatchObject({ expectedRevision: 2, title: '발행 후 수정' });
   });
 
   it('preserves edits on save failure, blocks duplicate writes, and retries without publishing', async () => {
@@ -637,3 +641,37 @@ it.each(['save', 'publish'] as const)(
       });
   }
 );
+
+it('다른 탭에서 발행한 상태를 확인하고 내 본문을 명시적으로 다시 저장한다', async () => {
+  const fixture = setup();
+  const query = await fixture.take('MagazineOnAdminEditor');
+  await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+  const body = screen.getByRole<HTMLTextAreaElement>('textbox', { name: '본문' });
+  fireEvent.change(body, { target: { value: '<p>내 초안</p>' } });
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  const staleSave = await fixture.take('EditMagazineOnAdminEditor');
+  expect(staleSave.variables.input).toMatchObject({ expectedRevision: 0 });
+  await flush(staleSave.conflict);
+  expect(body.value).toBe('<p>내 초안</p>');
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: '최신 저장본 확인' }));
+  const read = await fixture.take('MagazineOnAdminEditor');
+  const published = { ...draft, revision: 1, publishedAt: '2026-10-25T10:00:00Z' };
+  await flush(() => read.resolve({ tempMagazineBySlug: published }));
+  const latest = within(screen.getByRole('region', { name: '최신 저장본' }));
+  expect(latest.getByText('발행 상태: 발행됨')).toBeTruthy();
+  expect(latest.getByRole<HTMLTextAreaElement>('textbox', { name: '본문' }).value).toBe(draft.content);
+  expect(body.value).toBe('<p>내 초안</p>');
+  fireEvent.click(latest.getByRole('button', { name: '최신 버전을 기준으로 내 초안 유지' }));
+  expect(fixture.requests).toHaveLength(0);
+  expect(screen.getByText('발행됨')).toBeTruthy();
+  expect(body.value).toBe('<p>내 초안</p>');
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  const save = await fixture.take('EditMagazineOnAdminEditor');
+  expect(save.variables.input).toMatchObject({ content: '<p>내 초안</p>', expectedRevision: 1 });
+  await flush(() =>
+    save.resolve({ editMagazine: { magazine: { ...published, revision: 2, content: '<p>내 초안</p>' } } })
+  );
+  expect(screen.getByText('매거진을 저장했습니다.')).toBeTruthy();
+});
