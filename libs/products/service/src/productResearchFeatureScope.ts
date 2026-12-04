@@ -219,7 +219,7 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
   }
 
   const target = { inputUrl, pathName, names: targetNames };
-  return (
+  const classify = (
     rawNames: unknown,
     excerpt: string,
     sourceUrl: string,
@@ -251,4 +251,6 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
       ? 'OTHER'
       : missingTarget;
   };
+
+  return Object.assign(classify, { targetNames: [...targetNames] });
 }

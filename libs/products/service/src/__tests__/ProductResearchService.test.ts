@@ -685,6 +685,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export launches in Q1 2020.',
       "Linear's launch of CSV export is set for March 1, 2020.",
       'Linear launches CSV export on 1 March.',
+      'Linear CSV export availability begins March 1, 2020.',
+      'Linear CSV export is due on March 1, 2020.',
+      'Linear CSV export will be accessible on March 1, 2020.',
       koreanSchedule,
       futureBeta,
       conditional,
@@ -937,6 +940,20 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(
       draft([{ original: release + ' ' + returnedToBeta, excerpt: release }]).heldFeatures?.[0]?.availability?.stage
     ).toBe('LIMITED_BETA');
+    for (const qualifier of [
+      'Linear offers CSV export only to invited workspace administrators in Canada.',
+      'This rollout is limited to the United States.',
+      'This rollout is available exclusively in the United States.',
+    ]) {
+      const combined = [release, qualifier].join(' ');
+      const result = draft([{ original: canadaBeta }, { original: combined, excerpt: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.anchors).toContainEqual({
+        sourceId: 'claim-1',
+        excerpt: combined,
+        productScope: 'TARGET',
+      });
+    }
     const standardPlan = 'Linear CSV export is available only for customers on the Enterprise plan.';
     expect(draft([{ original: standardPlan }]).features[0]?.anchors[0]?.excerpt).toBe(standardPlan);
     expect(draft([{ original: sibling }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
@@ -1254,6 +1271,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(draft([{ original: invitedContext, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(
       invitedContext
     );
+    for (const qualifier of [
+      'Participants must be workspace admins based in Canada.',
+      'Eligible users are workspace admins in Canada.',
+    ]) {
+      const combined = [beta, independentCap, qualifier].join(' ');
+      expect(draft([{ original: combined, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(
+        combined
+      );
+    }
     const precedingBeta = [separateBeta, ordinaryAvailability].join(' ');
     expect(
       draft([{ original: precedingBeta, excerpt: ordinaryAvailability }]).heldFeatures?.[0]?.availability?.stage
@@ -1439,6 +1465,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'On April 2, 2020, CSV export is now generally available on Linear for all customers.',
       'On April 2, 2020, Linear rolled out CSV export to all customers.',
       'On April 2, 2020, Linear shipped CSV export to all customers.',
+      'On April 2, 2020, Linear CSV export became available to everyone.',
       'On 2 April 2020, Linear released CSV export to all customers.',
       'On April 2, 2020, Linear officially launched its CSV export feature.',
       'On April 2, 2020, CSV export is generally available in Linear for all customers.',
@@ -1452,6 +1479,48 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(released.heldFeatures).toBeUndefined();
       expect(released.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     }
+  });
+
+  it('검증된 제품 별칭에 근거한 예고와 후속 출시를 같은 기능으로 검토한다', () => {
+    const url = 'https://www.figma.com/products/figjam/';
+    const forecast = 'FigJam CSV export launches on March 1, 2020.';
+    const released = 'On April 2, 2020, FigJam released CSV export to all customers.';
+    const sources = [
+      source({ url, hostname: 'www.figma.com', snippet: 'Figma FigJam는 이슈 트래킹 도구입니다' }),
+      source({ id: 's2', url: url + 'changelog/1', hostname: 'www.figma.com', snippet: forecast }),
+      source({ id: 's3', url: url + 'changelog/2', hostname: 'www.figma.com', snippet: released }),
+    ];
+    const payload = llmPayload();
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...payload,
+        name: 'Figma FigJam',
+        suggestedSlug: 'figjam',
+        nameAnchors: [{ sourceId: 's1', excerpt: 'Figma FigJam는 이슈' }],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Exports rows to CSV.',
+            emoji: '✨',
+            anchors: [
+              { sourceId: 's2', excerpt: forecast, productNames: ['FigJam'], availabilityHold: null },
+              { sourceId: 's3', excerpt: released, productNames: ['FigJam'], availabilityHold: null },
+            ],
+            scopeAnchors: [],
+          },
+        ],
+      },
+      originalUrl: url,
+      sources,
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v5',
+    });
+    expect(draft.heldFeatures).toBeUndefined();
+    expect(draft.features[0]?.availability).toMatchObject({
+      stage: 'RELEASED',
+      anchor: { sourceId: 's3', excerpt: released },
+    });
   });
 
   it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {

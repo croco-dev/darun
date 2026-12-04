@@ -1145,7 +1145,7 @@ export class ProductResearchService {
       const first = candidates[0]!;
       const availability = determineResearchFeatureAvailability(
         first.feature.name,
-        nameValue,
+        classifyFeatureAnchor.targetNames,
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById
       );
