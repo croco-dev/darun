@@ -1162,13 +1162,11 @@ export class ProductResearchService {
         candidate => availability && candidate.availabilityAnchors.includes(availability.citedAnchor)
       );
       const selected = (citedCandidate || ambiguous || first).feature;
-      const mergeAnchors = (field: 'anchors' | 'scopeAnchors') => [
-        ...new Map(
-          candidates.flatMap(candidate =>
-            (candidate.feature[field] ?? []).map(anchor => [`${anchor.sourceId}:${anchor.excerpt}`, anchor] as const)
-          )
-        ).values(),
-      ];
+      const mergeAnchors = (field: 'anchors' | 'scopeAnchors') => {
+        const anchors = candidates.flatMap(candidate => candidate.feature[field] ?? []);
+        if (field === 'anchors') anchors.push(...(availability?.supportingHolds ?? []));
+        return [...new Map(anchors.map(anchor => [anchor.sourceId + ':' + anchor.excerpt, anchor])).values()];
+      };
       const stage =
         !availability || (availability.stage === 'RELEASED' && hasAvailabilityConcern(selected))
           ? 'REVIEW_REQUIRED'
