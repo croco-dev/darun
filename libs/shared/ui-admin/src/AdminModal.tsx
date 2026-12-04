@@ -5,6 +5,9 @@ import { createContext, ReactNode, useEffect, useEffectEvent, useId, useRef, use
 
 export const AdminModalOpenContext = createContext(true);
 
+// Every open modal listens on document, so only the most recently opened one may react to Escape and Tab.
+const openModalStack: symbol[] = [];
+
 export type AdminModalProps = {
   opened: boolean;
   onClose: () => void;
@@ -21,10 +24,12 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
   const [hasOpened, setHasOpened] = useState(opened);
   if (opened && !hasOpened) setHasOpened(true);
   const titleId = useId();
+  const [stackToken] = useState(() => Symbol('admin-modal'));
 
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape' && e.key !== 'Tab') return;
     if (document.querySelector('dialog:modal')) return;
+    if (openModalStack.at(-1) !== stackToken) return;
 
     if (e.key === 'Escape') {
       onClose();
@@ -62,6 +67,7 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
     if (!opened) return;
 
     previousActiveElementRef.current = document.activeElement as HTMLElement | null;
+    openModalStack.push(stackToken);
     document.addEventListener('keydown', handleKeyDown);
     const unlockScroll = lockBodyScroll(document.body);
 
@@ -77,6 +83,7 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
 
     return () => {
       clearTimeout(timer);
+      openModalStack.splice(openModalStack.indexOf(stackToken), 1);
       document.removeEventListener('keydown', handleKeyDown);
       unlockScroll();
       previousActiveElementRef.current?.focus();

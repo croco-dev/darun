@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminModal } from '../AdminModal';
@@ -143,5 +143,41 @@ describe('AdminModal focus lifecycle', () => {
     unmount();
     expect(document.activeElement).toBe(second);
     expect(document.body.style.overflow).toBe('');
+  });
+
+  it('겹쳐 연 모달에서는 Escape와 Tab을 맨 위 모달만 처리한다', () => {
+    vi.useFakeTimers();
+    const closeOuter = vi.fn();
+    function Nested() {
+      const [innerOpened, setInnerOpened] = useState(false);
+      return (
+        <AdminModal opened onClose={closeOuter} title="바깥 편집">
+          <input aria-label="바깥 입력" />
+          <button type="button" onClick={() => setInnerOpened(true)}>
+            확인 열기
+          </button>
+          <AdminModal opened={innerOpened} onClose={() => setInnerOpened(false)} title="삭제 확인">
+            <button type="button">삭제</button>
+          </AdminModal>
+        </AdminModal>
+      );
+    }
+    render(<Nested />);
+    act(() => vi.advanceTimersByTime(0));
+    fireEvent.click(screen.getByRole('button', { name: '확인 열기' }));
+    act(() => vi.advanceTimersByTime(0));
+    const inner = screen.getByRole('dialog', { name: '삭제 확인' });
+    const innerButtons = within(inner).getAllByRole('button');
+    innerButtons.at(-1)!.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(innerButtons[0]);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '삭제 확인' })).toBeNull();
+    expect(closeOuter).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '바깥 편집' })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(closeOuter).toHaveBeenCalledOnce();
   });
 });
