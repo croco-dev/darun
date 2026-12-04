@@ -13,7 +13,7 @@ import {
   htmlToMarkdown,
   safeUrl,
 } from '../lib/seo/markdown-builder';
-import { contentHtml, contentMarkdown } from './markdown-content.fixture';
+import { contentHtml, contentMarkdown, mergedTableHtml, tableHtml } from './markdown-content.fixture';
 
 describe('markdown-builder helpers', () => {
   describe('escapeMarkdown', () => {
@@ -36,6 +36,99 @@ describe('markdown-builder helpers', () => {
   });
 
   describe('htmlToMarkdown', () => {
+    it('머리글과 값의 열을 보존하고 셀 안의 파이프가 열을 나누지 않게 한다', () => {
+      const rendered = new MarkdownIt({ html: true }).render(htmlToMarkdown(tableHtml));
+      expect(rendered).toContain('<thead>\n<tr>\n<th>상품</th>\n<th>가격</th>\n</tr>\n</thead>');
+      expect(rendered).toContain(
+        '<tr>\n<td>A | B</td>\n<td><a href="https://example.com/price?currency=KRW%7CUSD&amp;plan=free">무료 | Free</a></td>\n</tr>'
+      );
+      expect(rendered).toContain('<tr>\n<td><code>A\\|B</code></td>\n<td>유료</td>\n</tr>');
+    });
+
+    it('첫 열 머리글과 병합 범위가 있는 표에서 셀의 위치와 문단을 함께 남긴다', () => {
+      const rendered = new MarkdownIt({ html: true }).render(htmlToMarkdown(mergedTableHtml, 'ko'));
+      expect(rendered).not.toContain('<table>');
+      expect(rendered).toContain('<p>플랜 비교</p>');
+      expect(rendered).toContain('<strong>행 1</strong>');
+      expect(rendered).toContain('<strong>열 1 · 행 1–2 · 머리글</strong> 개인');
+      expect(rendered).toContain(
+        '<strong>열 2–3</strong></p>\n<p>무료</p>\n<p><a href="https://example.com/docs">월 1회</a></p>'
+      );
+      expect(rendered).toContain('<strong>행 2</strong>\n<ul>\n<li><strong>열 2</strong> 모바일</li>');
+      expect(rendered).toContain('<strong>열 3</strong> 웹');
+      expect(rendered).toContain('<strong>열 1 · 머리글</strong> 기업');
+      expect(rendered).toContain('<strong>열 3</strong> 유료');
+    });
+
+    it('첫 열 머리글이 있는 직사각형 표에서 첫 행을 열 머리글로 바꾸지 않는다', () => {
+      const html = '<table><tr><th>월간</th><td>무료</td></tr><tr><th>연간</th><td>유료</td></tr></table>';
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html));
+      expect(rendered).not.toContain('<table>');
+      expect(rendered).toContain(
+        '<strong>Row 2</strong>\n<ul>\n<li><strong>Column 1 · Header</strong> 연간</li>\n<li><strong>Column 2</strong> 유료</li>'
+      );
+    });
+
+    it('부호가 붙은 0 행 병합은 같은 행 그룹에서만 열을 차지한다', () => {
+      const html =
+        '<table><tbody><tr><th rowspan="-0" colspan="2">개인</th><td>웹</td></tr><tr><td>모바일</td></tr></tbody>' +
+        '<tbody><tr><th>기업</th><td>연간</td></tr></tbody></table>';
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html, 'ko'));
+      expect(rendered).toContain('<strong>열 1–2 · 행 1–2 · 머리글</strong> 개인');
+      expect(rendered).toContain('<strong>행 2</strong>\n<ul>\n<li><strong>열 3</strong> 모바일</li>');
+      expect(rendered).toContain('<strong>행 3</strong>\n<ul>\n<li><strong>열 1 · 머리글</strong> 기업</li>');
+    });
+
+    it('명시한 머리글의 위치를 보존하고 바닥글은 본문 뒤에 표시한다', () => {
+      const html =
+        '<table><thead><tr><th id="plan">플랜</th><th id="price">가격</th></tr></thead>' +
+        '<tfoot><tr><th>합계</th><td>30달러</td></tr></tfoot>' +
+        '<tbody><tr><td headers="price">10달러</td><td headers="plan">개인</td></tr></tbody></table>';
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html, 'ko'));
+      expect(rendered).not.toContain('<table>');
+      expect(rendered).toContain(
+        '<strong>행 2</strong>\n<ul>\n<li><strong>열 1 · 연결된 머리글 행 1 열 2</strong> 10달러</li>'
+      );
+      expect(rendered).toContain('<strong>열 2 · 연결된 머리글 행 1 열 1</strong> 개인');
+      expect(rendered).toContain('<strong>행 3</strong>\n<ul>\n<li><strong>열 1 · 머리글</strong> 합계</li>');
+    });
+
+    it('표 전체를 감싼 링크의 주소와 표의 행을 각각 읽을 수 있다', () => {
+      const html =
+        '<a href="https://example.com/plans"><div><table><tr><th>상품</th><th>가격</th></tr>' +
+        '<tr><td>A</td><td>무료</td></tr></table></div></a>';
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html));
+      expect(rendered).toContain('<a href="https://example.com/plans">https://example.com/plans</a>');
+      expect(rendered).toContain('<tr>\n<td>A</td>\n<td>무료</td>\n</tr>');
+    });
+
+    it('행과 열 머리글의 방향 및 그룹 범위를 보존한다', () => {
+      const html =
+        '<table><colgroup span="2"></colgroup><colgroup span="2"></colgroup>' +
+        '<thead><tr><th scope="colgroup" colspan="2">개인</th><th scope="colgroup" colspan="2">기업</th></tr>' +
+        '<tr><th scope="col">월간</th><th scope="col">연간</th><th scope="col">무료</th><th scope="col">유료</th></tr></thead>' +
+        '<tbody><tr><th scope="rowgroup">플랜</th><td>1명</td></tr><tr><th scope="row">팀</th><td>5명</td></tr></tbody>' +
+        '<tbody><tr><th scope="rowgroup">계약</th><td>별도 문의</td></tr></tbody></table>';
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html, 'ko'));
+      expect(rendered).toContain('<strong>열 1–2 · 열 그룹 머리글 열 1–2</strong> 개인');
+      expect(rendered).toContain('<strong>열 3–4 · 열 그룹 머리글 열 3–4</strong> 기업');
+      expect(rendered).toContain('<strong>열 1 · 열 머리글</strong> 월간');
+      expect(rendered).toContain('<strong>열 1 · 행 그룹 머리글 행 3–4</strong> 플랜');
+      expect(rendered).toContain('<strong>열 1 · 행 머리글</strong> 팀');
+      expect(rendered).toContain('<strong>열 1 · 행 그룹 머리글 행 5</strong> 계약');
+    });
+
+    it('나란히 병합된 셀 가운데 먼저 끝난 열은 다음 행에서 다시 사용한다', () => {
+      const html =
+        '<table><tr><th rowspan="2">개인</th><th rowspan="3">무료</th><th rowspan="3">웹</th></tr>' +
+        '<tr><td>연간</td></tr><tr><td>기업</td><td>월간</td></tr></table>';
+      const rendered = new MarkdownIt().render(htmlToMarkdown(html, 'ko'));
+      expect(rendered).toContain('<strong>행 2</strong>\n<ul>\n<li><strong>열 4</strong> 연간</li>');
+      expect(rendered).toContain(
+        '<strong>행 3</strong>\n<ul>\n<li><strong>열 1</strong> 기업</li>\n<li><strong>열 4</strong> 월간</li>'
+      );
+    });
+
     it('그림마다 이미지 바로 다음에 캡션과 출처를 둔다', () => {
       const html =
         '<figure data-editor-image=""><img src="https://example.com/search.png" alt="검색 화면"><figcaption><span>최근 검색어 확인</span> <small><a href="https://example.com/docs?a=1&amp;b=2">검색 안내</a></small></figcaption></figure>' +
@@ -385,6 +478,7 @@ describe('buildCompareMarkdown', () => {
 describe('buildMagazineMarkdown', () => {
   it('매거진 글 마크다운을 생성한다', () => {
     const md = buildMagazineMarkdown({
+      locale: 'ko',
       magazine: {
         title: '2026 AI 트렌드',
         slug: 'ai-trends-2026',

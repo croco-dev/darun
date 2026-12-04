@@ -539,6 +539,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       const products = mag.featuredProducts ?? [];
       const t = products.length ? await getTranslations({ locale, namespace: 'Magazine.info' }) : undefined;
       const body = buildMagazineMarkdown({
+        locale,
         magazine: {
           title: mag.title,
           slug: mag.slug,
@@ -546,7 +547,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
           publishedAt: mag.publishedAt,
           authorName: mag.author?.name,
         },
-        featuredProducts: t ? { title: t('featuredProducts'), locale, products } : undefined,
+        featuredProducts: t ? { title: t('featuredProducts'), products } : undefined,
       });
       // Magazines in en are noindex per ko-only magazine policy
       const noindex = locale === 'en';

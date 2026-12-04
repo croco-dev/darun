@@ -25,7 +25,7 @@ import { getClient as serverGetClient } from '../app/getServerClient';
 import en from '../messages/en.json';
 import ko from '../messages/ko.json';
 import middleware, { config } from '../middleware';
-import { contentHtml, contentMarkdown } from './markdown-content.fixture';
+import { contentHtml, contentMarkdown, mergedTableHtml, tableHtml } from './markdown-content.fixture';
 
 const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
@@ -64,7 +64,7 @@ const product = (slug: string) => ({
   slug,
   name: slug === 'alpha' ? 'Alpha 도구' : 'Beta 도구',
   summary: `${slug} 공개 요약`,
-  description: `<p>${slug} 공개 본문</p>${contentHtml}`,
+  description: `<p>${slug} 공개 본문</p>${contentHtml}${tableHtml.replace('A | B', `${slug} A | B`)}${mergedTableHtml.replace('>개인<', `>${slug} 개인<`)}`,
   updatedAt: '2026-10-01T00:00:00.000Z',
   publishedAt: '2026-09-01T00:00:00.000Z',
   tags: () => readField(slug, 'tags', [{ name: '태그' }]),
@@ -227,7 +227,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
                 id: slug,
                 slug,
                 title: '공개 매거진',
-                content: `<p>본문: ${slug}</p>${contentHtml}`,
+                content: `<p>본문: ${slug}</p>${contentHtml}${tableHtml}${mergedTableHtml}`,
                 featuredProducts:
                   slug === 'design'
                     ? [
@@ -483,6 +483,17 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(body).toContain(contentMarkdown);
     if (path[1] === 'compare') expect(body.split(contentMarkdown)).toHaveLength(3);
     const rendered = new MarkdownIt({ html: true }).render(body);
+    expect(rendered.match(/<th>가격<\/th>/g) ?? []).toHaveLength(path[1] === 'compare' ? 2 : 1);
+    const sections = path[1] === 'compare' ? rendered.split(/<h2>[12]\. /).slice(1) : [rendered];
+    const cellPrefixes = path[1] === 'compare' ? ['alpha ', 'beta '] : [path[1] === 'products' ? 'alpha ' : ''];
+    expect(sections).toHaveLength(cellPrefixes.length);
+    for (const [index, prefix] of cellPrefixes.entries()) {
+      expect(sections[index]).toContain(
+        `<tr>\n<td>${prefix}A | B</td>\n<td><a href="https://example.com/price?currency=KRW%7CUSD&amp;plan=free">무료 | Free</a></td>\n</tr>`
+      );
+      const header = path[0] === 'ko' ? '열 1 · 행 1–2 · 머리글' : 'Column 1 · Row 1–2 · Header';
+      expect(sections[index]).toContain(`<strong>${header}</strong> ${prefix}개인`);
+    }
     expect(rendered).toContain('<code>a`&lt;img src=x onerror=alert(1)&gt;</code>');
     expect(rendered).not.toContain('<img src=x');
     expect(rendered).toContain('<h3><code>&lt;script&gt;alert(3)&lt;/script&gt;</code></h3>');
