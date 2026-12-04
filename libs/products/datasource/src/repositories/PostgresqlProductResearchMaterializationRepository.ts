@@ -7,7 +7,11 @@ import {
   productInvalidArgs,
   productSlugAlreadyExists,
 } from '@darun/products-domain';
-import { PRODUCT_RESEARCH_MAX_TAGS, normalizeResearchTags } from '@darun/products-domain/research';
+import {
+  PRODUCT_RESEARCH_MAX_TAGS,
+  isResearchFeatureOnHold,
+  normalizeResearchTags,
+} from '@darun/products-domain/research';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
@@ -113,17 +117,28 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         if (!jobRow.resultJson) {
           throw productInvalidArgs('완료된 조사 결과가 없습니다.');
         }
-        if (input.features.length > 0) {
-          const features = parseProductResearchResult(jobRow.resultJson)?.features ?? [];
-          if (
-            input.featureComparisonsReviewed !== true &&
-            features.some(feature => feature.sourceComparisons?.length)
-          ) {
-            throw productInvalidArgs('화면을 새로고침하고 출처를 비교한 기능의 등록 여부를 확인해 주세요.');
+        const proposals = parseProductResearchResult(jobRow.resultJson)?.features ?? [];
+        const heldProposals = proposals.map(feature => isResearchFeatureOnHold(feature.availability?.stage));
+        if (heldProposals.some(Boolean)) {
+          for (const { proposal } of input.features) {
+            if (proposal == null || !Number.isInteger(proposal) || heldProposals[proposal] !== false) {
+              throw productInvalidArgs('조사 결과를 새로고침하고 정식 출시를 확인한 기능만 등록해 주세요.');
+            }
           }
-          if (input.featureConditionsReviewed !== true && features.some(feature => feature.scopeAnchors?.length)) {
-            throw productInvalidArgs('화면을 새로고침하고 등록할 기능의 요금제·플랫폼 조건을 확인해 주세요.');
-          }
+        }
+        if (
+          input.features.length > 0 &&
+          input.featureComparisonsReviewed !== true &&
+          proposals.some(feature => feature.sourceComparisons?.length)
+        ) {
+          throw productInvalidArgs('화면을 새로고침하고 출처를 비교한 기능의 등록 여부를 확인해 주세요.');
+        }
+        if (
+          input.features.length > 0 &&
+          input.featureConditionsReviewed !== true &&
+          proposals.some(feature => feature.scopeAnchors?.length)
+        ) {
+          throw productInvalidArgs('화면을 새로고침하고 등록할 기능의 요금제·플랫폼 조건을 확인해 주세요.');
         }
         if (new URL(jobRow.officialUrl).toString() !== input.officialUrl && input.officialUrlConfirmed !== true) {
           throw productInvalidArgs('변경한 공식 URL을 명시적으로 확인해 주세요.');

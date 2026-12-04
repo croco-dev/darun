@@ -67,6 +67,15 @@ export class ResearchFeatureSourceComparisonGraph {
   anchors: ResearchAnchorGraph[];
 }
 
+@ObjectType('ResearchFeatureAvailabilityGraph')
+export class ResearchFeatureAvailabilityGraph {
+  @Field()
+  stage: string;
+
+  @Field(() => ResearchAnchorGraph)
+  anchor: ResearchAnchorGraph;
+}
+
 @ObjectType('ResearchFeatureGraph')
 export class ResearchFeatureGraph {
   @Field()
@@ -86,6 +95,9 @@ export class ResearchFeatureGraph {
 
   @Field(() => [ResearchFeatureSourceComparisonGraph], { nullable: true })
   sourceComparisons?: ResearchFeatureSourceComparisonGraph[] | null;
+
+  @Field(() => ResearchFeatureAvailabilityGraph, { nullable: true })
+  availability?: ResearchFeatureAvailabilityGraph | null;
 
   @Field()
   evidenceType: string;
@@ -326,6 +338,9 @@ export class RetryProductResearchInput {
 
 @InputType('ReviewedResearchFeatureInput')
 export class ReviewedResearchFeatureInput {
+  @Field(() => Int, { nullable: true })
+  proposal?: number | null;
+
   @Field()
   name: string;
 
@@ -440,6 +455,9 @@ export function toProductResearchJobGraph(job: ProductResearchJobEntity): Produc
             kind,
             anchors: anchors.map(toAnchorGraph),
           })) ?? null,
+        availability: feature.availability
+          ? { stage: feature.availability.stage, anchor: toAnchorGraph(feature.availability.anchor) }
+          : null,
         evidenceType: feature.evidenceType as string,
       })),
       tags: draft.tags,

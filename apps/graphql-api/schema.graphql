@@ -1489,8 +1489,14 @@ type ResearchCategoryCandidateGraph {
   reason: String!
 }
 
+type ResearchFeatureAvailabilityGraph {
+  anchor: ResearchAnchorGraph!
+  stage: String!
+}
+
 type ResearchFeatureGraph {
   anchors: [ResearchAnchorGraph!]!
+  availability: ResearchFeatureAvailabilityGraph
   emoji: String!
   evidenceType: String!
   name: String!
@@ -1534,6 +1540,7 @@ input RetryProductResearchInput {
 input ReviewedResearchFeatureInput {
   emoji: String
   name: String!
+  proposal: Int
   summary: String!
 }
 

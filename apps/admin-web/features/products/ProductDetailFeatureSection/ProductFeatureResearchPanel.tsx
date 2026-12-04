@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { isResearchFeatureOnHold } from '@darun/products-domain/research';
 import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
 import { AdminPanel, AdminSectionBody, AdminSectionHeader } from '@darun/ui-admin';
@@ -10,7 +11,9 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
 import {
+  ResearchFeatureAvailability,
   ResearchFieldEvidence,
+  type ResearchFeatureAvailabilityEvidence,
   ResearchSourceList,
   type ResearchEvidence,
   type ResearchSource,
@@ -36,6 +39,13 @@ const WORKSPACE = gql`
           features {
             name
             summary
+            availability {
+              stage
+              anchor {
+                sourceId
+                excerpt
+              }
+            }
             evidenceType
             anchors {
               sourceId
@@ -120,7 +130,10 @@ type Workspace = {
     id: string;
     status: string;
     officialUrl: string;
-    result: { features: (FeatureText & ResearchEvidence)[]; sources: ResearchSource[] } | null;
+    result: {
+      features: (FeatureText & ResearchEvidence & { availability?: ResearchFeatureAvailabilityEvidence | null })[];
+      sources: ResearchSource[];
+    } | null;
   } | null;
   latestApplied: Applied | null;
 };
@@ -203,7 +216,8 @@ function FeatureComparison({
     evidence: feature,
   }));
   const sources = buildSources(job.result?.sources ?? [], `${baseId}-source`);
-  const selections = suggestions.flatMap((_, proposal) => {
+  const selections = suggestions.flatMap((feature, proposal) => {
+    if (isResearchFeatureOnHold(feature.availability?.stage)) return [];
     const choice = choices[proposal];
     return choice ? [{ proposal, featureId: choice === 'add' ? null : choice }] : [];
   });
@@ -237,6 +251,7 @@ function FeatureComparison({
                 <p className="text-sm text-dark-700">{feature.summary}</p>
               </div>
             </div>
+            <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
             <ResearchFieldEvidence field={fields[index]!} sources={sources}>
               {null}
             </ResearchFieldEvidence>
@@ -246,7 +261,7 @@ function FeatureComparison({
                 aria-label={`${feature.name} 반영 방법`}
                 className="min-w-0 max-w-full rounded-md border border-dark-300 bg-white p-2"
                 value={choices[index] ?? ''}
-                disabled={!canApply || busy}
+                disabled={!canApply || busy || isResearchFeatureOnHold(feature.availability?.stage)}
                 onChange={event => setChoices({ ...choices, [index]: event.target.value })}
               >
                 <option value="">기존 정보 유지</option>

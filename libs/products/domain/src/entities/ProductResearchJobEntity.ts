@@ -52,6 +52,13 @@ export type ResearchFeatureSourceComparison = {
   anchors: [ResearchAnchor, ResearchAnchor];
 };
 
+export type ResearchFeatureAvailabilityStage = 'PLANNED' | 'LIMITED_BETA' | 'RELEASED';
+
+export type ResearchFeatureAvailability = {
+  stage: ResearchFeatureAvailabilityStage;
+  anchor: ResearchAnchor;
+};
+
 export type ProductResearchSupplementResult = {
   answer: string | null;
   unresolvedReason: string | null;
@@ -93,6 +100,7 @@ export type ProductResearchDraftV1 = {
     anchors: ResearchAnchor[];
     scopeAnchors?: ResearchAnchor[];
     sourceComparisons?: ResearchFeatureSourceComparison[];
+    availability?: ResearchFeatureAvailability;
     evidenceType: ResearchEvidenceType;
   }>;
   tags: string[];

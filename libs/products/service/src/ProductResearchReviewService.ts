@@ -96,7 +96,7 @@ export class ProductResearchReviewService {
           `기능 ${index + 1} 요약은 ${PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 이내로 입력해 주세요. 현재 ${length}자, ${length - PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH}자 초과입니다.`
         );
       }
-      return feature;
+      return { ...feature, ...(inputFeature.proposal != null ? { proposal: inputFeature.proposal } : {}) };
     });
     for (const tag of input.tags) {
       const normalized = normalizeReviewedResearchText(tag);

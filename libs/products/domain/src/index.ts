@@ -139,6 +139,7 @@ export type {
   ResearchSource,
   ResearchAnchor,
   ResearchFeatureSourceComparison,
+  ResearchFeatureAvailability,
   ResearchText,
   ResearchEvidenceType,
   ResearchRelationToInput,

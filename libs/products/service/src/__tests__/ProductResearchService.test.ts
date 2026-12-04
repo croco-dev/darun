@@ -541,6 +541,66 @@ describe('ProductResearchService.buildDraftValidator', () => {
     );
   });
 
+  it('keeps announced and limited beta features pending until a release for the target is cited', () => {
+    const planned = 'Linear plans to release CSV export in March 2020.';
+    const beta = 'Linear CSV export is now available in beta to invited workspace admins.';
+    const competitor = 'Calendar has officially released CSV export.';
+    const unrelated = 'Linear has officially released offline reminders.';
+    const negated = 'It is not yet true that Linear CSV export is now generally available.';
+    const futureBeta = 'Linear will open a private beta for CSV export next month.';
+    const release = 'Linear has officially released CSV export.';
+    const sourceFixtures = [
+      source(),
+      source({ id: 'plan', url: 'https://linear.app/changelog/plan', snippet: planned }),
+      source({ id: 'beta', url: 'https://linear.app/changelog/beta', snippet: beta }),
+      source({ id: 'negated', url: 'https://linear.app/changelog/negated', snippet: negated }),
+      source({ id: 'future-beta', url: 'https://linear.app/changelog/future-beta', snippet: futureBeta }),
+      source({ id: 'unrelated', url: 'https://linear.app/changelog/reminders', snippet: unrelated }),
+      source({ id: 'other', url: 'https://other.example/calendar', snippet: competitor }),
+      source({ id: 'release', url: 'https://linear.app/changelog/release', snippet: release }),
+    ];
+    const announcement = { sourceId: 'plan', excerpt: planned, productNames: ['Linear'] };
+    const invitation = { sourceId: 'beta', excerpt: beta, productNames: ['Linear'] };
+    const otherProduct = { sourceId: 'other', excerpt: competitor, productNames: ['Calendar'] };
+    const shipped = { sourceId: 'release', excerpt: release, productNames: ['Linear'] };
+    const draft = (anchors: (typeof announcement)[]) => {
+      const payload = llmPayload();
+      return ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          features: [{ ...payload.features[0], name: 'CSV export', anchors }],
+        },
+        originalUrl: 'https://linear.app/',
+        sources: sourceFixtures,
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v5',
+      }).features[0]?.availability;
+    };
+
+    expect(draft([announcement])).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: planned } });
+    expect(draft([{ sourceId: 'future-beta', excerpt: futureBeta, productNames: ['Linear'] }])).toMatchObject({
+      stage: 'PLANNED',
+      anchor: { excerpt: futureBeta },
+    });
+    expect(
+      draft([
+        { sourceId: 'negated', excerpt: 'Linear CSV export is now generally available.', productNames: ['Linear'] },
+      ])
+    ).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: negated } });
+    expect(draft([announcement, invitation, otherProduct])).toMatchObject({
+      stage: 'LIMITED_BETA',
+      anchor: { excerpt: beta },
+    });
+    expect(
+      draft([announcement, { sourceId: 'unrelated', excerpt: unrelated, productNames: ['Linear'] }])
+    ).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: planned } });
+    expect(draft([announcement, invitation, shipped])).toMatchObject({
+      stage: 'RELEASED',
+      anchor: { excerpt: release },
+    });
+  });
+
   it('제품을 명시하지 않은 같은 호스트의 발췌는 제품 확인이 필요한 상태로 남긴다', () => {
     const draft = ProductResearchService.buildDraftValidator({
       raw: llmPayload(),
