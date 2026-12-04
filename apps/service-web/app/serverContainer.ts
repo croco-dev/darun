@@ -1,4 +1,4 @@
-import { HttpLink, InMemoryCache } from '@apollo/client';
+import { type ApolloLink, HttpLink, InMemoryCache } from '@apollo/client';
 import { magazineProductSchemaCompatibility } from '@darun/magazines-shell/schema-compatibility';
 import { alternativeDetailsSchemaCompatibility } from '@darun/products-shell';
 
@@ -36,9 +36,15 @@ class Container {
       credentials: 'include',
     });
   }
-  get serverApolloClient() {
+  createServerApolloClient(beforeHttpLink?: ApolloLink) {
     return createApolloClient(
-      [createTimeoutLink(), magazineProductSchemaCompatibility, alternativeDetailsSchemaCompatibility, this.httpLink],
+      [
+        createTimeoutLink(),
+        magazineProductSchemaCompatibility,
+        alternativeDetailsSchemaCompatibility,
+        ...(beforeHttpLink ? [beforeHttpLink] : []),
+        this.httpLink,
+      ],
       new InMemoryCache()
     );
   }
