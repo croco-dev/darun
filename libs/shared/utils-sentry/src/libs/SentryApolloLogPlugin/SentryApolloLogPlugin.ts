@@ -25,6 +25,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['saveAdminProductTranslationOverride', ['value']],
   ['correctAdminCompany', ['memo', 'referenceUrl']],
   ['setAdminProductVisibility', ['reason', 'requestId']],
+  ['createProductFlow', ['requestId']],
   ['setProductFeatureArchived', ['note']],
   ['updateManualAlternativeDescription', ['reasonKo', 'differenceKo', 'reasonEn', 'differenceEn']],
   ['replaceProductScreenshotImage', ['imageUrl', 'imageAlt']],

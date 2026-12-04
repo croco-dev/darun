@@ -55,6 +55,7 @@ export class ProductFlowMutationResolver {
 
     const savedFlow = await this.createProductFlowUseCase.execute({
       productId: product.id,
+      requestId: input.requestId ?? undefined,
       title: input.title,
       description: input.description,
       platform: input.platform,

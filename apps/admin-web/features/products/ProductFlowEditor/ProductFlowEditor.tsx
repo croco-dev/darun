@@ -1,6 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   CreateProductFlowOnEditorDocument,
@@ -13,7 +14,7 @@ import {
 import { ArrowDown, ArrowUp, Button, Check, ImageOff, Loader2, Plus, X } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminSelect } from '@darun/ui-admin';
 import { notifications } from '@mantine/notifications';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 gql`
   query GetProductScreenshotsOnFlowEditor($slug: String!) {
@@ -110,6 +111,18 @@ const FLOW_TYPE_OPTIONS: Array<{ value: VisualFlowType; label: string }> = [
 const MIN_STEPS = 2;
 const MAX_STEPS = 50;
 
+function rejectsFlowRequestIdBeforeExecution(error: unknown) {
+  if (!CombinedGraphQLErrors.is(error) || error.errors.length !== 1) return false;
+
+  const [entry] = error.errors;
+  return (
+    !entry.path &&
+    entry.extensions?.code === 'BAD_USER_INPUT' &&
+    entry.message.startsWith('Variable "$input" got invalid value ') &&
+    entry.message.endsWith('; Field "requestId" is not defined by type "CreateProductFlowInput".')
+  );
+}
+
 function StepImage({ src, alt }: { src: string; alt: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = Boolean(src && failedSrc === src);
@@ -138,6 +151,11 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const [hydratedFromServer, setHydratedFromServer] = useState(!isEdit);
   const [saving, setSaving] = useState(false);
   const [pickMode, setPickMode] = useState(false);
+  const [legacyCreateUnconfirmed, setLegacyCreateUnconfirmed] = useState(false);
+  const saveInFlight = useRef(false);
+  const createRequestId = useRef<string | null>(null);
+  const legacyCreateSent = useRef(false);
+  const createFailureNotification = useRef<string | undefined>(undefined);
 
   const screenshotsResult = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
   const flowResult = useQuery(GetProductFlowOnEditorDocument, {
@@ -242,12 +260,13 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     (!isEdit || matchesProduct) &&
     hydratedFromServer &&
     !saving &&
+    !legacyCreateUnconfirmed &&
     title.trim().length > 0 &&
     steps.length >= MIN_STEPS &&
     steps.length <= MAX_STEPS;
 
   const handleSave = async () => {
-    if (!canSave) {
+    if (!canSave || saveInFlight.current || legacyCreateSent.current) {
       return;
     }
     const input = {
@@ -260,14 +279,25 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
         caption: step.caption.trim(),
       })),
     };
+    saveInFlight.current = true;
     setSaving(true);
     try {
       let savedId = flowId;
       if (isEdit && flowId) {
         await updateFlow({ variables: { input: { id: flowId, ...input } } });
       } else {
-        const result = await createFlow({
-          variables: { input: { productSlug: slug, ...input } },
+        const firstAttempt = createRequestId.current === null;
+        const requestId = (createRequestId.current ??= crypto.randomUUID());
+        if (createFailureNotification.current) {
+          notifications.hide(createFailureNotification.current);
+          createFailureNotification.current = undefined;
+        }
+        const createInput = { productSlug: slug, ...input };
+        const result = await createFlow({ variables: { input: { ...createInput, requestId } } }).catch(error => {
+          // A previous attempt may already have committed on a newer API.
+          if (!firstAttempt || !rejectsFlowRequestIdBeforeExecution(error)) throw error;
+          legacyCreateSent.current = true;
+          return createFlow({ variables: { input: createInput } });
         });
         savedId = result.data?.createProductFlow?.flow?.id;
       }
@@ -280,21 +310,35 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           },
         });
         onSaved(savedId);
+      } else if (legacyCreateSent.current) {
+        setLegacyCreateUnconfirmed(true);
       } else {
-        notifications.show({
+        createFailureNotification.current = notifications.show({
           title: '저장 실패',
           message: '플로 생성 결과를 확인할 수 없습니다.',
           color: 'red',
         });
       }
-    } catch {
+    } catch (error) {
       // 실패 시 편집 내용을 보존한다. 오류 안내만 표시한다.
-      notifications.show({
+      if (legacyCreateSent.current) {
+        setLegacyCreateUnconfirmed(true);
+        return;
+      }
+      const registrationConflict =
+        !isEdit &&
+        CombinedGraphQLErrors.is(error) &&
+        error.errors.some(item => item.extensions?.code === 'IDEMPOTENCY_KEY_CONFLICT');
+      const notificationId = notifications.show({
         title: '저장 실패',
-        message: '플로를 저장하지 못했습니다. 입력 내용을 확인한 뒤 다시 시도해 주세요.',
+        message: registrationConflict
+          ? '이미 저장된 플로와 입력 내용이 다릅니다. 상품 상세의 플로 목록에서 저장된 항목을 확인해 주세요.'
+          : '플로를 저장하지 못했습니다. 입력 내용을 확인한 뒤 다시 시도해 주세요.',
         color: 'red',
       });
+      if (!isEdit) createFailureNotification.current = notificationId;
     } finally {
+      saveInFlight.current = false;
       setSaving(false);
     }
   };
@@ -570,6 +614,11 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
         </ol>
       </div>
 
+      {legacyCreateUnconfirmed && (
+        <p role="alert" className="text-sm text-red-700">
+          플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2">
         <Button
           type="button"

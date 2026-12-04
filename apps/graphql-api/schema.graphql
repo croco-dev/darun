@@ -675,6 +675,7 @@ input CreateProductFlowInput {
   flowType: VisualFlowType!
   platform: VisualPlatform!
   productSlug: String!
+  requestId: String
   steps: [ProductFlowStepInput!]!
   title: String!
 }

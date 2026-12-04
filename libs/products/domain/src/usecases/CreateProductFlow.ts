@@ -97,6 +97,7 @@ export class CreateProductFlow {
     platform,
     flowType,
     steps,
+    requestId,
   }: {
     productId: string;
     title: string;
@@ -104,7 +105,11 @@ export class CreateProductFlow {
     platform: string;
     flowType: string;
     steps: ProductFlowStepInput[];
+    requestId?: string;
   }): Promise<ProductFlow> {
+    if (requestId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
+      throw productFlowInvalidArgs('플로 등록 요청 ID는 UUID 형식이어야 합니다.');
+    }
     const draft = buildFlowDraft({ title, description, platform, flowType, steps });
 
     return this.productFlowRepository.insert(
@@ -116,7 +121,8 @@ export class CreateProductFlow {
         flowType: draft.flowType,
         steps: draft.steps,
       }),
-      lockedScreenshots => validateFlowSteps(lockedScreenshots, draft.steps, { productId, platform: draft.platform })
+      lockedScreenshots => validateFlowSteps(lockedScreenshots, draft.steps, { productId, platform: draft.platform }),
+      requestId
     );
   }
 }

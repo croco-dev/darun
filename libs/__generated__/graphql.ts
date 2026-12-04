@@ -155,6 +155,7 @@ export type CreateProductFlowInput = {
   flowType: VisualFlowType;
   platform: VisualPlatform;
   productSlug: string;
+  requestId?: string | null | undefined;
   steps: Array<ProductFlowStepInput>;
   title: string;
 };

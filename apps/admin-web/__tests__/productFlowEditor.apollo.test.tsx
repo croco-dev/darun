@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
+import { ApolloClient, ApolloLink, HttpLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { notifications } from '@mantine/notifications';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -7,7 +7,7 @@ import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductFlowEditor } from '../features/products/ProductFlowEditor/ProductFlowEditor';
 
-vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
+vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn(), hide: vi.fn() } }));
 
 const clients: ApolloClient[] = [];
 afterEach(() => {
@@ -169,7 +169,7 @@ it.each(['create', 'update'] as const)('recovers the %s screenshot read without 
   expect(writes).toEqual([
     {
       input: {
-        ...(mode === 'create' ? { productSlug: 'fixture-product' } : { id: 'flow' }),
+        ...(mode === 'create' ? { productSlug: 'fixture-product', requestId: expect.any(String) } : { id: 'flow' }),
         title: '보존할 제목',
         description: '보존할 설명',
         platform: 'WEB',
@@ -199,6 +199,123 @@ it.each(['create', 'update'] as const)('distinguishes a successful empty screens
   expect(screen.queryByText('스크린샷을 불러오지 못했습니다.')).toBeNull();
   expect(screen.getByRole('button', { name: '단계 추가' }).matches(':disabled')).toBe(true);
   if (mode === 'update') expect(screen.getByRole('img', { name: '첫 화면' })).toBeTruthy();
+});
+
+async function prepareCreate(respond: (input: Record<string, unknown>, attempt: number) => Response) {
+  const writes: Record<string, unknown>[] = [];
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new HttpLink({
+      uri: 'https://fixture.invalid/graphql',
+      fetch: async (_url, init) => {
+        if (typeof init?.body !== 'string') throw new Error('Expected a GraphQL JSON request body');
+        const { operationName, variables } = JSON.parse(init.body) as {
+          operationName: string;
+          variables: { input: Record<string, unknown> };
+        };
+        if (operationName === 'GetProductScreenshotsOnFlowEditor') {
+          return Response.json({
+            data: { tempProductBySlug: { __typename: 'Product', id: 'product', screenshots } },
+          });
+        }
+        writes.push(variables.input);
+        return respond(variables.input, writes.length);
+      },
+    }),
+  });
+  clients.push(client);
+  const onSaved = vi.fn();
+  render(
+    <ApolloProvider client={client}>
+      <ProductFlowEditor slug="fixture-product" onSaved={onSaved} onCancel={vi.fn()} />
+    </ApolloProvider>
+  );
+  fireEvent.change(await screen.findByLabelText('제목'), { target: { value: '저장할 제목' } });
+  const addStep = screen.getByRole('button', { name: '단계 추가' });
+  await waitFor(() => expect(addStep.matches(':disabled')).toBe(false));
+  for (const name of ['첫 화면', '둘째 화면']) {
+    fireEvent.click(addStep);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
+  }
+  return { writes, onSaved, save: screen.getByRole('button', { name: '플로 등록' }) };
+}
+
+const createdFlow = (id: string) =>
+  Response.json({ data: { createProductFlow: { flow: { __typename: 'ProductFlow', id } } } });
+
+const oldSchemaRejection = () =>
+  Response.json(
+    {
+      errors: [
+        {
+          message:
+            'Variable "$input" got invalid value { ... }; Field "requestId" is not defined by type "CreateProductFlowInput".',
+          extensions: { code: 'BAD_USER_INPUT' },
+        },
+      ],
+    },
+    { status: 400, headers: { 'content-type': 'application/graphql-response+json' } }
+  );
+
+it('opens the original flow when a committed create loses its first response', async () => {
+  vi.mocked(notifications.show).mockReturnValueOnce('create-failure');
+  const saved = new Map<unknown, string>();
+  const { onSaved, save } = await prepareCreate((input, attempt) => {
+    const key = input.requestId ?? `unkeyed-${attempt}`;
+    const id = saved.get(key) ?? `flow-${saved.size + 1}`;
+    saved.set(key, id);
+    if (attempt === 1) throw new Error('response lost after commit');
+    return createdFlow(id);
+  });
+  fireEvent.click(save);
+  await waitFor(() => expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ title: '저장 실패' })));
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('저장할 제목');
+  fireEvent.click(save);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(onSaved).toHaveBeenCalledWith('flow-1');
+  expect(notifications.hide).toHaveBeenCalledWith('create-failure');
+  expect([...saved.values()]).toEqual(['flow-1']);
+});
+
+it.each(['success', 'response lost'] as const)(
+  'uses the old schema once after a pre-execution rejection (%s)',
+  async outcome => {
+    const { onSaved, save, writes } = await prepareCreate((input, attempt) => {
+      if (attempt === 1) return oldSchemaRejection();
+      expect(input).not.toHaveProperty('requestId');
+      if (outcome === 'response lost') throw new Error('legacy response lost after commit');
+      return createdFlow('legacy-flow');
+    });
+    fireEvent.click(save);
+    if (outcome === 'success') {
+      await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith('legacy-flow'));
+    } else {
+      expect((await screen.findByRole('alert')).textContent).toContain('다시 등록하기 전에');
+      expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('저장할 제목');
+      expect(save.matches(':disabled')).toBe(true);
+      fireEvent.click(save);
+      expect(onSaved).not.toHaveBeenCalled();
+    }
+    expect(writes).toHaveLength(2);
+    const { requestId, ...draft } = writes[0];
+    expect(requestId).toEqual(expect.any(String));
+    expect(writes[1]).toEqual(draft);
+  }
+);
+
+it('does not fall back to a keyless request after an earlier write could have committed', async () => {
+  const { onSaved, save, writes } = await prepareCreate((_input, attempt) => {
+    if (attempt === 1) throw new Error('response lost after keyed commit');
+    return oldSchemaRejection();
+  });
+  fireEvent.click(save);
+  await waitFor(() => expect(notifications.show).toHaveBeenCalledTimes(1));
+  fireEvent.click(save);
+  await waitFor(() => expect(notifications.show).toHaveBeenCalledTimes(2));
+  expect(writes).toEqual([writes[0], writes[0]]);
+  expect(writes[0]).toHaveProperty('requestId', expect.any(String));
+  expect(onSaved).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -305,7 +422,7 @@ it.each([
   expect(writes).toEqual([
     {
       input: {
-        ...(mode === 'create' ? { productSlug: 'fixture-product' } : { id: 'flow' }),
+        ...(mode === 'create' ? { productSlug: 'fixture-product', requestId: expect.any(String) } : { id: 'flow' }),
         title: '저장할 제목',
         description: '저장할 설명',
         platform: 'WEB',

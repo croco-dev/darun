@@ -10,11 +10,15 @@ import {
   type VisualFlowSummary,
   type VisualScreenshotFlow,
   productFlowNotFound,
+  productIdempotencyKeyConflict,
 } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import { and, asc, count, desc, eq, gt, inArray, lt, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Inject, Service } from 'typedi';
+import { ulid } from 'ulid';
+import { createHash } from 'node:crypto';
+import { productFlowRegistrations } from '../entities/ProductFlowRegistrationSchema';
 import { productFlowSteps, productFlows } from '../entities/ProductFlowsSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
@@ -186,27 +190,49 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
 
   async insert(
     flow: ProductFlow,
-    validateSteps: (lockedScreenshots: ProductScreenshot[]) => void
+    validateSteps: (lockedScreenshots: ProductScreenshot[]) => void,
+    requestId?: string
   ): Promise<ProductFlow> {
+    const { productId, title, description, platform, flowType, steps } = flow;
+    const id = flow.id ?? ulid();
     return this.db.transaction(async tx => {
-      const finishContentWrite = await beginProductContentWrite(tx, flow.productId);
+      const finishContentWrite = await beginProductContentWrite(tx, productId);
+      if (requestId !== undefined) {
+        const inputFingerprint = createHash('sha256')
+          .update(JSON.stringify({ title, description, platform, flowType, steps }))
+          .digest('hex');
+        const [registration] = await tx
+          .insert(productFlowRegistrations)
+          .values({ requestId, productId, flowId: id, inputFingerprint })
+          .onConflictDoNothing({ target: productFlowRegistrations.requestId })
+          .returning({ requestId: productFlowRegistrations.requestId });
+        if (!registration) {
+          const [previous] = await tx
+            .select()
+            .from(productFlowRegistrations)
+            .where(eq(productFlowRegistrations.requestId, requestId));
+          if (previous?.productId !== productId || previous.inputFingerprint !== inputFingerprint) {
+            throw productIdempotencyKeyConflict('같은 등록 요청 ID에 다른 플로 정보가 전달되었습니다.');
+          }
+          const [existingFlow] = await tx
+            .select()
+            .from(productFlows)
+            .where(and(eq(productFlows.id, previous.flowId), eq(productFlows.productId, productId)));
+          if (!existingFlow) throw productFlowNotFound();
+          return toDomain(existingFlow, await this.findSteps(tx, existingFlow.id));
+        }
+      }
+
       const locked = await this.lockStepScreenshots(
         tx,
-        flow.productId,
-        flow.steps.map(step => step.screenshotId)
+        productId,
+        steps.map(step => step.screenshotId)
       );
       validateSteps(locked);
 
       const insertedFlows = await tx
         .insert(productFlows)
-        .values({
-          id: flow.id,
-          productId: flow.productId,
-          title: flow.title,
-          description: flow.description,
-          platform: flow.platform,
-          flowType: flow.flowType,
-        })
+        .values({ id, productId, title, description, platform, flowType })
         .returning();
 
       const insertedFlow = insertedFlows[0];
@@ -215,7 +241,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       }
 
       await tx.insert(productFlowSteps).values(
-        flow.steps.map((step, index) => ({
+        steps.map((step, index) => ({
           flowId: insertedFlow.id,
           screenshotId: step.screenshotId,
           position: index,
