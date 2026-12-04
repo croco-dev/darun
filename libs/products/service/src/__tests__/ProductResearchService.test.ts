@@ -24,7 +24,7 @@ function source(overrides: Partial<NormalizedResearchSource> = {}): NormalizedRe
   };
 }
 
-function llmPayload() {
+function llmPayload(featureSourceId = 's1') {
   return {
     name: 'Linear',
     nameAnchors: [{ sourceId: 's1', excerpt: 'Linear는 이슈' }],
@@ -36,7 +36,7 @@ function llmPayload() {
         name: '이슈 관리',
         summary: '이슈를 빠르게 관리',
         emoji: '✨',
-        anchors: [{ sourceId: 's1', excerpt: '빠르게 이슈를 관리합니다' }],
+        anchors: [{ sourceId: featureSourceId, excerpt: '빠르게 이슈를 관리합니다' }],
         scopeAnchors: [],
         sourceComparisons: [],
       },
@@ -104,104 +104,106 @@ describe('quoted comparison conditions', () => {
 });
 
 describe('ProductResearchService.buildDraftValidator', () => {
-  it.each([
-    [
-      'CONFLICT',
-      'CSV export',
-      'Linear includes CSV export at no charge on the Business plan.',
-      'Linear charges extra for CSV export on its Business plan.',
-    ],
-    [
-      'CONFLICT',
-      'CSV export',
-      'Linear includes CSV export at no charge on the Business plan.',
-      'Linear does not include CSV export for free on the Business plan; a paid subscription is required.',
-    ],
-    [
-      'CONFLICT',
-      'CSV export',
-      'Linear offers free CSV export on the Business plan.',
-      'Linear offers no free CSV export on the Business plan.',
-    ],
-    [
-      'CONFLICT',
-      'CSV export',
-      'Linear offers CSV export on the Business plan for free.',
-      'Linear offers paid CSV export on the Business plan.',
-    ],
-    [
-      'CONFLICT',
-      'CSV 내보내기',
-      'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공합니다.',
-      'Linear에서는 Business 플랜에서 CSV 내보내기에 별도 비용을 부과합니다.',
-    ],
-    [
-      'CONFLICT',
-      'CSV 내보내기',
-      'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공합니다.',
-      'Linear에서는 Business 플랜에서 CSV 내보내기가 무료가 아닙니다.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV export',
-      'Linear includes CSV export at no charge on the Personal plan.',
-      'Linear requires a paid subscription for CSV export on the Business plan.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV export',
-      'On the Personal Plus plan, Linear offers free CSV export.',
-      'On the Business Plus plan, Linear charges an additional fee for CSV export.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV export',
-      'In the EU, Linear offers free CSV export.',
-      'In the US, Linear charges for CSV export on the Business plan.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV export',
-      'Linear offers EU users free CSV export on the Business plan.',
-      'Linear offers US users paid CSV export on the Business plan.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV 내보내기',
-      'Linear는 일본에서 CSV 내보내기를 무료로 제공합니다.',
-      'Linear는 미국에서 CSV 내보내기에 별도 비용을 부과합니다.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV 내보내기',
-      'Linear는 독일에서 CSV 내보내기를 무료로 제공합니다.',
-      'Linear는 프랑스에서 CSV 내보내기에 별도 비용을 부과합니다.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV export',
-      'During 2025, Linear offers free CSV export.',
-      'During 2026, Linear charges for CSV export on the Business plan.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      '채팅',
-      'Linear는 Personal 플랜에서 채팅 기능을 무료로 제공합니다.',
-      'Linear는 Business 플랜에서 채팅 기능에 별도의 비용을 부과합니다.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      '템플릿',
-      'Linear는 Personal 플랜에서 템플릿을 무료로 제공합니다.',
-      'Linear는 Business 플랜에서 템플릿에 별도의 결제가 필요합니다.',
-    ],
-    [
-      'DIFFERENT_CONDITIONS',
-      'CSV 내보내기',
-      'Linear는 개인용 요금제에서 CSV 내보내기를 무료로 제공합니다.',
-      'Linear는 기업용 요금제에서 CSV 내보내기에 별도 비용을 부과합니다.',
-    ],
-  ])('같은 기능의 출처별 원문을 %s 쌍으로 보존한다', (kind, featureName, firstExcerpt, secondExcerpt) => {
+  const csvExport = 'CSV export';
+  const csvExportKo = 'CSV 내보내기';
+  const businessWithoutFee = 'Linear includes CSV export at no charge on the Business plan.';
+  const businessWithoutFeeKo = 'Linear는 Business 플랜에서 CSV 내보내기를 무료로 제공합니다.';
+
+  type ComparisonFixture = readonly [feature: string, first: string, second: string];
+  const comparisonsByKind: Record<'CONFLICT' | 'DIFFERENT_CONDITIONS', Record<string, ComparisonFixture>> = {
+    CONFLICT: {
+      possessivePlanName: [csvExport, businessWithoutFee, 'Linear charges extra for CSV export on its Business plan.'],
+      negatedFreeFeature: [
+        csvExport,
+        businessWithoutFee,
+        'Linear does not include CSV export for free on the Business plan; a paid subscription is required.',
+      ],
+      noFreeOffer: [
+        csvExport,
+        'Linear offers free CSV export on the Business plan.',
+        'Linear offers no free CSV export on the Business plan.',
+      ],
+      paidFeatureOffer: [
+        csvExport,
+        'Linear offers CSV export on the Business plan for free.',
+        'Linear offers paid CSV export on the Business plan.',
+      ],
+      koreanAdditionalFee: [
+        csvExportKo,
+        businessWithoutFeeKo,
+        'Linear에서는 Business 플랜에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+      koreanFreeDenial: [
+        csvExportKo,
+        businessWithoutFeeKo,
+        'Linear에서는 Business 플랜에서 CSV 내보내기가 무료가 아닙니다.',
+      ],
+    },
+    DIFFERENT_CONDITIONS: {
+      paidSubscription: [
+        csvExport,
+        'Linear includes CSV export at no charge on the Personal plan.',
+        'Linear requires a paid subscription for CSV export on the Business plan.',
+      ],
+      multiWordPlanNames: [
+        csvExport,
+        'On the Personal Plus plan, Linear offers free CSV export.',
+        'On the Business Plus plan, Linear charges an additional fee for CSV export.',
+      ],
+      regionBeforeClaim: [
+        csvExport,
+        'In the EU, Linear offers free CSV export.',
+        'In the US, Linear charges for CSV export on the Business plan.',
+      ],
+      regionalUserCohorts: [
+        csvExport,
+        'Linear offers EU users free CSV export on the Business plan.',
+        'Linear offers US users paid CSV export on the Business plan.',
+      ],
+      koreanRegionParticles: [
+        csvExportKo,
+        'Linear는 일본에서 CSV 내보내기를 무료로 제공합니다.',
+        'Linear는 미국에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+      koreanEuropeanRegions: [
+        csvExportKo,
+        'Linear는 독일에서 CSV 내보내기를 무료로 제공합니다.',
+        'Linear는 프랑스에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+      differentYears: [
+        csvExport,
+        'During 2025, Linear offers free CSV export.',
+        'During 2026, Linear charges for CSV export on the Business plan.',
+      ],
+      chatFeatureNoun: [
+        '채팅',
+        'Linear는 Personal 플랜에서 채팅 기능을 무료로 제공합니다.',
+        'Linear는 Business 플랜에서 채팅 기능에 별도의 비용을 부과합니다.',
+      ],
+      templateSeparatePayment: [
+        '템플릿',
+        'Linear는 Personal 플랜에서 템플릿을 무료로 제공합니다.',
+        'Linear는 Business 플랜에서 템플릿에 별도의 결제가 필요합니다.',
+      ],
+      localizedPlanNames: [
+        csvExportKo,
+        'Linear는 개인용 요금제에서 CSV 내보내기를 무료로 제공합니다.',
+        'Linear는 기업용 요금제에서 CSV 내보내기에 별도 비용을 부과합니다.',
+      ],
+    },
+  };
+  const comparisonCases = Object.entries(comparisonsByKind).flatMap(([kind, fixtures]) =>
+    Object.entries(fixtures).map(([name, [featureName, firstExcerpt, secondExcerpt]]) => ({
+      name,
+      kind,
+      featureName,
+      firstExcerpt,
+      secondExcerpt,
+    }))
+  );
+
+  it.each(comparisonCases)('비교 발췌를 출처와 함께 보존한다 ($kind, $name)', fixture => {
+    const { kind, featureName, firstExcerpt, secondExcerpt } = fixture;
     const unrelatedExcerpt = 'Linear imports from Calendar, and Calendar charges extra for CSV export on Business.';
     const otherProductExcerpt = 'Calendar does not offer free CSV export.';
     const otherFeatureExcerpt = 'Linear charges for PDF export plus CSV import on the Business plan.';
@@ -238,7 +240,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
         },
         originalUrl: extra?.originalUrl ?? 'https://linear.app/',
         sources: [
-          source({ extraSnippets: [firstExcerpt, '빠르게 이슈를 관리합니다', ...(extra?.first ? [extra.first] : [])] }),
+          source({
+            extraSnippets: [firstExcerpt, '빠르게 이슈를 관리합니다', ...(extra?.first ? [extra.first] : [])],
+          }),
           source({
             id: 'pricing',
             url: extra?.secondUrl ?? 'https://linear.app/pricing',
@@ -1432,28 +1436,7 @@ describe('ProductResearchService.executeResearch', () => {
       { title: '외부 리뷰 A', url: 'https://a.example/review', description: 'Linear는 이슈 트래킹 도구입니다' },
       { title: '외부 리뷰 B', url: 'https://b.example/review', description: '빠르게 이슈를 관리합니다' },
     ];
-    const payload = overrides.payload ?? {
-      name: 'Linear',
-      nameAnchors: [{ sourceId: 's1', excerpt: 'Linear는 이슈' }],
-      summary: '이슈 트래킹 도구',
-      summaryAnchors: [{ sourceId: 's1', excerpt: '이슈 트래킹 도구입니다' }],
-      categoryCandidates: [],
-      features: [
-        {
-          name: '이슈 관리',
-          summary: '이슈를 빠르게 관리',
-          emoji: '✨',
-          anchors: [{ sourceId: 's3', excerpt: '빠르게 이슈를 관리합니다' }],
-          scopeAnchors: [],
-          sourceComparisons: [],
-        },
-      ],
-      tags: ['협업'],
-      companyCandidate: null,
-      alternativeCandidates: [],
-      suggestedSlug: 'linear',
-      warnings: [],
-    };
+    const payload = overrides.payload ?? llmPayload('s3');
     const sources = normalizeResearchSources(
       searchResults.map(result => ({
         title: result.title,

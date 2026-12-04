@@ -690,6 +690,7 @@ suite('Claimed configuration attempts in dedicated PostgreSQL', () => {
           emoji: '✨',
           anchors: [anchor],
           scopeAnchors: [],
+          sourceComparisons: [],
         })),
         tags: [],
         companyCandidate: {
