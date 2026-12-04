@@ -3,7 +3,11 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
-import { getMagazineBackgroundFileError, MAGAZINE_BACKGROUND_FILE_ACCEPT } from '@darun/magazines-feature';
+import {
+  getMagazineLengthErrors,
+  getMagazineBackgroundFileError,
+  MAGAZINE_BACKGROUND_FILE_ACCEPT,
+} from '@darun/magazines-feature';
 import { MagazineArticle } from '@darun/magazines-shell';
 import {
   MagazineOnAdminEditorDocument,
@@ -106,6 +110,9 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [publishedAt, setPublishedAt] = useState(magazine.publishedAt);
   const [busy, setBusy] = useState<'save' | 'publish' | 'reload' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showFieldErrors, setShowFieldErrors] = useState(false);
+  const fieldErrors = getMagazineLengthErrors({ title: values.title.trim(), summary: values.summary });
+  if (!values.title.trim()) fieldErrors.title = '글 제목을 입력해주세요.';
   const [message, setMessage] = useState<string | null>(null);
   const pending = useRef(false);
   const imageUploadPending = useRef(false);
@@ -166,16 +173,15 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     if (isPending() || !dirty || conflict) return;
     const { title, summary, content, backgroundImageUrl } = values;
     const tableError = textDirty ? getEditorTableError(content) : null;
-    const titleError = textDirty && !title.trim() ? '글 제목을 입력해주세요.' : null;
-    const validationError = tableError ?? titleError;
-    if (validationError) {
-      setError(validationError);
+    setMessage(null);
+    setShowFieldErrors(textDirty);
+    if (tableError || (textDirty && (fieldErrors.title || fieldErrors.summary))) {
+      setError(tableError);
       return;
     }
     pending.current = true;
     setBusy('save');
     setError(null);
-    setMessage(null);
     try {
       const { data } = await edit({
         variables: {
@@ -321,7 +327,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           </a>
         )}
       </div>
-      <AdminField label="글 제목">
+      <AdminField label="글 제목" error={showFieldErrors && fieldErrors.title}>
         <AdminInput
           value={values.title}
           disabled={!!busy}
@@ -331,7 +337,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           }}
         />
       </AdminField>
-      <AdminField label="한 줄 요약">
+      <AdminField label="한 줄 요약" error={showFieldErrors && fieldErrors.summary}>
         <AdminInput
           value={values.summary}
           disabled={!!busy}

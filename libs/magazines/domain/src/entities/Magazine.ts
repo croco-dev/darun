@@ -1,3 +1,5 @@
+import { magazineSlugFromTitle } from '../slug/isValidMagazineSlug';
+
 export class Magazine {
   public id: string;
   public revision: number;
@@ -37,7 +39,7 @@ export class Magazine {
     authorId: string;
   }) {
     this.revision = revision;
-    this.slug = slug ?? title.toLowerCase().replace(/ /g, '-');
+    this.slug = slug ?? magazineSlugFromTitle(title);
     this.title = title;
     this.summary = summary;
     this.content = content;

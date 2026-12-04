@@ -98,6 +98,8 @@ it('preserves a failed creation for retry and prevents another write after succe
 });
 
 it.each([
+  { title: 'İ'.repeat(76), slug: '' },
+  { title: '유효한 제목', slug: '🙂'.repeat(151) },
   { title: '유효한 제목', slug: '.' },
   { title: '유효한 제목', slug: ' .. ' },
   { title: '.', slug: '' },
@@ -122,5 +124,42 @@ it.each([
   expect(request).not.toHaveBeenCalled();
   expect(result.current.form.values).toMatchObject({ ...values, summary: '보존할 요약' });
   expect(navigate).not.toHaveBeenCalled();
+  client.stop();
+});
+
+it('정규화한 제목·요약의 한도를 안내하고 짧은 주소로 초안을 저장한다', async () => {
+  const request = vi.fn<ApolloLink.RequestHandler>(
+    () =>
+      new Observable(observer => {
+        observer.next({ data: { createMagazine: { magazine: { __typename: 'Magazine', id: 'm', slug: 'short' } } } });
+        observer.complete();
+      })
+  );
+  const client = new ApolloClient({ cache: new InMemoryCache(), link: new ApolloLink(request) });
+  const { result } = renderHook(() => useWriteMagazine(), {
+    wrapper: ({ children }) => <ApolloProvider client={client}>{children}</ApolloProvider>,
+  });
+  const title = '🙂'.repeat(255);
+  const summary = '한'.repeat(255);
+  await act(async () => {
+    result.current.form.setValues({ title: title + '끝', summary: summary + '끝', slug: '' });
+  });
+  await act(async () => {
+    await result.current.handleSubmit(result.current.form.values);
+  });
+  expect(result.current.form.errors).toMatchObject({
+    title: expect.any(String),
+    summary: expect.any(String),
+    slug: expect.any(String),
+  });
+  expect(request).not.toHaveBeenCalled();
+  await act(async () => {
+    result.current.form.setValues({ title: ' ' + title + ' ', summary: summary + ' ', slug: ' short ' });
+  });
+  await act(async () => {
+    await result.current.handleSubmit(result.current.form.values);
+  });
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith('/magazines/edit?slug=short');
   client.stop();
 });

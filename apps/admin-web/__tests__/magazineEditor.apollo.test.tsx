@@ -103,6 +103,42 @@ const flush = async (fn: () => void) => {
 };
 
 describe('magazine draft editor with real Apollo operations', () => {
+  it('한도를 넘은 제목과 요약은 입력란에서 안내하고 고친 값만 기존 주소에 저장한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    const title = screen.getByLabelText<HTMLInputElement>('글 제목');
+    const summary = screen.getByLabelText<HTMLInputElement>('한 줄 요약');
+    const save = screen.getByRole('button', { name: '저장' });
+    const max = '🙂'.repeat(255);
+    fireEvent.change(title, { target: { value: max + '가' } });
+    fireEvent.change(summary, { target: { value: max + ' ' } });
+    fireEvent.click(save);
+    for (const field of [title, summary]) {
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toContain('255');
+    }
+    expect(summary.value).toBe(max + ' ');
+    expect(fixture.requests).toHaveLength(0);
+    fireEvent.change(title, { target: { value: ' ' + max } });
+    fireEvent.change(summary, { target: { value: max } });
+    fireEvent.click(save);
+    const valid = await fixture.take('EditMagazineOnAdminEditor');
+    expect(valid.variables).toEqual({
+      slug: draft.slug,
+      input: { expectedRevision: 0, title: max, summary: max, content: draft.content },
+    });
+    await flush(() =>
+      valid.resolve({ editMagazine: { magazine: { ...draft, title: max, summary: max, revision: 1 } } })
+    );
+    expect(screen.getByText('매거진을 저장했습니다.')).toBeDefined();
+    fireEvent.change(summary, { target: { value: max + '나' } });
+    fireEvent.click(save);
+    expect(summary.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByText('매거진을 저장했습니다.')).toBeNull();
+    expect(fixture.requests).toHaveLength(0);
+  });
+
   it('검색에서 고른 서비스의 순서만 저장하고 오류가 나도 선택을 유지한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');
