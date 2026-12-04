@@ -1106,7 +1106,9 @@ export class ProductResearchService {
               scope.availabilityHold &&
               scope.sourceId === anchor.sourceId &&
               [source.snippet, ...source.extraSnippets].some(passage =>
-                normalizeWhitespace(passage).includes(`${anchor.excerpt} ${scope.excerpt}`)
+                [anchor.excerpt + ' ' + scope.excerpt, scope.excerpt + ' ' + anchor.excerpt].some(pair =>
+                  normalizeWhitespace(passage).includes(pair)
+                )
               )
             );
           })
