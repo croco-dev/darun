@@ -732,6 +732,76 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
+    it('keeps a forecast on hold until a source tied to the requested product confirms the release', () => {
+      expect(
+        draft([{ original: scheduled }, { original: release, external: true }]).heldFeatures?.[0]?.availability
+      ).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: scheduled } });
+      expect(
+        draft([{ original: scheduled, external: true }, { original: release }]).features[0]?.availability
+      ).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+    });
+
+    it('requires evidence of chronology when the announcement and release have the same date', () => {
+      const forecast = 'On April 2, 2020, Linear announced the launch date for CSV export as May 1, 2020.';
+      expect(draft([{ original: forecast }, { original: release }]).heldFeatures?.[0]?.availability?.stage).toBe(
+        'PLANNED'
+      );
+      const after = 'On April 2, 2020, Linear released CSV export after the announcement.';
+      expect(draft([{ original: forecast }, { original: after }]).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps the scope of a separate current excerpt from the release source', () => {
+      const scope = 'Linear CSV export is available on iOS only.';
+      const announcement = { original: release, extraSnippets: [scope] };
+      expect(draft([{ original: androidBeta }, announcement]).features).toEqual([]);
+      expect(draft([{ original: iosBeta }, announcement]).features[0]).toMatchObject({
+        availability: { stage: 'RELEASED' },
+        scopeAnchors: [expect.objectContaining({ excerpt: scope })],
+      });
+      const oldScope = 'On March 5, 2020, Linear CSV export is available on iOS only.';
+      expect(
+        draft([{ original: androidBeta }, { ...announcement, extraSnippets: [oldScope] }]).features[0]?.availability
+          ?.stage
+      ).toBe('RELEASED');
+    });
+
+    it.each([
+      [
+        androidBeta,
+        'ChromeOS is the sole supported operating system.',
+        'Android is the sole supported operating system.',
+      ],
+      [canadaBeta, 'This rollout is available in Europe.', 'This rollout is available in Canada.'],
+    ])('compares restrictions stated in the release passage (%s)', (previous, narrower, compatible) => {
+      expect(
+        draft([{ original: previous }, { original: release + ' ' + narrower, excerpt: release }]).features
+      ).toEqual([]);
+      expect(
+        draft([{ original: previous }, { original: release + ' ' + compatible, excerpt: release }]).features[0]
+          ?.availability?.currentAnchors?.[0]?.excerpt
+      ).toContain(compatible);
+    });
+
+    it('keeps an earlier usage cap out of the released feature unless current evidence supports it', () => {
+      const oldCap = 'Each workspace can export up to 500 rows per day.';
+      const older = { original: [beta, oldCap].join(' '), excerpt: beta, summary: 'Export up to 500 rows per day.' };
+      expect(draft([older, { original: release }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+      const current = draft([older, { original: [release, oldCap].join(' '), excerpt: release }]).features[0];
+      expect(current?.availability?.currentAnchors?.[0]?.excerpt).toContain(oldCap);
+      expect(current?.summary).toBe(older.summary);
+    });
+
+    it('attributes a contrasting beta to the explicitly named sibling feature', () => {
+      const prior = 'On March 1, 2020, Linear Search entered private beta for invited admins.';
+      const original =
+        'On April 2, 2020, Linear released Search to all customers, but Analytics remains in private beta.';
+      expect(draft([{ original: prior }, { original }], false, 'Search').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+      const sameSubject = original.replace('Analytics', 'Search');
+      expect(draft([{ original: prior }, { original: sameSubject }], false, 'Search').features).toEqual([]);
+    });
+
     it('keeps dated announcements and development plans out of selectable features', () => {
       for (const original of [
         scheduled,

@@ -62,6 +62,7 @@ import {
   featureNameWithoutAvailabilityLabel,
   hasResearchAvailabilityScope,
   normalizeResearchFeatureName,
+  repeatsSupersededUsageLimit,
   researchAvailabilityHolds,
   sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
@@ -1187,11 +1188,7 @@ export class ProductResearchService {
         anchors.push(...additional);
         return [...new Map(anchors.map(anchor => [anchor.sourceId + ':' + anchor.excerpt, anchor])).values()];
       };
-      const stage =
-        !availability || (availability.stage === 'RELEASED' && hasAvailabilityConcern(selected, evidenceName))
-          ? 'REVIEW_REQUIRED'
-          : availability.stage;
-      const release = stage === 'RELEASED' ? availability : undefined;
+      const release = availability?.stage === 'RELEASED' ? availability : undefined;
       const includedInRelease = (anchor: ResearchAnchor) =>
         !!release && release.anchor.sourceId === anchor.sourceId && release.anchor.excerpt.includes(anchor.excerpt);
       const pastAnchors = [...(release?.contextAnchors ?? []), ...(release?.pastReleases ?? [])];
@@ -1199,7 +1196,7 @@ export class ProductResearchService {
         pastAnchors.some(past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt));
       const recoveredScope =
         release && hasResearchAvailabilityScope(release.scopeExcerpt ?? release.eventExcerpt) ? [release.anchor] : [];
-      if (release?.titleScope) recoveredScope.push(release.titleScope);
+      if (release?.releaseScopes) recoveredScope.push(...release.releaseScopes);
       const scopeAnchors = mergeAnchors('scopeAnchors', recoveredScope);
       const activeScope = scopeAnchors.filter(scope => includedInRelease(scope) || !superseded(scope));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);
@@ -1207,21 +1204,29 @@ export class ProductResearchService {
         release.anchor,
         ...anchors.filter(anchor => !includedInRelease(anchor) && !superseded(anchor)),
       ];
+      const stage =
+        !availability ||
+        (currentAnchors &&
+          (hasAvailabilityConcern(selected, evidenceName) ||
+            repeatsSupersededUsageLimit(selected.summary, pastAnchors, currentAnchors)))
+          ? 'REVIEW_REQUIRED'
+          : availability.stage;
+      const isReleased = stage === 'RELEASED';
       const resolved = {
         ...selected,
         name:
-          release && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
+          isReleased && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
             ? evidenceName
             : selected.name,
-        anchors,
-        scopeAnchors: activeScope,
+        anchors: release && !isReleased ? mergeAnchors('anchors') : anchors,
+        scopeAnchors: release && !isReleased ? mergeAnchors('scopeAnchors') : activeScope,
         availability: {
           stage,
           anchor: availability?.anchor ?? selected.anchors[0]!,
-          ...(currentAnchors ? { currentAnchors } : {}),
+          ...(isReleased ? { currentAnchors } : {}),
         },
       };
-      if (stage === 'RELEASED') selectableFeatures.set(first.index, resolved);
+      if (isReleased) selectableFeatures.set(first.index, resolved);
       else heldFeatures.push(resolved);
     }
 
