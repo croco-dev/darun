@@ -8,6 +8,7 @@ import {
   PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH,
   PRODUCT_RESEARCH_MAX_TAGS,
   PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION,
+  PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
   inspectReviewedResearchFeature,
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,
@@ -33,7 +34,11 @@ import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ProductResearchSupplements, useProductResearchSupplements } from './ProductResearchSupplements';
 import {
+  HeldResearchFeatures,
+  type HeldResearchFeature,
   ResearchAnchorProductScope,
+  ResearchFeatureAvailability,
+  type ResearchFeatureAvailabilityEvidence,
   ResearchFieldEvidence,
   ResearchProposalValues,
   ResearchSourceLink,
@@ -124,12 +129,35 @@ const PRODUCT_RESEARCH_JOB = gql`
             excerpt
             productScope
           }
+          availability {
+            stage
+            anchor {
+              sourceId
+              excerpt
+            }
+          }
           scopeAnchors {
             sourceId
             excerpt
             productScope
           }
           evidenceType
+        }
+        heldFeatures {
+          name
+          evidenceType
+          anchors {
+            sourceId
+            excerpt
+            productScope
+          }
+          availability {
+            stage
+            anchor {
+              sourceId
+              excerpt
+            }
+          }
         }
         tags
         warnings
@@ -207,8 +235,10 @@ type ResearchJobPayload = {
             summary: string;
             emoji: string;
             scopeAnchors?: NonNullable<ResearchEvidence['anchors']> | null;
+            availability?: ResearchFeatureAvailabilityEvidence | null;
           })[]
         | null;
+      heldFeatures?: HeldResearchFeature[] | null;
       tags?: string[] | null;
       warnings?: string[] | null;
       sources?: ResearchSource[] | null;
@@ -384,7 +414,8 @@ export const ProductResearchSection = () => {
   const hasScopedFeatures = result?.features?.some(feature => feature.scopeAnchors?.length);
   const scopeEvidenceUnavailable =
     needsFeatureReview &&
-    result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION &&
+    (result?.promptVersion === PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION ||
+      result?.promptVersion === PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION) &&
     result.features?.some(feature => feature.scopeAnchors == null);
   const hasUnreviewedScopes =
     needsFeatureReview &&
@@ -1053,6 +1084,7 @@ export const ProductResearchSection = () => {
   const featureReviews = review.features.map((draft, index) => ({
     draft,
     scopeAnchors: result?.features?.[index]?.scopeAnchors ?? [],
+    availability: result?.features?.[index]?.availability,
     citation: {
       targetId: `${evidenceId}-feature-${index}`,
       label: `기능 ${index + 1}`,
@@ -1386,7 +1418,7 @@ export const ProductResearchSection = () => {
                   </div>
                 </fieldset>
 
-                {featureReviews.map(({ draft: feature, citation, scopeAnchors }, index) => (
+                {featureReviews.map(({ draft: feature, citation, scopeAnchors, availability }, index) => (
                   <div key={`feature-${index}`} className="flex flex-col gap-2 rounded-lg bg-black/[0.02] p-2">
                     <label className="flex flex-wrap items-center gap-2 text-sm text-dark-900">
                       <input
@@ -1397,6 +1429,7 @@ export const ProductResearchSection = () => {
                       />
                       <span>{`기능 ${index + 1} 등록에 포함`}</span>
                     </label>
+                    <ResearchFeatureAvailability availability={availability} sources={sources} />
                     <fieldset disabled={feature.excluded === true} className="flex min-w-0 flex-col gap-2">
                       <AdminField label={`기능 ${index + 1} 이름`} error={featureErrors[index]?.name}>
                         <AdminInput
@@ -1479,6 +1512,8 @@ export const ProductResearchSection = () => {
                     </ResearchFieldEvidence>
                   </div>
                 ))}
+
+                <HeldResearchFeatures features={result.heldFeatures} sources={sources} />
 
                 <AdminField
                   label="태그 (쉼표 구분)"

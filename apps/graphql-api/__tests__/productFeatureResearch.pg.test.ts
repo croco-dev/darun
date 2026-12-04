@@ -146,15 +146,15 @@ suite('feature research through Apollo and PostgreSQL', () => {
     { productId = 'product-a', expectedRevision = '9', admin = true } = {}
   ) => run(applyMutation, { input: { productId, jobId, expectedRevision, selections } }, admin);
 
-  async function complete(jobId: string, sourcePath = 'manual') {
-    const sources = excerpts.map((description, index) => ({
+  async function complete(jobId: string, sourcePath = 'manual', featureExcerpts = excerpts) {
+    const sources = featureExcerpts.map((description, index) => ({
       title: `Manual ${index + 1}`,
       url: `${officialUrl}${sourcePath}-${index + 1}`,
       description,
     }));
     const generated = {
       name: 'Existing',
-      nameAnchors: [{ sourceId: 's1', excerpt: excerpts[0] }],
+      nameAnchors: [{ sourceId: 's1', excerpt: featureExcerpts[0] }],
       summary: null,
       summaryAnchors: [],
       categoryCandidates: [],
@@ -165,9 +165,9 @@ suite('feature research through Apollo and PostgreSQL', () => {
       warnings: [],
       features: ['Pinned filters', 'CSV export', 'Reminder changes'].map((name, index) => ({
         name,
-        summary: excerpts[index],
+        summary: featureExcerpts[index],
         emoji: 'Unreviewed model marker',
-        anchors: [{ sourceId: `s${index + 1}`, excerpt: excerpts[index] }],
+        anchors: [{ sourceId: `s${index + 1}`, excerpt: featureExcerpts[index], productNames: ['Existing'] }],
         scopeAnchors: [],
       })),
     };
@@ -193,6 +193,61 @@ suite('feature research through Apollo and PostgreSQL', () => {
     await complete(jobId, sourcePath);
     return jobId;
   }
+
+  it('keeps the held proposal visible after adoption and gives legacy callers only eligible proposals', async () => {
+    const jobId = await newJob();
+    const limited = 'CSV export is available in private beta to invited workspace admins.';
+    const released = 'Existing released Pinned filters to all customers.';
+    await complete(jobId, 'manual', [released, limited, excerpts[2]!]);
+    const legacyQuery = `query($jobId: ID) {
+      adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
+        job { result { features { name } } }
+      }
+    }`;
+    const currentQuery = `query($jobId: ID) {
+      adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
+        job {
+          result {
+            features { name availability { stage } }
+            heldFeatures { name availability { stage anchor { excerpt } } }
+          }
+        }
+        latestApplied { changes { after { name } } }
+      }
+    }`;
+    const legacy = await run(legacyQuery, { jobId });
+    expect(legacy.errors).toBeUndefined();
+    expect(legacy.data).toEqual({
+      adminProductFeatureResearch: {
+        job: { result: { features: [{ name: 'Pinned filters' }, { name: 'Reminder changes' }] } },
+      },
+    });
+    expect((await apply(jobId, [update])).errors).toBeUndefined();
+    const current = await run(currentQuery, { jobId });
+    expect(current.errors).toBeUndefined();
+    expect(current.data).toEqual({
+      adminProductFeatureResearch: {
+        job: {
+          result: {
+            features: [
+              { name: 'Pinned filters', availability: { stage: 'RELEASED' } },
+              {
+                name: 'Reminder changes',
+                availability: null,
+              },
+            ],
+            heldFeatures: [
+              {
+                name: 'CSV export',
+                availability: { stage: 'LIMITED_BETA', anchor: { excerpt: limited } },
+              },
+            ],
+          },
+        },
+        latestApplied: { changes: [{ after: { name: 'Pinned filters' } }] },
+      },
+    });
+  });
 
   it('keeps research read-only, then changes exactly the selected features and carries adopted excerpts to evidence', async () => {
     const jobId = await newCompletedJob();

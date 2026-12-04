@@ -10,7 +10,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
 import {
+  HeldResearchFeatures,
+  type HeldResearchFeature,
+  ResearchFeatureAvailability,
   ResearchFieldEvidence,
+  type ResearchFeatureAvailabilityEvidence,
   ResearchSourceList,
   type ResearchEvidence,
   type ResearchSource,
@@ -36,11 +40,34 @@ const WORKSPACE = gql`
           features {
             name
             summary
+            availability {
+              stage
+              anchor {
+                sourceId
+                excerpt
+              }
+            }
             evidenceType
             anchors {
               sourceId
               excerpt
               productScope
+            }
+          }
+          heldFeatures {
+            name
+            evidenceType
+            anchors {
+              sourceId
+              excerpt
+              productScope
+            }
+            availability {
+              stage
+              anchor {
+                sourceId
+                excerpt
+              }
             }
           }
           sources {
@@ -120,7 +147,11 @@ type Workspace = {
     id: string;
     status: string;
     officialUrl: string;
-    result: { features: (FeatureText & ResearchEvidence)[]; sources: ResearchSource[] } | null;
+    result: {
+      features: (FeatureText & ResearchEvidence & { availability?: ResearchFeatureAvailabilityEvidence | null })[];
+      heldFeatures?: HeldResearchFeature[] | null;
+      sources: ResearchSource[];
+    } | null;
   } | null;
   latestApplied: Applied | null;
 };
@@ -237,6 +268,7 @@ function FeatureComparison({
                 <p className="text-sm text-dark-700">{feature.summary}</p>
               </div>
             </div>
+            <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
             <ResearchFieldEvidence field={fields[index]!} sources={sources}>
               {null}
             </ResearchFieldEvidence>
@@ -461,6 +493,10 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
                 onApply={selections => void applySelections(selections)}
               />
             )}
+            <HeldResearchFeatures
+              features={job?.result?.heldFeatures}
+              sources={new Map(job?.result?.sources.map(source => [source.id, source]))}
+            />
             {workspace.latestApplied && <AppliedEvidence applied={workspace.latestApplied} />}
           </>
         )}

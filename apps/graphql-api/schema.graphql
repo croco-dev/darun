@@ -1254,6 +1254,7 @@ type ProductResearchDraftGraph {
   categoryCandidates: [ResearchCategoryCandidateGraph!]!
   companyCandidate: ResearchCandidateGraph
   features: [ResearchFeatureGraph!]!
+  heldFeatures: [ResearchFeatureGraph!]
   model: String!
   name: ResearchTextGraph!
   originalUrl: String!
@@ -1488,8 +1489,14 @@ type ResearchCategoryCandidateGraph {
   reason: String!
 }
 
+type ResearchFeatureAvailabilityGraph {
+  anchor: ResearchAnchorGraph!
+  stage: String!
+}
+
 type ResearchFeatureGraph {
   anchors: [ResearchAnchorGraph!]!
+  availability: ResearchFeatureAvailabilityGraph
   emoji: String!
   evidenceType: String!
   name: String!

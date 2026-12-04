@@ -138,10 +138,12 @@ export type {
   ProductResearchWarning,
   ResearchSource,
   ResearchAnchor,
+  ResearchFeatureAvailability,
   ResearchText,
   ResearchEvidenceType,
   ResearchRelationToInput,
   ProductResearchDraftV1,
+  ProductResearchFeature,
   ProductResearchSupplement,
   ProductResearchSupplementResult,
 } from './entities/ProductResearchJobEntity';

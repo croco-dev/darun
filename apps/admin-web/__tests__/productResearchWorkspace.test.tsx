@@ -86,9 +86,11 @@ const completedJob = {
         emoji: '✨',
         anchors: [],
         scopeAnchors: null,
+        availability: null,
         evidenceType: 'OFFICIAL',
       },
     ],
+    heldFeatures: null,
     tags: ['협업'],
     warnings: [],
     sources: [
@@ -1339,6 +1341,61 @@ describe('admin research workspace flow', () => {
       fireEvent.submit(field.closest('form')!);
       expect(scenario.materializeVars).toEqual([]);
     }
+  });
+
+  it('출시 예고와 제한 베타를 원문과 함께 보류하고 정식 출시 기능만 등록한다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const proposals = [
+      { name: '알림', stage: 'PLANNED', excerpt: '알림을 다음 달 출시할 예정입니다.' },
+      { name: '파일 내보내기', stage: 'LIMITED_BETA', excerpt: '관리자만 초대받아 베타에 참여할 수 있습니다.' },
+      { name: '검색', stage: 'RELEASED', excerpt: '검색 기능을 정식 출시했습니다.' },
+    ].map(({ name, stage, excerpt }) => ({
+      ...completedJob.result.features[0],
+      name,
+      summary: excerpt,
+      anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
+      scopeAnchors: [],
+      availability: { stage, anchor: { sourceId: 's1', excerpt } },
+    }));
+    scenario.jobResponses = [
+      {
+        ...completedJob,
+        result: {
+          ...completedJob.result,
+          promptVersion: 'research-v5',
+          features: [proposals[2]],
+          heldFeatures: proposals.slice(0, 2),
+          sources: [
+            {
+              id: 's1',
+              title: '출시 안내',
+              url: 'https://linear.app/releases',
+              hostname: 'linear.app',
+              relationToInput: 'INPUT_HOST_MATCH',
+            },
+          ],
+        },
+      },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const beta = await screen.findByText('제한 베타 · 정식 출시 확인 필요');
+    expect(within(beta.parentElement!).getByText(proposals[1]!.summary, { selector: 'blockquote' })).toBeTruthy();
+    const holds = screen.getByRole('region', { name: '출시 확인이 필요한 기능' });
+    expect(within(holds).queryByRole('checkbox')).toBeNull();
+    expect(screen.getAllByRole('checkbox', { name: /기능 .* 등록에 포함/ })).toHaveLength(1);
+    fireEvent.change(document.querySelector('input[name="review-logo-url"]')!, {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '검토 내용으로 미발행 생성' }));
+    await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+    expect(scenario.materializeVars[0]).toMatchObject({
+      input: { features: [{ name: '검색', summary: proposals[2]!.summary }] },
+    });
   });
 
   it('원문 조건을 표시하고 다시 열어도 검토자가 고친 기능 설명으로 등록한다', async () => {

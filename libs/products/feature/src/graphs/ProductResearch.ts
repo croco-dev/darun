@@ -1,5 +1,6 @@
 import {
   type ProductResearchDraftV1,
+  type ProductResearchFeature,
   type ProductResearchJobEntity,
   type ResearchAnchor,
   type ResearchEvidenceType,
@@ -57,6 +58,15 @@ export class ResearchSourceGraph {
   relationToInput: string;
 }
 
+@ObjectType('ResearchFeatureAvailabilityGraph')
+export class ResearchFeatureAvailabilityGraph {
+  @Field()
+  stage: string;
+
+  @Field(() => ResearchAnchorGraph)
+  anchor: ResearchAnchorGraph;
+}
+
 @ObjectType('ResearchFeatureGraph')
 export class ResearchFeatureGraph {
   @Field()
@@ -73,6 +83,9 @@ export class ResearchFeatureGraph {
 
   @Field(() => [ResearchAnchorGraph], { nullable: true })
   scopeAnchors?: ResearchAnchorGraph[] | null;
+
+  @Field(() => ResearchFeatureAvailabilityGraph, { nullable: true })
+  availability?: ResearchFeatureAvailabilityGraph | null;
 
   @Field()
   evidenceType: string;
@@ -118,6 +131,9 @@ export class ProductResearchDraftGraph {
 
   @Field(() => [ResearchFeatureGraph])
   features: ResearchFeatureGraph[];
+
+  @Field(() => [ResearchFeatureGraph], { nullable: true })
+  heldFeatures?: ResearchFeatureGraph[] | null;
 
   @Field(() => [String])
   tags: string[];
@@ -403,6 +419,20 @@ function toCandidateGraph(
   };
 }
 
+function toResearchFeatureGraph(feature: ProductResearchFeature): ResearchFeatureGraph {
+  return {
+    name: feature.name,
+    summary: feature.summary,
+    emoji: feature.emoji,
+    anchors: feature.anchors.map(toAnchorGraph),
+    scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
+    availability: feature.availability
+      ? { stage: feature.availability.stage, anchor: toAnchorGraph(feature.availability.anchor) }
+      : null,
+    evidenceType: feature.evidenceType,
+  };
+}
+
 export function toProductResearchJobGraph(job: ProductResearchJobEntity): ProductResearchJob {
   let result: ProductResearchDraftGraph | null = null;
   const draft: ProductResearchDraftV1 | null = job.result;
@@ -413,14 +443,8 @@ export function toProductResearchJobGraph(job: ProductResearchJobEntity): Produc
       name: toTextGraph(draft.identity.name),
       suggestedSlug: draft.identity.suggestedSlug,
       summary: draft.summary ? toTextGraph(draft.summary) : null,
-      features: draft.features.map(feature => ({
-        name: feature.name,
-        summary: feature.summary,
-        emoji: feature.emoji,
-        anchors: feature.anchors.map(toAnchorGraph),
-        scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
-        evidenceType: feature.evidenceType as string,
-      })),
+      features: draft.features.map(toResearchFeatureGraph),
+      heldFeatures: draft.heldFeatures?.map(toResearchFeatureGraph) ?? null,
       tags: draft.tags,
       warnings: draft.warnings,
       sources: draft.sources.map(toSourceGraph),
