@@ -7,7 +7,7 @@ import {
 } from '@darun/products-domain';
 import { LlmCompletionError, RetryableError } from '@darun/utils-llm';
 import { describe, expect, it, vi } from 'vitest';
-import { quotesHaveDistinctConditions } from '../productResearchQuotedConditions';
+import { quotesHaveDistinctConditions, quotesHaveSharedConditions } from '../productResearchQuotedConditions';
 import { ProductResearchReviewService } from '../ProductResearchReviewService';
 import { ProductResearchService } from '../ProductResearchService';
 
@@ -52,6 +52,7 @@ describe('quoted comparison conditions', () => {
   it.each([
     ['CSV export helps teams plan reporting.', 'CSV export lets managers plan reporting.', false],
     ['CSV export is free on the Business Plus plan.', 'CSV export costs extra on the Enterprise Plus plan.', true],
+    ['CSV export is free on Personal plans.', 'CSV export costs extra on Business plans.', true],
     ['CSV export is free on the Business or Enterprise plan.', 'CSV export costs extra on the Business plan.', false],
     ['Business/Enterprise 플랜에서 CSV 내보내기는 무료입니다.', 'Business 플랜에서 CSV 내보내기는 유료입니다.', false],
     [
@@ -80,6 +81,18 @@ describe('quoted comparison conditions', () => {
     ['CSV export is free on the desktop app.', 'CSV export costs extra on the mobile app.', true],
   ])('compares literal scope in %s and %s', (first, second, distinct) => {
     expect(quotesHaveDistinctConditions(first, second)).toBe(distinct);
+  });
+
+  it.each([
+    ['in Germany', 'in France'],
+    ['on macOS', 'on Windows'],
+    ['before March 2026', 'after March 2026'],
+    ['for administrators', 'for guests'],
+  ])('leaves unverified scope %s and %s for review', (first, second) => {
+    const free = `CSV export is free ${first}.`;
+    const paid = `CSV export costs extra ${second}.`;
+    expect(quotesHaveSharedConditions(free, paid)).toBe(false);
+    expect(quotesHaveDistinctConditions(free, paid)).toBe(false);
   });
 });
 
@@ -152,6 +165,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       extra?: {
         first?: string;
         second?: string;
+        secondTitle?: string;
         secondSnippet?: string;
         secondUrl?: string;
         originalUrl?: string;
@@ -179,6 +193,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
           source({
             id: 'pricing',
             url: extra?.secondUrl ?? 'https://linear.app/pricing',
+            title: extra?.secondTitle ?? 'Linear 공식',
             snippet: extra?.secondSnippet ?? secondExcerpt,
             extraSnippets: extra?.second ? [extra.second] : [],
           }),
@@ -270,6 +285,21 @@ describe('ProductResearchService.buildDraftValidator', () => {
     const sharedQuote = { ...first, excerpt: sharedExcerpt, productNames: ['Linear', 'Calendar'] };
     const conditionFirst = { ...second, excerpt: conditionFirstExcerpt };
     expect(
+      build(
+        [
+          { ...conditionFirst, sourceId: first.sourceId },
+          { ...sharedQuote, sourceId: second.sourceId },
+        ],
+        {
+          first: conditionFirstExcerpt,
+          second: sharedExcerpt,
+          secondUrl: 'https://linear.app/products/compare',
+        }
+      ).features[0]?.sourceComparisons
+    ).toMatchObject([
+      { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: conditionFirstExcerpt }, { excerpt: sharedExcerpt }] },
+    ]);
+    expect(
       build([sharedQuote, conditionFirst], {
         first: sharedExcerpt,
         second: conditionFirstExcerpt,
@@ -294,12 +324,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
         ],
       }).features[0]?.sourceComparisons
     ).toMatchObject([{ kind: 'CONFLICT' }]);
-    const misleadingQuote = `Linear offers free ${featureName} on the Business plan`;
-    const wholeStatement = `The claim that ${misleadingQuote} is false.`;
+    const misleadingWords = `Linear offers free ${featureName} on the Business plan`;
+    const misleadingQuote = `${misleadingWords}.`;
+    const wholeStatement = `The claim that ${misleadingWords} is false.`;
     expect(
       build([first, { ...second, excerpt: misleadingQuote }], {
-        second: wholeStatement,
-        secondSnippet: misleadingQuote,
+        secondTitle: misleadingQuote,
+        secondSnippet: wholeStatement,
       }).features[0]?.sourceComparisons
     ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: wholeStatement }] }]);
     const unrelatedPricing = `Linear does not offer free ${featureName}; see pricing for the Enterprise plan.`;
@@ -311,6 +342,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }).features[0]?.sourceComparisons
     ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
     if (featureName === 'CSV export') {
+      const germany = { ...first, excerpt: 'Linear offers free CSV export in Germany.' };
+      const france = { ...second, excerpt: 'Linear charges extra for CSV export in France.' };
+      const regional = [germany, france];
+      expect(
+        build(regional, {
+          first: germany.excerpt,
+          second: france.excerpt,
+          comparisons: [{ kind: 'CONFLICT', anchors: regional }],
+        }).features[0]?.sourceComparisons
+      ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: germany.excerpt }, { excerpt: france.excerpt }] }]);
       expect(
         build([first, second], {
           draftName: 'CSV 내보내기',

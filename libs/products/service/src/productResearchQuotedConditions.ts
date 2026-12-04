@@ -1,6 +1,6 @@
 const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
 const englishPlan = new RegExp(
-  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plan|tier)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
+  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
   'giu'
 );
 const koreanPlan = /([A-Z][A-Za-z0-9-]*(?:\s+[A-Z][A-Za-z0-9-]*){0,3}|[\p{Script=Hangul}\d-]+)\s+(?:플랜|요금제)/gu;
@@ -40,6 +40,12 @@ const quotedRegion = new RegExp(
   'giu'
 );
 const quotedPlatform = /\b(?:on|in|for)\s+(?:the\s+)?(desktop app|mobile app|ios app|android app|web app)\b/giu;
+const scopePatterns = [englishPlan, koreanPlan, quotedRegion, quotedDate, quotedPlatform];
+const exclusiveScope = /\b(?:only|exclusively|exclusive to)\b|에서만|전용/iu;
+const otherPlaceOrDevice = /\b(?:in|within|across|on)\s+(?:the\s+)?\p{Lu}[\p{L}\p{N}-]*/u;
+const otherPlatform = /\b(?:on|in|for)\s+(?:macOS|Windows|Linux|iOS|Android)\b/iu;
+const relativeDate = /\b(?:before|after|since|until|starting|as of|effective)\s+(?:[A-Za-z]+\s+)?\d{4}\b/iu;
+const audience = /\b(?:for|by)\s+(?:[\w-]+\s+){0,3}(?:admins?|administrators?|guests?|customers?|users?|accounts?)\b/iu;
 
 function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -77,24 +83,21 @@ function platformName(excerpt: string): string | undefined {
 }
 
 function includesCompoundScope(excerpt: string): boolean {
-  const patterns = [englishPlan, koreanPlan, quotedRegion, quotedDate, quotedPlatform];
-  const indices = patterns.flatMap(pattern => [...excerpt.matchAll(pattern)].map(match => match.index));
+  const indices = scopePatterns.flatMap(pattern => [...excerpt.matchAll(pattern)].map(match => match.index));
   if (indices.length === 0) return false;
   const start = Math.min(...indices);
   const scope = excerpt.slice(start);
   return /\b(?:and|or|through|until|to)\b|[/／]|또는|혹은|부터|까지|\b\d{4}\s*[–-]\s*\d{4}\b/iu.test(scope);
 }
 
+function hasUnverifiedScope(excerpt: string): boolean {
+  if (exclusiveScope.test(excerpt) || includesCompoundScope(excerpt)) return true;
+  const remainder = scopePatterns.reduce((text, pattern) => text.replace(pattern, ' '), excerpt);
+  return [otherPlaceOrDevice, otherPlatform, relativeDate, audience].some(pattern => pattern.test(remainder));
+}
+
 export function quotesHaveDistinctConditions(first: string, second: string): boolean {
-  const exclusive = /\b(?:only|exclusively|exclusive to)\b|에서만|전용/iu;
-  if (
-    exclusive.test(first) ||
-    exclusive.test(second) ||
-    includesCompoundScope(first) ||
-    includesCompoundScope(second)
-  ) {
-    return false;
-  }
+  if (hasUnverifiedScope(first) || hasUnverifiedScope(second)) return false;
 
   const firstPlan = planName(first);
   const secondPlan = planName(second);
@@ -125,8 +128,8 @@ export function quotesHaveDistinctConditions(first: string, second: string): boo
 
 export function quotesHaveSharedConditions(first: string, second: string): boolean {
   return (
-    !includesCompoundScope(first) &&
-    !includesCompoundScope(second) &&
+    !hasUnverifiedScope(first) &&
+    !hasUnverifiedScope(second) &&
     planName(first) === planName(second) &&
     regionName(first)?.label === regionName(second)?.label &&
     snapshotDate(first) === snapshotDate(second) &&

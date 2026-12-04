@@ -479,11 +479,12 @@ function sentenceWithoutEnding(text: string): string {
 
 function contextualizeComparisonQuote(anchor: ResearchAnchor, source: NormalizedResearchSource): ResearchAnchor {
   const quote = sentenceWithoutEnding(anchor.excerpt);
+  if (!quote) return { ...anchor, productScope: 'UNCONFIRMED' };
   const statements = [source.title, source.snippet, ...source.extraSnippets].flatMap(passage =>
     Array.from(collectedSentences.segment(normalizeWhitespace(passage)), entry => entry.segment.trim())
   );
   const enclosing = statements.filter(
-    statement => sentenceWithoutEnding(statement) !== quote && statement.includes(anchor.excerpt)
+    statement => sentenceWithoutEnding(statement) !== quote && statement.includes(quote)
   );
   if (enclosing.length === 0 && statements.some(statement => sentenceWithoutEnding(statement) === quote)) return anchor;
 
