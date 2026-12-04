@@ -37,11 +37,11 @@ const upcomingLabel = /^upcoming (?:feature|release|launch)\b/iu;
 const negatedRelease =
   /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when|once|unless|until|provided that|pending approval)\b|(?:미출시|아니|않|취소|중단)/iu;
 const continuation =
-  /^(?:(?:(?:the|this) )?(?:beta cohort|cohort)\b|(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|available\b|availability\b|participants?\b|eligible (?:users|customers|admins|participants)\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch|release)\b|initially\b|invited\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
+  /^(?:(?:(?:the|this) )?(?:beta cohort|cohort)\b|(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:are eligible|can participate|can use|have access)\b|available\b|availability\b|participants?\b|eligible (?:users|customers|admins|participants)\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch|release)\b|initially\b|invited\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
 const usageLimit =
   /\b(?:caps?|capped|up to|below|daily|limits?|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
 const genericUsageSubject =
-  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:beta )?(?:exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*\d+)/iu;
+  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const betaLabel =
   /^(?:(?:private|public|closed|limited|invite only|invitation only) beta|early access|비공개 베타|공개 베타|제한 베타|초대 베타)(?: |$)/u;
 const months = [
@@ -77,6 +77,8 @@ const dayFirstDate = new RegExp(`\\b(\\d{1,2})\\s+(${months.join('|')})\\s+(20\\
 const eligibility = /\b(?:only|restricted|limited|participat\w*|eligible)\b|대상|초대|한정|전용|참여|제한/iu;
 const historicalBeta = /\b(?:was|were) (?:previously )?in (?:(?:private|public) )?(?:beta|preview)\b/iu;
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
+const subjectVerb =
+  /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
 
 export function classifyResearchFeatureAvailability(
   excerpt: string,
@@ -535,6 +537,65 @@ function currentRelease(
   );
 }
 
+function normalizeSentence(sentence: string): string {
+  return normalizeResearchFeatureName(normalizeDayFirstDate(sentence).replace(leadingDate, ''));
+}
+
+function afterProduct(sentence: string, products: readonly string[]): string | undefined {
+  for (const product of products) {
+    for (const suffix of ['', '의', '은', '는', '이', '가']) {
+      const prefix = product + suffix + ' ';
+      if (sentence.startsWith(prefix)) return sentence.slice(prefix.length).replace(/^s /u, '');
+    }
+  }
+}
+
+function citedFeatureSubject(anchor: ResearchAvailabilityAnchor, products: readonly string[]): string | undefined {
+  if (anchor.productScope !== 'TARGET') return;
+  const subject = afterProduct(normalizeSentence(anchor.excerpt), products);
+  if (!subject) return;
+  const predicate = subject.search(subjectVerb);
+  if (predicate > 0 && predicate <= 81) return subject.slice(0, predicate).trim();
+}
+
+function resolveLocalizedFeatureName(
+  featureName: string,
+  productNames: readonly string[],
+  anchors: ResearchAvailabilityAnchor[],
+  sources: Map<string, NormalizedResearchSource>
+): string {
+  if (!/\p{Script=Hangul}/u.test(featureName)) return featureName;
+  const official = anchors.filter(
+    anchor =>
+      !anchor.scopeOnly &&
+      anchor.productScope === 'TARGET' &&
+      sources.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH'
+  );
+  const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
+  const names = new Set(
+    official
+      .map(anchor => citedFeatureSubject(anchor, products))
+      .filter(name => name !== undefined && !/\p{Script=Hangul}/u.test(name))
+  );
+  const [name] = names;
+  // A translated label can use a name attested by the cited subject and an explicit release quote.
+  if (
+    names.size === 1 &&
+    name &&
+    official.some(anchor =>
+      sourceContexts(anchor, sources.get(anchor.sourceId)!, name, productNames, sources).some(
+        context =>
+          !context.separatePassage &&
+          context.stage === 'RELEASED' &&
+          findFeatureRelease(context.eventExcerpt, name, productNames)
+      )
+    )
+  ) {
+    return name;
+  }
+  return featureName;
+}
+
 function sourceContexts(
   anchor: ResearchAvailabilityAnchor,
   source: NormalizedResearchSource,
@@ -545,19 +606,7 @@ function sourceContexts(
   const displayedFeature = normalizeResearchFeatureName(featureName);
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
 
-  const normalizeSentence = (sentence: string) =>
-    normalizeResearchFeatureName(normalizeDayFirstDate(sentence).replace(leadingDate, ''));
-  const productPrefixes = products.flatMap(product =>
-    ['', '의', '은', '는', '이', '가'].map(suffix => product + suffix + ' ')
-  );
-  const afterProduct = (sentence: string) => {
-    const prefix = productPrefixes.find(value => sentence.startsWith(value));
-    return prefix ? sentence.slice(prefix.length).replace(/^s /u, '') : undefined;
-  };
-  const subjectVerb =
-    /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|supports?|offers?|plans?|starts?|started|launched|released|goes|rolls|ships|comes|looks?)\b/u;
-  const citedSubject = anchor.productScope === 'TARGET' ? afterProduct(normalizeSentence(anchor.excerpt)) : undefined;
-  const citedFeature = /^(.{1,80}?) (?:lets|allows|enables|helps)\b/u.exec(citedSubject ?? '')?.[1];
+  const citedFeature = citedFeatureSubject(anchor, products);
   const subjectFeatures = [...new Set(citedFeature ? [displayedFeature, citedFeature] : [displayedFeature])];
   const isFeatureSubject = (predicate: string | undefined) =>
     predicate !== undefined &&
@@ -590,7 +639,7 @@ function sourceContexts(
           supportedPlatforms.split('|').includes(qualifiedBeta[1]!)
         );
       }
-      const subject = afterProduct(name);
+      const subject = afterProduct(name, products);
       if (!subject) return false;
       if (isFeatureSubject(featurePredicate(subject, feature))) return true;
       const betaObject =
@@ -635,7 +684,7 @@ function sourceContexts(
     const siblingSubject = parts.map((part, index) => {
       if (related[index] || continuation.test(part) || isUsageDetail(part)) return false;
       const sentence = normalizeSentence(part);
-      return (afterProduct(sentence) ?? sentence).search(subjectVerb) > 0 || stages[index] === 'RELEASED';
+      return (afterProduct(sentence, products) ?? sentence).search(subjectVerb) > 0 || stages[index] === 'RELEASED';
     });
     let relatedSubject = true;
     const attached = parts.map((part, index) => {
@@ -837,11 +886,12 @@ function sourceContexts(
 }
 
 export function determineResearchFeatureAvailability(
-  featureName: string,
+  displayName: string,
   productNames: readonly string[],
   anchors: ResearchAvailabilityAnchor[],
   sources: Map<string, NormalizedResearchSource>
 ): AvailabilityDecision | undefined {
+  const featureName = resolveLocalizedFeatureName(displayName, productNames, anchors, sources);
   const held: AvailabilityDecision[] = [];
   const releases: AvailabilityDecision[] = [];
   let unrelatedRelease: AvailabilityDecision | undefined;
@@ -877,21 +927,22 @@ export function determineResearchFeatureAvailability(
         });
       }
     }
-    if (anchor.productScope !== 'TARGET' && states.every(({ stage }) => stage === 'RELEASED')) {
+    const releaseContexts = states.filter(({ stage }) => stage === 'RELEASED');
+    if (releaseContexts.length === 0) continue;
+    if (anchor.productScope !== 'TARGET') {
       unrelatedRelease ??= {
         stage: 'REVIEW_REQUIRED',
-        anchor: { sourceId, productScope, excerpt: states[0]!.excerpt },
+        anchor: { sourceId, productScope, excerpt: releaseContexts[0]!.excerpt },
         citedAnchor: anchor,
-        eventExcerpt: states[0]!.eventExcerpt,
+        eventExcerpt: releaseContexts[0]!.eventExcerpt,
       };
-    }
-    if (anchor.productScope === 'TARGET' && states.every(({ stage }) => stage === 'RELEASED')) {
-      const proofs = contexts.flatMap(context => {
+    } else {
+      const proofs = releaseContexts.flatMap(context => {
         const proof = findFeatureRelease(context.eventExcerpt, featureName, productNames)?.trim();
         return proof ? [{ context, proof }] : [];
       });
-      if (proofs.length > 0 && proofs.length === contexts.length) {
-        const scopeExcerpt = contexts.map(context => context.scopeExcerpt ?? context.eventExcerpt).join(' ');
+      if (proofs.length === releaseContexts.length) {
+        const scopeExcerpt = releaseContexts.map(context => context.scopeExcerpt ?? context.eventExcerpt).join(' ');
         for (const { context, proof } of proofs) {
           releases.push({
             stage: 'RELEASED',
@@ -904,9 +955,9 @@ export function determineResearchFeatureAvailability(
       } else {
         const unresolved = {
           stage: 'REVIEW_REQUIRED' as const,
-          anchor: { sourceId, productScope, excerpt: states[0]!.excerpt },
+          anchor: { sourceId, productScope, excerpt: releaseContexts[0]!.excerpt },
           citedAnchor: anchor,
-          eventExcerpt: states[0]!.eventExcerpt,
+          eventExcerpt: releaseContexts[0]!.eventExcerpt,
         };
         if (
           (' ' + normalizeResearchFeatureName(anchor.excerpt) + ' ').includes(

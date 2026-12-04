@@ -778,6 +778,25 @@ describe('ProductResearchService.buildDraftValidator', () => {
       draft([{ original: betaMonth }, { original: `${partialLaunch} ${initialCohort}`, excerpt: partialLaunch }])
         .features
     ).toEqual([]);
+    const translated = 'CSV 내보내기';
+    expect(draft([{ original: scheduled }, { original: release }], false, translated).features[0]).toMatchObject({
+      name: translated,
+      availability: { stage: 'RELEASED', anchor: { excerpt: release } },
+    });
+    expect(draft([{ original: scheduled }, { original: sibling }], false, translated).features).toEqual([]);
+    const repeatedHeading = 'Linear CSV export is now available';
+    const formalBody = `On April 2, 2020, ${repeatedHeading} to all customers.`;
+    const fullRelease = { original: formalBody, excerpt: repeatedHeading, title: repeatedHeading };
+    expect(draft([{ original: scheduled }, fullRelease]).features[0]?.availability).toMatchObject({
+      stage: 'RELEASED',
+      anchor: { excerpt: formalBody },
+    });
+    expect(
+      draft([
+        { original: scheduled },
+        { ...fullRelease, original: `${formalBody} It is available by invitation only.` },
+      ]).features
+    ).toEqual([]);
     const koreanForecast = 'Linear는 CSV export를 2020년 3월 1일 출시할 예정입니다.';
     const koreanRelease = 'Linear는 2020년 4월 2일 CSV export를 정식 출시했습니다.';
     expect(draft([{ original: koreanForecast }, { original: koreanRelease }]).features[0]?.availability?.stage).toBe(
@@ -1252,6 +1271,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'A 500-row daily cap applies.',
       'CSV downloads are capped at 500 rows daily.',
       '한 번에 500행까지만 내보낼 수 있습니다.',
+      '한 번에 최대 500행을 내보낼 수 있습니다.',
+      'Each export is capped at 500 rows.',
+      'Use is capped at 500 rows per day.',
     ]) {
       const original = [beta, audience, limit].join(' ');
       expect(
@@ -1265,10 +1287,21 @@ describe('ProductResearchService.buildDraftValidator', () => {
         ?.stage
     ).toBe('LIMITED_BETA');
     const sameNamedBeta = 'Linear CSV export is in private beta for invited workspace admins.';
+    for (const capability of [citedCapability, 'Linear CSV export is supported.']) {
+      expect(
+        draft([{ original: [capability, sameNamedBeta].join(' '), excerpt: capability }], false, translated)
+          .heldFeatures?.[0]?.availability
+      ).toMatchObject({ stage: 'LIMITED_BETA', anchor: { excerpt: expect.stringContaining(sameNamedBeta) } });
+    }
+    const eligibilityAndCap = [
+      beta,
+      'Access requires an invitation.',
+      'Administrators in Canada are eligible.',
+      'Each export is capped at 500 rows.',
+    ].join(' ');
     expect(
-      draft([{ original: [citedCapability, sameNamedBeta].join(' '), excerpt: citedCapability }], false, 'CSV 내보내기')
-        .heldFeatures?.[0]?.availability
-    ).toMatchObject({ stage: 'LIMITED_BETA', anchor: { excerpt: expect.stringContaining(sameNamedBeta) } });
+      draft([{ original: eligibilityAndCap, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt
+    ).toBe(eligibilityAndCap);
     const koreanBeta = 'Linear CSV export는 비공개 베타입니다。';
     const koreanAudience = '참여 대상은 초대받은 관리자입니다。';
     const noSpaceQuote = koreanBeta + koreanAudience;
