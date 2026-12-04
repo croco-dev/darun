@@ -23,6 +23,8 @@ export function TierTabs({ currentTier }: { currentTier: string }) {
               className={cn(
                 'relative -mb-px inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm transition-colors motion-reduce:transition-none',
                 focusRingClassName,
+                // The scroll container clips outer rings, so the tab draws its focus ring inside.
+                'focus-visible:ring-inset focus-visible:ring-offset-0',
                 isActive ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
               )}
               aria-current={isActive ? 'page' : undefined}
