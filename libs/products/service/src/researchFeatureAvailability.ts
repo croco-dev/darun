@@ -67,7 +67,8 @@ const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
 const projectedEvent =
   /\b(?:expects?|anticipates?|projects?) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b/iu;
 const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
-const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year))\b/iu;
+const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter))\b/iu;
+const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
 const requiresInvitation = /\bmust be invited (?:in order )?to (?:use|access|participate|try|join)\b/iu;
@@ -231,6 +232,7 @@ export function classifyResearchFeatureAvailability(
     plannedBeta.test(forecast) ||
     roadmapStatement.test(forecast) ||
     launchesSoon.test(forecast) ||
+    (futureCapability.test(forecast) && futureTiming.test(forecast)) ||
     upcomingLabel.test(forecast) ||
     isDatedAnnouncement(forecast) ||
     (statedDate && statedDate[0] > Date.now()) ||
@@ -414,7 +416,7 @@ const platformList =
   supportedPlatforms +
   '))*)\\b';
 const platformQualifier = new RegExp(
-  '\\b(?:(?:(?:only|exclusively) )?(?:for|on)|supports?(?: only)?|only supports?|exclusive to|limited to|restricted to) ' +
+  '\\b(?:(?:(?:only|exclusively) )?(?:for|on|across)|supports?(?: only)?|only supports?|exclusive to|limited to|restricted to) ' +
     platformList +
     '(?: only\\b)?',
   'giu'
@@ -437,12 +439,10 @@ const koreanPlatformNames: Record<string, string> = {
   웹: 'the web',
   맥: 'macos',
 };
-const koreanPlatformQualifier = new RegExp(
-  '(' +
-    supportedPlatforms +
-    '|' +
-    Object.keys(koreanPlatformNames).join('|') +
-    ')\\s*(?:에서만|에서도|에서(?=\\s)|전용)',
+const koreanPlatform = '(' + supportedPlatforms + '|' + Object.keys(koreanPlatformNames).join('|') + ')';
+const koreanPlatformQualifier = new RegExp(koreanPlatform + '\\s*(?:에서만|에서도|에서(?=\\s)|전용)', 'giu');
+const koreanExcludedPlatform = new RegExp(
+  String.raw`${koreanPlatform}\s*에서는?\s*(?:(?:아직|더 이상)\s*)?(?:(?:사용|이용)할\s*수\s*없|(?:제공|지원)되지\s*않)`,
   'giu'
 );
 const regionalAudience =
@@ -534,7 +534,7 @@ function readScope(excerpt: string, includeParticipation = false) {
       match => match[1]?.toLowerCase().match(platformName) ?? []
     ),
     ...Array.from(excerpt.matchAll(exclusivePlatform)).map(match => match[1]!.toLowerCase()),
-    ...Array.from(excerpt.matchAll(koreanPlatformQualifier)).map(
+    ...Array.from(excerpt.replace(koreanExcludedPlatform, '').matchAll(koreanPlatformQualifier)).map(
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
     ),
   ].map(name => name.replace(/^chrome os$/u, 'chromeos'));
@@ -576,7 +576,13 @@ function readExcludedScope(excerpt: string): string[][] {
         ?.map(name => name.replace(/^chrome os$/u, 'chromeos')) ?? []
   );
   return [
-    platforms,
+    [
+      ...platforms,
+      ...Array.from(
+        excerpt.matchAll(koreanExcludedPlatform),
+        match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase().replace(/^chrome os$/u, 'chromeos')
+      ),
+    ],
     Array.from(excerpt.matchAll(excludedPlan), match => normalizeResearchFeatureName(match[1]!)),
     Array.from(normalizeRegionAbbreviations(excerpt).matchAll(excludedRegion)).flatMap(match =>
       namedRegions((match[1] ?? match[2])!)
@@ -688,22 +694,29 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
     ) ||
     availableToEveryone.test(summary) ||
     /\bfree (?:to|for) (?:everyone|all (?:customers|users|workspaces))\b/iu.test(summary);
-  const exclusively = /\b(?:only|exclusively|sole)\b|에서만|전용/iu.test(summary);
+  const exclusiveClaims = readExclusiveScope(summary);
+  const verifiedExclusiveScope = attributable.map(anchor => readExclusiveScope(anchor.excerpt));
   const assertedScope = readScope(summary, true);
   const unsupportedScope = assertedScope.some((values, index) => {
     const available = new Set(availableScope.flatMap(scope => [...scope[index]!]));
     const universalClaim = universalScope[index]!;
     if (universalClaim.test(summary) && !attributable.some(anchor => universalClaim.test(anchor.excerpt))) return true;
     if (claimsGeneralAvailability && !values.size && available.size) return true;
-    return (
-      values.size > 0 &&
-      ([...values].some(value => !available.has(value)) || (exclusively && values.size !== available.size))
-    );
+    if (exclusiveClaims[index] && values.size > 0) {
+      if (values.size !== available.size) return true;
+      if (
+        !availableScope.some(
+          (scope, anchorIndex) =>
+            verifiedExclusiveScope[anchorIndex]![index] && [...values].every(value => scope[index]!.has(value))
+        )
+      )
+        return true;
+    }
+    return [...values].some(value => !available.has(value));
   });
   if (unsupportedScope) return true;
   const claimedExclusions = readExcludedScope(summary);
   const suppliedExclusions = attributable.map(anchor => readExcludedScope(anchor.excerpt));
-  const verifiedExclusiveScope = attributable.map(anchor => readExclusiveScope(anchor.excerpt));
   if (
     claimedExclusions.some((excluded, index) =>
       excluded.some(
@@ -868,8 +881,10 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
       /^(?:was|were) (?:previously )?in\b/u.test(betaPredicate) &&
       historicalBeta.test(betaPredicate) &&
       confirmsGeneralRelease(formalReleaseTail(releaseClause), true)
-    )
-      return clauses[1];
+    ) {
+      const datedPrefix = leadingDate.exec(normalizeDayFirstDate(clauses[0]!))?.[0] ?? '';
+      return datedPrefix + clauses[1]!.trimStart();
+    }
   }
   return clauses.find(clause => {
     if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
@@ -1179,7 +1194,7 @@ function sourceContexts(
   const namesFeature = (sentence: string, requireProduct = false) =>
     subjectFeatures.some(feature => {
       if (!feature) return false;
-      const name = normalizeSentence(sentence);
+      const name = normalizeSentence(sentence.replace(upcomingLabel, '').replace(/^\s*[:：]\s*/u, ''));
       const barePredicate = featurePredicate(name, feature);
       const inProduct = products
         .map(product => 'in ' + product + ' ')
@@ -1275,7 +1290,7 @@ function sourceContexts(
       return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
     const describesRollout = (part: string) =>
-      /^(?:the (?:beta )?program\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:sign[- ]?ups?|registration)\b)/iu.test(
+      /^(?:the (?:beta )?program\b|(?:regional|market|platform) (?:access|availability)\b|beta testing\b|(?:beta )?(?:sign[- ]?ups?|registration)\b)/iu.test(
         part
       ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
@@ -1570,6 +1585,7 @@ export function determineResearchFeatureAvailability(
   const separateScopes = new Map<string, Set<string>>();
   const separateLimits = new Map<string, Set<string>>();
   const unrelatedCitationAnchors: ResearchAnchor[] = [];
+  const inspectedSources = new Set<string>();
   const products = productNames.map(normalizeResearchFeatureName);
   const feature = normalizeResearchFeatureName(featureName);
   const recordConditions = (source: NormalizedResearchSource, contexts: ClassifiedExcerpt[]) => {
@@ -1609,6 +1625,7 @@ export function determineResearchFeatureAvailability(
       continue;
     }
     const sourceEvidence = sourceContexts(anchor, source, featureName, productNames, sources);
+    inspectedSources.add(sourceId);
     recordConditions(source, sourceEvidence);
     const contexts = sourceEvidence.filter(context => !context.separatePassage);
     const states: ClassifiedExcerpt[] =
@@ -1682,7 +1699,6 @@ export function determineResearchFeatureAvailability(
       }
     }
   }
-  const citedSources = new Set(anchors.map(anchor => anchor.sourceId));
   const officialReleaseDates = releases
     .filter(release => sources.get(release.anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH')
     .flatMap(release => {
@@ -1691,7 +1707,7 @@ export function determineResearchFeatureAvailability(
     });
   for (const source of sources.values()) {
     const official = source.relationToInput === 'INPUT_HOST_MATCH';
-    if (citedSources.has(source.id) || (!official && !officialReleaseDates.length)) continue;
+    if (inspectedSources.has(source.id) || (!official && !officialReleaseDates.length)) continue;
     const sourceAnchor = { sourceId: source.id, excerpt: '', productScope: 'TARGET' as const };
     const contexts = sourceContexts(sourceAnchor, source, featureName, productNames, sources);
     if (official) recordConditions(source, contexts);
@@ -1831,9 +1847,20 @@ export function determineResearchFeatureAvailability(
       unrelatedCitationAnchors,
     };
   }
+  const limitedBeta = latestAvailability(held.filter(candidate => candidate.stage === 'LIMITED_BETA'));
+  const laterWithdrawal =
+    limitedBeta &&
+    latestAvailability(
+      held.filter(
+        candidate =>
+          candidate.stage === 'REVIEW_REQUIRED' &&
+          candidate.anchor.productScope === 'TARGET' &&
+          withdrawnAvailability.test(candidate.eventExcerpt) &&
+          researchQuotePrecedesRelease(limitedBeta.eventExcerpt, candidate.eventExcerpt)
+      )
+    );
   const selected =
-    latestAvailability(held.filter(candidate => candidate.stage === 'LIMITED_BETA')) ??
-    latestAvailability(held.filter(candidate => candidate.stage === held[0]?.stage));
+    laterWithdrawal ?? limitedBeta ?? latestAvailability(held.filter(candidate => candidate.stage === held[0]?.stage));
   if (selected)
     return { ...selected, contextAnchors: [...earlierAnchors, ...releases.map(candidate => candidate.anchor)] };
   const conflict = latestAvailability(conflictingReleases);

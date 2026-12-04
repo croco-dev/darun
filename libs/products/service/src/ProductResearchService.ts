@@ -1294,11 +1294,18 @@ export class ProductResearchService {
           anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
         ),
       ];
+      const releaseConditionKeys = new Set(release?.releaseScopes?.map(anchorKey));
       const currentEvidence =
         release && currentAnchors
-          ? currentAnchors.map((anchor, index) =>
-              index === 0 ? { ...anchor, excerpt: release.scopeExcerpt ?? release.eventExcerpt } : anchor
-            )
+          ? currentAnchors.map((anchor, index) => {
+              const releaseScope = release.scopeExcerpt ?? release.eventExcerpt;
+              if (index === 0) return { ...anchor, excerpt: releaseScope };
+              // An attached condition inherits its launch's scope when it does not name one.
+              if (releaseConditionKeys.has(anchorKey(anchor)) && !hasResearchAvailabilityScope(anchor.excerpt)) {
+                return { ...anchor, excerpt: releaseScope + ' ' + anchor.excerpt };
+              }
+              return anchor;
+            })
           : [];
       const matchesReleaseName = matchesResearchFeatureName(
         featureNameWithoutAvailabilityLabel(selected.name),
