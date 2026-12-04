@@ -1183,9 +1183,7 @@ export class ProductResearchService {
                 return true;
               }
               return !availability.supportingHolds?.some(
-                earlier =>
-                  earlier.sourceId === scope.sourceId &&
-                  (earlier.sourceId !== availability.anchor.sourceId || earlier.excerpt.includes(scope.excerpt))
+                earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt)
               );
             })
           : scopeAnchors;
