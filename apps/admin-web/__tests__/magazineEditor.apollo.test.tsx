@@ -123,10 +123,20 @@ describe('magazine draft editor with real Apollo operations', () => {
     fireEvent.change(title, { target: { value: ' ' + max } });
     fireEvent.change(summary, { target: { value: max } });
     fireEvent.click(save);
-    expect((await fixture.take('EditMagazineOnAdminEditor')).variables).toEqual({
+    const valid = await fixture.take('EditMagazineOnAdminEditor');
+    expect(valid.variables).toEqual({
       slug: draft.slug,
       input: { expectedRevision: 0, title: max, summary: max, content: draft.content },
     });
+    await flush(() =>
+      valid.resolve({ editMagazine: { magazine: { ...draft, title: max, summary: max, revision: 1 } } })
+    );
+    expect(screen.getByText('매거진을 저장했습니다.')).toBeDefined();
+    fireEvent.change(summary, { target: { value: max + '나' } });
+    fireEvent.click(save);
+    expect(summary.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByText('매거진을 저장했습니다.')).toBeNull();
+    expect(fixture.requests).toHaveLength(0);
   });
 
   it('검색에서 고른 서비스의 순서만 저장하고 오류가 나도 선택을 유지한다', async () => {

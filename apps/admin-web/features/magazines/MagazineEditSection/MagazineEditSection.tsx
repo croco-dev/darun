@@ -173,6 +173,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     if (isPending() || !dirty || conflict) return;
     const { title, summary, content, backgroundImageUrl } = values;
     const tableError = textDirty ? getEditorTableError(content) : null;
+    setMessage(null);
     setShowFieldErrors(textDirty);
     if (tableError || (textDirty && (fieldErrors.title || fieldErrors.summary))) {
       setError(tableError);
@@ -181,7 +182,6 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     pending.current = true;
     setBusy('save');
     setError(null);
-    setMessage(null);
     try {
       const { data } = await edit({
         variables: {
