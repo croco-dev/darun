@@ -47,6 +47,15 @@ vi.mock('../uis', () => ({
     </div>
   ),
   RankBadge: ({ rank }: { rank: number }) => <span>{rank}</span>,
+  ProductTags: ({ tags }: { tags: string[] }) => (
+    <>
+      {tags.map(tag => (
+        <span key={tag} data-testid="product-tag">
+          {tag}
+        </span>
+      ))}
+    </>
+  ),
   VoteCountBadge: ({ count }: { count: number }) => <div data-testid="vote-count">{count}</div>,
 }));
 

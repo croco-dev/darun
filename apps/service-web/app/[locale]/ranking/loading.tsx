@@ -30,7 +30,7 @@ export default function Loading() {
               {Array.from({ length: 6 }).map((_, i) => (
                 <div
                   key={String(i)}
-                  className="flex flex-col gap-2.5 rounded-card-lg border border-dark-150 bg-white p-4 sm:p-5 shadow-card"
+                  className="relative flex flex-col gap-2.5 rounded-card-lg border border-border bg-background p-4 shadow-card sm:p-5"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -41,11 +41,13 @@ export default function Loading() {
                         <Skeleton className="h-4 w-16 rounded-md" />
                       </div>
                     </div>
-                    <Skeleton className="h-7 w-16 shrink-0 rounded-xl" />
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Skeleton className="h-4 w-full rounded" />
                     <Skeleton className="h-4 w-3/4 rounded" />
+                  </div>
+                  <div className="mt-0.5 flex min-h-6 items-center justify-end">
+                    <Skeleton className="h-4 w-12 rounded" />
                   </div>
                 </div>
               ))}

@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import React from 'react';
 import { getLocalizedTag } from '../../utils/localization';
+import { ProductTags } from '../ProductTags';
 import { RankBadge } from '../RankBadge';
 
 type ProductItemProps = {
@@ -184,38 +185,7 @@ export const ProductItem = ({
           <div className="flex items-center justify-between gap-2 pt-1 mt-auto w-full">
             {(tags && tags.length > 0) || (specialTags && specialTags.length > 0) ? (
               <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide py-0.5">
-                {tags &&
-                  tags.length > 0 &&
-                  (maxTagItems && tags.length > maxTagItems ? (
-                    <div className="flex items-center gap-1.5">
-                      {tags.slice(0, maxTagItems).map(tag => (
-                        <Chip
-                          key={`tag-${tag}`}
-                          variant={tagVariant}
-                          color={tagVariant === 'square' ? 'filledGray' : 'outlineGray'}
-                        >
-                          {getLocalizedTag(tag, locale)}
-                        </Chip>
-                      ))}
-                      <Chip
-                        variant={tagVariant}
-                        color={tagVariant === 'square' ? 'filledGray' : 'outlineGray'}
-                        className="shrink-0 tabular-nums select-none"
-                      >
-                        +{tags.length - maxTagItems}
-                      </Chip>
-                    </div>
-                  ) : (
-                    tags.map(tag => (
-                      <Chip
-                        key={`tag-${tag}`}
-                        variant={tagVariant}
-                        color={tagVariant === 'square' ? 'filledGray' : 'outlineGray'}
-                      >
-                        {getLocalizedTag(tag, locale)}
-                      </Chip>
-                    ))
-                  ))}
+                {tags && tags.length > 0 && <ProductTags tags={tags} variant={tagVariant} maxTagItems={maxTagItems} />}
                 {specialTags && specialTags.length > 0 && (
                   <>
                     {tags && tags.length > 0 && (

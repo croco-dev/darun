@@ -1,11 +1,12 @@
 'use client';
 
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { Button, TrendingUp } from '@darun/ui';
+import { Button, EmptyState, TrendingUp } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductItem } from '../../uis';
+import { productCardClassName, productCardFooterClassName } from '../ProductCard/ProductCard';
 import { ProductVoteCount } from '../ProductVoteCount';
 import { useRankedProductList } from './useRankedProductList';
 
@@ -14,27 +15,18 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
 
   if (products.length === 0) {
     return (
-      <div
-        data-testid="ranking-empty"
-        className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-14 text-center sm:py-16"
-      >
-        <div className="mb-4 flex h-14 w-14 select-none items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-500 shadow-2xs">
-          <TrendingUp size={24} className="shrink-0 stroke-[2]" aria-hidden="true" />
-        </div>
-        <p className="text-base font-extrabold tracking-tight text-dark-900 break-words [word-break:keep-all]">
-          {t('empty.title')}
-        </p>
-        <p className="mt-1 max-w-sm text-sm text-dark-600 break-words [word-break:keep-all]">
-          {t('empty.description')}
-        </p>
-        <Link
-          href={`/${locale}/search/product`}
-          className="mt-6 group inline-flex rounded-xl transition-transform active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-        >
-          <Button as="span" variant="shadow" color="primary" size="md" className="motion-reduce:transition-none">
-            <span className="select-none whitespace-nowrap">{t('empty.button')}</span>
-          </Button>
-        </Link>
+      <div data-testid="ranking-empty" className="rounded-card-lg border border-dashed border-border bg-muted/50">
+        <EmptyState
+          icon={<TrendingUp size={20} className="shrink-0" aria-hidden="true" />}
+          title={t('empty.title')}
+          titleAs="p"
+          description={t('empty.description')}
+          action={
+            <Button as={Link} href={`/${locale}/search/product`} variant="shadow" color="primary" size="md">
+              {t('empty.button')}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -49,7 +41,10 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
         const rank = index + 1;
 
         return (
-          <div key={product.id} className="flex min-w-0 flex-col gap-2">
+          <div
+            key={product.id}
+            className={`group ${productCardClassName} transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 active:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none`}
+          >
             <Link
               href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}
               onClick={() =>
@@ -58,18 +53,9 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
                   source: 'ranking',
                 })
               }
-              className={`group block rounded-card-lg border p-4 sm:p-5 shadow-card transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-card-hover active:translate-y-0 active:scale-[0.99] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 ${
-                rank === 1
-                  ? 'border-dark-300 bg-white hover:border-dark-900'
-                  : rank === 2
-                    ? 'border-dark-200 bg-white hover:border-dark-400'
-                    : rank === 3
-                      ? 'border-dark-200/90 bg-white hover:border-dark-300'
-                      : 'border-dark-150/80 bg-white hover:border-dark-300'
-              }`}
+              className="flex-1 rounded-card-lg focus-visible:outline-none after:absolute after:inset-0 after:rounded-card-lg after:content-['']"
             >
               <div
-                className="flex-1"
                 style={{
                   viewTransitionName: `ranking-product-${product.slug}`,
                 }}
@@ -85,7 +71,9 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
                 />
               </div>
             </Link>
-            <ProductVoteCount slug={product.slug} count={product.voteCount} />
+            <div className={`${productCardFooterClassName} justify-end`}>
+              <ProductVoteCount slug={product.slug} count={product.voteCount} compact />
+            </div>
           </div>
         );
       })}
