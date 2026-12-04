@@ -10,6 +10,8 @@ import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normal
 import { APPS_SEARCH_PARAM } from './search-param';
 
 const SEARCH_DEBOUNCE_MS = 250;
+const SEARCH_FAILED_MESSAGE = '검색 결과를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
+const LOAD_MORE_FAILED_MESSAGE = '다음 앱 목록을 불러오지 못했습니다. 다시 시도해 주세요.';
 const LOAD_MORE_ROOT_MARGIN = '320px 0px';
 
 const supabase = createClient();
@@ -156,10 +158,11 @@ export default function AppsClient({
           return;
         }
 
+        console.error('Failed to search apps:', error);
         setApps([]);
         setTotalCount(0);
         setNextCursor(null);
-        setQueryError(error instanceof Error ? error.message : '앱 목록을 불러오지 못했습니다.');
+        setQueryError(SEARCH_FAILED_MESSAGE);
       })
       .finally(() => {
         if (!isActive || requestId !== activeRequestIdRef.current) {
@@ -204,7 +207,8 @@ export default function AppsClient({
         return;
       }
 
-      setLoadMoreError(error instanceof Error ? error.message : '다음 앱 목록을 불러오지 못했습니다.');
+      console.error('Failed to load more apps:', error);
+      setLoadMoreError(LOAD_MORE_FAILED_MESSAGE);
     } finally {
       if (requestId === activeRequestIdRef.current) {
         isLoadingMoreRef.current = false;

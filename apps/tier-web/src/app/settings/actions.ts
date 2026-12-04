@@ -2,6 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { getPasswordUpdateErrorMessage } from './password-errors';
 
 interface ActionState {
   error?: string;
@@ -28,7 +29,8 @@ export async function updatePassword(prevState: ActionState, formData: FormData)
   });
 
   if (error) {
-    return { error: error.message };
+    console.error('Failed to update password:', error);
+    return { error: getPasswordUpdateErrorMessage(error) };
   }
 
   revalidatePath('/settings');

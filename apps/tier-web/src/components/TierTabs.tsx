@@ -1,5 +1,6 @@
 import { cn, focusRingClassName } from '@darun/ui';
 import Link from 'next/link';
+import { TierTabLabel } from './TierTabLabel';
 
 const tiers = [
   { id: '1', label: '1티어' },
@@ -20,15 +21,13 @@ export function TierTabs({ currentTier }: { currentTier: string }) {
               key={tier.id}
               href={`/?tier=${tier.id}`}
               className={cn(
-                'relative -mb-px inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:scale-x-0 after:rounded-full after:bg-foreground after:transition-transform motion-reduce:transition-none motion-reduce:after:transition-none',
+                'relative -mb-px inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm transition-colors motion-reduce:transition-none',
                 focusRingClassName,
-                isActive
-                  ? 'font-semibold text-foreground after:scale-x-100'
-                  : 'text-muted-foreground hover:text-foreground'
+                isActive ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
               )}
               aria-current={isActive ? 'page' : undefined}
             >
-              {tier.label}
+              <TierTabLabel label={tier.label} isActive={isActive} />
             </Link>
           );
         })}
