@@ -1,6 +1,7 @@
 const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|its|their|your|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
+export const namedResearchPlanLabel = String.raw`${planWord}(?:\s+${planWord}){0,3}?`;
 const englishPlan = new RegExp(
-  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|its|their|your|a)\s+)?|for\s+(?:the|our|its|their|your|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
+  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|its|their|your|a)\s+)?|for\s+(?:the|our|its|their|your|a)\s+)(${namedResearchPlanLabel})\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
   'giu'
 );
 const koreanPlan =

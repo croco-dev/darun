@@ -56,12 +56,12 @@ import {
   withoutQuotedConditions,
 } from './productResearchQuotedConditions';
 import {
+  assertsUnsupportedReleaseScope,
   classifyResearchFeatureAvailability,
   determineResearchFeatureAvailability,
   featureNameWithoutAvailabilityLabel,
   hasResearchAvailabilityScope,
   normalizeResearchFeatureName,
-  repeatsSupersededConditions,
   researchAvailabilityHolds,
   sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
@@ -1240,7 +1240,7 @@ export class ProductResearchService {
           (!matchesReleaseName ||
             selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
             hasAvailabilityConcern(selected, evidenceName) ||
-            repeatsSupersededConditions(selected.summary, pastAnchors, currentAnchors)))
+            assertsUnsupportedReleaseScope(selected.summary, pastAnchors, currentAnchors)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const isReleased = stage === 'RELEASED';

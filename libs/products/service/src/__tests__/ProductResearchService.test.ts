@@ -664,6 +664,75 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     );
 
+    it('holds elapsed shipping forecasts even when the model omits the status', () => {
+      const original = 'Linear CSV export is projected to ship in March 2020.';
+      const result = draft([{ original, summary: 'Export rows to CSV.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: original } });
+    });
+
+    it.each([
+      'CSV export is available on Android.',
+      'CSV export is available on iOS and Android.',
+      'CSV export is available on all platforms.',
+      'CSV export supports Android.',
+      'CSV export를 Android에서도 사용할 수 있습니다.',
+    ])('keeps unsupported release scope in review (%s)', summary => {
+      const original = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
+      const proposed = (summary: string) => draft([{ original, summary }, { original: iosBeta }]);
+      expect(proposed(summary).features).toEqual([]);
+      expect(proposed(summary).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+      expect(proposed('CSV export is available on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('distinguishes a multiword plan from its final word when reviewing a later release', () => {
+      const original =
+        'On March 1, 2020, Linear CSV export entered private beta for invited administrators on the Business Plus plan.';
+      const same =
+        'On April 2, 2020, Linear CSV export is generally available only for customers on the Business Plus plan.';
+      const larger = 'On April 2, 2020, Linear CSV export is generally available only for customers on the Plus plan.';
+      expect(draft([{ original }, { original: larger }]).features).toEqual([]);
+      expect(draft([{ original }, { original: same }]).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('recognizes explicitly resolved chronology in a separate official source', () => {
+      const transitioned = 'Linear CSV export left private beta and became generally available to all customers.';
+      const afterAnnouncement = 'Linear officially released CSV export after the announcement.';
+      for (const [earlier, current] of [
+        [beta, transitioned],
+        [scheduled, afterAnnouncement],
+      ] as const) {
+        const result = draft([{ original: earlier }, { original: current }]);
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: current } });
+      }
+      const returned = 'On May 1, 2020, Linear CSV export returned to private beta.';
+      expect(draft([{ original: returned }, { original: transitioned }]).features).toEqual([]);
+      expect(draft([{ original: beta }, { original: afterAnnouncement }]).features).toEqual([]);
+    });
+
+    it('retains adjacent invitation requirements and file limits in a beta excerpt', () => {
+      const original = [
+        beta,
+        'The program is invitation-only for workspace administrators.',
+        'Each CSV file can contain no more than 500 rows.',
+      ].join(' ');
+      const result = draft([{ original, excerpt: beta }]);
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
+    it('checks a release against the region named in an adjacent access restriction', () => {
+      const forRegion = (region: string) => ({
+        original: release + ' Regional access is limited to ' + region + '.',
+        excerpt: release,
+      });
+      expect(draft([{ original: canadaBeta }, forRegion('the United States')]).features).toEqual([]);
+      const sameRegion = draft([{ original: canadaBeta }, forRegion('Canada')]);
+      expect(sameRegion.features[0]?.availability?.stage).toBe('RELEASED');
+      expect(sameRegion.features[0]?.scopeAnchors).toEqual([
+        expect.objectContaining({ excerpt: forRegion('Canada').original }),
+      ]);
+    });
+
     it('retains source comparisons when a separate proposal supplies the confirmed release', () => {
       const free = 'Linear offers free CSV export on the Business plan.';
       const paid = 'Linear does not offer free CSV export on the Business plan.';
@@ -2293,6 +2362,45 @@ describe('ProductResearchService.buildDraftValidator', () => {
         expect(released.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
       }
     });
+  });
+
+  it('retains comparisons naming the local brand when the canonical URL uses a different script', () => {
+    const originalUrl = 'https://toss.im/';
+    const identity = '토스는 금융 서비스입니다.';
+    const free = '토스는 Business 플랜에서 송금 기능을 무료로 제공합니다.';
+    const paid = '토스는 Business 플랜에서 송금 기능을 무료로 제공하지 않습니다.';
+    const quoted = (sourceId: string, excerpt: string) => ({ sourceId, excerpt, productNames: ['토스'] });
+    const anchor = quoted('free', free);
+    const raw = llmPayload();
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...raw,
+        name: '토스',
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        features: [
+          {
+            ...raw.features[0]!,
+            name: '송금 기능',
+            summary: '계좌로 송금할 수 있습니다.',
+            anchors: [anchor],
+            sourceComparisons: [{ kind: 'CONFLICT', anchors: [anchor, quoted('paid', paid)] }],
+          },
+        ],
+      },
+      originalUrl,
+      sources: [
+        source({ url: originalUrl + 'about', hostname: 'toss.im', title: '토스 서비스 소개', snippet: identity }),
+        source({ id: 'free', url: originalUrl + 'transfer', hostname: 'toss.im', snippet: free }),
+        source({ id: 'paid', url: originalUrl + 'pricing', hostname: 'toss.im', snippet: paid }),
+      ],
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    expect(result.features[0]?.sourceComparisons).toMatchObject([
+      { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: free }, { excerpt: paid }] },
+    ]);
   });
 
   it('검증된 제품 별칭에 근거한 예고와 후속 출시를 같은 기능으로 검토한다', () => {

@@ -3,6 +3,7 @@
 import type { NormalizedResearchSource, ResearchAnchor, ResearchFeatureAvailability } from '@darun/products-domain';
 import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 import { maskCalendarAbbreviationStops } from './productResearchFeatureScope';
+import { namedResearchPlanLabel } from './productResearchQuotedConditions';
 
 export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
 export type ResearchAvailabilityAnchor = ResearchAnchor & {
@@ -27,8 +28,15 @@ const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
   /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program)|hand[- ]picked group|a handful of|design partners|subject to approval|requires? (?:an? )?invitation|(?:to|for) [1-9]?\d(?:\.\d+)?% of (?:customers|users|accounts|workspaces|teams))\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions|accounts|organizations|teams|tenants)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,75}\bonly\b|\bonly\b[^.!?]{0,75}\b(?:can (?:use|access|participate|try)|(?:have|has) access|eligible)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)|(?:일부|선정된|선택된)\s*(?:사용자|고객|워크스페이스|관리자)[^.!?]{0,24}(?:에게만|에만|에 한해)/iu;
-const standardPlanRestriction =
-  /\b(?:only (?:(?:available|accessible|offered) )?(?:for|to|on)|(?:limited|restricted|exclusive) to|requires?) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?([\p{L}\p{N}-]+) (?:subscription|plan|tier)\b/giu;
+const planType = String.raw`\s+(?:subscriptions?|plans?|tiers?)\b`;
+const standardPlanRestriction = new RegExp(
+  String.raw`\b(?:only (?:(?:available|accessible|offered) )?(?:for|to|on)|(?:limited|restricted|exclusive) to|requires?) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?(${namedResearchPlanLabel})${planType}`,
+  'giu'
+);
+const participationPlan = new RegExp(
+  String.raw`\b(?:on|under|with|using|for) (?:an? |the )?(${namedResearchPlanLabel})${planType}`,
+  'giu'
+);
 const planned =
   /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const released =
@@ -41,7 +49,7 @@ const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudie
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
 const plannedAvailability =
-  /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:may|might|could) (?:release|launch|ship|roll out|become available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
+  /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:projected|anticipated|forecast(?:ed)?) to (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b|\b(?:may|might|could) (?:release|launch|ship|roll out|become available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
@@ -371,7 +379,7 @@ const platformList =
   supportedPlatforms +
   '))*)\\b';
 const platformQualifier = new RegExp(
-  '\\b(?:(?:(?:only|exclusively) )?(?:for|on)|supports? only|only supports?|exclusive to|limited to|restricted to) ' +
+  '\\b(?:(?:(?:only|exclusively) )?(?:for|on)|supports?(?: only)?|only supports?|exclusive to|limited to|restricted to) ' +
     platformList +
     '(?: only\\b)?',
   'giu'
@@ -395,7 +403,11 @@ const koreanPlatformNames: Record<string, string> = {
   맥: 'macos',
 };
 const koreanPlatformQualifier = new RegExp(
-  '(' + supportedPlatforms + '|' + Object.keys(koreanPlatformNames).join('|') + ')\\s*(?:에서만|전용)',
+  '(' +
+    supportedPlatforms +
+    '|' +
+    Object.keys(koreanPlatformNames).join('|') +
+    ')\\s*(?:에서만|에서도|에서(?=\\s)|전용)',
   'giu'
 );
 const regionalAudience =
@@ -403,6 +415,8 @@ const regionalAudience =
 const participationRegion =
   /\b(?:users|customers|workspaces|admins|administrators|participants) in ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:can|have|are|with|on|since|as of)\s+|[,.!?]|$)/giu;
 const bareRegion = /\bin ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
+const restrictedRegion =
+  /\b(?:limited|restricted|exclusive) to ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
 const regionAudience = '(?:the )?([\\p{L}][\\p{L} -]{1,45}?) (?:customers|users|workspaces)\\b';
 const availabilityRegionAudience = new RegExp(
   '\\b(?:available|accessible|offered) (?:to|for) (?:all )?' + regionAudience,
@@ -413,9 +427,7 @@ const excludedRegion = new RegExp(
   'giu'
 );
 const excludedPlan = new RegExp(
-  '\\b' +
-    denial +
-    ' (?:on|for|to) (?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?([\\p{L}\\p{N}-]+) (?:subscription|plan|tier)\\b',
+  String.raw`\b${denial} (?:on|for|to) (?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?(${namedResearchPlanLabel})${planType}`,
   'giu'
 );
 const regionDisplayNames = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
@@ -490,10 +502,11 @@ function readScope(excerpt: string, includeParticipation = false) {
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
     ),
   ].map(name => name.replace(/^chrome os$/u, 'chromeos'));
-  const planPattern = includeParticipation
-    ? /\b([\p{L}\p{N}-]+) (?:subscription|plan|tier)\b/giu
-    : standardPlanRestriction;
-  const plans = Array.from(excerpt.matchAll(planPattern)).map(match => normalizeResearchFeatureName(match[1]!));
+  const planPatterns = includeParticipation ? [standardPlanRestriction, participationPlan] : [standardPlanRestriction];
+  const availablePlans = excerpt.replace(excludedPlan, '');
+  const plans = planPatterns.flatMap(pattern =>
+    Array.from(availablePlans.matchAll(pattern), match => normalizeResearchFeatureName(match[1]!))
+  );
 
   const regionsIn = (excerpt: string, pattern: RegExp) =>
     Array.from(excerpt.matchAll(pattern)).flatMap(match =>
@@ -507,7 +520,9 @@ function readScope(excerpt: string, includeParticipation = false) {
     ...(includeParticipation
       ? regionsIn(geographicScope, participationRegion).map(region => regionAliases.get(region) ?? region)
       : []),
-    ...Array.from(geographicScope.matchAll(bareRegion)).flatMap(match => namedRegions(match[1]!)),
+    ...[bareRegion, restrictedRegion].flatMap(pattern =>
+      Array.from(geographicScope.matchAll(pattern)).flatMap(match => namedRegions(match[1]!))
+    ),
     ...Array.from(geographicScope.matchAll(availabilityRegionAudience)).flatMap(match => namedRegions(match[1]!)),
   ];
   return [new Set(platforms), new Set(plans), new Set(regions)] as const;
@@ -548,6 +563,7 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(regionalAudience, '')
     .replace(availabilityRegionAudience, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
     .replace(bareRegion, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
+    .replace(restrictedRegion, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
     .replace(platformQualifier, '')
     .replace(excludedPlatform, '')
     .replace(excludedPlan, '')
@@ -561,12 +577,30 @@ export function hasResearchAvailabilityScope(excerpt: string): boolean {
   return withoutReleaseScope(excerpt) !== excerpt;
 }
 
-export function repeatsSupersededConditions(
+const universalScope = [
+  /\b(?:all|every)\s+(?:(?:supported|available|major)\s+)?(?:platforms?|devices?)\b|(?:모든|전체)\s*(?:플랫폼|기기)/iu,
+  /\b(?:all|every)\s+(?:(?:supported|available)\s+)?(?:plans?|tiers?)\b|(?:모든|전체)\s*(?:플랜|요금제)/iu,
+  /\b(?:worldwide|globally|(?:all|every) (?:regions?|countries|markets?))\b|전\s*세계|(?:모든|전체)\s*(?:국가|지역)/iu,
+] as const;
+
+export function assertsUnsupportedReleaseScope(
   summary: string,
   older: readonly ResearchAnchor[],
   current: readonly ResearchAnchor[]
 ): boolean {
-  if (!older.length) return false;
+  const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
+  const availableScope = attributable.map(anchor => readScope(anchor.excerpt, true));
+  const exclusively = /\b(?:only|exclusively|sole)\b|에서만|전용/iu.test(summary);
+  const unsupportedScope = readScope(summary, true).some((values, index) => {
+    const available = new Set(availableScope.flatMap(scope => [...scope[index]!]));
+    const universalClaim = universalScope[index]!;
+    if (universalClaim.test(summary) && !attributable.some(anchor => universalClaim.test(anchor.excerpt))) return true;
+    return (
+      values.size > 0 &&
+      ([...values].some(value => !available.has(value)) || (exclusively && values.size !== available.size))
+    );
+  });
+  if (unsupportedScope || !older.length) return unsupportedScope;
   const limitsIn = (text: string) => {
     const quota = /\b(daily|weekly|monthly|hourly)\b/iu.exec(text)?.[1]?.toLowerCase();
     const frequency = { daily: 'day', weekly: 'week', monthly: 'month', hourly: 'hour' };
@@ -594,22 +628,10 @@ export function repeatsSupersededConditions(
       ),
     ];
   };
-  const before = older.map(anchor => readScope(anchor.excerpt, true));
-  const after = current.map(anchor => readScope(anchor.excerpt));
-  const exclusively = /\b(?:only|exclusively|sole)\b|에서만|전용/iu.test(summary);
-  const usesOldScope = readScope(summary).some((values, index) => {
-    const matches = (scopes: ReturnType<typeof readScope>[]) =>
-      scopes.some(
-        facets =>
-          [...values].every(value => facets[index]!.has(value)) && (!exclusively || values.size === facets[index]!.size)
-      );
-    return values.size > 0 && matches(before) && !matches(after);
-  });
-  if (usesOldScope) return true;
   const mentioned = limitsIn(summary);
   if (!mentioned.length) return false;
   const earlier = new Set(older.flatMap(anchor => limitsIn(anchor.excerpt)));
-  const supported = new Set(current.flatMap(anchor => limitsIn(anchor.excerpt)));
+  const supported = new Set(attributable.flatMap(anchor => limitsIn(anchor.excerpt)));
   return mentioned.some(limit => earlier.has(limit) && !supported.has(limit));
 }
 
@@ -849,6 +871,20 @@ function currentRelease(
       return false;
     }
   }
+  // The release statement can name the earlier phase even without comparable dates.
+  const event = release.eventExcerpt;
+  if (
+    earlier.stage === 'PLANNED' &&
+    /\b(?:after (?:the )?announcement|previously announced)\b|예고\s*(?:이후|를\s*거쳐)/iu.test(event)
+  )
+    return true;
+  if (
+    earlier.stage === 'LIMITED_BETA' &&
+    !/\b(?:returned|re[- ]?entered|went back|back in)\b|다시\s*(?:비공개|제한)?\s*베타/iu.test(earlier.eventExcerpt) &&
+    (betaGraduation.test(event) || generalAvailabilityTransition.test(event))
+  )
+    return true;
+
   const transition =
     betaTransition.test(release.anchor.excerpt) ||
     betaGraduation.test(release.anchor.excerpt) ||
@@ -1041,14 +1077,19 @@ function sourceContexts(
         /^(?:no more than\b|(?:the )?(?:(?:output|downloaded|generated|exported) )?files?\b)/iu.test(part)
       )
         return true;
-      const format = /^(?:[Tt]he exported ([A-Z][A-Z0-9-]*)\b|([A-Z][A-Z0-9-]*) (?:exports?|downloads?|rows)\b)/u.exec(
-        part
-      );
+      const format =
+        /^(?:[Tt]he exported ([A-Z][A-Z0-9-]*)\b|(?:[Ee]ach )?([A-Z][A-Z0-9-]*) (?:files?|exports?|downloads?|rows)\b)/u.exec(
+          part
+        );
       const subjectFormat = (format?.[1] ?? format?.[2])?.toLowerCase();
       return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
+    const describesRollout = (part: string) =>
+      /^(?:the (?:beta )?program\b|(?:regional|market|platform) (?:access|availability)\b)/iu.test(part) &&
+      (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
     const isQualifier = (part: string) =>
       continuesSubject(part) ||
+      describesRollout(part) ||
       qualifyingAudience.test(part) ||
       deniedAudience.test(part) ||
       isUsageDetail(part) ||

@@ -259,6 +259,17 @@ export function createFeatureProductScope(
     if (rootProductName) targetNames.add(rootProductName);
   }
 
+  const comparisonNames =
+    requiresRootBinding &&
+    identitySources.some(
+      source =>
+        comparisonSourceScope(inputUrl, targetNames, source.url) === 'TARGET_SITE' &&
+        isDirectIdentity(source.words) &&
+        !identifiesOtherProductPage(inputUrl, inputProductName, source.url, displayName)
+    )
+      ? new Set([...targetNames, displayName])
+      : targetNames;
+
   const classify = (
     rawNames: unknown,
     excerpt: string,
@@ -277,10 +288,11 @@ export function createFeatureProductScope(
     const citedUrl = new URL(sourceUrl);
     const namedTarget = names.some(product => targetNames.has(product));
     if (purpose === 'comparison') {
-      const sibling = comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING';
-      if (sibling || !namedTarget) {
-        const mentionedNames = [...names, ...[...targetNames].filter(mentioned)];
-        return containsTargetComparisonClaim(excerpt, mentionedNames, targetNames) ? 'UNCONFIRMED' : undefined;
+      const citedSite = comparisonSourceScope(inputUrl, targetNames, citedUrl);
+      if (citedSite === 'SIBLING' || !namedTarget) {
+        const claimTargets = citedSite === 'TARGET_SITE' ? comparisonNames : targetNames;
+        const mentionedNames = [...names, ...[...claimTargets].filter(mentioned)];
+        return containsTargetComparisonClaim(excerpt, mentionedNames, claimTargets) ? 'UNCONFIRMED' : undefined;
       }
     }
     if (namedTarget) {
