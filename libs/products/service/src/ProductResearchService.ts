@@ -47,7 +47,11 @@ import {
 import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
 import { createFeatureProductScope, type FeatureProductScope } from './productResearchFeatureScope';
-import { productClaimWithQuotedConditions, quotesHaveDistinctConditions } from './productResearchQuotedConditions';
+import {
+  productClaimWithQuotedConditions,
+  quotesHaveDistinctConditions,
+  quotesHaveSharedConditions,
+} from './productResearchQuotedConditions';
 
 export type ProductResearchWebSearch = {
   search(
@@ -548,13 +552,18 @@ function excerptsNameSameFeature(
 
 function quotedFeaturePosition(claim: string) {
   if (/\b(?:example of|tutorial on|how to)\b/iu.test(claim)) return undefined;
-  if (/\b(?:does not|doesn['’]t|never) charge (?:extra|an? (?:additional )?fee)\b/iu.test(claim)) return 'FREE';
+  if (/\b(?:does not|doesn['’]t|never) charge (?:extra|for|an? (?:additional )?fee)\b/iu.test(claim)) return 'FREE';
+  if (/\b(?:does not|doesn['’]t|never) require\b[^.;]*\b(?:paid|payment|fee)\b|비용을 부과하지/iu.test(claim)) {
+    return undefined;
+  }
   const priceClaim = claim.replace(/\b(?:at no (?:extra )?charge|free of charge)\b/giu, 'free');
   const negative =
-    /\b(?:does not|doesn['’]t|do not|don['’]t|never|cannot|not (?:available|supported))\b|않|미지원/iu.test(priceClaim);
+    /\b(?:(?:does not|doesn['’]t|do not|don['’]t|never|cannot)\s+(?:include|offer|support|provide|allow|export)|not (?:available|supported))\b|(?:제공|지원|포함)하지\s*않|미지원/iu.test(
+      priceClaim
+    );
   const freePrice = hasFreePriceWord(priceClaim) || /무료/u.test(priceClaim);
   const paidPrice =
-    /\b(?:requires? (?:a )?paid|charges? (?:an? |extra |for |\$)|costs? (?:extra|\$))|유료|비용을 부과/iu.test(
+    /\b(?:requires? (?:a )?(?:paid subscription|payment|additional fee)|charges? (?:an? |extra |for |\$)|costs? (?:extra|\$))|유료|비용을 부과/iu.test(
       priceClaim
     );
   if (freePrice && paidPrice && !negative) return undefined;
@@ -573,6 +582,7 @@ function opposedFeaturePositions(firstClaim: string, secondClaim: string): boole
 }
 
 function classifyFeatureSourceComparison(
+  kind: 'CONFLICT' | 'DIFFERENT_CONDITIONS',
   featureName: string,
   featurePhrase: string,
   first: ResearchAnchor,
@@ -589,7 +599,13 @@ function classifyFeatureSourceComparison(
     return 'NEEDS_REVIEW';
   }
   if (quotesHaveDistinctConditions(firstClaim, secondClaim)) return 'DIFFERENT_CONDITIONS';
-  if (opposedFeaturePositions(firstClaim, secondClaim)) return 'CONFLICT';
+  if (
+    kind === 'CONFLICT' &&
+    quotesHaveSharedConditions(firstClaim, secondClaim) &&
+    opposedFeaturePositions(firstClaim, secondClaim)
+  ) {
+    return 'CONFLICT';
+  }
   return 'NEEDS_REVIEW';
 }
 
@@ -1107,7 +1123,7 @@ export class ProductResearchService {
     const comparisons = new Map<string, ResearchFeatureSourceComparison>();
     for (const [index, pair] of raw.entries()) {
       const pairField = `${field}[${index}]`;
-      const { anchors, featurePhrase } = readFeatureSourceComparison(pair, pairField);
+      const { kind, anchors, featurePhrase } = readFeatureSourceComparison(pair, pairField);
       const [quotedFirst, quotedSecond] = ProductResearchService.validateAnchors(
         anchors,
         sourceById,
@@ -1122,7 +1138,7 @@ export class ProductResearchService {
       const firstKey = JSON.stringify([first.sourceId, first.excerpt]);
       const secondKey = JSON.stringify([second.sourceId, second.excerpt]);
       const key = JSON.stringify(firstKey < secondKey ? [firstKey, secondKey] : [secondKey, firstKey]);
-      const comparisonKind = classifyFeatureSourceComparison(featureName, featurePhrase, first, second, support);
+      const comparisonKind = classifyFeatureSourceComparison(kind, featureName, featurePhrase, first, second, support);
       const retainedKind = comparisons.get(key)?.kind;
       if (
         retainedKind === undefined ||

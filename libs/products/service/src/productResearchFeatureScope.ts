@@ -107,9 +107,11 @@ function startsWithSharedComparisonSubject(words: string, names: string[]): bool
   );
 }
 
-function beginsWithTargetComparisonClaim(excerpt: string, targetNames: Set<string>): boolean {
-  const claimWords = productWords(comparisonExcerptClaim(excerpt));
-  return [...targetNames].some(name => startsWithComparisonSubject(claimWords, name));
+function containsTargetComparisonClaim(excerpt: string, targetNames: Set<string>): boolean {
+  return comparisonExcerptClaim(excerpt)
+    .split(comparisonClauseBoundary)
+    .map(productWords)
+    .some(clause => [...targetNames].some(name => startsWithComparisonSubject(clause, name)));
 }
 
 function mentionsFeatureProduct(words: string, name: string, purpose: AttributionPurpose): boolean {
@@ -224,7 +226,7 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     if (names.some(product => !product || !mentioned(product))) return missingTarget;
     const citedUrl = new URL(sourceUrl);
     if (purpose === 'comparison' && comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING') {
-      return names.some(product => targetNames.has(product)) && beginsWithTargetComparisonClaim(excerpt, targetNames)
+      return names.some(product => targetNames.has(product)) && containsTargetComparisonClaim(excerpt, targetNames)
         ? 'UNCONFIRMED'
         : undefined;
     }

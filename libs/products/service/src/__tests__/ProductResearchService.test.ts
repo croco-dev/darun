@@ -60,6 +60,12 @@ describe('quoted comparison conditions', () => {
       false,
     ],
     ['CSV export is free only on the Business plan.', 'CSV export is free only on the Enterprise plan.', false],
+    ['CSV export is free only on the Business plan.', 'CSV export is paid on the Personal plan.', false],
+    [
+      'CSV export is free on the Business plan or the Personal plan.',
+      'CSV export costs extra on the Personal plan.',
+      false,
+    ],
     [
       'CSV export is free on the Business plan.',
       'CSV export costs extra on the Business plan to subsidize free export on the Personal plan.',
@@ -67,8 +73,11 @@ describe('quoted comparison conditions', () => {
     ],
     ['CSV export is free in the EU region.', 'CSV export costs extra in the European Union region.', false],
     ['CSV export is free in the US region.', 'CSV export costs extra in the North America region.', false],
+    ['CSV export is free in the US or in Canada.', 'CSV export costs extra in the US.', false],
     ['In North America, CSV export is free.', 'In South America, CSV export costs extra.', true],
     ['As of 2026, CSV export is free.', 'Effective 2026-01-01, CSV export costs extra.', false],
+    ['Effective 2025 through 2027, CSV export is free.', 'Effective 2026, CSV export costs extra.', false],
+    ['CSV export is free on the desktop app.', 'CSV export costs extra on the mobile app.', true],
   ])('compares literal scope in %s and %s', (first, second, distinct) => {
     expect(quotesHaveDistinctConditions(first, second)).toBe(distinct);
   });
@@ -204,7 +213,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(
       build([first, second], { comparisons: [{ kind: swappedKind, anchors: [first, second] }] }).features[0]
         ?.sourceComparisons
-    ).toMatchObject([{ kind }]);
+    ).toMatchObject([{ kind: kind === 'CONFLICT' ? 'NEEDS_REVIEW' : 'DIFFERENT_CONDITIONS' }]);
     expect(
       build([first, { ...second, excerpt: otherProductExcerpt, productNames: ['Calendar'] }], {
         second: otherProductExcerpt,
@@ -228,6 +237,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(
       build([first, { ...second, excerpt: laterClaim, productNames: ['Calendar', 'Linear'] }], {
         second: laterClaim,
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: laterClaim }] }]);
+    expect(
+      build([first, { ...second, excerpt: laterClaim, productNames: ['Calendar', 'Linear'] }], {
+        second: laterClaim,
+        secondUrl: 'https://linear.app/products/compare',
       }).features[0]?.sourceComparisons
     ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: laterClaim }] }]);
     expect(
@@ -318,6 +333,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       for (const equivalentFree of [
         'Linear offers CSV export free of charge to paid customers on the Business plan.',
         'Linear does not charge extra for CSV export on the Business plan.',
+        'Linear does not charge for CSV export on the Business plan.',
+        'Linear does not require a paid subscription for CSV export on the Business plan.',
         'Linear offers free CSV export on the Business plan for users who cannot access its API.',
         'Linear supports CSV export with free text fields on the Business plan.',
       ]) {

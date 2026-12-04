@@ -36,9 +36,10 @@ const regionByName = new Map(
 );
 const regionNames = regions.flatMap(region => region.aliases).join('|');
 const quotedRegion = new RegExp(
-  String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only)\b)|(${regionNames})\s*지역)`,
+  String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(${regionNames})\s*지역)`,
   'giu'
 );
+const quotedPlatform = /\b(?:on|in|for)\s+(?:the\s+)?(desktop app|mobile app|ios app|android app|web app)\b/giu;
 
 function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -71,9 +72,29 @@ function snapshotDate(excerpt: string): string | undefined {
   return oneValue([...excerpt.matchAll(quotedDate)].map(match => dateValue(match[1] ?? match[2]!)));
 }
 
+function platformName(excerpt: string): string | undefined {
+  return oneValue([...excerpt.matchAll(quotedPlatform)].map(match => normalizedLabel(match[1]!)));
+}
+
+function includesCompoundScope(excerpt: string): boolean {
+  const patterns = [englishPlan, koreanPlan, quotedRegion, quotedDate, quotedPlatform];
+  const indices = patterns.flatMap(pattern => [...excerpt.matchAll(pattern)].map(match => match.index));
+  if (indices.length === 0) return false;
+  const start = Math.min(...indices);
+  const scope = excerpt.slice(start);
+  return /\b(?:and|or|through|until|to)\b|[/／]|또는|혹은|부터|까지|\b\d{4}\s*[–-]\s*\d{4}\b/iu.test(scope);
+}
+
 export function quotesHaveDistinctConditions(first: string, second: string): boolean {
   const exclusive = /\b(?:only|exclusively|exclusive to)\b|에서만|전용/iu;
-  if (exclusive.test(first) && exclusive.test(second)) return false;
+  if (
+    exclusive.test(first) ||
+    exclusive.test(second) ||
+    includesCompoundScope(first) ||
+    includesCompoundScope(second)
+  ) {
+    return false;
+  }
 
   const firstPlan = planName(first);
   const secondPlan = planName(second);
@@ -93,14 +114,34 @@ export function quotesHaveDistinctConditions(first: string, second: string): boo
 
   const firstDate = snapshotDate(first);
   const secondDate = snapshotDate(second);
-  return Boolean(firstDate && secondDate && !firstDate.startsWith(secondDate) && !secondDate.startsWith(firstDate));
+  if (firstDate && secondDate && !firstDate.startsWith(secondDate) && !secondDate.startsWith(firstDate)) return true;
+
+  const platforms = new Set([platformName(first), platformName(second)]);
+  return (
+    (platforms.has('desktop app') && platforms.has('mobile app')) ||
+    (platforms.has('ios app') && platforms.has('android app'))
+  );
+}
+
+export function quotesHaveSharedConditions(first: string, second: string): boolean {
+  return (
+    !includesCompoundScope(first) &&
+    !includesCompoundScope(second) &&
+    planName(first) === planName(second) &&
+    regionName(first)?.label === regionName(second)?.label &&
+    snapshotDate(first) === snapshotDate(second) &&
+    platformName(first) === platformName(second)
+  );
 }
 
 export function comparisonExcerptClaim(excerpt: string): string {
   const separator = excerpt.search(/[,;:]/u);
   if (separator < 0) return excerpt;
   const prefix = excerpt.slice(0, separator).trim();
-  if (leadingCondition.test(prefix) && (planName(prefix) || regionName(prefix) || snapshotDate(prefix))) {
+  if (
+    leadingCondition.test(prefix) &&
+    (planName(prefix) || regionName(prefix) || snapshotDate(prefix) || platformName(prefix))
+  ) {
     return excerpt.slice(separator + 1).trim();
   }
   return excerpt;
