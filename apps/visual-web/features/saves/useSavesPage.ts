@@ -19,6 +19,7 @@ import { VISUAL_SAVES_PAGE_SIZE } from './saveDocuments';
 import { useVisualAccount } from './useVisualAccount';
 
 export type SavesTab = 'screenshots' | 'flows';
+type SavesTabStatus = 'loading' | 'login-required' | 'error' | 'loaded';
 
 export type SavesPageState = {
   tab: SavesTab;
@@ -107,6 +108,10 @@ function appendSavedCards<T extends { id: string }>(previous: T[], incoming: T[]
   ];
 }
 
+function confirmedTotalCount(status: SavesTabStatus, totalCount: number, showCounts: boolean): number | null {
+  return showCounts && status === 'loaded' ? totalCount : null;
+}
+
 function isUnauthorized(error: unknown): boolean {
   if (error === null || typeof error !== 'object') {
     return false;
@@ -145,7 +150,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
   const searchParams = useSearchParams();
   const navigate = useNavigate();
   const tab = isSavesTabValue(searchParams.get('tab')) ? readSavesTabParam(searchParams) : initialTab;
-  const [statuses, setStatuses] = useState<Record<SavesTab, 'loading' | 'login-required' | 'error' | 'loaded'>>({
+  const [statuses, setStatuses] = useState<Record<SavesTab, SavesTabStatus>>({
     screenshots: 'loading',
     flows: 'loading',
   });
@@ -352,8 +357,8 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     onTabChange,
     user,
     totalCounts: {
-      screenshots: showCounts && statuses.screenshots === 'loaded' ? screenshotTotalCount : null,
-      flows: showCounts && statuses.flows === 'loaded' ? flowTotalCount : null,
+      screenshots: confirmedTotalCount(statuses.screenshots, screenshotTotalCount, showCounts),
+      flows: confirmedTotalCount(statuses.flows, flowTotalCount, showCounts),
     },
   };
   if (status === 'loading' || status === 'login-required') {
