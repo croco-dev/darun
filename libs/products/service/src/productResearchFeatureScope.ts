@@ -219,7 +219,8 @@ export function createFeatureProductScope(
     );
   const targetNames = new Set([displayName]);
   if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
-  const rootProductName = !pathName ? productWords(vendorLabels[vendorLabels.length - 1] ?? '') : '';
+  const hostProductName = productWords(vendorLabels[vendorLabels.length - 1] ?? '');
+  const rootProductName = !pathName ? hostProductName : '';
   const inputProductName = pathName || rootProductName;
   const firstHostLabel = productWords(hostLabels[0] ?? '');
   const namesSubdomainProduct =
@@ -259,6 +260,17 @@ export function createFeatureProductScope(
   if (requiresRootBinding) {
     targetNames.clear();
     if (rootProductName) targetNames.add(rootProductName);
+  }
+  if (
+    pathName &&
+    !explicit &&
+    !confirmedRootName &&
+    targetNames.has(displayName) &&
+    !targetNames.has(pathName) &&
+    displayName !== hostProductName
+  ) {
+    targetNames.clear();
+    targetNames.add(pathName);
   }
 
   const comparisonNames =

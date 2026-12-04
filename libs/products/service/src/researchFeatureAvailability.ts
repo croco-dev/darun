@@ -651,7 +651,9 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
   const claimsGeneralAvailability =
     /\b(?:generally available|available (?:to|for) everyone)\b|(?:모든|전체) (?:고객|사용자|워크스페이스)(?:에게|에) (?:제공|공개|출시)/iu.test(
       summary
-    ) || availableToEveryone.test(summary);
+    ) ||
+    availableToEveryone.test(summary) ||
+    /\bfree (?:to|for) (?:everyone|all (?:customers|users|workspaces))\b/iu.test(summary);
   const exclusively = /\b(?:only|exclusively|sole)\b|에서만|전용/iu.test(summary);
   const assertedScope = readScope(summary, true);
   const unsupportedScope = assertedScope.some((values, index) => {
@@ -734,7 +736,10 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
   const claimsNoLimit = unlimitedUsage.test(summary);
   if (!mentioned.length && !claimsNoLimit) return false;
   const supported = new Set(attributable.flatMap(anchor => limitsIn(anchor.excerpt)));
-  return (claimsNoLimit && supported.size > 0) || mentioned.some(limit => !supported.has(limit));
+  return (
+    (claimsNoLimit && (supported.size > 0 || !attributable.some(anchor => unlimitedUsage.test(anchor.excerpt)))) ||
+    mentioned.some(limit => !supported.has(limit))
+  );
 }
 
 function datedEvent(excerpt: string): readonly [number, number] | undefined {
@@ -810,6 +815,18 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
 
   const clauses = withoutSiblingBeta(excerpt, featureName).split(contrast);
   if (clauses.length > 1 && (clauses.length !== 2 || !historicalBeta.test(clauses[0]!))) return;
+  if (clauses.length === 2) {
+    const betaSubject = afterProduct(normalizeSentence(clauses[0]!), [product]);
+    const betaPredicate = betaSubject && featurePredicate(betaSubject, feature);
+    const releaseClause = normalizeResearchFeatureName(clauses[1]!);
+    if (
+      betaPredicate &&
+      /^(?:was|were) (?:previously )?in\b/u.test(betaPredicate) &&
+      historicalBeta.test(betaPredicate) &&
+      confirmsGeneralRelease(formalReleaseTail(releaseClause), true)
+    )
+      return clauses[1];
+  }
   return clauses.find(clause => {
     if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
     const datedClause = normalizeDayFirstDate(clause.trim()).replace(leadingDate, '');

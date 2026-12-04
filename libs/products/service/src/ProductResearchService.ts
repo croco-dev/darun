@@ -676,6 +676,20 @@ function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeatureP
   if (/\b(?:supports|includes|offers|provides|allows)\b|지원|제공/iu.test(claim)) return 'SUPPORTED';
 }
 
+function featurePriceClaim(text: string, feature: string[]) {
+  const position = quotedFeaturePosition(text, feature);
+  if (position && position !== 'SUPPORTED' && position !== 'UNSUPPORTED') return position;
+  if (/\b(?:not|never)\b[^.!?]{0,40}\bfree\b|무료(?:가|는)?\s*아(?:니|닙)/iu.test(text)) return 'NOT_FREE';
+  if (hasFreePriceWord(text) || /\bno (?:(?:additional|extra) )?(?:charge|fee|cost)\b|무료|무상/iu.test(text))
+    return 'FREE';
+  if (
+    /\b(?:(?:is|are|was|were) paid|requires? (?:an? )?(?:payment|additional fee)|(?:charges?|costs?) extra)\b|유료|비용을 부과|별도(?:의|로)?\s*결제/iu.test(
+      text
+    )
+  )
+    return 'PAID';
+}
+
 function opposedFeaturePositions(positions: ReadonlySet<QuotedFeaturePosition | undefined>): boolean {
   if (positions.has('FREE') && (positions.has('NOT_FREE') || positions.has('PAID'))) return true;
   if (positions.has('PAID') && positions.has('NOT_PAID')) return true;
@@ -1179,32 +1193,35 @@ export class ProductResearchService {
       });
       proposalsByLabel.set(key, candidates);
     }
-    const citedSourceName = (evidenceName: string, candidates: FeatureCandidate[]) => {
-      const normalizedName = normalizeResearchFeatureName(evidenceName);
-      return candidates.some(
-        candidate =>
-          !!candidate.sourceName &&
-          normalizeResearchFeatureName(candidate.sourceName) === normalizedName &&
-          candidate.availabilityAnchors.some(
-            anchor =>
-              !anchor.scopeOnly &&
-              anchor.productScope === 'TARGET' &&
-              sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH' &&
-              ` ${normalizeResearchFeatureName(anchor.excerpt)} `.includes(` ${normalizedName} `)
-          )
-      );
-    };
+    const sourcedName = ({ sourceName, availabilityAnchors }: FeatureCandidate) =>
+      sourceName &&
+      availabilityAnchors.some(
+        anchor =>
+          !anchor.scopeOnly &&
+          anchor.productScope === 'TARGET' &&
+          sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH' &&
+          anchor.excerpt.includes(sourceName) &&
+          ` ${normalizeResearchFeatureName(anchor.excerpt)} `.includes(` ${normalizeResearchFeatureName(sourceName)} `)
+      )
+        ? sourceName
+        : undefined;
+    const usesSourcedName = (evidenceName: string, candidates: FeatureCandidate[]) =>
+      candidates.some(candidate => sourcedName(candidate) === evidenceName);
     const proposalsByEvidence = new Map<string, { evidenceName: string; candidates: FeatureCandidate[] }>();
     for (const candidates of proposalsByLabel.values()) {
       const label = featureNameWithoutAvailabilityLabel(candidates[0]!.feature.name);
-      const evidenceName = sourceNameForResearchFeature(
-        label,
-        classifyFeatureAnchor.targetNames,
-        candidates.flatMap(candidate => candidate.availabilityAnchors.filter(anchor => !anchor.scopeOnly)),
-        sourceById
-      );
+      const sourceNames = [...new Set(candidates.map(sourcedName).filter(name => name !== undefined))];
+      const evidenceName =
+        sourceNames.length === 1
+          ? sourceNames[0]!
+          : sourceNameForResearchFeature(
+              label,
+              classifyFeatureAnchor.targetNames,
+              candidates.flatMap(candidate => candidate.availabilityAnchors.filter(anchor => !anchor.scopeOnly)),
+              sourceById
+            );
       const key = normalizeResearchFeatureName(
-        matchesResearchFeatureName(label, evidenceName) || citedSourceName(evidenceName, candidates)
+        matchesResearchFeatureName(label, evidenceName) || usesSourcedName(evidenceName, candidates)
           ? evidenceName
           : label
       );
@@ -1270,18 +1287,28 @@ export class ProductResearchService {
       const excerptSummary =
         !matchesReleaseName &&
         release &&
-        citedSourceName(evidenceName, candidates) &&
+        usesSourcedName(evidenceName, candidates) &&
         release.anchor.excerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
           ? release.anchor.excerpt
           : undefined;
       const releaseCopy = { ...selected, summary: excerptSummary ?? selected.summary };
       const copyStage = assertedAvailability(releaseCopy, evidenceName);
+      const featureWords = comparisonFeatureWords(evidenceName);
+      const claimedPrice =
+        featurePriceClaim(releaseCopy.summary, featureWords) ?? featurePriceClaim(releaseCopy.name, featureWords);
+      const unsupportedPrice =
+        currentAnchors &&
+        claimedPrice &&
+        !currentAnchors.some(
+          anchor => anchor.productScope === 'TARGET' && featurePriceClaim(anchor.excerpt, featureWords) === claimedPrice
+        );
       const stage =
         !availability ||
         (currentAnchors &&
           ((!matchesReleaseName && !excerptSummary) ||
             selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
             (copyStage !== undefined && copyStage !== 'RELEASED') ||
+            unsupportedPrice ||
             assertsUnsupportedReleaseScope(releaseCopy.summary, currentAnchors)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;

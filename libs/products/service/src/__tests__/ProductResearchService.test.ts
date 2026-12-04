@@ -802,6 +802,37 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(proposed('CSV export has no row limit.').features).toEqual([]);
     });
 
+    it('requires evidence that beta pricing or unlimited use still applies after launch', () => {
+      const prior = 'On March 1, 2020, Linear CSV export entered private beta at no charge.';
+      const capped = 'On March 1, 2020, Linear CSV export entered private beta. Each export is capped at 500 rows.';
+      expect(draft([{ original: release, summary: 'CSV export is free.' }, { original: prior }]).features).toEqual([]);
+      expect(
+        draft([
+          { original: release, summary: 'CSV exports are unlimited.' },
+          { original: capped, excerpt: capped.split('. ')[0]! + '.' },
+        ]).features
+      ).toEqual([]);
+      const currentFree = 'Linear CSV export is free.';
+      expect(
+        draft([{ original: release, summary: 'CSV export is free.' }, { original: prior }, { original: currentFree }])
+          .features[0]?.availability?.stage
+      ).toBe('RELEASED');
+      const currentNoLimit = 'Linear CSV export is unlimited.';
+      expect(
+        draft([{ original: release, summary: 'CSV exports are unlimited.' }, { original: currentNoLimit }]).features[0]
+          ?.availability?.stage
+      ).toBe('RELEASED');
+    });
+
+    it('recognizes a release that shares the attributed subject of its historical beta clause', () => {
+      const actual = 'Linear CSV export was in private beta, but is now generally available to all customers.';
+      const result = draft([{ original: actual }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: actual } });
+      const sibling =
+        'Linear CSV export was in private beta, but PDF export is now generally available to all customers.';
+      expect(draft([{ original: sibling }]).features).toEqual([]);
+    });
+
     it('never uses an explicit model release claim as a substitute for release evidence', () => {
       const original = 'Linear CSV export lets users select columns.';
       const wrong = draft([{ original, summary: 'CSV export was officially released.' }]);
@@ -877,8 +908,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.anchors).toContainEqual(expect.objectContaining({ excerpt: other }));
     });
 
-    it('uses the verified source name and release excerpt for a translated proposal', () => {
-      const planned = 'Linear Scheduled Reports launches on March 1, 2020.';
+    it.each([
+      'Linear Scheduled Reports launches on March 1, 2020.',
+      'Linear는 2020년 3월 1일 예약 보고서를 출시할 예정입니다.',
+      null,
+    ])('uses the verified source name and release excerpt for a translated proposal (%s)', planned => {
       const release = 'On April 2, 2020, Linear officially released Scheduled Reports to all customers.';
       const raw = llmPayload();
       const build = (sourceName: string) =>
@@ -892,7 +926,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
                 sourceName,
                 summary: '예약 없이 모든 보고서를 한 번에 발송합니다.',
                 anchors: [
-                  { sourceId: 'planned', excerpt: planned, productNames: ['Linear'] },
+                  ...(planned ? [{ sourceId: 'planned', excerpt: planned, productNames: ['Linear'] }] : []),
                   { sourceId: 'release', excerpt: release, productNames: ['Linear'] },
                 ],
               },
@@ -901,7 +935,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
           originalUrl: 'https://linear.app/',
           sources: [
             source(),
-            source({ id: 'planned', snippet: planned, url: 'https://linear.app/changelog/scheduled' }),
+            ...(planned
+              ? [source({ id: 'planned', snippet: planned, url: 'https://linear.app/changelog/scheduled' })]
+              : []),
             source({ id: 'release', snippet: release, url: 'https://linear.app/changelog/released' }),
           ],
           categories: [],
@@ -2636,6 +2672,52 @@ describe('ProductResearchService.buildDraftValidator', () => {
         expect(released.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
       }
     });
+  });
+
+  it('keeps a single-segment requested product bound despite a sibling name in generic docs', () => {
+    const official = 'https://suite.example/alpha';
+    const product = 'Beta';
+    const identity = 'Beta is a collaborative workspace.';
+    const beta = 'On March 1, 2020, Alpha CSV export entered private beta.';
+    const release = 'On April 2, 2020, Beta launched CSV export to all customers.';
+    const raw = llmPayload();
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...raw,
+        name: product,
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        features: [
+          {
+            ...raw.features[0]!,
+            name: 'CSV export',
+            summary: 'Export rows to CSV.',
+            anchors: [{ sourceId: 'release', excerpt: release, productNames: [product] }],
+          },
+        ],
+      },
+      originalUrl: official,
+      sources: [
+        source({
+          url: 'https://suite.example/docs/about',
+          title: 'Beta product introduction',
+          hostname: 'suite.example',
+          snippet: identity,
+        }),
+        source({ id: 'beta', url: 'https://suite.example/docs/alpha', hostname: 'suite.example', snippet: beta }),
+        source({
+          id: 'release',
+          url: 'https://suite.example/changelog/april',
+          hostname: 'suite.example',
+          snippet: release,
+        }),
+      ],
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    expect(result.features).toEqual([]);
+    expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(beta);
   });
 
   it('uses an official About page to bind a local-script name to its transliterated root', () => {
