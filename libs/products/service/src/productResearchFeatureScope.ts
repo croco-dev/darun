@@ -194,26 +194,37 @@ function classifyNamedTargetQuote(
   return competingNames.length ? missingTarget : 'UNCONFIRMED';
 }
 
-export function createFeatureProductScope(inputUrl: URL, name: string, identitySources: string[]) {
+export function createFeatureProductScope(
+  inputUrl: URL,
+  name: string,
+  identityAnchors: ReadonlyArray<{ url: string; excerpt: string }>
+) {
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
   const hostLabels = inputUrl.hostname.split('.').slice(0, -1);
+  const brandedNames = hostLabels.filter(label => label !== 'www').map(label => `${productWords(label)} ${pathName}`);
+  const identitySources = identityAnchors.map(anchor => ({
+    url: new URL(anchor.url),
+    words: productWords(anchor.excerpt),
+  }));
+  const confirmedAlias = identitySources.some(
+    source =>
+      source.url.hostname === inputUrl.hostname &&
+      (source.words === displayName || startsWithSubject(source.words, displayName))
+  );
   const targetNames = new Set([displayName]);
-  if (containsName(displayName, pathName)) targetNames.add(pathName);
+  if (containsName(displayName, pathName) && (displayName === pathName || confirmedAlias)) targetNames.add(pathName);
   const firstHostLabel = productWords(hostLabels[0] ?? '');
   if (!pathName && hostLabels.length > 1 && firstHostLabel !== 'www' && containsName(displayName, firstHostLabel)) {
     targetNames.add(firstHostLabel);
   }
   if (displayName === pathName && pathName) {
-    for (const label of hostLabels.filter(label => label !== 'www')) {
-      targetNames.add(`${productWords(label)} ${pathName}`);
-    }
+    for (const branded of brandedNames) targetNames.add(branded);
   }
 
-  const identityUrls = identitySources.map(url => new URL(url));
   if (
     (explicit && pathName && !targetNames.has(pathName)) ||
-    identityUrls.some(url => identifiesOtherProductPage(inputUrl, pathName, url, displayName))
+    identitySources.some(source => identifiesOtherProductPage(inputUrl, pathName, source.url, displayName))
   ) {
     targetNames.clear();
   }

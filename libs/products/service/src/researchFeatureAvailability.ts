@@ -45,7 +45,8 @@ const continuation =
 const usageLimit =
   /\b(?:caps?|capped|up to|below|daily|limits?|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
 const genericUsageSubject =
-  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
+  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
+const qualifyingAudience = /^(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\bqualify\b/iu;
 const betaLabel =
   /^(?:(?:private|public|closed|limited|invite only|invitation only) beta|early access|비공개 베타|공개 베타|제한 베타|초대 베타)(?: |$)/u;
 const months = [
@@ -81,6 +82,7 @@ const dayFirstDate = new RegExp(`\\b(\\d{1,2})\\s+(${months.join('|')})\\s+(20\\
 const eligibility = /\b(?:only|restricted|limited|participat\w*|eligible)\b|대상|초대|한정|전용|참여|제한/iu;
 const historicalBeta = /\b(?:was|were) (?:previously )?in (?:(?:private|public) )?(?:beta|preview)\b/iu;
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
+const reportedEvent = /\b(?:estimate|predict|track|monitor|see|show|check|forecast) (?:when|whether|how)\b/iu;
 const subjectVerb =
   /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
 
@@ -102,12 +104,16 @@ export function classifyResearchFeatureAvailability(
   const capabilityClause = /\b(?:lets|allows|enables|helps) \b[^.!?]*?\b(?:for when|to be|so that)\b/iu.exec(
     withoutFeatureName
   );
-  const availabilityClause = capabilityClause
+  const capabilityStatement = capabilityClause
     ? withoutFeatureName.slice(
         0,
         capabilityClause.index + capabilityClause[0].search(/\b(?:for when|to be|so that)\b/iu)
       )
     : withoutFeatureName;
+  const eventDescription = reportedEvent.exec(capabilityStatement);
+  const availabilityClause = eventDescription
+    ? capabilityStatement.slice(0, eventDescription.index)
+    : capabilityStatement;
   let text = availabilityClause
     .replace(generalAvailabilityTransition, 'reached general availability')
     .replace(betaGraduation, 'is now ')
@@ -127,6 +133,7 @@ export function classifyResearchFeatureAvailability(
   const forecast = capability ? text.slice(0, capability.index) : text;
   if (
     planned.test(forecast) ||
+    /\bpencil(?:l)?ed in\b|(?:출시|공개|제공|지원)(?:을|를)\s*목표/iu.test(forecast) ||
     upcomingLabel.test(forecast) ||
     isDatedAnnouncement(forecast) ||
     (statedDate && statedDate[0] > Date.now()) ||
@@ -169,7 +176,11 @@ function normalizeDayFirstDate(excerpt: string): string {
 function isDatedAnnouncement(excerpt: string): boolean {
   const normalized = normalizeDayFirstDate(excerpt);
   const announcementDatePrefix = leadingDate.exec(normalized)?.[0];
-  if (announcementDatePrefix && /\bannounced the general availability of\b/iu.test(excerpt)) {
+  if (
+    announcementDatePrefix &&
+    /\bannounced\b/iu.test(excerpt) &&
+    (released.test(excerpt) || availableToEveryone.test(excerpt))
+  ) {
     const announcementDate = quotedDateRange(announcementDatePrefix);
     const announcement = normalized.slice(announcementDatePrefix.length);
     const availabilityDate = /\b(?:on|from|starting|beginning|as of) ([^!?]+)[.!?]?$/iu.exec(announcement)?.[1];
@@ -285,6 +296,12 @@ const platformQualifier = new RegExp(
   'giu'
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
+const exclusivePlatform = new RegExp(
+  '\\b(' +
+    supportedPlatforms +
+    ') (?:is|are) (?:currently )?the (?:only|sole) supported (?:operating system|platform)s?\\b',
+  'giu'
+);
 const koreanPlatformNames: Record<string, string> = {
   안드로이드: 'android',
   윈도우: 'windows',
@@ -308,6 +325,7 @@ function scopeAllowsRelease(release: string, earlier: string): boolean {
     ...Array.from(excerpt.matchAll(platformQualifier)).flatMap(
       match => match[1]?.toLowerCase().match(platformName) ?? []
     ),
+    ...Array.from(excerpt.matchAll(exclusivePlatform)).map(match => match[1]!.toLowerCase()),
     ...Array.from(excerpt.matchAll(koreanPlatformQualifier)).map(
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
     ),
@@ -340,8 +358,13 @@ function withoutReleaseScope(excerpt: string): string {
   return excerpt
     .replace(regionalAudience, '')
     .replace(platformQualifier, '')
+    .replace(exclusivePlatform, '')
     .replace(koreanPlatformQualifier, '')
     .replace(standardPlanRestriction, '');
+}
+
+export function hasResearchAvailabilityScope(excerpt: string): boolean {
+  return withoutReleaseScope(excerpt) !== excerpt;
 }
 
 function datedEvent(excerpt: string): readonly [number, number] | undefined {
@@ -489,6 +512,7 @@ type AvailabilityEvent = ResearchFeatureAvailability & { eventExcerpt: string; s
 type AvailabilityDecision = AvailabilityEvent & {
   citedAnchor: ResearchAvailabilityAnchor;
   supportingHolds?: ResearchAnchor[];
+  pastReleases?: ResearchAnchor[];
 };
 
 function currentRelease(
@@ -541,18 +565,7 @@ function currentRelease(
       });
     if (appearsLater) return true;
   }
-  if (earlierDate || quotedDateRange(earlierText)) return false;
-  // An explicit graduation can follow a stated beta entry. A separate claim of
-  // ongoing limited access still needs dates or evidence that it was superseded.
-  return (
-    earlier.stage === 'LIMITED_BETA' &&
-    betaTransition.test(release.eventExcerpt) &&
-    /\b(?:entered|began|started|opened|launched)\b[^.!?]*\bbeta\b/iu.test(earlier.eventExcerpt) &&
-    !/\b(?:again|returned|still|remains)\b/iu.test(earlier.eventExcerpt) &&
-    [release.anchor.sourceId, earlier.anchor.sourceId].every(
-      id => sources.get(id)?.relationToInput === 'INPUT_HOST_MATCH'
-    )
-  );
+  return false;
 }
 
 function normalizeSentence(sentence: string): string {
@@ -702,8 +715,13 @@ function sourceContexts(
       const format = /^([A-Z][A-Z0-9-]*) (?:exports?|downloads?|rows)\b/u.exec(part)?.[1]?.toLowerCase();
       return !!format && subjectFeatures.some(feature => feature.split(' ').includes(format));
     };
+    const isQualifier = (part: string) =>
+      continuation.test(part) ||
+      qualifyingAudience.test(part) ||
+      isUsageDetail(part) ||
+      part.search(exclusivePlatform) === 0;
     const siblingSubject = parts.map((part, index) => {
-      if (related[index] || continuation.test(part) || isUsageDetail(part)) return false;
+      if (related[index] || isQualifier(part)) return false;
       const sentence = normalizeSentence(part);
       return (afterProduct(sentence, products) ?? sentence).search(subjectVerb) > 0 || stages[index] === 'RELEASED';
     });
@@ -713,12 +731,12 @@ function sourceContexts(
         relatedSubject = true;
         return true;
       }
-      if (continuation.test(part) || isUsageDetail(part)) return relatedSubject;
+      if (isQualifier(part)) return relatedSubject;
       if (siblingSubject[index]) relatedSubject = false;
       return false;
     });
     const isAttached = (i: number) => attached[i];
-    const contributesScope = (part: string) => withoutReleaseScope(part) !== part;
+    const contributesScope = hasResearchAvailabilityScope;
     const excerptScope = (start: number, stop: number, event: number) =>
       parts
         .slice(start, stop)
@@ -1031,17 +1049,26 @@ export function determineResearchFeatureAvailability(
       }
     }
   }
-  const released = releases.find(release => {
+  const earlierReleaseAnchors = (date: readonly [number, number] | undefined) =>
+    date
+      ? releases.flatMap(candidate => {
+          const candidateDate = datedEvent(candidate.eventExcerpt);
+          return candidateDate && date[0] > candidateDate[1] ? [candidate.anchor] : [];
+        })
+      : [];
+  const qualifyingReleases = releases.filter(release => {
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
+    const priorEvidence = [
+      ...held.map(candidate => candidate.anchor),
+      ...earlierReleaseAnchors(datedEvent(release.eventExcerpt)),
+    ];
     const standaloneScopes = anchors
       .filter(
         scope =>
           scope.scopeOnly &&
           scope.productScope === 'TARGET' &&
-          !held.some(
-            earlier => earlier.anchor.sourceId === scope.sourceId && earlier.anchor.excerpt.includes(scope.excerpt)
-          )
+          !priorEvidence.some(earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt))
       )
       .map(scope => scope.excerpt);
     const sourceTitle = sources.get(release.anchor.sourceId)?.title;
@@ -1064,7 +1091,22 @@ export function determineResearchFeatureAvailability(
           standaloneScopes.every(scope => scopeAllowsRelease(scope, candidate.scopeExcerpt ?? candidate.eventExcerpt)))
     );
   });
-  if (released) return { ...released, supportingHolds: held.map(candidate => candidate.anchor) };
+  let released: AvailabilityDecision | undefined;
+  let currentDate: readonly [number, number] | undefined;
+  for (const candidate of qualifyingReleases) {
+    const date = datedEvent(candidate.eventExcerpt);
+    if (!released || (date && (!currentDate || date[0] > currentDate[1]))) {
+      released = candidate;
+      currentDate = date;
+    }
+  }
+  if (released) {
+    return {
+      ...released,
+      supportingHolds: held.map(candidate => candidate.anchor),
+      pastReleases: earlierReleaseAnchors(currentDate),
+    };
+  }
   const selected = held.find(candidate => candidate.stage === 'LIMITED_BETA') ?? held[0];
   if (selected) return { ...selected, supportingHolds: held.map(candidate => candidate.anchor) };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;

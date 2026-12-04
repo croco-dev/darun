@@ -60,6 +60,7 @@ import {
   classifyResearchFeatureAvailability,
   determineResearchFeatureAvailability,
   featureNameWithoutAvailabilityLabel,
+  hasResearchAvailabilityScope,
   normalizeResearchFeatureName,
   researchAvailabilityHolds,
   sourceNameForResearchFeature,
@@ -1023,7 +1024,7 @@ export class ProductResearchService {
     const classifyFeatureAnchor = createFeatureProductScope(
       inputUrl,
       nameValue,
-      nameAnchors.map(anchor => sourceById.get(anchor.sourceId)!.url)
+      nameAnchors.map(anchor => ({ url: sourceById.get(anchor.sourceId)!.url, excerpt: anchor.excerpt }))
     );
     if (!Array.isArray(payload.features)) {
       throw new Error('features는 배열이어야 합니다.');
@@ -1189,11 +1190,12 @@ export class ProductResearchService {
       const release = stage === 'RELEASED' ? availability : undefined;
       const includedInRelease = (anchor: ResearchAnchor) =>
         !!release && release.anchor.sourceId === anchor.sourceId && release.anchor.excerpt.includes(anchor.excerpt);
+      const pastAnchors = [...(release?.supportingHolds ?? []), ...(release?.pastReleases ?? [])];
       const superseded = (anchor: ResearchAnchor) =>
-        release?.supportingHolds?.some(
-          past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt)
-        );
-      const scopeAnchors = mergeAnchors('scopeAnchors');
+        pastAnchors.some(past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt));
+      const recoveredScope =
+        release && hasResearchAvailabilityScope(release.scopeExcerpt ?? release.eventExcerpt) ? [release.anchor] : [];
+      const scopeAnchors = mergeAnchors('scopeAnchors', recoveredScope);
       const activeScope = scopeAnchors.filter(scope => includedInRelease(scope) || !superseded(scope));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);
       const currentAnchors = release && [
