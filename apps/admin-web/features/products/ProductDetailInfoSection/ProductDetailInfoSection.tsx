@@ -80,8 +80,8 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
               className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
               aria-hidden="true"
             />
-            검색·번역 동기화
-            <span className="text-xs font-normal text-muted-foreground">
+            <span className="whitespace-nowrap">검색·번역 동기화</span>
+            <span className="hidden text-xs font-normal text-muted-foreground sm:inline">
               공개 내용을 바꾼 뒤 반영 상태를 확인합니다
             </span>
           </summary>
