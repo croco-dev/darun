@@ -818,6 +818,63 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
+    it('resolves a scoped beta once separate official launches cover each supported platform', () => {
+      const multiPlatformBeta = 'On March 1, 2020, Linear CSV export entered private beta on iOS and Android.';
+      const android = 'On June 2, 2020, Linear launched CSV export for Android.';
+      const actual = [
+        { original: iosLaunch, summary: 'Export rows on iOS and Android.' },
+        { original: multiPlatformBeta },
+      ];
+      expect(draft(actual).features).toEqual([]);
+      const confirmed = draft([...actual, { original: android }]).features[0];
+      expect(confirmed?.availability).toMatchObject({
+        stage: 'RELEASED',
+        historicalAnchors: [{ excerpt: multiPlatformBeta }],
+      });
+      expect(confirmed?.anchors.map(anchor => anchor.excerpt)).toEqual(expect.arrayContaining([iosLaunch, android]));
+      const older = 'On February 2, 2020, Linear launched CSV export for iOS.';
+      expect(draft([{ ...actual[0]!, original: older }, actual[1]!, { original: android }]).features).toEqual([]);
+      expect(
+        draft([...actual, { original: 'On June 2, 2020, Linear launched CSV export for Android only.' }]).features
+      ).toEqual([]);
+    });
+
+    it('uses a same-day formal release after a forecast with a leading scheduled date', () => {
+      const forecast = 'On March 1, 2020, Linear launches CSV export.';
+      const actual = 'On March 1, 2020, Linear released CSV export to all customers.';
+      const result = draft([{ original: forecast }, { original: actual }]);
+      expect(result.features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: actual },
+        historicalAnchors: [{ excerpt: forecast }],
+      });
+    });
+
+    it('recognizes a scoped launch for platform users and requires evidence for every claimed platform', () => {
+      const ios = 'On April 2, 2020, Linear launched CSV export for iOS users.';
+      expect(draft([{ original: iosBeta }, { original: ios }]).features[0]?.availability?.stage).toBe('RELEASED');
+      const android = 'On April 2, 2020, Linear released CSV export to Android users.';
+      const summary = 'CSV export is available to iOS and Android users.';
+      expect(draft([{ original: android, summary }, { original: androidBeta }]).features).toEqual([]);
+      const both = 'On April 2, 2020, Linear released CSV export to iOS and Android users.';
+      expect(draft([{ original: both, summary }, { original: androidBeta }]).features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it.each([false, true])('prefers supported copy from proposals citing the same release (%s)', reverse => {
+      const original = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
+      const summary = 'CSV export is available on iOS.';
+      const proposals = [
+        { original, sourceIndex: 0, summary: 'CSV export is available on Android.' },
+        { original, sourceIndex: 0, summary },
+      ];
+      const result = draft(reverse ? proposals.reverse() : proposals, true);
+      expect(result.features).toHaveLength(1);
+      expect(result.features[0]).toMatchObject({ summary, availability: { stage: 'RELEASED' } });
+      expect(result.heldFeatures).toBeUndefined();
+    });
+
     it.each([
       'On April 2, 2020, Linear confirmed that CSV export is now generally available to all customers.',
       'On April 2, 2020, Linear confirmed CSV export is now generally available to all customers.',

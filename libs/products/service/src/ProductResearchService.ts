@@ -1309,48 +1309,63 @@ export class ProductResearchService {
               return anchor;
             })
           : [];
-      const matchesReleaseName = matchesResearchFeatureName(
-        featureNameWithoutAvailabilityLabel(selected.name),
-        evidenceName
-      );
-      const excerptSummary =
-        !matchesReleaseName &&
-        release &&
-        usesSourcedName(evidenceName, candidates) &&
-        release.anchor.excerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
-          ? release.anchor.excerpt
-          : undefined;
-      const releaseCopy = { ...selected, summary: excerptSummary ?? selected.summary };
-      const displayedPlatform = platformInResearchFeatureName(releaseCopy.name);
-      const releaseScopeClaim = displayedPlatform
-        ? releaseCopy.summary + ' on ' + displayedPlatform
-        : releaseCopy.summary;
-      const copyStage = assertedAvailability(releaseCopy, evidenceName);
-      const claimedPrice =
-        featurePriceClaim(releaseCopy.summary, featureWords) ?? featurePriceClaim(releaseCopy.name, featureWords);
-      const priceEvidence = claimedPrice
-        ? currentEvidence.flatMap(anchor =>
+      const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
+        if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
+        const matchesReleaseName = matchesResearchFeatureName(
+          featureNameWithoutAvailabilityLabel(feature.name),
+          evidenceName
+        );
+        const excerptSummary =
+          !matchesReleaseName &&
+          usesSourcedName(evidenceName, candidates) &&
+          release.anchor.excerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
+            ? release.anchor.excerpt
+            : undefined;
+        if (!matchesReleaseName && !excerptSummary) return;
+        const copy = { ...feature, summary: excerptSummary ?? feature.summary };
+        const displayedPlatform = platformInResearchFeatureName(copy.name);
+        const scopeClaim = displayedPlatform ? copy.summary + ' on ' + displayedPlatform : copy.summary;
+        const copyStage = assertedAvailability(copy, evidenceName);
+        if (copyStage !== undefined && copyStage !== 'RELEASED') return;
+        const claimedPrice =
+          featurePriceClaim(copy.summary, featureWords) ?? featurePriceClaim(copy.name, featureWords);
+        if (claimedPrice) {
+          const priceEvidence = currentEvidence.flatMap(anchor =>
             anchor.productScope === 'TARGET'
               ? researchAvailabilityStatements(anchor.excerpt)
                   .filter(excerpt => featurePriceClaim(excerpt, featureWords) === claimedPrice)
                   .map(excerpt => ({ ...anchor, excerpt }))
               : []
-          )
-        : [];
-      const unsupportedPrice =
-        claimedPrice &&
-        (!priceEvidence.length || assertsUnsupportedReleaseConditions(releaseScopeClaim, priceEvidence));
-      const stage =
-        !availability ||
-        (currentAnchors &&
-          ((!matchesReleaseName && !excerptSummary) ||
-            selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
-            (copyStage !== undefined && copyStage !== 'RELEASED') ||
-            unsupportedPrice ||
-            assertsUnsupportedReleaseScope(releaseScopeClaim, currentEvidence)))
-          ? 'REVIEW_REQUIRED'
-          : availability.stage;
-      const isReleased = stage === 'RELEASED';
+          );
+          if (!priceEvidence.length || assertsUnsupportedReleaseConditions(scopeClaim, priceEvidence)) return;
+        }
+        if (assertsUnsupportedReleaseScope(scopeClaim, currentEvidence)) return;
+        if (
+          !(displayedPlatform && matchesReleaseName) &&
+          normalizeResearchFeatureName(copy.name) !== normalizeResearchFeatureName(evidenceName)
+        ) {
+          copy.name = evidenceName;
+        }
+        return copy;
+      };
+      let releaseCopy = supportedReleaseCopy(selected);
+      if (release && !releaseCopy) {
+        for (const candidate of candidates) {
+          if (candidate.feature === selected) continue;
+          const citesRelease = candidate.availabilityAnchors.some(
+            anchor =>
+              !anchor.scopeOnly &&
+              anchor.productScope === 'TARGET' &&
+              (includedInRelease(anchor) ||
+                (anchor.excerpt === release.eventExcerpt &&
+                  sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH'))
+          );
+          if (citesRelease) releaseCopy = supportedReleaseCopy(candidate.feature);
+          if (releaseCopy) break;
+        }
+      }
+      const isReleased = releaseCopy !== undefined;
+      const stage = isReleased ? 'RELEASED' : release ? 'REVIEW_REQUIRED' : (availability?.stage ?? 'REVIEW_REQUIRED');
       const sourceComparisons = new Map<string, ResearchFeatureSourceComparison>();
       for (const candidate of candidates) {
         for (const comparison of candidate.feature.sourceComparisons ?? []) {
@@ -1358,15 +1373,8 @@ export class ProductResearchService {
         }
       }
       const resolved = {
-        ...selected,
-        summary: isReleased ? releaseCopy.summary : selected.summary,
+        ...(releaseCopy ?? selected),
         ...(input.compareFeatureSources !== false ? { sourceComparisons: [...sourceComparisons.values()] } : {}),
-        name:
-          isReleased &&
-          !(displayedPlatform && matchesReleaseName) &&
-          normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
-            ? evidenceName
-            : selected.name,
         anchors: currentAnchors && isReleased ? currentAnchors : mergeAnchors('anchors'),
         scopeAnchors: isReleased ? activeScope : mergeAnchors('scopeAnchors'),
         availability: {

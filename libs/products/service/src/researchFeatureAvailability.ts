@@ -483,7 +483,7 @@ const excludedPlatform = new RegExp(
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
 const platformAudience = new RegExp(
-  String.raw`\b(?:only )?(${supportedPlatforms}) (?:users?|customers?|subscribers?)\b`,
+  String.raw`\b(?:only )?${platformList} (?:users?|customers?|subscribers?)\b`,
   'giu'
 );
 const platformAudienceQualifier = new RegExp(String.raw`\b(?:to|for) (?:all )?${platformAudience.source}`, 'giu');
@@ -596,7 +596,9 @@ function readScope(excerpt: string, includeParticipation = false) {
     ...Array.from(availablePlatforms.matchAll(platformQualifier)).flatMap(
       match => match[1]?.toLowerCase().match(platformName) ?? []
     ),
-    ...Array.from(availablePlatforms.matchAll(platformAudience), match => match[1]!.toLowerCase()),
+    ...Array.from(availablePlatforms.matchAll(platformAudience)).flatMap(
+      match => match[1]?.toLowerCase().match(platformName) ?? []
+    ),
     ...Array.from(excerpt.matchAll(exclusivePlatform)).map(match => match[1]!.toLowerCase()),
     ...Array.from(excerpt.replace(koreanExcludedPlatform, '').matchAll(koreanPlatformQualifier)).map(
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
@@ -642,8 +644,12 @@ function readExcludedScope(excerpt: string): string[][] {
   return [
     [
       ...platforms,
-      ...Array.from(excerpt.matchAll(excludedPlatformAudience), match =>
-        match[1]!.toLowerCase().replace(/^chrome os$/u, 'chromeos')
+      ...Array.from(excerpt.matchAll(excludedPlatformAudience)).flatMap(
+        match =>
+          match[1]
+            ?.toLowerCase()
+            .match(platformName)
+            ?.map(name => name.replace(/^chrome os$/u, 'chromeos')) ?? []
       ),
       ...Array.from(
         excerpt.matchAll(koreanExcludedPlatform),
@@ -733,10 +739,10 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(availabilityRegionAudience, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
     .replace(bareRegion, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
     .replace(restrictedRegion, (match, region: string) => (namedRegions(region).length > 0 ? '' : match))
-    .replace(platformQualifier, '')
     .replace(platformAudienceQualifier, '')
     .replace(excludedPlatformAudience, '')
     .replace(platformAudience, '')
+    .replace(platformQualifier, '')
     .replace(excludedPlatform, '')
     .replace(excludedPlan, '')
     .replace(exclusivePlatform, '')
@@ -1130,13 +1136,23 @@ function currentRelease(
   earlier: AvailabilityEvent,
   sources: Map<string, NormalizedResearchSource>
 ): boolean {
+  return (
+    coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt) &&
+    releaseFollowsHold(release, earlier, sources)
+  );
+}
+
+function releaseFollowsHold(
+  release: AvailabilityEvent,
+  earlier: AvailabilityEvent,
+  sources: Map<string, NormalizedResearchSource>
+): boolean {
   if (
     earlier.anchor.productScope !== 'TARGET' ||
     sources.get(release.anchor.sourceId)?.relationToInput !== 'INPUT_HOST_MATCH'
   )
     return false;
   const earlierIsForecast = earlier.stage === 'PLANNED';
-  if (!coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt)) return false;
 
   const releaseDate = datedEvent(release.eventExcerpt);
   const earlierText = normalizeDayFirstDate(earlier.eventExcerpt);
@@ -1144,7 +1160,11 @@ function currentRelease(
   const announcedAfterVerb =
     announcement && leadingDate.exec(earlierText.slice(announcement.index + announcement[0].length))?.[0];
   const explicitAnnouncementDate = announcedAfterVerb ? quotedDateRange(announcedAfterVerb) : undefined;
-  const statedDate = !!explicitAnnouncementDate || leadingDate.test(earlierText);
+  const datedSchedule =
+    earlierIsForecast &&
+    !reportedAvailability.test(earlierText) &&
+    /\b(?:launches|debuts|releases|rolls out|goes live|ships|arrives)\b/iu.test(earlierText.replace(leadingDate, ''));
+  const statedDate = !!explicitAnnouncementDate || (leadingDate.test(earlierText) && !datedSchedule);
   const beforeAudience = earlierText.split(
     /\b(?:for|among) (?:invited|selected|workspace|enterprise|customers|participants|admins|users)\b/iu
   )[0]!;
@@ -1867,7 +1887,7 @@ export function determineResearchFeatureAvailability(
     return titleScope ? [titleScope, ...snippets] : snippets;
   };
   const conflictingReleases: AvailabilityDecision[] = [];
-  const qualifyingReleases = releases.filter(release => {
+  const scopedReleases = releases.flatMap(release => {
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
     const priorEvidence = [
@@ -1889,21 +1909,47 @@ export function determineResearchFeatureAvailability(
     const releaseScope = release.scopeExcerpt ?? release.eventExcerpt;
     if (standaloneScopes.some(scope => conflictsWithReleaseScope(releaseScope, scope))) {
       conflictingReleases.push({ ...release, stage: 'REVIEW_REQUIRED' });
-      return false;
+      return [];
     }
-    return held.every(
-      candidate =>
-        (candidate.anchor.productScope !== 'TARGET' &&
-          sources.get(candidate.anchor.sourceId)?.relationToInput === 'EXTERNAL' &&
-          !productNames.some(product =>
-            (' ' + normalizeResearchFeatureName(candidate.anchor.excerpt) + ' ').includes(
-              ' ' + normalizeResearchFeatureName(product) + ' '
-            )
-          )) ||
-        (currentRelease(release, candidate, sources) &&
-          standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope)))
-    );
+    return [{ release, releaseScope, standaloneScopes }];
   });
+  const completedBetaScopes = new Map<AvailabilityDecision, Set<AvailabilityDecision>>();
+  for (const earlier of held) {
+    if (earlier.stage !== 'LIMITED_BETA') continue;
+    const later = scopedReleases.filter(({ release }) => releaseFollowsHold(release, earlier, sources));
+    // Separate launches can cover the beta together when none introduces a conflicting scope.
+    if (
+      later.length < 2 ||
+      later.some(
+        ({ releaseScope, standaloneScopes }) =>
+          readExclusiveScope(releaseScope).some(Boolean) ||
+          readExcludedScope(releaseScope).some(values => values.length > 0) ||
+          standaloneScopes.some(scope => hasResearchAvailabilityScope(scope) && !releaseScope.includes(scope))
+      )
+    )
+      continue;
+    const combinedScope = later.map(candidate => candidate.releaseScope).join(' ');
+    if (scopeAllowsRelease(combinedScope, earlier.scopeExcerpt ?? earlier.eventExcerpt)) {
+      completedBetaScopes.set(earlier, new Set(later.map(candidate => candidate.release)));
+    }
+  }
+  const qualifyingReleases = scopedReleases
+    .filter(({ release, standaloneScopes }) =>
+      held.every(
+        candidate =>
+          (candidate.anchor.productScope !== 'TARGET' &&
+            sources.get(candidate.anchor.sourceId)?.relationToInput === 'EXTERNAL' &&
+            !productNames.some(product =>
+              (' ' + normalizeResearchFeatureName(candidate.anchor.excerpt) + ' ').includes(
+                ' ' + normalizeResearchFeatureName(product) + ' '
+              )
+            )) ||
+          completedBetaScopes.get(candidate)?.has(release) ||
+          (currentRelease(release, candidate, sources) &&
+            standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope)))
+      )
+    )
+    .map(candidate => candidate.release);
   const released = latestAvailability(qualifyingReleases);
   const currentConditions = released ? releaseScopesOf(released) : [];
   const earlierAnchors = [
