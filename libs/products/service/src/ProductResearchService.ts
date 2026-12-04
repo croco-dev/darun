@@ -283,13 +283,18 @@ export function createProductResearchResponseFormat() {
               type: 'object',
               properties: {
                 name: { type: 'string', maxLength: 80 },
+                sourceName: {
+                  type: ['string', 'null'],
+                  maxLength: 80,
+                  description: '기능 이름을 번역했으면 대상 제품의 발췌에 그대로 나오는 원문 기능명을 적습니다.',
+                },
                 summary: { type: 'string', maxLength: PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH },
                 emoji: { type: ['string', 'null'], maxLength: 30 },
                 anchors: { type: 'array', items: featureAnchorSchema, minItems: 1, maxItems: 5 },
                 scopeAnchors: { type: 'array', items: featureAnchorSchema, maxItems: 5 },
                 sourceComparisons: featureSourceComparisonsSchema,
               },
-              required: ['name', 'summary', 'emoji', 'anchors', 'scopeAnchors', 'sourceComparisons'],
+              required: ['name', 'sourceName', 'summary', 'emoji', 'anchors', 'scopeAnchors', 'sourceComparisons'],
               additionalProperties: false,
             },
           },
@@ -766,7 +771,8 @@ function asString(value: unknown): string | null {
 }
 
 const RESEARCH_SYSTEM_PROMPT = `당신은 Darun의 서비스 리서치 에디터입니다. 제공된 웹 검색 근거만으로 초안을 작성합니다.
-출력 필드: name, nameAnchors[{sourceId,excerpt}], summary, summaryAnchors[{sourceId,excerpt}], categoryCandidates[{categoryId,reason}], features[{name,summary,emoji,anchors:[{sourceId,excerpt,productNames,availabilityHold}],scopeAnchors:[{sourceId,excerpt,productNames,availabilityHold}],sourceComparisons:[{kind,featurePhrase,anchors:[{sourceId,excerpt,productNames}]}]}], tags, companyCandidate{name,website,anchors}, alternativeCandidates[{name,website,anchors}], suggestedSlug, warnings.
+출력 필드: name, nameAnchors[{sourceId,excerpt}], summary, summaryAnchors[{sourceId,excerpt}], categoryCandidates[{categoryId,reason}], features[{name,sourceName,summary,emoji,anchors:[{sourceId,excerpt,productNames,availabilityHold}],scopeAnchors:[{sourceId,excerpt,productNames,availabilityHold}],sourceComparisons:[{kind,featurePhrase,anchors:[{sourceId,excerpt,productNames}]}]}], tags, companyCandidate{name,website,anchors}, alternativeCandidates[{name,website,anchors}], suggestedSlug, warnings.
+기능 이름을 번역한 경우 sourceName에 인용한 원문에 그대로 나오는 대상 제품의 기능 이름을 적으십시오. 같은 기능의 원문 이름을 확인할 수 없거나 이름을 번역하지 않았으면 null입니다.
 근거가 부족하면 summary와 companyCandidate는 null, summaryAnchors와 나머지 후보 배열은 []로 두십시오. nameAnchors는 반드시 필요하며 각 feature 및 회사/대안 후보에도 anchors가 필요합니다.
 절대 불변 원칙:
 1. 근거에 없는 사실(가격, 사용자 수, 수상, 수치, 출시일)을 추가하거나 추론하지 마십시오.
@@ -1030,6 +1036,7 @@ export class ProductResearchService {
       index: number;
       feature: ProductResearchFeature;
       availabilityAnchors: ResearchAvailabilityAnchor[];
+      sourceName: string | null;
     };
     const proposalsByLabel = new Map<string, FeatureCandidate[]>();
     const classifyFeatureAnchor = createFeatureProductScope(
@@ -1056,6 +1063,7 @@ export class ProductResearchService {
       }
       const feature = item as {
         name?: unknown;
+        sourceName?: unknown;
         summary?: unknown;
         emoji?: unknown;
         anchors?: unknown;
@@ -1064,6 +1072,7 @@ export class ProductResearchService {
       };
       const featureName = asString(feature.name);
       const featureSummary = asString(feature.summary);
+      const sourceName = asString(feature.sourceName);
       const emoji = asString(feature.emoji);
       if (
         feature.emoji !== undefined &&
@@ -1075,6 +1084,12 @@ export class ProductResearchService {
       }
       if (!featureName || featureName.length > 80 || !featureSummary) {
         throw new Error(`features[${index}]의 이름/요약이 유효하지 않습니다.`);
+      }
+      if (
+        feature.sourceName != null &&
+        (typeof feature.sourceName !== 'string' || !sourceName || feature.sourceName.length > 80)
+      ) {
+        throw new Error(`features[${index}].sourceName이 유효하지 않습니다.`);
       }
       if (featureSummary.length > PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH) {
         throw new Error(
@@ -1139,6 +1154,7 @@ export class ProductResearchService {
       const candidates = proposalsByLabel.get(key) ?? [];
       candidates.push({
         index,
+        sourceName,
         feature: {
           name: featureName,
           summary: featureSummary,
@@ -1163,6 +1179,21 @@ export class ProductResearchService {
       });
       proposalsByLabel.set(key, candidates);
     }
+    const citedSourceName = (evidenceName: string, candidates: FeatureCandidate[]) => {
+      const normalizedName = normalizeResearchFeatureName(evidenceName);
+      return candidates.some(
+        candidate =>
+          !!candidate.sourceName &&
+          normalizeResearchFeatureName(candidate.sourceName) === normalizedName &&
+          candidate.availabilityAnchors.some(
+            anchor =>
+              !anchor.scopeOnly &&
+              anchor.productScope === 'TARGET' &&
+              sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH' &&
+              ` ${normalizeResearchFeatureName(anchor.excerpt)} `.includes(` ${normalizedName} `)
+          )
+      );
+    };
     const proposalsByEvidence = new Map<string, { evidenceName: string; candidates: FeatureCandidate[] }>();
     for (const candidates of proposalsByLabel.values()) {
       const label = featureNameWithoutAvailabilityLabel(candidates[0]!.feature.name);
@@ -1172,7 +1203,11 @@ export class ProductResearchService {
         candidates.flatMap(candidate => candidate.availabilityAnchors.filter(anchor => !anchor.scopeOnly)),
         sourceById
       );
-      const key = normalizeResearchFeatureName(matchesResearchFeatureName(label, evidenceName) ? evidenceName : label);
+      const key = normalizeResearchFeatureName(
+        matchesResearchFeatureName(label, evidenceName) || citedSourceName(evidenceName, candidates)
+          ? evidenceName
+          : label
+      );
       const matching = proposalsByEvidence.get(key);
       if (matching) matching.candidates.push(...candidates);
       else proposalsByEvidence.set(key, { evidenceName, candidates });
@@ -1234,13 +1269,21 @@ export class ProductResearchService {
         featureNameWithoutAvailabilityLabel(selected.name),
         evidenceName
       );
+      const excerptSummary =
+        !matchesReleaseName &&
+        release &&
+        citedSourceName(evidenceName, candidates) &&
+        release.anchor.excerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
+          ? release.anchor.excerpt
+          : undefined;
+      const releaseCopy = { ...selected, summary: excerptSummary ?? selected.summary };
       const stage =
         !availability ||
         (currentAnchors &&
-          (!matchesReleaseName ||
+          ((!matchesReleaseName && !excerptSummary) ||
             selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
-            hasAvailabilityConcern(selected, evidenceName) ||
-            assertsUnsupportedReleaseScope(selected.summary, currentAnchors)))
+            hasAvailabilityConcern(releaseCopy, evidenceName) ||
+            assertsUnsupportedReleaseScope(releaseCopy.summary, currentAnchors)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const isReleased = stage === 'RELEASED';
@@ -1252,6 +1295,7 @@ export class ProductResearchService {
       }
       const resolved = {
         ...selected,
+        summary: isReleased ? releaseCopy.summary : selected.summary,
         ...(input.compareFeatureSources !== false ? { sourceComparisons: [...sourceComparisons.values()] } : {}),
         name:
           isReleased && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)

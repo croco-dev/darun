@@ -18,6 +18,15 @@ const betaGraduation =
   /\b(?:is out of|has graduated from|(?:has )?left) (?:(?:private|public|limited|closed) )?beta and (?:(?:is|became) )?(?:now )?(?=generally available\b)/iu;
 const betaClosure =
   /\b(?:ended|ending|closed|closing|completed|completing|concluded|concluding) (?:the |its )?(?:(?:private|public|limited|closed) )?beta\b|(?:(?:비공개|제한)\s*)?베타(?:를)?\s*(?:마치고|종료하고)/iu;
+const betaReentryVerb = 'returned|reverted|re[- ]?entered|went back';
+const betaReentry = new RegExp(
+  String.raw`\b(?:${betaReentryVerb}|back in|(?:moved|put|brought)\b[^.!?]{0,80}\bback)\b|다시\s*(?:비공개|제한)?\s*베타`,
+  'iu'
+);
+const reenteredFeature = new RegExp(
+  String.raw`^(?:(?:has|have) )?(?:${betaReentryVerb}|moved|put|brought) (.+?) (?:back )?(?:to|into) (?:an? |the )?(?:(?:private|public|limited|invitation only) )?beta\b`,
+  'u'
+);
 const generalAvailabilityTransition =
   /\b(?:moved|transitioned|graduated) from (?:(?:an?|the) )?(?:(?:private|public|limited) )?beta to general availability\b/iu;
 const followsEarlierStage =
@@ -618,7 +627,6 @@ const universalScope = [
 export function assertsUnsupportedReleaseScope(summary: string, current: readonly ResearchAnchor[]): boolean {
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
   const availableScope = attributable.map(anchor => readScope(anchor.excerpt, true));
-  const exclusiveClaims = attributable.map(anchor => readExclusiveScope(anchor.excerpt));
   const claimsGeneralAvailability =
     /\b(?:generally available|available (?:to|for) everyone)\b|(?:모든|전체) (?:고객|사용자|워크스페이스)(?:에게|에) (?:제공|공개|출시)/iu.test(
       summary
@@ -628,7 +636,7 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
     const available = new Set(availableScope.flatMap(scope => [...scope[index]!]));
     const universalClaim = universalScope[index]!;
     if (universalClaim.test(summary) && !attributable.some(anchor => universalClaim.test(anchor.excerpt))) return true;
-    if (claimsGeneralAvailability && !values.size && exclusiveClaims.some(scope => scope[index])) return true;
+    if (claimsGeneralAvailability && !values.size && available.size) return true;
     return (
       values.size > 0 &&
       ([...values].some(value => !available.has(value)) || (exclusively && values.size !== available.size))
@@ -926,7 +934,7 @@ function currentRelease(
     return true;
   if (
     earlier.stage === 'LIMITED_BETA' &&
-    !/\b(?:returned|re[- ]?entered|went back|back in)\b|다시\s*(?:비공개|제한)?\s*베타/iu.test(earlier.eventExcerpt) &&
+    !betaReentry.test(earlier.eventExcerpt) &&
     (betaGraduation.test(event) || generalAvailabilityTransition.test(event))
   )
     return true;
@@ -1063,10 +1071,7 @@ function sourceContexts(
           subject
         )?.[1];
       if (betaObject && isFeatureObject(featurePredicate(betaObject, feature))) return true;
-      const returnedObject =
-        /^(?:(?:has|have) )?(?:moved|returned|reverted|put|brought) (.+?) (?:back )?(?:to|into) (?:an? |the )?(?:(?:private|public|limited|invitation only) )?beta\b/u.exec(
-          subject
-        )?.[1];
+      const returnedObject = reenteredFeature.exec(subject)?.[1];
       if (returnedObject && isFeatureObject(featurePredicate(returnedObject, feature))) return true;
       const plannedObject =
         /^(?:plans? to|will|expects? to|aims? to|is scheduled to) (?:release|launch|offer|support|ship|add|introduce|roll out) (?:its |the |our )?(.+)$/u.exec(
@@ -1594,8 +1599,10 @@ export function determineResearchFeatureAvailability(
     const standaloneScopes = anchors
       .filter(
         scope =>
-          scope.scopeOnly &&
           scope.productScope === 'TARGET' &&
+          (scope.scopeOnly ||
+            (hasResearchAvailabilityScope(scope.excerpt) &&
+              !classifyResearchFeatureAvailability(scope.excerpt, featureName))) &&
           !priorEvidence.some(earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt))
       )
       .map(scope => scope.excerpt);

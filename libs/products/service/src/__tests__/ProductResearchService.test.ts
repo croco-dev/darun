@@ -734,10 +734,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
-    it('offers a scoped capability without presenting it as generally available', () => {
-      const original = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
-      expect(draft([{ original, summary: 'CSV export is now generally available.' }]).features).toEqual([]);
-      expect(draft([{ original, summary: 'Export rows to CSV.' }]).features[0]?.scopeAnchors).toEqual([
+    it.each([
+      'On April 2, 2020, Linear CSV export became generally available on iOS only.',
+      'On April 2, 2020, Linear launched CSV export for iOS.',
+    ])('offers a scoped capability without presenting it as generally available (%s)', original => {
+      const proposed = (summary: string) => draft([{ original, summary }, { original: scheduled }]);
+      expect(proposed('CSV export is now generally available.').features).toEqual([]);
+      expect(proposed('Export rows to CSV.').features[0]?.scopeAnchors).toEqual([
         expect.objectContaining({ excerpt: original }),
       ]);
     });
@@ -767,6 +770,57 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(withReport(later).features).toEqual([]);
       expect(withReport(later).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(later);
       expect(withReport(earlier).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('rejects a primary availability citation that contradicts the actual release scope', () => {
+      const original = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
+      const other = 'Linear CSV export is available on iOS and Android.';
+      const result = draft([
+        { original, summary: 'CSV export is available on Android.' },
+        { original: iosBeta },
+        { original: other },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.anchors).toContainEqual(expect.objectContaining({ excerpt: other }));
+    });
+
+    it('uses the verified source name and release excerpt for a translated proposal', () => {
+      const planned = 'Linear Scheduled Reports launches on March 1, 2020.';
+      const release = 'On April 2, 2020, Linear officially released Scheduled Reports to all customers.';
+      const raw = llmPayload();
+      const build = (sourceName: string) =>
+        ProductResearchService.buildDraftValidator({
+          raw: {
+            ...raw,
+            features: [
+              {
+                ...raw.features[0]!,
+                name: '예약 보고서',
+                sourceName,
+                summary: '예약 없이 모든 보고서를 한 번에 발송합니다.',
+                anchors: [
+                  { sourceId: 'planned', excerpt: planned, productNames: ['Linear'] },
+                  { sourceId: 'release', excerpt: release, productNames: ['Linear'] },
+                ],
+              },
+            ],
+          },
+          originalUrl: 'https://linear.app/',
+          sources: [
+            source(),
+            source({ id: 'planned', snippet: planned, url: 'https://linear.app/changelog/scheduled' }),
+            source({ id: 'release', snippet: release, url: 'https://linear.app/changelog/released' }),
+          ],
+          categories: [],
+          model: 'test',
+          promptVersion: 'research-v6',
+        });
+      expect(build('Scheduled Reports').features[0]).toMatchObject({
+        name: 'Scheduled Reports',
+        summary: release,
+        availability: { stage: 'RELEASED' },
+      });
+      expect(build('Reports').features).toEqual([]);
     });
 
     it('retains a current feature cap from another snippet and holds a conflicting quota', () => {
@@ -823,8 +877,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
         const result = draft([{ original: earlier }, { original: current }]);
         expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: current } });
       }
-      const returned = 'On May 1, 2020, Linear CSV export returned to private beta.';
-      expect(draft([{ original: returned }, { original: transitioned }]).features).toEqual([]);
+      for (const returned of [
+        'On May 1, 2020, Linear CSV export returned to private beta.',
+        'On May 1, 2020, Linear reverted CSV export to private beta.',
+      ]) {
+        expect(draft([{ original: returned }, { original: transitioned }]).features).toEqual([]);
+      }
       expect(draft([{ original: beta }, { original: afterAnnouncement }]).features).toEqual([]);
     });
 
