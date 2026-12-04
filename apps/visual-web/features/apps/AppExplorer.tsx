@@ -1,86 +1,13 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
 import { ExplorerShell } from '../explorer/ExplorerShell';
-import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
-import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
+import { AppCardGrid, AppCardGridSkeleton } from './AppCardGrid';
 import { CatalogPagination } from './CatalogPagination';
-import { AppExplorerState, AppCard, useAppExplorer } from './useAppExplorer';
-
-const DEFAULT_ICON = '/images/default-product-icon.svg';
-
-function AppCardGrid({ cards }: { cards: AppCard[] }) {
-  return (
-    <ul className="grid grid-cols-1 gap-x-6 gap-y-8 md:grid-cols-2">
-      {cards.map(card => (
-        <li key={card.id} className="min-w-0">
-          <div className="flex min-w-0 flex-col gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <Link
-                href={`/apps/${encodeURIComponent(card.slug)}`}
-                className="flex min-w-0 flex-1 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
-              >
-                <img
-                  src={card.logoUrl || DEFAULT_ICON}
-                  alt=""
-                  aria-hidden="true"
-                  loading={VISUAL_CARD_IMAGE_LOADING}
-                  className="h-9 w-9 shrink-0 rounded-lg border border-dark-100 bg-surface-100 object-cover"
-                />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-dark-900">{card.name}</span>
-                  <span className="block text-xs text-dark-500 tabular-nums">화면 {card.screenshotCount}개</span>
-                </span>
-              </Link>
-            </div>
-            <ul className="grid grid-cols-3 gap-2">
-              {card.screenshots.map(screenshot => (
-                <li key={screenshot.id} className="min-w-0">
-                  <Link
-                    href={`/screenshots/${encodeURIComponent(screenshot.id)}`}
-                    className="block overflow-hidden rounded-lg border border-dark-100 bg-surface-50 transition-colors hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-                  >
-                    <ResponsiveScreenshotImage
-                      src={screenshot.imageUrl}
-                      sizes="(min-width: 1440px) 221px, (min-width: 768px) 17vw, 33vw"
-                      alt={screenshot.imageAlt || screenshot.title || `${card.name} 화면`}
-                      loading={VISUAL_CARD_IMAGE_LOADING}
-                      className="aspect-[9/19.5] w-full object-contain object-top"
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function AppCardSkeletons() {
-  return (
-    <ul className="grid grid-cols-1 gap-x-6 gap-y-8 md:grid-cols-2" aria-hidden="true">
-      {Array.from({ length: 6 }, (_, index) => (
-        <li key={index} className="flex min-w-0 flex-col gap-3">
-          <div className="h-9 w-1/2 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" />
-          <div className="grid grid-cols-3 gap-2">
-            {Array.from({ length: 3 }, (_, preview) => (
-              <div
-                key={preview}
-                className="aspect-[9/19.5] animate-pulse rounded-lg bg-surface-100 motion-reduce:animate-none"
-              />
-            ))}
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { AppExplorerState, useAppExplorer } from './useAppExplorer';
 
 const View = (props: AppExplorerState) => {
   const {
@@ -187,7 +114,7 @@ const View = (props: AppExplorerState) => {
           </p>
         </form>
       }
-      skeleton={<AppCardSkeletons />}
+      skeleton={<AppCardGridSkeleton />}
       grid={<AppCardGrid cards={cards} />}
       children={
         <CatalogPagination

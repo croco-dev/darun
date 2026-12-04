@@ -10,16 +10,9 @@ import {
 import type { ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { useProductSearchSuggest } from '../product-search/useProductSearchSuggest';
 import { useScreenshotCatalog } from '../screenshots/useScreenshotCatalog';
-import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
+import { type AppCard, toAppCards } from './AppCardGrid';
 
-export type AppCard = {
-  id: string;
-  name: string;
-  slug: string;
-  screenshots: ScreenshotCard[];
-  screenshotCount: number;
-  logoUrl: string;
-};
+export type { AppCard };
 
 export type AppExplorerState = {
   loading: boolean;
@@ -61,14 +54,7 @@ export function useAppExplorer(): AppExplorerState {
 
   const { suggestions, isSearching, clearSuggestions, suggest } = useProductSearchSuggest('visualApps');
 
-  const apps: AppCard[] = catalog.apps.map(app => ({
-    id: app.id,
-    name: app.name,
-    slug: app.slug,
-    logoUrl: app.logoUrl ?? '',
-    screenshots: catalog.cards.filter(card => card.product.id === app.id).slice(0, 3),
-    screenshotCount: app.screenshotCount,
-  }));
+  const apps = toAppCards(catalog.apps, catalog.cards);
 
   const handleSearchInputChange = (value: string) => {
     setSearchInput(value);

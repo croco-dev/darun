@@ -1,94 +1,51 @@
 'use client';
 
-import { Button, Layers } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { Button } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
 import { ExplorerShell } from '../explorer/ExplorerShell';
+import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import { visualContainerClassName } from '../layout/visualContainer';
-import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
-import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
-import {
-  VISUAL_PLATFORM_LABELS,
-  VISUAL_PLATFORM_OPTIONS,
-  VISUAL_FLOW_TYPE_LABELS,
-  VISUAL_FLOW_TYPE_OPTIONS,
-} from './flowClassifications';
+import { VISUAL_PLATFORM_LABELS, VISUAL_PLATFORM_OPTIONS, VISUAL_FLOW_TYPE_OPTIONS } from './flowClassifications';
 import { FlowExplorerState, FlowCard, useFlowExplorer } from './useFlowExplorer';
 
 function FlowCardGrid({ cards }: { cards: FlowCard[] }) {
   return (
-    <ul className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2">
+    <GalleryGrid>
       {cards.map(card => (
-        <li key={card.id} className="min-w-0">
-          <Link
-            href={`/flows/${encodeURIComponent(card.id)}`}
-            className="group block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-inset"
-          >
-            <div className="flex aspect-[4/3] w-full items-start justify-center overflow-hidden bg-surface-100">
-              <ResponsiveScreenshotImage
-                src={card.coverImageUrl}
-                sizes="(min-width: 1440px) 676px, (min-width: 640px) 50vw, 100vw"
-                alt={card.coverImageAlt || (card.title ? `${card.title} 플로 커버 이미지` : '플로 커버 이미지')}
-                loading={VISUAL_CARD_IMAGE_LOADING}
-                className="h-full w-full object-contain object-top"
-              />
-            </div>
-            <div className="flex flex-col gap-1 py-3">
-              <span className="flex items-center gap-1.5 truncate text-sm font-semibold text-dark-900">
-                <Layers size={14} className="shrink-0 text-dark-400" aria-hidden="true" />
-                {card.title}
-              </span>
-              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-dark-600">
-                {card.product.logoUrl && (
-                  <img
-                    key={card.product.logoUrl}
-                    src={card.product.logoUrl}
-                    alt={`${card.product.name} 로고`}
-                    loading="lazy"
-                    onError={event => {
-                      event.currentTarget.style.display = 'none';
-                    }}
-                    className="h-5 w-5 shrink-0 rounded border border-dark-150 bg-white object-contain"
-                  />
-                )}
-                <span className="truncate">{card.product.name}</span>
-                <span aria-hidden="true" className="text-dark-300">
-                  ·
-                </span>
-                <span className="shrink-0">{VISUAL_PLATFORM_LABELS[card.platform] ?? card.platform}</span>
-                <span aria-hidden="true" className="text-dark-300">
-                  ·
-                </span>
-                <span className="shrink-0">{VISUAL_FLOW_TYPE_LABELS[card.flowType] ?? card.flowType}</span>
-              </span>
-              <span className="text-xs text-dark-600 tabular-nums">{card.stepCount}단계</span>
-            </div>
-          </Link>
-          <div className="flex items-center justify-end">
-            <VisualSaveButton kind="flow" id={card.id} enabled appearance="card" />
-          </div>
-        </li>
+        <GalleryCard
+          key={card.id}
+          href={`/flows/${encodeURIComponent(card.id)}`}
+          imageUrl={card.coverImageUrl}
+          imageAlt={card.coverImageAlt || (card.title ? `${card.title} 플로우 첫 화면` : '플로우 첫 화면')}
+          title={card.title}
+          meta={
+            <>
+              {card.product.logoUrl && (
+                <img
+                  key={card.product.logoUrl}
+                  src={card.product.logoUrl}
+                  alt={`${card.product.name} 로고`}
+                  loading="lazy"
+                  onError={event => {
+                    event.currentTarget.style.display = 'none';
+                  }}
+                  className="h-4 w-4 shrink-0 rounded border border-border bg-background object-contain"
+                />
+              )}
+              <span className="truncate">{card.product.name}</span>
+              <MetaSeparator />
+              <span className="shrink-0">{VISUAL_PLATFORM_LABELS[card.platform] ?? card.platform}</span>
+              <MetaSeparator />
+              <span className="shrink-0 tabular-nums">{card.stepCount}단계</span>
+            </>
+          }
+          action={<VisualSaveButton kind="flow" id={card.id} enabled appearance="card" />}
+        />
       ))}
-    </ul>
-  );
-}
-
-function FlowCardSkeletons() {
-  return (
-    <ul className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2" aria-hidden="true">
-      {Array.from({ length: 8 }, (_, index) => (
-        <li key={index} className="overflow-hidden rounded-xl border border-dark-150 bg-white">
-          <div className="min-h-28 w-full animate-pulse bg-surface-200 motion-reduce:animate-none" />
-          <div className="flex flex-col gap-2 p-3">
-            <div className="h-4 w-3/4 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" />
-          </div>
-        </li>
-      ))}
-    </ul>
+    </GalleryGrid>
   );
 }
 
@@ -222,7 +179,7 @@ const View = (props: FlowExplorerState) => {
               </div>
             </form>
           }
-          skeleton={<FlowCardSkeletons />}
+          skeleton={<GalleryGridSkeleton />}
           grid={<FlowCardGrid cards={cards} />}
           resourceName="플로"
           unitName="개의 플로"

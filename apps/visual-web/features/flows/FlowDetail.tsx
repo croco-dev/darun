@@ -7,8 +7,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { CopyLinkButton } from '../detail/CopyLinkButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
+import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
+import { GallerySection } from '../gallery/GallerySection';
 import { visualContainerClassName } from '../layout/visualContainer';
-import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
@@ -398,43 +399,25 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
 
         <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
         {detail.relatedFlows.length > 0 && (
-          <section aria-labelledby="flow-related-heading" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="flow-related-heading" className="text-lg font-bold text-dark-900">
-                다른 플로 ({detail.relatedFlowTotalCount})
-              </h2>
-              <Link
-                href={`/apps/${encodeURIComponent(detail.product.slug)}`}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-              >
-                전체 보기 →
-              </Link>
-            </div>
-            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <GallerySection
+            title="같은 앱의 다른 플로우"
+            count={detail.relatedFlowTotalCount}
+            moreHref={`/apps/${encodeURIComponent(detail.product.slug)}`}
+          >
+            <GalleryGrid>
               {detail.relatedFlows.map(flow => (
-                <li key={flow.id}>
-                  <Link
-                    href={`/flows/${encodeURIComponent(flow.id)}`}
-                    className="group block overflow-hidden rounded-xl border border-dark-150 bg-white transition hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-                  >
-                    <div className="aspect-[16/9] w-full overflow-hidden bg-surface-100">
-                      <ResponsiveScreenshotImage
-                        src={flow.coverImageUrl}
-                        sizes="(min-width: 1440px) 680px, (min-width: 640px) 50vw, 100vw"
-                        alt={flow.coverImageAlt || flow.title || `${detail.product.name} 플로 커버`}
-                        loading={VISUAL_CARD_IMAGE_LOADING}
-                        className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 p-3.5">
-                      <span className="truncate text-sm font-bold text-dark-900">{flow.title}</span>
-                      <span className="shrink-0 text-xs text-dark-600 tabular-nums">{flow.stepCount}단계</span>
-                    </div>
-                  </Link>
-                </li>
+                <GalleryCard
+                  key={flow.id}
+                  href={`/flows/${encodeURIComponent(flow.id)}`}
+                  imageUrl={flow.coverImageUrl}
+                  imageAlt={flow.coverImageAlt || flow.title || `${detail.product.name} 플로우 첫 화면`}
+                  title={flow.title}
+                  meta={<span className="tabular-nums">{flow.stepCount}단계</span>}
+                  action={<VisualSaveButton kind="flow" id={flow.id} enabled appearance="card" />}
+                />
               ))}
-            </ul>
-          </section>
+            </GalleryGrid>
+          </GallerySection>
         )}
       </div>
       <Dialog

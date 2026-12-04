@@ -1,9 +1,10 @@
 'use client';
 
-import { Dialog, useToast } from '@darun/ui';
+import { cn, Dialog, useToast } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
+import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
+import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import {
   COLLECTION_MEMO_MAX_LENGTH,
   NamedCollection,
@@ -94,53 +95,60 @@ function SavedCard({
     }
   };
   return (
-    <li className="min-w-0">
-      <Link
-        href={item.href}
-        className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
-      >
-        <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-lg bg-muted">
-          <ResponsiveScreenshotImage
-            src={item.imageUrl}
-            sizes="(min-width: 1280px) 20vw, (min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
-            alt={item.title}
-            loading="lazy"
-            className="h-full w-full object-contain"
-          />
+    <GalleryCard
+      href={item.href}
+      imageUrl={item.imageUrl}
+      imageAlt={item.title}
+      title={item.title}
+      meta={
+        <span className="truncate">
+          {item.productName} · {KIND_LABEL[item.kind]}
+        </span>
+      }
+      thumbnail={
+        item.kind === 'app' ? (
+          <div className={cn(SCREEN_THUMB_FRAME_CLASS_NAME, 'flex items-center justify-center')}>
+            <img
+              src={item.imageUrl}
+              alt=""
+              className="h-16 w-16 rounded-2xl border border-border bg-background object-cover"
+            />
+          </div>
+        ) : undefined
+      }
+      footer={
+        <div className="flex w-full min-w-0 flex-col gap-1">
+          {item.memo ? (
+            <p
+              data-sentry-block
+              className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground"
+            >
+              {item.memo}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap justify-end">
+            <button
+              type="button"
+              onClick={event => onEditMemo(collectionId, item, event.currentTarget)}
+              aria-label={item.memo ? `${item.title} 메모 수정` : `${item.title} 메모 쓰기`}
+              className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              {item.memo ? '메모 수정' : '메모 쓰기'}
+            </button>
+            <button
+              type="button"
+              data-remove-item
+              aria-disabled={removing}
+              onClick={event => void remove(event.currentTarget)}
+              aria-label={`${item.title} 항목을 컬렉션에서 제거`}
+              className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              빼기
+            </button>
+          </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-1 pt-3">
-          <span className="truncate text-sm font-semibold text-foreground">{item.title}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {item.productName} · {KIND_LABEL[item.kind]}
-          </span>
-        </div>
-      </Link>
-      {item.memo ? (
-        <p data-sentry-block className="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-dark-700">
-          {item.memo}
-        </p>
-      ) : null}
-      <div className="flex flex-wrap justify-end">
-        <button
-          type="button"
-          onClick={event => onEditMemo(collectionId, item, event.currentTarget)}
-          aria-label={item.memo ? `${item.title} 메모 수정` : `${item.title} 메모 쓰기`}
-          className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-dark-600 hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
-        >
-          {item.memo ? '메모 수정' : '메모 쓰기'}
-        </button>
-        <button
-          type="button"
-          data-remove-item
-          aria-disabled={removing}
-          onClick={event => void remove(event.currentTarget)}
-          aria-label={`${item.title} 항목을 컬렉션에서 제거`}
-          className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
-          제거
-        </button>
-      </div>
-    </li>
+      }
+    />
   );
 }
 
@@ -231,7 +239,7 @@ function CollectionSection({
       {collection.items.length === 0 ? (
         <p className="rounded-xl bg-muted px-4 py-8 text-center text-sm text-muted-foreground">담은 항목이 없어요.</p>
       ) : (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <GalleryGrid>
           {visibleItems.map(item => (
             <SavedCard
               key={`${item.kind}:${item.id}`}
@@ -242,7 +250,7 @@ function CollectionSection({
               onEditMemo={onEditMemo}
             />
           ))}
-        </ul>
+        </GalleryGrid>
       )}
     </section>
   );

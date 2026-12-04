@@ -918,7 +918,7 @@ it.each([
     [{ id: 'catalog-only', name: '합성 앱', slug: 'catalog-only' }],
     { message, extensions: { code } }
   );
-  await screen.findByRole('link', { name: /합성 앱\s*화면/ });
+  await screen.findByRole('link', { name: /합성 앱\s*화면 \d+개/ });
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   fireEvent.change(screen.getByLabelText('앱 검색'), {

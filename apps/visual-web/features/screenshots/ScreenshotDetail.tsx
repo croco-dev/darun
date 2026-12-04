@@ -7,10 +7,10 @@ import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { CopyLinkButton } from '../detail/CopyLinkButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
+import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
+import { GallerySection } from '../gallery/GallerySection';
 import { visualContainerClassName } from '../layout/visualContainer';
-import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
-import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
 import { ScreenshotComparisons } from './ScreenshotComparisons';
 import { ScreenshotImage } from './ScreenshotImage';
 import { ScreenshotPatternExamples } from './ScreenshotPatternExamples';
@@ -131,7 +131,7 @@ const View = ({
   const appHref = `/apps/${encodeURIComponent(product.slug)}`;
   const platformKnown = Boolean(platform && isVisualPlatformValue(platform));
   const screenTypeKnown = Boolean(screenType && isVisualScreenTypeValue(screenType));
-  const loadMoreLabel = loadMoreFlowsError ? '관련 플로 다시 시도' : '관련 플로 더 보기';
+  const loadMoreLabel = loadMoreFlowsError ? '관련 플로우 다시 시도' : '관련 플로우 더 보기';
 
   return (
     <div className="w-full py-5 md:py-8">
@@ -277,90 +277,49 @@ const View = ({
 
         <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
         {relatedScreenshots.length > 0 && (
-          <section aria-labelledby="screenshot-related-heading" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="screenshot-related-heading" className="text-lg font-bold text-dark-900">
-                다른 화면 ({relatedScreenshotTotalCount})
-              </h2>
-              <Link
-                href={`/apps/${encodeURIComponent(product.slug)}`}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-              >
-                전체 보기 →
-              </Link>
-            </div>
-            <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:gap-6 lg:grid-cols-4">
-              {relatedScreenshots.map(item => (
-                <li key={item.id}>
-                  <Link
+          <GallerySection title="같은 앱의 다른 화면" count={relatedScreenshotTotalCount} moreHref={appHref}>
+            <GalleryGrid>
+              {relatedScreenshots.map(item => {
+                const itemTitle = item.title || item.imageAlt || `${product.name} 화면`;
+                return (
+                  <GalleryCard
+                    key={item.id}
                     href={`/screenshots/${encodeURIComponent(item.id)}`}
-                    className="group block overflow-hidden rounded-xl border border-dark-150 bg-white transition hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-                  >
-                    <div className="flex aspect-[9/16] w-full items-start justify-center overflow-hidden bg-surface-100">
-                      <ResponsiveScreenshotImage
-                        src={item.imageUrl}
-                        sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-                        alt={item.imageAlt || item.title || `${product.name} 스크린샷`}
-                        loading={VISUAL_CARD_IMAGE_LOADING}
-                        className="max-h-full w-auto max-w-full object-contain"
-                      />
-                    </div>
-                    {item.title && (
-                      <div className="truncate p-2.5 text-xs font-semibold text-dark-900">{item.title}</div>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+                    imageUrl={item.imageUrl}
+                    imageAlt={item.imageAlt || itemTitle}
+                    title={itemTitle}
+                    action={<VisualSaveButton kind="screenshot" id={item.id} enabled appearance="card" />}
+                  />
+                );
+              })}
+            </GalleryGrid>
+          </GallerySection>
         )}
 
         {flows.length > 0 && (
-          <section aria-labelledby="screenshot-flows-heading" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="screenshot-flows-heading" className="text-lg font-bold text-dark-900">
-                관련 플로
-              </h2>
-              <Link
-                href={`/apps/${encodeURIComponent(product.slug)}`}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-              >
-                전체 보기 →
-              </Link>
-            </div>
-            <ul ref={flowList} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <GallerySection title="관련 플로우" moreHref={appHref}>
+            <GalleryGrid ref={flowList}>
               {flows.map(flow => (
-                <li key={flow.id}>
-                  <Link
-                    href={`/flows/${encodeURIComponent(flow.id)}`}
-                    className="group block overflow-hidden rounded-xl border border-dark-150 bg-white transition hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-                  >
-                    <div className="aspect-[16/9] w-full overflow-hidden bg-surface-100">
-                      <ResponsiveScreenshotImage
-                        src={flow.coverImageUrl}
-                        sizes="(min-width: 1440px) 680px, (min-width: 640px) 50vw, 100vw"
-                        alt={flow.coverImageAlt || flow.title || `${product.name} 플로 커버`}
-                        loading={VISUAL_CARD_IMAGE_LOADING}
-                        className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 p-3.5">
-                      <span className="truncate text-sm font-bold text-dark-900">{flow.title}</span>
-                      <span className="shrink-0 text-xs text-dark-600 tabular-nums">{flow.stepCount}단계</span>
-                    </div>
-                  </Link>
-                </li>
+                <GalleryCard
+                  key={flow.id}
+                  href={`/flows/${encodeURIComponent(flow.id)}`}
+                  imageUrl={flow.coverImageUrl}
+                  imageAlt={flow.coverImageAlt || flow.title || `${product.name} 플로우 첫 화면`}
+                  title={flow.title}
+                  meta={<span className="tabular-nums">{flow.stepCount}단계</span>}
+                  action={<VisualSaveButton kind="flow" id={flow.id} enabled appearance="card" />}
+                />
               ))}
-            </ul>
+            </GalleryGrid>
             <output className="sr-only">
-              {loadingMoreFlows ? '관련 플로를 불러오는 중이에요.' : `관련 플로 ${flows.length}개`}
+              {loadingMoreFlows ? '관련 플로우를 불러오는 중이에요.' : `관련 플로우 ${flows.length}개`}
             </output>
             {/* Keep the focused trigger mounted until the new card can take focus. */}
             {(hasMoreFlows || flowPageTrigger) && (
               <div className="flex flex-col items-center gap-2">
                 {loadMoreFlowsError && (
                   <p role="alert" className="text-sm text-dark-600">
-                    다음 관련 플로를 불러오지 못했어요.
+                    다음 관련 플로우를 불러오지 못했어요.
                   </p>
                 )}
                 <Button
@@ -383,7 +342,7 @@ const View = ({
                 </Button>
               </div>
             )}
-          </section>
+          </GallerySection>
         )}
       </div>
 

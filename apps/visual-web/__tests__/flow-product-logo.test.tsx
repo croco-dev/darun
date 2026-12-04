@@ -61,9 +61,9 @@ describe('플로 카드의 상품 로고', () => {
   it('실제 로고가 있는 상품만 로고를 표시하고 빈 로고 상품의 탐색 링크와 이름을 보존한다', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(<FlowExplorer.ViewComponent {...state} cards={cards} />);
-    const withLogo = container.querySelector('a[href="/flows/flow-memo"]');
+    const withLogo = container.querySelector('a[href="/flows/flow-memo"]')?.closest('li');
     expect(withLogo?.querySelector('img[alt="memo 로고"]')?.getAttribute('src')).toBe('/memo-logo.png');
-    const withoutLogo = container.querySelector('a[href="/flows/flow-empty"]');
+    const withoutLogo = container.querySelector('a[href="/flows/flow-empty"]')?.closest('li');
     expect(withoutLogo?.textContent).toContain('empty');
     expect(withoutLogo?.querySelector('img[alt$="로고"]')).toBeNull();
     expect(withoutLogo?.querySelector('img')?.getAttribute('src')).toBe('/screen-empty.png');

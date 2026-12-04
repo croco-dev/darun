@@ -1,8 +1,9 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { Link, useNavigate, useSearchParams } from '@darun/utils-router';
+import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
+import { AppCardGrid, AppCardGridSkeleton } from '../apps/AppCardGrid';
 import { CatalogPagination } from '../apps/CatalogPagination';
 import { ExplorerShell } from '../explorer/ExplorerShell';
 import type { ExplorerSearchDraft } from '../explorer/useExplorerQuery';
@@ -12,10 +13,10 @@ import {
   readExplorerQueryParam,
   type ExplorerFilters,
 } from '../explorer/useExplorerQuery';
+import { GalleryCard, GalleryGrid, GalleryGridSkeleton } from '../gallery/GalleryCard';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { useProductSearchSuggest, type ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
-import { ScreenshotImage } from './ScreenshotImage';
 import {
   screenshotResultCardId,
   screenshotResultListHref,
@@ -24,7 +25,7 @@ import {
   type ResultPage,
 } from './screenshotResultContext';
 import { groupScreenshotCatalog, useScreenshotCatalog } from './useScreenshotCatalog';
-import { type ScreenshotExplorerState, type ScreenshotCard, useScreenshotExplorer } from './useScreenshotExplorer';
+import { type ScreenshotCard, type ScreenshotExplorerState, useScreenshotExplorer } from './useScreenshotExplorer';
 import {
   VISUAL_PLATFORM_OPTIONS,
   VISUAL_SCREEN_TYPE_OPTIONS,
@@ -51,18 +52,9 @@ const UI_ELEMENT_GLOSSARY: Partial<Record<VisualUiElementValue, { definition: st
   },
 };
 
-function ScreenshotPreview({
-  card,
-  showIdentity = false,
-  resultPage,
-}: {
-  card: ScreenshotCard;
-  showIdentity?: boolean;
-  resultPage?: ResultPage;
-}) {
-  const title = card.title || card.imageAlt || `${card.product.name} 스크린샷`;
-  const detailHref = `/screenshots/${encodeURIComponent(card.id)}`;
-  const detailLink = useScreenshotResultLink(detailHref, resultPage, {
+function ScreenshotGalleryCard({ card, resultPage }: { card: ScreenshotCard; resultPage?: ResultPage }) {
+  const title = card.title || card.imageAlt || `${card.product.name} 화면`;
+  const detailLink = useScreenshotResultLink(`/screenshots/${encodeURIComponent(card.id)}`, resultPage, {
     onOpen: () => {
       if (!resultPage) return;
       const listHref = screenshotResultListHref(resultPage.search, card.id);
@@ -70,41 +62,14 @@ function ScreenshotPreview({
     },
   });
   return (
-    <div className="min-w-0">
-      <div className="min-w-0">
-        <ScreenshotImage
-          src={card.imageUrl}
-          alt={card.imageAlt || title}
-          {...detailLink}
-          linkLabel={`${title} 화면 보기`}
-          cardSizes={
-            showIdentity
-              ? '(min-width: 1440px) 266px, (min-width: 1280px) 20vw, (min-width: 768px) 25vw, (min-width: 640px) 33vw, 50vw'
-              : '(min-width: 1440px) 215px, (min-width: 768px) 16vw, 33vw'
-          }
-        />
-        <div className="flex justify-end pt-1">
-          <VisualSaveButton kind="screenshot" id={card.id} enabled appearance="card" />
-        </div>
-      </div>
-      {showIdentity && (
-        <div className="min-w-0 pt-2">
-          <Link
-            href={`/apps/${encodeURIComponent(card.product.slug)}`}
-            className="block truncate text-xs text-dark-600 hover:text-dark-900"
-          >
-            {card.product.name}
-          </Link>
-          <Link
-            {...detailLink}
-            id={resultPage ? screenshotResultCardId(card.id) : undefined}
-            className="mt-0.5 block truncate rounded-sm text-sm font-medium text-dark-900 focus-visible:outline-2 focus-visible:outline-dark-900"
-          >
-            {title}
-          </Link>
-        </div>
-      )}
-    </div>
+    <GalleryCard
+      href={{ ...detailLink, id: resultPage ? screenshotResultCardId(card.id) : undefined }}
+      imageUrl={card.imageUrl}
+      imageAlt={card.imageAlt || title}
+      title={title}
+      meta={<span className="truncate">{card.product.name}</span>}
+      action={<VisualSaveButton kind="screenshot" id={card.id} enabled appearance="card" />}
+    />
   );
 }
 
@@ -241,67 +206,35 @@ function View(
         glossaryEntry && (
           <section
             aria-labelledby="screenshot-element-heading"
-            className="space-y-1 rounded-xl border border-dark-150 bg-surface-50 px-4 py-3 text-sm leading-6"
+            className="space-y-1 rounded-xl border border-border px-4 py-3 text-sm leading-6"
           >
-            <h2 id="screenshot-element-heading" className="font-semibold text-dark-900">
+            <h2 id="screenshot-element-heading" className="font-semibold text-foreground">
               {VISUAL_UI_ELEMENT_LABELS[element]}
             </h2>
-            <p className="text-dark-900">{glossaryEntry.definition}</p>
-            <p className="text-dark-600">{glossaryEntry.distinction}</p>
+            <p className="text-foreground">{glossaryEntry.definition}</p>
+            <p className="text-muted-foreground">{glossaryEntry.distinction}</p>
           </section>
         )
       }
-      skeleton={
-        <div aria-hidden="true" className="grid grid-cols-1 gap-10 md:grid-cols-2">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="h-96 animate-pulse rounded-lg bg-surface-100 motion-reduce:animate-none" />
-          ))}
-        </div>
-      }
+      skeleton={catalogMode ? <AppCardGridSkeleton /> : <GalleryGridSkeleton />}
       grid={
         catalogMode ? (
-          <ul className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2">
-            {groups.map(({ product: app, screenshots }) => (
-              <li key={app.id} className="min-w-0">
-                <div className="mb-4 flex min-w-0 items-center justify-between gap-3">
-                  <Link
-                    href={`/apps/${encodeURIComponent(app.slug)}`}
-                    className="flex min-w-0 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900"
-                  >
-                    <img
-                      src={app.logoUrl || '/images/default-product-icon.svg'}
-                      alt=""
-                      width={32}
-                      height={32}
-                      loading="lazy"
-                      className="h-8 w-8 shrink-0 rounded-lg object-contain"
-                    />
-                    <span className="truncate text-sm font-semibold text-dark-900">{app.name}</span>
-                  </Link>
-                  <Link
-                    href={`/apps/${encodeURIComponent(app.slug)}`}
-                    className="shrink-0 text-xs text-dark-500 hover:text-dark-900"
-                    aria-label={`${app.name} 화면 ${app.screenshotCount ?? screenshots.length}개 모두 보기`}
-                  >
-                    {app.screenshotCount ?? screenshots.length}개 화면 ↗
-                  </Link>
-                </div>
-                <div className="grid grid-cols-3 items-start gap-2 sm:gap-3">
-                  {screenshots.slice(0, 3).map(card => (
-                    <ScreenshotPreview key={card.id} card={card} />
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <AppCardGrid
+            cards={groups.map(({ product: app, screenshots }) => ({
+              id: app.id,
+              name: app.name,
+              slug: app.slug,
+              logoUrl: app.logoUrl,
+              screenshotCount: app.screenshotCount ?? screenshots.length,
+              screenshots: screenshots.slice(0, 3),
+            }))}
+          />
         ) : (
-          <ul className="grid grid-cols-2 items-start gap-x-3 gap-y-7 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+          <GalleryGrid>
             {cards.map(card => (
-              <li key={card.id} className="min-w-0">
-                <ScreenshotPreview card={card} showIdentity resultPage={props.resultPage} />
-              </li>
+              <ScreenshotGalleryCard key={card.id} card={card} resultPage={props.resultPage} />
             ))}
-          </ul>
+          </GalleryGrid>
         )
       }
       children={

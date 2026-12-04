@@ -283,7 +283,7 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
       },
     })
   );
-  const region = within(screen.getByRole('region', { name: '관련 플로' }));
+  const region = within(screen.getByRole('region', { name: '관련 플로우' }));
   const cards = () => {
     const flowList = within(region.getByRole('list'));
     const visibleLinks = flowList.queryAllByRole('link');
@@ -294,8 +294,8 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
     });
   };
   const siblingLink = () =>
-    within(screen.getByRole('region', { name: /^다른 화면/ })).getByRole('link', { name: /채팅 화면/ });
-  const more = region.getByRole('button', { name: '관련 플로 더 보기' });
+    within(screen.getByRole('region', { name: /^같은 앱의 다른 화면/ })).getByRole('link', { name: /채팅 화면/ });
+  const more = region.getByRole('button', { name: '관련 플로우 더 보기' });
   expect(cards()).toHaveLength(8);
   more.focus();
   fireEvent.click(more);
@@ -309,7 +309,7 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
   expect(cards()).toHaveLength(8);
   expect(siblingLink().getAttribute('href')).toBe('/screenshots/sibling');
 
-  const retry = region.getByRole('button', { name: '관련 플로 다시 시도' });
+  const retry = region.getByRole('button', { name: '관련 플로우 다시 시도' });
   expect(document.activeElement).toBe(retry);
   fireEvent.click(retry);
   expect(f.pending[2].variables).toEqual(f.pending[1].variables);
@@ -327,7 +327,7 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
   );
   expect(document.activeElement).toBe(loadedCards[8]);
   expect(siblingLink()).toBeDefined();
-  expect(region.queryByRole('button')).toBeNull();
+  expect(region.queryByRole('button', { name: /관련 플로우|불러오는 중/ })).toBeNull();
   expect(region.queryByRole('alert')).toBeNull();
   expect(f.calls).not.toContain('VisualScreenshotOnDetail');
 });

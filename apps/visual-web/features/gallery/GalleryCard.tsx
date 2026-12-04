@@ -1,0 +1,104 @@
+'use client';
+
+import { cn, Skeleton } from '@darun/ui';
+import { Link } from '@darun/utils-router';
+import type { MouseEvent, ReactNode, Ref } from 'react';
+import { ScreenshotImage } from '../screenshots/ScreenshotImage';
+import { GALLERY_GRID_CLASS_NAME, SCREEN_THUMB_FRAME_CLASS_NAME } from './thumbnail';
+
+export const GALLERY_CARD_SIZES =
+  '(min-width: 1440px) 260px, (min-width: 1280px) 20vw, (min-width: 768px) 25vw, (min-width: 576px) 33vw, 50vw';
+
+export type GalleryCardLink = {
+  href: string;
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  prefetch?: boolean;
+  /** Lets a list restore focus to this card when the reader comes back. */
+  id?: string;
+};
+
+type GalleryCardProps = {
+  href: string | GalleryCardLink;
+  imageUrl: string;
+  imageAlt: string;
+  title: string;
+  meta?: ReactNode;
+  /** Shown over the thumbnail's top-right corner, such as the save button. */
+  action?: ReactNode;
+  /** Shown under the text, outside the card link. */
+  footer?: ReactNode;
+  thumbnail?: ReactNode;
+  sizes?: string;
+};
+
+/**
+ * The title link stretches over the whole card, so the card is one tab stop and
+ * the action and image retry stay separate buttons above it.
+ */
+export function GalleryCard({
+  href,
+  imageUrl,
+  imageAlt,
+  title,
+  meta,
+  action,
+  footer,
+  thumbnail,
+  sizes = GALLERY_CARD_SIZES,
+}: GalleryCardProps) {
+  const link = typeof href === 'string' ? { href } : href;
+  return (
+    <li className="group relative min-w-0">
+      {thumbnail ?? <ScreenshotImage src={imageUrl} alt={imageAlt} cardSizes={sizes} />}
+      <div className="flex min-w-0 flex-col gap-0.5 pt-2.5">
+        <Link
+          {...link}
+          className="truncate rounded text-sm font-semibold text-foreground after:absolute after:inset-0 after:rounded-xl after:content-[''] group-hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-offset-2"
+        >
+          {title}
+        </Link>
+        {meta && <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">{meta}</div>}
+      </div>
+      {action && <div className="absolute top-2 right-2 z-10">{action}</div>}
+      {footer && <div className="relative z-10 flex justify-end pt-1">{footer}</div>}
+    </li>
+  );
+}
+
+export function GalleryGrid({
+  children,
+  className,
+  ref,
+}: {
+  children: ReactNode;
+  className?: string;
+  ref?: Ref<HTMLUListElement>;
+}) {
+  return (
+    <ul ref={ref} className={cn(GALLERY_GRID_CLASS_NAME, className)}>
+      {children}
+    </ul>
+  );
+}
+
+export function GalleryGridSkeleton({ count = 10 }: { count?: number }) {
+  return (
+    <ul aria-hidden="true" className={GALLERY_GRID_CLASS_NAME}>
+      {Array.from({ length: count }, (_, index) => (
+        <li key={index} className="flex min-w-0 flex-col gap-2">
+          <Skeleton className={cn(SCREEN_THUMB_FRAME_CLASS_NAME, 'border-0')} />
+          <Skeleton className="h-4 w-3/4 rounded" />
+          <Skeleton className="h-3 w-1/2 rounded" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function MetaSeparator() {
+  return (
+    <span aria-hidden="true" className="text-border-strong">
+      ·
+    </span>
+  );
+}

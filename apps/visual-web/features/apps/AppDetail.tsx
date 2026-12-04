@@ -1,12 +1,13 @@
 'use client';
 
-import { Button, ImageOff, RefreshCw } from '@darun/ui';
-import { Link, notFound } from '@darun/utils-router';
+import { Breadcrumb, Button, EmptyState, ImageOff, RefreshCw } from '@darun/ui';
+import { notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { SaveButton } from '../collections/SaveButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
-import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
-import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
+import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
+import { GallerySection } from '../gallery/GallerySection';
+import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { AppDescription } from './AppDescription';
 import { AppDetailState, InitialAppDetail, useAppDetail } from './useAppDetail';
 
@@ -41,10 +42,12 @@ const View = (props: AppDetailState & { slug: string }) => {
     return (
       <div
         role="alert"
-        className="flex flex-col items-center gap-3 rounded-2xl border border-dark-200 bg-surface-50 p-8 text-center"
+        className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-muted p-8 text-center"
       >
-        <ImageOff size={28} className="shrink-0 text-dark-400" aria-hidden="true" />
-        <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">앱을 불러오지 못했어요.</p>
+        <ImageOff size={28} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+        <p className="text-sm font-semibold text-foreground break-words [word-break:keep-all]">
+          앱을 불러오지 못했어요.
+        </p>
         <Button
           type="button"
           variant="contained"
@@ -66,36 +69,25 @@ const View = (props: AppDetailState & { slug: string }) => {
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 md:gap-6">
-      <nav
-        aria-label="이동 경로"
-        className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-dark-600"
-      >
-        <Link
-          href="/apps"
-          className="inline-flex min-h-11 shrink-0 items-center rounded font-semibold transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
-        >
-          앱
-        </Link>
-        <span aria-hidden="true" className="text-dark-300">
-          /
-        </span>
-        <span aria-current="page" className="min-w-0 flex-1 truncate font-semibold text-dark-900">
-          {detail.name}
-        </span>
-      </nav>
+      <Breadcrumb ariaLabel="이동 경로" items={[{ label: '앱', href: '/apps' }, { label: detail.name }]} />
       <header className="flex min-w-0 items-center gap-3">
         <img
           src={detail.logoUrl || DEFAULT_ICON}
           alt={`${detail.name} 로고`}
-          className="h-11 w-11 shrink-0 rounded-xl border border-dark-150 bg-surface-100 object-cover"
+          className="h-11 w-11 shrink-0 rounded-xl border border-border bg-muted object-cover"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-dark-900 [overflow-wrap:anywhere] [word-break:keep-all] md:text-2xl">
+          <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-foreground [overflow-wrap:anywhere] [word-break:keep-all] md:text-2xl">
             {detail.name}
           </h1>
           {relatedStatus === 'loaded' && (
-            <p className="text-xs text-dark-500 tabular-nums">
-              화면 {detail.screenshotTotalCount}개 · 플로 {detail.flowTotalCount}개
+            <p className="text-xs text-muted-foreground tabular-nums">
+              화면 {detail.screenshotTotalCount}개 · 플로우 {detail.flowTotalCount}개
+            </p>
+          )}
+          {detail.summary.trim().length > 0 && (
+            <p className="max-w-2xl text-sm text-muted-foreground break-words [word-break:keep-all]">
+              {detail.summary}
             </p>
           )}
         </div>
@@ -114,108 +106,61 @@ const View = (props: AppDetailState & { slug: string }) => {
       <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
       {relatedStatus === 'loaded' && (
         <>
-          <section aria-labelledby="app-screenshots-heading" className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="app-screenshots-heading" className="text-lg font-bold text-dark-900">
-                화면 ({detail.screenshotTotalCount})
-              </h2>
-              <Link
-                href={screenshotsHref}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-              >
-                전체 보기 →
-              </Link>
-            </div>
+          <GallerySection title="화면" count={detail.screenshotTotalCount} moreHref={screenshotsHref}>
             {detail.screenshots.length === 0 ? (
-              <p className="rounded-2xl border border-dark-200 bg-surface-50 p-6 text-center text-sm text-dark-600">
-                등록된 화면이 없습니다.
-              </p>
+              <EmptyState size="sm" title="아직 등록된 화면이 없어요." className="rounded-2xl bg-muted" />
             ) : (
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-                {detail.screenshots.map(item => (
-                  <li key={item.id} className="min-w-0">
-                    <Link
+              <GalleryGrid>
+                {detail.screenshots.map(item => {
+                  const title = item.title || item.imageAlt || `${detail.name} 화면`;
+                  return (
+                    <GalleryCard
+                      key={item.id}
                       href={`/screenshots/${encodeURIComponent(item.id)}`}
-                      className="group block overflow-hidden rounded-xl border border-dark-150 bg-white transition hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-                    >
-                      <div className="aspect-[9/19.5] bg-surface-50">
-                        <ResponsiveScreenshotImage
-                          src={item.imageUrl}
-                          sizes="(min-width: 1280px) 20vw, (min-width: 768px) 25vw, (min-width: 640px) 33vw, 50vw"
-                          alt={item.imageAlt || item.title || `${detail.name} 스크린샷`}
-                          loading={VISUAL_CARD_IMAGE_LOADING}
-                          className="h-full w-full object-contain object-top"
-                        />
-                      </div>
-                      {item.title && (
-                        <div className="truncate p-2.5 text-xs font-semibold text-dark-900">{item.title}</div>
-                      )}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+                      imageUrl={item.imageUrl}
+                      imageAlt={item.imageAlt || title}
+                      title={title}
+                      action={<VisualSaveButton kind="screenshot" id={item.id} enabled appearance="card" />}
+                    />
+                  );
+                })}
+              </GalleryGrid>
             )}
-          </section>
+          </GallerySection>
 
-          <section
-            aria-labelledby="app-flows-heading"
-            className="flex flex-col gap-4 border-t border-dark-100 pt-6 md:pt-8"
+          <GallerySection
+            title="플로우"
+            count={detail.flowTotalCount}
+            moreHref={flowsHref}
+            className="border-t border-border pt-6 md:pt-8"
           >
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="app-flows-heading" className="text-lg font-bold text-dark-900">
-                플로 모음 ({detail.flowTotalCount})
-              </h2>
-              <Link
-                href={flowsHref}
-                className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-              >
-                전체 보기 →
-              </Link>
-            </div>
             {detail.flows.length === 0 ? (
-              <p className="rounded-2xl border border-dark-200 bg-surface-50 p-6 text-center text-sm text-dark-600">
-                등록된 플로가 없습니다.
-              </p>
+              <EmptyState size="sm" title="아직 등록된 플로우가 없어요." className="rounded-2xl bg-muted" />
             ) : (
-              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6">
+              <GalleryGrid>
                 {detail.flows.map(flow => (
-                  <li key={flow.id} className="min-w-0">
-                    <Link
-                      href={`/flows/${encodeURIComponent(flow.id)}`}
-                      className="group block overflow-hidden rounded-xl border border-dark-150 bg-white transition hover:border-dark-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-                    >
-                      <div className="aspect-[16/9] w-full overflow-hidden bg-surface-100">
-                        <ResponsiveScreenshotImage
-                          src={flow.coverImageUrl}
-                          sizes="(min-width: 640px) 50vw, 100vw"
-                          alt={flow.coverImageAlt || flow.title || `${detail.name} 플로 커버`}
-                          loading={VISUAL_CARD_IMAGE_LOADING}
-                          className="h-full w-full object-contain"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-2 p-3.5">
-                        <span className="truncate text-sm font-bold text-dark-900">{flow.title}</span>
-                        <span className="shrink-0 text-xs text-dark-600 tabular-nums">{flow.stepCount}단계</span>
-                      </div>
-                    </Link>
-                  </li>
+                  <GalleryCard
+                    key={flow.id}
+                    href={`/flows/${encodeURIComponent(flow.id)}`}
+                    imageUrl={flow.coverImageUrl}
+                    imageAlt={flow.coverImageAlt || flow.title || `${detail.name} 플로우 첫 화면`}
+                    title={flow.title}
+                    meta={<span className="tabular-nums">{flow.stepCount}단계</span>}
+                    action={<VisualSaveButton kind="flow" id={flow.id} enabled appearance="card" />}
+                  />
                 ))}
-              </ul>
+              </GalleryGrid>
             )}
-          </section>
+          </GallerySection>
         </>
       )}
-      {(detail.summary.trim().length > 0 || (detail.description !== null && detail.description.trim().length > 0)) && (
-        <details className="border-t border-dark-100">
-          <summary className="cursor-pointer py-4 text-sm font-semibold text-dark-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60">
+      {detail.description !== null && detail.description.trim().length > 0 && (
+        <details className="border-t border-border">
+          <summary className="cursor-pointer py-4 text-sm font-semibold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
             앱 정보
           </summary>
           <div className="pb-4">
-            {detail.description !== null && detail.description.trim().length > 0 ? (
-              <AppDescription description={detail.description} />
-            ) : (
-              <p className="text-sm leading-relaxed text-dark-600">{detail.summary}</p>
-            )}
+            <AppDescription description={detail.description} />
           </div>
         </details>
       )}
