@@ -71,7 +71,7 @@ const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudie
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
 const plannedAvailability =
-  /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:projected|anticipated|forecast(?:ed)?) to (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b|\b(?:may|might|could) (?:release|launch|ship|roll out|become available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
+  /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:projected|anticipated|forecast(?:ed)?) to (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b|\b(?:may|might|could|should) (?:release|launch|ship|debut|introduce|roll out|go live|become (?:generally )?available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
@@ -160,7 +160,9 @@ function formerAccess(statement: string): boolean {
   const predicate =
     /\b(?:was|were) (?:previously|formerly) (?:available|accessible|offered|limited|restricted)\b/iu.exec(statement);
   if (!predicate || contrast.test(statement)) return false;
-  // A statement can mention former access in a relative clause while imposing a current restriction.
+  // A current restriction can appear before or after a mention of former access.
+  const after = statement.slice(predicate.index + predicate[0].length);
+  if (/\band (?:it |they )?(?:is|are|has|have|remains?|requires?|now|currently)\b/iu.test(after)) return false;
   const subject = normalizeDayFirstDate(statement.slice(0, predicate.index)).replace(leadingDate, '').toLowerCase();
   return !/[,;:]|\b(?:now|currently|requires?)\b/u.test(subject) && subject.search(subjectVerb) < 0;
 }
