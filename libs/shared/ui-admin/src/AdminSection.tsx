@@ -16,9 +16,9 @@ type AdminSectionHeaderProps = {
 
 export function AdminSectionHeader({ title, rightSide, children, className }: AdminSectionHeaderProps) {
   return (
-    <div className={cn('border-b border-dark-200 px-5 py-3 flex items-center justify-between gap-4', className)}>
+    <div className={cn('border-b border-border px-5 py-3 flex items-center justify-between gap-4', className)}>
       {title ? (
-        <h2 className="text-sm font-medium text-dark-900 break-words [word-break:keep-all]">{title}</h2>
+        <h2 className="text-base font-semibold text-foreground break-words [word-break:keep-all]">{title}</h2>
       ) : (
         children
       )}

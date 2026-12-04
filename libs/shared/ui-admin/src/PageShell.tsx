@@ -39,7 +39,7 @@ export function PageShell({ title, rightSide, children, onBack, backHref }: Page
               {backIcon}
             </button>
           ) : null}
-          <h1 className="text-xl font-semibold tracking-tight text-dark-900 break-words [word-break:keep-all]">
+          <h1 className="text-xl font-bold tracking-tight text-foreground break-words [word-break:keep-all]">
             {title}
           </h1>
         </div>

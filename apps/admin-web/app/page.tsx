@@ -35,7 +35,7 @@ export default async function HomePage() {
           ? `현재 총 ${productsCount.toLocaleString()}개의 프로덕트가 등록되어 관리 중입니다.`
           : '등록된 프로덕트 및 기능 정보, 스크린샷, 대안 서비스를 관리합니다.',
       icon: Archive,
-      iconBg: 'bg-brown-50 text-brown-600 border-brown-100',
+      iconBg: 'bg-brown-50 text-brown-900 border-brown-100',
       listHref: '/products',
       newHref: '/products/new',
       newLabel: '서비스 추가',
@@ -45,7 +45,7 @@ export default async function HomePage() {
       title: '기업(운영사) 관리',
       description: '서비스 운영사 및 파트너 기업의 기본 정보와 개업일을 관리합니다.',
       icon: Building2,
-      iconBg: 'bg-leaf-50 text-leaf-600 border-leaf-100',
+      iconBg: 'bg-success-subtle text-success border-success-border',
       listHref: '/companies',
       newHref: '/companies/new',
       newLabel: '기업 추가',
@@ -55,7 +55,7 @@ export default async function HomePage() {
       title: '매거진 발행',
       description: '다른 매거진 아티클과 테크 트렌드 콘텐츠를 작성하고 발행합니다.',
       icon: Newspaper,
-      iconBg: 'bg-yellow-50 text-yellow-600 border-yellow-100',
+      iconBg: 'bg-warning-subtle text-warning border-warning-border',
       listHref: '/magazines',
       newHref: '/magazines/create',
       newLabel: '매거진 발행',
@@ -65,7 +65,7 @@ export default async function HomePage() {
       title: 'LLM & AI 설정',
       description: '번역 및 콘텐츠 자동 생성에 사용되는 LLM 엔드포인트와 API 키를 설정합니다.',
       icon: Sliders,
-      iconBg: 'bg-cherry-50 text-cherry-600 border-cherry-100',
+      iconBg: 'bg-destructive-subtle text-destructive border-destructive-border',
       listHref: '/settings/llm',
       newHref: '/settings/llm',
       newLabel: '설정 확인',
@@ -83,8 +83,8 @@ export default async function HomePage() {
               <Sparkles size={13} className="text-yellow-400" />
               다른 어드민 콘솔
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-dark-900">환영합니다, 관리자님 👋</h2>
-            <p className="text-sm sm:text-base text-dark-600 max-w-2xl leading-relaxed">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">환영합니다, 관리자님 👋</h2>
+            <p className="text-sm sm:text-base text-muted-foreground max-w-2xl leading-relaxed">
               서비스 카탈로그, 운영사 데이터베이스, 매거진 발행 및 AI 연동 상태를 한곳에서 안전하고 신속하게 관리하세요.
             </p>
           </div>
@@ -113,7 +113,7 @@ export default async function HomePage() {
                     </Link>
                   </div>
                   <h3 className="text-base font-bold text-dark-900 mb-1.5">{section.title}</h3>
-                  <p className="text-xs text-dark-500 leading-relaxed mb-4">{section.description}</p>
+                  <p className="text-xs text-muted-foreground leading-relaxed mb-4">{section.description}</p>
                 </div>
 
                 <div className="pt-3 border-t border-dark-150/70 mt-auto">
