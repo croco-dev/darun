@@ -681,6 +681,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is coming this fall.',
       'Linear hopes to introduce CSV export in March 2020.',
       'Linear CSV export is expected by June 30, 2025.',
+      'Linear CSV export should be available by June 30, 2025.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
       const result = draft([{ original, summary: 'Export rows to CSV.' }]);
@@ -895,6 +896,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: release, summary }, { original: scheduled }]).features[0]?.availability?.stage).toBe(
         'RELEASED'
       );
+      const enterprise =
+        'On April 2, 2020, Linear CSV export is generally available only for customers on the Enterprise plan.';
+      const korean = '모든 사용자가 CSV 파일을 내보낼 수 있습니다.';
+      expect(draft([{ original: enterprise, summary: korean }]).features).toEqual([]);
+      expect(draft([{ original: release, summary: korean }]).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('checks Korean platform denials against a prior beta and released feature copy', () => {
@@ -1101,6 +1107,34 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const current = citedRelease('It is currently available only to invited workspace admins.');
       expect(current.features).toEqual([]);
       expect(current.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    });
+
+    it('keeps a directly cited former restriction in release history', () => {
+      const earlier = 'Linear CSV export was previously available only to invited workspace admins.';
+      const original = release + ' ' + earlier;
+      const result = draft([
+        { original, excerpt: release },
+        { original, excerpt: earlier, sourceIndex: 0 },
+      ]);
+      expect(result.features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        historicalAnchors: [{ excerpt: earlier }],
+      });
+      expect(draft([{ original: earlier }]).features).toEqual([]);
+    });
+
+    it('keeps a launch eligible when a preceding restriction is explicitly former', () => {
+      const earlier = 'Access was previously available only to invited workspace admins.';
+      const result = draft([{ original: earlier + ' ' + release, excerpt: release }]);
+      expect(result.features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps a current restriction that also mentions former access', () => {
+      const condition =
+        'Access now requires an invitation for CSV export, which was previously available to all customers.';
+      const result = draft([{ original: release + ' ' + condition, excerpt: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
     it('holds a cited withdrawal until a later resumption is documented', () => {
@@ -2790,6 +2824,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Beta testing is restricted to invited workspace administrators.',
       'Beta invitations are restricted to workspace administrators.',
       'Beta participation is restricted to invited workspace administrators.',
+      'Invitations are sent to workspace owners only.',
     ])('keeps the beta audience and its following limit with a clipped citation (%s)', access => {
       const original = [beta, access, 'The daily limit is 500 rows per workspace.'].join(' ');
       const result = draft([{ original, excerpt: beta }]);

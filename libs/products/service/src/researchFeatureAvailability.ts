@@ -66,7 +66,7 @@ const availableToEveryone = new RegExp('\\bavailable (?:to|for) ' + universalAud
 const universalAccess = new RegExp(String.raw`\b${universalAudience} (?:can|may|are able to)\b`, 'iu');
 const unrestrictedAudience = new RegExp(String.raw`\b(?:to|for) ${universalAudience}\b`, 'iu');
 const koreanUniversalAccess =
-  /(?:모든|전체) (?:고객|사용자|워크스페이스)(?:에게|에) (?:정식(?:으로)? )?(?:제공|공개|출시)/u;
+  /(?:모든|전체) (?:고객|사용자|워크스페이스)(?:(?:에게|에) (?:정식(?:으로)? )?(?:제공|공개|출시)|(?:이|가|은|는) [^.!?]{1,70}\s*수\s*있)/u;
 const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudience + '|globally|worldwide)\\b', 'iu');
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
@@ -156,9 +156,14 @@ const dayFirstDate = new RegExp(
 const eligibility = /\b(?:only|restricted|limited|participat\w*|eligible)\b|대상|초대|한정|전용|참여|제한/iu;
 const historicalBeta = /\b(?:was|were) (?:previously )?in (?:(?:private|public) )?(?:beta|preview)\b/iu;
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
-const formerAccess = (statement: string) =>
-  /\b(?:was|were) (?:previously|formerly) (?:available|accessible|offered|limited|restricted)\b/iu.test(statement) &&
-  !contrast.test(statement);
+function formerAccess(statement: string): boolean {
+  const predicate =
+    /\b(?:was|were) (?:previously|formerly) (?:available|accessible|offered|limited|restricted)\b/iu.exec(statement);
+  if (!predicate || contrast.test(statement)) return false;
+  // A statement can mention former access in a relative clause while imposing a current restriction.
+  const subject = normalizeDayFirstDate(statement.slice(0, predicate.index)).replace(leadingDate, '').toLowerCase();
+  return !/[,;:]|\b(?:now|currently|requires?)\b/u.test(subject) && subject.search(subjectVerb) < 0;
+}
 const reportedEvent = /\b(?:estimate|predict|track|monitor|see|show|check|forecast) (?:when|whether|how)\b/iu;
 const subjectVerb =
   /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
@@ -343,6 +348,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
     /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debut(?:s|ing)?|arrives|is coming|are coming|to launch|to release|(?:availability|access) (?:begins|starts|opens)|(?:is|are) due|(?:expected|anticipated|projected|slated) (?:by|for|in|on))\b/iu.test(
       excerpt
     ) ||
+    /\b(?:should|could|might|may) (?:be|become) (?:generally )?(?:available|accessible)\b/iu.test(excerpt) ||
     (!released.test(excerpt) &&
       (/\b(?:announced|scheduled|set|teased)\b[^.!?]*\bfor\b/iu.test(excerpt) ||
         /\b(?:(?:planned|projected|scheduled) (?:launch|release|rollout|availability)|(?:launch|release|rollout|availability) (?:is|was) (?:targeted|planned|scheduled|projected|expected))\b/iu.test(
@@ -1345,7 +1351,7 @@ function sourceContexts(
       return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
     const describesRollout = (part: string) =>
-      /^(?:(?:the )?(?:beta (?:testing|invitations?|enrollment|participation|eligibility|access|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:sign[- ]?ups?|registration)\b)/iu.test(
+      /^(?:(?:the )?(?:beta (?:testing|enrollment|participation|eligibility|access|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:sign[- ]?ups?|registration|invitations?)\b)/iu.test(
         part
       ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
@@ -1541,6 +1547,7 @@ function sourceContexts(
       for (let i = index - 1; i >= 0; i--) {
         const previous = stages[i];
         const eventExcerpt = parts[i]!;
+        if (stage === 'RELEASED' && formerAccess(eventExcerpt)) continue;
         const accessQualifier = previous === 'REVIEW_REQUIRED' && continuesSubject(eventExcerpt);
         if (!previous || (!related[i] && !accessQualifier)) continue;
         if (previous === 'RELEASED') break;
@@ -1645,6 +1652,7 @@ export function determineResearchFeatureAvailability(
   const separateScopes = new Map<string, Set<string>>();
   const separateLimits = new Map<string, Set<string>>();
   const unrelatedCitationAnchors: ResearchAnchor[] = [];
+  const formerAccessAnchors: ResearchAnchor[] = [];
   const inspectedSources = new Set<string>();
   const products = productNames.map(normalizeResearchFeatureName);
   const feature = normalizeResearchFeatureName(featureName);
@@ -1669,15 +1677,19 @@ export function determineResearchFeatureAvailability(
     const citedSubject = citedFeatureSubject(anchor, products);
     const { sourceId, productScope, excerpt } = anchor;
     const citedStage = classifyResearchFeatureAvailability(excerpt, featureName);
+    const siblingSource = isSiblingSource(source.url);
+    const citedFormerAccess = researchAvailabilityStatements(excerpt).every(formerAccess);
     if (
-      isSiblingSource(source.url) ||
+      siblingSource ||
+      citedFormerAccess ||
       (citedSubject &&
         (citedStage === 'PLANNED' || citedStage === 'LIMITED_BETA') &&
         featurePredicate(citedSubject, feature) === undefined &&
         !` ${normalizeResearchFeatureName(excerpt)} `.includes(` ${feature} `))
     ) {
-      unrelatedCitationAnchors.push(anchor);
-      if (citedStage || anchor.availabilityHold) {
+      if (citedFormerAccess && !siblingSource) formerAccessAnchors.push({ sourceId, productScope, excerpt });
+      else unrelatedCitationAnchors.push(anchor);
+      if (citedFormerAccess || citedStage || anchor.availabilityHold) {
         unrelatedRelease ??= {
           stage: 'REVIEW_REQUIRED',
           anchor: { sourceId, productScope, excerpt },
@@ -1828,6 +1840,7 @@ export function determineResearchFeatureAvailability(
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
     const priorEvidence = [
+      ...formerAccessAnchors,
       ...held.map(candidate => candidate.anchor),
       ...earlierReleases(datedEvent(release.eventExcerpt)).map(earlier => earlier.anchor),
     ];
@@ -1862,19 +1875,22 @@ export function determineResearchFeatureAvailability(
   });
   const released = latestAvailability(qualifyingReleases);
   const currentConditions = released ? releaseScopesOf(released) : [];
-  const earlierAnchors = held.flatMap(event => [
-    event.anchor,
-    ...(event.stage === 'LIMITED_BETA' && event.anchor.productScope === 'TARGET'
-      ? [...(separateLimits.get(event.anchor.sourceId) ?? [])]
-          .filter(
-            excerpt =>
-              !currentConditions.some(
-                condition => condition.sourceId === event.anchor.sourceId && condition.excerpt === excerpt
-              )
-          )
-          .map(excerpt => ({ ...event.anchor, excerpt }))
-      : []),
-  ]);
+  const earlierAnchors = [
+    ...formerAccessAnchors,
+    ...held.flatMap(event => [
+      event.anchor,
+      ...(event.stage === 'LIMITED_BETA' && event.anchor.productScope === 'TARGET'
+        ? [...(separateLimits.get(event.anchor.sourceId) ?? [])]
+            .filter(
+              excerpt =>
+                !currentConditions.some(
+                  condition => condition.sourceId === event.anchor.sourceId && condition.excerpt === excerpt
+                )
+            )
+            .map(excerpt => ({ ...event.anchor, excerpt }))
+        : []),
+    ]),
+  ];
   if (released) {
     const releaseScope = (event: AvailabilityDecision) =>
       [event.scopeExcerpt ?? event.eventExcerpt, ...releaseScopesOf(event).map(scope => scope.excerpt)].join(' ');
