@@ -146,15 +146,21 @@ suite('feature research through Apollo and PostgreSQL', () => {
     { productId = 'product-a', expectedRevision = '9', admin = true } = {}
   ) => run(applyMutation, { input: { productId, jobId, expectedRevision, selections } }, admin);
 
-  async function complete(jobId: string, sourcePath = 'manual', featureExcerpts = excerpts) {
-    const sources = featureExcerpts.map((description, index) => ({
+  async function complete(
+    jobId: string,
+    sourcePath = 'manual',
+    featureExcerpts = excerpts,
+    earlierExcerpts: string[] = []
+  ) {
+    const featureSourceId = (index: number) => `s${earlierExcerpts.length + index + 1}`;
+    const sources = [...earlierExcerpts, ...featureExcerpts].map((description, index) => ({
       title: `Manual ${index + 1}`,
       url: `${officialUrl}${sourcePath}-${index + 1}`,
       description,
     }));
     const generated = {
       name: 'Existing',
-      nameAnchors: [{ sourceId: 's1', excerpt: featureExcerpts[0] }],
+      nameAnchors: [{ sourceId: featureSourceId(0), excerpt: featureExcerpts[0] }],
       summary: null,
       summaryAnchors: [],
       categoryCandidates: [],
@@ -167,16 +173,28 @@ suite('feature research through Apollo and PostgreSQL', () => {
         name,
         summary: featureExcerpts[index],
         emoji: 'Unreviewed model marker',
-        anchors: [{ sourceId: `s${index + 1}`, excerpt: featureExcerpts[index], productNames: ['Existing'] }],
+        anchors: [
+          {
+            sourceId: featureSourceId(index),
+            excerpt: featureExcerpts[index],
+            productNames: ['Existing'],
+            availabilityHold: featureExcerpts[index]?.includes('private beta') ? 'LIMITED_BETA' : null,
+          },
+        ],
         scopeAnchors: [],
       })),
     };
+    const searchPages = [sources.filter((_, index) => index % 2 === 0), sources.filter((_, index) => index % 2 === 1)];
+    let searchIndex = 0;
     const completed = await research.executeResearch(jobId, {
       jobRepository: jobs,
-      searchClient: { search: async () => ({ ok: true, results: sources }) },
+      searchClient: { search: async () => ({ ok: true, results: searchPages[searchIndex++ % searchPages.length]! }) },
       llm: { getModel: async () => 'test-only', complete: async () => JSON.stringify(generated) },
     });
-    expect(completed).toMatchObject({ status: 'completed' });
+    expect({ status: completed.status, errorMessage: completed.errorMessage }).toEqual({
+      status: 'completed',
+      errorMessage: null,
+    });
   }
 
   async function newJob() {
@@ -197,8 +215,16 @@ suite('feature research through Apollo and PostgreSQL', () => {
   it('keeps the held proposal visible after adoption and gives legacy callers only eligible proposals', async () => {
     const jobId = await newJob();
     const limited = 'CSV export is available in private beta to invited workspace admins.';
-    const released = 'Existing released Pinned filters to all customers.';
-    await complete(jobId, 'manual', [released, limited, excerpts[2]!]);
+    const released = 'On April 2, 2020, Existing released Pinned filters to all customers.';
+    const earlier = [
+      'On January 15, 2020, Existing Pinned filters entered private beta for invited administrators.',
+      'On February 1, 2020, Existing Pinned filters entered private beta for invited owners.',
+      'On February 15, 2020, Existing Pinned filters entered private beta for invited workspace administrators.',
+    ];
+    await complete(jobId, 'manual', [released, limited, excerpts[2]!], earlier);
+    expect((await jobs.findById(jobId))?.result?.features[0]?.anchors.map(anchor => anchor.excerpt)).toEqual(
+      expect.arrayContaining([released, ...earlier])
+    );
     const legacyQuery = `query($jobId: ID) {
       adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
         job { result { features { name } } }
@@ -212,7 +238,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
             heldFeatures { name availability { stage anchor { excerpt } } }
           }
         }
-        latestApplied { changes { after { name } } }
+        latestApplied { changes { after { name } } sources { snippet } }
       }
     }`;
     const legacy = await run(legacyQuery, { jobId });
@@ -244,14 +270,37 @@ suite('feature research through Apollo and PostgreSQL', () => {
             ],
           },
         },
-        latestApplied: { changes: [{ after: { name: 'Pinned filters' } }] },
+        latestApplied: { changes: [{ after: { name: 'Pinned filters' } }], sources: [{ snippet: released }] },
       },
     });
+    const evidence = await assembler.assemble('product-a');
+    expect(evidence.evidence.items.flatMap(item => (item.kind === 'research' ? [item.snippet] : []))).toEqual([
+      released,
+    ]);
   });
 
   it('keeps research read-only, then changes exactly the selected features and carries adopted excerpts to evidence', async () => {
     const jobId = await newCompletedJob();
     const draft = (await jobs.findById(jobId))!.result!;
+    const legacyDraft = { ...draft, promptVersion: 'research-v4' };
+    expect(legacyDraft).not.toHaveProperty('heldFeatures');
+    expect(legacyDraft.features[0]).not.toHaveProperty('availability');
+    await sql`update product_research_jobs set prompt_version = 'research-v4',
+      result_json = ${JSON.stringify(legacyDraft)} where id = ${jobId}`;
+    const historical = await run(
+      `query($jobId: ID) {
+      adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
+        job { result { features { availability { stage } } heldFeatures { name } } }
+      }
+    }`,
+      { jobId }
+    );
+    expect(historical.errors).toBeUndefined();
+    expect(historical.data).toEqual({
+      adminProductFeatureResearch: {
+        job: { result: { features: Array.from({ length: 3 }, () => ({ availability: null })), heldFeatures: null } },
+      },
+    });
     const originalExcerpt = 'Original onboarding instructions.';
     draft.sources[0] = { ...draft.sources[0]!, url: `${officialUrl}onboarding`, snippet: originalExcerpt };
     await sql`insert into product_research_jobs (id, request_key, official_url, status, materialized_product_id, result_json)

@@ -59,6 +59,7 @@ import {
 import {
   classifyResearchFeatureAvailability,
   determineResearchFeatureAvailability,
+  featureNameWithoutAvailabilityLabel,
   normalizeResearchFeatureName,
   researchAvailabilityHolds,
   type ResearchAvailabilityAnchor,
@@ -1113,7 +1114,7 @@ export class ProductResearchService {
             );
           })
       );
-      const key = normalizeResearchFeatureName(featureName) || featureName;
+      const key = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName)) || featureName;
       const candidates = featureCandidates.get(key) ?? [];
       candidates.push({
         index,
@@ -1144,7 +1145,7 @@ export class ProductResearchService {
     for (const candidates of featureCandidates.values()) {
       const first = candidates[0]!;
       const availability = determineResearchFeatureAvailability(
-        first.feature.name,
+        featureNameWithoutAvailabilityLabel(first.feature.name),
         classifyFeatureAnchor.targetNames,
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById
