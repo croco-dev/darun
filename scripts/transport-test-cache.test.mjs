@@ -86,6 +86,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/admin-web/vitest.config.ts',
       'apps/admin-web/__tests__/transportCancellation.test.ts',
       'apps/admin-web/app/container.ts',
+      'apps/admin-web/features/companies/companyDetailSchemaCompatibility.ts',
       'apps/admin-web/features/llm-jobs/llmJobHistoryCompatibility.ts',
       'apps/admin-web/features/products/productContentReviewRefreshLink.ts',
       'apps/admin-web/features/products/screenshotCaptureFields.ts',
@@ -130,6 +131,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
     for (const relative of [
       'apps/service-web/lib/seo/url.ts',
       'apps/admin-web/app/container.ts',
+      'apps/admin-web/features/companies/companyDetailSchemaCompatibility.ts',
       'apps/admin-web/features/products/screenshotCaptureFields.ts',
       'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
       'apps/visual-web/features/screenshots/screenshotDetailSchemaCompatibility.ts',

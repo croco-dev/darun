@@ -32,6 +32,9 @@ class LinkedProduct {
 
   @Field(() => GraphQLISODateTime, { nullable: true })
   publishedAt: Date | null;
+
+  @Field(() => Boolean, { nullable: true })
+  visibilityPaused: boolean | null;
 }
 
 @ObjectType('AdminCompanyCorrectionValues')
@@ -113,6 +116,9 @@ class CorrectionInput {
 
   @Field(() => String)
   expectedLinkedProductRevision: string;
+
+  @Field(() => Boolean, { nullable: true })
+  confirmedLinkedProductVisibility?: boolean | null;
 
   @Field(() => String)
   name: string;

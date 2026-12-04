@@ -50,6 +50,7 @@ export async function findProductsLinkedToCompany(companyId: string, reader: Pic
       slug: products.slug,
       name: products.name,
       publishedAt: products.publishedAt,
+      visibilityPaused: products.visibilityPaused,
     })
     .from(products)
     .where(eq(products.ownedCompanyId, companyId))

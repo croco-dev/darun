@@ -26,7 +26,7 @@ const detail = `
       company { id name address startAt }
       version
       linkedProductRevision
-      linkedProducts { slug publishedAt }
+      linkedProducts { slug publishedAt visibilityPaused }
       corrections { version actorId previous { name address } current { name address } memo referenceUrl correctedAt }
     }
   }
@@ -510,7 +510,61 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     expect(saved.data).toMatchObject({ correctAdminCompany: { version: 1 } });
   });
 
-  it('회사를 정정하는 동안 새 연결과 발행을 대기시키고 관련 없는 상품 변경은 허용한다', async () => {
+  it.each([
+    { transition: '공개 중지', paused: true },
+    { transition: '재공개', paused: false },
+  ])('영향 확인 뒤 $transition 하면 현재 공개 상태를 확인할 때까지 정정을 거절한다', async ({ paused }) => {
+    await sql`update products set visibility_paused = ${!paused} where id = 'product-a'`;
+    const reviewed = await readImpact(id);
+    await sql`update products set visibility_paused = ${paused} where id = 'product-a'`;
+
+    const stale = await run(mutation, { input: { ...input, expectedLinkedProductRevision: reviewed } });
+    expect(stale.errors?.[0]?.extensions?.['code']).toBe('COMPANY_CORRECTION_IMPACT_CHANGED');
+    expect(await sql`select name, version from companies where id = ${id}`).toEqual([
+      { name: '기존 회사 이름', version: 0 },
+    ]);
+    expect(await sql`select version from company_corrections`).toEqual([]);
+
+    const currentDetail = await run(detail, { id });
+    expect(currentDetail.errors).toBeUndefined();
+    expect(currentDetail.data).toMatchObject({
+      adminCompanyDetail: {
+        linkedProducts: [
+          { slug: 'example-a', publishedAt: '2025-01-01T00:00:00.000Z', visibilityPaused: paused },
+          { slug: 'example-b', publishedAt: '2025-01-01T00:00:00.000Z', visibilityPaused: false },
+          { slug: 'example-draft', publishedAt: null, visibilityPaused: false },
+        ],
+      },
+    });
+    const checkedAgain = await readImpact(id);
+    expect(checkedAgain).not.toBe(reviewed);
+    const saved = await run(mutation, {
+      input: { ...input, expectedLinkedProductRevision: checkedAgain, confirmedLinkedProductVisibility: true },
+    });
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toMatchObject({ correctAdminCompany: { version: 1 } });
+    expect(await sql`select version from company_corrections`).toEqual([{ version: 1 }]);
+  });
+
+  it('공개 중지 상태가 있는 회사는 구형 화면에서 최신 영향으로 제출해도 상태를 확인할 때까지 거절한다', async () => {
+    await sql`update products set visibility_paused = true where id = 'product-a'`;
+    const legacyDetail = await run<{ adminCompanyDetail: { linkedProductRevision: string } }>(
+      detail.replace(' visibilityPaused', ''),
+      { id }
+    );
+    expect(legacyDetail.errors).toBeUndefined();
+
+    const unconfirmed = await run(mutation, {
+      input: { ...input, expectedLinkedProductRevision: legacyDetail.data!.adminCompanyDetail.linkedProductRevision },
+    });
+    expect(unconfirmed.errors?.[0]?.extensions?.['code']).toBe('COMPANY_CORRECTION_VISIBILITY_REVIEW_REQUIRED');
+    expect(await sql`select name, version from companies where id = ${id}`).toEqual([
+      { name: '기존 회사 이름', version: 0 },
+    ]);
+    expect(await sql`select version from company_corrections`).toEqual([]);
+  });
+
+  it('회사를 정정하는 동안 새 연결·발행·공개 중지를 대기시키고 영향이 없는 변경은 허용한다', async () => {
     await sql.begin(async correction => {
       await correction`select id from companies where id = ${id} for update`;
       await expect(
@@ -525,9 +579,15 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
           await writer`update products set published_at = '2025-02-01' where id = 'product-draft'`;
         })
       ).rejects.toMatchObject({ code: '55P03' });
+      await expect(
+        sql.begin(async writer => {
+          await writer`set local lock_timeout = '250ms'`;
+          await writer`update products set visibility_paused = true where id = 'product-a'`;
+        })
+      ).rejects.toMatchObject({ code: '55P03' });
       await sql.begin(async writer => {
         await writer`set local lock_timeout = '250ms'`;
-        await writer`update products set summary = '새 소개' where id = 'product-a'`;
+        await writer`update products set visibility_paused = false, summary = '새 소개' where id = 'product-a'`;
       });
       expect(await correction`select owned_company_id from products where id = 'product-unlinked'`).toEqual([
         { owned_company_id: null },

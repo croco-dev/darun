@@ -76,6 +76,7 @@ type AdminCompanyLinkedProduct {
   name: String!
   publishedAt: DateTimeISO
   slug: String!
+  visibilityPaused: Boolean
 }
 
 type AdminCompanyMergeFacts {
@@ -626,6 +627,7 @@ input ComparisonCriterionTextInput {
 
 input CorrectAdminCompanyInput {
   address: String!
+  confirmedLinkedProductVisibility: Boolean
   expectedLinkedProductRevision: String!
   expectedVersion: Int!
   id: ID!

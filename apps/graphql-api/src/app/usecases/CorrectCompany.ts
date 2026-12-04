@@ -7,6 +7,7 @@ type CompanyCorrectionInput = {
   id: string;
   expectedVersion: number;
   expectedLinkedProductRevision: string;
+  confirmedLinkedProductVisibility?: boolean | null;
   name: string;
   type: string;
   address: string;
@@ -17,7 +18,12 @@ type CompanyCorrectionInput = {
 
 export class CompanyCorrectionError extends Error {
   constructor(
-    readonly code: 'BAD_USER_INPUT' | 'NOT_FOUND' | 'COMPANY_CORRECTION_STALE' | 'COMPANY_CORRECTION_IMPACT_CHANGED',
+    readonly code:
+      | 'BAD_USER_INPUT'
+      | 'NOT_FOUND'
+      | 'COMPANY_CORRECTION_STALE'
+      | 'COMPANY_CORRECTION_IMPACT_CHANGED'
+      | 'COMPANY_CORRECTION_VISIBILITY_REVIEW_REQUIRED',
     message: string
   ) {
     super(message);
@@ -33,8 +39,16 @@ function companyId(value: string) {
   return value;
 }
 
-function linkedProductRevision(products: { id: string; name: string; slug: string; publishedAt: Date | null }[]) {
-  const impact = products.map(({ id, name, slug, publishedAt }) => [id, name, slug, publishedAt !== null]);
+function linkedProductRevision(
+  products: { id: string; name: string; slug: string; publishedAt: Date | null; visibilityPaused: boolean }[]
+) {
+  const impact = products.map(({ id, name, slug, publishedAt, visibilityPaused }) => [
+    id,
+    name,
+    slug,
+    publishedAt !== null,
+    visibilityPaused,
+  ]);
   return createHash('sha256').update(JSON.stringify(impact)).digest('hex');
 }
 
@@ -94,7 +108,13 @@ export class CorrectCompany {
         if (linkedProductRevision(linkedProducts) !== expectedLinkedProductRevision) {
           throw new CompanyCorrectionError(
             'COMPANY_CORRECTION_IMPACT_CHANGED',
-            '연결된 서비스 목록이 바뀌었습니다. 목록을 다시 확인해 주세요.'
+            '연결된 서비스 목록이나 공개 상태가 바뀌었습니다. 목록을 다시 확인해 주세요.'
+          );
+        }
+        if (!input.confirmedLinkedProductVisibility && linkedProducts.some(product => product.visibilityPaused)) {
+          throw new CompanyCorrectionError(
+            'COMPANY_CORRECTION_VISIBILITY_REVIEW_REQUIRED',
+            '연결된 서비스의 공개 상태를 확인해 주세요. 페이지를 새로고침한 뒤 다시 시도해 주세요.'
           );
         }
         const values = { name: input.name, type: input.type, address: input.address };
