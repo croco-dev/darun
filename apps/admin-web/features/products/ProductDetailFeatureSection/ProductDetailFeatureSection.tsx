@@ -74,7 +74,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
             editComparison={setComparisonTarget}
             changeArchive={setArchiveTarget}
             translationAction={id => (
-              <TranslationRecovery entityType="ProductFeature" entityId={id} fields={['name', 'summary']} />
+              <TranslationRecovery compact entityType="ProductFeature" entityId={id} fields={['name', 'summary']} />
             )}
           />
         </AdminSectionBody>

@@ -228,12 +228,12 @@ function mount() {
 }
 
 const productSection = () => within(screen.getByRole('region', { name: '상품 A' }));
-const productStatuses = () => productSection().getAllByText(/description:/)[0];
+const productStatuses = () => productSection().getAllByRole('group', { name: '영어 번역' })[0];
 const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
 
 async function start() {
   const fixture = mount();
-  await waitFor(() => expect(productStatuses().textContent).toContain('description: current'));
+  await waitFor(() => expect(productStatuses().textContent).toContain('본문 최신'));
   await waitFor(() =>
     expect(fixture.reads).toEqual(expect.arrayContaining(['product-a', 'product-b', 'feature-a', 'feature-b']))
   );
@@ -260,10 +260,10 @@ it('refreshes only the edited product after saving its name and summary, and ret
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() => expect(fixture.reads).toEqual(['product-a']));
   expect(productSection().getByText('번역 최신 여부 확인 중...')).toBeDefined();
-  expect(productSection().queryByText(/description: current/)).toBeNull();
+  expect(productSection().queryByText(/본문 최신/)).toBeNull();
   await act(async () => fixture.pendingReads[0](false));
   expect(productSection().getByRole('alert').textContent).toContain('번역 상태를 확인하지 못했습니다.');
-  expect(productSection().queryByText(/description: current/)).toBeNull();
+  expect(productSection().queryByText(/본문 최신/)).toBeNull();
 
   fixture.defer(false);
   fireEvent.click(
@@ -271,10 +271,10 @@ it('refreshes only the edited product after saving its name and summary, and ret
       name: '번역 상태 새로고침',
     })
   );
-  await waitFor(() => expect(productStatuses().textContent).toContain('name: stale / summary: stale'));
+  await waitFor(() => expect(productStatuses().textContent).toContain('이름 이전 원문 · 요약 이전 원문'));
   fixture.finishAutomaticTranslation();
-  fireEvent.click(within(productStatuses().parentElement!).getByRole('button', { name: '번역 상태 새로고침' }));
-  await waitFor(() => expect(productStatuses().textContent).toContain('name: current / summary: current'));
+  fireEvent.click(within(productStatuses()).getByRole('button', { name: '번역 상태 새로고침' }));
+  await waitFor(() => expect(productStatuses().textContent).toContain('이름 최신 · 요약 최신'));
   expect(fixture.reads).toEqual(['product-a', 'product-a', 'product-a']);
   expect(fixture.writes).toEqual(['EditProductOnEditProductInfo']);
   expect(otherName().value).toBe('다른 상품의 미저장 입력');
@@ -323,15 +323,15 @@ it('refreshes the product after description save and again when a requested tran
   await waitFor(() => expect((editor as HTMLTextAreaElement).value).toContain('Original introduction'));
   fireEvent.change(editor, { target: { value: '<p>Edited introduction</p>' } });
   save();
-  await waitFor(() => expect(productStatuses().textContent).toContain('description: stale'));
+  await waitFor(() => expect(productStatuses().textContent).toContain('본문 이전 원문'));
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   try {
     await act(async () => {
-      fireEvent.click(within(productStatuses().parentElement!).getByRole('button', { name: '영어 번역 재시도' }));
+      fireEvent.click(within(productStatuses()).getByRole('button', { name: '영어 번역 요청' }));
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(productSection().getByText(/job-a \/ pending/)).toBeDefined();
-    expect(productStatuses().textContent).toContain('description: stale');
+    expect(productStatuses().textContent).toContain('본문 이전 원문');
     expect(fixture.reads).toEqual(['product-a']);
     fixture.finishRequestedTranslation();
     await act(async () => {
@@ -341,7 +341,7 @@ it('refreshes the product after description save and again when a requested tran
     vi.useRealTimers();
   }
   await productSection().findByText(/job-a \/ completed/);
-  await waitFor(() => expect(productStatuses().textContent).toContain('description: current'));
+  await waitFor(() => expect(productStatuses().textContent).toContain('본문 최신'));
   expect(fixture.reads).toEqual(['product-a', 'product-a']);
   expect(fixture.writes).toEqual(['EditProductOnEditProductDescription', 'RequestProductTranslationOnAdminRecovery']);
 });
@@ -355,8 +355,8 @@ it('refreshes an edited feature and its parent aggregate without refreshing sibl
   fireEvent.change(screen.getByLabelText('요약 (summary)'), { target: { value: 'Updated feature summary' } });
   save();
   const updatedRow = await screen.findByRole('row', { name: /Updated feature summary/ });
-  await within(updatedRow).findByText('name: current / summary: stale');
-  await waitFor(() => expect(productStatuses().textContent).toContain('name: current / summary: stale'));
+  await within(updatedRow).findByText('이름 최신 · 요약 이전 원문');
+  await waitFor(() => expect(productStatuses().textContent).toContain('이름 최신 · 요약 이전 원문'));
   expect(fixture.reads.slice().sort()).toEqual(['feature-a', 'product-a']);
   expect(fixture.writes).toEqual(['UpdateProductFeatureOnEditProductFeatureItem']);
 });
@@ -369,7 +369,7 @@ it('refreshes published source status after applying a description candidate', a
   fireEvent.click(screen.getByRole('button', { name: '후보 다시 열기' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'AI 소개 초안 검토' }));
   fireEvent.click(dialog.getByRole('button', { name: '적용하기' }));
-  await waitFor(() => expect(productStatuses().textContent).toContain('description: stale'));
+  await waitFor(() => expect(productStatuses().textContent).toContain('본문 이전 원문'));
   expect(fixture.reads).toEqual(['product-a']);
   expect(fixture.writes).toEqual(['ApplyProductDescriptionCandidate']);
 });
@@ -377,7 +377,7 @@ it('refreshes published source status after applying a description candidate', a
 it('ignores a freshness response started before the source save', async () => {
   const fixture = await start();
   fixture.defer(true);
-  fireEvent.click(within(productStatuses().parentElement!).getByRole('button', { name: '번역 상태 새로고침' }));
+  fireEvent.click(within(productStatuses()).getByRole('button', { name: '번역 상태 새로고침' }));
   await waitFor(() => expect(fixture.pendingReads).toHaveLength(1));
 
   fireEvent.click(productSection().getByRole('button', { name: '기본 정보 수정' }));
@@ -387,7 +387,7 @@ it('ignores a freshness response started before the source save', async () => {
   save();
   await waitFor(() => expect(fixture.pendingReads).toHaveLength(2));
   await act(async () => fixture.pendingReads[1](true));
-  await waitFor(() => expect(productStatuses().textContent).toContain('name: stale'));
+  await waitFor(() => expect(productStatuses().textContent).toContain('이름 이전 원문'));
   await act(async () => fixture.pendingReads[0](true));
-  expect(productStatuses().textContent).toContain('name: stale');
+  expect(productStatuses().textContent).toContain('이름 이전 원문');
 });

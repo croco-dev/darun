@@ -7,7 +7,7 @@ import {
   PublishProductButton,
   useProductContentDraft,
 } from '@darun/products-feature';
-import { Button, ExternalLink } from '@darun/ui';
+import { Button, ChevronRight, ExternalLink } from '@darun/ui';
 import { AdminModal, AdminPanel } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
 import { useState } from 'react';
@@ -29,28 +29,28 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
   return (
     <>
       <AdminPanel>
-        <div className="p-5 border-b border-dark-200">
+        <div className="p-5 border-b border-border">
           <div className="flex justify-between items-center">
             <ProductInfo slug={slug} />
           </div>
         </div>
-        <div className="px-5 py-3 bg-surface-100/30 flex flex-wrap justify-between items-center gap-3">
+        <div className="px-5 py-3 flex flex-wrap justify-between items-center gap-3">
           <Button
             as="a"
             href={`https://darun.io/ko/products/${encodeURIComponent(slug)}`}
             target="_blank"
             rel="noopener noreferrer"
-            variant="contained"
+            variant="text"
             color="secondary"
             size="sm"
-            className="inline-flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+            className="inline-flex items-center gap-1.5"
           >
-            <span className="whitespace-nowrap">서비스 바로가기</span>
+            <span className="whitespace-nowrap">공개 페이지 열기</span>
             <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
           </Button>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {logoOnly && (
-              <Button as="a" href="#product-edit-description" variant="base" color="secondary" size="sm">
+              <Button as="a" href="#product-edit-description" variant="text" color="secondary" size="sm">
                 이름·요약 수정본
               </Button>
             )}
@@ -58,17 +58,12 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
               id="product-edit-basic"
               onClick={openEditModal}
               disabled={!state}
-              variant="base"
+              variant="contained"
               color="secondary"
               size="sm"
-              className="active:scale-[0.98] motion-reduce:transform-none"
             >
               <span className="whitespace-nowrap">{logoOnly ? '로고 수정' : '기본 정보 수정'}</span>
             </Button>
-            <div id="product-edit-translation" tabIndex={-1} className="scroll-mt-20">
-              <ProductTranslationRecovery slug={slug} />
-            </div>
-            <IndexProductButton key={searchStatusVersion} slug={slug} />
             <PublishProductButton
               slug={slug}
               onPublished={productId => {
@@ -78,7 +73,30 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
             />
           </div>
         </div>
-        <div className="border-t border-dark-200 px-5 py-3">
+        <details id="product-edit-translation" tabIndex={-1} className="group scroll-mt-20 border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-5 py-2 text-sm font-medium text-foreground hover:bg-muted">
+            <ChevronRight
+              size={16}
+              className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
+              aria-hidden="true"
+            />
+            검색·번역 동기화
+            <span className="text-xs font-normal text-muted-foreground">
+              공개 내용을 바꾼 뒤 반영 상태를 확인합니다
+            </span>
+          </summary>
+          <div className="grid gap-4 px-5 pb-4 pt-1 md:grid-cols-2">
+            <section aria-label="영어 번역 상태" className="min-w-0 space-y-2">
+              <h3 className="text-xs font-semibold text-muted-foreground">영어 번역</h3>
+              <ProductTranslationRecovery slug={slug} />
+            </section>
+            <section aria-label="검색 색인 상태" className="min-w-0 space-y-2">
+              <h3 className="text-xs font-semibold text-muted-foreground">검색 색인</h3>
+              <IndexProductButton key={searchStatusVersion} slug={slug} />
+            </section>
+          </div>
+        </details>
+        <div className="border-t border-border px-5 py-3">
           <ProductTranslationReviewSection slug={slug} />
         </div>
         <ProductVisibilityControl
@@ -91,7 +109,7 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
         />
       </AdminPanel>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title={logoOnly ? '로고 수정' : '기본 정보 수정'}>
-        {logoOnly && <p className="mb-3 text-sm text-dark-600">로고는 저장하면 공개 화면에 바로 반영됩니다.</p>}
+        {logoOnly && <p className="mb-3 text-sm text-muted-foreground">로고는 저장하면 공개 화면에 바로 반영됩니다.</p>}
         <EditProductInfo
           slug={slug}
           logoOnly={logoOnly}
