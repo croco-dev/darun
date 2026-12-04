@@ -1195,6 +1195,7 @@ export class ProductResearchService {
         pastAnchors.some(past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt));
       const recoveredScope =
         release && hasResearchAvailabilityScope(release.scopeExcerpt ?? release.eventExcerpt) ? [release.anchor] : [];
+      if (release?.titleScope) recoveredScope.push(release.titleScope);
       const scopeAnchors = mergeAnchors('scopeAnchors', recoveredScope);
       const activeScope = scopeAnchors.filter(scope => includedInRelease(scope) || !superseded(scope));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);

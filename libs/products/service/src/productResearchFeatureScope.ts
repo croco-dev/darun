@@ -74,9 +74,11 @@ function productPath(url: URL): { name: string; explicit: boolean } {
 }
 
 function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl: URL, citedName: string): boolean {
-  if (!inputName || inputUrl.hostname !== sourceUrl.hostname || containsName(citedName, inputName)) return false;
-  const sourceName = productPath(sourceUrl).name;
-  return sourceName !== inputName && containsName(citedName, sourceName);
+  if (!inputName || inputUrl.hostname !== sourceUrl.hostname) return false;
+  const { name: sourceName, explicit } = productPath(sourceUrl);
+  return (
+    sourceName !== inputName && containsName(citedName, sourceName) && (explicit || !containsName(citedName, inputName))
+  );
 }
 
 function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
