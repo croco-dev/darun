@@ -3,7 +3,11 @@
 import type { NormalizedResearchSource, ResearchAnchor, ResearchFeatureAvailability } from '@darun/products-domain';
 import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 import { maskCalendarAbbreviationStops } from './productResearchFeatureScope';
-import { namedResearchPlanLabel, quotedKoreanScope } from './productResearchQuotedConditions';
+import {
+  namedResearchPlanLabel,
+  quotedKoreanScope,
+  researchApplicationPlatforms,
+} from './productResearchQuotedConditions';
 
 export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
 export type ResearchAvailabilityAnchor = ResearchAnchor & {
@@ -291,7 +295,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   ) {
     const announcementDate = quotedDateRange(announcementDatePrefix);
     const announcement = normalized.slice(announcementDatePrefix.length);
-    const availabilityDate = /\b(?:on|from|starting|beginning|as of) ([^!?]+)[.!?]?$/iu.exec(announcement)?.[1];
+    const availabilityDate = /\b(?:on|in|from|starting|beginning|as of) ([^!?]+)[.!?]?$/iu.exec(announcement)?.[1];
     const plannedDate = availabilityDate && quotedDateRange(availabilityDate);
     if (announcementDate && plannedDate && plannedDate[0] > announcementDate[1]) return true;
   }
@@ -387,6 +391,7 @@ export function featureNameWithoutAvailabilityLabel(name: string): string {
       .trim()
       .replace(/\s*\((?:ga|general availability)\)$/iu, '')
       .replace(/^upcoming (?:feature|release|launch)\s*[:：]\s*/iu, '')
+      .replace(featurePlatformLabel, '')
       .replace(/\s*[(（]([^()（）]+)[)）]$/u, (label, content: string) => {
         const normalized = normalizeResearchFeatureName(content);
         return betaLabel.test(normalized) && /(?:beta|early access|베타)$/u.test(normalized) ? '' : label;
@@ -408,11 +413,15 @@ function featurePredicate(clause: string, feature: string): string | undefined {
 const leadingDate =
   /^(?:(?:on |in |as of )?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|Q[1-4] \d{4}|[a-z]+(?: \d{1,2},?)? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[:,\s]+)/iu;
 
-const supportedPlatforms = 'ios|ipados|android|macos|windows|linux|chrome ?os|the web';
+const supportedPlatforms = researchApplicationPlatforms + '|ios|ipados|android|macos|windows|linux|chrome ?os|the web';
+const featurePlatformLabel = new RegExp(String.raw`\s+\((${supportedPlatforms})\)$`, 'iu');
+export function platformInResearchFeatureName(name: string): string | undefined {
+  return featurePlatformLabel.exec(name.trim())?.[1];
+}
 const platformList =
-  '(?:(?:both|either) )?((' +
+  '(?:(?:both|either) )?(?:the )?((' +
   supportedPlatforms +
-  ')(?:(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s*/\\s*|\\s+(?:(?:and|or)\\s+)?)(?:(?:for|on) )?(?:' +
+  ')(?:(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s*/\\s*|\\s+(?:(?:and|or)\\s+)?)(?:(?:for|on) )?(?:the )?(?:' +
   supportedPlatforms +
   '))*)\\b';
 const platformQualifier = new RegExp(
@@ -783,12 +792,15 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
   const supportsSummaryScope = (anchor: ResearchAnchor) =>
     readScope(anchor.excerpt, true).every(values => values.size === 0) ||
     !assertsUnsupportedReleaseConditions(summary, [anchor]);
+  const applicableQuotas = quotaEvidence.filter(supportsSummaryScope);
+  const availableLimits = new Set(applicableQuotas.flatMap(anchor => anchor.limits));
+  const limitUnitAndPeriod = (limit: string) => limit.slice(limit.indexOf(' ') + 1);
   return (
-    (claimsNoLimit &&
-      (quotaEvidence.some(anchor => anchor.limits.length > 0 && supportsSummaryScope(anchor)) ||
-        !quotaEvidence.some(anchor => anchor.unlimited && supportsSummaryScope(anchor)))) ||
+    (claimsNoLimit && (availableLimits.size > 0 || !applicableQuotas.some(anchor => anchor.unlimited))) ||
     mentioned.some(
-      limit => !quotaEvidence.some(anchor => anchor.limits.includes(limit) && supportsSummaryScope(anchor))
+      limit =>
+        !availableLimits.has(limit) ||
+        [...availableLimits].some(other => other !== limit && limitUnitAndPeriod(other) === limitUnitAndPeriod(limit))
     )
   );
 }
@@ -800,22 +812,22 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
   // Dates belonging to supported records or eligible users do not date a rollout.
   const suffix = /\b(?:on|as of|since) ([^.!?]+(?:\.\d{1,2}){0,2})[.!?]?$/iu.exec(eventText);
   const dateCanDescribeRelease = suffix && !/\bwith support for\b/iu.test(eventText.slice(0, suffix.index));
-  const eventDate =
+  const dayOfEvent =
     dateCanDescribeRelease && releaseDateWords.test(normalizeResearchFeatureName(suffix[0]))
       ? quotedDateRange(suffix[0])
       : undefined;
+  const monthOfEvent = /\bin ([a-z]+ 20\d{2})[.!?]?$/iu.exec(eventText);
+  const eventMonth =
+    monthOfEvent &&
+    !/\bwith support for\b/iu.test(eventText.slice(0, monthOfEvent.index)) &&
+    writtenDate.exec(monthOfEvent[1]!)?.index === 0
+      ? quotedDateRange(monthOfEvent[1]!)
+      : undefined;
+  const eventDate = dayOfEvent ?? eventMonth;
   const reportsRelease =
     /\b(?:announced|confirmed|reported|said)\b[^.!?]*\b(?:(?:was|were|had been|has been|have been) (?:officially )?(?:released|launched|shipped|rolled out)|(?:became|has become|had become) generally available)\b/iu;
   if (prefix) return reportsRelease.test(text) && eventDate ? eventDate : quotedDateRange(prefix);
   if (eventDate) return eventDate;
-  const monthOfEvent = /\bin ([a-z]+ 20\d{2})[.!?]?$/iu.exec(text);
-  if (
-    monthOfEvent &&
-    !/\bwith support for\b/iu.test(text.slice(0, monthOfEvent.index)) &&
-    writtenDate.exec(monthOfEvent[1]!)?.index === 0
-  ) {
-    return quotedDateRange(monthOfEvent[1]!);
-  }
   const koreanDate = /\b(20\d{2}년\s*\d{1,2}월\s*\d{1,2}일)(?:에)?(?=\s)/u.exec(text);
   if (koreanDate) return quotedDateRange(koreanDate[1]!);
 }
@@ -1290,7 +1302,7 @@ function sourceContexts(
       return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
     const describesRollout = (part: string) =>
-      /^(?:the (?:beta )?program\b|(?:regional|market|platform) (?:access|availability)\b|beta testing\b|(?:beta )?(?:sign[- ]?ups?|registration)\b)/iu.test(
+      /^(?:(?:the )?(?:beta (?:testing|invitations?|enrollment|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:sign[- ]?ups?|registration)\b)/iu.test(
         part
       ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
@@ -1390,7 +1402,7 @@ function sourceContexts(
         targetEvidence: titledTarget,
       });
     }
-    if (titledBeta && !betaDatedInBody && passage !== source.title) {
+    if (titledBeta && passage !== source.title && (!betaDatedInBody || !text.includes(betaDatedInBody))) {
       const describesScope = (part: string) => limitsRollout(part) || eligibility.test(part) || usageLimit.test(part);
       const namedStatement = parts.findIndex((part, i) => namesFeature(part, true) && stages[i] === undefined);
       const firstStatement =
@@ -1401,7 +1413,7 @@ function sourceContexts(
         if (describesScope(scope)) {
           contextHolds.push({
             excerpt: quote(firstStatement, end),
-            eventExcerpt: normalizeReviewedResearchText(source.title),
+            eventExcerpt: betaDatedInBody ?? normalizeReviewedResearchText(source.title),
             scopeExcerpt: scope,
             stage: titledTarget ? 'LIMITED_BETA' : 'REVIEW_REQUIRED',
             separatePassage: true,

@@ -310,13 +310,10 @@ export function createFeatureProductScope(
       }
     }
     if (namedTarget) {
-      const citedPath = productPath(citedUrl);
       if (purpose === 'support') {
-        const citedProducts = citedPath.explicit ? [...names, citedPath.name] : names;
         if (
-          citedProducts.some(
-            product => mentioned(product) && identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product)
-          )
+          comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING' ||
+          names.some(product => identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product))
         )
           return missingTarget;
       }

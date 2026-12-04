@@ -47,7 +47,8 @@ const quotedRegion = new RegExp(
   String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(?<![\p{L}\p{N}])(${regionNames})(?:\s*(?:지역(?:에서는|에서만|에서|의|에)?|에서(?:는|만)?)|\s+(?:users?|customers?|residents?))(?=$|[\s.,;:!?)]))`,
   'giu'
 );
-const quotedPlatform = /\b(?:on|in|for)\s+(?:the\s+)?(desktop app|mobile app|ios app|android app|web app)\b/giu;
+export const researchApplicationPlatforms = 'desktop app|mobile app|ios app|android app|web app';
+const quotedPlatform = new RegExp(String.raw`\b(?:on|in|for)\s+(?:the\s+)?(${researchApplicationPlatforms})\b`, 'giu');
 const scopePatterns = [englishPlan, koreanPlan, quotedRegion, quotedDate, quotedPlatform];
 const exclusiveScope = /\b(?:only|exclusively|exclusive to)\b|에서만|전용/iu;
 const otherPlaceOrDevice = /\b(?:in|within|across|on)\s+(?:the\s+)?\p{Lu}[\p{L}\p{N}-]*/u;

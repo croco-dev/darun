@@ -61,6 +61,7 @@ import {
   classifyResearchFeatureAvailability,
   determineResearchFeatureAvailability,
   featureNameWithoutAvailabilityLabel,
+  platformInResearchFeatureName,
   hasResearchAvailabilityScope,
   normalizeResearchFeatureName,
   researchAvailabilityStatements,
@@ -1319,6 +1320,10 @@ export class ProductResearchService {
           ? release.anchor.excerpt
           : undefined;
       const releaseCopy = { ...selected, summary: excerptSummary ?? selected.summary };
+      const displayedPlatform = platformInResearchFeatureName(releaseCopy.name);
+      const releaseScopeClaim = displayedPlatform
+        ? releaseCopy.summary + ' on ' + displayedPlatform
+        : releaseCopy.summary;
       const copyStage = assertedAvailability(releaseCopy, evidenceName);
       const claimedPrice =
         featurePriceClaim(releaseCopy.summary, featureWords) ?? featurePriceClaim(releaseCopy.name, featureWords);
@@ -1333,7 +1338,7 @@ export class ProductResearchService {
         : [];
       const unsupportedPrice =
         claimedPrice &&
-        (!priceEvidence.length || assertsUnsupportedReleaseConditions(releaseCopy.summary, priceEvidence));
+        (!priceEvidence.length || assertsUnsupportedReleaseConditions(releaseScopeClaim, priceEvidence));
       const stage =
         !availability ||
         (currentAnchors &&
@@ -1341,7 +1346,7 @@ export class ProductResearchService {
             selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
             (copyStage !== undefined && copyStage !== 'RELEASED') ||
             unsupportedPrice ||
-            assertsUnsupportedReleaseScope(releaseCopy.summary, currentEvidence)))
+            assertsUnsupportedReleaseScope(releaseScopeClaim, currentEvidence)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const isReleased = stage === 'RELEASED';
@@ -1356,7 +1361,9 @@ export class ProductResearchService {
         summary: isReleased ? releaseCopy.summary : selected.summary,
         ...(input.compareFeatureSources !== false ? { sourceComparisons: [...sourceComparisons.values()] } : {}),
         name:
-          isReleased && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
+          isReleased &&
+          !(displayedPlatform && matchesReleaseName) &&
+          normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
             ? evidenceName
             : selected.name,
         anchors: currentAnchors && isReleased ? currentAnchors : mergeAnchors('anchors'),
