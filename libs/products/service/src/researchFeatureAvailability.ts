@@ -1,3 +1,5 @@
+/// <reference lib="es2022.intl" />
+
 import type { NormalizedResearchSource, ResearchAnchor, ResearchFeatureAvailability } from '@darun/products-domain';
 import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 
@@ -10,14 +12,14 @@ const beta = /\b(?:beta|early access)\b|베타|얼리\s*액세스/iu;
 const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
-  /\b(?:invite[- ]only|by invitation only|(?:restricted|limited) to invited|limited rollout|waitlist)\b|\b(?:available|open|accessible|released|launched)\s+(?:only\s+)?(?:to|for)\s+invited\b|\b(?:available|open|accessible|released|launched)\s+only\s+(?:to|for)\b|\b(?:but|however)\s+(?:currently\s+)?only\s+(?:to|for)\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
+  /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program))\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
 const planned =
-  /\b(?:upcoming|coming (?:soon|in|on)|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled) (?:for|to)|plans? to|set to|expected to|not yet|(?:release|launch) date|(?:launches|releases|rolls out|goes live|ships) on|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
+  /\b(?:upcoming|coming (?:soon|next|in|on)|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled) (?:for|to)|plans? to|set to|expected to|not yet|(?:release|launch) date|(?:launches|releases|rolls out|goes live|ships) (?:on|in|next)|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|add|introduce|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const released =
   /\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:released|launched)\b)\b|정식\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다/iu;
 const negatedRelease = /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when)\b|(?:미출시|아니|않|취소|중단)/iu;
 const continuation =
-  /^(?:(?:the|this) (?:beta|preview)|access|participation|only|(?:이번|해당|이)\s*베타|참여\s*대상|이용\s*대상)/iu;
+  /^(?:(?:the|this) (?:beta|preview)|access|participation|only|it|this feature|(?:이번|해당|이)\s*베타|참여\s*대상|이용\s*대상)/iu;
 const months = [
   'January',
   'February',
@@ -121,9 +123,14 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
       return context === product || Boolean(context?.startsWith(`${product} for `));
     }
 
-    const clauseAfterProduct = text.slice(productSubject.length).replace(/^s /u, '');
+    const clauseAfterProduct = text
+      .slice(productSubject.length)
+      .replace(/^s /u, '')
+      .replace(/^20\d{2}년 \d{1,2}월 \d{1,2}일(?:에)? /u, '');
     const predicate = featurePredicate(clauseAfterProduct, feature);
     if (predicate && formalPredicate.test(predicate)) return true;
+    const madeAvailable = /^(?:(?:has|have) )?made (?:its |the |our )?(.+)$/u.exec(clauseAfterProduct)?.[1];
+    if (madeAvailable && featurePredicate(madeAvailable, feature)?.startsWith('generally available')) return true;
     const object = /^(?:(?:has|have) )?(?:now )?(?:officially )?(?:released|launched) (?:its |the |our )?(.+)$/u.exec(
       clauseAfterProduct
     )?.[1];
@@ -141,8 +148,11 @@ function currentRelease(release: ResearchAnchor, earlier: ResearchAnchor): boole
   const earlierText = normalizeDayFirstDate(earlier.excerpt);
   const statedDate = leadingDate.exec(earlierText)?.[0];
   const earlierDate = quotedDateRange(statedDate ?? earlierText);
-  if (releaseDate && earlierDate) return releaseDate[0] > earlierDate[1];
-  return betaTransition.test(release.excerpt) || followsEarlierStage.test(release.excerpt);
+  if (releaseDate || earlierDate) return Boolean(releaseDate && earlierDate && releaseDate[0] > earlierDate[1]);
+  return (
+    release.sourceId === earlier.sourceId &&
+    (betaTransition.test(release.excerpt) || followsEarlierStage.test(release.excerpt))
+  );
 }
 
 function sourceContexts(anchor: ResearchAnchor, source: NormalizedResearchSource): string[] {
@@ -151,15 +161,11 @@ function sourceContexts(anchor: ResearchAnchor, source: NormalizedResearchSource
     return parts.flatMap((sentence, index) => {
       if (!sentence.includes(anchor.excerpt)) return [];
       const next = parts[index + 1];
-      return [
+      const addsRestriction =
         next &&
-        ((continuation.test(next) && betaAudience.test(next)) ||
-          (classify(sentence) === 'LIMITED_BETA' &&
-            eligibility.test(next) &&
-            (continuation.test(next) || betaAudience.test(next))))
-          ? `${sentence} ${next}`
-          : sentence,
-      ];
+        ((continuation.test(next) && (betaAudience.test(next) || restrictedAvailability.test(next))) ||
+          (classify(sentence) === 'LIMITED_BETA' && eligibility.test(next)));
+      return [addsRestriction ? `${sentence} ${next}` : sentence];
     });
   });
 }
