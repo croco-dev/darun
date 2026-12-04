@@ -18,7 +18,7 @@ Apps (라우팅 + Provider)
 ## 계층별 위치 및 역할
 
 ### Apps (`apps/*`)
-- **위치**: `apps/console-web`, `apps/admin-web`, `apps/service-web`
+- **위치**: `apps/service-web`, `apps/admin-web`, `apps/visual-web` (`apps/tier-web`은 독립 앱에서 공통 시스템으로 옮기는 중)
 - **역할**: 라우팅, Provider 설정, 전역 스타일 import
 - **금지**: 비즈니스 로직, 복잡한 레이아웃 조립
 
@@ -32,7 +32,7 @@ Shell은 두 가지 유형으로 나뉩니다:
 - **예시**: GlobalLayout, RootLayout
 
 ```typescript
-// apps/console-web/src/shells/GlobalLayout.tsx
+// apps/service-web/src/shells/GlobalLayout.tsx
 'use client';
 
 import { GlobalHeader } from '@darun/feature-navigation';
@@ -170,7 +170,7 @@ libs/portfolio/feature/src/libs/
 
 ### Apps
 ```
-apps/console-web/src/
+apps/service-web/src/
 ├── app/
 │   ├── layout.tsx           # 루트 레이아웃 (GlobalLayout 사용)
 │   ├── page.tsx             # 페이지 컴포넌트
@@ -194,14 +194,14 @@ libs/shared/feature-navigation/src/
 
 ## MVVM 패턴 (bind + hook)
 
-Feature Layer에서 `@darun/utils-mvvm`의 `bind` 함수 사용:
+Feature Layer에서 `@darun/utils-structure-react`의 `bind` 함수 사용:
 
 ```typescript
 // GlobalHeader.tsx - View를 bind에 인라인으로 작성
 'use client';
 
 import { HeaderLoginButton } from '@darun/ui-layout';
-import { bind } from '@darun/utils-mvvm';
+import { bind } from '@darun/utils-structure-react';
 import { useGlobalHeader } from './useGlobalHeader';
 
 export const GlobalHeader = bind(useGlobalHeader, ({ workspaceName }) => (
@@ -352,14 +352,14 @@ Hook에서 `useSuspenseQuery` 등 Suspense를 트리거하는 경우, `bind`의 
 // AuthGuard.tsx - Suspense fallback을 bind에서 처리
 'use client';
 
-import { Spinner } from '@darun/ui/components/spinner';
-import { bind } from '@darun/utils-mvvm';
+import { Skeleton } from '@darun/ui';
+import { bind } from '@darun/utils-structure-react';
 import { useAuthGuard } from './useAuthGuard';
 
 export const AuthGuard = bind(useAuthGuard, ({ children }) => <>{children}</>, {
   fallback: (
     <div className="flex h-screen items-center justify-center">
-      <Spinner className="size-8" />
+      <Skeleton className="size-8 rounded-full" />
     </div>
   ),
 });
@@ -379,17 +379,18 @@ export const AuthGuard = bind(useAuthGuard, ({ children }) => <>{children}</>, {
 Shell은 Feature를 조립하고 UX Boundary를 정의합니다:
 
 ```typescript
-// apps/console-web/src/shells/GlobalLayout.tsx
+// apps/service-web/src/shells/GlobalLayout.tsx
 'use client';
 
 import { GlobalHeader } from '@darun/feature-navigation';
+import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
 
 function HeaderSkeleton() {
   return (
     <header className="flex items-center justify-between border-b px-4 py-3">
-      <div className="h-7 w-32 animate-pulse rounded bg-muted" />
-      <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
+      <Skeleton className="h-7 w-32 rounded" />
+      <Skeleton className="h-8 w-8 rounded-full" />
     </header>
   );
 }

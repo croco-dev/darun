@@ -1,6 +1,6 @@
 import { AnchorHTMLAttributes, ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react';
 
-import { cn } from '../lib/utils';
+import { cn, focusRingClassName } from '../lib/utils';
 
 const chipVariants = {
   square: 'rounded-md px-2 py-0.5 text-xs font-semibold tracking-tight',
@@ -11,6 +11,10 @@ const chipColors = {
   filledGray: 'border-dark-150/70 bg-surface-100 text-dark-700 shadow-2xs',
   filledDark: 'border-transparent bg-dark-900 text-dark-100',
   outlineGray: 'border-dark-150 bg-surface-100 text-dark-700',
+  success: 'border-success-border bg-success-subtle text-success',
+  warning: 'border-warning-border bg-warning-subtle text-warning',
+  danger: 'border-destructive-border bg-destructive-subtle text-destructive',
+  info: 'border-info-border bg-info-subtle text-info',
 } as const;
 
 const chipHoverColors: Partial<Record<ChipColor, string>> = {
@@ -44,7 +48,8 @@ export function Chip({
   ...props
 }: ChipProps) {
   const chipClassName = cn(
-    'inline-flex shrink-0 select-none items-center truncate max-w-[200px] sm:max-w-xs border leading-none transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 motion-reduce:transition-none',
+    'inline-flex shrink-0 select-none items-center truncate max-w-[200px] sm:max-w-xs border leading-none transition-all duration-200 ease-out motion-reduce:transition-none',
+    focusRingClassName,
     chipVariants[variant],
     chipColors[color],
     as !== 'div' && chipHoverColors[color],

@@ -1,12 +1,6 @@
 'use client';
 
-const Skeleton = ({ className = '' }: { className?: string }) => (
-  <div
-    aria-hidden="true"
-    className={`${className} animate-pulse bg-gradient-to-r from-surface-100 via-surface-200 to-surface-100 motion-reduce:animate-none`}
-  />
-);
-
+import { Skeleton } from '@darun/ui';
 export const SearchProductListSkeleton = () => {
   return (
     <div aria-busy="true" aria-live="polite" className="flex flex-col gap-4">

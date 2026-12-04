@@ -13,4 +13,6 @@ export * from './components/PageHeading';
 export * from './components/SectionWrapper';
 export * from './components/Toast';
 export * from './components/Dialog';
+export * from './components/EmptyState';
+export * from './components/Skeleton';
 export * from './components/icons';

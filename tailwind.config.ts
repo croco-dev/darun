@@ -90,6 +90,52 @@ const config: Config = {
           200: '#EEF2F8',
           300: '#E3E9F3',
         },
+        // Semantic tokens: pick these by role instead of a palette step.
+        // Text pairs (foreground on its subtle background) keep WCAG AA 4.5:1.
+        background: '#ffffff',
+        foreground: '#111111',
+        muted: {
+          DEFAULT: '#F6F8FC',
+          foreground: '#606060',
+        },
+        border: {
+          DEFAULT: '#e8e8e8',
+          strong: '#d4d4d4',
+        },
+        input: '#d4d4d4',
+        ring: '#111111',
+        primary: {
+          DEFAULT: '#111111',
+          foreground: '#ffffff',
+        },
+        secondary: {
+          DEFAULT: '#f2f2f2',
+          foreground: '#111111',
+        },
+        destructive: {
+          DEFAULT: '#A74955',
+          foreground: '#ffffff',
+          subtle: '#F9F0F1',
+          border: '#E8CACD',
+        },
+        success: {
+          DEFAULT: '#3E6452',
+          foreground: '#ffffff',
+          subtle: '#F2F7F4',
+          border: '#CFE1D9',
+        },
+        warning: {
+          DEFAULT: '#7A5B0B',
+          foreground: '#ffffff',
+          subtle: '#FDFBF0',
+          border: '#F6E39F',
+        },
+        info: {
+          DEFAULT: '#3B5B8C',
+          foreground: '#ffffff',
+          subtle: '#EEF2F8',
+          border: '#E3E9F3',
+        },
       },
       screens: {
         sm: '576px',
