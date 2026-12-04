@@ -115,7 +115,8 @@ describe('admin page range recovery through the Supabase client', () => {
     expect(markup).toContain('Last app');
     expect(markup).toContain('26-26 / 26');
     expect(markup).toContain('페이지 2 / 2');
-    expect(markup).toMatch(/<a aria-disabled="false"[^>]*href="\/admin\?query=app">이전<\/a>/);
+    expect(markup).toMatch(/<a [^>]*href="\/admin\?query=app">이전<\/a>/);
+    expect(markup).toMatch(/<button type="button" disabled=""[^>]*>다음<\/button>/);
     expect(requests).toHaveLength(1);
   });
 

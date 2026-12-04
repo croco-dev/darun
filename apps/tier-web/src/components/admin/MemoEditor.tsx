@@ -1,19 +1,18 @@
 'use client';
 
 import { updateAppMemo } from '@/app/admin/actions';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save } from 'lucide-react';
+import { textareaClassName } from '@/components/styles';
+import { Button, Loader2, useToast } from '@darun/ui';
 import { useEffect, useState } from 'react';
 import { setMemoDirty, useDiscardEpoch } from './unsaved-memos';
 
 interface MemoEditorProps {
   appId: string;
+  appName: string;
   initialContent: string;
 }
 
-export function MemoEditor({ appId, initialContent }: MemoEditorProps) {
+export function MemoEditor({ appId, appName, initialContent }: MemoEditorProps) {
   const [memo, setMemo] = useState({
     receivedContent: initialContent,
     savedContent: initialContent,
@@ -21,7 +20,7 @@ export function MemoEditor({ appId, initialContent }: MemoEditorProps) {
     serverChanged: false,
   });
   const [isSaving, setIsSaving] = useState(false);
-  const { toast } = useToast();
+  const { addToast } = useToast();
   const discardEpoch = useDiscardEpoch();
   const [seenDiscardEpoch, setSeenDiscardEpoch] = useState(discardEpoch);
 
@@ -59,26 +58,19 @@ export function MemoEditor({ appId, initialContent }: MemoEditorProps) {
         content: savedContent,
         serverChanged: false,
       }));
-      toast({
-        title: '메모 저장 성공',
-        description: '앱 메모가 업데이트되었습니다.',
-      });
+      addToast(savedContent ? '메모를 저장했습니다.' : '메모를 비워 삭제했습니다.', 'success');
     } catch (error) {
       console.error('Failed to save memo:', error);
-      toast({
-        title: '메모 저장 실패',
-        description: '메모를 저장하는 중 오류가 발생했습니다.',
-        variant: 'destructive',
-      });
+      addToast('메모를 저장하지 못했습니다. 작성한 내용은 그대로 있으니 다시 저장해 주세요.', 'error');
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <div className="flex flex-col gap-2 min-w-[200px]">
-      <Textarea
-        aria-label="앱 메모"
+    <div className="flex min-w-[200px] flex-col gap-2">
+      <textarea
+        aria-label={`${appName} 메모`}
         value={memo.content}
         onChange={e =>
           setMemo({
@@ -88,18 +80,25 @@ export function MemoEditor({ appId, initialContent }: MemoEditorProps) {
           })
         }
         disabled={isSaving}
-        placeholder="메모를 입력하세요..."
-        className="min-h-[80px] text-sm resize-y"
+        placeholder="티어 근거를 적어 주세요. 상세 화면에 공개됩니다."
+        className={`${textareaClassName} min-h-20 resize-y`}
       />
       <p role="status" aria-atomic="true" className={showServerChange ? 'text-sm text-muted-foreground' : 'sr-only'}>
         {showServerChange &&
           '다른 곳에서 메모가 변경되었습니다. 작성 중인 내용은 유지됩니다. 저장하면 현재 입력으로 덮어씁니다.'}
       </p>
       <div className="flex items-center justify-end gap-3">
-        {isDirty && !isSaving && <span className="text-xs font-medium text-destructive">저장하지 않음</span>}
-        <Button type="button" size="sm" onClick={handleSave} disabled={isSaving || !isDirty} variant="glass">
-          {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span className="ml-2">저장</span>
+        {isDirty && !isSaving && <span className="text-xs font-semibold text-warning">저장하지 않음</span>}
+        <Button
+          variant="contained"
+          color="secondary"
+          size="sm"
+          className="min-h-10 gap-1.5"
+          onClick={handleSave}
+          disabled={isSaving || !isDirty}
+        >
+          {isSaving && <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+          저장
         </Button>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils';
+import { cn, focusRingClassName } from '@darun/ui';
 import Link from 'next/link';
 
 const tiers = [
@@ -10,8 +10,8 @@ const tiers = [
 
 export function TierTabs({ currentTier }: { currentTier: string }) {
   return (
-    <div className="w-full overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-      <div className="flex w-max min-w-full gap-4">
+    <div className="w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex w-max min-w-full gap-1">
         {tiers.map(tier => {
           const isActive = currentTier === tier.id;
 
@@ -20,8 +20,11 @@ export function TierTabs({ currentTier }: { currentTier: string }) {
               key={tier.id}
               href={`/?tier=${tier.id}`}
               className={cn(
-                'relative -mb-px pb-3 text-sm text-muted-foreground transition-colors after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:scale-x-0 after:bg-foreground after:transition-transform',
-                isActive ? 'font-medium text-foreground after:scale-x-100' : 'hover:text-foreground'
+                'relative -mb-px inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:scale-x-0 after:rounded-full after:bg-foreground after:transition-transform motion-reduce:transition-none motion-reduce:after:transition-none',
+                focusRingClassName,
+                isActive
+                  ? 'font-semibold text-foreground after:scale-x-100'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
               aria-current={isActive ? 'page' : undefined}
             >

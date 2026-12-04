@@ -1,5 +1,6 @@
 import { checkIsAdmin } from '@/utils/admin';
 import { createClient } from '@/utils/supabase/server';
+import { ContentArea, focusRingClassName } from '@darun/ui';
 import { isAuthSessionMissingError, type User } from '@supabase/supabase-js';
 import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
@@ -24,23 +25,27 @@ export async function Header() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur-sm">
-      <div className="page-shell flex items-center justify-between gap-4 py-3">
-        <div className="flex min-w-0 items-center gap-5">
-          <Link href="/" className="min-w-0 text-base font-semibold tracking-[-0.02em] text-foreground">
+      <ContentArea as="div" className="flex items-center justify-between gap-4 py-2">
+        <div className="flex min-w-0 items-center gap-3 md:gap-6">
+          <Link
+            href="/"
+            className={`inline-flex min-h-10 min-w-0 items-center rounded-lg text-base font-bold tracking-tight text-foreground ${focusRingClassName}`}
+          >
             다른티어
           </Link>
           <HeaderNav />
         </div>
         <UserMenu user={user} isAdmin={isAdmin} />
-      </div>
+      </ContentArea>
       {accessFailed && (
-        <div
+        <ContentArea
+          as="div"
           role="status"
-          className="page-shell flex flex-wrap items-center justify-end gap-2 pb-3 text-sm text-muted-foreground"
+          className="flex flex-wrap items-center justify-end gap-2 pb-3 text-sm text-muted-foreground"
         >
           <p>관리자 권한을 확인하지 못했습니다.</p>
           <AdminAccessRetry />
-        </div>
+        </ContentArea>
       )}
     </header>
   );

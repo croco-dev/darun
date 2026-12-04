@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@darun/ui';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
@@ -11,12 +11,13 @@ export function AdminAccessRetry() {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="contained"
+      color="secondary"
       size="sm"
       disabled={pending}
       onClick={() => startTransition(() => router.refresh())}
     >
-      {pending ? '확인 중...' : '다시 시도'}
+      {pending ? '확인 중…' : '다시 시도'}
     </Button>
   );
 }

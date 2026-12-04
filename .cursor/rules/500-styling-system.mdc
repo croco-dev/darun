@@ -6,11 +6,10 @@ alwaysApply: false
 
 ## 기술 스택
 - **Framework**: Tailwind CSS 4. 앱의 `globals.css`가 `@config '../../../tailwind.config.ts'`로 루트 설정 하나를 공유합니다.
-- **공통 컴포넌트**: `@darun/ui`(service·visual·admin 공용), `@darun/ui-admin`(admin 전용), `@darun/ui-layout`(서비스 레이아웃)
+- **공통 컴포넌트**: `@darun/ui`(service·visual·admin·tier 공용), `@darun/ui-admin`(admin 전용), `@darun/ui-layout`(서비스 레이아웃)
 - **Variant 관리**: class-variance-authority (CVA)
 - **클래스 병합**: `cn`(`@darun/ui`). 루트 config의 커스텀 radius·shadow·text 크기를 아는 `tailwind-merge` 설정입니다.
 - `@darun/ui`는 Radix·shadcn을 쓰지 않습니다. 대화상자는 네이티브 `<dialog>` 기반 `Dialog`, admin은 `AdminModal`·`AdminConfirmDialog`를 씁니다.
-- 예외: `apps/tier-web`은 자체 shadcn 컴포넌트(`src/components/ui`)와 `globals.css`의 CSS 변수를 쓰고 루트 tailwind.config를 공유하지 않습니다. tier 코드를 다른 앱에 복사하지 않습니다.
 
 ## 색: 의미 토큰을 먼저 고른다
 

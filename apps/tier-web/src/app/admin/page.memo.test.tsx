@@ -5,10 +5,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminPage from './page';
 
-const { updateAppMemo, toast } = vi.hoisted(() => ({ updateAppMemo: vi.fn(), toast: vi.fn() }));
+const { updateAppMemo, addToast } = vi.hoisted(() => ({ updateAppMemo: vi.fn(), addToast: vi.fn() }));
 
 vi.mock('./actions', () => ({ updateAppMemo }));
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+vi.mock('@darun/ui', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/ui')>()),
+  useToast: () => ({ addToast }),
+}));
 vi.mock('@/utils/supabase/server', () => ({
   createClient: () => {
     const query = {
@@ -66,7 +69,7 @@ describe('admin memo save navigation', () => {
     await act(async () => {
       root.render(
         <form onSubmit={submit}>
-          <MemoEditor appId="first-app" initialContent="Saved memo" />
+          <MemoEditor appId="first-app" appName="First app" initialContent="Saved memo" />
         </form>
       );
     });
@@ -94,7 +97,7 @@ describe('admin memo save navigation', () => {
     expect(updateAppMemo).toHaveBeenCalledExactlyOnceWith('first-app', 'First unsaved draft');
     expect(submit).not.toHaveBeenCalled();
     expect(save.disabled).toBe(true);
-    expect(toast).not.toHaveBeenCalled();
+    expect(addToast).not.toHaveBeenCalled();
     expect(first.value).toBe('First unsaved draft');
     expect(second.value).toBe('Second unsaved draft');
     expect(window.location.pathname + window.location.search).toBe('/admin?query=app&page=2');
@@ -109,14 +112,11 @@ describe('admin memo save navigation', () => {
     expect(second.value).toBe('Second unsaved draft');
     expect(window.location.pathname + window.location.search).toBe('/admin?query=app&page=2');
     expect(submit).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledExactlyOnceWith(
+    expect(addToast).toHaveBeenCalledExactlyOnceWith(
       outcome === 'success'
-        ? { title: '메모 저장 성공', description: '앱 메모가 업데이트되었습니다.' }
-        : {
-            title: '메모 저장 실패',
-            description: '메모를 저장하는 중 오류가 발생했습니다.',
-            variant: 'destructive',
-          }
+        ? '메모를 저장했습니다.'
+        : '메모를 저장하지 못했습니다. 작성한 내용은 그대로 있으니 다시 저장해 주세요.',
+      outcome === 'success' ? 'success' : 'error'
     );
     expect(consoleError).toHaveBeenCalledTimes(outcome === 'failure' ? 1 : 0);
   });

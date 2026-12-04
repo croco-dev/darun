@@ -1,9 +1,9 @@
 'use client';
 
 import { AppCard } from '@/components/AppCard';
-import { Button } from '@/components/ui/button';
+import { cardClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
-import { LoaderCircle } from 'lucide-react';
+import { Button, EmptyState, Loader2 } from '@darun/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage } from './apps/app-list';
 
@@ -147,7 +147,7 @@ export default function HomeAppsClient({
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="text-base font-semibold text-foreground">목록</h2>
+        <h2 className="text-lg font-bold text-foreground">목록</h2>
         {!readFailed && <p className="text-sm text-muted-foreground">총 {totalCount}개</p>}
       </div>
 
@@ -163,18 +163,25 @@ export default function HomeAppsClient({
           />
         ))}
         {!readFailed && apps.length === 0 && (
-          <div className="col-span-full rounded-[var(--radius-glass-panel)] border border-border bg-card p-8 text-center shadow-sm">
-            <p className="text-sm text-muted-foreground">이 티어에 배치된 앱이 아직 없습니다.</p>
-          </div>
+          <EmptyState
+            className={`col-span-full ${cardClassName}`}
+            titleAs="p"
+            title="이 티어에 배치된 앱이 아직 없습니다."
+          />
         )}
       </div>
       {readFailed && (
-        <div role="alert" className="space-y-3 rounded-lg border border-border p-6 text-center">
-          <p>앱 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
-          {loadMoreError && <p className="text-sm text-destructive">{loadMoreError}</p>}
-          <Button disabled={isLoadingMore} onClick={() => void loadMore()}>
-            {isLoadingMore ? '불러오는 중…' : '다시 시도'}
-          </Button>
+        <div role="alert" className={cardClassName}>
+          <EmptyState
+            titleAs="p"
+            title="앱 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+            description={loadMoreError ?? undefined}
+            action={
+              <Button className="min-h-10" disabled={isLoadingMore} onClick={() => void loadMore()}>
+                {isLoadingMore ? '불러오는 중…' : '다시 시도'}
+              </Button>
+            }
+          />
         </div>
       )}
 
@@ -183,8 +190,8 @@ export default function HomeAppsClient({
           <div ref={loadMoreTriggerRef} className="h-1" aria-hidden="true" />
           <div className="flex flex-col items-center gap-3 py-4">
             {isLoadingMore && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <LoaderCircle className="size-4 animate-spin" />
+              <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 <span>다음 앱 목록을 불러오는 중입니다.</span>
               </div>
             )}
@@ -192,14 +199,26 @@ export default function HomeAppsClient({
             {loadMoreError && (
               <div className="flex flex-col items-center gap-2 text-center">
                 <p className="text-sm text-muted-foreground">{loadMoreError}</p>
-                <Button type="button" variant="outline" size="sm" onClick={() => void loadMore()}>
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  size="sm"
+                  className="min-h-10"
+                  onClick={() => void loadMore()}
+                >
                   다시 시도
                 </Button>
               </div>
             )}
 
             {hasNextPage && !loadMoreError && (
-              <Button type="button" variant="outline" disabled={isLoadingMore} onClick={() => void loadMore()}>
+              <Button
+                variant="contained"
+                color="secondary"
+                className="min-h-10"
+                disabled={isLoadingMore}
+                onClick={() => void loadMore()}
+              >
                 {isLoadingMore ? '불러오는 중…' : '앱 더 보기'}
               </Button>
             )}

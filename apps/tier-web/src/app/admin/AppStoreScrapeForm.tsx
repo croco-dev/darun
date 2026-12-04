@@ -1,9 +1,7 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { cardClassName, inputClassName, labelClassName } from '@/components/styles';
+import { Button } from '@darun/ui';
 import { useActionState, useState } from 'react';
 import { type AppStoreSearchState, searchAndAddApps } from './actions';
 
@@ -21,15 +19,17 @@ export function AppStoreScrapeForm() {
   );
 
   return (
-    <Card variant="default" className="gap-3 p-4">
+    <section className={`${cardClassName} space-y-3 p-4 md:p-5`}>
       <div className="space-y-1">
-        <h2 className="font-medium text-foreground">App Store 앱 추가</h2>
+        <h2 className="text-base font-semibold text-foreground">App Store 앱 추가</h2>
         <p className="text-xs text-muted-foreground">검색 결과는 최대 25개이며, 이미 등록된 앱은 건너뜁니다.</p>
       </div>
       <form action={formAction} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
         <div className="space-y-2">
-          <Label htmlFor="app-store-keyword">검색어</Label>
-          <Input
+          <label htmlFor="app-store-keyword" className={labelClassName}>
+            검색어
+          </label>
+          <input
             id="app-store-keyword"
             name="keyword"
             value={keyword}
@@ -38,10 +38,11 @@ export function AppStoreScrapeForm() {
             required
             disabled={isPending}
             placeholder="App Store 앱 이름"
+            className={inputClassName}
           />
         </div>
-        <Button type="submit" disabled={isPending}>
-          {isPending ? '검색 중...' : '검색 후 추가'}
+        <Button type="submit" className="min-h-10" disabled={isPending}>
+          {isPending ? '검색 중…' : '검색 후 추가'}
         </Button>
       </form>
       {state.status === 'error' && (
@@ -54,6 +55,6 @@ export function AppStoreScrapeForm() {
           {state.message}
         </output>
       )}
-    </Card>
+    </section>
   );
 }
