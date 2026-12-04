@@ -3,13 +3,15 @@ import { ReactNode } from 'react';
 
 type PageShellProps = {
   title: string;
+  /** One line under the title naming what the page acts on, e.g. the target service. */
+  description?: ReactNode;
   rightSide?: ReactNode;
   children: ReactNode;
   onBack?: () => void;
   backHref?: string;
 };
 
-export function PageShell({ title, rightSide, children, onBack, backHref }: PageShellProps) {
+export function PageShell({ title, description, rightSide, children, onBack, backHref }: PageShellProps) {
   const backIcon = (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -39,9 +41,14 @@ export function PageShell({ title, rightSide, children, onBack, backHref }: Page
               {backIcon}
             </button>
           ) : null}
-          <h1 className="text-xl font-bold tracking-tight text-foreground break-words [word-break:keep-all]">
-            {title}
-          </h1>
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-foreground break-words [word-break:keep-all]">
+              {title}
+            </h1>
+            {description && (
+              <p className="mt-0.5 text-sm text-muted-foreground break-words [word-break:keep-all]">{description}</p>
+            )}
+          </div>
         </div>
         {rightSide ? <div className="shrink-0 flex items-center gap-2">{rightSide}</div> : null}
       </div>

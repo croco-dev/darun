@@ -1,7 +1,5 @@
-import { gql } from '@apollo/client';
 import { ProductContentReviewPanel, ProductTagsForm } from '@darun/products-feature';
 import { PageShell, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
-import { getClient } from '@darun/utils-apollo-client/server';
 import type { ReactNode } from 'react';
 import {
   ProductDetailAlternativeSection,
@@ -14,6 +12,7 @@ import {
   ProductDetailScreenshotSection,
   ProductDetailFlowSection,
 } from '../../../features/products';
+import { getProductBasic } from '../../../features/products/productBasic';
 import { ProductFeatureResearchPanel } from '../../../features/products/ProductDetailFeatureSection/ProductFeatureResearchPanel';
 import { ProductDetailSectionNav } from '../../../features/products/ProductDetailSectionNav';
 
@@ -22,30 +21,6 @@ type PageProps = {
     slug: string;
   }>;
 };
-
-const productBasicQuery = gql`
-  query ProductBasicOnAdminDetailPage($slug: String!) {
-    tempProductBySlug(slug: $slug) {
-      id
-      name
-      slug
-    }
-  }
-`;
-
-async function getProductBasic(slug: string) {
-  try {
-    const { data } = await getClient({ static: true }).query<{
-      tempProductBySlug?: { id: string; name: string; slug: string } | null;
-    }>({
-      query: productBasicQuery,
-      variables: { slug },
-    });
-    return data?.tempProductBySlug ?? null;
-  } catch {
-    return null;
-  }
-}
 
 export async function generateMetadata({ params }: PageProps) {
   const { slug } = await params;
