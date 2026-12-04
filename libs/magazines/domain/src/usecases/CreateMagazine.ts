@@ -1,7 +1,7 @@
 import { Inject, Service } from 'typedi';
 import { Magazine } from '../entities/Magazine';
 import { magazineCreateFailed, magazineInvalidArgs } from '../errors/magazineError';
-import { getMagazineLengthErrors } from '../magazineFieldLengths';
+import { getMagazineLengthErrors } from '../fields/magazineFieldLengths';
 import type { MagazineRepository } from '../repositories/MagazineRepository';
 import { MagazineRepositoryToken } from '../repositories/MagazineRepository';
 import { isValidMagazineSlug } from '../slug/isValidMagazineSlug';

@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useMutation } from '@apollo/client/react';
-import { getMagazineLengthErrors } from '@darun/magazines-domain/src/magazineFieldLengths';
+import { getMagazineLengthErrors } from '@darun/magazines-domain/src/fields/magazineFieldLengths';
 import { isValidMagazineSlug, magazineSlugFromTitle } from '@darun/magazines-domain/src/slug/isValidMagazineSlug';
 import { CreateMagazineOnWriteMagazineDocument } from '@darun/provider-graphql';
 import { useImageUpload } from '@darun/utils-image-upload';
