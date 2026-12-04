@@ -801,7 +801,19 @@ export class ProductResearchService {
       ) {
         throw new Error(`features[${index}]의 요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.`);
       }
-      const availability = determineResearchFeatureAvailability(featureName, nameValue, anchors, sourceById);
+      const availabilityScopes = reportedScope.filter(
+        scope =>
+          scope.excerpt.toLowerCase().includes(featureName.toLowerCase()) ||
+          anchors.some(anchor =>
+            scopeBelongsToCitedFeature(scope, anchor, sourceById.get(scope.sourceId)!, featureName)
+          )
+      );
+      const availability = determineResearchFeatureAvailability(
+        featureName,
+        nameValue,
+        [...anchors, ...availabilityScopes],
+        sourceById
+      );
       const proposals = availability && availability.stage !== 'RELEASED' ? heldFeatures : features;
       proposals.push({
         ...(availability ? { availability } : {}),
