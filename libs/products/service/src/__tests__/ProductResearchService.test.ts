@@ -703,6 +703,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
     ]) {
       expect(draft([{ original: scheduled }, { original }]).features).toEqual([]);
     }
+    const qualifiedTrial = 'Linear made CSV export generally available as an experimental trial.';
+    expect(draft([{ original: qualifiedTrial }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     const ordinaryAvailability = 'Linear CSV export is now available.';
     const invitation = 'Access is by invitation only to Canadian administrators.';
     const separateBeta = 'Linear CSV export is in private beta for invited Canadian admins.';

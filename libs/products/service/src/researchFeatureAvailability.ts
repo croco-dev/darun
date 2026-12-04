@@ -113,6 +113,31 @@ function featurePredicate(clause: string, feature: string): string | undefined {
 const leadingDate =
   /^(?:(?:on |in |as of )?(?:\d{4}[-.]\d{1,2}[-.]\d{1,2}|[a-z]+ \d{1,2},? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[,\s]+)/iu;
 
+const formalReleasePredicate =
+  /^(?:(?:is|are|was|were) (?:now )?(?:generally available|(?:officially )?released)|(?:has|have) (?:now )?(?:reached|entered) general availability|정식 (?:출시|공개|제공)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
+const releaseDateWords =
+  /^(?:on|as of) (?:(?:20\d{2} \d{1,2} \d{1,2}|[a-z]+ \d{1,2} 20\d{2})|20\d{2}년 \d{1,2}월 \d{1,2}일)$/u;
+
+function confirmsGeneralRelease(tail: string | undefined): boolean {
+  if (tail === undefined) return false;
+  const remaining = tail
+    .replace(
+      /^(?:(?:to|for) all (?:users|customers|workspaces)|to (?:everyone|the public)|globally|worldwide)(?: |$)/u,
+      ''
+    )
+    .trim();
+  return (
+    remaining === '' ||
+    releaseDateWords.test(remaining) ||
+    /^(?:out of beta|after (?:the )?(?:beta|preview|announcement))$/u.test(remaining)
+  );
+}
+
+function formalReleaseTail(predicate: string): string | undefined {
+  const match = formalReleasePredicate.exec(predicate);
+  return match ? predicate.slice(match[0].length).trim() : undefined;
+}
+
 function findFeatureRelease(excerpt: string, featureName: string, productName: string): string | undefined {
   const product = normalizeResearchFeatureName(productName);
   const feature = normalizeResearchFeatureName(featureName);
@@ -124,13 +149,17 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
     const productSubject = ['', '의', '은', '는', '이', '가']
       .map(suffix => `${product}${suffix} `)
       .find(prefix => text.startsWith(prefix));
-    const formalPredicate =
-      /^(?:(?:is|are|was|were) (?:now )?(?:generally available|officially released|released to all (?:users|customers|workspaces))|(?:has|have) (?:now )?(?:reached|entered) general availability|정식 (?:출시|공개|제공))/u;
     if (!productSubject) {
       const predicate = featurePredicate(text, feature);
-      if (!predicate || !formalPredicate.test(predicate)) return false;
-      const [, context] = predicate.split(' in ');
-      return context === product || Boolean(context?.startsWith(`${product} for `));
+      if (!predicate) return false;
+      const target = ` in ${product}`;
+      const targetIndex = predicate.indexOf(target);
+      if (targetIndex < 0) return false;
+      const suffix = predicate.slice(targetIndex + target.length);
+      return (
+        (!suffix || suffix.startsWith(' ')) &&
+        confirmsGeneralRelease(formalReleaseTail(`${predicate.slice(0, targetIndex)}${suffix}`))
+      );
     }
 
     const clauseAfterProduct = text
@@ -138,18 +167,18 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
       .replace(/^s /u, '')
       .replace(/^20\d{2}년 \d{1,2}월 \d{1,2}일(?:에)? /u, '');
     const predicate = featurePredicate(clauseAfterProduct, feature);
-    if (predicate && formalPredicate.test(predicate)) return true;
+    if (predicate && confirmsGeneralRelease(formalReleaseTail(predicate))) return true;
     const madeAvailable = /^(?:(?:has|have) )?made (?:its |the |our )?(.+)$/u.exec(clauseAfterProduct)?.[1];
-    if (madeAvailable && featurePredicate(madeAvailable, feature)?.startsWith('generally available')) return true;
+    if (madeAvailable) {
+      const tail = featurePredicate(madeAvailable, feature);
+      const prefix = 'generally available';
+      if (tail?.startsWith(prefix) && confirmsGeneralRelease(tail.slice(prefix.length).trim())) return true;
+    }
     const object = /^(?:(?:has|have) )?(?:now )?(?:officially )?(?:released|launched) (?:its |the |our )?(.+)$/u.exec(
       clauseAfterProduct
     )?.[1];
     const tail = object === undefined ? undefined : featurePredicate(object, feature);
-    return (
-      tail === '' ||
-      (tail !== undefined &&
-        /^(?:(?:to|for) all (?:users|customers|workspaces)|on |as of |out of beta|after )/u.test(tail))
-    );
+    return confirmsGeneralRelease(tail);
   });
 }
 
@@ -223,8 +252,17 @@ export function determineResearchFeatureAvailability(
     }
     if (anchor.productScope === 'TARGET' && states.every(({ stage }) => stage === 'RELEASED')) {
       const release = findFeatureRelease(anchor.excerpt, featureName, productName)?.trim();
-      if (release)
+      if (release) {
         releases.push({ stage: 'RELEASED', anchor: { sourceId, productScope, excerpt: release }, citedAnchor: anchor });
+      } else if (
+        ` ${normalizeResearchFeatureName(anchor.excerpt)} `.includes(` ${normalizeResearchFeatureName(featureName)} `)
+      ) {
+        held.push({
+          stage: 'REVIEW_REQUIRED',
+          anchor: { sourceId, productScope, excerpt: anchor.excerpt },
+          citedAnchor: anchor,
+        });
+      }
     }
   }
   return (
