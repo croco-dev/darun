@@ -1,10 +1,16 @@
 import { Header } from '@/components/Header';
 import { Toaster } from '@/components/ui/toaster';
-import { pretendardFont } from '@croco/utils-next-font-pretendard';
 import type { Metadata } from 'next';
+import localFont from 'next/font/local';
 import Link from 'next/link';
 import './globals.css';
 import { TierAnalytics } from './TierAnalytics';
+
+const pretendardFont = localFont({
+  src: '../../../../node_modules/@croco/utils-next-font-pretendard/PretendardVariable.woff2',
+  display: 'swap',
+  weight: '45 920',
+});
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://tier.darun.io';
 
@@ -83,7 +89,7 @@ export default function RootLayout({
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
       </head>
-      <body className={`${pretendardFont.className} min-h-screen antialiased`}>
+      <body className={`${pretendardFont.className} min-h-screen bg-background text-foreground antialiased`}>
         <div className="flex min-h-screen flex-col">
           <Header />
           <main className="flex-1 pb-12">{children}</main>
