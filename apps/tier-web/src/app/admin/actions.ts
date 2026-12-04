@@ -24,6 +24,7 @@ export async function updateTier(appId: string, tier: number) {
 
   if (error) throw new Error(error.message);
 
+  revalidatePath('/sitemap.xml');
   revalidatePath('/admin');
   revalidatePath('/admin/tiers');
   revalidatePath('/');
