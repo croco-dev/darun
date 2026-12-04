@@ -76,11 +76,19 @@ describe('Navbar Component', () => {
     expect(screen.getByRole('navigation', { name: '관리자 사이드 메뉴' })).toBeDefined();
   });
 
-  it('모든 관리자 메뉴 항목(7개)을 렌더링한다', () => {
+  it('모든 관리자 메뉴 항목(11개)을 렌더링한다', () => {
     mockUsePathname.mockReturnValue('/');
     render(<Navbar />);
 
-    expect(navItems).toHaveLength(7);
+    expect(navItems).toHaveLength(11);
+    for (const [label, href] of [
+      ['검토 목록', '/product-reviews'],
+      ['카테고리', '/categories'],
+      ['검색 동의어', '/settings/search-synonyms'],
+      ['태그 사전', '/settings/product-tags'],
+    ]) {
+      expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe(href);
+    }
     expect(screen.getByText('대시보드')).toBeDefined();
     expect(screen.getByText('서비스')).toBeDefined();
     expect(screen.getByText('기업 관리')).toBeDefined();
@@ -99,6 +107,14 @@ describe('Navbar Component', () => {
 
     const productsLink = screen.getByText('서비스').closest('a');
     expect(productsLink?.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('설정 하위 화면은 해당 설정 메뉴만 현재 위치로 표시한다', () => {
+    mockUsePathname.mockReturnValue('/settings/product-tags');
+    render(<Navbar />);
+
+    const current = screen.getAllByRole('link').filter(link => link.getAttribute('aria-current') === 'page');
+    expect(current.map(link => link.textContent)).toEqual(['태그 사전']);
   });
 
   it('하위 경로(/products/new)일 때 서비스 메뉴에 aria-current="page"가 설정된다', () => {

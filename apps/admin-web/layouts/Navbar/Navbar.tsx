@@ -1,6 +1,18 @@
 'use client';
 
-import { Archive, BookOpen, Building2, Home, Newspaper, Sliders, Sparkles } from '@darun/ui';
+import {
+  Archive,
+  BookOpen,
+  Building2,
+  CheckCircle2,
+  Home,
+  Layers,
+  Newspaper,
+  Search,
+  Sliders,
+  Sparkles,
+  Tag,
+} from '@darun/ui';
 import { Logo } from '@darun/ui-admin';
 import { Link, usePathname } from '@darun/utils-router';
 import { LogoutButton } from '../../features/auth/LogoutButton';
@@ -11,15 +23,36 @@ interface NavbarProps {
   onNavigate?: () => void;
 }
 
-export const navItems = [
-  { link: '/', label: '대시보드', icon: Home },
-  { link: '/products', label: '서비스', icon: Archive },
-  { link: '/companies', label: '기업 관리', icon: Building2 },
-  { link: '/magazines', label: '매거진', icon: Newspaper },
-  { link: '/visual-guides', label: '화면 자료집', icon: BookOpen },
-  { link: '/llm-jobs', label: 'LLM 작업', icon: Sparkles },
-  { link: '/settings/llm', label: 'LLM 설정', icon: Sliders },
-];
+export const navGroups = [
+  { label: null, items: [{ link: '/', label: '대시보드', icon: Home }] },
+  {
+    label: '콘텐츠',
+    items: [
+      { link: '/products', label: '서비스', icon: Archive },
+      { link: '/product-reviews', label: '검토 목록', icon: CheckCircle2 },
+      { link: '/categories', label: '카테고리', icon: Layers },
+      { link: '/magazines', label: '매거진', icon: Newspaper },
+      { link: '/visual-guides', label: '화면 자료집', icon: BookOpen },
+    ],
+  },
+  {
+    label: '운영',
+    items: [
+      { link: '/companies', label: '기업 관리', icon: Building2 },
+      { link: '/llm-jobs', label: 'LLM 작업', icon: Sparkles },
+    ],
+  },
+  {
+    label: '설정',
+    items: [
+      { link: '/settings/llm', label: 'LLM 설정', icon: Sliders },
+      { link: '/settings/search-synonyms', label: '검색 동의어', icon: Search },
+      { link: '/settings/product-tags', label: '태그 사전', icon: Tag },
+    ],
+  },
+] as const;
+
+export const navItems = navGroups.flatMap(group => group.items);
 
 export function isNavItemActive(pathname: string | null | undefined, itemLink: string): boolean {
   if (!pathname) {
@@ -59,30 +92,37 @@ export function Navbar({ id, mobileOpen = false, onNavigate }: NavbarProps) {
           </code>
         </div>
 
-        <div className="flex flex-col gap-1">
-          {navItems.map(item => {
-            const isActive = isNavItemActive(pathname, item.link);
-            return (
-              <Link
-                key={item.link}
-                aria-current={isActive ? 'page' : undefined}
-                className={`group flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition duration-150 motion-reduce:transition-none outline-none select-none active:scale-[0.99] motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-dark-900/40 focus-visible:ring-offset-1 ${
-                  isActive
-                    ? 'bg-dark-900 text-white visited:text-white shadow-sm font-semibold'
-                    : 'text-dark-600 visited:text-dark-600 hover:bg-surface-100 hover:text-dark-900 hover:visited:text-dark-900'
-                }`}
-                href={item.link}
-                onNavigate={onNavigate}
-              >
-                <item.icon
-                  aria-hidden="true"
-                  className={`w-5 h-5 shrink-0 transition-colors ${isActive ? 'text-white' : 'text-dark-400 group-hover:text-dark-700'}`}
-                  strokeWidth={1.5}
-                />
-                <span className="whitespace-nowrap">{item.label}</span>
-              </Link>
-            );
-          })}
+        <div className="flex flex-col gap-4">
+          {navGroups.map(group => (
+            <div key={group.label ?? 'home'} className="flex flex-col gap-0.5">
+              {group.label && (
+                <p className="px-4 pb-1 text-xs font-semibold text-muted-foreground select-none">{group.label}</p>
+              )}
+              {group.items.map(item => {
+                const isActive = isNavItemActive(pathname, item.link);
+                return (
+                  <Link
+                    key={item.link}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`group flex items-center gap-3 px-4 py-2 rounded-xl text-sm font-medium transition duration-150 motion-reduce:transition-none outline-none select-none active:scale-[0.99] motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-1 ${
+                      isActive
+                        ? 'bg-primary text-primary-foreground visited:text-primary-foreground shadow-sm font-semibold'
+                        : 'text-muted-foreground visited:text-muted-foreground hover:bg-muted hover:text-foreground hover:visited:text-foreground'
+                    }`}
+                    href={item.link}
+                    onNavigate={onNavigate}
+                  >
+                    <item.icon
+                      aria-hidden="true"
+                      className={`w-5 h-5 shrink-0 transition-colors ${isActive ? 'text-primary-foreground' : 'text-dark-400 group-hover:text-dark-700'}`}
+                      strokeWidth={1.5}
+                    />
+                    <span className="whitespace-nowrap">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </div>
       </div>
 
