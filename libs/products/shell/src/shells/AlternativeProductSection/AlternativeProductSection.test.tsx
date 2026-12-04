@@ -131,7 +131,7 @@ it.each([
         expect(card?.textContent).toContain(product.tags[0].name);
         expect(card?.textContent).toContain(product.features[0].name);
       }
-      expect(container.querySelectorAll('[data-testid="compare-button"]')).toHaveLength(count);
+      expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(count);
 
       await renderSection('warm');
       expect(operations).toHaveLength(1);
@@ -152,7 +152,7 @@ it.each([
         ]);
         expect(container.textContent).not.toContain(removedProduct.name);
         expect(!!container.querySelector('[data-testid="alt-empty"]')).toBe(count === 1);
-        expect(container.querySelectorAll('[data-testid="compare-button"]')).toHaveLength(count - 1);
+        expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(count - 1);
         await renderSection('after-exclusion-warm');
         expect(operations).toHaveLength(3);
       }

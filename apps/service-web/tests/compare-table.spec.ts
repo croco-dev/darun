@@ -5,8 +5,9 @@ test.use({ isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 const productNames = ['Figma E2E', 'Collaboration and Project Planning Workspace for Distributed Product Teams'];
 
 for (const [locale, title, rowNames, retryName] of [
-  ['ko', '상세 비교표', ['서비스명', '설명', '회사', '투표 수', '태그'], '추천 수 다시 조회'],
-  ['en', 'Detailed comparison', ['Service Name', 'Overview', 'Company', 'Votes', 'Tags'], 'Retry vote count'],
+  // Company is left out because neither fixture product has one.
+  ['ko', '상세 비교표', ['설명', '추천 수', '태그'], '추천 수 다시 조회'],
+  ['en', 'Detailed comparison', ['Overview', 'Upvotes', 'Tags'], 'Retry vote count'],
 ] as const) {
   for (const width of [390, 1280]) {
     test(`${locale} comparison exposes both headers and retains keyboard controls at ${width}px`, async ({
@@ -52,7 +53,7 @@ for (const [locale, title, rowNames, retryName] of [
       expect(productHeader && firstRowHeader).toBeTruthy();
       expect(productHeader!.y + productHeader!.height).toBeLessThanOrEqual(firstRowHeader!.y);
 
-      const summary = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[1] }) });
+      const summary = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[0] }) });
       const summaries = summary.getByRole('cell');
       await expect(summaries.nth(0)).toContainText('Native touch scrolling fixture');
       await expect(summaries.nth(1)).toContainText('Overview of a shared workspace');
@@ -71,7 +72,7 @@ for (const [locale, title, rowNames, retryName] of [
       });
 
       await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-      const votes = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[3] }) });
+      const votes = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[1] }) });
       const retryCell = votes.getByRole('cell').nth(1);
       const retry = retryCell.getByRole('button', { name: retryName });
       await retry.focus();
@@ -150,7 +151,7 @@ for (const badSide of ['legacy-compare', 'unavailable-compare', 'stalled-compare
     });
     const path = `/en/compare/linked-editor/${badSide}`;
     await page.goto(path);
-    await expect(page.getByRole('table', { name: /Detailed comparison/ }).getByRole('rowheader')).toHaveCount(5);
+    await expect(page.getByRole('table', { name: /Detailed comparison/ }).getByRole('rowheader')).toHaveCount(3);
     await expect(page.getByRole('status').filter({ hasText: 'Feature comparison is unavailable.' })).toBeVisible();
     const markdown = await request.get(`${path}.md`);
     expect(markdown.ok()).toBe(true);

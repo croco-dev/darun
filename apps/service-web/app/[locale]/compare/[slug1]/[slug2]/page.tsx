@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { ProductCard, ProductVoteCount, compareProductHref, getLocalizedTag } from '@darun/products-shell';
+import { ProductVoteCount, compareProductHref, getLocalizedTag } from '@darun/products-shell';
 import { Breadcrumb, Chip, ContentArea, LogoImage, PageHeading } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { Link, notFound } from '@darun/utils-router';
@@ -139,30 +139,53 @@ export default async function ComparePage({ params }: Props) {
   );
   const featureRows = comparisonFeatureRows(firstFeatures, secondFeatures);
   const productColumns = [
-    { id: 'compare-product-1', name: product1.name, logoUrl: product1.logoUrl },
-    { id: 'compare-product-2', name: product2.name, logoUrl: product2.logoUrl },
+    { id: 'compare-product-1', product: product1 },
+    { id: 'compare-product-2', product: product2 },
   ] as const;
   const t = await getTranslations({
-    locale: resolvedParams.locale,
+    locale,
     namespace: 'Compare',
   });
   const compareTitle = t('title', {
     name1: product1.name,
     name2: product2.name,
   });
-  const isKo = resolvedParams.locale === 'ko';
+  const isKo = locale === 'ko';
+  // Rows where neither product has a value carry no comparison, so they are left out.
+  const rows: Array<{ field: string; label: string; values: readonly [React.ReactNode, React.ReactNode] }> = [
+    { field: 'summary', label: t('table.summary'), values: [product1.summary, product2.summary] },
+    {
+      field: 'company',
+      label: t('table.company'),
+      values: [product1.ownedCompany?.name, product2.ownedCompany?.name],
+    },
+    {
+      field: 'vote-count',
+      label: t('table.voteCount'),
+      values: [
+        <ProductVoteCount slug={product1.slug} count={product1.voteCount} />,
+        <ProductVoteCount slug={product2.slug} count={product2.voteCount} />,
+      ],
+    },
+    {
+      field: 'tags',
+      label: t('table.tags'),
+      values: [renderTags(product1.tags, locale), renderTags(product2.tags, locale)],
+    },
+  ];
+  const visibleRows = rows.filter(row => row.values.some(Boolean));
 
   return (
     <Layout>
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
-        <ContentArea className="flex flex-col gap-8 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-12 md:pt-8 md:pb-20">
+        <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
           <Breadcrumb
             data-testid="breadcrumb-compare"
-            ariaLabel={resolvedParams.locale === 'ko' ? '탐색 경로' : 'Breadcrumb'}
+            ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
             items={[
               {
                 label: t('breadcrumb.home'),
-                href: `/${resolvedParams.locale}`,
+                href: `/${locale}`,
               },
               {
                 label: t('breadcrumb.compare'),
@@ -170,38 +193,7 @@ export default async function ComparePage({ params }: Props) {
               },
             ]}
           />
-          <PageHeading
-            title={t('title', { name1: product1.name, name2: product2.name })}
-            subtitle={t('subtitle')}
-            align="center"
-          />
-
-          <div
-            role="region"
-            aria-label={isKo ? `${compareTitle} - 서비스 카드` : `${compareTitle} - Service cards`}
-            className="relative grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6"
-          >
-            <div data-testid="compare-column" className="h-full min-w-0">
-              <ProductCard
-                product={product1}
-                href={`/${resolvedParams.locale}/products/${encodeURIComponent(product1.slug)}`}
-                source="compare"
-              />
-            </div>
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex h-7 w-7 md:h-9 md:w-9 items-center justify-center rounded-full border border-dark-200 bg-white font-black text-3xs md:text-xs text-dark-700 shadow-md ring-4 ring-surface-50/60 select-none motion-reduce:transform-none"
-            >
-              VS
-            </div>
-            <div data-testid="compare-column" className="h-full min-w-0">
-              <ProductCard
-                product={product2}
-                href={`/${resolvedParams.locale}/products/${encodeURIComponent(product2.slug)}`}
-                source="compare"
-              />
-            </div>
-          </div>
+          <PageHeading title={compareTitle} />
 
           <Suspense fallback={null}>
             <ComparisonAlternatives
@@ -215,83 +207,52 @@ export default async function ComparePage({ params }: Props) {
           <table
             role="table"
             aria-label={isKo ? `${compareTitle} - 상세 비교표` : `${compareTitle} - Detailed comparison`}
-            className="block w-full overflow-hidden rounded-card-xl border border-dark-150 bg-white shadow-card"
+            className="block w-full overflow-hidden rounded-card-xl border border-border bg-background shadow-card"
           >
             {/* Keep explicit roles because the stacked layout overrides native table display. */}
-            <thead
-              role="rowgroup"
-              className="block border-b border-dark-150/80 bg-surface-100/95 p-3.5 shadow-2xs sm:p-4 md:p-5"
-            >
+            <thead role="rowgroup" className="block border-b border-border bg-muted p-3.5 sm:p-4 md:p-5">
               <tr role="row" className="grid grid-cols-2">
                 <td role="cell" className="sr-only" />
-                {productColumns.map(({ id, name, logoUrl }) => (
+                {productColumns.map(({ id, product }) => (
                   <th
                     key={id}
                     id={id}
                     role="columnheader"
                     scope="col"
-                    className="flex min-w-0 items-center gap-2 text-left nth-2:border-r nth-2:border-dark-150/80 nth-2:pr-3 last:pl-3 sm:gap-2.5 sm:nth-2:pr-4 sm:last:pl-4 md:nth-2:pr-5 md:last:pl-5"
+                    data-testid="compare-column"
+                    className="min-w-0 text-left nth-2:border-r nth-2:border-border nth-2:pr-3 last:pl-3 sm:nth-2:pr-4 sm:last:pl-4 md:nth-2:pr-5 md:last:pl-5"
                   >
-                    {logoUrl ? (
+                    <Link
+                      href={`/${locale}/products/${encodeURIComponent(product.slug)}`}
+                      className="group flex min-h-10 min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 sm:gap-3"
+                    >
                       <LogoImage
-                        src={logoUrl}
+                        src={product.logoUrl ?? undefined}
                         fallbackSrc="/images/default-product-icon.svg"
                         alt=""
                         aria-hidden="true"
-                        width={32}
-                        height={32}
-                        className="h-7 w-7 shrink-0 rounded-lg border border-dark-150/90 bg-white object-contain p-0.5 shadow-2xs ring-1 ring-black/5 sm:h-8 sm:w-8"
+                        width={48}
+                        height={48}
+                        className="h-10 w-10 shrink-0 rounded-xl border border-border bg-background object-contain p-1 shadow-2xs sm:h-12 sm:w-12"
                       />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-dark-150 bg-surface-200 text-xs font-bold text-dark-600 shadow-2xs ring-1 ring-black/5 sm:h-8 sm:w-8"
-                      >
-                        {name.slice(0, 1).toUpperCase()}
+                      <span className="line-clamp-2 text-sm font-bold text-foreground break-words [word-break:keep-all] group-hover:underline sm:text-base">
+                        {product.name}
                       </span>
-                    )}
-                    <span className="truncate text-xs font-extrabold text-dark-900 sm:text-sm">{name}</span>
+                    </Link>
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody role="rowgroup" className="block">
-              <CompareRow
-                field="name"
-                label={t('table.name')}
-                columns={productColumns}
-                values={[product1.name, product2.name]}
-              />
-              <CompareRow
-                field="summary"
-                label={t('table.summary')}
-                columns={productColumns}
-                values={[product1.summary, product2.summary]}
-              />
-              <CompareRow
-                field="company"
-                label={t('table.company')}
-                columns={productColumns}
-                values={[product1.ownedCompany?.name, product2.ownedCompany?.name]}
-              />
-              <CompareRow
-                field="vote-count"
-                label={t('table.voteCount')}
-                columns={productColumns}
-                values={[
-                  <ProductVoteCount slug={product1.slug} count={product1.voteCount} />,
-                  <ProductVoteCount slug={product2.slug} count={product2.voteCount} />,
-                ]}
-              />
-              <CompareRow
-                field="tags"
-                label={t('table.tags')}
-                columns={productColumns}
-                values={[
-                  renderTags(product1.tags, resolvedParams.locale),
-                  renderTags(product2.tags, resolvedParams.locale),
-                ]}
-              />
+              {visibleRows.map(row => (
+                <CompareRow
+                  key={row.field}
+                  field={row.field}
+                  label={row.label}
+                  columns={productColumns}
+                  values={row.values}
+                />
+              ))}
               {featureRows?.map(row => (
                 <CompareRow
                   key={row.criterionId}
@@ -308,7 +269,7 @@ export default async function ComparePage({ params }: Props) {
             </tbody>
           </table>
           {featureRows === null && (
-            <p role="status" className="mt-4 text-sm text-dark-600">
+            <p role="status" className="text-sm text-muted-foreground">
               {t('table.featureComparisonUnavailable')}
             </p>
           )}
@@ -343,7 +304,7 @@ async function ComparisonAlternatives({
       aria-labelledby="compare-alternatives"
       className="rounded-card-lg border border-dark-150 bg-surface-100/70 px-4 py-3 sm:px-5"
     >
-      <h2 id="compare-alternatives" className="text-sm font-semibold text-dark-900">
+      <h2 id="compare-alternatives" className="text-sm font-semibold text-foreground">
         {t('heading', { name: first.name })}
       </h2>
       <ul className="mt-1 flex flex-wrap gap-x-4">
@@ -373,42 +334,42 @@ function CompareRow({
   field: string;
   label: string;
   description?: string;
-  columns: readonly { id: string; name: string }[];
+  columns: readonly { id: string; product: { name: string } }[];
   values: readonly [React.ReactNode, React.ReactNode];
 }) {
   const rowHeaderId = `compare-field-${field}`;
   return (
     <tr
       role="row"
-      className="grid grid-cols-1 gap-y-2 border-b border-dark-150/70 p-4 transition-colors duration-150 last:border-b-0 hover:bg-surface-50/60 md:grid-cols-2 md:p-5"
+      className="grid grid-cols-1 gap-y-2 border-b border-border p-4 last:border-b-0 md:grid-cols-2 md:p-5"
     >
       <th
         id={rowHeaderId}
         role="rowheader"
         scope="row"
-        className="break-words text-left text-xs font-bold tracking-tight text-dark-500 [word-break:keep-all] md:col-span-2"
+        className="break-words text-left text-xs font-bold tracking-tight text-muted-foreground [word-break:keep-all] md:col-span-2"
       >
         {label}
         {description && <span className="mt-1 block font-normal [overflow-wrap:anywhere]">{description}</span>}
       </th>
-      {columns.map(({ id, name }, index) => (
+      {columns.map(({ id, product: { name } }, index) => (
         <td
           key={id}
           role="cell"
           headers={`${rowHeaderId} ${id}`}
-          className="min-w-0 nth-2:md:border-r nth-2:md:border-dark-150/70 nth-2:md:pr-5 last:mt-1 last:border-t last:border-dark-100/70 last:pt-2.5 md:last:mt-0 md:last:border-t-0 md:last:pt-0 md:last:pl-5"
+          className="min-w-0 nth-2:md:border-r nth-2:md:border-border nth-2:md:pr-5 last:mt-1 last:border-t last:border-border last:pt-2.5 md:last:mt-0 md:last:border-t-0 md:last:pt-0 md:last:pl-5"
         >
           <span
             aria-hidden="true"
-            className="mb-1.5 block w-fit max-w-full truncate rounded-md border border-dark-150/70 bg-surface-100/90 px-2 py-0.5 text-2xs font-semibold text-dark-600 shadow-2xs select-none md:hidden"
+            className="mb-1.5 block w-fit max-w-full truncate rounded-md border border-border bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground select-none md:hidden"
           >
             {name}
           </span>
           <div
-            className="text-sm leading-relaxed text-dark-800 [overflow-wrap:anywhere] [word-break:keep-all]"
+            className="text-sm leading-relaxed text-foreground [overflow-wrap:anywhere] [word-break:keep-all]"
             data-testid={`compare-row-${field}-${index + 1}`}
           >
-            {values[index] || <span className="text-dark-400 font-mono">-</span>}
+            {values[index] || <span className="text-muted-foreground">—</span>}
           </div>
         </td>
       ))}
@@ -430,7 +391,7 @@ function renderTags(tags: ProductData['tags'] | undefined, locale: string) {
 }
 
 function renderComparedFeatures(features: FeatureComparison['features'], unconfirmed: string) {
-  if (!features.length) return <span className="text-dark-500">{unconfirmed}</span>;
+  if (!features.length) return <span className="text-muted-foreground">{unconfirmed}</span>;
 
   return (
     <ul className="space-y-2">

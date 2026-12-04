@@ -14,7 +14,7 @@ const EMPTY_LIST: string[] = [];
 let cachedRaw: string | null = null;
 let cachedList: string[] = EMPTY_LIST;
 
-function subscribe(callback: () => void) {
+export function subscribeCompareList(callback: () => void) {
   window.addEventListener('storage', callback);
   window.addEventListener('compare-updated', callback);
   return () => {
@@ -23,7 +23,7 @@ function subscribe(callback: () => void) {
   };
 }
 
-function getSnapshot(): string[] {
+export function getCompareListSnapshot(): string[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw !== cachedRaw) {
@@ -41,8 +41,21 @@ function getSnapshot(): string[] {
   }
 }
 
-function getServerSnapshot(): string[] {
+export function getServerCompareListSnapshot(): string[] {
   return EMPTY_LIST;
+}
+
+export function writeCompareList(list: string[]) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  window.dispatchEvent(new Event('compare-updated'));
+}
+
+function clearCompareList() {
+  try {
+    writeCompareList([]);
+  } catch {
+    // Navigation still opens the comparison; a stale list is recoverable through the clear action.
+  }
 }
 
 type CompareButtonProps = {
@@ -54,7 +67,7 @@ export const CompareButton = ({ slug, source }: CompareButtonProps) => {
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations('ProductDetail.compareButton');
-  const compareList = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const compareList = useSyncExternalStore(subscribeCompareList, getCompareListSnapshot, getServerCompareListSnapshot);
   const [notice, setNotice] = useState<'limit' | 'storage' | 'cleared' | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -122,6 +135,8 @@ export const CompareButton = ({ slug, source }: CompareButtonProps) => {
     }
 
     if (newList.length === 2) {
+      // The selection is used up by opening the comparison, so the next comparison starts from an empty list.
+      clearCompareList();
       router.push(compareProductHref(locale, newList[0], newList[1]));
     }
   };
@@ -159,7 +174,7 @@ export const CompareButton = ({ slug, source }: CompareButtonProps) => {
         </div>
       </Button>
       {notice && (
-        <p role="status" className="max-w-xs text-sm text-dark-700">
+        <p role="status" className="max-w-xs text-sm text-muted-foreground">
           {t(notice === 'storage' ? 'storageError' : notice)}{' '}
           {notice === 'limit' && compareList.length === 2 && (
             <Link className="underline" href={compareProductHref(locale, compareList[0], compareList[1])}>

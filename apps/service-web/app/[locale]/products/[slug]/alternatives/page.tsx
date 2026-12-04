@@ -153,7 +153,7 @@ export default async function ProductAlternativePageWrapper({ params }: Props) {
       {
         '@type': 'ListItem',
         position: 3,
-        name: currentLocale === 'en' ? 'Alternatives' : '다른 서비스',
+        name: currentLocale === 'en' ? 'Alternatives' : '대안 서비스',
         item: absolutePublicUrl(currentLocale, `/products/${encodeURIComponent(resolvedParams.slug)}/alternatives`),
       },
     ],
@@ -174,8 +174,8 @@ export default async function ProductAlternativePageWrapper({ params }: Props) {
         ? `선택한 대안 서비스의 최신 정보와 요금제는 어떻게 확인하나요?`
         : `How can I verify pricing and feature details for these alternatives?`,
       answer: isKo
-        ? `각 서비스 카드의 공식 웹사이트 링크를 통해 기능 업데이트 내역과 최신 요금 정책을 직접 확인하실 수 있습니다.`
-        : `Use the official website link provided on each product card to review the latest specs, integrations, and pricing plans directly from the source.`,
+        ? `서비스 이름을 눌러 상세 페이지로 이동한 뒤, 상단의 공식 웹사이트 링크에서 최신 기능과 요금 정책을 직접 확인하실 수 있습니다.`
+        : `Open a product's detail page by selecting its name, then use the official website link at the top to review the latest features and pricing directly from the source.`,
     },
   ];
 

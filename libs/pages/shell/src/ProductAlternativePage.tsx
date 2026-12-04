@@ -1,6 +1,6 @@
 'use client';
 
-import { AlternativeProductSection, FAQItem, FAQSection, ProductSummary } from '@darun/products-shell';
+import { AlternativeProductSection, CompareTray, FAQItem, FAQSection, ProductSummary } from '@darun/products-shell';
 import { Breadcrumb, ContentArea } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
@@ -41,6 +41,7 @@ export const ProductAlternativePage = ({
           {faqItems && faqItems.length > 0 && <FAQSection items={faqItems} />}
         </ContentArea>
       </main>
+      <CompareTray />
     </Layout>
   );
 };

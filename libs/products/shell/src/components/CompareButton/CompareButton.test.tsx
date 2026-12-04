@@ -140,7 +140,7 @@ describe('CompareButton', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
-  it('navigates to compare page when a second product is added', () => {
+  it('navigates to compare page and empties the selection when a second product is added', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(['product-a']));
 
     act(() => {
@@ -154,7 +154,7 @@ describe('CompareButton', () => {
       button.click();
     });
 
-    expect(localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify(['product-a', 'product-b']));
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('[]');
     expect(mockPush).toHaveBeenCalledWith('/ko/compare/product-a/product-b');
   });
 
@@ -218,7 +218,7 @@ describe('CompareButton', () => {
     act(() => add.click());
     act(() => root?.render(<CompareButton slug="new-b" />));
     act(() => (container.querySelector('[data-testid="compare-button"]') as HTMLButtonElement).click());
-    expect(localStorage.getItem(STORAGE_KEY)).toBe(JSON.stringify(['new-a', 'new-b']));
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('[]');
     expect(mockPush).toHaveBeenCalledExactlyOnceWith('/ko/compare/new-a/new-b');
   });
 

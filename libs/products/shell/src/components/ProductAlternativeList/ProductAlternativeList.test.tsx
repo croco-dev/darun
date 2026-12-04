@@ -45,7 +45,7 @@ describe('ProductAlternativeList', () => {
     document.body.replaceChildren();
   });
 
-  it('renders alternative product list with compare buttons not nested under links', () => {
+  it('links each alternative to a comparison with the current product and folds its features', () => {
     const mockProducts = [
       {
         id: 'prod-1',
@@ -68,16 +68,16 @@ describe('ProductAlternativeList', () => {
     act(() => {
       root?.render(
         <ProductAlternativeList.ViewComponent
+          slug="base-slug"
           alternatives={mockProducts.map(product => ({ product, reason: null, difference: null }))}
           locale="ko"
         />
       );
     });
 
-    const compareButton = container.querySelector('[data-testid="compare-button"]');
-    expect(compareButton).not.toBeNull();
-
-    const linkAncestor = compareButton?.closest('[data-testid="mock-link"]');
-    expect(linkAncestor).toBeNull();
+    const compareLink = container.querySelector('a[href="/ko/compare/base-slug/prod-1-slug"]');
+    expect(compareLink).not.toBeNull();
+    expect(compareLink?.parentElement?.closest('a')).toBeNull();
+    expect(container.querySelector('details')?.open).toBe(false);
   });
 });

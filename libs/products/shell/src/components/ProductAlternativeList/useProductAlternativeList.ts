@@ -53,6 +53,7 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
     fetchPolicy: !alternativeSnapshot || changed ? 'network-only' : 'cache-first',
   });
   return {
+    slug,
     alternatives: data?.productBySlug?.alternativeDetails,
     locale,
   };

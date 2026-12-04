@@ -45,7 +45,7 @@ describe('AlternativeProductList', () => {
     document.body.replaceChildren();
   });
 
-  it('renders alternative list with compare buttons not nested under links', () => {
+  it('links each alternative to a comparison with the current product outside the card link', () => {
     const mockAlternatives = [
       {
         id: 'alt-1',
@@ -67,10 +67,8 @@ describe('AlternativeProductList', () => {
       );
     });
 
-    const compareButton = container.querySelector('[data-testid="compare-button"]');
-    expect(compareButton).not.toBeNull();
-
-    const linkAncestor = compareButton?.closest('[data-testid="mock-link"]');
-    expect(linkAncestor).toBeNull();
+    const compareLink = container.querySelector('a[href="/ko/compare/base-slug/alt-1-slug"]');
+    expect(compareLink).not.toBeNull();
+    expect(compareLink?.parentElement?.closest('a')).toBeNull();
   });
 });

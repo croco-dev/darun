@@ -164,10 +164,18 @@
       "cleared": "Comparison selection cleared. You can choose new services.",
       "limit": "You can compare two services at a time. Remove an existing selection first.",
       "storageError": "Could not save your comparison. Check your browser storage settings and try again.",
-      "viewCompare": "Compare selected services"
+      "viewCompare": "Compare selected services",
+      "compareWith": "Compare",
+      "compareWithLabel": "Compare {name} with this product"
     },
     "missing": {
       "title": "Not added yet"
+    },
+    "compareTray": {
+      "label": "Comparison selection",
+      "selected": "{name} added (1/2)",
+      "hint": "Add one more product to open the comparison.",
+      "clear": "Empty comparison list"
     }
   },
   "Alternative": {
@@ -190,7 +198,7 @@
       "reason": "Why we recommend it",
       "difference": "How it differs",
       "feature": {
-        "title": "Features"
+        "toggle": "{count, plural, one {See # feature} other {See # features}}"
       }
     },
     "empty": {
@@ -307,7 +315,6 @@
   },
   "Compare": {
     "title": "{name1} vs {name2} Comparison",
-    "subtitle": "Compare features and details side-by-side",
     "breadcrumb": {
       "home": "Home",
       "compare": "Compare"
@@ -317,10 +324,9 @@
       "unavailable": "Other comparison options are unavailable."
     },
     "table": {
-      "name": "Service Name",
       "summary": "Overview",
       "company": "Company",
-      "voteCount": "Votes",
+      "voteCount": "Upvotes",
       "tags": "Tags",
       "unconfirmedFeature": "Unconfirmed",
       "featureComparisonUnavailable": "Feature comparison is unavailable."
