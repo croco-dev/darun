@@ -39,16 +39,16 @@ export function safeUrl(rawUrl: string | null | undefined): string | null {
   }
 }
 
-export function htmlToMarkdown(html: string): string {
+export function htmlToMarkdown(html: string, locale: PublicLocale = 'en'): string {
   if (!html) return '';
-  return trimMarkdownBlock(renderMarkdownChildren(parseFragment(html)));
+  return trimMarkdownBlock(renderMarkdownChildren(parseFragment(html), { locale }));
 }
 
 type HtmlNode = DefaultTreeAdapterTypes.ChildNode;
 type HtmlParent = DefaultTreeAdapterTypes.ParentNode;
 type HtmlElement = DefaultTreeAdapterTypes.Element;
 type MarkdownPart = string | { inlineCode: string };
-type MarkdownContext = 'block' | 'inline';
+type MarkdownContext = { locale: PublicLocale; mode?: 'inline' | 'table' };
 
 const htmlBlockTags = new Set([
   'p',
@@ -79,10 +79,11 @@ function attribute(element: HtmlElement, name: string): string | undefined {
   return element.attrs.find(attr => attr.name === name)?.value;
 }
 
-function markdownDestination(raw: string | undefined): string | null {
+function markdownDestination(raw: string | undefined, inTable = false): string | null {
+  const delimiters = inTable ? /[()<>\\|]/g : /[()<>\\]/g;
   return (
     safeUrl(raw)
-      ?.replace(/[()<>\\]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+      ?.replace(delimiters, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
       .replace(/&/g, '&amp;') ?? null
   );
 }
@@ -101,7 +102,7 @@ function trimMarkdownBlock(content: string): string {
   return content.replace(/(?:\\\n[ \t]*)+$/, '').trim();
 }
 
-function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext = 'block'): string {
+function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext): string {
   const parts = parent.childNodes.flatMap<MarkdownPart>(child => renderMarkdownNode(child, context));
   let result = '';
   let inlineCode: string | undefined;
@@ -114,7 +115,7 @@ function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext = '
     }
     if (!part) continue;
     if (inlineCode !== undefined) {
-      result += renderInlineCode(inlineCode);
+      result += renderInlineCode(inlineCode, context);
       inlineCode = undefined;
     }
     if (part === ' ' && result.endsWith('\n')) continue;
@@ -122,7 +123,7 @@ function renderMarkdownChildren(parent: HtmlParent, context: MarkdownContext = '
     if (result.endsWith('\n\n')) part = part.trimStart();
     result += part;
   }
-  return result + (inlineCode === undefined ? '' : renderInlineCode(inlineCode));
+  return result + (inlineCode === undefined ? '' : renderInlineCode(inlineCode, context));
 }
 
 function codeText(node: HtmlNode): string {
@@ -136,15 +137,16 @@ function codeDelimiter(text: string, minimum: number): string {
   return '`'.repeat(runs.reduce((length, run) => Math.max(length, run.length + 1), minimum));
 }
 
-function renderInlineCode(value: string): string {
+function renderInlineCode(value: string, context: MarkdownContext): string {
   if (!value) return '';
   const text = value.replace(/\s/g, ' ');
   const delimiter = codeDelimiter(text, 1);
   const pad = text.startsWith('`') || text.endsWith('`') || (/^ .* $/.test(text) && text.trim()) ? ' ' : '';
-  return `${delimiter}${pad}${text}${pad}${delimiter}`;
+  const content = context.mode === 'table' ? text.replaceAll('|', '\\|') : text;
+  return `${delimiter}${pad}${content}${pad}${delimiter}`;
 }
 
-function renderMarkdownList(element: HtmlElement): string {
+function renderMarkdownList(element: HtmlElement, context: MarkdownContext): string {
   const ordered = element.tagName === 'ol';
   const rawStart = attribute(element, 'start') ?? '1';
   let number = /^-?\d+$/.test(rawStart) && Number.isSafeInteger(Number(rawStart)) ? Number(rawStart) : 1;
@@ -152,7 +154,7 @@ function renderMarkdownList(element: HtmlElement): string {
   for (const child of element.childNodes) {
     if (!defaultTreeAdapter.isElementNode(child) || child.tagName !== 'li') continue;
     const marker = ordered ? `${number++}. ` : '* ';
-    const body = trimMarkdownBlock(renderMarkdownChildren(child));
+    const body = trimMarkdownBlock(renderMarkdownChildren(child, context));
     const continuation = ' '.repeat(marker.length);
     items.push(
       marker +
@@ -165,8 +167,237 @@ function renderMarkdownList(element: HtmlElement): string {
   return `\n\n${items.join('\n')}\n\n`;
 }
 
+type TableCell = {
+  element: HtmlElement;
+  columns: number;
+  rows: number;
+  rowGroupEnd: number;
+  inline: HtmlElement | null;
+};
+type PositionedTableCell = TableCell & { row: number; column: number };
+type ColumnRange = { start: number; end: number };
+
+const tableInlineTags = new Set([
+  'a',
+  'b',
+  'code',
+  'del',
+  'em',
+  'i',
+  'img',
+  'mark',
+  's',
+  'small',
+  'span',
+  'strong',
+  'sub',
+  'sup',
+  'u',
+]);
+
+function isTableInline(node: HtmlNode): boolean {
+  return (
+    !defaultTreeAdapter.isElementNode(node) ||
+    (tableInlineTags.has(node.tagName) && node.childNodes.every(isTableInline))
+  );
+}
+
+function tableInlineContent(cell: HtmlElement): HtmlElement | null {
+  const content = cell.childNodes.filter(
+    node => defaultTreeAdapter.isElementNode(node) || (defaultTreeAdapter.isTextNode(node) && node.value.trim())
+  );
+  const first = content[0];
+  const inline =
+    content.length === 1 && defaultTreeAdapter.isElementNode(first) && first.tagName === 'p' ? first : cell;
+  return inline.childNodes.every(isTableInline) ? inline : null;
+}
+
+function tableSpan(cell: HtmlElement, key: 'colspan' | 'rowspan' | 'span'): number {
+  const digits = attribute(cell, key)?.match(/^[\t\n\f\r ]*([+-]?\d+)/)?.[1];
+  const span = Number(digits);
+  return span >= 0 ? Math.min(span, key === 'rowspan' ? 65534 : 1000) : 1;
+}
+
+function childElements(parent: HtmlParent): HtmlElement[] {
+  return parent.childNodes.filter(node => defaultTreeAdapter.isElementNode(node));
+}
+
+function renderMarkdownTable(element: HtmlElement, context: MarkdownContext): string {
+  const children = childElements(element);
+  const caption = children.find(child => child.tagName === 'caption');
+  let rowGroupEnd = 0;
+  const rows = ['thead', 'tbody', 'tfoot']
+    .flatMap(tag => children.filter(child => child.tagName === tag))
+    .flatMap(section => {
+      const group = childElements(section).filter(row => row.tagName === 'tr');
+      rowGroupEnd += group.length;
+      return group.map((row, index): TableCell[] =>
+        childElements(row)
+          .filter(cell => ['th', 'td'].includes(cell.tagName))
+          .map(cell => ({
+            element: cell,
+            columns: tableSpan(cell, 'colspan') || 1,
+            rows: Math.min(tableSpan(cell, 'rowspan') || group.length - index, group.length - index),
+            rowGroupEnd,
+            inline: tableInlineContent(cell),
+          }))
+      );
+    });
+  const captionText = caption ? trimMarkdownBlock(renderMarkdownChildren(caption, context)) : '';
+  const width = rows[0]?.length ?? 0;
+  const simple =
+    width > 0 &&
+    rows.every(
+      (row, index) =>
+        row.length === width &&
+        row.every(({ element: cell, columns, rows, inline }) => {
+          const scope = attribute(cell, 'scope')?.trim().toLowerCase();
+          return (
+            columns === 1 &&
+            rows === 1 &&
+            inline !== null &&
+            cell.tagName === (index === 0 ? 'th' : 'td') &&
+            (scope === undefined || scope === 'col') &&
+            attribute(cell, 'headers') === undefined
+          );
+        })
+    );
+  let body: string;
+  if (simple) {
+    const tableContext = { ...context, mode: 'table' } as const;
+    const lines = rows.map(
+      row => `| ${row.map(cell => renderMarkdownChildren(cell.inline!, tableContext).trim()).join(' | ')} |`
+    );
+    lines.splice(1, 0, `| ${rows[0].map(() => '---').join(' | ')} |`);
+    body = lines.join('\n');
+  } else {
+    const columnGroups: ColumnRange[] = [];
+    let end = 0;
+    for (const group of children.filter(child => child.tagName === 'colgroup')) {
+      const columns = childElements(group).filter(child => child.tagName === 'col');
+      const span = columns.length
+        ? columns.reduce((sum, column) => sum + (tableSpan(column, 'span') || 1), 0)
+        : tableSpan(group, 'span') || 1;
+      columnGroups.push({ start: end + 1, end: end + span });
+      end += span;
+    }
+    body = renderTableRowsAsList(rows, columnGroups, context);
+  }
+  const content = [captionText, body].filter(Boolean).join('\n\n');
+  return content ? `\n\n${content}\n\n` : '';
+}
+
+type RowSpan = { lastColumn: number; lastRow: number };
+
+function firstUnoccupiedColumn(
+  start: number,
+  row: number,
+  spans: Map<number, RowSpan & { adjacent?: RowSpan }>
+): number {
+  const first = spans.get(start);
+  if (!first || first.lastRow < row) return start;
+  let column = start;
+  let lastRow = first.lastRow;
+  let span: (RowSpan & { adjacent?: RowSpan }) | undefined = first;
+  while (span && span.lastRow >= row) {
+    const range = span.adjacent && span.adjacent.lastRow >= row ? span.adjacent : span;
+    column = range.lastColumn + 1;
+    lastRow = Math.min(lastRow, range.lastRow);
+    span = spans.get(column);
+  }
+  if (column > first.lastColumn + 1) first.adjacent = { lastColumn: column - 1, lastRow };
+  return column;
+}
+
+function positionTableCells(rows: TableCell[][]): PositionedTableCell[][] {
+  const spans = new Map<number, RowSpan & { adjacent?: RowSpan }>();
+  return rows.map((cells, index) => {
+    const row = index + 1;
+    let column = 1;
+    return cells.map(cell => {
+      column = firstUnoccupiedColumn(column, row, spans);
+      const position = { ...cell, row, column };
+      const lastColumn = column + cell.columns - 1;
+      if (cell.rows > 1) spans.set(column, { lastColumn, lastRow: row + cell.rows - 1 });
+      column = lastColumn + 1;
+      return position;
+    });
+  });
+}
+
+function renderTableRowsAsList(rows: TableCell[][], columnGroups: ColumnRange[], context: MarkdownContext): string {
+  const isKo = context.locale === 'ko';
+  const rowLabel = isKo ? '행' : 'Row';
+  const columnLabel = isKo ? '열' : 'Column';
+  const headers = isKo
+    ? { row: '행 머리글', col: '열 머리글', rowgroup: '행 그룹 머리글', colgroup: '열 그룹 머리글', auto: '머리글' }
+    : {
+        row: 'Row header',
+        col: 'Column header',
+        rowgroup: 'Row group header',
+        colgroup: 'Column group header',
+        auto: 'Header',
+      };
+  const linkedHeaderLabel = isKo ? '연결된 머리글' : 'Associated headers';
+  const positionedRows = positionTableCells(rows);
+  const headerPositions = new Map<string, string>();
+  for (const cells of positionedRows) {
+    for (const { element, row, column } of cells) {
+      const id = element.tagName === 'th' ? attribute(element, 'id') : undefined;
+      if (id && !headerPositions.has(id)) headerPositions.set(id, `${rowLabel} ${row} ${columnLabel} ${column}`);
+    }
+  }
+  const lines: string[] = [];
+  for (const [index, cells] of positionedRows.entries()) {
+    const row = index + 1;
+    if (cells.length === 0) continue;
+    lines.push(`* **${rowLabel} ${row}**`);
+    for (const cell of cells) {
+      const { column } = cell;
+      const lastColumn = column + cell.columns - 1;
+      const lastRow = row + cell.rows - 1;
+      const location = [`${columnLabel} ${column}${column < lastColumn ? `–${lastColumn}` : ''}`];
+      if (row < lastRow) {
+        location.push(`${rowLabel} ${row}–${lastRow}`);
+      }
+      if (cell.element.tagName === 'th') {
+        const scope = attribute(cell.element, 'scope')?.trim().toLowerCase();
+        if (scope === 'rowgroup') {
+          const range = row < cell.rowGroupEnd ? `${row}–${cell.rowGroupEnd}` : row;
+          location.push(`${headers.rowgroup} ${rowLabel} ${range}`);
+        } else if (scope === 'colgroup') {
+          const group = columnGroups.find(range => range.start <= column && column <= range.end);
+          const range = group && column < group.end ? `${column}–${group.end}` : column;
+          location.push(`${headers.colgroup} ${columnLabel} ${range}`);
+        } else {
+          location.push(scope === 'row' || scope === 'col' ? headers[scope] : headers.auto);
+        }
+      }
+      const relatedHeaders = attribute(cell.element, 'headers')
+        ?.split(/[\t\n\f\r ]+/)
+        .map(id => headerPositions.get(id))
+        .filter(Boolean);
+      if (relatedHeaders?.length) location.push(`${linkedHeaderLabel} ${relatedHeaders.join(', ')}`);
+      const label = `  * **${location.join(' · ')}**`;
+      const content = trimMarkdownBlock(renderMarkdownChildren(cell.inline ?? cell.element, context));
+      if (cell.inline || !content) {
+        lines.push(content ? `${label} ${content}` : label);
+      } else {
+        lines.push(label, '', ...content.split('\n').map(line => (line ? `    ${line}` : '')));
+      }
+    }
+  }
+  return lines.join('\n');
+}
+
+function containsTable(element: HtmlElement): boolean {
+  return element.childNodes.some(
+    child => defaultTreeAdapter.isElementNode(child) && (child.tagName === 'table' || containsTable(child))
+  );
+}
+
 // Supported authoring formats: headings (normalized to h3), paragraphs, breaks,
-// emphasis, links/images, nested lists, blockquotes and inline/fenced code.
+// emphasis, links/images, nested lists, tables, blockquotes and inline/fenced code.
 // Unknown elements keep their text; no source element or attribute is serialized.
 function renderMarkdownNode(node: HtmlNode, context: MarkdownContext): MarkdownPart | MarkdownPart[] {
   if (defaultTreeAdapter.isTextNode(node)) return markdownText(node.value);
@@ -174,12 +405,13 @@ function renderMarkdownNode(node: HtmlNode, context: MarkdownContext): MarkdownP
   const tag = node.tagName;
   // Markdown headings, emphasis and link labels cannot contain fenced blocks.
   // Keep code protected as an inline span even when stored HTML is misnested.
-  if (context === 'inline') {
+  if (context.mode) {
     if (tag === 'pre') return { inlineCode: codeText(node) };
     if (htmlBlockTags.has(tag) || /^h[1-6]$/.test(tag) || ['ol', 'ul', 'li', 'blockquote'].includes(tag)) {
       return [' ', ...node.childNodes.flatMap<MarkdownPart>(child => renderMarkdownNode(child, context)), ' '];
     }
   }
+  const inlineContext = context.mode ? context : ({ ...context, mode: 'inline' } as const);
   switch (tag) {
     case 'script':
     case 'style':
@@ -187,7 +419,11 @@ function renderMarkdownNode(node: HtmlNode, context: MarkdownContext): MarkdownP
       return '';
     case 'ol':
     case 'ul':
-      return renderMarkdownList(node);
+      return renderMarkdownList(node, context);
+    case 'table':
+      return context.mode
+        ? node.childNodes.flatMap<MarkdownPart>(child => renderMarkdownNode(child, context))
+        : renderMarkdownTable(node, context);
     case 'pre': {
       const text = codeText(node).replace(/\n$/, '');
       const fence = codeDelimiter(text, 3);
@@ -196,36 +432,42 @@ function renderMarkdownNode(node: HtmlNode, context: MarkdownContext): MarkdownP
     case 'code':
       return { inlineCode: codeText(node) };
     case 'a': {
-      const destination = markdownDestination(attribute(node, 'href'));
+      const href = attribute(node, 'href');
+      if (!context.mode && containsTable(node)) {
+        const body = trimMarkdownBlock(renderMarkdownChildren(node, context));
+        const content = [externalMarkdownLink(href), body].filter(Boolean).join('\n\n');
+        return `\n\n${content}\n\n`;
+      }
+      const destination = markdownDestination(href, context.mode === 'table');
       return destination
-        ? `[${renderMarkdownChildren(node, 'inline')}](${destination})`
+        ? `[${renderMarkdownChildren(node, inlineContext)}](${destination})`
         : node.childNodes.flatMap<MarkdownPart>(child => renderMarkdownNode(child, context));
     }
     case 'img': {
       const alt = markdownText(attribute(node, 'alt') ?? '');
-      const destination = markdownDestination(attribute(node, 'src'));
+      const destination = markdownDestination(attribute(node, 'src'), context.mode === 'table');
       return destination ? `![${alt}](${destination})` : alt;
     }
     case 'br':
       return '\\\n';
     case 'blockquote':
-      return `\n\n${trimMarkdownBlock(renderMarkdownChildren(node))
+      return `\n\n${trimMarkdownBlock(renderMarkdownChildren(node, context))
         .split('\n')
         .map(line => (line ? `> ${line}` : '>'))
         .join('\n')}\n\n`;
     case 'strong':
     case 'b':
-      return `**${renderMarkdownChildren(node, 'inline')}**`;
+      return `**${renderMarkdownChildren(node, inlineContext)}**`;
     case 'em':
     case 'i':
-      return `*${renderMarkdownChildren(node, 'inline')}*`;
+      return `*${renderMarkdownChildren(node, inlineContext)}*`;
     case 'td':
     case 'th':
       return `${renderMarkdownChildren(node, context)} `;
     default:
-      if (/^h[1-6]$/.test(tag)) return `\n\n### ${trimMarkdownBlock(renderMarkdownChildren(node, 'inline'))}\n\n`;
+      if (/^h[1-6]$/.test(tag)) return `\n\n### ${trimMarkdownBlock(renderMarkdownChildren(node, inlineContext))}\n\n`;
       if (htmlBlockTags.has(tag)) {
-        return `\n\n${trimMarkdownBlock(renderMarkdownChildren(node))}\n\n`;
+        return `\n\n${trimMarkdownBlock(renderMarkdownChildren(node, context))}\n\n`;
       }
       return node.childNodes.flatMap<MarkdownPart>(child => renderMarkdownNode(child, context));
   }
@@ -335,7 +577,7 @@ export function buildProductMarkdown(params: {
   }
 
   if (product.description) {
-    lines.push('', isKo ? '## 서비스 소개' : '## Overview', '', htmlToMarkdown(product.description));
+    lines.push('', isKo ? '## 서비스 소개' : '## Overview', '', htmlToMarkdown(product.description, locale));
   }
 
   if (product.features && product.features.length > 0) {
@@ -500,13 +742,13 @@ export function buildCompareMarkdown(params: {
     '',
     product1.summary ? markdownText(product1.summary) : '',
     '',
-    product1.description ? htmlToMarkdown(product1.description) : '',
+    product1.description ? htmlToMarkdown(product1.description, locale) : '',
     '',
     `## 2. [${markdownText(product2.name)}](${absolutePublicUrl(locale, `/products/${product2.slug}`)})`,
     '',
     product2.summary ? markdownText(product2.summary) : '',
     '',
-    product2.description ? htmlToMarkdown(product2.description) : '',
+    product2.description ? htmlToMarkdown(product2.description, locale) : '',
   ];
 
   const featureRows = comparisonFeatureRows(product1.featureComparison, product2.featureComparison);
@@ -578,6 +820,7 @@ export function buildMagazineIndexMarkdown({
 }
 
 export function buildMagazineMarkdown(params: {
+  locale: PublicLocale;
   magazine: {
     title: string;
     slug: string;
@@ -587,11 +830,10 @@ export function buildMagazineMarkdown(params: {
   };
   featuredProducts?: {
     title: string;
-    locale: PublicLocale;
     products: readonly { name: string; slug: string }[];
   };
 }): string {
-  const { magazine, featuredProducts } = params;
+  const { locale, magazine, featuredProducts } = params;
   const canonicalUrl = magazineCanonicalUrl(magazine.slug);
 
   const lines: string[] = [`# ${escapeMarkdown(magazine.title)}`, '', `Canonical URL: ${canonicalUrl}`];
@@ -607,13 +849,13 @@ export function buildMagazineMarkdown(params: {
   }
 
   if (magazine.body) {
-    lines.push('', htmlToMarkdown(magazine.body));
+    lines.push('', htmlToMarkdown(magazine.body, locale));
   }
 
   if (featuredProducts?.products.length) {
     lines.push('', `## ${escapeMarkdown(featuredProducts.title)}`, '');
     for (const { name, slug } of featuredProducts.products) {
-      const url = absolutePublicUrl(featuredProducts.locale, `/products/${encodeURIComponent(slug)}`);
+      const url = absolutePublicUrl(locale, `/products/${encodeURIComponent(slug)}`);
       lines.push(`- [${markdownText(name, { keepNonBreakingSpaces: true })}](${markdownDestination(url)})`);
     }
   }
