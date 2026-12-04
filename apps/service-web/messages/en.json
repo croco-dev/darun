@@ -21,7 +21,8 @@
       "searchAriaLabel": "Search query",
       "mainMenuAriaLabel": "Main menu",
       "clearSearch": "Clear search query",
-      "logoTitle": "Darun logo"
+      "logoTitle": "Darun logo",
+      "submitShort": "Submit"
     },
     "footer": {
       "brandName": "Darun",

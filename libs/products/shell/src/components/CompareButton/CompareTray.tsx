@@ -39,25 +39,28 @@ function CompareTrayBar({ slug }: { slug: string }) {
   };
 
   return (
-    <aside
-      aria-label={t('label')}
-      className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))] left-4 right-20 z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-border-strong bg-background/95 py-2 pl-4 pr-2 shadow-elevated backdrop-blur-md sm:left-1/2 sm:right-auto sm:w-max sm:-translate-x-1/2"
-    >
-      <p className="min-w-0 flex-1 text-sm text-foreground">
-        <span className="block truncate font-semibold">{t('selected', { name })}</span>
-        <span className="block text-xs text-muted-foreground">{t('hint')}</span>
-      </p>
-      <Button
-        type="button"
-        variant="text"
-        size="sm"
-        onClick={clear}
-        aria-label={t('clear')}
-        title={t('clear')}
-        className="h-10 w-10 shrink-0 p-0"
+    // Sticky inside the page content so the bar stops above the footer instead of covering it.
+    <div className="pointer-events-none sticky bottom-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))] z-30 flex px-4 pr-20 sm:justify-center sm:pr-4">
+      <aside
+        aria-label={t('label')}
+        className="pointer-events-auto flex min-w-0 max-w-md items-center gap-3 rounded-2xl border border-border-strong bg-background/95 py-2 pl-4 pr-2 shadow-elevated backdrop-blur-md"
       >
-        <X size={16} aria-hidden="true" />
-      </Button>
-    </aside>
+        <p className="min-w-0 flex-1 text-sm text-foreground">
+          <span className="block truncate font-semibold">{t('selected', { name })}</span>
+          <span className="block text-xs text-muted-foreground">{t('hint')}</span>
+        </p>
+        <Button
+          type="button"
+          variant="text"
+          size="sm"
+          onClick={clear}
+          aria-label={t('clear')}
+          title={t('clear')}
+          className="h-10 w-10 shrink-0 p-0"
+        >
+          <X size={16} aria-hidden="true" />
+        </Button>
+      </aside>
+    </div>
   );
 }

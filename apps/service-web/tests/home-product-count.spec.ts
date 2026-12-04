@@ -98,10 +98,15 @@ for (const [scenario, headline] of [
   });
 }
 
-test('a categories query error still reaches the existing home error boundary', async ({ page, request }) => {
+test('a categories query error stays inside the category section and keeps the rest of home', async ({
+  page,
+  request,
+}) => {
   expect((await request.post(`${scenarioURL}/category-error`)).status()).toBe(204);
   await page.goto('/en');
-  await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Something went wrong' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load this section.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 

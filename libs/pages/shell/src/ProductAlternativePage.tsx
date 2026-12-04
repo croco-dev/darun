@@ -41,8 +41,8 @@ export const ProductAlternativePage = ({
           <AlternativeProductSection slug={slug} alternativeSnapshot={alternativeSnapshot} />
           {faqItems && faqItems.length > 0 && <FAQSection items={faqItems} />}
         </ContentArea>
+        <CompareTray />
       </main>
-      <CompareTray />
     </Layout>
   );
 };

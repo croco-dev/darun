@@ -64,8 +64,8 @@ export const ProductDetailPage = ({
             <ProductDetailCompanySection slug={slug} />
             <ProductMissingSectionsNotice />
           </ContentArea>
+          <CompareTray />
         </main>
-        <CompareTray />
       </ProductMissingSectionsProvider>
     </Layout>
   );

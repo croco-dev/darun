@@ -21,7 +21,8 @@
       "searchAriaLabel": "검색어",
       "mainMenuAriaLabel": "주요 메뉴",
       "clearSearch": "검색어 지우기",
-      "logoTitle": "다른 로고"
+      "logoTitle": "다른 로고",
+      "submitShort": "제보"
     },
     "footer": {
       "brandName": "다른",
