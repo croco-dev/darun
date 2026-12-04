@@ -7,13 +7,17 @@ type AdminSearchParamValue = string | string[] | undefined;
 export interface AdminPageSearchParams {
   query?: AdminSearchParamValue;
   page?: AdminSearchParamValue;
+  filter?: AdminSearchParamValue;
 }
 
 export interface AdminPageState {
   query: string;
   page: number;
   pageSize: number;
+  unassignedOnly: boolean;
 }
+
+const UNASSIGNED_FILTER = 'unassigned';
 
 export interface AdminPaginationMeta {
   currentPage: number;
@@ -37,6 +41,7 @@ export function normalizeAdminPageState(searchParams: AdminPageSearchParams): Ad
     query: normalizedQuery,
     page: parsedPage > 0 ? Math.min(parsedPage, Math.floor(Number.MAX_SAFE_INTEGER / ADMIN_PAGE_SIZE)) : 1,
     pageSize: ADMIN_PAGE_SIZE,
+    unassignedOnly: getSingleParamValue(searchParams.filter) === UNASSIGNED_FILTER,
   };
 }
 
@@ -83,13 +88,25 @@ export function getAdminPaginationMeta(
   };
 }
 
-export function buildAdminPageHref({ query, page }: { query?: string; page?: number }) {
+export function buildAdminPageHref({
+  query,
+  page,
+  unassignedOnly = false,
+}: {
+  query?: string;
+  page?: number;
+  unassignedOnly?: boolean;
+}) {
   const params = new URLSearchParams();
   const normalizedQuery = query?.trim() ?? '';
   const normalizedPage = page && page > 1 ? page : 1;
 
   if (normalizedQuery) {
     params.set('query', normalizedQuery);
+  }
+
+  if (unassignedOnly) {
+    params.set('filter', UNASSIGNED_FILTER);
   }
 
   if (normalizedPage > 1) {

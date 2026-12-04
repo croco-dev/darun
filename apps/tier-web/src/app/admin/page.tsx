@@ -3,9 +3,10 @@ import { MemoEditor } from '@/components/admin/MemoEditor';
 import { UnsavedMemoGuard } from '@/components/admin/UnsavedMemoGuard';
 import { cardClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/server';
-import { Button, ContentArea, focusRingClassName, PageHeading } from '@darun/ui';
+import { Button, cn, ContentArea, focusRingClassName, PageHeading } from '@darun/ui';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { onlyUnassignedTier, UNASSIGNED_TIER_EMBED } from '../apps/app-list';
 import {
   type AdminPageSearchParams,
   type AdminPageState,
@@ -38,9 +39,14 @@ interface AdminPageProps {
 }
 
 async function redirectIfPageOutOfRange(supabase: Awaited<ReturnType<typeof createClient>>, pageState: AdminPageState) {
-  let query = supabase.from('apps').select('id', { count: 'exact', head: true });
+  let query = supabase
+    .from('apps')
+    .select(pageState.unassignedOnly ? `id,${UNASSIGNED_TIER_EMBED}` : 'id', { count: 'exact', head: true });
   if (pageState.query) {
     query = query.ilike('name', `%${escapeAdminSearchQuery(pageState.query)}%`);
+  }
+  if (pageState.unassignedOnly) {
+    query = onlyUnassignedTier(query);
   }
   const { count, error } = await query;
   if (error) throw new Error(error.message);
@@ -48,9 +54,22 @@ async function redirectIfPageOutOfRange(supabase: Awaited<ReturnType<typeof crea
 
   const pagination = getAdminPaginationMeta(count, pageState.page, pageState.pageSize);
   if (pageState.page > pagination.totalPages) {
-    redirect(buildAdminPageHref({ query: pageState.query, page: pagination.totalPages }));
+    redirect(
+      buildAdminPageHref({
+        query: pageState.query,
+        page: pagination.totalPages,
+        unassignedOnly: pageState.unassignedOnly,
+      })
+    );
   }
 }
+
+const filterLinkClassName = (isActive: boolean) =>
+  cn(
+    'inline-flex min-h-10 items-center rounded-lg px-3 text-sm transition-colors motion-reduce:transition-none',
+    focusRingClassName,
+    isActive ? 'bg-background font-semibold text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
+  );
 
 export default async function AdminPage({ searchParams }: AdminPageProps) {
   const supabase = await createClient();
@@ -66,13 +85,16 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       ),
       memos (
         content
-      )
+      )${pageState.unassignedOnly ? `,${UNASSIGNED_TIER_EMBED}` : ''}
     `,
     { count: 'exact' }
   );
 
   if (pageState.query) {
     queryBuilder = queryBuilder.ilike('name', `%${escapeAdminSearchQuery(pageState.query)}%`);
+  }
+  if (pageState.unassignedOnly) {
+    queryBuilder = onlyUnassignedTier(queryBuilder);
   }
 
   const { data, count, error } = await queryBuilder
@@ -96,6 +118,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       buildAdminPageHref({
         query: pageState.query,
         page: pagination.totalPages,
+        unassignedOnly: pageState.unassignedOnly,
       })
     );
   }
@@ -111,10 +134,12 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   const previousPageHref = buildAdminPageHref({
     query: pageState.query,
     page: pagination.currentPage - 1,
+    unassignedOnly: pageState.unassignedOnly,
   });
   const nextPageHref = buildAdminPageHref({
     query: pageState.query,
     page: pagination.currentPage + 1,
+    unassignedOnly: pageState.unassignedOnly,
   });
 
   return (
@@ -137,7 +162,25 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
               </p>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">앱 이름 기준 검색, 이름순 정렬</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <nav aria-label="티어 상태" className="inline-flex rounded-xl bg-muted p-1">
+              <Link
+                href={buildAdminPageHref({ query: pageState.query })}
+                aria-current={pageState.unassignedOnly ? undefined : 'page'}
+                className={filterLinkClassName(!pageState.unassignedOnly)}
+              >
+                전체
+              </Link>
+              <Link
+                href={buildAdminPageHref({ query: pageState.query, unassignedOnly: true })}
+                aria-current={pageState.unassignedOnly ? 'page' : undefined}
+                className={filterLinkClassName(pageState.unassignedOnly)}
+              >
+                티어 미분류
+              </Link>
+            </nav>
+            <p className="text-xs text-muted-foreground">앱 이름 기준 검색, 이름순 정렬</p>
+          </div>
         </section>
 
         <div className={`${cardClassName} overflow-hidden`}>
@@ -184,7 +227,9 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                 {apps.length === 0 && (
                   <tr>
                     <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                      검색 조건에 맞는 앱이 없습니다.
+                      {pageState.unassignedOnly && !pageState.query
+                        ? '티어를 정하지 않은 앱이 없습니다.'
+                        : '검색 조건에 맞는 앱이 없습니다.'}
                     </td>
                   </tr>
                 )}

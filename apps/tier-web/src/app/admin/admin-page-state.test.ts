@@ -14,15 +14,22 @@ describe('normalizeAdminPageState', () => {
       query: 'Slack',
       page: 1,
       pageSize: ADMIN_PAGE_SIZE,
+      unassignedOnly: false,
     });
   });
 
   test('ignores array search params', () => {
-    expect(normalizeAdminPageState({ query: ['foo'], page: ['3'] })).toEqual({
+    expect(normalizeAdminPageState({ query: ['foo'], page: ['3'], filter: ['unassigned'] })).toEqual({
       query: '',
       page: 1,
       pageSize: ADMIN_PAGE_SIZE,
+      unassignedOnly: false,
     });
+  });
+
+  test('recognizes only the unassigned filter', () => {
+    expect(normalizeAdminPageState({ filter: 'unassigned' }).unassignedOnly).toBe(true);
+    expect(normalizeAdminPageState({ filter: 'tier-1' }).unassignedOnly).toBe(false);
   });
 });
 
@@ -31,6 +38,9 @@ describe('buildAdminPageHref', () => {
     expect(buildAdminPageHref({ query: '', page: 1 })).toBe('/admin');
     expect(buildAdminPageHref({ query: '  Figma  ', page: 1 })).toBe('/admin?query=Figma');
     expect(buildAdminPageHref({ query: 'Figma', page: 2 })).toBe('/admin?query=Figma&page=2');
+    expect(buildAdminPageHref({ query: 'Figma', page: 2, unassignedOnly: true })).toBe(
+      '/admin?query=Figma&filter=unassigned&page=2'
+    );
   });
 });
 

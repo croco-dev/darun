@@ -24,6 +24,24 @@ export type AppStoreApp = {
   icon_url: string;
 };
 
+// The add step re-validates rows posted back from the preview because a server action accepts any client payload.
+const appStoreSelectionSchema = z
+  .array(
+    z.object({
+      app_store_id: z.string().regex(/^id[1-9]\d*$/),
+      name: z.string().trim().min(1).max(500),
+      description: z.string().max(10_000),
+      icon_url: z.union([z.literal(''), z.url({ protocol: /^https$/ })]),
+    })
+  )
+  .min(1)
+  .max(APP_STORE_MAX_RESULTS);
+
+export function parseAppStoreSelection(value: unknown): AppStoreApp[] | null {
+  const parsed = appStoreSelectionSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 export function parseAppStoreKeyword(value: unknown): string | null {
   const parsed = keywordSchema.safeParse(value);
   return parsed.success ? parsed.data : null;

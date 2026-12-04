@@ -1,4 +1,4 @@
-import { searchAndAddApps, updateAppMemo, updateTier, deleteApp } from '@/app/admin/actions';
+import { addAppStoreApps, deleteApp, previewAppStoreApps, updateAppMemo, updateTier } from '@/app/admin/actions';
 import AdminLayout from '@/app/admin/layout';
 import { Header } from '@/components/Header';
 import { AuthSessionMissingError } from '@supabase/supabase-js';
@@ -153,7 +153,10 @@ describe('관리자 권한 조회와 장애 복구', () => {
     await expect(deleteApp('app-1')).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
     const form = new FormData();
     form.set('keyword', '보존할 검색어');
-    await expect(searchAndAddApps({ status: 'idle', message: '' }, form)).resolves.toMatchObject({ status: 'error' });
+    await expect(previewAppStoreApps({ status: 'idle' }, form)).resolves.toMatchObject({ status: 'error' });
+    await expect(
+      addAppStoreApps([{ app_store_id: 'id1', name: '보존할 앱', description: '', icon_url: '' }])
+    ).resolves.toMatchObject({ status: 'error' });
     expect(fixture.apple).not.toHaveBeenCalled();
     expect(fixture.write).not.toHaveBeenCalled();
     expect(fixture.redirect).not.toHaveBeenCalled();
