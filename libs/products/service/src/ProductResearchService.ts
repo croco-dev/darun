@@ -1116,7 +1116,6 @@ export class ProductResearchService {
     support: ResearchAnchor[],
     classifyFeatureAnchor: ReturnType<typeof createFeatureProductScope>
   ): ResearchFeatureSourceComparison[] {
-    if (raw === undefined) return [];
     if (!Array.isArray(raw) || raw.length > featureSourceComparisonsSchema.maxItems) {
       throw new Error(`${field}의 비교 근거 수가 유효하지 않습니다.`);
     }

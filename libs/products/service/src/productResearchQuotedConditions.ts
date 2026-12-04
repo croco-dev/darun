@@ -3,11 +3,12 @@ const englishPlan = new RegExp(
   String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
   'giu'
 );
-const koreanPlan = /([A-Z][A-Za-z0-9-]*(?:\s+[A-Z][A-Za-z0-9-]*){0,3}|[\p{Script=Hangul}\d-]+)\s+(?:플랜|요금제)/gu;
+const koreanPlan = /([A-Z][A-Za-z0-9-]*(?:\s+[A-Z][A-Za-z0-9-]*){0,3}|[\p{Script=Hangul}\d-]+)\s+(?:플랜|요금제)/giu;
 const quotedDate =
   /(?:\b(?:as of|effective)\s+(\d{4}(?:-\d{2}(?:-\d{2})?)?)\b|(\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?)\s*기준)/giu;
+const effectiveDate = /\beffective\s+\d{4}\b/iu;
 const leadingCondition =
-  /^(?:(?:on|under|within|in|across|with|for|as of|effective)\b|[\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*\s+(?:플랜|요금제|지역)(?:에서는|에서|의|에)|\d{4}년)/iu;
+  /^(?:(?:on|under|within|in|across|with|for|as of|effective)\b|[\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*\s+(?:플랜|요금제|지역)(?:에서는|에서|의|에)|[\p{Script=Hangul}]+에서|\d{4}년)/iu;
 const genericPlans = new Set([
   'all',
   'any',
@@ -23,6 +24,8 @@ const genericPlans = new Set([
 ]);
 const regions = [
   { label: 'European Union', aliases: ['European Union', 'EU', '유럽연합'] },
+  { label: 'France', aliases: ['France', '프랑스'], parent: 'European Union' },
+  { label: 'Germany', aliases: ['Germany', '독일'], parent: 'European Union' },
   { label: 'North America', aliases: ['North America', '북미'] },
   { label: 'South America', aliases: ['South America', '남미'] },
   { label: 'United States', aliases: ['United States', 'US', 'USA', '미국'], parent: 'North America' },
@@ -36,7 +39,7 @@ const regionByName = new Map(
 );
 const regionNames = regions.flatMap(region => region.aliases).join('|');
 const quotedRegion = new RegExp(
-  String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(${regionNames})\s*지역)`,
+  String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(?<![\p{L}\p{N}])(${regionNames})\s*(?:지역(?:에서는|에서만|에서|의|에)?|에서(?:는|만)?)(?=$|[\s.,;:!?)]))`,
   'giu'
 );
 const quotedPlatform = /\b(?:on|in|for)\s+(?:the\s+)?(desktop app|mobile app|ios app|android app|web app)\b/giu;
@@ -46,6 +49,9 @@ const otherPlaceOrDevice = /\b(?:in|within|across|on)\s+(?:the\s+)?\p{Lu}[\p{L}\
 const otherPlatform = /\b(?:on|in|for)\s+(?:macOS|Windows|Linux|iOS|Android)\b/iu;
 const relativeDate = /\b(?:before|after|since|until|starting|as of|effective)\s+(?:[A-Za-z]+\s+)?\d{4}\b/iu;
 const audience = /\b(?:for|by)\s+(?:[\w-]+\s+){0,3}(?:admins?|administrators?|guests?|customers?|users?|accounts?)\b/iu;
+const otherKoreanScope =
+  /[\p{Script=Hangul}]{2,}에서(?:는|만)?(?=$|[\s.,;:!?)])|\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?\s*(?:이전|이후|전|후)/u;
+const unverifiedScopePatterns = [otherPlaceOrDevice, otherPlatform, relativeDate, audience, otherKoreanScope];
 
 function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -74,7 +80,7 @@ function dateValue(date: string): string {
   return [year, month?.padStart(2, '0'), day?.padStart(2, '0')].filter(Boolean).join('-');
 }
 
-function snapshotDate(excerpt: string): string | undefined {
+function conditionDate(excerpt: string): string | undefined {
   return oneValue([...excerpt.matchAll(quotedDate)].map(match => dateValue(match[1] ?? match[2]!)));
 }
 
@@ -93,7 +99,14 @@ function includesCompoundScope(excerpt: string): boolean {
 function hasUnverifiedScope(excerpt: string): boolean {
   if (exclusiveScope.test(excerpt) || includesCompoundScope(excerpt)) return true;
   const remainder = scopePatterns.reduce((text, pattern) => text.replace(pattern, ' '), excerpt);
-  return [otherPlaceOrDevice, otherPlatform, relativeDate, audience].some(pattern => pattern.test(remainder));
+  return unverifiedScopePatterns.some(pattern => pattern.test(remainder));
+}
+
+function haveDistinctSnapshots(first: string, second: string): boolean {
+  if (effectiveDate.test(first) || effectiveDate.test(second)) return false;
+  const firstDate = conditionDate(first);
+  const secondDate = conditionDate(second);
+  return Boolean(firstDate && secondDate && !firstDate.startsWith(secondDate) && !secondDate.startsWith(firstDate));
 }
 
 export function quotesHaveDistinctConditions(first: string, second: string): boolean {
@@ -115,9 +128,7 @@ export function quotesHaveDistinctConditions(first: string, second: string): boo
     return true;
   }
 
-  const firstDate = snapshotDate(first);
-  const secondDate = snapshotDate(second);
-  if (firstDate && secondDate && !firstDate.startsWith(secondDate) && !secondDate.startsWith(firstDate)) return true;
+  if (haveDistinctSnapshots(first, second)) return true;
 
   const platforms = new Set([platformName(first), platformName(second)]);
   return (
@@ -132,7 +143,7 @@ export function quotesHaveSharedConditions(first: string, second: string): boole
     !hasUnverifiedScope(second) &&
     planName(first) === planName(second) &&
     regionName(first)?.label === regionName(second)?.label &&
-    snapshotDate(first) === snapshotDate(second) &&
+    conditionDate(first) === conditionDate(second) &&
     platformName(first) === platformName(second)
   );
 }
@@ -143,7 +154,7 @@ export function comparisonExcerptClaim(excerpt: string): string {
   const prefix = excerpt.slice(0, separator).trim();
   if (
     leadingCondition.test(prefix) &&
-    (planName(prefix) || regionName(prefix) || snapshotDate(prefix) || platformName(prefix))
+    (planName(prefix) || regionName(prefix) || conditionDate(prefix) || platformName(prefix))
   ) {
     return excerpt.slice(separator + 1).trim();
   }

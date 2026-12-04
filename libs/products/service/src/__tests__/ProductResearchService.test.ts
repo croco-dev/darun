@@ -38,6 +38,7 @@ function llmPayload() {
         emoji: '✨',
         anchors: [{ sourceId: 's1', excerpt: '빠르게 이슈를 관리합니다' }],
         scopeAnchors: [],
+        sourceComparisons: [],
       },
     ],
     tags: ['협업'],
@@ -53,6 +54,7 @@ describe('quoted comparison conditions', () => {
     ['CSV export helps teams plan reporting.', 'CSV export lets managers plan reporting.', false],
     ['CSV export is free on the Business Plus plan.', 'CSV export costs extra on the Enterprise Plus plan.', true],
     ['CSV export is free on Personal plans.', 'CSV export costs extra on Business plans.', true],
+    ['personal 플랜에서 CSV 내보내기는 무료입니다.', 'business 플랜에서 CSV 내보내기는 유료입니다.', true],
     ['CSV export is free on the Business or Enterprise plan.', 'CSV export costs extra on the Business plan.', false],
     ['Business/Enterprise 플랜에서 CSV 내보내기는 무료입니다.', 'Business 플랜에서 CSV 내보내기는 유료입니다.', false],
     [
@@ -78,16 +80,19 @@ describe('quoted comparison conditions', () => {
     ['In North America, CSV export is free.', 'In South America, CSV export costs extra.', true],
     ['As of 2026, CSV export is free.', 'Effective 2026-01-01, CSV export costs extra.', false],
     ['Effective 2025 through 2027, CSV export is free.', 'Effective 2026, CSV export costs extra.', false],
+    ['Effective 2025, CSV export is free.', 'Effective 2026, CSV export costs extra.', false],
+    ['CSV 내보내기는 EU 지역에서 무료입니다.', 'CSV 내보내기는 독일에서 유료입니다.', false],
     ['CSV export is free on the desktop app.', 'CSV export costs extra on the mobile app.', true],
   ])('compares literal scope in %s and %s', (first, second, distinct) => {
     expect(quotesHaveDistinctConditions(first, second)).toBe(distinct);
   });
 
   it.each([
-    ['in Germany', 'in France'],
+    ['in Australia', 'in New Zealand'],
     ['on macOS', 'on Windows'],
     ['before March 2026', 'after March 2026'],
     ['for administrators', 'for guests'],
+    ['호주에서', '뉴질랜드에서'],
   ])('leaves unverified scope %s and %s for review', (first, second) => {
     const free = `CSV export is free ${first}.`;
     const paid = `CSV export costs extra ${second}.`;
@@ -133,6 +138,18 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'CSV export',
       'In the EU, Linear offers free CSV export.',
       'In the US, Linear charges for CSV export on the Business plan.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
+      'CSV 내보내기',
+      'Linear는 일본에서 CSV 내보내기를 무료로 제공합니다.',
+      'Linear는 미국에서 CSV 내보내기에 별도 비용을 부과합니다.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
+      'CSV 내보내기',
+      'Linear는 독일에서 CSV 내보내기를 무료로 제공합니다.',
+      'Linear는 프랑스에서 CSV 내보내기에 별도 비용을 부과합니다.',
     ],
     [
       'DIFFERENT_CONDITIONS',
@@ -342,16 +359,18 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }).features[0]?.sourceComparisons
     ).toMatchObject([{ kind: 'NEEDS_REVIEW' }]);
     if (featureName === 'CSV export') {
-      const germany = { ...first, excerpt: 'Linear offers free CSV export in Germany.' };
-      const france = { ...second, excerpt: 'Linear charges extra for CSV export in France.' };
-      const regional = [germany, france];
+      const australia = { ...first, excerpt: 'Linear offers free CSV export in Australia.' };
+      const newZealand = { ...second, excerpt: 'Linear charges extra for CSV export in New Zealand.' };
+      const regional = [australia, newZealand];
       expect(
         build(regional, {
-          first: germany.excerpt,
-          second: france.excerpt,
+          first: australia.excerpt,
+          second: newZealand.excerpt,
           comparisons: [{ kind: 'CONFLICT', anchors: regional }],
         }).features[0]?.sourceComparisons
-      ).toMatchObject([{ kind: 'NEEDS_REVIEW', anchors: [{ excerpt: germany.excerpt }, { excerpt: france.excerpt }] }]);
+      ).toMatchObject([
+        { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: australia.excerpt }, { excerpt: newZealand.excerpt }] },
+      ]);
       expect(
         build([first, second], {
           draftName: 'CSV 내보내기',
@@ -463,12 +482,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
             name: 'Room booking',
             summary: 'Book a room.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [{ sourceId: 'calendar', excerpt: sources[1]!.snippet, productNames: ['Calendar'] }],
           },
           {
             name: 'Export',
             summary: 'Export your data.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [
               { sourceId: 'help', excerpt: sharedPassage, productNames: [citedName, 'Calendar'] },
               { sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: [] },
@@ -478,12 +499,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
             name: 'Scheduled export',
             summary: 'Schedule exports.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [{ sourceId: 'help', excerpt: sources[2]!.extraSnippets[0], productNames: ['Mail'] }],
           },
           {
             name: 'Room booking comparison',
             summary: 'Compare room booking.',
             scopeAnchors: [],
+            sourceComparisons: [],
             anchors: [{ sourceId: 'help', excerpt: contrast, productNames: ['Mail', 'Calendar'] }],
           },
         ],
@@ -531,6 +554,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
             summary: 'Book a room.',
             anchors: [{ sourceId: 'calendar', excerpt, productNames }],
             scopeAnchors: [],
+            sourceComparisons: [],
           },
         ],
       },
@@ -575,6 +599,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               name: 'Booking',
               summary: 'Book a room.',
               scopeAnchors: [],
+              sourceComparisons: [],
               anchors: [{ sourceId: 'feature', excerpt, productNames: [otherProduct] }],
             },
           ],
@@ -817,6 +842,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
             summary: 'Export CSV files.',
             anchors: [{ sourceId: 'mail', excerpt: mailExcerpt, productNames: ['Mail'] }],
             scopeAnchors: [{ sourceId: 'calendar', excerpt: calendarExcerpt, productNames: ['Calendar'] }],
+            sourceComparisons: [],
           },
         ],
       },
@@ -1312,6 +1338,7 @@ describe('ProductResearchService.executeResearch', () => {
           emoji: '✨',
           anchors: [{ sourceId: 's3', excerpt: '빠르게 이슈를 관리합니다' }],
           scopeAnchors: [],
+          sourceComparisons: [],
         },
       ],
       tags: ['협업'],
@@ -1419,6 +1446,27 @@ describe('ProductResearchService.executeResearch', () => {
       })
     );
     expect(deps.jobRepository.failJob).not.toHaveBeenCalled();
+  });
+
+  it('최초 조사 응답에서 출처 비교 목록이 누락되면 검토가 끝난 초안을 저장하지 않는다', async () => {
+    const payload = llmPayload();
+    const feature = {
+      ...payload.features[0],
+      anchors: [{ sourceId: 's3', excerpt: '빠르게 이슈를 관리합니다' }],
+      sourceComparisons: undefined,
+    };
+    const deps = executeDeps(stableFixture({ payload: { ...payload, features: [feature] } }));
+
+    // @ts-expect-error focused dependency shape
+    await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+    expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
+    expect(deps.jobRepository.failJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        errorCode: 'INVALID_GENERATION',
+        errorMessage: expect.stringContaining('features[0].sourceComparisons'),
+      })
+    );
   });
 
   it.each([

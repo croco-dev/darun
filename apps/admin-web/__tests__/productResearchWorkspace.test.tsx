@@ -1404,6 +1404,7 @@ describe('admin research workspace flow', () => {
             {
               ...feature,
               name: 'CSV 내보내기',
+              summary: 'CSV 내보내기는 무료입니다.',
               sourceComparisons: [
                 {
                   kind: 'CONFLICT',
@@ -1497,6 +1498,47 @@ describe('admin research workspace flow', () => {
         }),
       ])
     );
+  });
+
+  it('출처 하나만 있는 최초 조사 결과를 비교 확인 없이 등록한다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    const excerpt = 'Linear는 이슈 추적 기능을 지원합니다.';
+    const feature = {
+      ...completedJob.result.features[0]!,
+      anchors: [{ sourceId: 's1', excerpt, productScope: 'TARGET' }],
+      scopeAnchors: [],
+      sourceComparisons: [],
+    };
+    scenario.jobResponses = [
+      { ...completedJob, result: { ...completedJob.result, promptVersion: 'research-v5', features: [feature] } },
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+
+    const description = await screen.findByRole('textbox', { name: '기능 1 설명' });
+    const review = within(description.closest('form')!);
+    const evidence = review.getByText('기능 1 근거', { selector: 'summary' });
+    fireEvent.click(evidence);
+    const sourceEvidence = within(evidence.closest('details')!);
+    expect(sourceEvidence.getByText(excerpt)).toBeTruthy();
+    expect(sourceEvidence.getByRole('link', { name: 'Linear' }).getAttribute('href')).toBe('https://linear.app/');
+    expect(review.queryByRole('region', { name: '출처별 설명 비교' })).toBeNull();
+    expect(review.getByRole<HTMLInputElement>('checkbox', { name: '기능 1 등록에 포함' }).checked).toBe(true);
+    fireEvent.change(review.getByRole('textbox', { name: '또는 로고 URL 직접 입력' }), {
+      target: { value: 'https://linear.app/logo.png' },
+    });
+    const submit = review.getByRole<HTMLButtonElement>('button', { name: '검토 내용으로 미발행 생성' });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() => expect(scenario.materializeVars).toHaveLength(1));
+    expect(scenario.materializeVars[0]).toMatchObject({
+      input: { features: [{ name: feature.name, summary: feature.summary, emoji: feature.emoji }] },
+    });
+    expect(scenario.materializeVars[0]).not.toHaveProperty('input.featureComparisonsReviewed');
   });
 
   it('원문 조건을 표시하고 다시 열어도 검토자가 고친 기능 설명으로 등록한다', async () => {
