@@ -55,6 +55,7 @@ const job = {
   materializedProductId: null,
   result: {
     originalUrl: review.officialUrl,
+    promptVersion: 'research-v2',
     name: { value: review.name, anchors: [], evidenceType: 'OFFICIAL' },
     suggestedSlug: review.slug,
     summary: { value: review.summary, anchors: [], evidenceType: 'OFFICIAL' },
