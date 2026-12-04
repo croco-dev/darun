@@ -73,17 +73,40 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear includes CSV export at no charge on the Personal plan.',
       'Linear requires a paid subscription for CSV export on the Business plan.',
     ],
+    [
+      'DIFFERENT_CONDITIONS',
+      'CSV export',
+      'On the Personal plan, Linear offers free CSV export.',
+      'On the Business plan, Linear charges an additional fee for CSV export.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
+      'CSV export',
+      'Linear offers free CSV export in the EU region.',
+      'Linear charges for CSV export in the US region on the Business plan.',
+    ],
+    [
+      'DIFFERENT_CONDITIONS',
+      'CSV export',
+      'As of 2025, Linear offers free CSV export.',
+      'As of 2026, Linear charges for CSV export on the Business plan.',
+    ],
   ])('같은 기능의 출처별 원문을 %s 쌍으로 보존한다', (kind, featureName, firstExcerpt, secondExcerpt) => {
     const unrelatedExcerpt = 'Linear imports from Calendar, and Calendar charges extra for CSV export on Business.';
     const otherProductExcerpt = 'Calendar does not offer free CSV export.';
-    const otherFeatureExcerpt = 'Linear requires a paid subscription for PDF export on the Business plan.';
+    const otherFeatureExcerpt = 'Linear charges for PDF export plus CSV import on the Business plan.';
     const conditionFirstExcerpt = 'On the Business plan, Linear does not offer free CSV export.';
     const first = { sourceId: 's1', excerpt: firstExcerpt, productNames: ['Linear'] };
     const second = { sourceId: 'pricing', excerpt: secondExcerpt, productNames: ['Linear'] };
     const raw = llmPayload();
     const build = (
       anchors: (typeof first)[],
-      extra?: { first?: string; second?: string; comparisons?: { kind: string; anchors: (typeof first)[] }[] }
+      extra?: {
+        first?: string;
+        second?: string;
+        secondUrl?: string;
+        comparisons?: { kind: string; anchors: (typeof first)[] }[];
+      }
     ) =>
       ProductResearchService.buildDraftValidator({
         raw: {
@@ -104,7 +127,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
           source({ extraSnippets: [firstExcerpt, '빠르게 이슈를 관리합니다', ...(extra?.first ? [extra.first] : [])] }),
           source({
             id: 'pricing',
-            url: 'https://linear.app/pricing',
+            url: extra?.secondUrl ?? 'https://linear.app/pricing',
             snippet: secondExcerpt,
             extraSnippets: extra?.second ? [extra.second] : [],
           }),
@@ -135,16 +158,47 @@ describe('ProductResearchService.buildDraftValidator', () => {
         ],
       }).features[0]?.sourceComparisons
     ).toEqual(draft.features[0]?.sourceComparisons);
+    const swappedKind = kind === 'CONFLICT' ? 'DIFFERENT_CONDITIONS' : 'CONFLICT';
+    expect(
+      build([first, second], { comparisons: [{ kind: swappedKind, anchors: [first, second] }] }).features[0]
+        ?.sourceComparisons
+    ).toMatchObject([{ kind: kind === 'CONFLICT' ? 'NEEDS_REVIEW' : 'DIFFERENT_CONDITIONS' }]);
     expect(
       build([first, { ...second, excerpt: otherProductExcerpt, productNames: ['Calendar'] }], {
         second: otherProductExcerpt,
       }).features[0]?.sourceComparisons
     ).toEqual([]);
-    for (const excerpt of [unrelatedExcerpt, otherFeatureExcerpt, conditionFirstExcerpt]) {
+    for (const excerpt of [unrelatedExcerpt, otherFeatureExcerpt]) {
       expect(build([first, { ...second, excerpt }], { second: excerpt }).features[0]?.sourceComparisons).toMatchObject([
         { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt }] },
       ]);
     }
+    const unnamedExcerpt = 'CSV export requires an extra fee on the Business plan.';
+    const unnamedQuote = { ...second, excerpt: unnamedExcerpt, productNames: [] };
+    expect(build([first, unnamedQuote], { second: unnamedExcerpt }).features[0]?.sourceComparisons).toMatchObject([
+      { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: firstExcerpt }, { excerpt: unnamedExcerpt }] },
+    ]);
+    expect(
+      build([first, unnamedQuote], {
+        second: unnamedExcerpt,
+        secondUrl: 'https://linear.app/products/calendar',
+      }).features[0]?.sourceComparisons
+    ).toEqual([]);
+    const sharedExcerpt = `Linear and Calendar both offer free ${featureName} on the Business plan.`;
+    const sharedQuote = { ...first, excerpt: sharedExcerpt, productNames: ['Linear', 'Calendar'] };
+    const conditionFirst = { ...second, excerpt: conditionFirstExcerpt };
+    expect(
+      build([sharedQuote, conditionFirst], {
+        first: sharedExcerpt,
+        second: conditionFirstExcerpt,
+        comparisons: [{ kind: 'CONFLICT', anchors: [sharedQuote, conditionFirst] }],
+      }).features[0]?.sourceComparisons
+    ).toMatchObject([
+      {
+        kind: featureName === 'CSV export' ? 'CONFLICT' : 'NEEDS_REVIEW',
+        anchors: [{ excerpt: sharedExcerpt }, { excerpt: conditionFirstExcerpt }],
+      },
+    ]);
     const paraphrasedFree = 'Linear can export comma-separated values free of charge on the Business plan.';
     const pdfFee = 'Linear charges extra to export PDF files on the Business plan.';
     expect(

@@ -84,7 +84,7 @@ export function ResearchFeatureSourceComparisons({
           <p className="mb-2 font-medium">
             {kind === 'CONFLICT' && '상충 여부를 확인할 발췌'}
             {kind === 'DIFFERENT_CONDITIONS' && '출처에 나온 적용 조건'}
-            {kind === 'NEEDS_REVIEW' && '두 발췌가 같은 제품과 기능을 설명하는지 확인해 주세요.'}
+            {kind === 'NEEDS_REVIEW' && '두 발췌의 제품·기능과 적용 조건을 확인해 주세요.'}
           </p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {anchors.map(anchor => {

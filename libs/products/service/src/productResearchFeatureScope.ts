@@ -1,4 +1,5 @@
 import type { ResearchAnchor } from '@darun/products-domain';
+import { comparisonExcerptClaim } from './productResearchQuotedConditions';
 
 export type FeatureProductScope = NonNullable<ResearchAnchor['productScope']> | 'OTHER';
 type AttributionPurpose = 'support' | 'comparison';
@@ -68,6 +69,23 @@ function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl:
   return sourceName !== inputName && containsName(citedName, sourceName);
 }
 
+function hasPlausibleUnnamedComparisonSource(inputUrl: URL, targetNames: Set<string>, sourceUrl: URL): boolean {
+  if (sourceUrl.hostname !== inputUrl.hostname) return false;
+  const path = productPath(sourceUrl);
+  return !path.explicit || targetNames.has(path.name);
+}
+
+function inspectComparisonAttribution(excerpt: string, names: string[], competingNames: string[]) {
+  const claim = comparisonExcerptClaim(excerpt);
+  const claimWords = productWords(claim);
+  const firstClause = productWords(claim.split(comparisonClauseBoundary, 1)[0]!);
+  const startsWithTarget = !competingNames.length && names.some(product => startsWithSubject(firstClause, product));
+  const directlyAttributedDenial = startsWithTarget && negativeAttribution.test(firstClause);
+  const sharedClaim = competingNames.length > 0 && sharesAttribution(claimWords, names);
+  const attributed = sharedClaim || (startsWithTarget && (firstClause === claimWords || directlyAttributedDenial));
+  return { attributed, directlyAttributedDenial };
+}
+
 function needsTargetAttributionReview(
   excerpt: string,
   excerptWords: string,
@@ -80,19 +98,17 @@ function needsTargetAttributionReview(
       exclusivePrefixes.some(prefix => mentionsName(excerptWords, `${prefix}${product}`)) ||
       [' 전용', '에서만', '만 지원'].some(suffix => containsName(excerptWords, `${product}${suffix}`))
   );
-  // 비교 근거에는 첫 절의 주어가 대상 제품인 부정 진술도 사용할 수 있다.
-  const firstClause = purpose === 'comparison' ? productWords(excerpt.split(comparisonClauseBoundary, 1)[0]!) : '';
-  const startsWithTarget = !competingNames.length && names.some(product => startsWithSubject(firstClause, product));
-  const directlyAttributedDenial = startsWithTarget && negativeAttribution.test(firstClause);
-  const comparisonNeedsReview =
-    purpose === 'comparison' && !(startsWithTarget && (firstClause === excerptWords || directlyAttributedDenial));
+  const uniqueNames = [...new Set(names)];
+  // 비교 근거에는 첫 진술의 주어가 대상 제품인 부정 진술도 사용할 수 있다.
+  const comparison =
+    purpose === 'comparison' ? inspectComparisonAttribution(excerpt, uniqueNames, competingNames) : null;
   return (
-    comparisonNeedsReview ||
+    comparison?.attributed === false ||
     contrastingAttribution.test(excerptWords) ||
-    (negativeAttribution.test(excerptWords) && !directlyAttributedDenial) ||
+    (negativeAttribution.test(excerptWords) && !comparison?.directlyAttributedDenial) ||
     /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
     limitedToAnotherProduct ||
-    !sharesAttribution(excerptWords, [...new Set(names)])
+    !sharesAttribution(excerptWords, uniqueNames)
   );
 }
 
@@ -127,8 +143,13 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     purpose: AttributionPurpose = 'support'
   ): FeatureProductScope | undefined => {
     const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
-    if (!targetNames.size || !Array.isArray(rawNames) || !rawNames.length || rawNames.length > 5) {
+    if (!targetNames.size || !Array.isArray(rawNames) || rawNames.length > 5) {
       return missingTarget;
+    }
+    if (rawNames.length === 0) {
+      return purpose === 'comparison' && hasPlausibleUnnamedComparisonSource(inputUrl, targetNames, new URL(sourceUrl))
+        ? 'UNCONFIRMED'
+        : missingTarget;
     }
     const excerptWords = productWords(excerpt);
     const mentioned = (product: string) => mentionsName(excerptWords, product);
