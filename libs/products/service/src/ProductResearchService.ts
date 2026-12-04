@@ -1240,7 +1240,7 @@ export class ProductResearchService {
           (!matchesReleaseName ||
             selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
             hasAvailabilityConcern(selected, evidenceName) ||
-            assertsUnsupportedReleaseScope(selected.summary, pastAnchors, currentAnchors)))
+            assertsUnsupportedReleaseScope(selected.summary, currentAnchors)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const isReleased = stage === 'RELEASED';

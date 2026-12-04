@@ -228,10 +228,12 @@ export function createFeatureProductScope(
     vendorLabels.includes(firstHostLabel) &&
     containsName(displayName, firstHostLabel);
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
+  const localizedRootName = inputUrl.pathname === '/' && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
   const confirmedRootName = identitySources.some(
     source =>
       source.url.hostname.replace(/^www\./u, '') === inputUrl.hostname.replace(/^www\./u, '') &&
-      source.url.pathname === inputUrl.pathname &&
+      (source.url.pathname === inputUrl.pathname ||
+        (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname))) &&
       isDirectIdentity(source.title) &&
       isDirectIdentity(source.words) &&
       !/\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u.test(source.words)

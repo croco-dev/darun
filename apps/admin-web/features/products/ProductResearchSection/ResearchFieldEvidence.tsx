@@ -199,6 +199,7 @@ export function HeldResearchFeatures({
                 </ResearchFeatureSourceComparisons>
               )}
               <ResearchFieldEvidence
+                includeSourceIndexLink={false}
                 field={{
                   targetId: `${id}-feature-${index}`,
                   label: feature.name,
@@ -220,10 +221,12 @@ export function ResearchFieldEvidence({
   field,
   sources,
   children,
+  includeSourceIndexLink = true,
 }: {
   field: ResearchFieldCitation;
   sources: ReadonlyMap<string, ResearchSource & { targetId?: string }>;
   children: ReactNode;
+  includeSourceIndexLink?: boolean;
 }) {
   const anchors = field.evidence?.anchors ?? [];
   const label = evidenceLabel(field.evidence?.evidenceType);
@@ -255,7 +258,7 @@ export function ResearchFieldEvidence({
                         <p>
                           {source.hostname} · {source.url}
                         </p>
-                        {source.targetId && (
+                        {includeSourceIndexLink && source.targetId && (
                           <a
                             href={`#${encodeURIComponent(source.targetId)}`}
                             aria-label={`${source.title || source.hostname}의 인용 필드 보기`}

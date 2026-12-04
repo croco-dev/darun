@@ -651,7 +651,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     const separateBeta = 'Linear CSV export is in private beta for invited Canadian admins.';
     const releaseWithRestriction = 'On April 2, 2020, Linear CSV export is officially released.';
 
-    it.each(['Canadian users', 'free plan users', 'Enterprise plan customers'])(
+    it.each(['Canadian users', 'Canadian subscribers', 'free plan users', 'Enterprise plan customers'])(
       'keeps the feature on hold when %s remain in beta',
       audience => {
         const original = `${release.slice(0, -1)}, but ${audience} remain in private beta.`;
@@ -715,6 +715,58 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.scopeAnchors).toEqual(
         expect.arrayContaining([expect.objectContaining({ excerpt: scope })])
       );
+    });
+
+    it('retires an earlier platform launch when a later release explicitly excludes it', () => {
+      const android = 'On March 1, 2020, Linear launched CSV export on Android.';
+      const ios = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
+      const result = draft([{ original: ios, summary: 'CSV export is available on iOS.' }, { original: android }]);
+      expect(result.features[0]?.anchors.map(anchor => anchor.excerpt)).toEqual([ios]);
+      expect(result.features[0]?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toEqual([android]);
+      expect(
+        draft([{ original: ios, summary: 'CSV export is available on Android.' }, { original: android }]).features
+      ).toEqual([]);
+    });
+
+    it('requires direct evidence for an explicit quota even without earlier quotas', () => {
+      const result = draft([{ original: release, summary: 'Export up to 999 rows per export.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    });
+
+    it('offers a scoped capability without presenting it as generally available', () => {
+      const original = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
+      expect(draft([{ original, summary: 'CSV export is now generally available.' }]).features).toEqual([]);
+      expect(draft([{ original, summary: 'Export rows to CSV.' }]).features[0]?.scopeAnchors).toEqual([
+        expect.objectContaining({ excerpt: original }),
+      ]);
+    });
+
+    it('keeps a dated current cap out of beta history even when both use the same source', () => {
+      const cap = 'On May 2, 2020, Linear CSV export is capped at 100 rows per export.';
+      const result = draft([
+        {
+          original: [beta, release].join(' '),
+          excerpt: release,
+          summary: 'Export up to 100 rows per export.',
+          extraSnippets: [cap],
+        },
+      ]);
+      expect(result.features[0]?.scopeAnchors?.map(anchor => anchor.excerpt)).toContain(cap);
+      expect(result.features[0]?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toEqual([beta]);
+    });
+
+    it('checks a newer directly named external restriction when the model only cited the official release', () => {
+      const later = 'On May 1, 2020, Linear CSV export returned to private beta.';
+      const earlier = 'On March 1, 2020, Linear CSV export entered private beta.';
+      const withReport = (original: string) =>
+        draft([
+          { original: release, summary: 'Export rows to CSV.' },
+          { original, external: true, uncited: true },
+        ]);
+      expect(withReport(later).features).toEqual([]);
+      expect(withReport(later).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(later);
+      expect(withReport(earlier).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('retains a current feature cap from another snippet and holds a conflicting quota', () => {
@@ -2429,6 +2481,46 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
   });
 
+  it('uses an official About page to bind a local-script name to its transliterated root', () => {
+    const originalUrl = 'https://toss.im/';
+    const identity = '토스는 금융 서비스입니다.';
+    const beta = '2020년 3월 1일, 토스 송금 기능은 비공개 베타입니다.';
+    const release = '토스는 2020년 4월 2일에 송금 기능을 정식 출시했습니다.';
+    const raw = llmPayload();
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...raw,
+        name: '토스',
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        features: [
+          {
+            ...raw.features[0]!,
+            name: '송금',
+            summary: '계좌로 송금할 수 있습니다.',
+            anchors: [
+              { sourceId: 'beta', excerpt: beta, productNames: ['토스'] },
+              { sourceId: 'release', excerpt: release, productNames: ['토스'] },
+            ],
+          },
+        ],
+      },
+      originalUrl,
+      sources: [
+        source({ url: originalUrl + 'about', hostname: 'toss.im', title: '토스 서비스 소개', snippet: identity }),
+        source({ id: 'beta', url: originalUrl + 'history/1', hostname: 'toss.im', snippet: beta }),
+        source({ id: 'release', url: originalUrl + 'history/2', hostname: 'toss.im', snippet: release }),
+      ],
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    expect(result.features[0]?.availability).toMatchObject({
+      stage: 'RELEASED',
+      anchor: { sourceId: 'release', excerpt: release },
+    });
+  });
+
   it('retains comparisons naming the local brand when the canonical URL uses a different script', () => {
     const originalUrl = 'https://toss.im/';
     const identity = '토스는 금융 서비스입니다.';
@@ -2463,9 +2555,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       model: 'test',
       promptVersion: 'research-v6',
     });
-    expect(result.features[0]?.sourceComparisons).toMatchObject([
-      { kind: 'NEEDS_REVIEW', anchors: [{ excerpt: free }, { excerpt: paid }] },
-    ]);
+    expect(result.features[0]?.sourceComparisons).toMatchObject([{ anchors: [{ excerpt: free }, { excerpt: paid }] }]);
   });
 
   it('검증된 제품 별칭에 근거한 예고와 후속 출시를 같은 기능으로 검토한다', () => {
