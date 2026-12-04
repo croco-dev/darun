@@ -666,6 +666,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is slated to launch on March 1, 2020.',
       'Linear is launching CSV export on March 1, 2020.',
       'Linear is rolling out CSV export on March 1, 2020.',
+      'Linear expects to launch CSV export in April 2027.',
+      'Linear has scheduled CSV export for March 1, 2020.',
+      'Linear는 CSV export의 출시일을 2020년 3월 1일로 확정했습니다.',
       koreanSchedule,
       futureBeta,
       conditional,
@@ -779,6 +782,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(
       draft([{ original: csvCapability + ' ' + theFeatureBeta, excerpt: csvCapability }]).heldFeatures?.[0]
         ?.availability?.stage
+    ).toBe('LIMITED_BETA');
+    const capabilityStatements = [
+      ['Notification rules', 'Linear lets admins set up notification rules for when a build is released.'],
+      ['Scheduled reports', 'Linear lets teams schedule reports to be released automatically.'],
+    ] as const;
+    for (const [name, original] of capabilityStatements) {
+      expect(draft([{ original }], false, name).features).toHaveLength(1);
+    }
+    const twoRegions = [canadaBeta, 'Workspace administrators in the United States can participate as well.'].join(' ');
+    expect(draft([{ original: twoRegions, excerpt: canadaBeta }, { original: canadaRelease }]).features).toEqual([]);
+    const siblingBeta = 'CSV export in Calendar remains in private beta.';
+    expect(draft([{ original: release + ' ' + siblingBeta, excerpt: release }]).features[0]?.availability?.stage).toBe(
+      'RELEASED'
+    );
+    const koreanRestriction = 'Linear CSV export는 일부 사용자에게만 제공됩니다.';
+    const adjacentKorean = '이 기능은 일부 사용자에게만 제공됩니다.';
+    expect(draft([{ original: koreanRestriction }]).features).toEqual([]);
+    expect(
+      draft([{ original: beta }, { original: release + ' ' + adjacentKorean, excerpt: release }]).features
+    ).toEqual([]);
+    const annotatedRestricted =
+      'Linear is testing CSV export in an invitation-only beta restricted to workspace admins in Canada.';
+    expect(
+      draft([{ original: annotatedRestricted, availabilityHold: 'LIMITED_BETA' }]).heldFeatures?.[0]?.availability
+        ?.stage
     ).toBe('LIMITED_BETA');
     const standardPlan = 'Linear CSV export is available only for customers on the Enterprise plan.';
     expect(draft([{ original: standardPlan }]).features[0]?.anchors[0]?.excerpt).toBe(standardPlan);
@@ -1019,6 +1047,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       excerpt: alternativePassage,
       productScope: 'TARGET',
     });
+    for (const accessCap of [
+      'You can export up to 500 rows per day.',
+      'Beta users can export up to 500 rows per day.',
+      '이 기능은 하루에 최대 500행까지 내보낼 수 있습니다.',
+    ]) {
+      const context = [beta, accessCap].join(' ');
+      expect(draft([{ original: context, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(
+        context
+      );
+    }
     const precedingBeta = [separateBeta, ordinaryAvailability].join(' ');
     expect(
       draft([{ original: precedingBeta, excerpt: ordinaryAvailability }]).heldFeatures?.[0]?.availability?.stage
