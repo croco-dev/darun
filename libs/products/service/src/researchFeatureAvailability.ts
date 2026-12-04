@@ -26,7 +26,7 @@ const betaAudience =
 const restrictedAvailability =
   /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program)|hand[- ]picked group|a handful of|design partners|subject to approval|requires? (?:an? )?invitation|(?:to|for) [1-9]?\d(?:\.\d+)?% of (?:customers|users|accounts|workspaces|teams))\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions|accounts|organizations|teams|tenants)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,75}\bonly\b|\bonly\b[^.!?]{0,75}\b(?:can (?:use|access|participate|try)|(?:have|has) access|eligible)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)|(?:일부|선정된|선택된)\s*(?:사용자|고객|워크스페이스|관리자)[^.!?]{0,24}(?:에게만|에만|에 한해)/iu;
 const standardPlanRestriction =
-  /\b(?:only (?:for|to)|(?:limited|restricted) to) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:the )?([\p{L}\p{N}-]+) (?:subscription|plan|tier)\b/giu;
+  /\b(?:only (?:(?:available|accessible|offered) )?(?:for|to|on)|(?:limited|restricted|exclusive) to|requires?) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?([\p{L}\p{N}-]+) (?:subscription|plan|tier)\b/giu;
 const planned =
   /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const released =
@@ -39,7 +39,7 @@ const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudie
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
 const plannedAvailability =
-  /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:is|are) coming[.!?]?$|\bpencil(?:l)?ed in\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)/iu;
+  /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:may|might|could) (?:release|launch|ship|roll out|become available)\b|\b(?:is|are) coming[.!?]?$|\bpencil(?:l)?ed in\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)/iu;
 const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year))\b/iu;
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
@@ -48,7 +48,7 @@ const negatedRelease =
 const continuation =
   /^(?:(?:(?:the|this) )?(?:beta cohort|cohort)\b|(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:are eligible|can participate|can use|have access)\b|available\b|availability\b|participants?\b|eligible (?:users|customers|admins|participants)\b|participation|eligibility|(?:each|every) (?:workspace|account|user)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch|release)\b|initially\b|invited\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
 const usageLimit =
-  /\b(?:caps?|capped|up to|at most|below|daily|limits?|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
+  /\b(?:caps?|capped|up to|at most|cannot exceed|below|daily|limits?|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
 const genericUsageSubject =
   /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
@@ -154,6 +154,7 @@ export function classifyResearchFeatureAvailability(
     );
   if (limitsRollout(capability ? forecast : text) || explicitlyLimitedAccess) return 'REVIEW_REQUIRED';
   if (explicitlyReleased) {
+    if (/[?？]\s*$/u.test(availabilityClause)) return 'REVIEW_REQUIRED';
     if (leadingDate.test(normalizeDayFirstDate(text)) && !statedDate) return 'REVIEW_REQUIRED';
     return negatedRelease.test(text) ? 'PLANNED' : 'RELEASED';
   }
@@ -329,6 +330,25 @@ const regionalAudience =
   /\b(?:(?:to|for) all (?:users|customers|workspaces) in|only (?:available |offered )?in|(?:available|offered) only in) ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)|\b(?:available|offered) in ([\p{L}][\p{L} -]{1,45}?) only\b/giu;
 const participationRegion =
   /\b(?:users|customers|workspaces|admins|administrators|participants) in ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:can|have|are|with|on|since|as of)\s+|[,.!?]|$)/giu;
+const bareRegion = /\bin ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
+const countryDisplayNames = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
+const letters = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index));
+const countryNames = new Set(
+  letters.flatMap(first =>
+    letters.flatMap(last => {
+      const code = first + last;
+      const name = countryDisplayNames.of(code);
+      return name && code !== 'ZZ' ? [normalizeResearchFeatureName(name)] : [];
+    })
+  )
+);
+
+function namedCountries(region: string): string[] {
+  const names = region
+    .split(/\s+(?:and|or)\s+/iu)
+    .map(name => normalizeResearchFeatureName(name).replace(/^the /u, ''));
+  return names.every(name => countryNames.has(name)) ? names : [];
+}
 
 function scopeAllowsRelease(release: string, earlier: string): boolean {
   const covers = (released: string[], previous: string[]) =>
@@ -360,15 +380,18 @@ function scopeAllowsRelease(release: string, earlier: string): boolean {
         .split(/\s+(?:and|or)\s+/iu)
         .map(region => normalizeResearchFeatureName(region).replace(/^the /u, ''))
     );
-  return covers(regionsIn(release, regionalAudience), [
-    ...regionsIn(earlier, regionalAudience),
-    ...regionsIn(earlier, participationRegion),
-  ]);
+  const countryScope = (excerpt: string) =>
+    Array.from(excerpt.matchAll(bareRegion)).flatMap(match => namedCountries(match[1]!));
+  return covers(
+    [...regionsIn(release, regionalAudience), ...countryScope(release)],
+    [...regionsIn(earlier, regionalAudience), ...regionsIn(earlier, participationRegion), ...countryScope(earlier)]
+  );
 }
 
 function withoutReleaseScope(excerpt: string): string {
   return excerpt
     .replace(regionalAudience, '')
+    .replace(bareRegion, (match, region: string) => (namedCountries(region).length > 0 ? '' : match))
     .replace(platformQualifier, '')
     .replace(exclusivePlatform, '')
     .replace(koreanPlatformQualifier, '')
@@ -529,7 +552,7 @@ type ClassifiedExcerpt = {
 type AvailabilityEvent = ResearchFeatureAvailability & { eventExcerpt: string; scopeExcerpt?: string };
 type AvailabilityDecision = AvailabilityEvent & {
   citedAnchor: ResearchAvailabilityAnchor;
-  supportingHolds?: ResearchAnchor[];
+  contextAnchors?: ResearchAnchor[];
   pastReleases?: ResearchAnchor[];
   titleScope?: ResearchAnchor;
 };
@@ -730,7 +753,8 @@ function sourceContexts(
     const related = parts.map((part, index) => namesFeature(part) || !!releaseProofs[index]);
     const isUsageDetail = (part: string) => {
       if (!usageLimit.test(part)) return false;
-      if (genericUsageSubject.test(part)) return true;
+      if (genericUsageSubject.test(part) || /^(?:the )?(?:(?:output|downloaded|generated) )?files?\b/iu.test(part))
+        return true;
       const format = /^([A-Z][A-Z0-9-]*) (?:exports?|downloads?|rows)\b/u.exec(part)?.[1]?.toLowerCase();
       return !!format && subjectFeatures.some(feature => feature.split(' ').includes(format));
     };
@@ -1125,12 +1149,12 @@ export function determineResearchFeatureAvailability(
   if (released) {
     return {
       ...released,
-      supportingHolds: held.map(candidate => candidate.anchor),
+      contextAnchors: held.map(candidate => candidate.anchor),
       pastReleases: earlierReleaseAnchors(currentDate),
       titleScope: titleScopeOf(released),
     };
   }
   const selected = held.find(candidate => candidate.stage === 'LIMITED_BETA') ?? held[0];
-  if (selected) return { ...selected, supportingHolds: held.map(candidate => candidate.anchor) };
+  if (selected) return { ...selected, contextAnchors: [...held, ...releases].map(candidate => candidate.anchor) };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }

@@ -1012,15 +1012,12 @@ export class ProductResearchService {
 
     const selectableFeatures = new Map<number, ProductResearchFeature>();
     const heldFeatures: ProductResearchDraftV1['features'] = [];
-    const featureCandidates = new Map<
-      string,
-      {
-        index: number;
-        feature: ProductResearchFeature;
-        evidenceName: string;
-        availabilityAnchors: ResearchAvailabilityAnchor[];
-      }[]
-    >();
+    type FeatureCandidate = {
+      index: number;
+      feature: ProductResearchFeature;
+      availabilityAnchors: ResearchAvailabilityAnchor[];
+    };
+    const proposalsByLabel = new Map<string, FeatureCandidate[]>();
     const classifyFeatureAnchor = createFeatureProductScope(
       inputUrl,
       nameValue,
@@ -1121,17 +1118,10 @@ export class ProductResearchService {
             );
           })
       );
-      const evidenceName = sourceNameForResearchFeature(
-        featureNameWithoutAvailabilityLabel(featureName),
-        classifyFeatureAnchor.targetNames,
-        anchors,
-        sourceById
-      );
-      const key = normalizeResearchFeatureName(evidenceName) || featureName;
-      const candidates = featureCandidates.get(key) ?? [];
+      const key = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName)) || featureName;
+      const candidates = proposalsByLabel.get(key) ?? [];
       candidates.push({
         index,
-        evidenceName,
         feature: {
           name: featureName,
           summary: featureSummary,
@@ -1154,12 +1144,26 @@ export class ProductResearchService {
         },
         availabilityAnchors: [...anchors, ...availabilityScopes.map(scope => ({ ...scope, scopeOnly: true as const }))],
       });
-      featureCandidates.set(key, candidates);
+      proposalsByLabel.set(key, candidates);
     }
-    for (const candidates of featureCandidates.values()) {
+    const proposalsByEvidence = new Map<string, { evidenceName: string; candidates: FeatureCandidate[] }>();
+    for (const candidates of proposalsByLabel.values()) {
+      const label = featureNameWithoutAvailabilityLabel(candidates[0]!.feature.name);
+      const evidenceName = sourceNameForResearchFeature(
+        label,
+        classifyFeatureAnchor.targetNames,
+        candidates.flatMap(candidate => candidate.availabilityAnchors.filter(anchor => !anchor.scopeOnly)),
+        sourceById
+      );
+      const key = normalizeResearchFeatureName(evidenceName) || label;
+      const matching = proposalsByEvidence.get(key);
+      if (matching) matching.candidates.push(...candidates);
+      else proposalsByEvidence.set(key, { evidenceName, candidates });
+    }
+    for (const { evidenceName, candidates } of proposalsByEvidence.values()) {
       const first = candidates[0]!;
       const availability = determineResearchFeatureAvailability(
-        first.evidenceName,
+        evidenceName,
         classifyFeatureAnchor.targetNames,
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById
@@ -1179,7 +1183,7 @@ export class ProductResearchService {
       const selected = (citedCandidate || ambiguous || first).feature;
       const mergeAnchors = (field: 'anchors' | 'scopeAnchors', additional: ResearchAnchor[] = []) => {
         const anchors = candidates.flatMap(candidate => candidate.feature[field] ?? []);
-        if (field === 'anchors') anchors.push(...(availability?.supportingHolds ?? []));
+        if (field === 'anchors') anchors.push(...(availability?.contextAnchors ?? []));
         anchors.push(...additional);
         return [...new Map(anchors.map(anchor => [anchor.sourceId + ':' + anchor.excerpt, anchor])).values()];
       };
@@ -1190,7 +1194,7 @@ export class ProductResearchService {
       const release = stage === 'RELEASED' ? availability : undefined;
       const includedInRelease = (anchor: ResearchAnchor) =>
         !!release && release.anchor.sourceId === anchor.sourceId && release.anchor.excerpt.includes(anchor.excerpt);
-      const pastAnchors = [...(release?.supportingHolds ?? []), ...(release?.pastReleases ?? [])];
+      const pastAnchors = [...(release?.contextAnchors ?? []), ...(release?.pastReleases ?? [])];
       const superseded = (anchor: ResearchAnchor) =>
         pastAnchors.some(past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt));
       const recoveredScope =
@@ -1206,8 +1210,8 @@ export class ProductResearchService {
       const resolved = {
         ...selected,
         name:
-          release && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(first.evidenceName)
-            ? first.evidenceName
+          release && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
+            ? evidenceName
             : selected.name,
         anchors,
         scopeAnchors: activeScope,

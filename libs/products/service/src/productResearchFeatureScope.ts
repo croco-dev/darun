@@ -204,18 +204,27 @@ export function createFeatureProductScope(
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
   const hostLabels = inputUrl.hostname.split('.').slice(0, -1);
-  const brandedNames = hostLabels.filter(label => label !== 'www').map(label => `${productWords(label)} ${pathName}`);
+  const vendorLabels = hostLabels.filter(
+    label => !/^(?:www|docs|help|support|app|apps|product|products|co)$/u.test(label)
+  );
+  const brandedNames = vendorLabels.flatMap(label => {
+    const vendor = productWords(label);
+    return [`${vendor} ${pathName}`, `${pathName} by ${vendor}`];
+  });
   const identitySources = identityAnchors.map(anchor => ({
     url: new URL(anchor.url),
     words: productWords(anchor.excerpt),
   }));
-  const confirmedAlias = identitySources.some(
-    source =>
-      source.url.hostname === inputUrl.hostname &&
-      (source.words === displayName || startsWithSubject(source.words, displayName))
-  );
+  const sourceNamedAlias =
+    brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`) &&
+    identitySources.some(
+      source =>
+        source.url.hostname === inputUrl.hostname &&
+        productPath(source.url).name === pathName &&
+        (source.words === displayName || startsWithSubject(source.words, displayName))
+    );
   const targetNames = new Set([displayName]);
-  if (containsName(displayName, pathName) && (displayName === pathName || confirmedAlias)) targetNames.add(pathName);
+  if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
   const firstHostLabel = productWords(hostLabels[0] ?? '');
   if (!pathName && hostLabels.length > 1 && firstHostLabel !== 'www' && containsName(displayName, firstHostLabel)) {
     targetNames.add(firstHostLabel);
