@@ -7,7 +7,7 @@ import {
   UpdateProductScreenshotOnDetailSectionDocument,
 } from '@darun/provider-graphql';
 import { notifications } from '@mantine/notifications';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React, { useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductDetailFlowSection } from '../features/products/ProductDetailFlowSection/ProductDetailFlowSection';
@@ -305,6 +305,12 @@ it('retries only the read when the list fails after a successful creation', asyn
   expect(notifications.show).not.toHaveBeenCalledWith(expect.objectContaining({ title: '저장 실패' }));
 });
 
+async function deleteFlowWithConfirm(trigger: HTMLElement) {
+  fireEvent.click(trigger);
+  const dialog = await screen.findByRole('dialog', { name: /플로를 삭제할까요/ });
+  fireEvent.click(within(dialog).getByRole('button', { name: '플로 삭제' }));
+}
+
 function flowEditLinks() {
   return document.querySelectorAll('a[aria-label$=" 플로 수정"]');
 }
@@ -330,7 +336,6 @@ it('카드 24개를 유지하며 실패한 추가 조회를 같은 커서로 다
 });
 
 it('삭제 이후 이미 읽은 카드를 보존하고 마지막 페이지를 같은 경계로만 갱신한다', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   const { Harness, requests, pageRequests } = setup({
     extraFlows: 24,
     pageFailures: [3],
@@ -341,7 +346,7 @@ it('삭제 이후 이미 읽은 카드를 보존하고 마지막 페이지를 �
   expect(screen.queryByText('플로 더 보기', { selector: 'button' })).toBeNull();
 
   // The deleted card is also the previous page's cursor.
-  fireEvent.click(screen.getByLabelText('추가 플로 23 플로 삭제'));
+  await deleteFlowWithConfirm(screen.getByLabelText('추가 플로 23 플로 삭제'));
   await screen.findByText('삭제 후 플로 목록을 갱신하지 못했습니다.');
   expect(screen.queryByText('추가 플로 23')).toBeNull();
   expect(flowEditLinks()).toHaveLength(24);
@@ -356,13 +361,12 @@ it('삭제 이후 이미 읽은 카드를 보존하고 마지막 페이지를 �
 });
 
 it('첫 페이지에서 삭제하면 같은 상품의 첫 페이지를 빈 자리까지 채운다', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   const { Harness, pageRequests } = setup({ extraFlows: 24 });
   render(<Harness />);
   await screen.findByText('추가 플로 23');
   expect(screen.queryByText('추가 플로 24')).toBeNull();
 
-  fireEvent.click(screen.getByLabelText('alpha 기존 플로 플로 삭제'));
+  await deleteFlowWithConfirm(screen.getByLabelText('alpha 기존 플로 플로 삭제'));
   await screen.findByText('추가 플로 24');
   expect(flowEditLinks()).toHaveLength(24);
   expect(screen.queryByText('alpha 기존 플로')).toBeNull();
@@ -387,12 +391,11 @@ it('같은 상품의 화면 대체 텍스트를 저장하면 불러온 모든 �
 });
 
 it('여러 페이지에서 삭제한 뒤 목록을 다시 열면 첫 페이지의 남은 카드를 다시 조회한다', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   const { Harness, pageRequests } = setup({ extraFlows: 24 });
   const firstVisit = render(<Harness />);
   fireEvent.click(await screen.findByText('플로 더 보기', { selector: 'button' }));
   await screen.findByText('추가 플로 24');
-  fireEvent.click(screen.getByLabelText('alpha 기존 플로 플로 삭제'));
+  await deleteFlowWithConfirm(screen.getByLabelText('alpha 기존 플로 플로 삭제'));
   await waitFor(() => expect(screen.getByLabelText<HTMLButtonElement>('추가 플로 24 플로 삭제').disabled).toBe(false));
 
   firstVisit.unmount();

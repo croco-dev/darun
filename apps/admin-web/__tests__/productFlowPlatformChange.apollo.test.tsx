@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductFlowEditor } from '../features/products/ProductFlowEditor/ProductFlowEditor';
@@ -120,23 +120,24 @@ it.each(['create', 'update'] as const)('preserves the %s draft until platform re
   const save = screen.getByRole('button', {
     name: mode === 'create' ? '플로 등록' : '플로 수정',
   });
-  const confirm = vi.spyOn(window, 'confirm').mockImplementation(message => {
-    expect(message).toContain('2');
-    expect(message).toContain('iOS');
-    expect(screen.getByLabelText<HTMLInputElement>('단계 1 설명').value).toBe('둘째 미저장 안내');
-    expect(screen.getByLabelText<HTMLInputElement>('단계 2 설명').value).toBe('첫 미저장 안내');
-    expect(writes).toEqual([]);
-    return false;
-  });
   fireEvent.change(platform, { target: { value: 'IOS' } });
-  expect(confirm).toHaveBeenCalledOnce();
+  const dialog = await screen.findByRole('dialog', { name: 'iOS 플랫폼으로 바꿀까요?' });
+  expect(dialog.textContent).toContain('단계 2개');
+  expect(platform.value).toBe('WEB');
+  expect(writes).toEqual([]);
+  fireEvent.click(within(dialog).getByRole('button', { name: '변경 취소' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(platform.value).toBe('WEB');
   expect(screen.getByLabelText<HTMLInputElement>('단계 1 설명').value).toBe('둘째 미저장 안내');
   expect(screen.getByLabelText<HTMLInputElement>('단계 2 설명').value).toBe('첫 미저장 안내');
   expect(save.matches(':disabled')).toBe(false);
 
-  confirm.mockReturnValue(true);
   fireEvent.change(platform, { target: { value: 'IOS' } });
+  fireEvent.click(
+    within(await screen.findByRole('dialog', { name: 'iOS 플랫폼으로 바꿀까요?' })).getByRole('button', {
+      name: '단계 2개 빼고 변경',
+    })
+  );
   expect(platform.value).toBe('IOS');
   expect(screen.queryByLabelText('단계 1 설명')).toBeNull();
   expect(save.matches(':disabled')).toBe(true);
@@ -160,11 +161,10 @@ it.each(['create', 'update'] as const)('preserves the %s draft until platform re
 it('changes an empty new flow platform without confirmation, including a round trip', async () => {
   const writes = renderEditor('create');
   const platform = await screen.findByLabelText<HTMLSelectElement>('플랫폼');
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   for (const value of ['IOS', 'ANDROID', 'WEB']) {
     fireEvent.change(platform, { target: { value } });
     expect(platform.value).toBe(value);
   }
-  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(writes).toEqual([]);
 });
