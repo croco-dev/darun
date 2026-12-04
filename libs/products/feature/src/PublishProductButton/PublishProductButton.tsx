@@ -148,7 +148,7 @@ function ProductPublishReviewView({
         </p>
       )}
       {!loading && !review && (
-        <p role="alert" className="mt-3 text-sm">
+        <p role="alert" className="mt-3 text-sm text-destructive">
           {legacyApi
             ? '현재 API에서는 준비 상태를 확인할 수 없습니다. 기존 방식으로 서비스를 발행할 수 있습니다.'
             : error
@@ -202,7 +202,7 @@ function ProductPublishReviewView({
         </>
       )}
       {reviewChanged && (
-        <p role="alert" className="mb-3 text-sm">
+        <p role="alert" className="mb-3 text-sm text-warning">
           검토 이후 서비스 정보가 바뀌었습니다. 다시 확인해 주세요.
         </p>
       )}

@@ -84,7 +84,7 @@ export function ProductUsageConditionsModal({ slug, onClose }: Readonly<{ slug: 
   } else if (error) {
     content = (
       <div role="alert" className="space-y-3">
-        <p>사용 조건을 불러오지 못했습니다.</p>
+        <p className="text-sm text-destructive">사용 조건을 불러오지 못했습니다.</p>
         <Button type="button" variant="base" color="secondary" onClick={refresh}>
           다시 시도
         </Button>

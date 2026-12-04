@@ -81,9 +81,16 @@ export function ProductDescriptionEvidencePicker({
           기본 상품 정보, 기능, 태그는 항상 사용합니다. 아래에서 이번 생성에 보낼 추가 자료를 고르세요.
         </p>
         {loading && <p role="status">저장된 근거를 불러오는 중입니다.</p>}
-        {error && <p role="alert">소개 근거를 불러오지 못했습니다. 다시 조회해 주세요.</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            소개 근거를 불러오지 못했습니다. 다시 조회해 주세요.
+          </p>
+        )}
         {groups && !loading && unavailable.length > 0 && (
-          <div role="alert" className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3">
+          <div
+            role="alert"
+            className="space-y-2 rounded-md border border-warning-border bg-warning-subtle p-3 text-warning"
+          >
             <p>선택 후 사용할 수 없게 된 근거가 {unavailable.length}개 있습니다.</p>
             <Button
               type="button"

@@ -371,7 +371,11 @@ function FeatureComparison({
         );
       })}
       <ResearchSourceList sources={sources} fields={fields} />
-      {duplicate && <p role="alert">기존 기능 하나에는 제안 하나만 반영할 수 있습니다.</p>}
+      {duplicate && (
+        <p role="alert" className="text-sm text-warning">
+          기존 기능 하나에는 제안 하나만 반영할 수 있습니다.
+        </p>
+      )}
       {canApply && (
         <div>
           <Button
@@ -519,7 +523,9 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
         {loading && !workspace && <p role="status">조사 내역을 불러오는 중입니다.</p>}
         {error && (
           <div className="flex flex-wrap items-center gap-2">
-            <p role="alert">기능 재조사 내역을 불러오지 못했습니다.</p>
+            <p role="alert" className="text-sm text-destructive">
+              기능 재조사 내역을 불러오지 못했습니다.
+            </p>
             <Button type="button" size="sm" disabled={busy || loading} onClick={() => void reloadWorkspace()}>
               다시 불러오기
             </Button>
@@ -555,10 +561,14 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
             </form>
             {comparing && <p role="status">기능을 조사하고 있습니다.</p>}
             {job?.status === 'failed' && (
-              <p role="alert">조사를 완료하지 못했습니다. 공식 주소를 확인한 뒤 다시 요청할 수 있습니다.</p>
+              <p role="alert" className="text-sm text-destructive">
+                조사를 완료하지 못했습니다. 공식 주소를 확인한 뒤 다시 요청할 수 있습니다.
+              </p>
             )}
             {job?.status === 'completed' && !workspace.canApply && !applied && feedback?.text !== staleMessage && (
-              <p role="alert">{staleMessage}</p>
+              <p role="alert" className="text-sm text-warning">
+                {staleMessage}
+              </p>
             )}
             {job?.status === 'completed' && !applied && (
               <FeatureComparison

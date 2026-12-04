@@ -115,7 +115,7 @@ export function ComparisonDictionaryDialog({ onClose }: { onClose: () => void })
     <AdminModal opened onClose={() => !saving && onClose()} title="비교 기준 사전">
       {loading && <p role="status">비교 기준을 불러오는 중입니다.</p>}
       {error && (
-        <p role="alert">
+        <p role="alert" className="text-sm text-destructive">
           비교 기준을 불러오지 못했습니다.{' '}
           <button type="button" className="underline" onClick={() => void refetch().catch(() => undefined)}>
             다시 시도
@@ -175,7 +175,7 @@ export function ComparisonDictionaryDialog({ onClose }: { onClose: () => void })
               </label>
             </fieldset>
             {failure && (
-              <p role="alert" className="mt-2 text-sm text-cherry-600">
+              <p role="alert" className="mt-2 text-sm text-destructive">
                 {failure}
               </p>
             )}
@@ -267,7 +267,7 @@ export function FeatureComparisonLinkDialog({
         <p className="break-words font-semibold">{target.name}</p>
         {loading && <p role="status">현재 연결을 불러오는 중입니다.</p>}
         {error && (
-          <p role="alert">
+          <p role="alert" className="text-destructive">
             현재 연결을 불러오지 못했습니다.{' '}
             <button
               type="button"
@@ -299,7 +299,7 @@ export function FeatureComparisonLinkDialog({
             {selected && <p className="mt-2 break-words text-dark-600">{selected.definitionKo}</p>}
             {!criteria.length && <p className="mt-2 text-dark-600">비교 기준 사전에서 기준을 먼저 추가해 주세요.</p>}
             {failure && (
-              <p role="alert" className="mt-2 text-cherry-600">
+              <p role="alert" className="mt-2 text-destructive">
                 {failure}
               </p>
             )}

@@ -141,7 +141,11 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
             최신 번역 불러오기
           </Button>
           {query.loading && <p role="status">번역을 불러오는 중입니다.</p>}
-          {query.error && <p role="alert">번역을 불러오지 못했습니다.</p>}
+          {query.error && (
+            <p role="alert" className="text-sm text-destructive">
+              번역을 불러오지 못했습니다.
+            </p>
+          )}
           {query.data?.adminProductTranslationReview[0]?.publishedOrigin === null && (
             <p className="text-sm">현재 공개된 영어 페이지가 없습니다.</p>
           )}
@@ -210,7 +214,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                       </p>
                     )}
                     {lengthError && (
-                      <p className="text-sm text-red-600" id={`${editorId}-hint`} role="alert">
+                      <p className="text-sm text-destructive" id={`${editorId}-hint`} role="alert">
                         {lengthError}
                       </p>
                     )}
