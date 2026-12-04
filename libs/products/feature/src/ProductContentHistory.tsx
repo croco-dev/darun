@@ -13,6 +13,7 @@ import {
   TempProductBySlugOnProductInfoDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
+import { AdminEmptyState } from '@darun/ui-admin';
 import { useId, useMemo, useState } from 'react';
 import { compareDescriptionBlocksWithinBudget } from './GenerateProductDescriptionButton/compareDescriptionBlocks';
 import { ComparisonBlock } from './GenerateProductDescriptionButton/ProductDescriptionCandidateComparison';
@@ -399,7 +400,9 @@ export function ProductContentHistory({ slug, onSaved }: { slug: string; onSaved
           </Button>
         </div>
       )}
-      {!loading && !error && (!page || !entries.length) && <p>아직 기록된 변경 이력이 없습니다.</p>}
+      {!loading && !error && (!page || !entries.length) && (
+        <AdminEmptyState size="sm" title="아직 기록된 변경 이력이 없습니다." />
+      )}
       {!error && page && previous && next && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">

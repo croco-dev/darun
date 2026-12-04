@@ -18,6 +18,7 @@ import {
   AdminErrorState,
   AdminField,
   AdminInput,
+  AdminLoadingState,
   AdminSelect,
   AdminTextarea,
 } from '@darun/ui-admin';
@@ -368,11 +369,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   };
 
   if (isEdit && flowResult.loading) {
-    return (
-      <div className="flex items-center justify-center py-16 text-muted-foreground">
-        <Loader2 size={24} className="animate-spin motion-reduce:animate-none" aria-label="플로 불러오는 중" />
-      </div>
-    );
+    return <AdminLoadingState title="플로를 불러오는 중입니다." description="" />;
   }
 
   if (isEdit && flowResult.error && !serverFlow) {
