@@ -184,6 +184,37 @@ describe('markdown-builder helpers', () => {
 });
 
 describe('buildProductMarkdown', () => {
+  it('회사·상품 외부 링크는 괄호와 쿼리를 포함한 주소 및 표시 문구를 보존한다', () => {
+    const companyUrl = 'https://company.example/site)more';
+    const titledUrl = 'https://product.example/docs)more';
+    const untitledUrl = 'https://product.example/(terms)details)more?label=(pro)&encoded=%28plus%2B%29&copy;';
+    const title = '[공식] <Pro>\u00a0&copy;';
+    const md = buildProductMarkdown({
+      locale: 'ko',
+      product: {
+        name: 'Editor',
+        slug: 'editor',
+        company: { name: 'Editor Labs', websiteUrl: companyUrl },
+        links: [
+          { title, url: titledUrl },
+          { url: untitledUrl },
+          { title: '제외할 링크', url: 'ftp://product.example/docs)more' },
+        ],
+      },
+    });
+
+    const inline = new MarkdownIt({ html: true }).parse(md, {}).flatMap(token => token.children ?? []);
+    expect(inline.filter(token => token.type === 'link_open').map(token => token.attrGet('href'))).toEqual([
+      companyUrl,
+      titledUrl,
+      untitledUrl,
+    ]);
+    expect(inline.filter(token => token.type === 'text').map(token => token.content)).toEqual(
+      expect.arrayContaining([companyUrl, title, untitledUrl])
+    );
+    expect(md).not.toContain('제외할 링크');
+  });
+
   it('treats localized product names and summaries as text', () => {
     const md = buildProductMarkdown({
       locale: 'en',
