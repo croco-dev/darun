@@ -777,6 +777,46 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ]);
     });
 
+    it('only clears a beta when one release scope covers the whole documented cohort', () => {
+      const beta = 'On March 1, 2020, Linear CSV export entered private beta on Android in Canada.';
+      const first = 'On April 2, 2020, Linear launched CSV export for iOS in Canada.';
+      const mismatched = 'It is also available on Android in the United States.';
+      const matches = 'It is also available on Android in Canada.';
+      const current = (addition: string) =>
+        draft([{ original: beta }, { original: first + ' ' + addition, excerpt: first }]);
+      expect(current(mismatched).features).toEqual([]);
+      expect(current(matches).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('allows a scoped graduation when a beta had no stated scope and the transition is explicit', () => {
+      const graduated =
+        'On April 2, 2020, Linear CSV export has graduated from private beta and is now generally available on iOS.';
+      const result = draft([{ original: beta }, { original: graduated }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: graduated } });
+      expect(draft([{ original: androidBeta }, { original: graduated }]).features).toEqual([]);
+    });
+
+    it('only applies platform pricing backed by the current price citation for that platform', () => {
+      const ios = 'Linear CSV export is free on iOS.';
+      const android = 'Linear CSV export is available on Android with an additional fee.';
+      const result = (summary: string) =>
+        draft([{ original: release, summary }, { original: ios }, { original: android }]);
+      expect(result('CSV export is free on Android.').features).toEqual([]);
+      expect(result('CSV export is free on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps separately cited pricing from the beta period with earlier evidence', () => {
+      const then = 'On March 19, 2020, Linear CSV export was free.';
+      const now = 'On April 3, 2020, Linear CSV export is free.';
+      const result = (summary: string, price: string) =>
+        draft([{ original: release, summary }, { original: beta }, { original: price }]);
+      expect(result('CSV export is free.', then).features).toEqual([]);
+      const neutral = result('Export rows to CSV.', then).features[0];
+      expect(neutral?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toContain(then);
+      expect(neutral?.anchors.map(anchor => anchor.excerpt)).not.toContain(then);
+      expect(result('CSV export is free.', now).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('checks that negative platform claims agree with current release evidence', () => {
       const result = draft([
         { original: iosLaunch, summary: 'CSV export is unavailable on iOS.' },

@@ -56,13 +56,16 @@ import {
   withoutQuotedConditions,
 } from './productResearchQuotedConditions';
 import {
+  assertsUnsupportedReleaseConditions,
   assertsUnsupportedReleaseScope,
   classifyResearchFeatureAvailability,
   determineResearchFeatureAvailability,
   featureNameWithoutAvailabilityLabel,
   hasResearchAvailabilityScope,
   normalizeResearchFeatureName,
+  researchAvailabilityStatements,
   researchAvailabilityHolds,
+  researchQuotePrecedesRelease,
   sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
 } from './researchFeatureAvailability';
@@ -1256,9 +1259,18 @@ export class ProductResearchService {
         return [...new Map(anchors.map(anchor => [anchorKey(anchor), anchor])).values()];
       };
       const release = availability?.stage === 'RELEASED' ? availability : undefined;
+      const featureWords = comparisonFeatureWords(evidenceName);
       const includedInRelease = (anchor: ResearchAnchor) =>
         !!release && release.anchor.sourceId === anchor.sourceId && release.anchor.excerpt.includes(anchor.excerpt);
-      const pastAnchors = [...(release?.contextAnchors ?? []), ...(release?.pastReleases ?? [])];
+      const oldPrices = release
+        ? mergeAnchors('anchors').filter(
+            anchor =>
+              !!featurePriceClaim(anchor.excerpt, featureWords) &&
+              classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) !== 'RELEASED' &&
+              researchQuotePrecedesRelease(anchor.excerpt, release.eventExcerpt)
+          )
+        : [];
+      const pastAnchors = [...(release?.contextAnchors ?? []), ...(release?.pastReleases ?? []), ...oldPrices];
       const superseded = (anchor: ResearchAnchor) =>
         pastAnchors.some(past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt));
       const recoveredScope =
@@ -1293,15 +1305,20 @@ export class ProductResearchService {
           : undefined;
       const releaseCopy = { ...selected, summary: excerptSummary ?? selected.summary };
       const copyStage = assertedAvailability(releaseCopy, evidenceName);
-      const featureWords = comparisonFeatureWords(evidenceName);
       const claimedPrice =
         featurePriceClaim(releaseCopy.summary, featureWords) ?? featurePriceClaim(releaseCopy.name, featureWords);
+      const priceEvidence = claimedPrice
+        ? (currentAnchors ?? []).flatMap(anchor =>
+            anchor.productScope === 'TARGET'
+              ? researchAvailabilityStatements(anchor.excerpt)
+                  .filter(excerpt => featurePriceClaim(excerpt, featureWords) === claimedPrice)
+                  .map(excerpt => ({ ...anchor, excerpt }))
+              : []
+          )
+        : [];
       const unsupportedPrice =
-        currentAnchors &&
         claimedPrice &&
-        !currentAnchors.some(
-          anchor => anchor.productScope === 'TARGET' && featurePriceClaim(anchor.excerpt, featureWords) === claimedPrice
-        );
+        (!priceEvidence.length || assertsUnsupportedReleaseConditions(releaseCopy.summary, priceEvidence));
       const stage =
         !availability ||
         (currentAnchors &&

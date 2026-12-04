@@ -592,18 +592,47 @@ function readExclusiveScope(excerpt: string) {
   ] as const;
 }
 
-function scopeAllowsRelease(release: string, earlier: string, earlierIsForecast = false): boolean {
+export function researchAvailabilityStatements(excerpt: string): string[] {
+  return Array.from(sentences.segment(maskCalendarAbbreviationStops(excerpt))).flatMap(({ index, segment }) =>
+    excerpt.slice(index, index + segment.length).split(contrast)
+  );
+}
+
+function coversScopeCombinations(
+  claimed: ReturnType<typeof readScope>,
+  evidence: ReturnType<typeof readScope>[],
+  unrestricted: boolean[] = []
+): boolean {
+  if (claimed.filter(values => values.size > 0).length < 2) return true;
+  const combinations = claimed.reduce<Array<Array<string | null>>>(
+    (scopes, values) => scopes.flatMap(scope => (values.size ? [...values] : [null]).map(value => [...scope, value])),
+    [[]]
+  );
+  return combinations.every(combination =>
+    evidence.some(scope =>
+      combination.every((value, index) => value === null || unrestricted[index] || scope[index]!.has(value))
+    )
+  );
+}
+
+function scopeAllowsRelease(release: string, earlier: string, canNarrowUnknownScope = false): boolean {
   const before = readScope(earlier, true);
   const after = readScope(release);
   const excluded = readExcludedScope(release);
-  return after.every((values, index) => {
+  const coversDimensions = after.every((values, index) => {
     const previous = before[index]!;
     const denied = excluded[index]!;
     if (denied.length && (!previous.size || denied.some(value => previous.has(value)))) return false;
     if (!values.size) return true;
-    if (!previous.size) return earlierIsForecast && !universalScope[index]!.test(earlier);
+    if (!previous.size) return canNarrowUnknownScope && !universalScope[index]!.test(earlier);
     return [...previous].every(value => values.has(value));
   });
+  if (!coversDimensions) return false;
+  const currentScopes = researchAvailabilityStatements(release).map(statement => readScope(statement));
+  const unrestricted = after.map(values => values.size === 0);
+  return researchAvailabilityStatements(earlier).every(statement =>
+    coversScopeCombinations(readScope(statement, true), currentScopes, unrestricted)
+  );
 }
 
 function conflictsWithReleaseScope(release: string, condition: string): boolean {
@@ -645,7 +674,7 @@ const universalScope = [
   /\b(?:worldwide|globally|(?:all|every) (?:regions?|countries|markets?))\b|전\s*세계|(?:모든|전체)\s*(?:국가|지역)/iu,
 ] as const;
 
-export function assertsUnsupportedReleaseScope(summary: string, current: readonly ResearchAnchor[]): boolean {
+export function assertsUnsupportedReleaseConditions(summary: string, current: readonly ResearchAnchor[]): boolean {
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
   const availableScope = attributable.map(anchor => readScope(anchor.excerpt, true));
   const claimsGeneralAvailability =
@@ -684,27 +713,17 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
     )
   )
     return true;
-  if (assertedScope.filter(values => values.size > 0).length > 1) {
-    const scopeStatements = attributable.flatMap(({ excerpt }) =>
-      Array.from(sentences.segment(maskCalendarAbbreviationStops(excerpt))).flatMap(({ index, segment }) =>
-        excerpt
-          .slice(index, index + segment.length)
-          .split(contrast)
-          .map(clause => readScope(clause, true))
-      )
-    );
-    const combinations = assertedScope.reduce<Array<Array<string | null>>>(
-      (scopes, values) => scopes.flatMap(scope => (values.size ? [...values] : [null]).map(value => [...scope, value])),
-      [[]]
-    );
-    if (
-      combinations.some(
-        claimed =>
-          !scopeStatements.some(scope => claimed.every((value, index) => value === null || scope[index]!.has(value)))
-      )
+  return !coversScopeCombinations(
+    assertedScope,
+    attributable.flatMap(({ excerpt }) =>
+      researchAvailabilityStatements(excerpt).map(clause => readScope(clause, true))
     )
-      return true;
-  }
+  );
+}
+
+export function assertsUnsupportedReleaseScope(summary: string, current: readonly ResearchAnchor[]): boolean {
+  if (assertsUnsupportedReleaseConditions(summary, current)) return true;
+  const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
   const limitsIn = (text: string) => {
     const quota = /\b(daily|weekly|monthly|hourly)\b/iu.exec(text)?.[1]?.toLowerCase();
     const frequency = { daily: 'day', weekly: 'week', monthly: 'month', hourly: 'hour' };
@@ -767,6 +786,12 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
   }
   const koreanDate = /\b(20\d{2}년\s*\d{1,2}월\s*\d{1,2}일)(?:에)?(?=\s)/u.exec(text);
   if (koreanDate) return quotedDateRange(koreanDate[1]!);
+}
+
+export function researchQuotePrecedesRelease(excerpt: string, release: string): boolean {
+  const earlierDate = datedEvent(excerpt);
+  const releaseDate = datedEvent(release);
+  return !!earlierDate && !!releaseDate && earlierDate[1] < releaseDate[0];
 }
 
 const formalReleasePredicate =
@@ -958,6 +983,14 @@ function latestAvailability(candidates: AvailabilityDecision[]): AvailabilityDec
   return selected;
 }
 
+function canNarrowUnknownScope(release: AvailabilityEvent, earlier: AvailabilityEvent): boolean {
+  return (
+    earlier.stage === 'PLANNED' ||
+    (earlier.stage === 'LIMITED_BETA' &&
+      (betaGraduation.test(release.eventExcerpt) || generalAvailabilityTransition.test(release.eventExcerpt)))
+  );
+}
+
 function currentRelease(
   release: AvailabilityEvent,
   earlier: AvailabilityEvent,
@@ -973,7 +1006,7 @@ function currentRelease(
     !scopeAllowsRelease(
       release.scopeExcerpt ?? release.eventExcerpt,
       earlier.scopeExcerpt ?? earlier.eventExcerpt,
-      earlierIsForecast
+      canNarrowUnknownScope(release, earlier)
     )
   )
     return false;
@@ -1705,7 +1738,11 @@ export function determineResearchFeatureAvailability(
           )) ||
         (currentRelease(release, candidate, sources) &&
           standaloneScopes.every(scope =>
-            scopeAllowsRelease(scope, candidate.scopeExcerpt ?? candidate.eventExcerpt, candidate.stage === 'PLANNED')
+            scopeAllowsRelease(
+              scope,
+              candidate.scopeExcerpt ?? candidate.eventExcerpt,
+              canNarrowUnknownScope(release, candidate)
+            )
           ))
     );
   });
