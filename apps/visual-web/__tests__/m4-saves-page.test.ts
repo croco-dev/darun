@@ -352,8 +352,9 @@ describe('saved account state', () => {
     expect(current().status).toBe('loaded');
     const loaded = current();
     if (loaded.status !== 'loaded') throw new Error('expected loaded');
-    await act(async () => loaded.onLoadMore());
-    expect(current()).toMatchObject({ status: 'loaded', loadMoreError: true });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => navigate(loaded.pagination.nextHref!));
+    expect(current()).toMatchObject({ status: 'error', pagination: { page: 2 } });
     await act(async () => current().onTabChange('screenshots'));
     expect(current().status).toBe('error');
     await signIn(null);
@@ -393,28 +394,48 @@ describe('saved account state', () => {
     expect(current().saved).toBe(false);
     expect(current().isToggling).toBe(false);
   });
-  it('keeps load-more loading and failure on their originating tab', async () => {
+  it('reopens the page in the URL after returning from a detail page', async () => {
+    mocks.params = new URLSearchParams('tab=flows&trail=&after=flows-boundary');
+    mocks.query.mockImplementation(({ query }) =>
+      Promise.resolve(connection(query === MyVisualSavedFlowsDocument ? 'flows' : 'screenshots'))
+    );
+    const current = await mount(() => useSavesPage());
+    await signIn('A');
+    const flowRequests = mocks.query.mock.calls
+      .map(([request]) => request)
+      .filter(request => request.query === MyVisualSavedFlowsDocument);
+    expect(flowRequests.map(request => request.variables)).toEqual([{ first: 24, after: 'flows-boundary' }]);
+    expect(current()).toMatchObject({
+      status: 'loaded',
+      tab: 'flows',
+      pagination: { page: 2, previousHref: '/saves?tab=flows' },
+    });
+  });
+
+  it('keeps a pending page request on its originating tab', async () => {
     const more = deferred<ReturnType<typeof connection>>();
     mocks.query.mockImplementation(({ query, variables }) =>
       variables.after != null
         ? more.promise
         : Promise.resolve(connection(query === MyVisualSavedFlowsDocument ? 'flows' : 'screenshots', true))
     );
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const current = await mount(() => useSavesPage());
     await signIn('A');
     const loaded = current();
     if (loaded.status !== 'loaded') throw new Error('expected loaded');
-    await act(async () => loaded.onLoadMore());
-    expect(current()).toMatchObject({ loadingMore: true, loadMoreError: false });
+    await act(async () => navigate(loaded.pagination.nextHref!));
+    expect(current().status).toBe('loading');
     await act(async () => current().onTabChange('flows'));
-    expect(current()).toMatchObject({ loadingMore: false, loadMoreError: false });
+    expect(current().status).toBe('loaded');
     await act(async () => more.reject(new Error('page failed')));
-    expect(current()).toMatchObject({ loadingMore: false, loadMoreError: false });
+    expect(current().status).toBe('loaded');
     await act(async () => current().onTabChange('screenshots'));
-    expect(current()).toMatchObject({ loadingMore: false, loadMoreError: true });
+    expect(current()).toMatchObject({ status: 'loaded', pagination: { page: 1 } });
+    expect(mocks.query.mock.calls.at(-1)?.[0].variables).toEqual({ first: 24, page: 0 });
   });
   it.each(['screenshots', 'flows'] as const)(
-    '%s는 실패 재시도에도 같은 경계를 보내고 중복 카드를 합치지 않는다',
+    '%s는 실패한 다음 페이지를 같은 경계로 다시 읽고 다른 계정으로 바뀌면 첫 페이지로 돌아간다',
     async kind => {
       const card = (id: string) => ({
         id,
@@ -471,20 +492,23 @@ describe('saved account state', () => {
         if (state.status !== 'loaded') throw new Error('loaded');
         return state;
       };
-      await act(async () => load().onLoadMore());
-      expect(load().loadMoreError).toBe(true);
-      await act(async () => load().retryLoadMore());
-      expect(load().loadMoreError).toBe(false);
-      expect((kind === 'screenshots' ? load().screenshotCards : load().flowCards).map(card => card.id)).toEqual(
-        Array.from({ length: 25 }, (_, i) => `s${i}`)
-      );
-      expect(load().hasNextPage).toBe(false);
+      await act(async () => navigate(load().pagination.nextHref!));
+      const failed = current();
+      if (failed.status !== 'error') throw new Error('expected the second page to fail');
+      expect(failed.pagination).toMatchObject({ page: 2, previousHref: '/saves' });
+      await act(async () => failed.retry());
+      expect((kind === 'screenshots' ? load().screenshotCards : load().flowCards).map(card => card.id)).toEqual([
+        's23',
+        's24',
+      ]);
+      expect(load().pagination).toMatchObject({ page: 2, nextHref: null });
       await signIn('B');
+      expect(mocks.params.has('after')).toBe(false);
       expect(mocks.query.mock.calls.at(-1)?.[0].variables.after).toBeUndefined();
     }
   );
 
-  it('retries only the failed tab while preserving the other tab’s in-flight page, cards, and cursor', async () => {
+  it('retries only the failed tab and keeps the other tab’s cards without reading them again', async () => {
     const requests: Array<{
       name: string;
       variables: Record<string, unknown>;
@@ -539,36 +563,27 @@ describe('saved account state', () => {
         screens()[0]!.respond(screenshots(0, 24, 'screen-23'));
         flows()[0]!.respond(failure);
       });
-      const firstPage = current();
-      if (firstPage.status !== 'loaded') throw new Error('expected first screen page');
-      await act(async () => firstPage.onLoadMore());
       await retryFlows();
+      await act(async () => flows()[1]!.respond(connection('flows')));
+      expect(current()).toMatchObject({ status: 'loaded', flowCards: [] });
 
-      await act(async () => current().onTabChange('screenshots'));
-      expect(current()).toMatchObject({ status: 'loaded', loadingMore: true });
-      await act(async () => {
-        screens()[1]!.respond(screenshots(24, 25, 'screen-24'));
-        flows()[1]!.respond(failure);
-      });
-
-      await retryFlows();
       await act(async () => current().onTabChange('screenshots'));
       const retained = current();
-      if (retained.status !== 'loaded') throw new Error('expected retained screen pages');
-      expect(retained.screenshotCards.map(card => card.id)).toEqual(
-        Array.from({ length: 25 }, (_, i) => `screen-${i}`)
-      );
-      expect(retained.loadingMore).toBe(false);
-      await act(async () => retained.onLoadMore());
+      if (retained.status !== 'loaded') throw new Error('expected retained screen page');
+      expect(retained.screenshotCards).toHaveLength(24);
+      expect(screens()).toHaveLength(1);
+
+      await act(async () => navigate(retained.pagination.nextHref!));
+      await act(async () => screens()[1]!.respond(screenshots(24, 25, null)));
+      const second = current();
+      if (second.status !== 'loaded') throw new Error('expected second screen page');
+      expect(second.screenshotCards.map(card => card.id)).toEqual(['screen-24']);
+      expect(second.pagination).toMatchObject({ page: 2, nextHref: null });
       expect(screens().map(request => request.variables)).toEqual([
         { first: 24, page: 0 },
         { first: 24, after: 'screen-23' },
-        { first: 24, after: 'screen-24' },
       ]);
-      expect(flows().map(request => request.variables)).toEqual(Array(3).fill({ first: 24, page: 0 }));
-      await act(async () => flows()[2]!.respond(connection('flows')));
-      await act(async () => current().onTabChange('flows'));
-      expect(current()).toMatchObject({ status: 'loaded', flowCards: [] });
+      expect(flows().map(request => request.variables)).toEqual(Array(2).fill({ first: 24, page: 0 }));
     } finally {
       await act(async () => root?.unmount());
       root = undefined;
@@ -656,47 +671,39 @@ describe('saved account state', () => {
       });
       expect(current().screenshot.saved).toBe(false);
       expect(current().flow.saved).toBe(false);
-      const loadMore = async () => {
+      const toNextPage = async () => {
         const state = current().page;
         if (state.status !== 'loaded') throw new Error('expected loaded');
-        await act(async () => state.onLoadMore());
+        await act(async () => navigate(state.pagination.nextHref!));
       };
-      await loadMore();
-      await act(async () => current().page.onTabChange('screenshots'));
-      await loadMore();
+      await toNextPage();
+      const oldPage = requests.find(
+        request => request.account === 'B' && request.operation === 'MyVisualSavedFlows' && request.after
+      );
+      if (!oldPage) throw new Error('expected a pending page for the old account');
       account = 'C';
       await signIn('C');
       expect(current().page.totalCounts).toEqual({ screenshots: null, flows: null });
+      expect(mocks.params.has('after')).toBe(false);
+      expect(requests.filter(request => request.account === 'C' && request.after)).toEqual([]);
       await act(async () => requests.filter(request => request.account === 'C').forEach(request => request.respond()));
-      for (const [tab, operation, cards] of [
-        ['screenshots', 'MyVisualSavedScreenshots', 'screenshotCards'],
-        ['flows', 'MyVisualSavedFlows', 'flowCards'],
-      ] as const) {
-        await act(async () => current().page.onTabChange(tab));
-        await loadMore();
-        const oldPage = requests.find(
-          request => request.account === 'B' && request.operation === operation && request.after
-        );
-        const newPage = requests.find(
-          request => request.account === 'C' && request.operation === operation && request.after
-        );
-        if (!oldPage || !newPage) throw new Error('expected pending pages for both accounts');
-        expect(newPage.after).toBe(`C-${operation}-first-boundary`);
-        await act(async () => oldPage.respond());
-        expect(current().page).toMatchObject({
-          status: 'loaded',
-          loadingMore: true,
-          [cards]: [{ id: `C-${operation}-first` }],
-        });
-        await act(async () => newPage.respond());
-        expect(current().page).toMatchObject({
-          status: 'loaded',
-          loadingMore: false,
-          [cards]: [{ id: `C-${operation}-first` }, { id: `C-${operation}-next` }],
-        });
-        await loadMore();
-        expect(requests.at(-1)?.after).toBe(`C-${operation}-second-boundary`);
-      }
+      await act(async () => oldPage.respond());
+      expect(current().page).toMatchObject({
+        status: 'loaded',
+        flowCards: [{ id: 'C-MyVisualSavedFlows-first' }],
+        pagination: { page: 1 },
+      });
+      await toNextPage();
+      const newPage = requests.find(
+        request => request.account === 'C' && request.operation === 'MyVisualSavedFlows' && request.after
+      );
+      expect(newPage?.after).toBe('C-MyVisualSavedFlows-first-boundary');
+      await act(async () => newPage!.respond());
+      expect(current().page).toMatchObject({
+        status: 'loaded',
+        flowCards: [{ id: 'C-MyVisualSavedFlows-next' }],
+        pagination: { page: 2 },
+      });
     } finally {
       await act(async () => root?.unmount());
       root = undefined;

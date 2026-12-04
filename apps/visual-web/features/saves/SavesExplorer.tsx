@@ -1,7 +1,9 @@
 'use client';
 
 import { Button } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { ListPagination } from '../explorer/ListPagination';
 import { VISUAL_FLOW_TYPE_LABELS } from '../flows/flowClassifications';
 import type { FlowCard } from '../flows/useFlowExplorer';
 import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
@@ -258,9 +260,16 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
     return (
       <div role="alert" className="flex w-full flex-col items-center gap-3 pb-16 text-center">
         <p className="text-lg font-bold text-foreground">저장 목록을 불러오지 못했어요.</p>
-        <Button type="button" variant="shadow" size="sm" onClick={state.retry}>
-          다시 시도
-        </Button>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button type="button" variant="shadow" size="sm" onClick={state.retry} className="min-h-11">
+            다시 시도
+          </Button>
+          {state.pagination.page !== 1 && (
+            <Button as={Link} href={state.pagination.firstHref} variant="text" size="sm" className="min-h-11">
+              첫 페이지로
+            </Button>
+          )}
+        </div>
       </div>
     );
   }
@@ -283,20 +292,7 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
           ) : (
             <SavedFlowCardGrid cards={state.flowCards} />
           )}
-          {state.hasNextPage && (
-            <div className="flex justify-center">
-              <Button type="button" variant="shadow" size="md" onClick={state.onLoadMore} disabled={state.loadingMore}>
-                {state.loadingMore ? '불러오는 중…' : '더 보기'}
-              </Button>
-            </div>
-          )}
-          {state.loadMoreError && (
-            <div role="alert" className="flex justify-center">
-              <Button type="button" variant="shadow" size="sm" onClick={state.retryLoadMore}>
-                더 보기 다시 시도
-              </Button>
-            </div>
-          )}
+          <ListPagination {...state.pagination} />
           <span className="sr-only" aria-live="polite">
             {cards.length}개 표시됨
           </span>
