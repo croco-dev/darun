@@ -1191,7 +1191,10 @@ export class ProductResearchService {
           : scopeAnchors;
       const resolved = {
         ...selected,
-        anchors: mergeAnchors('anchors', stage === 'RELEASED' ? activeScope : []),
+        anchors: mergeAnchors(
+          'anchors',
+          stage === 'RELEASED' && availability ? [...activeScope, availability.anchor] : []
+        ),
         scopeAnchors: activeScope,
         availability: { stage, anchor: availability?.anchor ?? selected.anchors[0]! },
       };
