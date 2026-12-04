@@ -1,53 +1,102 @@
-const conditionPatterns = [
-  /([\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)\s+(?:plans?\b|tiers?\b|플랜|요금제)/giu,
-  /([\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)\s+(?:regions?\b|markets?\b|지역)/giu,
-  /(?:\b(?:as of|effective)\s+(\d{4}(?:-\d{2}(?:-\d{2})?)?)\b|(\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?)\s*기준)/giu,
-];
-const genericConditionLabels = new Set([
-  'a',
+const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|at|by|of)\b)[\p{L}\p{N}-]+`;
+const englishPlan = new RegExp(
+  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|a)\s+)?|for\s+(?:the|our|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plan|tier)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until)\b)`,
+  'giu'
+);
+const koreanPlan = /([\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*)\s+(?:플랜|요금제)/gu;
+const quotedDate =
+  /(?:\b(?:as of|effective)\s+(\d{4}(?:-\d{2}(?:-\d{2})?)?)\b|(\d{4}년(?:\s*\d{1,2}월(?:\s*\d{1,2}일)?)?)\s*기준)/giu;
+const leadingCondition =
+  /^(?:(?:on|under|within|in|across|with|for|as of|effective)\b|[\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*\s+(?:플랜|요금제|지역)(?:에서는|에서|의|에)|\d{4}년)/iu;
+const genericPlans = new Set([
   'all',
   'any',
   'current',
-  'each',
   'eligible',
-  'every',
-  'other',
   'paid',
   'selected',
   'some',
-  'the',
-  'this',
-  '각',
-  '모든',
   '유료',
-  '일부',
   '해당',
+  '모든',
+  '일부',
 ]);
-const leadingCondition =
-  /^(?:(?:on|for|under|with|in|as of|since|before|after|from|until|effective)\b|[\p{L}\p{N}-]+\s+(?:플랜|요금제|지역)(?:에서는|에서|은|는|에))/iu;
+const regions = [
+  { label: 'European Union', aliases: ['European Union', 'EU', '유럽연합'] },
+  { label: 'North America', aliases: ['North America', '북미'] },
+  { label: 'South America', aliases: ['South America', '남미'] },
+  { label: 'United States', aliases: ['United States', 'US', 'USA', '미국'], parent: 'North America' },
+  { label: 'Canada', aliases: ['Canada', '캐나다'], parent: 'North America' },
+  { label: 'United Kingdom', aliases: ['United Kingdom', 'UK', '영국'] },
+  { label: 'South Korea', aliases: ['South Korea', 'Korea', '한국', '대한민국'] },
+  { label: 'Japan', aliases: ['Japan', '일본'] },
+];
+const regionByName = new Map(
+  regions.flatMap(region => region.aliases.map(name => [name.toLowerCase(), region] as const))
+);
+const regionNames = regions.flatMap(region => region.aliases).join('|');
+const quotedRegion = new RegExp(
+  String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only)\b)|(${regionNames})\s*지역)`,
+  'giu'
+);
 
-function singleQuotedCondition(excerpt: string, pattern: RegExp): string | undefined {
-  const values = new Set(
-    [...excerpt.matchAll(pattern)].map(match => (match[1] ?? match[2]!).normalize('NFKC').toLowerCase())
+function normalizedLabel(label: string): string {
+  return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function oneValue<T>(values: T[]): T | undefined {
+  const unique = new Set(values);
+  if (unique.size === 1) return unique.values().next().value;
+}
+
+function planName(excerpt: string): string | undefined {
+  const all = [...excerpt.matchAll(englishPlan), ...excerpt.matchAll(koreanPlan)];
+  const name = oneValue(all.map(match => normalizedLabel(match[1]!)));
+  return name && !genericPlans.has(name) ? name : undefined;
+}
+
+function regionName(excerpt: string) {
+  return oneValue(
+    [...excerpt.matchAll(quotedRegion)].map(match => regionByName.get(normalizedLabel(match[1] ?? match[2]!)))
   );
-  if (values.size !== 1) return undefined;
-  const [value] = values;
-  return value && !genericConditionLabels.has(value) ? value : undefined;
+}
+
+function dateValue(date: string): string {
+  const [year, month, day] = date.match(/\d+/g)!;
+  return [year, month?.padStart(2, '0'), day?.padStart(2, '0')].filter(Boolean).join('-');
+}
+
+function snapshotDate(excerpt: string): string | undefined {
+  return oneValue([...excerpt.matchAll(quotedDate)].map(match => dateValue(match[1] ?? match[2]!)));
 }
 
 export function quotesHaveDistinctConditions(first: string, second: string): boolean {
-  return conditionPatterns.some(pattern => {
-    const firstValue = singleQuotedCondition(first, pattern);
-    const secondValue = singleQuotedCondition(second, pattern);
-    return firstValue !== undefined && secondValue !== undefined && firstValue !== secondValue;
-  });
+  const firstPlan = planName(first);
+  const secondPlan = planName(second);
+  if (firstPlan && secondPlan && firstPlan !== secondPlan) return true;
+
+  const firstRegion = regionName(first);
+  const secondRegion = regionName(second);
+  if (
+    firstRegion &&
+    secondRegion &&
+    firstRegion.label !== secondRegion.label &&
+    firstRegion.parent !== secondRegion.label &&
+    secondRegion.parent !== firstRegion.label
+  ) {
+    return true;
+  }
+
+  const firstDate = snapshotDate(first);
+  const secondDate = snapshotDate(second);
+  return Boolean(firstDate && secondDate && !firstDate.startsWith(secondDate) && !secondDate.startsWith(firstDate));
 }
 
 export function comparisonExcerptClaim(excerpt: string): string {
   const separator = excerpt.search(/[,;:]/u);
   if (separator < 0) return excerpt;
   const prefix = excerpt.slice(0, separator).trim();
-  if (leadingCondition.test(prefix) && conditionPatterns.some(pattern => singleQuotedCondition(prefix, pattern))) {
+  if (leadingCondition.test(prefix) && (planName(prefix) || regionName(prefix) || snapshotDate(prefix))) {
     return excerpt.slice(separator + 1).trim();
   }
   return excerpt;
