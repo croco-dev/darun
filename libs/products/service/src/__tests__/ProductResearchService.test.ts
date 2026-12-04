@@ -565,7 +565,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
     const futureBeta = 'Linear will open a private beta for CSV export next month.';
     const conditional = 'Linear CSV export를 정식 출시하면 공지합니다.';
     const negated = 'It is not yet true that Linear CSV export is now generally available.';
-    const draft = (quotes: { original: string; excerpt?: string; otherProduct?: boolean; scope?: boolean }[]) => {
+    const draft = (
+      quotes: {
+        original: string;
+        excerpt?: string;
+        otherProduct?: boolean;
+        scope?: boolean;
+        availabilityHold?: 'PLANNED' | 'LIMITED_BETA';
+      }[],
+      separateProposals = false
+    ) => {
       const payload = llmPayload();
       const sources = quotes.map(({ original, otherProduct }, index) =>
         source({
@@ -575,29 +584,30 @@ describe('ProductResearchService.buildDraftValidator', () => {
           ...(otherProduct ? { hostname: 'calendar.example', relationToInput: 'EXTERNAL' as const } : {}),
         })
       );
+      const anchors = quotes.map(({ original, excerpt, otherProduct, availabilityHold }, index) => ({
+        sourceId: `claim-${index}`,
+        excerpt: excerpt ?? original,
+        productNames: [otherProduct ? 'Calendar' : 'Linear'],
+        ...(availabilityHold ? { availabilityHold } : {}),
+      }));
+      const feature = { ...payload.features[0], name: 'CSV export' };
       return ProductResearchService.buildDraftValidator({
         raw: {
           ...payload,
-          features: [
-            {
-              ...payload.features[0],
-              name: 'CSV export',
-              anchors: quotes.flatMap(({ original, excerpt, otherProduct, scope }, index) =>
-                scope
-                  ? []
-                  : [
-                      {
-                        sourceId: `claim-${index}`,
-                        excerpt: excerpt ?? original,
-                        productNames: [otherProduct ? 'Calendar' : 'Linear'],
-                      },
-                    ]
-              ),
-              scopeAnchors: quotes.flatMap(({ original, scope }, index) =>
-                scope ? [{ sourceId: `claim-${index}`, excerpt: original, productNames: ['Linear'] }] : []
-              ),
-            },
-          ],
+          features: separateProposals
+            ? anchors.map((anchor, index) => ({
+                ...feature,
+                name: index === 0 ? 'CSV export' : 'CSV  Export',
+                summary: anchor.excerpt,
+                anchors: [anchor],
+              }))
+            : [
+                {
+                  ...feature,
+                  anchors: anchors.filter((_, index) => !quotes[index]?.scope),
+                  scopeAnchors: anchors.filter((_, index) => quotes[index]?.scope),
+                },
+              ],
         },
         originalUrl: 'https://linear.app/',
         sources: [source(), ...sources],
@@ -611,6 +621,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       scheduled,
       announcement,
       upcoming,
+      'CSV export is coming to Linear in March 2020.',
+      'Linear는 CSV export를 2020년 3월 1일부터 제공할 것입니다.',
+      'Linear is targeting March 1, 2020 for CSV export.',
       'Coming next month: Linear CSV export.',
       'Linear CSV export goes live in April 2020.',
       'Linear will add CSV export next month.',
@@ -628,6 +641,20 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: original } });
     }
     expect(draft([{ original: restricted }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    const releaseTrain = 'Linear lists CSV export for the next release train.';
+    const interpreted = draft([{ original: releaseTrain, availabilityHold: 'PLANNED' }]);
+    expect(interpreted.features).toEqual([]);
+    expect(interpreted.heldFeatures?.[0]?.availability).toMatchObject({
+      stage: 'PLANNED',
+      anchor: { excerpt: releaseTrain },
+    });
+    expect(interpreted.heldFeatures?.[0]?.anchors).toEqual([
+      {
+        sourceId: 'claim-0',
+        excerpt: releaseTrain,
+        productScope: 'TARGET',
+      },
+    ]);
     expect(
       draft([
         {
@@ -657,6 +684,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'On April 2, 2020, Linear officially released CSV export for Linear Calendar.',
       'On April 2, 2020, Linear officially released CSV export to invited workspace admins.',
       'On April 2, 2020, Linear CSV export is generally available, but only for administrators.',
+      'On April 2, 2020, Linear CSV export is officially released to enterprise administrators only.',
       'On April 2, 2020, Linear CSV export was officially released to a pilot group of 10 workspace owners.',
       'On April 2, 2020, Linear CSV export was officially released for enterprise administrators who receive an invitation.',
       'Linear officially launched CSV export out of beta.',
@@ -691,12 +719,42 @@ describe('ProductResearchService.buildDraftValidator', () => {
       draft([{ original: `${beta} ${adjacentRestriction}`, excerpt: beta }]).heldFeatures?.[0]?.availability
     ).toMatchObject({ stage: 'LIMITED_BETA', anchor: { excerpt: `${beta} ${adjacentRestriction}` } });
 
+    const limitedLater =
+      'On 2020-05-01, Linear CSV export entered a private beta for invited Canadian workspace admins.';
+    const conflictingProposalRows = draft([{ original: release }, { original: limitedLater }], true);
+    expect(conflictingProposalRows.features).toEqual([]);
+    expect(conflictingProposalRows.heldFeatures).toHaveLength(1);
+    expect(conflictingProposalRows.heldFeatures?.[0]?.anchors.map(anchor => anchor.excerpt)).toEqual([
+      release,
+      limitedLater,
+    ]);
+    const laterSeparateRelease = draft([{ original: scheduled }, { original: release }], true);
+    expect(laterSeparateRelease.heldFeatures).toBeUndefined();
+    expect(laterSeparateRelease.features).toHaveLength(1);
+    expect(laterSeparateRelease.features[0]?.summary).toBe(release);
+    const launchOnForecastDate = 'On March 1, 2020, Linear officially released CSV export.';
+    expect(draft([{ original: scheduled }, { original: launchOnForecastDate }]).features[0]?.availability?.stage).toBe(
+      'RELEASED'
+    );
+    const access = 'Only workspace administrators in Canada can use CSV export.';
+    const cap = 'Exports are capped at 500 rows per day.';
+    expect(
+      draft([{ original: `${beta} ${access} ${cap}`, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt
+    ).toBe(`${beta} ${access} ${cap}`);
+    expect(
+      draft([
+        { original: scheduled },
+        { original: `${releaseWithRestriction} ${access}`, excerpt: releaseWithRestriction },
+      ]).features
+    ).toEqual([]);
+
     const earlierThanForecast = 'On February 2, 2020, Linear launched CSV export.';
     expect(
       draft([{ original: postAndTargetDate }, { original: earlierThanForecast }]).features[0]?.availability
     ).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: earlierThanForecast } });
     for (const original of [
       release,
+      'Linear CSV export was released to all customers on April 2, 2020.',
       'Linear는 2020년 4월 2일에 CSV export를 정식 출시했습니다.',
       'On April 2, 2020, Linear made CSV export generally available to all customers.',
       'On 2 April 2020, Linear released CSV export to all customers.',

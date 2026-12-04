@@ -3,6 +3,11 @@
 import type { NormalizedResearchSource, ResearchAnchor, ResearchFeatureAvailability } from '@darun/products-domain';
 import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 
+export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
+export type ResearchAvailabilityAnchor = ResearchAnchor & {
+  availabilityHold?: (typeof researchAvailabilityHolds)[number];
+};
+
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 const betaTransition =
   /\b(?:out of beta|graduat\w* from beta|no longer in beta|formerly in beta)\b|베타(?:를)?\s*(?:종료하고|마치고)/iu;
@@ -12,9 +17,9 @@ const beta = /\b(?:beta|early access)\b|베타|얼리\s*액세스/iu;
 const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
-  /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program))\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
+  /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program))\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,75}\bonly\b|\bonly\b[^.!?]{0,75}\b(?:can (?:use|access|participate)|(?:have|has) access|eligible)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)/iu;
 const planned =
-  /\b(?:upcoming|coming (?:soon|next|in|on)|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled) (?:for|to)|plans? to|set to|expected to|not yet|(?:release|launch) date|(?:launches|releases|rolls out|goes live|ships) (?:on|in|next)|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|add|introduce|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
+  /\b(?:upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|target (?:date|release)|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled) (?:for|to)|plans? to|set to|expected to|not yet|(?:release|launch) date|(?:launches|releases|rolls out|goes live|ships) (?:on|in|next)|(?:will|would)\b[^.!?]{0,60}\b(?:available|release[ds]?|launch(?:ed)?|support(?:ed)?|roll out|ship|go live|add|introduce|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const released =
   /\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:released|launched)\b)\b|정식\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다/iu;
 const negatedRelease = /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when)\b|(?:미출시|아니|않|취소|중단)/iu;
@@ -115,7 +120,7 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
       .map(suffix => `${product}${suffix} `)
       .find(prefix => text.startsWith(prefix));
     const formalPredicate =
-      /^(?:(?:is|are|was|were) (?:now )?(?:generally available|officially released)|(?:has|have) (?:now )?(?:reached|entered) general availability|정식 (?:출시|공개|제공))/u;
+      /^(?:(?:is|are|was|were) (?:now )?(?:generally available|officially released|released to all (?:users|customers|workspaces))|(?:has|have) (?:now )?(?:reached|entered) general availability|정식 (?:출시|공개|제공))/u;
     if (!productSubject) {
       const predicate = featurePredicate(text, feature);
       if (!predicate || !formalPredicate.test(predicate)) return false;
@@ -143,29 +148,44 @@ function findFeatureRelease(excerpt: string, featureName: string, productName: s
   });
 }
 
-function currentRelease(release: ResearchAnchor, earlier: ResearchAnchor): boolean {
+function currentRelease(release: ResearchAnchor, earlier: ResearchFeatureAvailability): boolean {
   const releaseDate = quotedDateRange(release.excerpt);
-  const earlierText = normalizeDayFirstDate(earlier.excerpt);
+  const earlierText = normalizeDayFirstDate(earlier.anchor.excerpt);
   const statedDate = leadingDate.exec(earlierText)?.[0];
   const earlierDate = quotedDateRange(statedDate ?? earlierText);
-  if (releaseDate || earlierDate) return Boolean(releaseDate && earlierDate && releaseDate[0] > earlierDate[1]);
+  if (releaseDate && earlierDate) {
+    return (
+      releaseDate[0] > earlierDate[1] ||
+      (earlier.stage === 'PLANNED' && !statedDate && releaseDate[0] === earlierDate[1])
+    );
+  }
+  if (releaseDate || earlierDate) return false;
   return (
-    release.sourceId === earlier.sourceId &&
+    release.sourceId === earlier.anchor.sourceId &&
     (betaTransition.test(release.excerpt) || followsEarlierStage.test(release.excerpt))
   );
 }
 
-function sourceContexts(anchor: ResearchAnchor, source: NormalizedResearchSource): string[] {
+type ClassifiedExcerpt = { excerpt: string; stage: ResearchFeatureAvailability['stage'] | undefined };
+
+function sourceContexts(anchor: ResearchAvailabilityAnchor, source: NormalizedResearchSource): ClassifiedExcerpt[] {
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
     const parts = Array.from(sentences.segment(normalizeReviewedResearchText(passage)), item => item.segment.trim());
-    return parts.flatMap((sentence, index) => {
+    return parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       if (!sentence.includes(anchor.excerpt)) return [];
+      const detected = classify(sentence);
+      const stage = !detected || detected === 'RELEASED' ? (anchor.availabilityHold ?? detected) : detected;
+      if (stage === 'LIMITED_BETA') {
+        return [{ excerpt: parts.slice(index).join(' '), stage }];
+      }
       const next = parts[index + 1];
       const addsRestriction =
         next &&
-        ((continuation.test(next) && (betaAudience.test(next) || restrictedAvailability.test(next))) ||
-          (classify(sentence) === 'LIMITED_BETA' && eligibility.test(next)));
-      return [addsRestriction ? `${sentence} ${next}` : sentence];
+        continuation.test(next) &&
+        (betaAudience.test(next) || eligibility.test(next) || restrictedAvailability.test(next));
+      return addsRestriction
+        ? [{ excerpt: `${sentence} ${next}`, stage: stage === 'PLANNED' ? stage : ('REVIEW_REQUIRED' as const) }]
+        : [{ excerpt: sentence, stage }];
     });
   });
 }
@@ -173,7 +193,7 @@ function sourceContexts(anchor: ResearchAnchor, source: NormalizedResearchSource
 export function determineResearchFeatureAvailability(
   featureName: string,
   productName: string,
-  anchors: ResearchAnchor[],
+  anchors: ResearchAvailabilityAnchor[],
   sources: Map<string, NormalizedResearchSource>
 ): ResearchFeatureAvailability | undefined {
   const held: ResearchFeatureAvailability[] = [];
@@ -182,14 +202,17 @@ export function determineResearchFeatureAvailability(
     const source = sources.get(anchor.sourceId);
     if (!source) continue;
     const contexts = sourceContexts(anchor, source);
-    const excerpts = contexts.length > 0 ? contexts : [anchor.excerpt];
-    const states = excerpts.map(excerpt => ({ stage: classify(excerpt), excerpt }));
+    const { sourceId, productScope } = anchor;
+    const states =
+      contexts.length > 0
+        ? contexts
+        : [{ excerpt: anchor.excerpt, stage: classify(anchor.excerpt) ?? anchor.availabilityHold }];
     for (const { stage, excerpt } of states) {
-      if (stage && stage !== 'RELEASED') held.push({ stage, anchor: { ...anchor, excerpt } });
+      if (stage && stage !== 'RELEASED') held.push({ stage, anchor: { sourceId, productScope, excerpt } });
     }
     if (anchor.productScope === 'TARGET' && states.every(({ stage }) => stage === 'RELEASED')) {
       const release = findFeatureRelease(anchor.excerpt, featureName, productName)?.trim();
-      if (release) releases.push({ stage: 'RELEASED', anchor: { ...anchor, excerpt: release } });
+      if (release) releases.push({ stage: 'RELEASED', anchor: { sourceId, productScope, excerpt: release } });
     }
   }
   return (
@@ -198,7 +221,7 @@ export function determineResearchFeatureAvailability(
         candidate =>
           (candidate.anchor.productScope !== 'TARGET' &&
             sources.get(candidate.anchor.sourceId)?.relationToInput === 'EXTERNAL') ||
-          currentRelease(release.anchor, candidate.anchor)
+          currentRelease(release.anchor, candidate)
       )
     ) ??
     held.find(candidate => candidate.stage === 'LIMITED_BETA') ??
