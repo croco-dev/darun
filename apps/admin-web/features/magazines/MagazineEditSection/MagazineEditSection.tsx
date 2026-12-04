@@ -18,6 +18,7 @@ import {
 import { Button } from '@darun/ui';
 import {
   AdminActions,
+  AdminConfirmDialog,
   AdminEmptyState,
   AdminErrorState,
   AdminField,
@@ -109,6 +110,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [saved, setSaved] = useState(values);
   const [publishedAt, setPublishedAt] = useState(magazine.publishedAt);
   const [busy, setBusy] = useState<'save' | 'publish' | 'reload' | null>(null);
+  const [publishConfirmOpened, setPublishConfirmOpened] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   const fieldErrors = getMagazineLengthErrors({ title: values.title.trim(), summary: values.summary });
@@ -315,7 +317,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       className="flex flex-col gap-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-dark-900">{publishedAt ? '발행됨' : '초안(미발행)'}</p>
+        <p className="text-sm font-medium text-foreground">{publishedAt ? '발행됨' : '초안(미발행)'}</p>
         {publishedAt && (
           <a
             href={`https://darun.io/ko/magazines/${encodeURIComponent(magazine.slug)}`}
@@ -353,10 +355,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             src={values.backgroundImageUrl}
             alt="매거진 배경 이미지"
             referrerPolicy="no-referrer"
-            className="max-h-48 max-w-full rounded-lg border border-dark-200 object-contain"
+            className="max-h-48 max-w-full rounded-lg border border-border object-contain"
           />
         ) : (
-          <p className="text-sm text-dark-600">배경 이미지 없음</p>
+          <p className="text-sm text-muted-foreground">배경 이미지 없음</p>
         )}
         <AdminField label="배경 이미지 파일" error={backgroundError} className="w-full min-w-0 max-w-sm">
           <AdminInput
@@ -376,12 +378,16 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             배경 이미지 제거
           </Button>
         )}
-        <output aria-label="배경 이미지 업로드" aria-atomic="true" className="text-sm text-dark-600 empty:sr-only">
+        <output
+          aria-label="배경 이미지 업로드"
+          aria-atomic="true"
+          className="text-sm text-muted-foreground empty:sr-only"
+        >
           {backgroundUploading ? '배경 이미지를 업로드하고 있습니다. 완료 후 저장할 수 있습니다.' : ''}
         </output>
       </section>
       <section aria-label="본문" className="min-w-0">
-        <h2 className="mb-2 text-sm font-medium text-dark-900">본문</h2>
+        <h2 className="mb-2 text-sm font-medium text-foreground">본문</h2>
         <Editor
           value={values.content}
           prepareHeadingAnchors={prepareMagazineEditorContent}
@@ -402,29 +408,29 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         />
       )}
       {dirty && !conflict && (
-        <p className="text-sm text-dark-600">
+        <p className="text-sm text-muted-foreground">
           {publishedAt
             ? '저장하면 변경 내용이 공개 글에 반영됩니다.'
             : '저장하지 않은 변경사항이 있습니다. 발행 전에 저장해주세요.'}
         </p>
       )}
       {imageUploading && (
-        <p role="status" className="text-sm text-dark-600">
+        <p role="status" className="text-sm text-muted-foreground">
           본문 이미지를 업로드하고 있습니다. 완료 후 저장할 수 있습니다.
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-cherry-700">
+        <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="text-sm text-leaf-700">
+        <p role="status" className="text-sm text-success">
           {message}
         </p>
       )}
       {conflict && (
-        <section aria-label="저장 충돌 확인" className="flex min-w-0 flex-col gap-3 rounded border border-dark-200 p-4">
+        <section aria-label="저장 충돌 확인" className="flex min-w-0 flex-col gap-3 rounded border border-border p-4">
           <p className="text-sm">다른 곳에서 저장한 내용과 내 초안을 확인한 뒤 기준을 선택해주세요.</p>
           <Button type="button" disabled={!!busy || uploading} onClick={() => void readLatest()}>
             {busy === 'reload' ? '확인 중...' : '최신 저장본 확인'}
@@ -443,10 +449,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
                   src={latest.backgroundImageUrl}
                   alt="최신 저장본 배경 이미지"
                   referrerPolicy="no-referrer"
-                  className="max-h-48 max-w-full self-start rounded-lg border border-dark-200 object-contain"
+                  className="max-h-48 max-w-full self-start rounded-lg border border-border object-contain"
                 />
               ) : (
-                <p className="text-sm text-dark-600">최신 저장본에 배경 이미지가 없습니다.</p>
+                <p className="text-sm text-muted-foreground">최신 저장본에 배경 이미지가 없습니다.</p>
               )}
               <Editor
                 value={latest.content ?? ''}
@@ -493,21 +499,39 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             />
           )}
         </DraftPreview>
-        <Button type="submit" variant="contained" color="primary" disabled={!!busy || uploading || !dirty || conflict}>
+        <Button
+          type="submit"
+          variant="contained"
+          color={dirty ? 'primary' : 'secondary'}
+          disabled={!!busy || uploading || !dirty || conflict}
+        >
           {busy === 'save' ? '저장 중...' : '저장'}
         </Button>
         {!publishedAt && (
           <Button
             type="button"
             variant="contained"
-            color="primary"
+            color={dirty ? 'secondary' : 'primary'}
             disabled={!!busy || uploading || dirty || conflict}
-            onClick={() => void publishMagazine()}
+            onClick={() => setPublishConfirmOpened(true)}
           >
             {busy === 'publish' ? '발행 중...' : '발행'}
           </Button>
         )}
       </AdminActions>
+      <AdminConfirmDialog
+        opened={publishConfirmOpened}
+        tone="primary"
+        title={`‘${values.title}’ 매거진을 발행할까요?`}
+        confirmLabel="매거진 발행"
+        onConfirm={() => {
+          setPublishConfirmOpened(false);
+          void publishMagazine();
+        }}
+        onCancel={() => setPublishConfirmOpened(false)}
+      >
+        <p>발행하면 서비스의 매거진에 공개됩니다. 관리 화면에서는 발행을 취소할 수 없습니다.</p>
+      </AdminConfirmDialog>
     </form>
   );
 }

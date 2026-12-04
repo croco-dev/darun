@@ -13,6 +13,8 @@ export type AdminConfirmDialogProps = {
   confirmLabel: string;
   cancelLabel?: string;
   pending?: boolean;
+  /** `primary` marks actions that expose content (publishing) rather than remove it. */
+  tone?: 'danger' | 'primary';
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -24,17 +26,25 @@ export function AdminConfirmDialog({
   confirmLabel,
   cancelLabel = '취소',
   pending = false,
+  tone = 'danger',
   onConfirm,
   onCancel,
 }: AdminConfirmDialogProps) {
   return (
     <AdminModal opened={opened} onClose={pending ? () => undefined : onCancel} title={title} maxWidth="max-w-md">
-      <div className="grid gap-3 text-sm text-dark-700">{children}</div>
+      <div className="grid gap-3 text-sm text-muted-foreground">{children}</div>
       <AdminActions>
         <Button type="button" variant="contained" color="secondary" size="sm" disabled={pending} onClick={onCancel}>
           {cancelLabel}
         </Button>
-        <Button type="button" color="danger" size="sm" disabled={pending} onClick={onConfirm}>
+        <Button
+          type="button"
+          variant={tone === 'primary' ? 'contained' : undefined}
+          color={tone}
+          size="sm"
+          disabled={pending}
+          onClick={onConfirm}
+        >
           {confirmLabel}
         </Button>
       </AdminActions>

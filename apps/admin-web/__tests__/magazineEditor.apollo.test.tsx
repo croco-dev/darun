@@ -7,6 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
 import { installPreviewDialog, openDraftPreview } from './fixtures/draftPreview';
 
+function confirmPublish() {
+  fireEvent.click(screen.getByRole('button', { name: '발행' }));
+  const dialog = screen.getByRole('dialog', { name: /매거진을 발행할까요/ });
+  fireEvent.click(within(dialog).getByRole('button', { name: '매거진 발행' }));
+}
+
 const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));
 vi.mock('@darun/utils-image-upload', () => ({
   useImageUpload: () => ({ upload }),
@@ -529,7 +535,7 @@ describe('magazine draft editor with real Apollo operations', () => {
     expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: '본문' }).value).toBe(
       '<h2>새 본문</h2><p>내용</p>'
     );
-    fireEvent.click(screen.getByRole('button', { name: '발행' }));
+    confirmPublish();
     const publish = await fixture.take('PublishMagazineOnAdminEditor');
     expect(publish.variables).toEqual({
       input: { slug: 'draft-a', expectedRevision: 1 },
@@ -579,17 +585,30 @@ describe('magazine draft editor with real Apollo operations', () => {
     expect(screen.getByText('초안(미발행)')).toBeTruthy();
   });
 
-  it('keeps a failed publication as a draft and can retry it', async () => {
+  it('does not publish when the confirmation is cancelled', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');
     await flush(() => query.resolve({ tempMagazineBySlug: draft }));
     fireEvent.click(screen.getByRole('button', { name: '발행' }));
+    const dialog = screen.getByRole('dialog', { name: /매거진을 발행할까요/ });
+    expect(dialog.textContent).toContain('발행을 취소할 수 없습니다');
+    fireEvent.click(within(dialog).getByRole('button', { name: '취소' }));
+    expect(screen.queryByRole('dialog', { name: /매거진을 발행할까요/ })).toBeNull();
+    expect(fixture.requests.some(r => r.name === 'PublishMagazineOnAdminEditor')).toBe(false);
+    expect(screen.getByText('초안(미발행)')).toBeTruthy();
+  });
+
+  it('keeps a failed publication as a draft and can retry it', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    confirmPublish();
     const publish = await fixture.take('PublishMagazineOnAdminEditor');
     await flush(() => publish.fail());
     expect(screen.getByRole('alert').textContent).toContain('저장된 초안은 유지');
     expect(screen.getByText('초안(미발행)')).toBeTruthy();
     expect(screen.queryByRole('link', { name: '공개 글 보기' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: '발행' }));
+    confirmPublish();
     const retry = await fixture.take('PublishMagazineOnAdminEditor');
     await flush(() =>
       retry.resolve({
@@ -626,7 +645,8 @@ it.each(['save', 'publish'] as const)(
       fireEvent.change(screen.getByLabelText('글 제목'), {
         target: { value: 'B의 초안' },
       });
-    fireEvent.click(screen.getByRole('button', { name: action === 'save' ? '저장' : '발행' }));
+    if (action === 'save') fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    else confirmPublish();
     const attempt = await fixture.take(
       action === 'save' ? 'EditMagazineOnAdminEditor' : 'PublishMagazineOnAdminEditor'
     );
@@ -662,7 +682,8 @@ it.each(['save', 'publish'] as const)(
     expect(screen.getByLabelText<HTMLInputElement>('글 제목').value).toBe(
       action === 'save' ? 'B의 초안' : 'A의 최신 제목'
     );
-    fireEvent.click(screen.getByRole('button', { name: action === 'save' ? '저장' : '발행' }));
+    if (action === 'save') fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    else confirmPublish();
     const retry = await fixture.take(action === 'save' ? 'EditMagazineOnAdminEditor' : 'PublishMagazineOnAdminEditor');
     expect(retry.variables.input).toMatchObject({ expectedRevision: 4 });
     if (action === 'save')

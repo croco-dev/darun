@@ -88,7 +88,7 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
       unlockScroll();
       previousActiveElementRef.current?.focus();
     };
-  }, [opened]);
+  }, [opened, stackToken]);
 
   if (!hasOpened) {
     return null;
