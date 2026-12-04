@@ -61,17 +61,21 @@ function mentionsName(words: string, name: string): boolean {
   );
 }
 
-function pathProductName(segment: string | undefined): string {
+function decodePathSegment(segment: string): string {
   try {
-    return segment ? productWords(decodeURIComponent(segment)) : '';
+    return decodeURIComponent(segment);
   } catch {
     return '';
   }
 }
 
+function pathProductName(segment: string | undefined): string {
+  return segment ? productWords(decodePathSegment(segment)) : '';
+}
+
 function productPath(url: URL): { name: string; explicit: boolean } {
   const segments = url.pathname.split('/').filter(Boolean);
-  const productIndex = segments.findIndex(segment => /^products?$/i.test(segment));
+  const productIndex = segments.findIndex(segment => /^products?$/i.test(decodePathSegment(segment)));
   const explicit = productIndex >= 0;
   const segment = explicit ? segments[productIndex + 1] : segments.length === 1 ? segments[0] : undefined;
   return { name: pathProductName(segment), explicit };
