@@ -1,6 +1,7 @@
 import type { ResearchAnchor } from '@darun/products-domain';
 
 export type FeatureProductScope = NonNullable<ResearchAnchor['productScope']> | 'OTHER';
+type AttributionPurpose = 'support' | 'comparison';
 
 const koreanParticles = ['은', '는', '이', '가', '을', '를', '와', '과', '에서', '으로', '로', '에', '도', '의', '만'];
 const contrastingAttribution = /\b(?:whereas|unlike|except|difference between|only product)\b|제외|달리/u;
@@ -67,6 +68,34 @@ function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl:
   return sourceName !== inputName && containsName(citedName, sourceName);
 }
 
+function needsTargetAttributionReview(
+  excerpt: string,
+  excerptWords: string,
+  names: string[],
+  competingNames: string[],
+  purpose: AttributionPurpose
+): boolean {
+  const limitedToAnotherProduct = competingNames.some(
+    product =>
+      exclusivePrefixes.some(prefix => mentionsName(excerptWords, `${prefix}${product}`)) ||
+      [' 전용', '에서만', '만 지원'].some(suffix => containsName(excerptWords, `${product}${suffix}`))
+  );
+  // 비교 근거에는 첫 절의 주어가 대상 제품인 부정 진술도 사용할 수 있다.
+  const firstClause = purpose === 'comparison' ? productWords(excerpt.split(comparisonClauseBoundary, 1)[0]!) : '';
+  const startsWithTarget = !competingNames.length && names.some(product => startsWithSubject(firstClause, product));
+  const directlyAttributedDenial = startsWithTarget && negativeAttribution.test(firstClause);
+  const comparisonNeedsReview =
+    purpose === 'comparison' && !(startsWithTarget && (firstClause === excerptWords || directlyAttributedDenial));
+  return (
+    comparisonNeedsReview ||
+    contrastingAttribution.test(excerptWords) ||
+    (negativeAttribution.test(excerptWords) && !directlyAttributedDenial) ||
+    /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
+    limitedToAnotherProduct ||
+    !sharesAttribution(excerptWords, [...new Set(names)])
+  );
+}
+
 export function createFeatureProductScope(inputUrl: URL, name: string, identitySources: string[]) {
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
@@ -95,7 +124,7 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     rawNames: unknown,
     excerpt: string,
     sourceUrl: string,
-    purpose: 'support' | 'comparison' = 'support'
+    purpose: AttributionPurpose = 'support'
   ): FeatureProductScope | undefined => {
     const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
     if (!targetNames.size || !Array.isArray(rawNames) || !rawNames.length || rawNames.length > 5) {
@@ -113,25 +142,7 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
         return missingTarget;
       }
       const competingNames = names.filter(product => !targetNames.has(product));
-      const limitedToAnotherProduct = competingNames.some(
-        product =>
-          exclusivePrefixes.some(prefix => mentioned(`${prefix}${product}`)) ||
-          [' 전용', '에서만', '만 지원'].some(suffix => containsName(excerptWords, `${product}${suffix}`))
-      );
-      // 비교 근거에는 첫 절의 주어가 대상 제품인 부정 진술도 사용할 수 있다.
-      const firstClause = purpose === 'comparison' ? productWords(excerpt.split(comparisonClauseBoundary, 1)[0]!) : '';
-      const startsWithTarget = !competingNames.length && names.some(product => startsWithSubject(firstClause, product));
-      const directlyAttributedDenial = startsWithTarget && negativeAttribution.test(firstClause);
-      const comparisonNeedsReview =
-        purpose === 'comparison' && !(startsWithTarget && (firstClause === excerptWords || directlyAttributedDenial));
-      const needsReview =
-        comparisonNeedsReview ||
-        contrastingAttribution.test(excerptWords) ||
-        (negativeAttribution.test(excerptWords) && !directlyAttributedDenial) ||
-        /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
-        limitedToAnotherProduct ||
-        !sharesAttribution(excerptWords, [...new Set(names)]);
-      if (!needsReview) return 'TARGET';
+      if (!needsTargetAttributionReview(excerpt, excerptWords, names, competingNames, purpose)) return 'TARGET';
       return competingNames.length ? missingTarget : 'UNCONFIRMED';
     }
     if ([...targetNames].some(mentioned)) return missingTarget;

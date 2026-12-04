@@ -64,11 +64,11 @@ export function ResearchFeatureSourceComparisons({
   pending,
   children,
 }: {
-  id: string;
-  comparisons: ResearchSourceComparison[];
-  sources: ReadonlyMap<string, ResearchSource>;
-  pending: boolean;
-  children: ReactNode;
+  readonly id: string;
+  readonly comparisons: readonly ResearchSourceComparison[];
+  readonly sources: ReadonlyMap<string, ResearchSource>;
+  readonly pending: boolean;
+  readonly children: ReactNode;
 }) {
   return (
     <section
@@ -79,8 +79,8 @@ export function ResearchFeatureSourceComparisons({
         출처별 설명 비교
       </h3>
       {pending && <p className="font-medium">판단 보류 · 출처별 설명을 확인해 주세요.</p>}
-      {comparisons.map(({ kind, anchors }, index) => (
-        <div key={index}>
+      {comparisons.map(({ kind, anchors }) => (
+        <div key={JSON.stringify(anchors.map(({ sourceId, excerpt }) => [sourceId, excerpt]))}>
           <p className="mb-2 font-medium">
             {kind === 'CONFLICT' && '상충 여부를 확인할 발췌'}
             {kind === 'DIFFERENT_CONDITIONS' && '출처에 나온 적용 조건'}

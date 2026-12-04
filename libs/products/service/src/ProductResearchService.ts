@@ -437,6 +437,17 @@ function featureContentWords(text: string): string[] {
   return (text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(word => !commonScopeWords.has(word));
 }
 
+function readFeatureSourceComparison(pair: unknown, field: string) {
+  if (!pair || typeof pair !== 'object' || Array.isArray(pair) || Object.keys(pair).length !== 2) {
+    throw new Error(`${field}의 형식이 유효하지 않습니다.`);
+  }
+  const { kind, anchors } = pair as { kind?: unknown; anchors?: unknown };
+  if ((kind !== 'CONFLICT' && kind !== 'DIFFERENT_CONDITIONS') || !Array.isArray(anchors) || anchors.length !== 2) {
+    throw new Error(`${field}의 비교 근거가 유효하지 않습니다.`);
+  }
+  return { kind, anchors };
+}
+
 function excerptsNameSameFeature(featureName: string, first: string, second: string): boolean {
   const nameWords = featureContentWords(featureName);
   const firstWords = new Set(featureContentWords(first));
@@ -955,17 +966,12 @@ export class ProductResearchService {
 
     const comparisons = new Map<string, ResearchFeatureSourceComparison>();
     for (const [index, pair] of raw.entries()) {
-      if (!pair || typeof pair !== 'object' || Array.isArray(pair) || Object.keys(pair).length !== 2) {
-        throw new Error(`${field}[${index}]의 형식이 유효하지 않습니다.`);
-      }
-      const { kind, anchors } = pair as { kind?: unknown; anchors?: unknown };
-      if ((kind !== 'CONFLICT' && kind !== 'DIFFERENT_CONDITIONS') || !Array.isArray(anchors) || anchors.length !== 2) {
-        throw new Error(`${field}[${index}]의 비교 근거가 유효하지 않습니다.`);
-      }
+      const pairField = `${field}[${index}]`;
+      const { kind, anchors } = readFeatureSourceComparison(pair, pairField);
       const [first, second] = ProductResearchService.validateAnchors(
         anchors,
         sourceById,
-        `${field}[${index}]`,
+        pairField,
         (names, excerpt, url) => classifyFeatureAnchor(names, excerpt, url, 'comparison')
       );
       if (
@@ -975,9 +981,9 @@ export class ProductResearchService {
         first.excerpt === second.excerpt
       )
         continue;
-      const key = JSON.stringify(
-        [first, second].map(anchor => JSON.stringify([anchor.sourceId, anchor.excerpt])).sort()
-      );
+      const firstKey = JSON.stringify([first.sourceId, first.excerpt]);
+      const secondKey = JSON.stringify([second.sourceId, second.excerpt]);
+      const key = JSON.stringify(firstKey < secondKey ? [firstKey, secondKey] : [secondKey, firstKey]);
       const groundedTargetAndFeature =
         first.productScope === 'TARGET' &&
         second.productScope === 'TARGET' &&

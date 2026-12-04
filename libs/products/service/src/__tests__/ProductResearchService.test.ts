@@ -81,7 +81,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
     const first = { sourceId: 's1', excerpt: firstExcerpt, productNames: ['Linear'] };
     const second = { sourceId: 'pricing', excerpt: secondExcerpt, productNames: ['Linear'] };
     const raw = llmPayload();
-    const build = (anchors: (typeof first)[], extra?: { first?: string; second?: string }) =>
+    const build = (
+      anchors: (typeof first)[],
+      extra?: { first?: string; second?: string; comparisons?: { kind: string; anchors: (typeof first)[] }[] }
+    ) =>
       ProductResearchService.buildDraftValidator({
         raw: {
           ...raw,
@@ -91,7 +94,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               name: featureName,
               summary: 'Export data as CSV.',
               anchors: [first],
-              sourceComparisons: [{ kind, anchors }],
+              sourceComparisons: extra?.comparisons ?? [{ kind, anchors }],
             },
             raw.features[0],
           ],
@@ -124,6 +127,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
     expect(draft.features[1]?.sourceComparisons).toEqual([]);
     expect(build([first, first]).features[0]?.sourceComparisons).toEqual([]);
+    expect(
+      build([first, second], {
+        comparisons: [
+          { kind, anchors: [first, second] },
+          { kind, anchors: [second, first] },
+        ],
+      }).features[0]?.sourceComparisons
+    ).toEqual(draft.features[0]?.sourceComparisons);
     expect(
       build([first, { ...second, excerpt: otherProductExcerpt, productNames: ['Calendar'] }], {
         second: otherProductExcerpt,
