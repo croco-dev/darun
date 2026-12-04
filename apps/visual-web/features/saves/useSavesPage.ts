@@ -19,11 +19,13 @@ import { VISUAL_SAVES_PAGE_SIZE } from './saveDocuments';
 import { useVisualAccount } from './useVisualAccount';
 
 export type SavesTab = 'screenshots' | 'flows';
+type SavesTabStatus = 'loading' | 'login-required' | 'error' | 'loaded';
 
 export type SavesPageState = {
   tab: SavesTab;
   onTabChange: (tab: SavesTab) => void;
   user: ReturnType<typeof useVisualAccount>;
+  totalCounts: Record<SavesTab, number | null>;
 } & (
   | { status: 'loading' }
   | { status: 'login-required' }
@@ -34,8 +36,6 @@ export type SavesPageState = {
       onTabChange: (tab: SavesTab) => void;
       screenshotCards: ScreenshotCard[];
       flowCards: FlowCard[];
-      screenshotTotalCount: number;
-      flowTotalCount: number;
       hasNextPage: boolean;
       loadingMore: boolean;
       loadMoreError: boolean;
@@ -108,6 +108,10 @@ function appendSavedCards<T extends { id: string }>(previous: T[], incoming: T[]
   ];
 }
 
+function confirmedTotalCount(status: SavesTabStatus, totalCount: number, showCounts: boolean): number | null {
+  return showCounts && status === 'loaded' ? totalCount : null;
+}
+
 function isUnauthorized(error: unknown): boolean {
   if (error === null || typeof error !== 'object') {
     return false;
@@ -146,7 +150,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
   const searchParams = useSearchParams();
   const navigate = useNavigate();
   const tab = isSavesTabValue(searchParams.get('tab')) ? readSavesTabParam(searchParams) : initialTab;
-  const [statuses, setStatuses] = useState<Record<SavesTab, 'loading' | 'login-required' | 'error' | 'loaded'>>({
+  const [statuses, setStatuses] = useState<Record<SavesTab, SavesTabStatus>>({
     screenshots: 'loading',
     flows: 'loading',
   });
@@ -347,26 +351,29 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     onLoadMore();
   }, [tab, onLoadMore]);
 
-  if (status === 'loading') {
-    return { status: 'loading', tab, onTabChange, user };
-  }
-  if (status === 'login-required') {
-    return { status: 'login-required', tab, onTabChange, user };
+  const showCounts = account != null && account === dataAccount && status !== 'login-required';
+  const pageState = {
+    tab,
+    onTabChange,
+    user,
+    totalCounts: {
+      screenshots: confirmedTotalCount(statuses.screenshots, screenshotTotalCount, showCounts),
+      flows: confirmedTotalCount(statuses.flows, flowTotalCount, showCounts),
+    },
+  };
+  if (status === 'loading' || status === 'login-required') {
+    return { ...pageState, status };
   }
   if (status === 'error') {
-    return { status: 'error', retry, tab, onTabChange, user };
+    return { ...pageState, status, retry };
   }
   const loadingMore = tab === 'screenshots' ? screenshotLoadingMore : flowLoadingMore;
   const loadMoreError = tab === 'screenshots' ? screenshotLoadMoreError : flowLoadMoreError;
   return {
+    ...pageState,
     status: 'loaded',
-    user,
-    tab,
-    onTabChange,
     screenshotCards,
     flowCards,
-    screenshotTotalCount,
-    flowTotalCount,
     hasNextPage: tab === 'screenshots' ? screenshotHasNext : flowHasNext,
     loadingMore,
     loadMoreError,

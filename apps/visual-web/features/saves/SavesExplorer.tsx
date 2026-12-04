@@ -238,6 +238,7 @@ export function SavesExplorer() {
       >
         {TABS.map(({ value, label }, index) => {
           const selected = state.tab === value;
+          const totalCount = state.totalCounts[value];
           return (
             <button
               key={value}
@@ -262,11 +263,7 @@ export function SavesExplorer() {
               className="min-h-11 rounded-full border border-dark-150 bg-white px-4 py-2 text-sm font-semibold text-dark-600 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 aria-selected:border-dark-900 aria-selected:bg-dark-900 aria-selected:font-bold aria-selected:text-white"
             >
               {label}
-              {state.status === 'loaded' && (
-                <span className="ml-1 tabular-nums">
-                  ({value === 'screenshots' ? state.screenshotTotalCount : state.flowTotalCount})
-                </span>
-              )}
+              {totalCount !== null && <span className="ml-1 tabular-nums">({totalCount})</span>}
             </button>
           );
         })}
@@ -320,7 +317,7 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
   }
 
   const cards = state.tab === 'screenshots' ? state.screenshotCards : state.flowCards;
-  const totalCount = state.tab === 'screenshots' ? state.screenshotTotalCount : state.flowTotalCount;
+  const totalCount = state.totalCounts[state.tab];
   const emptyLabel = state.tab === 'screenshots' ? '저장한 화면이 없어요.' : '저장한 플로우가 없어요.';
 
   return (

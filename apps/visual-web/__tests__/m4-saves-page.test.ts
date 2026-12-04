@@ -88,12 +88,12 @@ async function signIn(id: string | null, email = id ? `${id}@example.test` : '')
 function deferred<T>() {
   return Promise.withResolvers<T>();
 }
-function connection(kind: 'screenshots' | 'flows', hasNextPage = false) {
+function connection(kind: 'screenshots' | 'flows', hasNextPage = false, totalCount = 0) {
   return {
     data: {
       [kind === 'screenshots' ? 'myVisualSavedScreenshots' : 'myVisualSavedFlows']: {
         edges: [],
-        totalCount: 0,
+        totalCount,
         pageInfo: {
           hasNextPage,
           endCursor: hasNextPage ? `${kind}-boundary` : null,
@@ -131,10 +131,11 @@ describe('saved list tabs', () => {
   it('keeps the tab and panel connected through sign-in, loading, failure and retry', async () => {
     const screens = deferred<ReturnType<typeof connection>>();
     const flows = deferred<ReturnType<typeof connection>>();
+    const retriedFlows = deferred<ReturnType<typeof connection>>();
     mocks.query
       .mockReturnValueOnce(screens.promise)
       .mockReturnValueOnce(flows.promise)
-      .mockResolvedValueOnce(connection('flows'));
+      .mockReturnValueOnce(retriedFlows.promise);
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
@@ -153,6 +154,9 @@ describe('saved list tabs', () => {
     expect(screenPanel?.textContent).toContain('Google로 로그인');
     await signIn('A');
     expect(screenPanel?.textContent).toContain('불러오는 중');
+    await act(async () => screens.resolve(connection('screenshots', false, 4)));
+    expect(screenTab.textContent).toContain('(4)');
+    expect(flowTab.textContent).toBe('플로우');
     await act(async () => screenTab.focus());
     await act(async () => screenTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
     expect(document.activeElement).toBe(flowTab);
@@ -169,17 +173,44 @@ describe('saved list tabs', () => {
 
     await act(async () => flows.reject(new Error('flow fixture failed')));
     expect(document.activeElement).toBe(flowTab);
+    expect(screenTab.textContent).toContain('(4)');
+    expect(flowTab.textContent).toBe('플로우');
     const retry = flowPanel?.querySelector('button');
     expect(retry?.textContent).toBe('다시 시도');
     await act(async () => retry?.click());
+    expect(screenTab.textContent).toContain('(4)');
+    expect(flowTab.textContent).toBe('플로우');
+    await act(async () => retriedFlows.resolve(connection('flows')));
     expect(flowPanel?.textContent).toContain('저장한 플로우가 없어요.');
     expect(flowTab.textContent).toContain('(0)');
+    expect(screenTab.textContent).toContain('(4)');
     expect(document.activeElement).toBe(flowTab);
     expect(mocks.query.mock.calls.map(([request]) => request.query)).toEqual([
       MyVisualSavedScreenshotsDocument,
       MyVisualSavedFlowsDocument,
       MyVisualSavedFlowsDocument,
     ]);
+  });
+
+  it('shows the flow count when flows load before the selected screenshots tab', async () => {
+    const screens = deferred<ReturnType<typeof connection>>();
+    const flows = deferred<ReturnType<typeof connection>>();
+    mocks.query.mockReturnValueOnce(screens.promise).mockReturnValueOnce(flows.promise);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(createElement(SavesExplorer)));
+    const [screenTab, flowTab] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+
+    await signIn('A');
+    await act(async () => flows.resolve(connection('flows', false, 2)));
+    expect(screenTab.getAttribute('aria-selected')).toBe('true');
+    expect(screenTab.textContent).toBe('화면');
+    expect(flowTab.textContent).toContain('(2)');
+
+    await act(async () => screens.resolve(connection('screenshots')));
+    expect(screenTab.textContent).toContain('(0)');
+    expect(flowTab.textContent).toContain('(2)');
   });
 });
 
@@ -618,8 +649,7 @@ describe('saved account state', () => {
       await act(async () => requests.filter(request => request.account === 'B').forEach(request => request.respond()));
       expect(current().page).toMatchObject({
         status: 'loaded',
-        screenshotTotalCount: 2,
-        flowTotalCount: 2,
+        totalCounts: { screenshots: 2, flows: 2 },
         screenshotCards: [{ id: 'B-MyVisualSavedScreenshots-first' }],
         flowCards: [{ id: 'B-MyVisualSavedFlows-first' }],
       });
@@ -635,6 +665,7 @@ describe('saved account state', () => {
       await loadMore();
       account = 'C';
       await signIn('C');
+      expect(current().page.totalCounts).toEqual({ screenshots: null, flows: null });
       await act(async () => requests.filter(request => request.account === 'C').forEach(request => request.respond()));
       for (const [tab, operation, cards] of [
         ['screenshots', 'MyVisualSavedScreenshots', 'screenshotCards'],
