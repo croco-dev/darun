@@ -23,7 +23,9 @@ interface NavbarProps {
   onNavigate?: () => void;
 }
 
-export const navGroups = [
+type NavItem = { link: string; label: string; icon: typeof Home };
+
+export const navGroups: ReadonlyArray<{ label: string | null; items: readonly NavItem[] }> = [
   { label: null, items: [{ link: '/', label: '대시보드', icon: Home }] },
   {
     label: '콘텐츠',
@@ -50,7 +52,7 @@ export const navGroups = [
       { link: '/settings/product-tags', label: '태그 사전', icon: Tag },
     ],
   },
-] as const;
+];
 
 export const navItems = navGroups.flatMap(group => group.items);
 
