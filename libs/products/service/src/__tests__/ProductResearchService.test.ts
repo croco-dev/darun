@@ -713,6 +713,29 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Release date tracking'
     );
     expect(releaseDateTracking.features).toHaveLength(1);
+    const repeatedPreposition = 'On March 1, 2020, Linear CSV export entered private beta on Android and on iOS.';
+    expect(draft([{ original: repeatedPreposition }, { original: androidLaunch }]).features).toEqual([]);
+    const iosBeta = 'On March 1, 2020, Linear CSV export entered private beta for iOS.';
+    const androidBetaScope = 'Beta participants can access it on Android as well.';
+    const contextualPlatforms = [iosBeta, androidBetaScope].join(' ');
+    expect(
+      draft([{ original: contextualPlatforms, excerpt: iosBeta }, { original: iosLaunch }]).heldFeatures?.[0]
+        ?.availability?.anchor.excerpt
+    ).toBe(contextualPlatforms);
+    const betaMonth = 'Linear CSV export entered private beta in May 2020 for invited workspace administrators.';
+    const universalJune = 'On June 1, 2020, Linear made CSV export available to all customers.';
+    expect(draft([{ original: betaMonth }, { original: universalJune }]).features[0]?.availability?.stage).toBe(
+      'RELEASED'
+    );
+    const buildQuote = 'Linear lets release managers generate beta builds for testing.';
+    expect(draft([{ original: buildQuote }], false, 'Build generation').features).toHaveLength(1);
+    const regionAudience = 'Only workspace admins in Canada can participate.';
+    const contextualRegion = [beta, regionAudience].join(' ');
+    expect(
+      draft([{ original: contextualRegion, excerpt: beta }, { original: canadaRelease }]).features[0]?.availability
+        ?.stage
+    ).toBe('RELEASED');
+    expect(draft([{ original: contextualRegion, excerpt: beta }, { original: usRelease }]).features).toEqual([]);
     const standardPlan = 'Linear CSV export is available only for customers on the Enterprise plan.';
     expect(draft([{ original: standardPlan }]).features[0]?.anchors[0]?.excerpt).toBe(standardPlan);
     expect(draft([{ original: sibling }]).heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
@@ -806,6 +829,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       draft([{ original: ordinaryAvailability }, { original: separateBeta, scope: true }]).heldFeatures?.[0]
         ?.availability
     ).toMatchObject({ stage: 'LIMITED_BETA', anchor: { excerpt: separateBeta } });
+    for (const original of [
+      release + ' Availability is limited to invited Canadian administrators.',
+      invitation + ' ' + release,
+    ]) {
+      const result = draft([{ original, excerpt: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    }
+    const roadmap = 'Linear plans to release CSV export next month.';
+    expect(
+      draft([{ original: ordinaryAvailability }, { original: roadmap, sourceIndex: 0, excerpt: ordinaryAvailability }])
+        .heldFeatures?.[0]?.availability?.anchor
+    ).toMatchObject({ sourceId: 'claim-1', excerpt: roadmap });
     const separateAudience = 'Workspace admins in Canada are the only eligible participants.';
     expect(
       draft([{ original: `${beta} ${separateAudience}`, excerpt: beta }]).heldFeatures?.[0]?.availability
