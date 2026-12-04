@@ -43,7 +43,7 @@ const EditProductDescriptionForm = bind(
     overwriteWithDraft,
     renderPreview,
   }) => (
-    <form onSubmit={form.onSubmit(submit)} className="max-h-[75vh] overflow-y-auto">
+    <form onSubmit={form.onSubmit(submit)}>
       <div className="flex flex-col gap-2">
         {descriptionReady ? (
           <Editor

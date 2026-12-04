@@ -7,7 +7,7 @@ import { GetProductDescriptionCandidateReviewDocument } from '@darun/provider-gr
 import { Button, RefreshCw, Sparkles } from '@darun/ui';
 import { AdminInput, AdminModal } from '@darun/ui-admin';
 import DOMPurify from 'dompurify';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ProductDescriptionCandidateComparison } from './ProductDescriptionCandidateComparison';
 import { ProductDescriptionEvidencePicker } from './ProductDescriptionEvidencePicker';
 import { useGenerateProductDescriptionButton } from './useGenerateProductDescriptionButton';
@@ -48,6 +48,8 @@ interface GenerateProductDescriptionButtonProps {
   onImportCandidate?: (jobId: string) => Promise<void>;
   importReplacesDraft?: boolean;
   applyDisabled?: boolean;
+  /** Places the generate button and the less frequent tools separately; dialogs always render alongside. */
+  children?: (parts: { generate: ReactNode; chooseEvidence: ReactNode; reopenJob: ReactNode }) => ReactNode;
 }
 
 export function GenerateProductDescriptionButton({
@@ -59,6 +61,7 @@ export function GenerateProductDescriptionButton({
   onImportCandidate,
   importReplacesDraft,
   applyDisabled,
+  children,
 }: GenerateProductDescriptionButtonProps) {
   const {
     handleGenerate,
@@ -91,32 +94,79 @@ export function GenerateProductDescriptionButton({
     handleGenerate().catch(() => {});
   };
 
-  return (
-    <>
+  const generate = (
+    <Button
+      onClick={handleClick}
+      disabled={isGenerating || isApplying}
+      variant="contained"
+      color="secondary"
+      size="sm"
+      className="gap-2"
+    >
+      {isGenerating ? (
+        <RefreshCw size={16} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      ) : (
+        <Sparkles size={16} className="shrink-0" aria-hidden="true" />
+      )}
+      <span className="whitespace-nowrap">{isGenerating ? 'AI 소개 생성 중...' : 'AI 소개 생성'}</span>
+    </Button>
+  );
+  const chooseEvidence = (
+    <Button
+      type="button"
+      variant="text"
+      color="secondary"
+      size="sm"
+      onClick={() => setEvidencePicker({ address, open: true })}
+      disabled={isGenerating || isApplying}
+    >
+      생성 근거 선택
+    </Button>
+  );
+  const reopenJob = (
+    <form
+      className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center"
+      onSubmit={event => {
+        event.preventDefault();
+        void handleReopenJob();
+      }}
+    >
+      <label htmlFor={`candidate-job-id-${slug}`} className="sr-only">
+        후보 작업 ID로 다시 열기
+      </label>
+      <AdminInput
+        id={`candidate-job-id-${slug}`}
+        name="candidateJobId"
+        value={jobIdInput}
+        onChange={event => setJobIdInput(event.currentTarget.value)}
+        placeholder="후보 작업 ID로 다시 열기"
+        disabled={isReopening || isGenerating}
+        className="sm:max-w-56"
+      />
       <Button
-        onClick={handleClick}
-        disabled={isGenerating || isApplying}
-        variant="contained"
-        color="secondary"
-        className="gap-2 border-yellow-200 bg-yellow-50 text-yellow-700 active:scale-[0.98] motion-reduce:transform-none"
-      >
-        {isGenerating ? (
-          <RefreshCw size={16} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-        ) : (
-          <Sparkles size={16} className="shrink-0" aria-hidden="true" />
-        )}
-        <span className="whitespace-nowrap">{isGenerating ? 'AI 소개 생성 중...' : 'AI 소개 생성'}</span>
-      </Button>
-
-      <Button
-        type="button"
+        type="submit"
         variant="base"
         color="secondary"
-        onClick={() => setEvidencePicker({ address, open: true })}
-        disabled={isGenerating || isApplying}
+        size="sm"
+        disabled={isReopening || isGenerating || !jobIdInput.trim()}
+        className="active:scale-[0.98] motion-reduce:transform-none"
       >
-        생성 근거 선택
+        <span className="whitespace-nowrap">{isReopening ? '여는 중...' : '후보 다시 열기'}</span>
       </Button>
+    </form>
+  );
+
+  return (
+    <>
+      {children ? (
+        children({ generate, chooseEvidence, reopenJob })
+      ) : (
+        <>
+          {generate}
+          {chooseEvidence}
+          {reopenJob}
+        </>
+      )}
       {showEvidencePicker && (
         <ProductDescriptionEvidencePicker
           slug={slug}
@@ -133,27 +183,27 @@ export function GenerateProductDescriptionButton({
         maxWidth="max-w-4xl"
       >
         <div className="space-y-4">
-          <p className="text-xs text-dark-500 break-words [word-break:keep-all]">
+          <p className="text-xs text-muted-foreground break-words [word-break:keep-all]">
             {onImportCandidate
               ? importReplacesDraft
                 ? '가져오면 저장된 수정본의 본문을 후보로 교체합니다. 수정본의 이름과 요약은 유지됩니다.'
                 : '가져온 후보는 수정본에 저장됩니다. 변경을 검토한 뒤 공개할 수 있습니다.'
               : '생성된 AI 소개 초안입니다. 사실에 부합하는지 검토 후 [적용하기]를 눌러 제품 소개로 반영하세요.'}
           </p>
-          {candidateJob?.id && <p className="text-xs text-dark-500">후보 작업 ID: {candidateJob.id}</p>}
-          <p className="text-xs text-dark-500">
+          {candidateJob?.id && <p className="text-xs text-muted-foreground">후보 작업 ID: {candidateJob.id}</p>}
+          <p className="text-xs text-muted-foreground">
             현재 제품: {slug} · 후보 대상 제품 ID: {candidateJob?.productId ?? '알 수 없음'}
           </p>
           {candidateJob?.appliedAt && (
-            <p className="text-xs text-dark-500">
+            <p className="text-xs text-muted-foreground">
               과거에 적용된 후보입니다. 다시 적용해도 이후 사람 편집을 덮어쓰지 않습니다.
             </p>
           )}
           {staleApplyNotice && (
-            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3" role="alert">
-              <p className="text-xs font-semibold text-amber-800">적용 보류 · 후보의 생성 기준이 변경되었습니다.</p>
-              <p className="mt-1 text-xs text-amber-800">{staleApplyNotice}</p>
-              <p className="mt-1 text-xs text-amber-800">
+            <div className="rounded-lg border border-warning-border bg-warning-subtle p-3" role="alert">
+              <p className="text-xs font-semibold text-warning">적용 보류 · 후보의 생성 기준이 변경되었습니다.</p>
+              <p className="mt-1 text-xs text-warning">{staleApplyNotice}</p>
+              <p className="mt-1 text-xs text-warning">
                 수동 편집은 유지됩니다. 새 근거로 다시 생성한 뒤 검토해 주세요.
               </p>
             </div>
@@ -162,14 +212,14 @@ export function GenerateProductDescriptionButton({
           {isPreviewOpen && (
             <div className="space-y-2">
               {loading ? (
-                <p role="status" className="text-sm text-dark-600">
+                <p role="status" className="text-sm text-muted-foreground">
                   현재 저장 본문을 불러오는 중입니다.
                 </p>
               ) : review ? (
                 <ProductDescriptionCandidateComparison review={review} candidateHtml={candidateHtml} />
               ) : (
                 <div className="flex flex-wrap items-center gap-2" role="alert">
-                  <p className="text-sm text-dark-600">비교 자료를 불러오지 못했습니다.</p>
+                  <p className="text-sm text-destructive">비교 자료를 불러오지 못했습니다.</p>
                   <Button type="button" variant="base" size="sm" onClick={() => void refetch().catch(() => {})}>
                     다시 불러오기
                   </Button>
@@ -212,14 +262,8 @@ export function GenerateProductDescriptionButton({
             </details>
           )}
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-dark-200">
-            <Button
-              type="button"
-              variant="base"
-              onClick={closePreview}
-              disabled={isApplying}
-              className="active:scale-[0.98] motion-reduce:transform-none"
-            >
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button type="button" variant="contained" color="secondary" onClick={closePreview} disabled={isApplying}>
               <span className="whitespace-nowrap">닫기</span>
             </Button>
             <Button
@@ -245,37 +289,6 @@ export function GenerateProductDescriptionButton({
           </div>
         </div>
       </AdminModal>
-
-      <form
-        className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center"
-        onSubmit={event => {
-          event.preventDefault();
-          void handleReopenJob();
-        }}
-      >
-        <label htmlFor={`candidate-job-id-${slug}`} className="sr-only">
-          후보 작업 ID로 다시 열기
-        </label>
-        <AdminInput
-          id={`candidate-job-id-${slug}`}
-          name="candidateJobId"
-          value={jobIdInput}
-          onChange={event => setJobIdInput(event.currentTarget.value)}
-          placeholder="후보 작업 ID로 다시 열기"
-          disabled={isReopening || isGenerating}
-          className="sm:max-w-56"
-        />
-        <Button
-          type="submit"
-          variant="base"
-          color="secondary"
-          size="sm"
-          disabled={isReopening || isGenerating || !jobIdInput.trim()}
-          className="active:scale-[0.98] motion-reduce:transform-none"
-        >
-          <span className="whitespace-nowrap">{isReopening ? '여는 중...' : '후보 다시 열기'}</span>
-        </Button>
-      </form>
     </>
   );
 }

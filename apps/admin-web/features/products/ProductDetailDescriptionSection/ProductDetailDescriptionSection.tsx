@@ -47,61 +47,76 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
   return (
     <>
       <AdminPanel>
-        <AdminSectionHeader
-          title="설명"
-          className="flex-wrap [&>div]:max-w-full"
-          rightSide={
-            <div className="flex flex-wrap items-center gap-2">
-              <GenerateProductDescriptionButton
-                slug={slug}
-                descriptionJobId={descriptionJobId}
-                onJobChange={onJobChange}
-                onSaved={refreshProductTranslation}
-                onEditUsageConditions={openConditionsModal}
-                onImportCandidate={
-                  draftState?.enabled
-                    ? async jobId => {
-                        await contentDraft.importCandidate(jobId);
-                        openEditModal();
-                      }
-                    : undefined
+        <GenerateProductDescriptionButton
+          slug={slug}
+          descriptionJobId={descriptionJobId}
+          onJobChange={onJobChange}
+          onSaved={refreshProductTranslation}
+          onEditUsageConditions={openConditionsModal}
+          onImportCandidate={
+            draftState?.enabled
+              ? async jobId => {
+                  await contentDraft.importCandidate(jobId);
+                  openEditModal();
                 }
-                importReplacesDraft={Boolean(draftState?.draft)}
-                applyDisabled={
-                  !draftState || Boolean(draftState.draft && draftState.draft.baseRevision !== draftState.revision)
+              : undefined
+          }
+          importReplacesDraft={Boolean(draftState?.draft)}
+          applyDisabled={
+            !draftState || Boolean(draftState.draft && draftState.draft.baseRevision !== draftState.revision)
+          }
+        >
+          {({ generate, chooseEvidence, reopenJob }) => (
+            <>
+              <AdminSectionHeader
+                title="설명"
+                className="flex-wrap"
+                rightSide={
+                  <div className="flex flex-wrap items-center gap-2">
+                    {generate}
+                    <Button
+                      type="button"
+                      onClick={openEditModal}
+                      disabled={!draftState}
+                      variant="contained"
+                      color="primary"
+                      size="sm"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span className="whitespace-nowrap">{draftState?.enabled ? '공개 소개 수정본' : '수정'}</span>
+                      </span>
+                    </Button>
+                  </div>
                 }
               />
-              <Button type="button" onClick={openConditionsModal} variant="contained" color="secondary" size="sm">
-                사용 조건 편집
-              </Button>
-              <Button type="button" onClick={openHistory} variant="base" color="secondary" size="sm">
-                변경 이력
-              </Button>
-              <Button
-                type="button"
-                onClick={openEditModal}
-                disabled={!draftState}
-                variant="contained"
-                color="secondary"
-                size="sm"
-                className="active:scale-[0.98] motion-reduce:transform-none"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap">{draftState?.enabled ? '공개 소개 수정본' : '수정'}</span>
-                </span>
-              </Button>
-            </div>
-          }
-        />
+              <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/40 px-5 py-1.5">
+                {chooseEvidence}
+                <Button type="button" onClick={openConditionsModal} variant="text" color="secondary" size="sm">
+                  사용 조건 편집
+                </Button>
+                <Button type="button" onClick={openHistory} variant="text" color="secondary" size="sm">
+                  변경 이력
+                </Button>
+                <details className="group basis-full sm:basis-auto">
+                  <summary className="inline-flex min-h-9 cursor-pointer items-center rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-dark-100">
+                    작업 ID로 후보 열기
+                  </summary>
+                  <div className="pb-2">{reopenJob}</div>
+                </details>
+              </div>
+            </>
+          )}
+        </GenerateProductDescriptionButton>
         <AdminSectionBody>
           {contentDraft.error && (
-            <div role="alert" className="mb-2 flex items-center gap-2 text-sm">
+            <div role="alert" className="mb-2 flex items-center gap-2 text-sm text-destructive">
               수정본 상태를 불러오지 못했습니다.
               <Button
                 type="button"
                 size="sm"
-                variant="base"
+                variant="contained"
+                color="secondary"
                 onClick={() => void contentDraft.refetch().catch(() => {})}
               >
                 다시 불러오기
@@ -159,7 +174,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
         </AdminModal>
       )}
       {!draftState?.enabled && (
-        <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="설명 수정">
+        <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="설명 수정" maxWidth="max-w-4xl">
           <EditProductDescription
             slug={slug}
             onSaved={refreshProductTranslation}
