@@ -440,7 +440,7 @@ function toResearchFeatureGraph(feature: ProductResearchFeature): ResearchFeatur
     name: feature.name,
     summary: feature.summary,
     emoji: feature.emoji,
-    anchors: feature.anchors.map(toAnchorGraph),
+    anchors: [...feature.anchors, ...(feature.availability?.historicalAnchors ?? [])].map(toAnchorGraph),
     scopeAnchors: feature.scopeAnchors?.map(toAnchorGraph) ?? null,
     sourceComparisons:
       feature.sourceComparisons?.map(({ kind, anchors }) => ({

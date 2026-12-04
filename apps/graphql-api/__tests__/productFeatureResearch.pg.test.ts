@@ -238,8 +238,10 @@ suite('feature research through Apollo and PostgreSQL', () => {
       summary: 'Keep a filter at the top of a shared issue view.',
     };
     await complete(jobId, 'manual', [released, limited, excerpts[2]!], earlier, documentation);
-    expect((await jobs.findById(jobId))?.result?.features[0]?.anchors.map(anchor => anchor.excerpt)).toEqual(
-      expect.arrayContaining([released, ...earlier, documentation.excerpt])
+    const persisted = (await jobs.findById(jobId))?.result?.features[0];
+    expect(persisted?.anchors.map(anchor => anchor.excerpt)).toEqual([released, documentation.excerpt]);
+    expect(persisted?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toEqual(
+      expect.arrayContaining(earlier)
     );
     const legacyQuery = `query($jobId: ID) {
       adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
@@ -250,7 +252,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
       adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
         job {
           result {
-            features { name availability { stage } }
+            features { name anchors { excerpt } availability { stage } }
             heldFeatures { name availability { stage anchor { excerpt } } }
           }
         }
@@ -272,9 +274,16 @@ suite('feature research through Apollo and PostgreSQL', () => {
         job: {
           result: {
             features: [
-              { name: 'Pinned filters', availability: { stage: 'RELEASED' } },
+              {
+                name: 'Pinned filters',
+                anchors: expect.arrayContaining(
+                  [released, documentation.excerpt, ...earlier].map(excerpt => ({ excerpt }))
+                ),
+                availability: { stage: 'RELEASED' },
+              },
               {
                 name: 'Reminder changes',
+                anchors: [{ excerpt: excerpts[2]! }],
                 availability: null,
               },
             ],

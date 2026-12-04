@@ -44,6 +44,7 @@ const plannedAvailability =
   /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:may|might|could) (?:release|launch|ship|roll out|become available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
+const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
 const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year))\b/iu;
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
@@ -61,9 +62,12 @@ function continuesSubject(sentence: string): boolean {
   );
 }
 const usageLimit =
-  /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|daily|limits?|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
+  /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|daily|limits?|limited to (?=\d)|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
 const usageQuantity =
   /\b(\d[\d,.]*)[-\s]+(rows?|files?|requests?|exports?|downloads?|items?|records?|results?)\b(?: (?:a|per|each|every) (day|week|month|hour|workspace|account|user|export|request)\b)?/giu;
+const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개)/gu;
+const deniedAudience =
+  /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers|workspaces)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate))\b/iu;
 const genericUsageSubject =
   /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
@@ -187,6 +191,7 @@ export function classifyResearchFeatureAvailability(
     planned.test(forecast) ||
     plannedAvailability.test(forecast) ||
     plannedBeta.test(forecast) ||
+    launchesSoon.test(forecast) ||
     upcomingLabel.test(forecast) ||
     isDatedAnnouncement(forecast) ||
     (statedDate && statedDate[0] > Date.now()) ||
@@ -211,6 +216,7 @@ function limitsRollout(excerpt: string): boolean {
   return (
     initialCohort.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
+    deniedAudience.test(excerpt) ||
     restrictedAvailability.test(excerpt.replace(standardPlanRestriction, ''))
   );
 }
@@ -263,7 +269,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
       excerpt
     ) ||
     (!released.test(excerpt) &&
-      (/\b(?:announced|scheduled|set)\b[^.!?]*\bfor\b/iu.test(excerpt) ||
+      (/\b(?:announced|scheduled|set|teased)\b[^.!?]*\bfor\b/iu.test(excerpt) ||
         /\b(?:roadmap|(?:projected|targets?|targeted|expected|anticipated)\b[^.!?]*\b(?:launch|release|rollout))\b/iu.test(
           excerpt
         ) ||
@@ -348,12 +354,21 @@ const leadingDate =
   /^(?:(?:on |in |as of )?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|Q[1-4] \d{4}|[a-z]+(?: \d{1,2},?)? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[:,\s]+)/iu;
 
 const supportedPlatforms = 'ios|ipados|android|macos|windows|linux|chrome ?os|the web';
+const platformList =
+  '((' +
+  supportedPlatforms +
+  ')(?:(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s*/\\s*|\\s+(?:(?:and|or)\\s+)?)(?:(?:for|on) )?(?:' +
+  supportedPlatforms +
+  '))*)\\b';
 const platformQualifier = new RegExp(
-  '\\b(?:(?:(?:only|exclusively) )?(?:for|on)|supports? only|only supports?|exclusive to|limited to|restricted to) ((' +
-    supportedPlatforms +
-    ')(?:(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s*/\\s*|\\s+(?:(?:and|or)\\s+)?)(?:(?:for|on) )?(?:' +
-    supportedPlatforms +
-    '))*)\\b(?: only\\b)?',
+  '\\b(?:(?:(?:only|exclusively) )?(?:for|on)|supports? only|only supports?|exclusive to|limited to|restricted to) ' +
+    platformList +
+    '(?: only\\b)?',
+  'giu'
+);
+const excludedPlatform = new RegExp(
+  "\\b(?:(?:not|no longer) (?:yet )?(?:available|offered|supported) (?:for|on)|(?:does not|doesn’t|doesn't) support) " +
+    platformList,
   'giu'
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
@@ -423,29 +438,20 @@ function namedRegions(region: string): string[] {
   return names.every(name => regionNames.has(name)) ? names : [];
 }
 
-function scopeAllowsRelease(release: string, earlier: string): boolean {
-  const covers = (released: string[], previous: string[]) =>
-    released.length === 0 || (previous.length > 0 && previous.every(item => released.includes(item)));
-  const platformsIn = (excerpt: string) => [
-    ...Array.from(excerpt.matchAll(platformQualifier)).flatMap(
+function readScope(excerpt: string, includeParticipation = false) {
+  const platforms = [
+    ...Array.from(excerpt.replace(excludedPlatform, '').matchAll(platformQualifier)).flatMap(
       match => match[1]?.toLowerCase().match(platformName) ?? []
     ),
     ...Array.from(excerpt.matchAll(exclusivePlatform)).map(match => match[1]!.toLowerCase()),
     ...Array.from(excerpt.matchAll(koreanPlatformQualifier)).map(
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
     ),
-  ];
-  if (!covers(platformsIn(release), platformsIn(earlier))) return false;
-
-  const plansIn = (excerpt: string, pattern: RegExp) =>
-    Array.from(excerpt.matchAll(pattern)).map(match => normalizeResearchFeatureName(match[1]!));
-  if (
-    !covers(
-      plansIn(release, standardPlanRestriction),
-      plansIn(earlier, /\b([\p{L}\p{N}-]+) (?:subscription|plan|tier)\b/giu)
-    )
-  )
-    return false;
+  ].map(name => name.replace(/^chrome os$/u, 'chromeos'));
+  const planPattern = includeParticipation
+    ? /\b([\p{L}\p{N}-]+) (?:subscription|plan|tier)\b/giu
+    : standardPlanRestriction;
+  const plans = Array.from(excerpt.matchAll(planPattern)).map(match => normalizeResearchFeatureName(match[1]!));
 
   const regionsIn = (excerpt: string, pattern: RegExp) =>
     Array.from(excerpt.matchAll(pattern)).flatMap(match =>
@@ -453,12 +459,29 @@ function scopeAllowsRelease(release: string, earlier: string): boolean {
         .split(/\s+(?:and|or)\s+/iu)
         .map(region => normalizeResearchFeatureName(region).replace(/^the /u, ''))
     );
-  const countryScope = (excerpt: string) =>
-    Array.from(excerpt.matchAll(bareRegion)).flatMap(match => namedRegions(match[1]!));
-  return covers(
-    [...regionsIn(release, regionalAudience), ...countryScope(release)],
-    [...regionsIn(earlier, regionalAudience), ...regionsIn(earlier, participationRegion), ...countryScope(earlier)]
+  const regions = [
+    ...regionsIn(excerpt, regionalAudience),
+    ...(includeParticipation ? regionsIn(excerpt, participationRegion) : []),
+    ...Array.from(excerpt.matchAll(bareRegion)).flatMap(match => namedRegions(match[1]!)),
+  ];
+  return [new Set(platforms), new Set(plans), new Set(regions)] as const;
+}
+
+function scopeAllowsRelease(release: string, earlier: string): boolean {
+  const before = readScope(earlier, true);
+  const after = readScope(release);
+  const excluded = Array.from(release.matchAll(excludedPlatform)).flatMap(
+    match =>
+      match[1]
+        ?.toLowerCase()
+        .match(platformName)
+        ?.map(name => name.replace(/^chrome os$/u, 'chromeos')) ?? []
   );
+  if (excluded.length && (!before[0].size || excluded.some(platform => before[0].has(platform)))) return false;
+  return after.every((values, index) => {
+    const previous = before[index]!;
+    return !values.size || (previous.size > 0 && [...previous].every(value => values.has(value)));
+  });
 }
 
 function withoutReleaseScope(excerpt: string): string {
@@ -475,17 +498,45 @@ export function hasResearchAvailabilityScope(excerpt: string): boolean {
   return withoutReleaseScope(excerpt) !== excerpt;
 }
 
-export function repeatsSupersededUsageLimit(
+export function repeatsSupersededConditions(
   summary: string,
   older: readonly ResearchAnchor[],
   current: readonly ResearchAnchor[]
 ): boolean {
-  const limitsIn = (text: string) =>
-    Array.from(text.matchAll(usageQuantity)).flatMap(([match, count, unit, period]) =>
-      usageLimit.test(text) || /\b(?:a|each|every) (?:day|week|month|hour)\b/iu.test(match)
-        ? [`${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${period?.toLowerCase() ?? ''}`]
-        : []
-    );
+  if (!older.length) return false;
+  const limitsIn = (text: string) => {
+    const quota = /\b(daily|weekly|monthly|hourly)\b/iu.exec(text)?.[1]?.toLowerCase();
+    const frequency = { daily: 'day', weekly: 'week', monthly: 'month', hourly: 'hour' };
+    const defaultPeriod = quota && (frequency[quota as keyof typeof frequency] ?? '');
+    const koreanUnits = { 행: 'row', 건: 'item', 개: 'item' };
+    const period = /하루에|매일/u.test(text) ? 'day' : /한\s*번에/u.test(text) ? 'export' : '';
+    return [
+      ...Array.from(text.matchAll(usageQuantity)).flatMap(([match, count, unit, inlinePeriod]) =>
+        usageLimit.test(text) || /\b(?:a|each|every) (?:day|week|month|hour)\b/iu.test(match)
+          ? [
+              `${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${inlinePeriod?.toLowerCase() ?? defaultPeriod ?? ''}`,
+            ]
+          : []
+      ),
+      ...Array.from(text.matchAll(koreanUsageQuantity)).flatMap(([, count, unit]) =>
+        usageLimit.test(text)
+          ? [`${count!.replace(/,/gu, '')} ${koreanUnits[unit as keyof typeof koreanUnits]} ${period}`]
+          : []
+      ),
+    ];
+  };
+  const before = older.map(anchor => readScope(anchor.excerpt, true));
+  const after = current.map(anchor => readScope(anchor.excerpt));
+  const exclusively = /\b(?:only|exclusively|sole)\b|에서만|전용/iu.test(summary);
+  const usesOldScope = readScope(summary).some((values, index) => {
+    const matches = (scopes: ReturnType<typeof readScope>[]) =>
+      scopes.some(
+        facets =>
+          [...values].every(value => facets[index]!.has(value)) && (!exclusively || values.size === facets[index]!.size)
+      );
+    return values.size > 0 && matches(before) && !matches(after);
+  });
+  if (usesOldScope) return true;
   const mentioned = limitsIn(summary);
   if (!mentioned.length) return false;
   const earlier = new Set(older.flatMap(anchor => limitsIn(anchor.excerpt)));
@@ -516,7 +567,7 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
 }
 
 const formalReleasePredicate =
-  /^(?:(?:is|are|was|were) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become|has been|have been) generally available|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
+  /^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become) generally available|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
 const releaseDateWords =
   /^(?:on|as of|since) (?:(?:20\d{2} \d{1,2} \d{1,2}|[a-z]+ \d{1,2} 20\d{2})|20\d{2}년 \d{1,2}월 \d{1,2}일)$/u;
 
@@ -885,15 +936,19 @@ function sourceContexts(
       if (!usageLimit.test(part)) return false;
       if (
         genericUsageSubject.test(part) ||
-        /^(?:no more than\b|(?:the )?(?:(?:output|downloaded|generated) )?files?\b)/iu.test(part)
+        /^(?:no more than\b|(?:the )?(?:(?:output|downloaded|generated|exported) )?files?\b)/iu.test(part)
       )
         return true;
-      const format = /^([A-Z][A-Z0-9-]*) (?:exports?|downloads?|rows)\b/u.exec(part)?.[1]?.toLowerCase();
-      return !!format && subjectFeatures.some(feature => feature.split(' ').includes(format));
+      const format = /^(?:[Tt]he exported ([A-Z][A-Z0-9-]*)\b|([A-Z][A-Z0-9-]*) (?:exports?|downloads?|rows)\b)/u.exec(
+        part
+      );
+      const subjectFormat = (format?.[1] ?? format?.[2])?.toLowerCase();
+      return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
     const isQualifier = (part: string) =>
       continuesSubject(part) ||
       qualifyingAudience.test(part) ||
+      deniedAudience.test(part) ||
       isUsageDetail(part) ||
       part.search(exclusivePlatform) === 0;
     const siblingSubject = parts.map((part, index) => {

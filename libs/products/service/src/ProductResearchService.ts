@@ -62,7 +62,7 @@ import {
   featureNameWithoutAvailabilityLabel,
   hasResearchAvailabilityScope,
   normalizeResearchFeatureName,
-  repeatsSupersededUsageLimit,
+  repeatsSupersededConditions,
   researchAvailabilityHolds,
   sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
@@ -1182,11 +1182,12 @@ export class ProductResearchService {
         candidate => availability && candidate.availabilityAnchors.includes(availability.citedAnchor)
       );
       const selected = (citedCandidate || ambiguous || first).feature;
+      const anchorKey = (anchor: ResearchAnchor) => anchor.sourceId + ':' + anchor.excerpt;
       const mergeAnchors = (field: 'anchors' | 'scopeAnchors', additional: ResearchAnchor[] = []) => {
         const anchors = candidates.flatMap(candidate => candidate.feature[field] ?? []);
         if (field === 'anchors') anchors.push(...(availability?.contextAnchors ?? []));
         anchors.push(...additional);
-        return [...new Map(anchors.map(anchor => [anchor.sourceId + ':' + anchor.excerpt, anchor])).values()];
+        return [...new Map(anchors.map(anchor => [anchorKey(anchor), anchor])).values()];
       };
       const release = availability?.stage === 'RELEASED' ? availability : undefined;
       const includedInRelease = (anchor: ResearchAnchor) =>
@@ -1198,7 +1199,13 @@ export class ProductResearchService {
         release && hasResearchAvailabilityScope(release.scopeExcerpt ?? release.eventExcerpt) ? [release.anchor] : [];
       if (release?.releaseScopes) recoveredScope.push(...release.releaseScopes);
       const scopeAnchors = mergeAnchors('scopeAnchors', recoveredScope);
-      const activeScope = scopeAnchors.filter(scope => includedInRelease(scope) || !superseded(scope));
+      const attributableScopes = new Set([
+        ...candidates.flatMap(candidate => candidate.availabilityAnchors.map(anchorKey)),
+        ...recoveredScope.map(anchorKey),
+      ]);
+      const activeScope = scopeAnchors.filter(
+        scope => attributableScopes.has(anchorKey(scope)) && (includedInRelease(scope) || !superseded(scope))
+      );
       const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);
       const currentAnchors = release && [
         release.anchor,
@@ -1208,7 +1215,7 @@ export class ProductResearchService {
         !availability ||
         (currentAnchors &&
           (hasAvailabilityConcern(selected, evidenceName) ||
-            repeatsSupersededUsageLimit(selected.summary, pastAnchors, currentAnchors)))
+            repeatsSupersededConditions(selected.summary, pastAnchors, currentAnchors)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const isReleased = stage === 'RELEASED';
@@ -1218,12 +1225,14 @@ export class ProductResearchService {
           isReleased && normalizeResearchFeatureName(selected.name) !== normalizeResearchFeatureName(evidenceName)
             ? evidenceName
             : selected.name,
-        anchors: release && !isReleased ? mergeAnchors('anchors') : anchors,
-        scopeAnchors: release && !isReleased ? mergeAnchors('scopeAnchors') : activeScope,
+        anchors: currentAnchors && isReleased ? currentAnchors : mergeAnchors('anchors'),
+        scopeAnchors: isReleased ? activeScope : mergeAnchors('scopeAnchors'),
         availability: {
           stage,
           anchor: availability?.anchor ?? selected.anchors[0]!,
-          ...(isReleased ? { currentAnchors } : {}),
+          ...(isReleased && pastAnchors.length > 0
+            ? { historicalAnchors: anchors.filter(anchor => superseded(anchor) && !includedInRelease(anchor)) }
+            : {}),
         },
       };
       if (isReleased) selectableFeatures.set(first.index, resolved);
