@@ -738,6 +738,52 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
+    it('verifies a dated official confirmation as well as an announcement', () => {
+      const original =
+        'On April 2, 2020, Linear confirmed that CSV export is now generally available to all customers.';
+      expect(draft([{ original: scheduled }, { original }]).features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: original },
+      });
+    });
+
+    it('keeps an adjacent official limit stated in the first person', () => {
+      const original = beta + ' We cap it at 500 rows per day.';
+      expect(draft([{ original, excerpt: beta }]).heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
+    it('does not apply the platform from a historical clause of the current release quote', () => {
+      const original = 'Linear CSV export was in private beta on Android, but is now generally available on iOS only.';
+      const result = (summary: string) => draft([{ original, summary }]);
+      expect(result('CSV export is available on Android.').features).toEqual([]);
+      const current = result('CSV export is available on iOS.').features[0];
+      expect(current?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
+    it('only applies the quota quoted for the claimed release scope', () => {
+      const ios =
+        'On April 2, 2020, Linear officially launched CSV export for iOS, with a maximum of 500 rows per export.';
+      const android =
+        'On June 2, 2020, Linear officially launched CSV export for Android, with a maximum of 250 rows per export.';
+      const result = (summary: string) => draft([{ original: android, summary }, { original: ios }]);
+      expect(result('CSV export on Android is capped at 500 rows per export.').features).toEqual([]);
+      expect(result('CSV export on Android is capped at 250 rows per export.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it.each([
+      [canadaRelease, 'CSV export를 미국에서 사용할 수 있습니다.', 'CSV export를 캐나다에서 사용할 수 있습니다.'],
+      [
+        'On April 2, 2020, Linear CSV export is generally available only for customers on the Enterprise plan.',
+        'CSV export를 Team 플랜에서 사용할 수 있습니다.',
+        'CSV export를 Enterprise 플랜에서 사용할 수 있습니다.',
+      ],
+    ])('checks Korean location and plan assertions against the release quote (%s)', (original, wrong, supported) => {
+      expect(draft([{ original, summary: wrong }]).features).toEqual([]);
+      expect(draft([{ original, summary: supported }]).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('uses an ordinal day in the official launch date to resolve a dated hold', () => {
       const original = 'On 2nd April 2020, Linear officially launched CSV export.';
       expect(draft([{ original: beta }, { original }]).features[0]?.availability).toMatchObject({

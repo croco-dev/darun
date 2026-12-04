@@ -1292,6 +1292,12 @@ export class ProductResearchService {
           anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
         ),
       ];
+      const currentEvidence =
+        release && currentAnchors
+          ? currentAnchors.map((anchor, index) =>
+              index === 0 ? { ...anchor, excerpt: release.scopeExcerpt ?? release.eventExcerpt } : anchor
+            )
+          : [];
       const matchesReleaseName = matchesResearchFeatureName(
         featureNameWithoutAvailabilityLabel(selected.name),
         evidenceName
@@ -1308,7 +1314,7 @@ export class ProductResearchService {
       const claimedPrice =
         featurePriceClaim(releaseCopy.summary, featureWords) ?? featurePriceClaim(releaseCopy.name, featureWords);
       const priceEvidence = claimedPrice
-        ? (currentAnchors ?? []).flatMap(anchor =>
+        ? currentEvidence.flatMap(anchor =>
             anchor.productScope === 'TARGET'
               ? researchAvailabilityStatements(anchor.excerpt)
                   .filter(excerpt => featurePriceClaim(excerpt, featureWords) === claimedPrice)
@@ -1326,7 +1332,7 @@ export class ProductResearchService {
             selected.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor))) ||
             (copyStage !== undefined && copyStage !== 'RELEASED') ||
             unsupportedPrice ||
-            assertsUnsupportedReleaseScope(releaseCopy.summary, currentAnchors)))
+            assertsUnsupportedReleaseScope(releaseCopy.summary, currentEvidence)))
           ? 'REVIEW_REQUIRED'
           : availability.stage;
       const isReleased = stage === 'RELEASED';

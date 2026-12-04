@@ -64,6 +64,20 @@ function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+export function quotedKoreanScope(excerpt: string) {
+  return {
+    plans: Array.from(excerpt.matchAll(koreanPlan), match => normalizedLabel(match[1]!)).filter(
+      name => !genericPlans.has(name)
+    ),
+    regions: Array.from(excerpt.matchAll(quotedRegion)).flatMap(match => {
+      const label = match[2];
+      if (!label || !/\p{Script=Hangul}/u.test(label)) return [];
+      const region = regionByName.get(normalizedLabel(label));
+      return region ? [normalizedLabel(region.label)] : [];
+    }),
+  };
+}
+
 function oneValue<T>(values: T[]): T | undefined {
   const unique = new Set(values);
   if (unique.size === 1) return unique.values().next().value;

@@ -3,7 +3,7 @@
 import type { NormalizedResearchSource, ResearchAnchor, ResearchFeatureAvailability } from '@darun/products-domain';
 import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 import { maskCalendarAbbreviationStops } from './productResearchFeatureScope';
-import { namedResearchPlanLabel } from './productResearchQuotedConditions';
+import { namedResearchPlanLabel, quotedKoreanScope } from './productResearchQuotedConditions';
 
 export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
 export type ResearchAvailabilityAnchor = ResearchAnchor & {
@@ -528,6 +528,7 @@ function namedRegions(region: string): string[] {
 }
 
 function readScope(excerpt: string, includeParticipation = false) {
+  const korean = quotedKoreanScope(excerpt);
   const platforms = [
     ...Array.from(excerpt.replace(excludedPlatform, '').matchAll(platformQualifier)).flatMap(
       match => match[1]?.toLowerCase().match(platformName) ?? []
@@ -538,9 +539,12 @@ function readScope(excerpt: string, includeParticipation = false) {
     ),
   ].map(name => name.replace(/^chrome os$/u, 'chromeos'));
   const availablePlans = excerpt.replace(excludedPlan, '');
-  const plans = [standardPlanRestriction, participationPlan].flatMap(pattern =>
-    Array.from(availablePlans.matchAll(pattern), match => normalizeResearchFeatureName(match[1]!))
-  );
+  const plans = [
+    ...[standardPlanRestriction, participationPlan].flatMap(pattern =>
+      Array.from(availablePlans.matchAll(pattern), match => normalizeResearchFeatureName(match[1]!))
+    ),
+    ...korean.plans,
+  ];
 
   const regionsIn = (excerpt: string, pattern: RegExp) =>
     Array.from(excerpt.matchAll(pattern)).flatMap(match =>
@@ -558,6 +562,7 @@ function readScope(excerpt: string, includeParticipation = false) {
       Array.from(geographicScope.matchAll(pattern)).flatMap(match => namedRegions(match[1]!))
     ),
     ...Array.from(geographicScope.matchAll(availabilityRegionAudience)).flatMap(match => namedRegions(match[1]!)),
+    ...korean.regions,
   ];
   return [new Set(platforms), new Set(plans), new Set(regions)] as const;
 }
@@ -754,10 +759,19 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
   const mentioned = limitsIn(summary);
   const claimsNoLimit = unlimitedUsage.test(summary);
   if (!mentioned.length && !claimsNoLimit) return false;
-  const supported = new Set(attributable.flatMap(anchor => limitsIn(anchor.excerpt)));
+  const quotaEvidence = attributable.flatMap(anchor =>
+    researchAvailabilityStatements(anchor.excerpt).map(excerpt => ({ ...anchor, excerpt, limits: limitsIn(excerpt) }))
+  );
+  const supportsSummaryScope = (anchor: ResearchAnchor) =>
+    readScope(anchor.excerpt, true).every(values => values.size === 0) ||
+    !assertsUnsupportedReleaseConditions(summary, [anchor]);
   return (
-    (claimsNoLimit && (supported.size > 0 || !attributable.some(anchor => unlimitedUsage.test(anchor.excerpt)))) ||
-    mentioned.some(limit => !supported.has(limit))
+    (claimsNoLimit &&
+      (quotaEvidence.some(anchor => anchor.limits.length > 0 && supportsSummaryScope(anchor)) ||
+        !quotaEvidence.some(anchor => unlimitedUsage.test(anchor.excerpt) && supportsSummaryScope(anchor)))) ||
+    mentioned.some(
+      limit => !quotaEvidence.some(anchor => anchor.limits.includes(limit) && supportsSummaryScope(anchor))
+    )
   );
 }
 
@@ -888,6 +902,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
         'announced the general availability of '
       )
       .replace(/^announced (?:that )?(?!the general availability of )/u, '')
+      .replace(/^(?:confirmed|reported|said) that /u, '')
       .replace(/^20\d{2}년 \d{1,2}월 \d{1,2}일(?:에)? /u, '');
     const closure = betaClosure.exec(clauseAfterProduct);
     const releaseStatement =
@@ -1241,6 +1256,7 @@ function sourceContexts(
       if (!usageLimit.test(part)) return false;
       if (
         genericUsageSubject.test(part) ||
+        /^we (?:cap|limit) (?:it|use|usage|exports?|downloads?)\b/iu.test(part) ||
         /^(?:no more than\b|(?:the )?(?:(?:output|downloaded|generated|exported) )?files?\b)/iu.test(part)
       )
         return true;
