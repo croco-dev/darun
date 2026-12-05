@@ -691,6 +691,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear was targeting a March 2020 launch for CSV export.',
       'Linear is aiming for a March 2020 launch of CSV export.',
       'Starting March 1, 2020, Linear customers will be able to use CSV export.',
+      'Linear CSV export will let teams export issue rows on March 1, 2020.',
       'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
@@ -1052,6 +1053,30 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = (summary: string) => draft([{ original: release, summary }]);
       expect(result('CSV export was released on May 2, 2020.').features).toEqual([]);
       expect(result('CSV export was released on April 2, 2020.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it.each(['became available on', 'has been available since', 'is available as of'])(
+      'requires evidence for copy claiming a feature %s an explicit date',
+      predicate => {
+        const result = (date: string) => draft([{ original: release, summary: `CSV export ${predicate} ${date}.` }]);
+        expect(result('May 2, 2020').features).toEqual([]);
+        expect(result('April 2, 2020').features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    );
+
+    it('links a contrasting follow-up sentence to the named feature', () => {
+      const limited = 'However, it remains in private beta for invited workspace administrators.';
+      const original = release + ' ' + limited;
+      const result = draft([{ original, excerpt: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: original },
+      });
+      const other = 'However, Linear PDF export remains in private beta for invited workspace administrators.';
+      expect(draft([{ original: release + ' ' + other, excerpt: release }]).features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
     });
 
     it('only applies the quota quoted for the claimed release scope', () => {

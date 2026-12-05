@@ -99,8 +99,10 @@ const withdrawnAvailability =
   /\b(?:no longer (?:available|offered|supported)|(?:was|were|has been|have been) (?:withdrawn|retired|discontinued)|(?:discontinued|withdrew|retired) [^.!?]+)\b|(?:제공|지원)(?:을|이)?\s*중단/iu;
 const continuation =
   /^(?:(?:(?:the|this) )?(?:beta cohort|cohort)\b|(?:the|this) (?:beta|preview)|(?:workspace |account )?access|(?:workspace|account) (?:admins|administrators|owners|members|users)\b|(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:are eligible|can participate|can use|have access)\b|available\b|availability\b|participants?\b|eligible (?:users|customers|admins|participants)\b|participation|eligibility|(?:each|every) (?:workspace|account|user|organi[sz]ation|team)\b|(?:use|try|access) (?:it|this feature)\b|only\b|it\b|(?:this|the) (?:feature|rollout|offering|launch|release)\b|initially\b|invited\b|beta participants|(?:이번|해당|이)\s*베타|(?:해당|이)\s*기능|참여\s*대상|이용\s*대상)/iu;
+const availabilityLead =
+  /^(?:(?:however|nevertheless|meanwhile|currently|now|for now|at present|다만|하지만|현재|당분간)[,\s]+)+/iu;
 function continuesSubject(sentence: string): boolean {
-  const statement = sentence.replace(/^(?:currently|now|for now|at present|현재|당분간)[,\s]+/iu, '');
+  const statement = sentence.replace(availabilityLead, '');
   return (
     continuation.test(statement) ||
     /^we (?:(?:plan|expect|aim|intend|hope) to|will|would|should|may|might|could) [^.!?]{1,65}\b(?:it|this feature)\b/iu.test(
@@ -286,7 +288,6 @@ export function classifyResearchFeatureAvailability(
     plannedReleaseTrain.test(forecast) ||
     intendedLaunch.test(forecast) ||
     futureReadiness.test(forecast) ||
-    (futureCapability.test(forecast) && futureTiming.test(forecast)) ||
     upcomingLabel.test(forecast) ||
     isDatedAnnouncement(forecast) ||
     (statedDate && statedDate[0] > Date.now()) ||
@@ -314,7 +315,7 @@ function limitsRollout(excerpt: string): boolean {
     initialCohort.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
     requiresInvitation.test(excerpt) ||
-    deniedAudience.test(excerpt) ||
+    deniedAudience.test(excerpt.replace(availabilityLead, '')) ||
     restrictedAvailability.test(excerpt.replace(standardPlanRestriction, ''))
   );
 }
@@ -367,6 +368,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   }
   const isAnnouncement =
     datedIntent.test(excerpt) ||
+    futureCapability.test(excerpt) ||
     /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debut(?:s|ing)?|arrives|is coming|are coming|to launch|to release|(?:availability|access) (?:begins|starts|opens)|(?:is|are) due|(?:expected|anticipated|projected|slated) (?:by|for|in|on))\b/iu.test(
       excerpt
     ) ||
@@ -903,8 +905,14 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
 export function assertsUnsupportedReleaseScope(summary: string, current: readonly ResearchAnchor[]): boolean {
   if (assertsUnsupportedReleaseConditions(summary, current)) return true;
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
+  const availabilityDate = (statement: string) => {
+    const statesAvailability =
+      /\b(?:became|(?:has|had) become|(?:was|were) made) available\b|\bavailable (?:since|as of)\b/iu.test(statement);
+    if (statesAvailability || classifyResearchFeatureAvailability(statement) === 'RELEASED')
+      return datedEvent(statement);
+  };
   const claimedDates = researchAvailabilityStatements(summary).flatMap(statement => {
-    const date = classifyResearchFeatureAvailability(statement) === 'RELEASED' ? datedEvent(statement) : undefined;
+    const date = availabilityDate(statement);
     return date ? [date] : [];
   });
   if (
@@ -913,8 +921,7 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
         !attributable.some(anchor => {
           if (assertsUnsupportedReleaseConditions(summary, [anchor])) return false;
           return researchAvailabilityStatements(anchor.excerpt).some(statement => {
-            if (classifyResearchFeatureAvailability(statement) !== 'RELEASED') return false;
-            const date = datedEvent(statement);
+            const date = availabilityDate(statement);
             return !!date && date[0] >= first && date[1] <= last;
           });
         })
@@ -1404,7 +1411,12 @@ function sourceContexts(
   const namesFeature = (sentence: string, requireProduct = false) =>
     subjectFeatures.some(feature => {
       if (!feature) return false;
-      const name = normalizeSentence(sentence.replace(upcomingLabel, '').replace(/^\s*[:：]\s*/u, ''));
+      const name = normalizeSentence(
+        sentence
+          .replace(availabilityLead, '')
+          .replace(upcomingLabel, '')
+          .replace(/^\s*[:：]\s*/u, '')
+      );
       const barePredicate = featurePredicate(name, feature);
       const inProduct = products
         .map(product => 'in ' + product + ' ')
@@ -1504,13 +1516,17 @@ function sourceContexts(
         part
       ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
-    const isQualifier = (part: string) =>
-      continuesSubject(part) ||
-      describesRollout(part) ||
-      qualifyingAudience.test(part) ||
-      deniedAudience.test(part) ||
-      isUsageDetail(part) ||
-      part.search(exclusivePlatform) === 0;
+    const isQualifier = (part: string) => {
+      const statement = part.replace(availabilityLead, '');
+      return (
+        continuesSubject(statement) ||
+        describesRollout(statement) ||
+        qualifyingAudience.test(statement) ||
+        deniedAudience.test(statement) ||
+        isUsageDetail(statement) ||
+        statement.search(exclusivePlatform) === 0
+      );
+    };
     const siblingSubject = parts.map((part, index) => {
       if (related[index] || isQualifier(part)) return false;
       const sentence = normalizeSentence(part);
