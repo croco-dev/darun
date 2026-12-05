@@ -680,6 +680,36 @@ function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeatureP
   if (/\b(?:supports|includes|offers|provides|allows)\b|지원|제공/iu.test(claim)) return 'SUPPORTED';
 }
 
+const billingQualifier =
+  /\s*(?:\/\s*|(?:per|a|each|every)\s+)(hour|day|week|month|quarter|year|user|seat|account|workspace|export)\b/giu;
+
+function quotedPriceTerms(text: string): string[] {
+  const currency = 'USD|EUR|GBP|JPY|KRW|CAD|AUD|CNY';
+  const amount = /\d+(?:,\d{3})*(?:\.\d+)?/u.source;
+  const monetaryAmount = new RegExp(
+    String.raw`(?:(\p{Sc}|\b(?:${currency})\b)\s*(${amount})|(\b${amount})\s*(\b(?:${currency})\b|원))((?:${billingQualifier.source})*)`,
+    'giu'
+  );
+  const cadence = /\b(hourly|daily|weekly|monthly|quarterly|annually|yearly)\b/iu.exec(text)?.[1]?.toLowerCase();
+  const intervals = {
+    hourly: 'hour',
+    daily: 'day',
+    weekly: 'week',
+    monthly: 'month',
+    quarterly: 'quarter',
+    annually: 'year',
+    yearly: 'year',
+  };
+  return Array.from(text.matchAll(monetaryAmount), ([, prefix, leadingAmount, trailingAmount, suffix, qualifiers]) => {
+    const [integer, fraction = ''] = (leadingAmount ?? trailingAmount)!.replace(/,/gu, '').split('.');
+    const decimals = fraction.replace(/0+$/u, '');
+    const value = integer!.replace(/^0+(?=\d)/u, '') + (decimals ? '.' + decimals : '');
+    const scope = Array.from(qualifiers!.matchAll(billingQualifier), match => match[1]!.toLowerCase());
+    if (cadence) scope.push(intervals[cadence as keyof typeof intervals]);
+    return [(prefix ?? suffix)!.toUpperCase() + value, ...new Set(scope.sort())].join(' ');
+  });
+}
+
 function featurePriceClaim(text: string, feature: string[]) {
   const position = quotedFeaturePosition(text, feature);
   if (position && position !== 'SUPPORTED' && position !== 'UNSUPPORTED') return position;
@@ -689,7 +719,9 @@ function featurePriceClaim(text: string, feature: string[]) {
   if (
     /\b(?:(?:is|are|was|were) paid|requires? (?:an? )?(?:payment|additional fee)|(?:charges?|costs?) extra)\b|유료|비용을 부과|별도(?:의|로)?\s*결제/iu.test(
       text
-    )
+    ) ||
+    (/\b(?:charges?|costs?|priced at|price (?:is|of))\b|가격|요금|비용/iu.test(text) &&
+      quotedPriceTerms(text).length > 0)
   )
     return 'PAID';
 }
@@ -1330,10 +1362,16 @@ export class ProductResearchService {
         const claimedPrice =
           featurePriceClaim(copy.summary, featureWords) ?? featurePriceClaim(copy.name, featureWords);
         if (claimedPrice) {
+          const claimedTerms = quotedPriceTerms(copy.name + ' ' + copy.summary);
           const priceEvidence = currentEvidence.flatMap(anchor =>
             anchor.productScope === 'TARGET'
               ? researchAvailabilityStatements(anchor.excerpt)
-                  .filter(excerpt => featurePriceClaim(excerpt, featureWords) === claimedPrice)
+                  .filter(excerpt => {
+                    if (featurePriceClaim(excerpt, featureWords) !== claimedPrice) return false;
+                    if (claimedTerms.length === 0) return true;
+                    const supportedTerms = quotedPriceTerms(excerpt);
+                    return claimedTerms.every(term => supportedTerms.includes(term));
+                  })
                   .map(excerpt => ({ ...anchor, excerpt }))
               : []
           );

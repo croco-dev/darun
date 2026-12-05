@@ -85,7 +85,7 @@ const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
 const futureReadiness =
   /\b(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready (?:to (?:use|launch|ship)|for (?:use|launch|release))\b/iu;
 const datedIntent =
-  /\b(?:(?:plans?|expects?|aims?|intends?|hopes?|(?:is|are) (?:planning|hoping)) to|(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready)\b/iu;
+  /\b(?:(?:plans?|expects?|aims?|intends?|hopes?|(?:is|are|was|were) (?:planning|hoping)) to|plans? on|(?:is|are|was|were) targeting|(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready)\b/iu;
 const aspirationalLaunch = /\b(?:hopes?|is hoping) to (?:launch|release|ship|introduce|roll out)\b/iu;
 const plannedReleaseTrain = /\b(?:lists?|listed|plans?|scheduled)\b[^.!?]{0,65}\bfor (?:the )?next release train\b/iu;
 const intendedLaunch = /\b(?:is|are|was|were) to (?:launch|release|ship|introduce|roll out|go live)\b/iu;
@@ -113,8 +113,11 @@ function continuesSubject(sentence: string): boolean {
 }
 const usageLimit =
   /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|daily|limits?|limited to (?=\d)|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
-const usageQuantity =
-  /\b(\d[\d,.]*)[-\s]*(rows?|files?|requests?|exports?|downloads?|items?|records?|results?|bytes?|[kmgt]i?b)\b(?: (?:a|per|each|every) (day|week|month|hour|workspace|account|user|export|request)\b)?/giu;
+const usageQualifier = /\s+(?:a|per|each|every) (day|week|month|hour|workspace|account|user|export|request)\b/giu;
+const usageQuantity = new RegExp(
+  String.raw`\b(\d[\d,.]*)[-\s]*(rows?|files?|requests?|exports?|downloads?|items?|records?|results?|bytes?|[kmgt]i?b)\b((?:${usageQualifier.source})*)`,
+  'giu'
+);
 const releaseUsageQualifier = new RegExp(
   '^(?:with|subject to) (?:(?:a|the) )?(?:maximum|limit|cap|quota)(?: of)? ' + usageQuantity.source + '$',
   'iu'
@@ -487,6 +490,12 @@ const excludedPlatform = new RegExp(
   'giu'
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
+function normalizePlatform(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/^(ios|android) app$/u, '$1')
+    .replace(/^chrome os$/u, 'chromeos');
+}
 const platformAudience = new RegExp(
   String.raw`\b(?:only )?${platformList} (?:(?:workspace|account) )?(users?|customers?|subscribers?|administrators?|admins?|owners?|members?|organi[sz]ations?|teams?)\b`,
   'giu'
@@ -612,7 +621,7 @@ function readScope(excerpt: string, includeParticipation = false) {
     ...Array.from(excerpt.replace(koreanExcludedPlatform, '').matchAll(koreanPlatformQualifier)).map(
       match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase()
     ),
-  ].map(name => name.replace(/^chrome os$/u, 'chromeos'));
+  ].map(normalizePlatform);
   const availablePlans = excerpt.replace(excludedPlan, '');
   const plans = [
     ...[standardPlanRestriction, participationPlan].flatMap(pattern =>
@@ -644,25 +653,16 @@ function readScope(excerpt: string, includeParticipation = false) {
 
 function readExcludedScope(excerpt: string): string[][] {
   const platforms = Array.from(excerpt.matchAll(excludedPlatform)).flatMap(
-    match =>
-      match[1]
-        ?.toLowerCase()
-        .match(platformName)
-        ?.map(name => name.replace(/^chrome os$/u, 'chromeos')) ?? []
+    match => match[1]?.toLowerCase().match(platformName)?.map(normalizePlatform) ?? []
   );
   return [
     [
       ...platforms,
       ...Array.from(excerpt.matchAll(excludedPlatformAudience)).flatMap(
-        match =>
-          match[1]
-            ?.toLowerCase()
-            .match(platformName)
-            ?.map(name => name.replace(/^chrome os$/u, 'chromeos')) ?? []
+        match => match[1]?.toLowerCase().match(platformName)?.map(normalizePlatform) ?? []
       ),
-      ...Array.from(
-        excerpt.matchAll(koreanExcludedPlatform),
-        match => koreanPlatformNames[match[1]!] ?? match[1]!.toLowerCase().replace(/^chrome os$/u, 'chromeos')
+      ...Array.from(excerpt.matchAll(koreanExcludedPlatform), match =>
+        normalizePlatform(koreanPlatformNames[match[1]!] ?? match[1]!)
       ),
     ],
     Array.from(excerpt.matchAll(excludedPlan), match => normalizeResearchFeatureName(match[1]!)),
@@ -674,9 +674,7 @@ function readExcludedScope(excerpt: string): string[][] {
 
 function platformRoles(excerpt: string, platform: string): string[] {
   return Array.from(excerpt.replace(excludedPlatformAudience, '').matchAll(platformAudience)).flatMap(match => {
-    const platforms = (match[1]?.toLowerCase().match(platformName) ?? []).map(name =>
-      name.replace(/^chrome os$/u, 'chromeos')
-    );
+    const platforms = (match[1]?.toLowerCase().match(platformName) ?? []).map(normalizePlatform);
     if (!platforms.includes(platform)) return [];
     const role = match[3]!.toLowerCase().replace(/s$/u, '');
     if (role === 'admin' || role === 'administrator') return ['administrator'];
@@ -916,13 +914,13 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
           ? 'week'
           : '';
     return [
-      ...Array.from(text.matchAll(usageQuantity)).flatMap(([match, count, unit, inlinePeriod]) =>
-        usageLimit.test(text) || /\b(?:a|each|every) (?:day|week|month|hour)\b/iu.test(match)
-          ? [
-              `${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${inlinePeriod?.toLowerCase() ?? defaultPeriod ?? ''}`,
-            ]
-          : []
-      ),
+      ...Array.from(text.matchAll(usageQuantity)).flatMap(([match, count, unit, qualifiers]) => {
+        if (!usageLimit.test(text) && !/\b(?:a|each|every) (?:day|week|month|hour)\b/iu.test(match)) return [];
+        const parts = Array.from(qualifiers!.matchAll(usageQualifier), qualifier => qualifier[1]!.toLowerCase());
+        if (defaultPeriod) parts.push(defaultPeriod);
+        const scope = [...new Set(parts)].sort().join(' ');
+        return [`${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${scope}`];
+      }),
       ...Array.from(text.matchAll(koreanUsageQuantity)).flatMap(([, count, unit]) =>
         usageLimit.test(text)
           ? [`${count!.replace(/,/gu, '')} ${koreanUnits[unit as keyof typeof koreanUnits]} ${period}`]

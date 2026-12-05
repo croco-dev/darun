@@ -687,6 +687,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export will be ready by March 10, 2020.',
       'Linear plans to bring CSV export to all customers in March 2020.',
       'Linear is to launch CSV export before the end of 2020.',
+      'Linear plans on adding CSV export in March 2020.',
+      'Linear was targeting a March 2020 launch for CSV export.',
       'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
@@ -937,6 +939,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       );
     });
 
+    it('uses the same platform for mobile app beta scope, releases, and exclusions', () => {
+      const betaOnIOS = 'On March 1, 2020, Linear CSV export entered private beta on the iOS app.';
+      expect(draft([{ original: betaOnIOS }, { original: iosLaunch }]).features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+      const betaOnAndroid = 'On March 1, 2020, Linear CSV export entered private beta on the Android app.';
+      const launch = 'On April 2, 2020, Linear launched CSV export.';
+      const denied = launch + ' This feature is not available on Android.';
+      const result = draft([{ original: betaOnAndroid }, { original: denied, excerpt: launch }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
     it('preserves the role when a launch names a limited platform audience', () => {
       const launch = 'On April 2, 2020, Linear launched CSV export for iOS workspace administrators.';
       const narrow = 'CSV export is available to iOS workspace admins.';
@@ -1063,6 +1078,30 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export on iOS is capped at 500 rows per export.').features[0]?.scopeAnchors).toContainEqual(
         expect.objectContaining({ excerpt: cap })
       );
+    });
+
+    it('requires both the workspace qualifier and the quoted quota period', () => {
+      const launch = 'On April 2, 2020, Linear launched CSV export on iOS.';
+      const original = launch + ' The monthly limit is 500 rows per workspace.';
+      const result = (summary: string) => draft([{ original, excerpt: launch, summary }]);
+      expect(result('On iOS, CSV export is limited to 500 rows per workspace per day.').features).toEqual([]);
+      expect(
+        result('On iOS, CSV export is limited to 500 rows per workspace per month.').features[0]?.availability?.stage
+      ).toBe('RELEASED');
+    });
+
+    it('checks a proposed paid amount against the quoted price', () => {
+      const price = 'Linear CSV export costs $2.';
+      const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
+      expect(result('CSV export costs $5.').features).toEqual([]);
+      expect(result('CSV export costs $2.00.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('requires the quoted billing interval for a proposed price', () => {
+      const price = 'Linear CSV export costs $2 per year.';
+      const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
+      expect(result('CSV export costs $2 per month.').features).toEqual([]);
+      expect(result('CSV export costs $2 annually.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('requires a release quote to support an exclusive platform claim', () => {
