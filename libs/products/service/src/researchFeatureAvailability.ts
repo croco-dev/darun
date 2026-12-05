@@ -630,6 +630,7 @@ const platformQualifier = new RegExp(
   'giu'
 );
 const denial = '(?:(?:not|no longer) (?:yet )?(?:available|offered|supported)|unavailable|unsupported)';
+const subjectlessDenial = new RegExp(`^${denial}\\s`, 'iu');
 const excludedPlatform = new RegExp(
   '\\b(?:' +
     denial +
@@ -1460,8 +1461,11 @@ export function researchQuotePrecedesRelease(excerpt: string, release: string): 
   return !!earlierDate && !!releaseDate && earlierDate[1] < releaseDate[0];
 }
 
+const releaseStateAuxiliary = '(?:is|are|was|were|has been|have been) (?:now )?';
+const passiveReleaseVerb = '(?:officially )?(?:released|launched)';
+const passivePublisherRelease = new RegExp(`^${releaseStateAuxiliary}${passiveReleaseVerb} by `, 'u');
 const formalReleasePredicate = new RegExp(
-  String.raw`^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:was|were|has been|have been) made (?:generally )?available|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
+  String.raw`^(?:${releaseStateAuxiliary}(?:generally available|${passiveReleaseVerb})|(?:was|were|has been|have been) made (?:generally )?available|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
   'u'
 );
 const releaseObject = new RegExp(
@@ -1546,7 +1550,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
     if (!productSubject) {
       const predicate = featurePredicate(text, feature);
       if (!predicate) return false;
-      const passiveRelease = /^(?:is|are|was|were) (?:officially )?(?:released|launched) by /u.test(predicate);
+      const passiveRelease = passivePublisherRelease.test(predicate);
       const target = (passiveRelease ? [' by '] : [' in ', ' on '])
         .map(preposition => preposition + product)
         .find(name => predicate.includes(name));
@@ -2028,6 +2032,8 @@ function sourceContexts(
         statement.search(passiveRequiredPlan) === 0 ||
         deniedAudience.test(statement) ||
         deniedAudienceByPredicate.test(statement) ||
+        (subjectlessDenial.test(statement) && readExcludedScope(statement).some(values => values.length > 0)) ||
+        statement.search(koreanExcludedRegion) === 0 ||
         (statement !== lead &&
           (requiresInvitation.test(statement) || /\b(?:invitations?|invited|qualif\w*|must be)\b/iu.test(statement))) ||
         isUsageDetail(statement) ||

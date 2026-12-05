@@ -1305,11 +1305,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
 
     it.each([
-      ['South Korea', '한국'],
-      ['India', '인도'],
-    ])('preserves a geographic exception stated in a Korean release qualifier (%s)', (region, name) => {
+      ['South Korea', '다만 이 기능은 한국에서는 제공되지 않습니다.'],
+      ['India', '다만 이 기능은 인도에서는 제공되지 않습니다.'],
+      ['South Korea', '다만 한국에서는 제공되지 않습니다.'],
+      ['India', 'Not available in India.'],
+    ])('preserves a geographic exception stated in a release qualifier (%s, %s)', (region, qualifier) => {
       const regionalBeta = `On March 1, 2020, Linear CSV export entered private beta in ${region}.`;
-      const original = release + ` 다만 이 기능은 ${name}에서는 제공되지 않습니다.`;
+      const original = release + ' ' + qualifier;
       const result = draft([{ original: regionalBeta }, { original, excerpt: release }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
@@ -3320,10 +3322,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(
         draft([{ original: betaMonth }, { original: releaseToAllCustomers }]).features[0]?.availability?.stage
       ).toBe('RELEASED');
-      const passiveRelease = 'On June 1, 2020, CSV export was officially released by Linear.';
-      expect(draft([{ original: betaMonth }, { original: passiveRelease }]).features[0]?.availability?.stage).toBe(
-        'RELEASED'
-      );
+      for (const passiveRelease of [
+        'On June 1, 2020, CSV export was officially released by Linear.',
+        'As of June 1, 2020, CSV export has been officially released by Linear.',
+      ]) {
+        expect(draft([{ original: betaMonth }, { original: passiveRelease }]).features[0]?.availability?.stage).toBe(
+          'RELEASED'
+        );
+      }
       const partialLaunch = 'On June 1, 2020, Linear launched CSV export.';
       const initialCohort = 'It is available to the first 50 workspaces.';
       expect(
@@ -4632,48 +4638,51 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(result.features[0]?.sourceComparisons).toMatchObject([{ anchors: [{ excerpt: free }, { excerpt: paid }] }]);
   });
 
-  it('검증된 제품 별칭에 근거한 예고와 후속 출시를 같은 기능으로 검토한다', () => {
-    const url = 'https://www.figma.com/products/figjam/';
-    const forecast = 'FigJam CSV export launches on March 1, 2020.';
-    const released = 'On April 2, 2020, FigJam released CSV export to all customers.';
-    const sources = [
-      source({ url, hostname: 'www.figma.com', snippet: 'Figma FigJam는 이슈 트래킹 도구입니다' }),
-      source({ id: 's2', url: url + 'changelog/1', hostname: 'www.figma.com', snippet: forecast }),
-      source({ id: 's3', url: url + 'changelog/2', hostname: 'www.figma.com', snippet: released }),
-    ];
-    const payload = llmPayload();
-    const draft = ProductResearchService.buildDraftValidator({
-      raw: {
-        ...payload,
-        name: 'Figma FigJam',
-        suggestedSlug: 'figjam',
-        nameAnchors: [{ sourceId: 's1', excerpt: 'Figma FigJam는 이슈' }],
-        features: [
-          {
-            name: 'CSV export',
-            summary: 'Exports rows to CSV.',
-            emoji: '✨',
-            anchors: [
-              { sourceId: 's2', excerpt: forecast, productNames: ['FigJam'], availabilityHold: null },
-              { sourceId: 's3', excerpt: released, productNames: ['FigJam'], availabilityHold: null },
-            ],
-            scopeAnchors: [],
-            sourceComparisons: [],
-          },
-        ],
-      },
-      originalUrl: url,
-      sources,
-      categories: [],
-      model: 'test',
-      promptVersion: 'research-v6',
-    });
-    expect(draft.heldFeatures).toBeUndefined();
-    expect(draft.features[0]?.availability).toMatchObject({
-      stage: 'RELEASED',
-      anchor: { sourceId: 's3', excerpt: released },
-    });
-  });
+  it.each(['www.figma.com', 'figma.com'])(
+    '검증된 제품 별칭에 근거한 예고와 후속 출시를 같은 기능으로 검토한다 (%s)',
+    host => {
+      const url = 'https://www.figma.com/products/figjam/';
+      const forecast = 'FigJam CSV export launches on March 1, 2020.';
+      const released = 'On April 2, 2020, FigJam released CSV export to all customers.';
+      const sources = [
+        source({ url, hostname: 'www.figma.com', snippet: 'Figma FigJam는 이슈 트래킹 도구입니다' }),
+        source({ id: 's2', url: url + 'changelog/1', hostname: 'www.figma.com', snippet: forecast }),
+        source({ id: 's3', url: url + 'changelog/2', hostname: 'www.figma.com', snippet: released }),
+      ];
+      const payload = llmPayload();
+      const draft = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...payload,
+          name: 'Figma FigJam',
+          suggestedSlug: 'figjam',
+          nameAnchors: [{ sourceId: 's1', excerpt: 'Figma FigJam는 이슈' }],
+          features: [
+            {
+              name: 'CSV export',
+              summary: 'Exports rows to CSV.',
+              emoji: '✨',
+              anchors: [
+                { sourceId: 's2', excerpt: forecast, productNames: ['FigJam'], availabilityHold: null },
+                { sourceId: 's3', excerpt: released, productNames: ['FigJam'], availabilityHold: null },
+              ],
+              scopeAnchors: [],
+              sourceComparisons: [],
+            },
+          ],
+        },
+        originalUrl: `https://${host}/products/figjam/`,
+        sources,
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v6',
+      });
+      expect(draft.heldFeatures).toBeUndefined();
+      expect(draft.features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { sourceId: 's3', excerpt: released },
+      });
+    }
+  );
 
   it.each([
     ['products/linear/', 'products/linear/', 'Linear is an issue tracker.'],
@@ -5017,51 +5026,54 @@ describe('ProductResearchService.buildDraftValidator', () => {
     ]);
   });
 
-  it.each(['linear.app', 'www.linear.app'])(
-    'checks uncited, newer publisher evidence across www and apex (%s)',
-    host => {
-      const originalUrl = `https://${host}/`;
-      const publisher = host === 'linear.app' ? 'www.linear.app' : 'linear.app';
-      const identity = 'Linear is an issue tracker.';
-      const released = 'On April 2, 2020, Linear released CSV export to all customers.';
-      const laterBeta = 'On July 1, 2020, Linear CSV export returned to private beta for invited administrators.';
-      const sources = normalizeResearchSources(
-        [
-          { title: 'Linear', url: `https://${publisher}/`, description: identity },
-          { title: 'CSV export release', url: `https://${publisher}/changelog/release`, description: released },
-          { title: 'CSV export beta', url: `https://${publisher}/changelog/beta`, description: laterBeta },
+  it.each([
+    ['linear.app', '/'],
+    ['www.linear.app', '/'],
+    ['linear.app', '/features/issue-tracking'],
+    ['www.linear.app', '/features/issue-tracking'],
+  ])('checks uncited, newer publisher evidence across www and apex (%s%s)', (host, path) => {
+    const originalUrl = `https://${host}${path}`;
+    const publisher = host === 'linear.app' ? 'www.linear.app' : 'linear.app';
+    const releaseUrl = path === '/' ? `https://${publisher}/changelog/release` : originalUrl + '/release';
+    const identity = 'Linear is an issue tracker.';
+    const released = 'On April 2, 2020, Linear released CSV export to all customers.';
+    const laterBeta = 'On July 1, 2020, Linear CSV export returned to private beta for invited administrators.';
+    const sources = normalizeResearchSources(
+      [
+        { title: 'Linear', url: `https://${publisher}/`, description: identity },
+        { title: 'CSV export release', url: releaseUrl, description: released },
+        { title: 'CSV export beta', url: `https://${publisher}/changelog/beta`, description: laterBeta },
+      ],
+      host
+    );
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...llmPayload(),
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Export rows to CSV.',
+            anchors: [{ sourceId: 's2', excerpt: released, productNames: ['Linear'], availabilityHold: null }],
+            scopeAnchors: [],
+            sourceComparisons: [],
+          },
         ],
-        host
-      );
-      const result = ProductResearchService.buildDraftValidator({
-        raw: {
-          ...llmPayload(),
-          nameAnchors: [{ sourceId: 's1', excerpt: identity }],
-          summary: null,
-          summaryAnchors: [],
-          features: [
-            {
-              name: 'CSV export',
-              summary: 'Export rows to CSV.',
-              anchors: [{ sourceId: 's2', excerpt: released, productNames: ['Linear'], availabilityHold: null }],
-              scopeAnchors: [],
-              sourceComparisons: [],
-            },
-          ],
-        },
-        originalUrl,
-        sources,
-        categories: [],
-        model: 'test',
-        promptVersion: 'research-v6',
-      });
-      expect(result.features).toEqual([]);
-      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
-        stage: 'LIMITED_BETA',
-        anchor: { excerpt: laterBeta },
-      });
-    }
-  );
+      },
+      originalUrl,
+      sources,
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    expect(result.features).toEqual([]);
+    expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+      stage: 'LIMITED_BETA',
+      anchor: { excerpt: laterBeta },
+    });
+  });
 
   it.each([
     ['Suite Mail', 'Mail', 'Mail and Calendar both export their data.'],

@@ -82,8 +82,12 @@ function productPath(url: URL): { name: string; explicit: boolean } {
   return { name: pathProductName(segment), explicit };
 }
 
+function publisherHost(url: URL): string {
+  return url.hostname.replace(/^www\./u, '');
+}
+
 function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl: URL, citedName: string): boolean {
-  if (!inputName || inputUrl.hostname !== sourceUrl.hostname) return false;
+  if (!inputName || publisherHost(inputUrl) !== publisherHost(sourceUrl)) return false;
   const { name: sourceName, explicit } = productPath(sourceUrl);
   const rootedInput = inputUrl.pathname === '/';
   const candidates =
@@ -99,7 +103,7 @@ function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl:
 }
 
 function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
-  const inputHost = inputUrl.hostname.replace(/^www\./, '');
+  const inputHost = publisherHost(inputUrl);
   if (!isSameHostOrSubdomain(citedUrl.hostname, inputHost)) return 'EXTERNAL';
   const path = productPath(citedUrl);
   if (path.explicit && path.name && !targetNames.has(path.name)) return 'SIBLING';
@@ -215,9 +219,11 @@ export function createFeatureProductScope(
     words: productWords(anchor.excerpt),
   }));
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
+  const publisherHostname = publisherHost(inputUrl);
+  const onPublisherHost = (url: URL) => publisherHost(url) === publisherHostname;
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
   const hasProductIdentityExcerpt = (source: (typeof identitySources)[number]) =>
-    source.url.hostname === inputUrl.hostname && isDirectIdentity(source.words) && !separateOffering.test(source.words);
+    onPublisherHost(source.url) && isDirectIdentity(source.words) && !separateOffering.test(source.words);
   const identifiesPublisher = (source: (typeof identitySources)[number]) =>
     hasProductIdentityExcerpt(source) && isDirectIdentity(source.title);
   const isRequestedPath = (url: URL) => url.pathname.replace(/\/+$/u, '') === requestedPath;
@@ -227,9 +233,7 @@ export function createFeatureProductScope(
     !!pathName &&
     identitySources.some(
       source =>
-        source.url.hostname === inputUrl.hostname &&
-        !separateOffering.test(source.words) &&
-        isDirectIdentity(source.words) &&
+        hasProductIdentityExcerpt(source) &&
         ((isBrandedAlias &&
           (productPath(source.url).name === pathName || source.url.pathname.startsWith(`${requestedPath}/`))) ||
           (explicit &&
@@ -256,13 +260,10 @@ export function createFeatureProductScope(
     ['use', 'get', 'try'].some(prefix => hostProductName.replace(/ /gu, '') === prefix + compactDisplayName);
   const confirmedRootName = identitySources.some(
     source =>
-      source.url.hostname.replace(/^www\./u, '') === inputUrl.hostname.replace(/^www\./u, '') &&
+      identifiesPublisher(source) &&
       (source.url.pathname === inputUrl.pathname ||
         (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
-        (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname))) &&
-      isDirectIdentity(source.title) &&
-      isDirectIdentity(source.words) &&
-      !separateOffering.test(source.words)
+        (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname)))
   );
   const requiresRootBinding =
     !pathName &&
@@ -309,7 +310,6 @@ export function createFeatureProductScope(
       ? new Set([...targetNames, displayName])
       : targetNames;
   const sourceProductNames = new Set([...targetNames, inputProductName].filter(Boolean));
-  const publisherHostname = inputUrl.hostname.replace(/^www\./u, '');
   const pathSegments = requestedPath.split('/').filter(Boolean).map(decodePathSegment);
   const localizedHostPage =
     displayName === hostProductName &&
@@ -329,7 +329,6 @@ export function createFeatureProductScope(
         pathName !== hostProductName &&
         (displayName === pathName ||
           identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
-  const onPublisherHost = (url: URL) => url.hostname.replace(/^www\./u, '') === publisherHostname;
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) => !needsPublisherPath || isInRequestedPath(url);
   const isOtherTenant = (url: URL) => onPublisherHost(url) && !inPublisherPath(url);
