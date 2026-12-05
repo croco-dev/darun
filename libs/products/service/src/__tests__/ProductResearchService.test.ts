@@ -2122,6 +2122,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = (summary: string) =>
         draft([{ original: release, summary }, { original: ios }, { original: android }]);
       expect(result('CSV export is free on Android.').features).toEqual([]);
+      expect(result('CSV export is free.').features).toEqual([]);
       expect(result('CSV export is free on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
@@ -2182,7 +2183,26 @@ describe('ProductResearchService.buildDraftValidator', () => {
         stage: 'RELEASED',
         anchor: { excerpt: original },
       });
+      expect(proposed('CSV export is capped at 500 rows per export.').features).toEqual([]);
+      expect(proposed('Export rows to CSV.').features[0]?.availability?.stage).toBe('RELEASED');
       expect(proposed('CSV export has no row limit.').features).toEqual([]);
+    });
+
+    it('stores the attached limit from a second release that still applies', () => {
+      const ios = 'On June 2, 2020, Linear launched CSV export for iOS.';
+      const android = 'On April 2, 2020, Linear launched CSV export for Android.';
+      const passage = android + ' This feature is capped at 500 rows per export.';
+      const result = draft([
+        { original: ios, summary: 'CSV export on Android is capped at 500 rows per export.' },
+        { original: passage, excerpt: android },
+        { original: scheduled },
+      ]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: ios } });
+      expect(result.features[0]?.anchors).toContainEqual({
+        sourceId: 'claim-1',
+        excerpt: passage,
+        productScope: 'TARGET',
+      });
     });
 
     it('requires evidence that beta pricing or unlimited use still applies after launch', () => {
@@ -2850,6 +2870,35 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(
         draft([{ original: scheduled, external: true }, { original: release }]).features[0]?.availability
       ).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+    });
+
+    it('holds an explicit launch reported only by an external source', () => {
+      const result = draft([{ original: release, external: true, summary: 'Export rows to CSV.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'REVIEW_REQUIRED',
+        anchor: { excerpt: release },
+      });
+      const capability = draft([
+        { original: 'Linear supports exporting rows to CSV.', external: true, summary: 'Export rows to CSV.' },
+      ]);
+      expect(capability.features).toHaveLength(1);
+      expect(capability.features[0]?.availability).toBeUndefined();
+    });
+
+    it('keeps a separately reported external launch out of the confirmed platform scope', () => {
+      const ios = 'On April 2, 2020, Linear launched CSV export for iOS.';
+      const android = 'On June 2, 2020, Linear launched CSV export for Android.';
+      const result = (summary: string) =>
+        draft([{ original: ios, summary }, { original: android, external: true }, { original: scheduled }]);
+      expect(result('Export rows on Android.').features).toEqual([]);
+      const feature = result('Export rows on iOS.').features[0];
+      expect(feature?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: ios },
+        historicalAnchors: expect.arrayContaining([expect.objectContaining({ excerpt: android })]),
+      });
+      expect(feature?.anchors).not.toContainEqual(expect.objectContaining({ excerpt: android }));
     });
 
     it('requires evidence of chronology when the announcement and release have the same date', () => {

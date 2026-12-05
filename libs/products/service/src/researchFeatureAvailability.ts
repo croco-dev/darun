@@ -1592,6 +1592,18 @@ export function researchReleaseScopeText(event: ScopedReleaseEvidence): string {
   ].join(' ');
 }
 
+export function supportsScopedReleaseFact(
+  claim: string,
+  anchor: ResearchAnchor,
+  requireNamedAccessEvidence = true
+): boolean {
+  const assertedScope = readScope(claim, true);
+  return (
+    readScope(anchor.excerpt, true).every((values, index) => values.size === 0 || assertedScope[index]!.size > 0) &&
+    !assertsUnsupportedReleaseConditions(claim, [anchor], requireNamedAccessEvidence)
+  );
+}
+
 export function assertsUnsupportedReleaseScope(
   summary: string,
   current: readonly ResearchAnchor[],
@@ -1711,10 +1723,7 @@ export function assertsUnsupportedReleaseScope(
         (claim.unrestricted || claim.roles.length === 0 || !claim.roles.every(role => anchor.roles.includes(role)))
       )
         return false;
-      return (
-        readScope(anchor.excerpt, true).every(values => values.size === 0) ||
-        !assertsUnsupportedReleaseConditions(claim.excerpt, [anchor])
-      );
+      return supportsScopedReleaseFact(claim.excerpt, anchor, false);
     });
     const available = new Set(applicable.flatMap(anchor => anchor.limits));
     return (
@@ -3193,6 +3202,7 @@ export function determineResearchFeatureAvailability(
   const qualifyingReleases = scopedReleases
     .filter(launch => {
       const { release } = launch;
+      if (!getPublisherSource(release.anchor.sourceId)) return false;
       return held.every(
         candidate =>
           (candidate.anchor.productScope !== 'TARGET' &&
@@ -3210,6 +3220,7 @@ export function determineResearchFeatureAvailability(
       );
     })
     .map(candidate => candidate.release);
+  const unconfirmedReports = releases.filter(event => !qualifyingReleases.includes(event));
   const released = latestAvailability(qualifyingReleases);
   const earlierAnchors = (currentConditions: ResearchAnchor[] = []) => [
     ...formerAccessAnchors,
@@ -3285,10 +3296,15 @@ export function determineResearchFeatureAvailability(
       event.citedAnchor,
       ...releaseGroupFor(event).conditions,
     ]);
+    const unconfirmed = unconfirmedReports.flatMap(event => [
+      event.anchor,
+      event.citedAnchor,
+      ...releaseGroupFor(event).conditions,
+    ]);
     return {
       ...released,
       scopeExcerpt: [...releaseGroupFor(released).scopeExcerpts].join(' '),
-      contextAnchors: [...earlierAnchors(currentConditions), ...earlierScopeCitations, ...rejected],
+      contextAnchors: [...earlierAnchors(currentConditions), ...earlierScopeCitations, ...unconfirmed],
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
       currentReleases,
       releaseScopes: currentConditions,
@@ -3328,5 +3344,7 @@ export function determineResearchFeatureAvailability(
     const group = releaseGroupFor(conflict);
     return { ...conflict, contextAnchors: [...group.citations.map(citation => citation.anchor), ...group.conditions] };
   }
-  return hasCapabilityEvidence ? undefined : unrelatedRelease;
+  if (hasCapabilityEvidence) return;
+  const unconfirmed = latestAvailability(unconfirmedReports);
+  return unconfirmed ? { ...unconfirmed, stage: 'REVIEW_REQUIRED' } : unrelatedRelease;
 }

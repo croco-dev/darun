@@ -73,6 +73,7 @@ import {
   researchReleaseScopeText,
   researchReleaseDenialOverlaps,
   sourceNameForResearchFeature,
+  supportsScopedReleaseFact,
   type ResearchAvailabilityAnchor,
 } from './researchFeatureAvailability';
 
@@ -1467,6 +1468,13 @@ export class ProductResearchService {
       };
       const release = availability?.stage === 'RELEASED' ? availability : undefined;
       const currentReleases = release?.currentReleases ?? [];
+      const currentLaunchAnchors = release
+        ? [
+            ...new Map(
+              [release.anchor, ...currentReleases.map(event => event.anchor)].map(anchor => [anchorKey(anchor), anchor])
+            ).values(),
+          ]
+        : [];
       const formerBetaSources = new Set(
         release?.contextAnchors
           ?.filter(
@@ -1482,7 +1490,9 @@ export class ProductResearchService {
       ]);
       const featureWords = comparisonFeatureWords(evidenceName);
       const includedInRelease = (anchor: ResearchAnchor) =>
-        !!release && release.anchor.sourceId === anchor.sourceId && release.anchor.excerpt.includes(anchor.excerpt);
+        currentLaunchAnchors.some(
+          current => current.sourceId === anchor.sourceId && current.excerpt.includes(anchor.excerpt)
+        );
       const isUndatedBetaPrice = (anchor: ResearchAnchor) => {
         if (!formerBetaSources.has(anchor.sourceId) || releaseSourceIds.has(anchor.sourceId)) return false;
         const source = sourceById.get(anchor.sourceId);
@@ -1503,8 +1513,9 @@ export class ProductResearchService {
       const pastAnchors = [...(release?.contextAnchors ?? []), ...(release?.pastReleases ?? []), ...oldPrices];
       const superseded = (anchor: ResearchAnchor) =>
         pastAnchors.some(past => past.sourceId === anchor.sourceId && past.excerpt.includes(anchor.excerpt));
-      const recoveredScope =
-        release && hasResearchAvailabilityScope(release.scopeExcerpt ?? release.eventExcerpt) ? [release.anchor] : [];
+      const recoveredScope = currentReleases.flatMap(event =>
+        hasResearchAvailabilityScope(event.scopeExcerpt ?? event.eventExcerpt) ? [event.anchor] : []
+      );
       if (release?.releaseScopes) recoveredScope.push(...release.releaseScopes);
       const scopeAnchors = mergeAnchors('scopeAnchors', recoveredScope);
       const attributableScopes = new Set([
@@ -1515,9 +1526,9 @@ export class ProductResearchService {
         scope => attributableScopes.has(anchorKey(scope)) && (includedInRelease(scope) || !superseded(scope))
       );
       const unrelatedAnchors = new Set(release?.unrelatedCitationAnchors?.map(anchorKey));
-      const anchors = mergeAnchors('anchors', release ? [...activeScope, release.anchor] : []);
+      const anchors = mergeAnchors('anchors', release ? [...activeScope, ...currentLaunchAnchors] : []);
       const currentAnchors = release && [
-        release.anchor,
+        ...currentLaunchAnchors,
         ...anchors.filter(
           anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
         ),
@@ -1654,7 +1665,7 @@ export class ProductResearchService {
                   .map(excerpt => ({ ...anchor, excerpt }))
               : []
           );
-          if (!priceEvidence.length || assertsUnsupportedReleaseConditions(scopeClaim, priceEvidence)) return;
+          if (!priceEvidence.some(anchor => supportsScopedReleaseFact(scopeClaim, anchor))) return;
         }
         if (assertsUnsupportedReleaseScope(scopeClaim, currentEvidence, releaseEvidence)) return;
         if (
