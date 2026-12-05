@@ -783,7 +783,7 @@ function rolesOnPlatform(statement: string, roles: string[], platforms: Iterable
   return qualified.length > 0 ? qualified : roles;
 }
 
-function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
+function supportsPlatformRoles(claim: string, evidence: readonly string[], requireNamedAccessEvidence = true): boolean {
   const claimScopes = attachedAvailabilityScopes(claim, true);
   const claims = researchAvailabilityStatements(claim).flatMap((statement, index) => {
     const scope = claimScopes[index]!;
@@ -847,7 +847,7 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
     const denied = available.flatMap(candidate => candidate.denied);
     if (denied.length > 0 && (unrestricted || claimed.some(role => denied.includes(role)))) return false;
     const roles = applicable.flatMap(candidate => candidate.roles);
-    if (applicable.length === 0) return claimed.length === 0;
+    if (applicable.length === 0) return !requireNamedAccessEvidence || claimed.length === 0;
     return roles.includes('all') || (claimed.length > 0 && claimed.every(role => roles.includes(role)));
   });
 }
@@ -1000,6 +1000,10 @@ function scopeContextsOverlap(
   );
 }
 
+export function researchReleaseScopesOverlap(claim: string, evidence: string): boolean {
+  return scopeContextsOverlap(readScope(claim, true), readScope(evidence, true), -1);
+}
+
 function hasContradictoryScope(excerpts: readonly string[], corroboration = excerpts): boolean {
   const scopeFacts = (quotes: readonly string[]) =>
     quotes
@@ -1040,12 +1044,17 @@ function hasContradictoryScope(excerpts: readonly string[], corroboration = exce
   return disagreesWith(facts, otherFacts) || disagreesWith(otherFacts, facts);
 }
 
-export function assertsUnsupportedReleaseConditions(summary: string, current: readonly ResearchAnchor[]): boolean {
+export function assertsUnsupportedReleaseConditions(
+  summary: string,
+  current: readonly ResearchAnchor[],
+  requireNamedAccessEvidence = true
+): boolean {
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
   if (
     !supportsPlatformRoles(
       summary,
-      attributable.map(anchor => anchor.excerpt)
+      attributable.map(anchor => anchor.excerpt),
+      requireNamedAccessEvidence
     )
   )
     return true;

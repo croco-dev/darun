@@ -2588,13 +2588,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
-    it('uses supported file format names without treating a denial as support', () => {
-      const original = 'On April 2, 2020, Linear released CSV export with support for CSV and no support for Parquet.';
-      expect(draft([{ original, summary: 'Export issue rows as CSV or Parquet.' }]).features).toEqual([]);
-      expect(
-        draft([{ original, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability?.stage
-      ).toBe('RELEASED');
-    });
+    it.each(['no support for Parquet', 'no Parquet export support'])(
+      'uses supported file format names without treating a denial as support (%s)',
+      denial => {
+        const original = `On April 2, 2020, Linear released CSV export with support for CSV and ${denial}.`;
+        expect(draft([{ original, summary: 'Export issue rows as CSV or Parquet.' }]).features).toEqual([]);
+        expect(
+          draft([{ original, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability?.stage
+        ).toBe('RELEASED');
+      }
+    );
 
     it('does not use import support to override an explicit export denial for the same format', () => {
       const original =
@@ -2614,6 +2617,30 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('Import issue rows from XLSX. Export issue rows as CSV.').features[0]?.availability?.stage).toBe(
         'RELEASED'
       );
+    });
+
+    it('requires the file operation and platform to be supported by the same release', () => {
+      const ios = 'On April 2, 2020, Linear released Spreadsheet transfers for iOS with support for CSV exports.';
+      const android =
+        'On June 2, 2020, Linear released Spreadsheet transfers for Android with support for XLSX imports.';
+      const result = (summary: string) =>
+        draft([{ original: ios, summary }, { original: android }], false, 'Spreadsheet transfers');
+      expect(result('Import issue rows from XLSX on iOS.').features).toEqual([]);
+      expect(result('Export issue rows as CSV on Android.').features).toEqual([]);
+      expect(
+        result('Import issue rows from XLSX on Android. Export issue rows as CSV on iOS.').features[0]?.availability
+          ?.stage
+      ).toBe('RELEASED');
+    });
+
+    it('does not apply one platform’s file-format denial to another platform', () => {
+      const ios = 'On April 2, 2020, Linear released Spreadsheet transfers for iOS with support for XLSX exports.';
+      const android =
+        'On June 2, 2020, Linear released Spreadsheet transfers for Android with support for CSV exports and no support for XLSX exports.';
+      const result = (summary: string) =>
+        draft([{ original: ios, summary }, { original: android }], false, 'Spreadsheet transfers');
+      expect(result('Export issue rows as XLSX on Android.').features).toEqual([]);
+      expect(result('Export issue rows as XLSX on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('keeps a different feature’s beta separate from the official launch', () => {

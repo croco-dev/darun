@@ -67,6 +67,7 @@ import {
   researchAvailabilityStatements,
   researchAvailabilityHolds,
   researchQuotePrecedesRelease,
+  researchReleaseScopesOverlap,
   sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
 } from './researchFeatureAvailability';
@@ -128,10 +129,10 @@ const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|band
 const fileFormatWords = /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu;
 const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
 const fileSupportDenial =
-  /\b(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+/giu;
+  /\b(?:(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)(?:\s+[\p{L}\p{N}-]+){1,5}\s+support\b)/giu;
 
 type FileOperation = 'import' | 'export';
-type FileFormatClaim = { format: string; operation?: FileOperation };
+type FileFormatClaim = { format: string; operation?: FileOperation; statement: string };
 
 function fileOperation(word: string): FileOperation {
   return /^(?:import|가져)/iu.test(word) ? 'import' : 'export';
@@ -150,7 +151,7 @@ function namedFileClaims(text: string, defaultOperation?: FileOperation): FileFo
       const suffix = /^\s+(?:files?\s+)?((?:import|export)s?)\b/iu.exec(following)?.[1];
       const preceding = operations.find(operation => operation.index! < match.index!)?.[0];
       const verb = suffix ?? preceding;
-      return { format: format.toLowerCase(), operation: verb ? fileOperation(verb) : defaultOperation };
+      return { format: format.toLowerCase(), operation: verb ? fileOperation(verb) : defaultOperation, statement };
     });
   });
 }
@@ -1443,18 +1444,29 @@ export class ProductResearchService {
             [event.scopeExcerpt ?? event.eventExcerpt, ...event.conditions.map(scope => scope.excerpt)].join(' ')
           ) ?? [release.scopeExcerpt ?? release.eventExcerpt])
         : [];
-      const fileEvidence = currentEvidence
-        .filter(anchor => anchor.productScope === 'TARGET')
-        .map(anchor => anchor.excerpt);
+      const fileEvidence = currentEvidence.filter(anchor => anchor.productScope === 'TARGET');
       const labelOperations = [
         ...new Set(Array.from(evidenceName.matchAll(fileOperationWords), ([word]) => fileOperation(word!))),
       ];
       const defaultOperation = labelOperations.length === 1 ? labelOperations[0] : undefined;
+      const namedReleaseFiles = namedFileClaims(evidenceName, defaultOperation);
       const supportedFiles = [
-        ...namedFileClaims(evidenceName, defaultOperation),
-        ...fileEvidence.flatMap(excerpt => namedFileClaims(excerpt.replace(fileSupportDenial, ''), defaultOperation)),
+        ...currentReleases.flatMap(event =>
+          namedReleaseFiles.map(claim => ({
+            ...claim,
+            anchor: { ...event.anchor, excerpt: event.scopeExcerpt ?? event.eventExcerpt },
+          }))
+        ),
+        ...fileEvidence.flatMap(anchor =>
+          namedFileClaims(anchor.excerpt.replace(fileSupportDenial, ''), defaultOperation).map(claim => ({
+            ...claim,
+            anchor,
+          }))
+        ),
       ];
-      const deniedFiles = fileEvidence.flatMap(excerpt => deniedFileClaims(excerpt, defaultOperation));
+      const deniedFiles = fileEvidence.flatMap(anchor =>
+        deniedFileClaims(anchor.excerpt, defaultOperation).map(claim => ({ ...claim, anchor }))
+      );
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
         if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
         const matchesReleaseName = matchesResearchFeatureName(
@@ -1469,6 +1481,12 @@ export class ProductResearchService {
             : undefined;
         if (!matchesReleaseName && !excerptSummary) return;
         const copy = { ...feature, summary: excerptSummary ?? feature.summary };
+        const displayedPlatform = platformInResearchFeatureName(copy.name);
+        const withDisplayedPlatform = (summary: string) =>
+          displayedPlatform ? summary.replace(/[.!?]\s*$/u, '') + ' on ' + displayedPlatform : summary;
+        const scopeClaim = withDisplayedPlatform(copy.summary);
+        const fileClaimScope = (claim: FileFormatClaim) =>
+          hasResearchAvailabilityScope(claim.statement) ? withDisplayedPlatform(claim.statement) : scopeClaim;
         const affirmativeCopy = copy.summary.replace(fileSupportDenial, '');
         if (
           namedFileClaims(affirmativeCopy, defaultOperation).some(
@@ -1476,25 +1494,27 @@ export class ProductResearchService {
               deniedFiles.some(
                 denied =>
                   denied.format === claim.format &&
-                  (!denied.operation || !claim.operation || denied.operation === claim.operation)
+                  (!denied.operation || !claim.operation || denied.operation === claim.operation) &&
+                  researchReleaseScopesOverlap(fileClaimScope(claim), denied.anchor.excerpt)
               ) ||
               !supportedFiles.some(
                 supported =>
-                  supported.format === claim.format && (!claim.operation || supported.operation === claim.operation)
+                  supported.format === claim.format &&
+                  (!claim.operation || supported.operation === claim.operation) &&
+                  !assertsUnsupportedReleaseConditions(fileClaimScope(claim), [supported.anchor], false)
               )
           ) ||
           deniedFileClaims(copy.summary, defaultOperation).some(
             claim =>
               !deniedFiles.some(
-                denied => denied.format === claim.format && (!denied.operation || denied.operation === claim.operation)
+                denied =>
+                  denied.format === claim.format &&
+                  (!denied.operation || denied.operation === claim.operation) &&
+                  !assertsUnsupportedReleaseConditions(fileClaimScope(claim), [denied.anchor], false)
               )
           )
         )
           return;
-        const displayedPlatform = platformInResearchFeatureName(copy.name);
-        const scopeClaim = displayedPlatform
-          ? copy.summary.replace(/[.!?]\s*$/u, '') + ' on ' + displayedPlatform
-          : copy.summary;
         const copyStage = assertedAvailability(copy, evidenceName);
         if (copyStage !== undefined && copyStage !== 'RELEASED') return;
         const claimedPrice =
