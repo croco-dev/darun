@@ -72,6 +72,7 @@ import {
   normalizeResearchFeatureName,
   researchAvailabilityStatements,
   researchAvailabilityHolds,
+  researchConditionContextApplies,
   researchEvidencePrecedes,
   researchEffectiveEvidence,
   researchFactsForFeature,
@@ -1536,8 +1537,11 @@ export class ProductResearchService {
         ...recoveredScope.map(anchorKey),
       ]);
       const ownedScope = scopeAnchors.filter(scope => attributableScopes.has(anchorKey(scope)));
+      const hasEffectiveContext = (anchor: ResearchAnchor) =>
+        researchEffectiveEvidence(anchor.excerpt) &&
+        researchConditionContextApplies(anchor.excerpt, sourceById.get(anchor.sourceId));
       const activeScope = ownedScope.filter(
-        scope => (includedInRelease(scope) || !superseded(scope)) && researchEffectiveEvidence(scope.excerpt)
+        scope => (includedInRelease(scope) || !superseded(scope)) && hasEffectiveContext(scope)
       );
       const unrelatedAnchors = new Set(release?.unrelatedCitationAnchors?.map(anchorKey));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, ...currentLaunchAnchors, ...oldPrices] : []);
@@ -1548,7 +1552,7 @@ export class ProductResearchService {
             !includedInRelease(anchor) &&
             !superseded(anchor) &&
             !unrelatedAnchors.has(anchorKey(anchor)) &&
-            researchEffectiveEvidence(anchor.excerpt)
+            hasEffectiveContext(anchor)
         ),
       ];
       const featureFacts = (excerpt: string) =>

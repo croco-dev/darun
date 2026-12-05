@@ -2396,7 +2396,29 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const price = (date: string, predicate: string) => `On ${date}, Linear CSV export ${predicate} $5.`;
       const result = (original: string) => draft([{ original: release, summary }, { original }]);
       expect(result(price('April 3, 2035', 'will cost')).features).toEqual([]);
+      expect(result('Linear CSV export will cost $5 starting April 3, 2035.').features).toEqual([]);
       expect(result(price('April 3, 2020', 'costs')).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it.each([false, true])('does not use a future quota whose citation omits the date (scope %s)', scope => {
+      const excerpt = 'Linear CSV export is capped at 500 rows per export.';
+      const result = (date: string) =>
+        draft([
+          { original: release, summary: 'Export up to 500 rows per export.' },
+          { original: `On ${date}, ${excerpt}`, excerpt, scope },
+        ]);
+      expect(result('April 3, 2035').features).toEqual([]);
+      expect(result('April 3, 2020').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not use a future platform restriction in the source title to assess the current launch', () => {
+      const result = (date: string) =>
+        draft([
+          { original: androidBeta },
+          { original: release, title: `Linear CSV export is not available on Android as of ${date}.` },
+        ]);
+      expect(result('April 3, 2035').features[0]?.availability?.stage).toBe('RELEASED');
+      expect(result('April 3, 2020').features).toEqual([]);
     });
 
     it('does not use a separate future platform condition as current', () => {

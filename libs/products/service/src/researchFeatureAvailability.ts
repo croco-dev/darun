@@ -1830,7 +1830,7 @@ function readClaimedEventDate(excerpt: string): readonly [number, number] | null
   const prefix = leadingDate.exec(text)?.[0];
   const eventText = prefix ? text.slice(prefix.length) : text;
   // Dates belonging to supported records or eligible users do not date a rollout.
-  const suffix = /\b(?:on|as of|since) ([^.!?]+(?:\.\d{1,2}){0,2})[.!?]?$/iu.exec(eventText);
+  const suffix = releaseDateAtEnd.exec(eventText);
   const dateCanDescribeRelease = suffix && !/\bwith support for\b/iu.test(eventText.slice(0, suffix.index));
   const dayOfEvent =
     dateCanDescribeRelease && releaseDateWords.test(normalizeResearchFeatureName(suffix[0])) ? suffix[0] : undefined;
@@ -1873,6 +1873,19 @@ function conditionAppliesToRelease(excerpt: string, release?: EventChronology): 
   return date !== null && (!date || (date[0] <= Date.now() && (!releaseDate || date[1] >= releaseDate[0])));
 }
 
+export function researchConditionContextApplies(
+  excerpt: string,
+  source: NormalizedResearchSource | undefined,
+  release?: EventChronology
+): boolean {
+  if (!source) return true;
+  const quote = normalizeReviewedResearchText(excerpt);
+  return [source.title, source.snippet, ...source.extraSnippets]
+    .flatMap(passage => researchAvailabilityStatements(normalizeReviewedResearchText(passage)))
+    .filter(statement => statement.includes(quote))
+    .every(statement => conditionAppliesToRelease(statement, release));
+}
+
 export function researchEffectiveEvidence(excerpt: string): string {
   const statements = researchAvailabilityStatements(excerpt);
   const effective = statements.filter(statement => conditionAppliesToRelease(statement));
@@ -1900,8 +1913,12 @@ const releaseObject = new RegExp(
   String.raw`^(?:(?:has|have) )?(?:now )?(?:(?:officially )?(?:released|launched|shipped|rolled out|introduced)|announced the general availability of|${completedRollout.source}) (?:its |the |our )?(.+)$`,
   'u'
 );
-const releaseDateWords =
-  /^(?:on|as of|since) (?:(?:20\d{2} \d{1,2} \d{1,2}|[a-z]+ \d{1,2} 20\d{2})|20\d{2}년 \d{1,2}월 \d{1,2}일)$/u;
+const releaseDateLead = 'on|as of|since|(?:starting|beginning|effective)(?: on| as of)?';
+const releaseDateAtEnd = new RegExp(String.raw`\b(?:${releaseDateLead}) ([^.!?]+(?:\.\d{1,2}){0,2})[.!?]?$`, 'iu');
+const releaseDateWords = new RegExp(
+  String.raw`^(?:${releaseDateLead}) (?:20\d{2} \d{1,2}(?: \d{1,2})?|[a-z]+(?: \d{1,2})? 20\d{2}|20\d{2}년 \d{1,2}월 \d{1,2}일)$`,
+  'u'
+);
 
 const releasePeriod = String.raw`in (?:(?:${months.join('|')}) )?20\d{2}`;
 const releasePeriodAtEnd = new RegExp(String.raw`\b${releasePeriod}[.!?]?$`, 'iu');
@@ -3198,7 +3215,7 @@ export function determineResearchFeatureAvailability(
       : [];
   const titleScopeOf = (release: AvailabilityDecision): ResearchAnchor | undefined => {
     const title = sources.get(release.anchor.sourceId)?.title;
-    if (!title) return;
+    if (!title || !conditionAppliesToRelease(title, release)) return;
     const normalized = normalizeResearchFeatureName(title);
     const feature = normalizeResearchFeatureName(featureName);
     const condition =
@@ -3266,6 +3283,7 @@ export function determineResearchFeatureAvailability(
         isScopeCitation(scope) &&
         (!releaseSourceIds.has(scope.sourceId) || scope.sourceId === release.anchor.sourceId) &&
         conditionAppliesToRelease(scope.excerpt, release) &&
+        researchConditionContextApplies(scope.excerpt, sources.get(scope.sourceId), release) &&
         !isEarlierCondition(scope, release) &&
         !priorEvidence.some(earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt))
     );
