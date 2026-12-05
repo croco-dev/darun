@@ -3436,6 +3436,52 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
+    it('keeps an adjacent forecast outside the beta scope', () => {
+      const original = androidBeta + ' It will reach general availability for iOS in June 2020.';
+      const released = 'On July 2, 2020, Linear launched CSV export for Android.';
+      const result = draft([{ original, excerpt: androidBeta }, { original: released }]);
+      expect(result.features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        historicalAnchors: expect.arrayContaining([expect.objectContaining({ excerpt: original })]),
+      });
+    });
+
+    it('keeps current beta scope when the same excerpt mentions the forecast first', () => {
+      const original =
+        'On March 1, 2020, Linear plans to launch CSV export in June, but Linear CSV export is currently in private beta for Android.';
+      const partialRelease = draft([{ original }, { original: iosLaunch }]);
+      expect(partialRelease.features).toEqual([]);
+      expect(partialRelease.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: original },
+      });
+      const released = 'On April 2, 2020, Linear launched CSV export for Android.';
+      expect(draft([{ original }, { original: released }]).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not borrow beta scope from another feature mentioned in a forecast', () => {
+      const original =
+        'On March 1, 2020, Linear PDF export entered private beta for Android, but Linear CSV export is planned for June 1, 2020.';
+      const forecast = draft([{ original }]);
+      expect(forecast.features).toEqual([]);
+      expect(forecast.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'PLANNED',
+        anchor: { excerpt: original },
+      });
+    });
+
+    it('retains all platforms listed in a Korean beta qualifier', () => {
+      const original = 'On March 1, 2020, Linear CSV export는 Android와 iOS에서 비공개 베타입니다.';
+      const partialRelease = draft([{ original }, { original: iosLaunch }]);
+      expect(partialRelease.features).toEqual([]);
+      expect(partialRelease.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: original },
+      });
+      const released = 'On April 2, 2020, Linear launched CSV export for Android and iOS.';
+      expect(draft([{ original }, { original: released }]).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it.each([
       [scheduled, undefined],
       ['Linear CSV export lets you export rows.', 'Linear CSV export: Scheduled for March 1, 2020'],
