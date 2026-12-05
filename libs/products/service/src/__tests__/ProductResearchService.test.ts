@@ -3401,21 +3401,26 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([forecast, { original: iosLaunch }]).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('retains the scope of an active beta that also announces general availability', () => {
-      const original =
-        'On March 1, 2020, Linear CSV export is in private beta for Android, with general availability planned for June 1, 2020.';
-      const result = draft([{ original }, { original: iosLaunch }]);
-      expect(result.features).toEqual([]);
-      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
-        stage: 'LIMITED_BETA',
-        anchor: { excerpt: original },
-      });
-    });
+    it.each(['is in', 'is available in', 'entered'])(
+      'retains the scope of an active beta that also announces general availability (%s)',
+      predicate => {
+        const original = `On March 1, 2020, Linear CSV export ${predicate} private beta for Android, with general availability planned for June 1, 2020.`;
+        const result = draft([{ original }, { original: iosLaunch }]);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+          stage: 'LIMITED_BETA',
+          anchor: { excerpt: original },
+        });
+      }
+    );
 
-    it('keeps a verified forecast and independent features when the generated forecast copy adds an unsupported price', () => {
+    it.each([
+      [scheduled, undefined],
+      ['Linear CSV export lets you export rows.', 'Linear CSV export: Scheduled for March 1, 2020'],
+    ])('keeps a verified forecast when generated copy adds an unsupported price (%s)', (original, title) => {
       const result = draft(
         [
-          { original: scheduled, summary: 'CSV export will be free.' },
+          { original, title, summary: 'CSV export will be free.' },
           {
             original: 'Linear Pinned filters lets teams pin saved filters.',
             proposalName: 'Pinned filters',
@@ -3425,9 +3430,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
         true
       );
       expect(result.features.map(feature => feature.name)).toEqual(['Pinned filters']);
+      const forecast = title ?? original;
       expect(result.heldFeatures?.[0]).toMatchObject({
-        summary: scheduled,
-        availability: { stage: 'PLANNED', anchor: { excerpt: scheduled } },
+        summary: forecast,
+        availability: { stage: 'PLANNED', anchor: { excerpt: forecast } },
       });
     });
 

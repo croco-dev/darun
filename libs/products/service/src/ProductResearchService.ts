@@ -1176,6 +1176,7 @@ export class ProductResearchService {
       feature: ProductResearchFeature;
       availabilityAnchors: ResearchAvailabilityAnchor[];
       sourceName: string | null;
+      unsupportedScope: boolean;
     };
     const proposalsByLabel = new Map<string, FeatureCandidate[]>();
     const classifyFeatureAnchor = createFeatureProductScope(
@@ -1210,7 +1211,7 @@ export class ProductResearchService {
         sourceComparisons?: unknown;
       };
       const featureName = asString(feature.name);
-      let featureSummary = asString(feature.summary);
+      const featureSummary = asString(feature.summary);
       const sourceName = asString(feature.sourceName);
       const emoji = asString(feature.emoji);
       if (
@@ -1259,7 +1260,7 @@ export class ProductResearchService {
           anchor => !reportedScope.some(scope => scope.sourceId === anchor.sourceId && scope.excerpt === anchor.excerpt)
         ),
       ];
-      if (
+      const unsupportedScope =
         mentionsBroadFeatureScope(`${featureName} ${featureSummary}`) &&
         !citedScope.length &&
         !reportedScope.some(
@@ -1268,23 +1269,7 @@ export class ProductResearchService {
             anchors.some(anchor =>
               scopeBelongsToCitedFeature(scope, anchor, sourceById.get(scope.sourceId)!, featureName)
             )
-        )
-      ) {
-        const heldExcerpt = confirmedAnchors.find(anchor => {
-          const stage = classifyResearchFeatureAvailability(anchor.excerpt, featureName);
-          return (
-            (stage === 'PLANNED' || stage === 'LIMITED_BETA') &&
-            researchQuoteNamesFeature(anchor.excerpt, featureName, classifyFeatureAnchor.targetNames)
-          );
-        })?.excerpt;
-        if (!heldExcerpt) {
-          throw new Error(`features[${index}]의 요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.`);
-        }
-        featureSummary =
-          heldExcerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
-            ? heldExcerpt
-            : '출처에 명시된 제공 상태를 확인하세요.';
-      }
+        );
       const availabilityScopes = reportedScope.filter(
         scope =>
           researchQuoteNamesFeature(scope.excerpt, featureName, classifyFeatureAnchor.targetNames) ||
@@ -1327,6 +1312,7 @@ export class ProductResearchService {
       candidates.push({
         index,
         sourceName,
+        unsupportedScope,
         feature: {
           name: featureName,
           summary: featureSummary,
@@ -1432,6 +1418,13 @@ export class ProductResearchService {
       );
       const assertedAvailability = (feature: ProductResearchFeature, name = feature.name) =>
         classifyResearchFeatureAvailability(`${name} ${feature.summary}`, name);
+      const unsupportedScope = candidates.find(candidate => candidate.unsupportedScope);
+      if (
+        unsupportedScope &&
+        (!availability || availability.stage === 'REVIEW_REQUIRED' || availability.anchor.productScope !== 'TARGET')
+      ) {
+        throw new Error(`features[${unsupportedScope.index}]의 요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.`);
+      }
       const ambiguous = !availability && candidates.find(candidate => assertedAvailability(candidate.feature));
       if (!availability && !ambiguous) {
         for (const candidate of candidates) selectableFeatures.set(candidate.index, candidate.feature);
@@ -1440,7 +1433,17 @@ export class ProductResearchService {
       const citedCandidate = candidates.find(
         candidate => availability && candidate.availabilityAnchors.includes(availability.citedAnchor)
       );
-      const selected = (citedCandidate || ambiguous || first).feature;
+      const selectedCandidate = citedCandidate || ambiguous || first;
+      const confirmedExcerpt = availability?.anchor.excerpt;
+      const selected = selectedCandidate.unsupportedScope
+        ? {
+            ...selectedCandidate.feature,
+            summary:
+              confirmedExcerpt && confirmedExcerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
+                ? confirmedExcerpt
+                : '출처에 명시된 제공 상태를 확인하세요.',
+          }
+        : selectedCandidate.feature;
       const anchorKey = (anchor: ResearchAnchor) => anchor.sourceId + ':' + anchor.excerpt;
       const mergeAnchors = (field: 'anchors' | 'scopeAnchors', additional: ResearchAnchor[] = []) => {
         const anchors = candidates.flatMap(candidate => candidate.feature[field] ?? []);
@@ -1630,10 +1633,10 @@ export class ProductResearchService {
         }
         return copy;
       };
-      let releaseCopy = supportedReleaseCopy(selected);
+      let releaseCopy = selectedCandidate.unsupportedScope ? undefined : supportedReleaseCopy(selected);
       if (release && !releaseCopy) {
         for (const candidate of candidates) {
-          if (candidate.feature === selected) continue;
+          if (candidate === selectedCandidate || candidate.unsupportedScope) continue;
           const citesRelease = candidate.availabilityAnchors.some(
             anchor =>
               !anchor.scopeOnly &&

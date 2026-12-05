@@ -45,8 +45,10 @@ const followsEarlierStage =
 const beta =
   /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|(?:closed|invitation[- ]only) (?:testing|trial|pilot) (?:cohort|group|program)|preview channel|as a preview)\b|\b(?:available|accessible|offered|open|exclusive|limited|restricted) (?:only )?(?:to|for) (?:the |invited )?beta (?:testers?|participants?|users?)\b|\(\s*beta\s*\)|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
 const betaOnlyCapability = /\b(?:is|are|remains?|stays?) (?:an? )?beta[- ]only (?:feature|function|capability)\b/iu;
-const betaEntry =
-  /\b(?:entered|started|began|opened|launched) (?:an? |the )?(?:(?:private|public|limited|closed|open) )?beta\b|베타(?:를)?\s*(?:시작|개시)/iu;
+const betaProgram =
+  '(?:an? |the |its )?(?:(?:private|public|limited|closed|open|invite[- ]only|invitation[- ]only) )?beta';
+const completedBetaEntry = new RegExp(String.raw`\b(?:entered|started|began|opened|launched) ${betaProgram}\b`, 'iu');
+const betaEntry = new RegExp(String.raw`${completedBetaEntry.source}|베타(?:를)?\s*(?:시작|개시)`, 'iu');
 const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
@@ -101,14 +103,13 @@ const developmentStatus =
   /\b(?:is|are|was|were) (?:(?:still|currently) )?(?:in|under) development\b(?!\s+(?:branch|environment|mode)\b)/iu;
 const koreanPlannedDecision = /(?:선보이|(?:출시|공개|제공|지원|도입)\s*하)기로\s*(?:했|하였|정했|결정|합의|확정)/u;
 const koreanEffectiveAccess = /(?:년|월|일)\s*부터\s*[^.!?]{0,55}(?:사용|이용|접근)할\s*수\s*있/u;
-const betaProgram = '(?:an? |the |its )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta';
 const plannedBeta = new RegExp(
   String.raw`\b(?:(?:plans?|is planning|expects?) (?:for )?|(?:will|would|plans? to|expects? to|is planning to) (?:soon )?(?:enter|start|begin|open|be in) )${betaProgram}\b`,
   'iu'
 );
 const scheduledBetaEntry = new RegExp(String.raw`\b(?:enters|starts|begins|opens) ${betaProgram}\b`, 'iu');
 const activeBeta = new RegExp(
-  String.raw`\b(?:is|are|remains?|stays?) (?:(?:currently|still|now) )?in ${betaProgram}\b`,
+  String.raw`\b(?:is|are|remains?|stays?|has been|have been) (?:(?:currently|still|now) )?(?:(?:available|accessible|offered) )?in ${betaProgram}\b`,
   'iu'
 );
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
@@ -434,7 +435,7 @@ export function classifyResearchFeatureAvailability(
     (statedDate && statedDate[0] > Date.now()) ||
     ((numericDate.test(text) || koreanDayMonth.test(text)) && /(?:출시|공개|제공|지원)\s*(?:됩니다|합니다)/u.test(text))
   ) {
-    return activeBeta.test(phaseText) ? 'LIMITED_BETA' : 'PLANNED';
+    return activeBeta.test(phaseText) || completedBetaEntry.test(phaseText) ? 'LIMITED_BETA' : 'PLANNED';
   }
   if (beta.test(phaseText) || betaOnlyCapability.test(phaseText) || betaHeadingLabel.test(phaseText))
     return 'LIMITED_BETA';
