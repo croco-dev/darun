@@ -997,16 +997,29 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(
         draft([{ original, summary: 'Workspace administrators can use CSV export.' }]).features[0]?.availability?.stage
       ).toBe('RELEASED');
+      const guide = 'Linear CSV export documentation is available to all customers.';
+      expect(
+        draft([{ original, summary: 'CSV export is available to all customers.' }, { original: guide }]).features
+      ).toEqual([]);
     });
 
-    it('does not widen a role-limited release based on a guide that names no role', () => {
-      const launch = 'On April 2, 2020, Linear launched CSV export for iOS workspace administrators.';
-      const guide = 'Linear CSV export preserves all issue rows on iOS.';
-      const result = (summary: string) => draft([{ original: launch, summary }, { original: guide }]);
-      expect(result('CSV export is available to iOS users.').features).toEqual([]);
-      expect(result('CSV export is available to iOS workspace admins.').features[0]?.availability?.stage).toBe(
-        'RELEASED'
-      );
+    describe.each([
+      'On April 2, 2020, Linear launched CSV export for iOS workspace administrators.',
+      'On April 2, 2020, Linear released CSV export, enabling only workspace administrators to use it.',
+    ])('access roles from the launch (%s)', launch => {
+      it.each([
+        'Linear CSV export preserves all issue rows on iOS.',
+        'Linear CSV export is documented for iOS users.',
+        'Linear CSV export documentation helps iOS members understand export options.',
+        'Linear CSV export documentation is available to iOS users.',
+      ])('keeps the role restriction when a guide supplies the iOS context (%s)', guide => {
+        const result = (summary: string) => draft([{ original: launch, summary }, { original: guide }]);
+        expect(result('CSV export is available to iOS users.').features).toEqual([]);
+        expect(result('CSV export is available to iOS workspace members.').features).toEqual([]);
+        expect(result('CSV export is available to iOS workspace admins.').features[0]?.availability?.stage).toBe(
+          'RELEASED'
+        );
+      });
     });
 
     it('rejects model responses that exceed the feature count limit', () => {

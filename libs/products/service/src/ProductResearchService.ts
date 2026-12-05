@@ -1399,6 +1399,9 @@ export class ProductResearchService {
               return [anchor];
             })
           : [];
+      const releaseEvidence = release
+        ? (release.currentReleases ?? [release]).map(event => event.scopeExcerpt ?? event.eventExcerpt)
+        : [];
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
         if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
         const matchesReleaseName = matchesResearchFeatureName(
@@ -1435,7 +1438,7 @@ export class ProductResearchService {
           );
           if (!priceEvidence.length || assertsUnsupportedReleaseConditions(scopeClaim, priceEvidence)) return;
         }
-        if (assertsUnsupportedReleaseScope(scopeClaim, currentEvidence)) return;
+        if (assertsUnsupportedReleaseScope(scopeClaim, currentEvidence, releaseEvidence)) return;
         if (
           !(displayedPlatform && matchesReleaseName) &&
           normalizeResearchFeatureName(copy.name) !== normalizeResearchFeatureName(evidenceName)

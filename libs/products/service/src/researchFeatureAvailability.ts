@@ -699,15 +699,21 @@ function platformRoles(excerpt: string, platform: string): string[] {
 const accessRoles = String.raw`(?:(?:workspace|account) )?(admins?|administrators?|owners?|members?|users?)`;
 const roleFirst = new RegExp(String.raw`\b${accessRoles} (?:can|may|have access|are eligible)\b`, 'iu');
 const accessFirst = new RegExp(
-  String.raw`\b(?:(?:available|accessible|offered|open) (?:only )?(?:to|for)|allow(?:s|ing)?|enabl(?:e|es|ing)|let(?:s|ting)?) (?:only )?${accessRoles}\b`,
+  String.raw`\b(?:(?:available|accessible|offered|open) (?:only )?(?:to|for)|allow(?:s|ing)?|enabl(?:e|es|ing)|let(?:s|ting)?) (?:(?:only|all) )?${accessRoles}\b`,
   'iu'
 );
+const releaseRole = new RegExp(
+  String.raw`\b(?:released|launched|shipped|rolled out) [^.!?]{1,80}?\b(?:to|for) (?:(?:only|all) )?${accessRoles}\b`,
+  'iu'
+);
+const explicitFeatureAccess =
+  /\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) (?:access|use|try|export|import|download|upload|participate)|(?:has|have) access|(?:is|are) eligible)\b/iu;
 const koreanRoleClaim =
   /(?:^|[^\p{L}])(?:워크스페이스\s*|계정\s*)?(관리자|소유자|멤버|구성원|사용자)(?:만|에게만|에게|은|는|이|가)(?=\s)[^.!?]{0,85}?(?:수\s*있|가능|허용|제공)/u;
 const koreanAccessRoles = { 관리자: 'administrator', 소유자: 'owner', 멤버: 'member', 구성원: 'member', 사용자: 'all' };
 
 function statedAccessRole(statement: string): string | undefined {
-  const role = (roleFirst.exec(statement) ?? accessFirst.exec(statement))?.[1];
+  const role = (roleFirst.exec(statement) ?? accessFirst.exec(statement) ?? releaseRole.exec(statement))?.[1];
   if (role) return normalizeAudienceRole(role);
   const koreanRole = koreanRoleClaim.exec(statement)?.[1];
   return koreanRole ? koreanAccessRoles[koreanRole as keyof typeof koreanAccessRoles] : undefined;
@@ -715,9 +721,23 @@ function statedAccessRole(statement: string): string | undefined {
 
 function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
   const [platforms, plans, regions] = readScope(claim, true);
-  const namedRole = statedAccessRole(claim);
+  const unrestrictedClaim =
+    availableToEveryone.test(claim) || universalAccess.test(claim) || koreanUniversalAccess.test(claim);
+  const namedRole = unrestrictedClaim ? 'all' : statedAccessRole(claim);
   if (platforms.size === 0 && !namedRole) return true;
+  const rolesFor = (statement: string, role: string | undefined, platform: string) => {
+    const roles = platformRoles(statement, platform);
+    return roles.length === 0 && role ? [role] : roles;
+  };
   const candidates = evidence.flatMap(researchAvailabilityStatements).flatMap(statement => {
+    if (
+      negatedRelease.test(statement) ||
+      (!released.test(statement) &&
+        !explicitFeatureAccess.test(statement) &&
+        !accessFirst.test(statement) &&
+        !koreanRoleClaim.test(statement))
+    )
+      return [];
     const [availablePlatforms, availablePlans, availableRegions] = readScope(statement, true);
     if (plans.size > 0 && availablePlans.size > 0 && ![...plans].some(plan => availablePlans.has(plan))) return [];
     if (regions.size > 0 && availableRegions.size > 0 && ![...regions].some(region => availableRegions.has(region)))
@@ -728,22 +748,23 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
     const role = unrestricted ? 'all' : named === 'all' ? undefined : named;
     return [{ statement, availablePlatforms, role }];
   });
-  const rolesFor = (statement: string, role: string | undefined, platform: string) => {
-    const roles = platformRoles(statement, platform);
-    return roles.length === 0 && role ? [role] : roles;
-  };
+  const generalRoles = candidates.flatMap(({ availablePlatforms, role }) =>
+    availablePlatforms.size === 0 && role ? [role] : []
+  );
+  const platformEvidence = candidates.filter(({ availablePlatforms }) => availablePlatforms.size > 0);
   if (platforms.size === 0) {
-    const possibleRoles = candidates.flatMap(({ statement, availablePlatforms, role }) =>
-      availablePlatforms.size > 0
-        ? [...availablePlatforms].map(platform => rolesFor(statement, role, platform))
-        : [role ? [role] : []]
-    );
-    const roles = possibleRoles.flat();
+    const roles = [
+      ...generalRoles,
+      ...platformEvidence.flatMap(({ statement, availablePlatforms, role }) =>
+        [...availablePlatforms].flatMap(platform => rolesFor(statement, role, platform))
+      ),
+    ];
     return roles.length === 0 || roles.includes('all') || roles.includes(namedRole!);
   }
   return [...platforms].every(platform => {
-    const scoped = candidates.filter(candidate => candidate.availablePlatforms.has(platform));
-    const availableRoles = scoped.flatMap(candidate => rolesFor(candidate.statement, candidate.role, platform));
+    const scoped = platformEvidence.filter(candidate => candidate.availablePlatforms.has(platform));
+    const scopedRoles = scoped.flatMap(candidate => rolesFor(candidate.statement, candidate.role, platform));
+    const availableRoles = scopedRoles.length > 0 ? scopedRoles : generalRoles;
     if (availableRoles.length === 0 || availableRoles.includes('all')) return true;
     const claimedRoles = rolesFor(claim, namedRole, platform);
     return claimedRoles.length > 0 && claimedRoles.every(role => availableRoles.includes(role));
@@ -947,7 +968,12 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
   );
 }
 
-export function assertsUnsupportedReleaseScope(summary: string, current: readonly ResearchAnchor[]): boolean {
+export function assertsUnsupportedReleaseScope(
+  summary: string,
+  current: readonly ResearchAnchor[],
+  releaseEvidence: readonly string[]
+): boolean {
+  if (!supportsPlatformRoles(summary, releaseEvidence)) return true;
   if (assertsUnsupportedReleaseConditions(summary, current)) return true;
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
   const availabilityDate = (statement: string) => {
