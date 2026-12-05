@@ -101,7 +101,7 @@ const datedIntent =
 const aspirationalLaunch = /\b(?:hopes?|is hoping) to (?:launch|release|ship|introduce|roll out)\b/iu;
 const plannedReleaseTrain = /\b(?:lists?|listed|plans?|scheduled)\b[^.!?]{0,65}\bfor (?:the )?next release train\b/iu;
 const intendedLaunch =
-  /\b(?:(?:is|are|was|were) (?:(?:preparing|getting ready) )?to|(?:has|have) yet to) (?:launch|release|ship|introduce|roll out|go live)\b/iu;
+  /\b(?:(?:is|are|was|were) (?:(?:preparing|getting ready|planning) )?to|(?:has|have) yet to) (?:launch|release|ship|introduce|roll out|go live)\b|\b(?:is|are|was|were) on track for [^.!?]{0,65}\b(?:launch|release|rollout)\b/iu;
 const pendingLaunch =
   /\b(?:(?:is|are|was|were) (?:due for|pending|awaiting) (?:an? |the )?(?:launch|release)|(?:launch|release) (?:is|are|was|were) pending)\b/iu;
 const gatedReleaseAudience =
@@ -288,33 +288,38 @@ export function classifyResearchFeatureAvailability(
       /(?:(?:공개|비공개)\s+)?베타\s*(?:버전|빌드|릴리스)(?:을|를)\s*(?:관리|검색|비교|추적|필터링|테스트)/gu,
       ''
     )
-    .replace(/\b(?:released|launched) (?:versions|builds|records|releases)\b/iu, '');
+    .replace(/\b(?:released|launched) (?:versions|builds|records|releases)\b/iu, '')
+    .replace(
+      /\b((?:find|view|filter|search for|track|review|manage) (?:recently |previously )?)(?:released|launched|shipped)(?=\s+\p{L})/giu,
+      '$1'
+    );
   if (released.test(text) || availableToEveryone.test(text)) {
     text = text.replace(historicalBeta, '').replace(followsEarlierStage, '');
   }
-  const explicitlyReleased = released.test(text) || availableToEveryone.test(text) || introducedToEveryone.test(text);
-  const statedDate =
-    explicitlyReleased || /\bavailable as of\b/iu.test(text)
-      ? datedEvent(sharesHistoricalSubject ? availabilityClause : text)
-      : undefined;
   const capability = /\b(?:lets|allows|enables|helps) \b/iu.exec(text);
-  const forecast = capability ? text.slice(0, capability.index) : text;
+  const phaseText = capability ? text.slice(0, capability.index) : text;
+  const explicitlyReleased =
+    released.test(phaseText) || availableToEveryone.test(phaseText) || introducedToEveryone.test(phaseText);
+  const statedDate =
+    explicitlyReleased || /\bavailable as of\b/iu.test(phaseText)
+      ? datedEvent(sharesHistoricalSubject ? availabilityClause : phaseText)
+      : undefined;
   if (
-    planned.test(forecast) ||
-    plannedAvailability.test(forecast) ||
-    projectedEvent.test(forecast) ||
-    unavailableYet.test(forecast) ||
-    plannedBeta.test(forecast) ||
-    roadmapStatement.test(forecast) ||
-    launchesSoon.test(forecast) ||
-    aspirationalLaunch.test(forecast) ||
-    plannedReleaseTrain.test(forecast) ||
-    intendedLaunch.test(forecast) ||
-    pendingLaunch.test(forecast) ||
-    futureReadiness.test(forecast) ||
-    upcomingLabel.test(forecast) ||
-    isDatedAnnouncement(forecast) ||
-    (!explicitlyReleased && isNamedCapabilityForecast(forecast, featureName)) ||
+    planned.test(phaseText) ||
+    plannedAvailability.test(phaseText) ||
+    projectedEvent.test(phaseText) ||
+    unavailableYet.test(phaseText) ||
+    plannedBeta.test(phaseText) ||
+    roadmapStatement.test(phaseText) ||
+    launchesSoon.test(phaseText) ||
+    aspirationalLaunch.test(phaseText) ||
+    plannedReleaseTrain.test(phaseText) ||
+    intendedLaunch.test(phaseText) ||
+    pendingLaunch.test(phaseText) ||
+    futureReadiness.test(phaseText) ||
+    upcomingLabel.test(phaseText) ||
+    isDatedAnnouncement(phaseText) ||
+    (!explicitlyReleased && isNamedCapabilityForecast(phaseText, featureName)) ||
     (statedDate && statedDate[0] > Date.now()) ||
     ((numericDate.test(text) || koreanDayMonth.test(text)) && /(?:출시|공개|제공|지원)\s*(?:됩니다|합니다)/u.test(text))
   ) {
@@ -325,8 +330,8 @@ export function classifyResearchFeatureAvailability(
     /\b(?:lets|allows|enables|letting|allowing|enabling) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
       text
     );
-  if (limitsRollout(capability ? forecast : text) || explicitlyLimitedAccess) return 'REVIEW_REQUIRED';
-  if (withdrawnAvailability.test(forecast) && readExcludedScope(forecast).every(values => values.length === 0))
+  if (limitsRollout(phaseText) || explicitlyLimitedAccess) return 'REVIEW_REQUIRED';
+  if (withdrawnAvailability.test(phaseText) && readExcludedScope(phaseText).every(values => values.length === 0))
     return 'REVIEW_REQUIRED';
   if (explicitlyReleased) {
     if (/[?？]\s*$/u.test(availabilityClause)) return 'REVIEW_REQUIRED';

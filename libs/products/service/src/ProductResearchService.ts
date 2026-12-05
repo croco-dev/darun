@@ -125,29 +125,38 @@ const restrictedFeatureScopePatterns = [
 ];
 const freeFormatTerms = /^\s+(?:form|text|style|hand|format)\b/iu;
 const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|bandwidth)\b/iu;
-function namedFileFormats(text: string): string[] {
+const fileFormatWords = /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu;
+const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
+const fileSupportDenial =
+  /\b(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+/giu;
+
+type FileOperation = 'import' | 'export';
+type FileFormatClaim = { format: string; operation?: FileOperation };
+
+function fileOperation(word: string): FileOperation {
+  return /^(?:import|가져)/iu.test(word) ? 'import' : 'export';
+}
+
+function namedFileClaims(text: string, defaultOperation?: FileOperation): FileFormatClaim[] {
   const normalized = text
     .replace(/\bcomma[- ]separated values\b/giu, 'CSV')
     .replace(/\btab[- ]separated values\b/giu, 'TSV')
     .replace(/\b(?:microsoft )?excel(?: (?:files?|workbooks?|spreadsheets?))?\b/giu, 'XLSX');
-  return (
-    normalized.match(/\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu) ??
-    []
-  ).map(format => format.toLowerCase());
+  return researchAvailabilityStatements(normalized).flatMap(statement => {
+    const operations = [...statement.matchAll(fileOperationWords)].reverse();
+    return Array.from(statement.matchAll(fileFormatWords), match => {
+      const format = match[0]!;
+      const following = statement.slice(match.index! + format.length);
+      const suffix = /^\s+(?:files?\s+)?((?:import|export)s?)\b/iu.exec(following)?.[1];
+      const preceding = operations.find(operation => operation.index! < match.index!)?.[0];
+      const verb = suffix ?? preceding;
+      return { format: format.toLowerCase(), operation: verb ? fileOperation(verb) : defaultOperation };
+    });
+  });
 }
-const fileSupportDenial =
-  /\b(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+/giu;
 
-function deniedFileFormats(text: string): string[] {
-  return Array.from(text.matchAll(fileSupportDenial)).flatMap(([clause]) => namedFileFormats(clause!));
-}
-
-function namedFileOperations(text: string): string[] {
-  const operations = [
-    ['import', /\bimport(?:s|ed|ing)?\b|가져오|가져올/iu],
-    ['export', /\bexport(?:s|ed|ing)?\b|내보내|내보낼/iu],
-  ] as const;
-  return operations.filter(([, pattern]) => pattern.test(text)).map(([operation]) => operation);
+function deniedFileClaims(text: string, defaultOperation?: FileOperation): FileFormatClaim[] {
+  return Array.from(text.matchAll(fileSupportDenial)).flatMap(([clause]) => namedFileClaims(clause!, defaultOperation));
 }
 
 const commonScopeWords = new Set([
@@ -1437,12 +1446,15 @@ export class ProductResearchService {
       const fileEvidence = currentEvidence
         .filter(anchor => anchor.productScope === 'TARGET')
         .map(anchor => anchor.excerpt);
-      const affirmativeEvidence = fileEvidence.map(excerpt => excerpt.replace(fileSupportDenial, ''));
-      const namedFormats = namedFileFormats(evidenceName);
-      const namedOperations = namedFileOperations(evidenceName);
-      const supportedFormats = new Set([...namedFormats, ...affirmativeEvidence.flatMap(namedFileFormats)]);
-      const supportedOperations = new Set([...namedOperations, ...affirmativeEvidence.flatMap(namedFileOperations)]);
-      const deniedFormats = new Set(fileEvidence.flatMap(deniedFileFormats));
+      const labelOperations = [
+        ...new Set(Array.from(evidenceName.matchAll(fileOperationWords), ([word]) => fileOperation(word!))),
+      ];
+      const defaultOperation = labelOperations.length === 1 ? labelOperations[0] : undefined;
+      const supportedFiles = [
+        ...namedFileClaims(evidenceName, defaultOperation),
+        ...fileEvidence.flatMap(excerpt => namedFileClaims(excerpt.replace(fileSupportDenial, ''), defaultOperation)),
+      ];
+      const deniedFiles = fileEvidence.flatMap(excerpt => deniedFileClaims(excerpt, defaultOperation));
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
         if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
         const matchesReleaseName = matchesResearchFeatureName(
@@ -1458,12 +1470,25 @@ export class ProductResearchService {
         if (!matchesReleaseName && !excerptSummary) return;
         const copy = { ...feature, summary: excerptSummary ?? feature.summary };
         const affirmativeCopy = copy.summary.replace(fileSupportDenial, '');
-        if (namedFileFormats(affirmativeCopy).some(format => !supportedFormats.has(format))) return;
-        if (deniedFileFormats(copy.summary).some(format => !deniedFormats.has(format))) return;
         if (
-          namedFormats.length > 0 &&
-          namedOperations.length > 0 &&
-          namedFileOperations(affirmativeCopy).some(operation => !supportedOperations.has(operation))
+          namedFileClaims(affirmativeCopy, defaultOperation).some(
+            claim =>
+              deniedFiles.some(
+                denied =>
+                  denied.format === claim.format &&
+                  (!denied.operation || !claim.operation || denied.operation === claim.operation)
+              ) ||
+              !supportedFiles.some(
+                supported =>
+                  supported.format === claim.format && (!claim.operation || supported.operation === claim.operation)
+              )
+          ) ||
+          deniedFileClaims(copy.summary, defaultOperation).some(
+            claim =>
+              !deniedFiles.some(
+                denied => denied.format === claim.format && (!denied.operation || denied.operation === claim.operation)
+              )
+          )
         )
           return;
         const displayedPlatform = platformInResearchFeatureName(copy.name);

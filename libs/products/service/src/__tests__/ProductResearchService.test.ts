@@ -703,6 +703,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export will let teams download issue rows.',
       'Linear plans for CSV export to be available in March 2020.',
       'Linear CSV export is not available yet.',
+      'Linear is planning to launch CSV export.',
+      'Linear CSV export is on track for a March 2020 launch.',
       'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
@@ -1311,6 +1313,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = draft([{ original }]);
       expect(result.features[0]?.availability).toBeUndefined();
       expect(result.features[0]?.anchors[0]?.excerpt).toBe(original);
+    });
+
+    it('does not assign a record’s lifecycle wording to the feature that searches it', () => {
+      const original = 'Linear Order search lets teams find shipped orders.';
+      const result = draft([{ original, summary: 'Find shipped orders.' }], false, 'Order search');
+      expect(result.features[0]).toMatchObject({ name: 'Order search', anchors: [{ excerpt: original }] });
+      expect(result.features[0]?.availability).toBeUndefined();
     });
 
     describe.each([
@@ -2585,6 +2594,26 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(
         draft([{ original, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability?.stage
       ).toBe('RELEASED');
+    });
+
+    it('does not use import support to override an explicit export denial for the same format', () => {
+      const original =
+        'On April 2, 2020, Linear released CSV export with support for Parquet imports and no support for Parquet exports.';
+      expect(draft([{ original, summary: 'Export issue rows as Parquet.' }]).features).toEqual([]);
+      expect(draft([{ original, summary: 'Export issue rows as CSV.' }]).features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it('supports each file format only for its cited operation even when the feature name is generic', () => {
+      const original =
+        'On April 2, 2020, Linear released Spreadsheet transfers to all customers with support for CSV exports and XLSX imports.';
+      const result = (summary: string) => draft([{ original, summary }], false, 'Spreadsheet transfers');
+      expect(result('Import issue rows from CSV.').features).toEqual([]);
+      expect(result('Export issue rows as XLSX.').features).toEqual([]);
+      expect(result('Import issue rows from XLSX. Export issue rows as CSV.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
     });
 
     it('keeps a different feature’s beta separate from the official launch', () => {
