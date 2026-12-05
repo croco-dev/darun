@@ -1602,14 +1602,14 @@ type ScopedAvailabilityStatement = {
 
 export function researchScopedAvailabilityStatements(
   excerpt: string,
-  separateFacts?: RegExp
+  separateFacts?: (clause: string) => string[]
 ): ScopedAvailabilityStatement[] {
   let precedingScope: Pick<ScopedAvailabilityStatement, 'excerpt' | 'scope'> | undefined;
   let precedingAudience: Pick<ScopedAvailabilityStatement, 'statement' | 'scope'> | undefined;
   return researchAvailabilityStatements(excerpt)
     .flatMap(statement => statement.split(releaseClauseBoundary))
     .flatMap(clause => {
-      const facts = separateFacts ? clause.split(separateFacts) : [clause];
+      const facts = separateFacts ? separateFacts(clause) : [clause];
       return facts.map(statement => {
         const statedScope = readScope(statement, true);
         const preceding =

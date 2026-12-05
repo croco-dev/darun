@@ -2175,9 +2175,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export costs $2 per export on Android.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('binds each amount to its own plan within one price statement', () => {
-      const price =
-        'Linear CSV export costs $5 per month on the Business plan and $15 per month on the Enterprise plan.';
+    it.each(['', 'costs '])('binds each amount to its own plan within one price statement (%s)', predicate => {
+      const price = `Linear CSV export costs $5 per month on the Business plan and ${predicate}$15 per month on the Enterprise plan.`;
       const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
       expect(result('CSV export costs $5 per month on the Enterprise plan.').features).toEqual([]);
       expect(result('CSV export costs $15 per month on the Business plan.').features).toEqual([]);
@@ -2187,6 +2186,28 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export costs $15 per month on the Enterprise plan.').features[0]?.availability?.stage).toBe(
         'RELEASED'
       );
+      expect(result(price).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not borrow the price of another feature in the same sentence', () => {
+      const price = 'Linear CSV export costs $5 per month and Linear PDF export costs $8 per month.';
+      const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
+      expect(result('CSV export costs $8 per month.').features).toEqual([]);
+      expect(result('CSV export costs $5 per month.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it.each(['per billing cycle', 'per 100 requests'])('keeps an explicit billing basis (%s)', basis => {
+      const price = `Linear CSV export costs $5 ${basis}.`;
+      const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
+      expect(result('CSV export costs $5.').features).toEqual([]);
+      expect(result(`CSV export costs $5 ${basis}.`).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('distinguishes monthly and yearly Korean pricing', () => {
+      const price = 'Linear CSV export costs 월 5,000원.';
+      const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
+      expect(result('CSV export costs 연 5,000원.').features).toEqual([]);
+      expect(result('CSV export costs 월 5,000원.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('does not equate prices quoted per project and per organization', () => {
