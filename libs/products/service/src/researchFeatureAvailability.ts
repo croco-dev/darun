@@ -80,7 +80,8 @@ const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
 const projectedEvent =
   /\b(?:expects?|anticipates?|projects?) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b/iu;
 const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
-const futureTiming = /\b(?:tomorrow|next (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter))\b/iu;
+const futureTiming =
+  /\b(?:soon|tomorrow|next (?:week|month|quarter|year)|later this (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter)|(?:early|mid|late) 20\d{2})\b/iu;
 const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
 const futureReadiness =
   /\b(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready (?:to (?:use|launch|ship)|for (?:use|launch|release))\b/iu;
@@ -88,7 +89,8 @@ const datedIntent =
   /\b(?:(?:plans?|expects?|aims?|intends?|hopes?|(?:is|are|was|were) (?:planning|hoping)) to|plans? on|(?:is|are|was|were) (?:targeting|(?:aiming|planning|hoping) for)|(?:will|would|should|may|might|could)(?: soon)? (?:be|become) (?:ready|able to (?:use|access|try|export|import|create|manage)))\b/iu;
 const aspirationalLaunch = /\b(?:hopes?|is hoping) to (?:launch|release|ship|introduce|roll out)\b/iu;
 const plannedReleaseTrain = /\b(?:lists?|listed|plans?|scheduled)\b[^.!?]{0,65}\bfor (?:the )?next release train\b/iu;
-const intendedLaunch = /\b(?:is|are|was|were) to (?:launch|release|ship|introduce|roll out|go live)\b/iu;
+const intendedLaunch =
+  /\b(?:(?:is|are|was|were) (?:(?:preparing|getting ready) )?to|(?:has|have) yet to) (?:launch|release|ship|introduce|roll out|go live)\b/iu;
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
 const requiresInvitation =
@@ -131,7 +133,7 @@ const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
 const deniedAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers|workspaces)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate))\b/iu;
 const genericUsageSubject =
-  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
+  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
 const betaLabel =
@@ -297,7 +299,7 @@ export function classifyResearchFeatureAvailability(
   }
   if (beta.test(text)) return 'LIMITED_BETA';
   const explicitlyLimitedAccess =
-    /\b(?:lets|allows|enables) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
+    /\b(?:lets|allows|enables|letting|allowing|enabling) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
       text
     );
   if (limitsRollout(capability ? forecast : text) || explicitlyLimitedAccess) return 'REVIEW_REQUIRED';
@@ -675,19 +677,27 @@ function readExcludedScope(excerpt: string): string[][] {
   ];
 }
 
+function normalizeAudienceRole(name: string): string {
+  const role = name.toLowerCase().replace(/s$/u, '');
+  if (role === 'admin' || role === 'administrator') return 'administrator';
+  return role === 'owner' || role === 'member' ? role : 'all';
+}
+
 function platformRoles(excerpt: string, platform: string): string[] {
   return Array.from(excerpt.replace(excludedPlatformAudience, '').matchAll(platformAudience)).flatMap(match => {
     const platforms = (match[1]?.toLowerCase().match(platformName) ?? []).map(normalizePlatform);
     if (!platforms.includes(platform)) return [];
-    const role = match[3]!.toLowerCase().replace(/s$/u, '');
-    if (role === 'admin' || role === 'administrator') return ['administrator'];
-    return role === 'owner' || role === 'member' ? [role] : ['all'];
+    return [normalizeAudienceRole(match[3]!)];
   });
 }
 
 function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
   const [platforms, plans, regions] = readScope(claim, true);
-  if (platforms.size === 0) return true;
+  const namedRole =
+    /\b(?:(?:workspace|account) )?(admins?|administrators?|owners?|members?|users?) (?:can|may|have access|are eligible)\b/iu.exec(
+      claim
+    )?.[1];
+  if (platforms.size === 0 && !namedRole) return true;
   const candidates = evidence.flatMap(researchAvailabilityStatements).flatMap(statement => {
     const [availablePlatforms, availablePlans, availableRegions] = readScope(statement, true);
     if (plans.size > 0 && availablePlans.size > 0 && ![...plans].some(plan => availablePlans.has(plan))) return [];
@@ -695,6 +705,19 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
       return [];
     return [{ statement, availablePlatforms }];
   });
+  if (platforms.size === 0) {
+    const claimedRole = normalizeAudienceRole(namedRole!);
+    const possibleRoles = candidates.flatMap(({ statement, availablePlatforms }) =>
+      [...availablePlatforms].map(platform => platformRoles(statement, platform))
+    );
+    return (
+      possibleRoles.length === 0 ||
+      possibleRoles.some(roles => roles.length === 0 || roles.includes('all') || roles.includes(claimedRole)) ||
+      candidates.some(
+        ({ statement, availablePlatforms }) => availablePlatforms.size === 0 && unrestrictedAudience.test(statement)
+      )
+    );
+  }
   return [...platforms].every(platform => {
     const scoped = candidates.filter(candidate => candidate.availablePlatforms.has(platform));
     const availableRoles = scoped.map(candidate => platformRoles(candidate.statement, platform));
@@ -982,8 +1005,15 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
   );
 }
 
+const capabilityOutcome = /,\s+(?:allowing|enabling|letting)\s+|\s+and\s+(?:allows?|enables?|lets?)\s+/iu;
+function beforeCapabilityOutcome(excerpt: string): string {
+  return excerpt.split(capabilityOutcome, 1)[0]!;
+}
+
 function datedEvent(excerpt: string): readonly [number, number] | undefined {
-  const text = normalizeDayFirstDate(withoutReleaseScope(excerpt).replace(generalAudienceQualifier, '').trim());
+  const text = normalizeDayFirstDate(
+    withoutReleaseScope(beforeCapabilityOutcome(excerpt)).replace(generalAudienceQualifier, '').trim()
+  );
   const prefix = leadingDate.exec(text)?.[0];
   const eventText = prefix ? text.slice(prefix.length) : text;
   // Dates belonging to supported records or eligible users do not date a rollout.
@@ -1000,7 +1030,10 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
     writtenDate.exec(monthOfEvent[1]!)?.index === 0
       ? quotedDateRange(monthOfEvent[1]!)
       : undefined;
-  const eventDate = dayOfEvent ?? eventMonth;
+  const bareDate = /\bavailable ([^.!?]+)[.!?]?$/iu.exec(eventText)?.[1]?.trim();
+  const dateWithoutPreposition =
+    bareDate && leadingDate.exec(bareDate + ' ')?.[0].trim() === bareDate ? quotedDateRange(bareDate) : undefined;
+  const eventDate = dayOfEvent ?? eventMonth ?? dateWithoutPreposition;
   const reportsRelease = reportedAvailability.test(text) && (released.test(text) || availableToEveryone.test(text));
   if (prefix) return reportsRelease && eventDate ? eventDate : quotedDateRange(prefix);
   if (eventDate) return eventDate;
@@ -1080,7 +1113,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
   }
   return clauses.find(clause => {
     if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
-    const datedClause = normalizeDayFirstDate(clause.trim()).replace(leadingDate, '');
+    const datedClause = normalizeDayFirstDate(beforeCapabilityOutcome(clause.trim())).replace(leadingDate, '');
     const text = normalizeResearchFeatureName(
       datedClause
         .replace(generalAvailabilityLabel, '')
