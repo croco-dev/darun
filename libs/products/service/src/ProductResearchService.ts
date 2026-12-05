@@ -69,6 +69,7 @@ import {
   researchAvailabilityHolds,
   researchEvidencePrecedes,
   researchQuoteNamesFeature,
+  researchReleaseScopeText,
   researchReleaseScopesOverlap,
   sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
@@ -1523,11 +1524,7 @@ export class ProductResearchService {
               return [anchor];
             })
           : [];
-      const releaseEvidence = release
-        ? (release.currentReleases?.map(event =>
-            [event.scopeExcerpt ?? event.eventExcerpt, ...event.conditions.map(scope => scope.excerpt)].join(' ')
-          ) ?? [release.scopeExcerpt ?? release.eventExcerpt])
-        : [];
+      const releaseEvidence = release ? (release.currentReleases ?? [release]) : [];
       const fileEvidence = currentEvidence.filter(anchor => anchor.productScope === 'TARGET');
       const labelOperations = [
         ...new Set(Array.from(evidenceName.matchAll(fileOperationWords), ([word]) => fileOperation(word!))),
@@ -1620,7 +1617,7 @@ export class ProductResearchService {
                   .filter(excerpt => {
                     if (
                       !researchQuoteNamesFeature(excerpt, evidenceName, classifyFeatureAnchor.targetNames) &&
-                      !releaseEvidence.some(proof => proof.includes(excerpt))
+                      !releaseEvidence.some(proof => researchReleaseScopeText(proof).includes(excerpt))
                     )
                       return false;
                     if (claimedPrice && featurePriceClaim(excerpt, featureWords) !== claimedPrice) return false;

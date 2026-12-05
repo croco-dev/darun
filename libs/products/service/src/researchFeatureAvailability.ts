@@ -243,8 +243,9 @@ const audienceException = new RegExp(
 );
 const koreanRoleNoun = '(?:관리자|소유자|멤버|구성원|사용자)';
 const koreanRoleList = String.raw`(${koreanRoleNoun}(?:(?:와|과| 또는| 및)\s*${koreanRoleNoun})*)`;
+const koreanAvailabilityDenial = String.raw`(?:(?:아직|더 이상)\s*)?(?:(?:사용|이용)할\s*수\s*없|(?:제공|지원)(?:되지|하지)\s*않)`;
 const koreanAudienceDenial = new RegExp(
-  String.raw`^(?:(?:워크스페이스|계정)\s*)?${koreanRoleList}(?:은|는|이|가|도|에게는)\s*[^.!?]{0,85}?(?:(?:사용|이용|참여|접근|내보내기|다운로드)(?:할\s*수\s*없|(?:이|가)?\s*(?:불가능|금지))|지원\s*대상에서\s*제외)`,
+  String.raw`^(?:(?:워크스페이스|계정)\s*)?${koreanRoleList}(?:은|는|이|가|도|에게는)\s*[^.!?]{0,85}?(?:${koreanAvailabilityDenial}|(?:사용|이용|참여|접근|내보내기|다운로드)(?:할\s*수\s*없|(?:이|가)?\s*(?:불가능|금지))|지원\s*대상에서\s*제외)`,
   'u'
 );
 const genericUsageSubject =
@@ -785,7 +786,6 @@ const koreanPlatform = String.raw`(${koreanPlatformName}(?:${koreanPlatformJoin.
 const koreanPlatformList = (label: string) =>
   label.split(koreanPlatformJoin).map(name => koreanPlatformNames[name] ?? name);
 const koreanPlatformQualifier = new RegExp(koreanPlatform + '\\s*(?:에서만|에서도|에서는|에서(?=\\s)|전용)', 'giu');
-const koreanAvailabilityDenial = String.raw`(?:(?:아직|더 이상)\s*)?(?:(?:사용|이용)할\s*수\s*없|(?:제공|지원)(?:되지|하지)\s*않)`;
 const koreanExcludedPlatform = new RegExp(String.raw`${koreanPlatform}\s*에서는?\s*${koreanAvailabilityDenial}`, 'giu');
 const koreanExcludedRegion = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(${koreanResearchRegionPattern})\s*(?:지역\s*)?에서는?\s*${koreanAvailabilityDenial}`,
@@ -1487,12 +1487,31 @@ export function assertsUnsupportedReleaseConditions(
   return attachedAvailabilityScopes(summary, true).some(scope => !coversScopeCombinations(scope, verifiedScopes));
 }
 
+type ScopedReleaseEvidence = AvailabilityEvent & { conditions?: readonly ResearchAnchor[] };
+
+export function researchReleaseScopeText(event: ScopedReleaseEvidence): string {
+  return [
+    event.scopeExcerpt ?? event.eventExcerpt,
+    ...(event.conditions ?? []).map(condition => condition.excerpt),
+  ].join(' ');
+}
+
 export function assertsUnsupportedReleaseScope(
   summary: string,
   current: readonly ResearchAnchor[],
-  releaseEvidence: readonly string[]
+  releaseEvidence: readonly ScopedReleaseEvidence[]
 ): boolean {
-  if (!supportsPlatformRoles(summary, releaseEvidence)) return true;
+  const releaseScopes = releaseEvidence.map(event => ({
+    event,
+    anchor: { ...event.anchor, excerpt: researchReleaseScopeText(event) },
+  }));
+  if (
+    !supportsPlatformRoles(
+      summary,
+      releaseScopes.map(({ anchor }) => anchor.excerpt)
+    )
+  )
+    return true;
   if (assertsUnsupportedReleaseConditions(summary, current)) return true;
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
   const availabilityDate = (statement: string) => {
@@ -1508,6 +1527,12 @@ export function assertsUnsupportedReleaseScope(
   if (
     claimedDates.some(
       ([first, last]) =>
+        !releaseScopes.some(({ event, anchor }) => {
+          const date = effectiveEventDate(event);
+          return (
+            !!date && date[0] >= first && date[1] <= last && !assertsUnsupportedReleaseConditions(summary, [anchor])
+          );
+        }) &&
         !attributable.some(anchor => {
           if (assertsUnsupportedReleaseConditions(summary, [anchor])) return false;
           return researchAvailabilityStatements(anchor.excerpt).some(statement => {
@@ -1947,7 +1972,8 @@ function releaseFollowsHold(
         .trimStart()
         .replace(/[.!?]$/u, ' ')
     )?.[0];
-  const explicitAnnouncementDate = announcedAfterVerb ? quotedDateRange(announcedAfterVerb) : undefined;
+  const announcementDateText = announcedAfterVerb || (announcement ? leadingDate.exec(earlierText)?.[0] : undefined);
+  const explicitAnnouncementDate = announcementDateText ? quotedDateRange(announcementDateText) : undefined;
   const datedSchedule =
     earlierIsForecast &&
     !reportedAvailability.test(earlierText) &&
@@ -2445,22 +2471,13 @@ function sourceContexts(
     const firstCitedIndex = segments.findIndex(
       segment => segment.index <= firstQuote && segment.index + segment.segment.length > firstQuote
     );
-    const firstCitedStage = stages[firstCitedIndex] ?? anchor.availabilityHold;
-    const holdAtOrBeforeCitation =
-      (firstCitedStage && firstCitedStage !== 'RELEASED') ||
-      stages.some(
-        (stage, index) =>
-          index < firstCitedIndex && related[index] && stage && stage !== 'RELEASED' && !formerAccess(parts[index]!)
-      );
+    const citedStage = stages[firstCitedIndex] ?? anchor.availabilityHold;
+    const citesFeatureContext = citedStage !== 'RELEASED' && (related[firstCitedIndex] || !!citedStage);
     const exactContexts = segments.flatMap<ClassifiedExcerpt>((segment, index) => {
       const quoteStart = text.indexOf(anchor.excerpt, segment.index);
       const startsWithCitation = quoteStart >= 0 && quoteStart < segment.index + segment.segment.length;
-      const followsCitation =
-        targetSource &&
-        holdAtOrBeforeCitation &&
-        segment.index >= firstQuote + anchor.excerpt.length &&
-        !!releaseProofs[index];
-      if (!startsWithCitation && !followsCitation) return [];
+      const verifiedReleaseInCitedPassage = targetSource && citesFeatureContext && !!releaseProofs[index];
+      if (!startsWithCitation && !verifiedReleaseInCitedPassage) return [];
       const sentence = parts[index]!;
       const detected = stages[index];
       const stage =
@@ -2686,9 +2703,10 @@ export function determineResearchFeatureAvailability(
       ...sourceEvidence.filter(context => context.separatePassage),
     ]) {
       if (stage && stage !== 'RELEASED') {
+        const scope = targetEvidence ? 'TARGET' : productScope;
         held.push({
-          stage,
-          anchor: { sourceId, productScope: targetEvidence ? 'TARGET' : productScope, excerpt },
+          stage: scope === 'UNCONFIRMED' && source.relationToInput === 'EXTERNAL' ? 'REVIEW_REQUIRED' : stage,
+          anchor: { sourceId, productScope: scope, excerpt },
           citedAnchor: anchor,
           eventExcerpt,
           scopeExcerpt,
@@ -2834,6 +2852,14 @@ export function determineResearchFeatureAvailability(
     }
   >();
   const releaseGroupFor = (event: AvailabilityEvent) => releaseGroups.get(releaseGroupKey(event))!;
+  const isScopeCitation = (scope: ResearchAvailabilityAnchor) =>
+    scope.productScope === 'TARGET' &&
+    !scope.holdOnly &&
+    (scope.scopeOnly ||
+      (hasResearchAvailabilityScope(scope.excerpt) &&
+        !classifyResearchFeatureAvailability(scope.excerpt, featureName)));
+  const isEarlierCondition = (scope: ResearchAvailabilityAnchor, release: AvailabilityEvent) =>
+    researchEvidencePrecedes(scope.excerpt, release) && !findFeatureRelease(scope.excerpt, featureName, productNames);
   for (const release of releases) {
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
@@ -2844,12 +2870,9 @@ export function determineResearchFeatureAvailability(
     ];
     const standaloneScopes = anchors.filter(
       scope =>
-        scope.productScope === 'TARGET' &&
-        !scope.holdOnly &&
+        isScopeCitation(scope) &&
         (!releaseSourceIds.has(scope.sourceId) || scope.sourceId === release.anchor.sourceId) &&
-        (scope.scopeOnly ||
-          (hasResearchAvailabilityScope(scope.excerpt) &&
-            !classifyResearchFeatureAvailability(scope.excerpt, featureName))) &&
+        !isEarlierCondition(scope, release) &&
         !priorEvidence.some(earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt))
     );
     const conditions = releaseScopesOf(release);
@@ -3034,6 +3057,14 @@ export function determineResearchFeatureAvailability(
         };
       });
     const currentConditions = currentReleases.flatMap(event => event.conditions);
+    const earlierScopeCitations = anchors.filter(
+      scope =>
+        isScopeCitation(scope) &&
+        isEarlierCondition(scope, released) &&
+        !currentConditions.some(
+          condition => condition.sourceId === scope.sourceId && condition.excerpt === scope.excerpt
+        )
+    );
     const rejected = conflictingReleases.flatMap(event => [
       event.anchor,
       event.citedAnchor,
@@ -3042,7 +3073,7 @@ export function determineResearchFeatureAvailability(
     return {
       ...released,
       scopeExcerpt: [...releaseGroupFor(released).scopeExcerpts].join(' '),
-      contextAnchors: [...earlierAnchors(currentConditions), ...rejected],
+      contextAnchors: [...earlierAnchors(currentConditions), ...earlierScopeCitations, ...rejected],
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
       currentReleases,
       releaseScopes: currentConditions,
