@@ -830,8 +830,15 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[], requi
     const [platform] = combination;
     const claimed = !platform || unrestricted ? namedRoles : rolesOnPlatform(statement, namedRoles, [platform]);
     const available = citations.flatMap(citation => {
-      const statements = citation.filter(({ scope }) =>
-        combination.every((value, index) => value === null || scope[index]!.size === 0 || scope[index]!.has(value))
+      const statements = citation.filter(({ scope, denied, requires }) =>
+        combination.every(
+          (value, index) =>
+            value === null ||
+            scope[index]!.size === 0 ||
+            (denied.length || requires.length
+              ? scopeValuesOverlap(scope[index]!, [value], index)
+              : coversScopeValue(scope[index]!, value, index))
+        )
       );
       const requirements = statements.filter(({ requires }) => requires.length > 0);
       const grants = statements
@@ -902,8 +909,25 @@ function coversScopeCombinations(
   );
 }
 
-function coversScopeValue(values: ReadonlySet<string>, value: string, dimension: number): boolean {
-  return dimension === 2 ? [...values].some(region => researchRegionIncludes(region, value)) : values.has(value);
+function scopeValueIncludes(scope: string, value: string, dimension: number): boolean {
+  return scope === value || (dimension === 2 && researchRegionIncludes(scope, value));
+}
+
+function coversScopeValue(values: Iterable<string>, value: string, dimension: number): boolean {
+  return [...values].some(scope => scopeValueIncludes(scope, value, dimension));
+}
+
+function scopeValuesOverlap(
+  first: ReadonlySet<string> | readonly string[],
+  second: ReadonlySet<string> | readonly string[],
+  dimension: number
+): boolean {
+  const otherValues = [...second];
+  return [...first].some(value =>
+    otherValues.some(
+      other => scopeValueIncludes(value, other, dimension) || scopeValueIncludes(other, value, dimension)
+    )
+  );
 }
 
 const joinedScopeQualifier = /,?\s+(?:and|or)\s+(?=(?:on|for|in|under)\s+)/giu;
@@ -965,18 +989,7 @@ function scopeAllowsRelease(
   const coversDimensions = after.every((values, index) => {
     const previous = before[index]!;
     const denied = excluded[index]!;
-    if (
-      denied.length &&
-      (!previous.size ||
-        denied.some(value =>
-          index === 2
-            ? [...previous].some(
-                region => researchRegionIncludes(value, region) || researchRegionIncludes(region, value)
-              )
-            : previous.has(value)
-        ))
-    )
-      return false;
+    if (denied.length && (!previous.size || scopeValuesOverlap(denied, previous, index))) return false;
     if (!values.size) return true;
     if (!previous.size) return canNarrowUnknownScope && !universalScope[index]!.test(earlier);
     return [...previous].every(value => coversScopeValue(values, value, index));
@@ -996,8 +1009,8 @@ function conflictsWithReleaseScope(release: string, condition: string): boolean 
   return readScope(release, true).some(
     (verified, index) =>
       verified.size > 0 &&
-      ([...mentioned[index]!].some(value => !verified.has(value)) ||
-        excluded[index]!.some(value => verified.has(value)) ||
+      ([...mentioned[index]!].some(value => !coversScopeValue(verified, value, index)) ||
+        [...verified].some(value => coversScopeValue(excluded[index]!, value, index)) ||
         universalScope[index]!.test(condition))
   );
 }
@@ -1048,7 +1061,7 @@ function scopeContextsOverlap(
       index === exceptDimension ||
       values.size === 0 ||
       second[index]!.size === 0 ||
-      [...values].some(value => second[index]!.has(value))
+      scopeValuesOverlap(values, second[index]!, index)
   );
 }
 
@@ -1073,19 +1086,20 @@ function hasContradictoryScope(excerpts: readonly string[], corroboration = exce
         affirmation.scope.some((values, index) => {
           const denialDisagrees = restriction.excluded[index]!.some(
             value =>
-              values.has(value) ||
+              [...values].some(available => scopeValueIncludes(value, available, index)) ||
               (corroboration !== excerpts &&
                 affirmation.universal[index] &&
                 !affirmations.some(
                   exception =>
-                    exception.excluded[index]!.includes(value) &&
+                    coversScopeValue(exception.excluded[index]!, value, index) &&
                     scopeContextsOverlap(exception.scope, affirmation.scope, index)
                 ))
           );
           const disagrees =
             denialDisagrees ||
             (restriction.exclusive[index] &&
-              (affirmation.universal[index] || [...values].some(value => !restriction.scope[index]!.has(value))));
+              (affirmation.universal[index] ||
+                [...values].some(value => !coversScopeValue(restriction.scope[index]!, value, index))));
           return disagrees && scopeContextsOverlap(restriction.scope, affirmation.scope, index);
         })
       )
@@ -1170,7 +1184,24 @@ export function assertsUnsupportedReleaseConditions(
       )
         return true;
     }
-    return [...values].some(value => !available.has(value));
+    if (index === 2 && values.size > 0) {
+      const excludedRegions = attributable.flatMap(({ excerpt }) =>
+        releaseScopeStatements(excerpt, true)
+          .filter(statement => scopeContextsOverlap(assertedScope, readScope(statement, true), index))
+          .flatMap(statement => readExcludedScope(statement)[index]!)
+      );
+      if (
+        [...values].some(value =>
+          excludedRegions.some(
+            excluded =>
+              researchRegionIncludes(excluded, value) ||
+              (researchRegionIncludes(value, excluded) && !coversScopeValue(claimedExclusions[index]!, excluded, index))
+          )
+        )
+      )
+        return true;
+    }
+    return [...values].some(value => !coversScopeValue(available, value, index));
   });
   if (unsupportedScope) return true;
   if (
@@ -2537,8 +2568,8 @@ export function determineResearchFeatureAvailability(
         const allowed = readScope(excerpt);
         return readExclusiveScope(excerpt).some(
           (exclusive, index) =>
-            denied[index]!.some(name => priorScope[index]!.has(name)) ||
-            (exclusive && [...priorScope[index]!].some(name => !allowed[index]!.has(name)))
+            scopeValuesOverlap(denied[index]!, priorScope[index]!, index) ||
+            (exclusive && [...priorScope[index]!].some(name => !coversScopeValue(allowed[index]!, name, index)))
         );
       };
       const priorDate = datedEvent(earlier.eventExcerpt)!;

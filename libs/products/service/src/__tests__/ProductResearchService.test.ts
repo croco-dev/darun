@@ -1259,6 +1259,34 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
+    it('allows a country-specific summary for a regional launch that covers the earlier beta', () => {
+      const previous = 'On March 1, 2020, Linear CSV export entered private beta in Canada.';
+      const release = 'On April 2, 2020, Linear released CSV export to all users in North America.';
+      const summary = 'CSV export is available in Canada.';
+      const result = draft([{ original: previous, summary }, { original: release }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+    });
+
+    it('retires a country-specific launch when a newer report excludes its region', () => {
+      const previous = 'On April 2, 2020, Linear launched CSV export in Canada.';
+      const launch = 'On June 2, 2020, Linear launched CSV export.';
+      const excluded = launch + ' This feature is not available in North America.';
+      const summary = 'CSV export is available in Canada.';
+      const result = draft([
+        { original: previous, summary },
+        { original: excluded, excerpt: launch },
+      ]);
+      expect(result.features).toEqual([]);
+    });
+
+    it('does not use a regional release to assert availability in a country it excludes', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export to all users in North America.';
+      const original = launch + ' This feature is not available in Canada.';
+      const result = (summary: string) => draft([{ original, excerpt: launch, summary }]);
+      expect(result('CSV export is available in Canada.').features).toEqual([]);
+      expect(result('CSV export is available in the United States.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('requires worldwide copy to retain a stated country exception', () => {
       const launch = 'On April 2, 2020, Linear released CSV export worldwide.';
       const original = launch + ' This feature is not available in Canada.';
@@ -2732,6 +2760,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
         draft([{ original, excerpt: launch, summary }], false, 'Spreadsheet transfers');
       expect(result('Export issue rows as XLSX on Android.').features).toEqual([]);
       expect(result('Export issue rows as XLSX on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('rejects a regional file claim that overlaps a country-specific denial', () => {
+      const launch = 'On April 2, 2020, Linear released Spreadsheet transfers.';
+      const original =
+        launch +
+        ' This feature supports CSV exports in North America. This feature does not support CSV exports in Canada.';
+      const result = (summary: string) =>
+        draft([{ original, excerpt: launch, summary }], false, 'Spreadsheet transfers');
+      expect(result('Export issue rows as CSV in North America.').features).toEqual([]);
+      expect(result('Export issue rows as CSV in the United States.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
     });
 
     it('keeps a denial in an attached statement within its own platform', () => {
