@@ -13,6 +13,7 @@ export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQ
 export type ResearchAvailabilityAnchor = ResearchAnchor & {
   availabilityHold?: (typeof researchAvailabilityHolds)[number];
   scopeOnly?: true;
+  holdOnly?: true;
 };
 
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
@@ -197,7 +198,7 @@ const generalAvailabilityLabel = /\s*\((?:ga|general availability)\)/giu;
 const scopedAvailabilityPredicate =
   /^(?:on|for|only|exclusive|available|supports? only|does not support|(?:(?:is|are|has been|have been) )?(?:currently |now )?(?:(?:not |no longer )?(?:generally available|available|offered|supported)|unavailable|unsupported))\b/u;
 const audienceSubject =
-  /^(?:the|this|that|it|its|another|some|any|all|on|in|free|pro|team|plus|premium|enterprise|mobile|desktop)\b|\b(?:users?|customers?|subscribers?|participants?|testers?|admins?|administrators?|owners?|teams?|members?|workspaces?|accounts?|organizations?|plans?|tiers?|regions?|cohorts?)\b/u;
+  /^(?:the|this|that|it|its|another|some|any|all|on|in|free|pro|team|plus|premium|enterprise|mobile|desktop)\b|\b(?:users?|customers?|subscribers?|participants?|testers?|admins?|administrators?|owners?|teams?|members?|workspaces?|accounts?|organizations?|plans?|tiers?|regions?|cohorts?|developers?|employees?|contractors?|staff|partners?|guests?)\b/u;
 
 function withoutSiblingBeta(excerpt: string, featureName: string | undefined): string {
   if (!featureName) return excerpt;
@@ -375,7 +376,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   const isAnnouncement =
     datedIntent.test(excerpt) ||
     futureCapability.test(excerpt) ||
-    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debut(?:s|ing)?|arrives|is coming|are coming|to launch|to release|(?:availability|access) (?:begins|starts|opens)|(?:is|are) due|(?:expected|anticipated|projected|slated) (?:by|for|in|on))\b/iu.test(
+    /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debut(?:s|ing)?|arrives|is coming|are coming|to launch|to release|(?:availability|access|rollout) (?:begins|starts|opens|(?:will|would) (?:begin|start|open))|(?:is|are) due|(?:expected|anticipated|projected|slated) (?:by|for|in|on))\b/iu.test(
       excerpt
     ) ||
     /\b(?:should|could|might|may) (?:be|become) (?:generally )?(?:available|accessible)\b/iu.test(excerpt) ||
@@ -695,15 +696,21 @@ function platformRoles(excerpt: string, platform: string): string[] {
   });
 }
 
+const accessRoles = String.raw`(?:(?:workspace|account) )?(admins?|administrators?|owners?|members?|users?)`;
+const roleFirst = new RegExp(String.raw`\b${accessRoles} (?:can|may|have access|are eligible)\b`, 'iu');
+const accessFirst = new RegExp(
+  String.raw`\b(?:(?:available|accessible|offered|open) (?:only )?(?:to|for)|allow(?:s|ing)?|enabl(?:e|es|ing)|let(?:s|ting)?) (?:only )?${accessRoles}\b`,
+  'iu'
+);
+const koreanRoleClaim =
+  /(?:^|[^\p{L}])(?:워크스페이스\s*|계정\s*)?(관리자|소유자|멤버|구성원|사용자)(?:만|에게만|에게|은|는|이|가)(?=\s)[^.!?]{0,85}?(?:수\s*있|가능|허용|제공)/u;
+const koreanAccessRoles = { 관리자: 'administrator', 소유자: 'owner', 멤버: 'member', 구성원: 'member', 사용자: 'all' };
+
 function statedAccessRole(statement: string): string | undefined {
-  const roles = String.raw`(?:(?:workspace|account) )?(admins?|administrators?|owners?|members?|users?)`;
-  const roleFirst = new RegExp(String.raw`\b${roles} (?:can|may|have access|are eligible)\b`, 'iu');
-  const accessFirst = new RegExp(
-    String.raw`\b(?:(?:available|accessible|offered|open) (?:only )?(?:to|for)|allow(?:s|ing)?|enabl(?:e|es|ing)|let(?:s|ting)?) (?:only )?${roles}\b`,
-    'iu'
-  );
   const role = (roleFirst.exec(statement) ?? accessFirst.exec(statement))?.[1];
-  return role && normalizeAudienceRole(role);
+  if (role) return normalizeAudienceRole(role);
+  const koreanRole = koreanRoleClaim.exec(statement)?.[1];
+  return koreanRole ? koreanAccessRoles[koreanRole as keyof typeof koreanAccessRoles] : undefined;
 }
 
 function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
@@ -715,7 +722,11 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
     if (plans.size > 0 && availablePlans.size > 0 && ![...plans].some(plan => availablePlans.has(plan))) return [];
     if (regions.size > 0 && availableRegions.size > 0 && ![...regions].some(region => availableRegions.has(region)))
       return [];
-    return [{ statement, availablePlatforms, role: statedAccessRole(statement) }];
+    const named = statedAccessRole(statement);
+    const unrestricted =
+      unrestrictedAudience.test(statement) || universalAccess.test(statement) || koreanUniversalAccess.test(statement);
+    const role = unrestricted ? 'all' : named === 'all' ? undefined : named;
+    return [{ statement, availablePlatforms, role }];
   });
   const rolesFor = (statement: string, role: string | undefined, platform: string) => {
     const roles = platformRoles(statement, platform);
@@ -725,26 +736,17 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
     const possibleRoles = candidates.flatMap(({ statement, availablePlatforms, role }) =>
       availablePlatforms.size > 0
         ? [...availablePlatforms].map(platform => rolesFor(statement, role, platform))
-        : role
-          ? [[role]]
-          : []
+        : [role ? [role] : []]
     );
-    return (
-      possibleRoles.length === 0 ||
-      possibleRoles.some(roles => roles.length === 0 || roles.includes('all') || roles.includes(namedRole!)) ||
-      candidates.some(
-        ({ statement, availablePlatforms, role }) =>
-          availablePlatforms.size === 0 && !role && unrestrictedAudience.test(statement)
-      )
-    );
+    const roles = possibleRoles.flat();
+    return roles.length === 0 || roles.includes('all') || roles.includes(namedRole!);
   }
   return [...platforms].every(platform => {
     const scoped = candidates.filter(candidate => candidate.availablePlatforms.has(platform));
-    const availableRoles = scoped.map(candidate => rolesFor(candidate.statement, candidate.role, platform));
-    if (availableRoles.length === 0 || availableRoles.some(roles => roles.length === 0 || roles.includes('all')))
-      return true;
+    const availableRoles = scoped.flatMap(candidate => rolesFor(candidate.statement, candidate.role, platform));
+    if (availableRoles.length === 0 || availableRoles.includes('all')) return true;
     const claimedRoles = rolesFor(claim, namedRole, platform);
-    return claimedRoles.length > 0 && claimedRoles.every(role => availableRoles.some(roles => roles.includes(role)));
+    return claimedRoles.length > 0 && claimedRoles.every(role => availableRoles.includes(role));
   });
 }
 
@@ -1924,7 +1926,7 @@ export function determineResearchFeatureAvailability(
     }
     const sourceEvidence = sourceContexts(anchor, source, featureName, productNames, sources);
     inspectedSources.add(sourceId);
-    recordConditions(source, sourceEvidence);
+    if (!anchor.holdOnly) recordConditions(source, sourceEvidence);
     const contexts = sourceEvidence.filter(context => !context.separatePassage);
     const states: ClassifiedExcerpt[] =
       contexts.length > 0
@@ -1936,7 +1938,7 @@ export function determineResearchFeatureAvailability(
               stage: citedStage ?? holdForUnverifiedStage(anchor.availabilityHold),
             },
           ];
-    if (states.some(state => state.stage === undefined)) {
+    if (!anchor.holdOnly && states.some(state => state.stage === undefined)) {
       if (citedSubject && featurePredicate(citedSubject, feature) === undefined) unrelatedCitationAnchors.push(anchor);
       else hasCapabilityEvidence = true;
     }
@@ -1955,7 +1957,7 @@ export function determineResearchFeatureAvailability(
       }
     }
     const releaseContexts = states.filter(({ stage }) => stage === 'RELEASED');
-    if (releaseContexts.length === 0) continue;
+    if (releaseContexts.length === 0 || anchor.holdOnly) continue;
     if (anchor.productScope !== 'TARGET') {
       unrelatedRelease ??= {
         stage: 'REVIEW_REQUIRED',

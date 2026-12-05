@@ -282,7 +282,7 @@ export function createProductResearchResponseFormat() {
           },
           features: {
             type: 'array',
-            maxItems: 8,
+            maxItems: RESEARCH_LIMITS.maxFeatures,
             items: {
               type: 'object',
               properties: {
@@ -1200,6 +1200,26 @@ export class ProductResearchService {
             );
           })
       );
+      const sourceComparisons =
+        input.compareFeatureSources === false
+          ? undefined
+          : ProductResearchService.validateFeatureSourceComparisons(
+              feature.sourceComparisons,
+              sourceById,
+              `features[${index}].sourceComparisons`,
+              featureName,
+              anchors,
+              classifyFeatureAnchor
+            );
+      const availabilityComparisons = (sourceComparisons ?? []).flatMap(comparison =>
+        comparison.anchors.flatMap(anchor => {
+          if (anchor.productScope !== 'TARGET') return [];
+          const stage = classifyResearchFeatureAvailability(anchor.excerpt, featureName);
+          return stage && stage !== 'RELEASED'
+            ? [{ ...anchor, holdOnly: true as const, scopeOnly: true as const }]
+            : [];
+        })
+      );
       const key = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName)) || featureName;
       const candidates = proposalsByLabel.get(key) ?? [];
       candidates.push({
@@ -1211,21 +1231,14 @@ export class ProductResearchService {
           emoji: emoji ?? '✨',
           anchors: anchors.map(({ availabilityHold: _hold, ...anchor }) => anchor),
           scopeAnchors: scopeAnchors.map(({ availabilityHold: _hold, ...anchor }) => anchor),
-          ...(input.compareFeatureSources !== false
-            ? {
-                sourceComparisons: ProductResearchService.validateFeatureSourceComparisons(
-                  feature.sourceComparisons,
-                  sourceById,
-                  `features[${index}].sourceComparisons`,
-                  featureName,
-                  anchors,
-                  classifyFeatureAnchor
-                ),
-              }
-            : {}),
+          ...(sourceComparisons ? { sourceComparisons } : {}),
           evidenceType: ProductResearchService.evidenceOf(confirmedAnchors, sourceById, inputHostname),
         },
-        availabilityAnchors: [...anchors, ...availabilityScopes.map(scope => ({ ...scope, scopeOnly: true as const }))],
+        availabilityAnchors: [
+          ...anchors,
+          ...availabilityScopes.map(scope => ({ ...scope, scopeOnly: true as const })),
+          ...availabilityComparisons,
+        ],
       });
       proposalsByLabel.set(key, candidates);
     }
