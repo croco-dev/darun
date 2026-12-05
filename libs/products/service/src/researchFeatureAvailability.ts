@@ -5,7 +5,7 @@ import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 import { maskCalendarAbbreviationStops } from './productResearchFeatureScope';
 import {
   canonicalResearchRegion,
-  quotedResearchRegionLabels,
+  koreanResearchRegionPattern,
   researchRegionIncludes,
   researchRegionsOverlap,
 } from './productResearchGeography';
@@ -507,6 +507,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   const isAnnouncement =
     datedIntent.test(excerpt) ||
     /\b(?:will|would) deliver\b/iu.test(excerpt) ||
+    (!released.test(excerpt) && /\b(?:is|are|was|were) (?:expected|anticipated|projected|slated)\s/iu.test(excerpt)) ||
     futureCapability.test(excerpt) ||
     /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debut(?:s|ing)?|arrives|is coming|are coming|to launch|to release|(?:availability|access|rollout) (?:begins|starts|opens|(?:will|would) (?:begin|start|open))|(?:is|are) due|(?:expected|anticipated|projected|slated) (?:by|for|in|on))\b/iu.test(
       excerpt
@@ -667,11 +668,21 @@ const koreanPlatform = '(' + supportedPlatforms + '|' + Object.keys(koreanPlatfo
 const koreanPlatformQualifier = new RegExp(koreanPlatform + '\\s*(?:에서만|에서도|에서는|에서(?=\\s)|전용)', 'giu');
 const koreanAvailabilityDenial = String.raw`(?:(?:아직|더 이상)\s*)?(?:(?:사용|이용)할\s*수\s*없|(?:제공|지원)(?:되지|하지)\s*않)`;
 const koreanExcludedPlatform = new RegExp(String.raw`${koreanPlatform}\s*에서는?\s*${koreanAvailabilityDenial}`, 'giu');
-const koreanRegionLabels = quotedResearchRegionLabels.filter(label => /\p{Script=Hangul}/u.test(label)).join('|');
 const koreanExcludedRegion = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(${koreanRegionLabels})\s*(?:지역\s*)?에서는?\s*${koreanAvailabilityDenial}`,
+  String.raw`(?<![\p{L}\p{N}])(${koreanResearchRegionPattern})\s*(?:지역\s*)?에서는?\s*${koreanAvailabilityDenial}`,
   'gu'
 );
+const koreanRegionalQualifier = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(${koreanResearchRegionPattern})\s*(?:지역\s*)?에서(?:는|만|도)?(?=$|[^\p{L}\p{N}])`,
+  'gu'
+);
+
+function regionsFromKoreanMatches(excerpt: string, pattern: RegExp): string[] {
+  return Array.from(excerpt.matchAll(pattern)).flatMap(([, label]) => {
+    const region = canonicalResearchRegion(label!);
+    return region ? [region] : [];
+  });
+}
 const regionalAudience =
   /\b(?:(?:to|for) all (?:users|customers|workspaces) in|only (?:available |offered )?in|(?:available|offered) only in) ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)|\b(?:available|offered) in ([\p{L}][\p{L} -]{1,45}?) only\b/giu;
 const participationRegion =
@@ -705,7 +716,8 @@ function namedRegions(region: string): string[] {
 }
 
 function readScope(excerpt: string, includeParticipation = false) {
-  const korean = quotedKoreanScope(excerpt.replace(koreanExcludedRegion, ''));
+  const positiveKoreanExcerpt = excerpt.replace(koreanExcludedRegion, '');
+  const korean = quotedKoreanScope(positiveKoreanExcerpt);
   const availablePlatforms = excerpt.replace(excludedPlatform, '').replace(excludedPlatformAudience, '');
   const platforms = [
     ...Array.from(availablePlatforms.matchAll(platformQualifier)).flatMap(
@@ -747,6 +759,7 @@ function readScope(excerpt: string, includeParticipation = false) {
       audienceRegions.get(audience!.toLowerCase())!
     ),
     ...korean.regions,
+    ...regionsFromKoreanMatches(positiveKoreanExcerpt, koreanRegionalQualifier),
   ];
   return [new Set(platforms), new Set(plans), new Set(regions)] as const;
 }
@@ -770,10 +783,7 @@ function readExcludedScope(excerpt: string): string[][] {
       ...Array.from(normalizeRegionAbbreviations(excerpt).matchAll(excludedRegion)).flatMap(match =>
         namedRegions((match[1] ?? match[2])!)
       ),
-      ...Array.from(excerpt.matchAll(koreanExcludedRegion)).flatMap(([, label]) => {
-        const region = canonicalResearchRegion(label!);
-        return region ? [region] : [];
-      }),
+      ...regionsFromKoreanMatches(excerpt, koreanExcludedRegion),
     ],
   ];
 }
@@ -1099,6 +1109,7 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(exclusivePlatform, '')
     .replace(koreanExcludedPlatform, '')
     .replace(koreanExcludedRegion, '')
+    .replace(koreanRegionalQualifier, '')
     .replace(koreanPlatformQualifier, '')
     .replace(standardPlanRestriction, '')
     .replace(passiveRequiredPlan, '')
@@ -1450,7 +1461,7 @@ export function researchQuotePrecedesRelease(excerpt: string, release: string): 
 }
 
 const formalReleasePredicate = new RegExp(
-  String.raw`^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
+  String.raw`^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:was|were|has been|have been) made (?:generally )?available|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
   'u'
 );
 const releaseObject = new RegExp(
@@ -1813,16 +1824,13 @@ function citedFeatureSubject(anchor: ResearchAvailabilityAnchor, products: reado
 export function sourceNameForResearchFeature(
   featureName: string,
   productNames: readonly string[],
-  anchors: ResearchAvailabilityAnchor[],
-  sources: Map<string, NormalizedResearchSource>
+  officialAnchors: ResearchAvailabilityAnchor[]
 ): string {
   if (!/\p{Script=Hangul}/u.test(featureName)) return featureName;
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
   const displayed = normalizeResearchFeatureName(featureName);
   const names = new Map<string, string>();
-  for (const anchor of anchors) {
-    if (anchor.productScope !== 'TARGET' || sources.get(anchor.sourceId)?.relationToInput !== 'INPUT_HOST_MATCH')
-      continue;
+  for (const anchor of officialAnchors) {
     const stage = classifyResearchFeatureAvailability(anchor.excerpt, featureName);
     if (stage !== 'PLANNED' && stage !== 'LIMITED_BETA') continue;
     const quote = normalizeSentence(anchor.excerpt);
@@ -1947,10 +1955,10 @@ function sourceContexts(
   const namesFeature = (sentence: string, requireProduct = false) =>
     subjectFeatures.some(feature => namesResearchFeature(sentence, feature, products, requireProduct));
 
-  const targetSource =
-    !!anchor.excerpt && anchor.productScope === 'TARGET' && source.relationToInput === 'INPUT_HOST_MATCH';
+  const officialSource = !!getPublisherSource(source.id);
+  const targetSource = !!anchor.excerpt && anchor.productScope === 'TARGET' && officialSource;
   const titledBeta =
-    source.relationToInput === 'INPUT_HOST_MATCH' &&
+    officialSource &&
     classifyResearchFeatureAvailability(source.title, featureName) === 'LIMITED_BETA' &&
     namesFeature(source.title);
   const titledTarget =
@@ -2464,13 +2472,13 @@ export function determineResearchFeatureAvailability(
     }
   }
   const officialReleaseDates = releases
-    .filter(release => sources.get(release.anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH')
+    .filter(release => getPublisherSource(release.anchor.sourceId) !== undefined)
     .flatMap(release => {
       const date = datedEvent(release.eventExcerpt);
       return date ? [date[1]] : [];
     });
   for (const source of sources.values()) {
-    const official = source.relationToInput === 'INPUT_HOST_MATCH';
+    const official = getPublisherSource(source.id) !== undefined;
     if (inspectedSources.has(source.id) || isSiblingSource(source.url) || (!official && !officialReleaseDates.length))
       continue;
     const sourceAnchor = { sourceId: source.id, excerpt: '', productScope: 'TARGET' as const };

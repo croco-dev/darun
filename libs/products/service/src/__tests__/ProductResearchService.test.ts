@@ -1304,10 +1304,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export is available in France.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('preserves a geographic exception stated in a Korean release qualifier', () => {
-      const koreanBeta = 'On March 1, 2020, Linear CSV export entered private beta in South Korea.';
-      const original = release + ' 다만 이 기능은 한국에서는 제공되지 않습니다.';
-      const result = draft([{ original: koreanBeta }, { original, excerpt: release }]);
+    it.each([
+      ['South Korea', '한국'],
+      ['India', '인도'],
+    ])('preserves a geographic exception stated in a Korean release qualifier (%s)', (region, name) => {
+      const regionalBeta = `On March 1, 2020, Linear CSV export entered private beta in ${region}.`;
+      const original = release + ` 다만 이 기능은 ${name}에서는 제공되지 않습니다.`;
+      const result = draft([{ original: regionalBeta }, { original, excerpt: release }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
       const canada = 'On March 1, 2020, Linear CSV export entered private beta in Canada.';
@@ -2606,7 +2609,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it.each([
       'On April 2, 2020, Linear CSV export is now live for all customers.',
       'Linear CSV export went live in April 2020.',
-    ])('uses explicit go-live evidence after earlier beta or forecast (%s)', original => {
+      'On April 2, 2020, Linear CSV export was made generally available to all customers.',
+    ])('uses a confirmed launch after an earlier forecast (%s)', original => {
       const result = draft([{ original: scheduled }, { original }]);
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
@@ -2705,6 +2709,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export launches on 03/01/2025.',
       'Linear announced CSV export for 2020.',
       'Linear CSV export goes live Friday.',
+      'Linear CSV export is expected March 1, 2020.',
       'Linear confirmed that CSV export launches soon.',
       'Linear CSV export is available to existing customers starting March 1, 2020.',
       'Linear CSV export is available for existing customers starting next month.',
@@ -5011,6 +5016,52 @@ describe('ProductResearchService.buildDraftValidator', () => {
       { sourceId: 's1', excerpt: '빠르게 이슈를 관리합니다', productScope: 'UNCONFIRMED' },
     ]);
   });
+
+  it.each(['linear.app', 'www.linear.app'])(
+    'checks uncited, newer publisher evidence across www and apex (%s)',
+    host => {
+      const originalUrl = `https://${host}/`;
+      const publisher = host === 'linear.app' ? 'www.linear.app' : 'linear.app';
+      const identity = 'Linear is an issue tracker.';
+      const released = 'On April 2, 2020, Linear released CSV export to all customers.';
+      const laterBeta = 'On July 1, 2020, Linear CSV export returned to private beta for invited administrators.';
+      const sources = normalizeResearchSources(
+        [
+          { title: 'Linear', url: `https://${publisher}/`, description: identity },
+          { title: 'CSV export release', url: `https://${publisher}/changelog/release`, description: released },
+          { title: 'CSV export beta', url: `https://${publisher}/changelog/beta`, description: laterBeta },
+        ],
+        host
+      );
+      const result = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...llmPayload(),
+          nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+          summary: null,
+          summaryAnchors: [],
+          features: [
+            {
+              name: 'CSV export',
+              summary: 'Export rows to CSV.',
+              anchors: [{ sourceId: 's2', excerpt: released, productNames: ['Linear'], availabilityHold: null }],
+              scopeAnchors: [],
+              sourceComparisons: [],
+            },
+          ],
+        },
+        originalUrl,
+        sources,
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v6',
+      });
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: laterBeta },
+      });
+    }
+  );
 
   it.each([
     ['Suite Mail', 'Mail', 'Mail and Calendar both export their data.'],

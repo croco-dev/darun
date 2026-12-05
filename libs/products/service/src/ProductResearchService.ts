@@ -1331,10 +1331,15 @@ export class ProductResearchService {
       });
       proposalsByLabel.set(key, candidates);
     }
-    const isOfficialPrimary = (anchor: FeatureCandidate['availabilityAnchors'][number]) =>
-      !anchor.scopeOnly &&
-      anchor.productScope === 'TARGET' &&
-      sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH';
+    const isOfficialPrimary = (anchor: FeatureCandidate['availabilityAnchors'][number]) => {
+      const source = sourceById.get(anchor.sourceId);
+      return (
+        !anchor.scopeOnly &&
+        anchor.productScope === 'TARGET' &&
+        source !== undefined &&
+        classifyFeatureAnchor.isRequestedPublisher(source.url)
+      );
+    };
     const sourcedName = ({ sourceName, availabilityAnchors, feature }: FeatureCandidate, group: FeatureCandidate[]) => {
       if (
         !sourceName ||
@@ -1391,8 +1396,7 @@ export class ProductResearchService {
           : sourceNameForResearchFeature(
               label,
               classifyFeatureAnchor.targetNames,
-              candidates.flatMap(candidate => candidate.availabilityAnchors.filter(anchor => !anchor.scopeOnly)),
-              sourceById
+              candidates.flatMap(candidate => candidate.availabilityAnchors.filter(isOfficialPrimary))
             );
       const key = normalizeResearchFeatureName(
         matchesResearchFeatureName(label, evidenceName) || usesSourcedName(evidenceName, candidates)
@@ -1624,8 +1628,7 @@ export class ProductResearchService {
               release.currentReleases?.some(
                 current =>
                   (anchor.sourceId === current.anchor.sourceId && current.anchor.excerpt.includes(anchor.excerpt)) ||
-                  (anchor.excerpt === current.eventExcerpt &&
-                    sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH')
+                  (anchor.excerpt === current.eventExcerpt && isOfficialPrimary(anchor))
               )
           );
           if (citesRelease) releaseCopy = supportedReleaseCopy(candidate.feature);

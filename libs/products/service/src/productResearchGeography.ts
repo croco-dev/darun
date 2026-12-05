@@ -99,9 +99,11 @@ const quotedRegionAliases = {
 export const quotedResearchRegionLabels = Object.values(quotedRegionAliases).flat();
 
 const display = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
+const koreanDisplay = new Intl.DisplayNames('ko', { type: 'region', fallback: 'none' });
 const letters = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index));
 const regionNameByCode = new Map<string, string>();
 const regionCodeByName = new Map<string, string>();
+const koreanLabels = new Set<string>();
 
 function normalizedRegionLabel(label: string): string {
   return label
@@ -118,11 +120,24 @@ for (const code of [...letters.flatMap(first => letters.map(last => first + last
   const name = normalizedRegionLabel(label);
   regionNameByCode.set(code, name);
   regionCodeByName.set(name, code);
+  const koreanLabel = koreanDisplay.of(code);
+  if (koreanLabel && /\p{Script=Hangul}/u.test(koreanLabel)) {
+    koreanLabels.add(koreanLabel);
+    regionCodeByName.set(normalizedRegionLabel(koreanLabel), code);
+  }
 }
 for (const [code, aliases] of Object.entries(quotedRegionAliases)) {
-  for (const alias of aliases) regionCodeByName.set(normalizedRegionLabel(alias), code);
+  for (const alias of aliases) {
+    regionCodeByName.set(normalizedRegionLabel(alias), code);
+    if (/\p{Script=Hangul}/u.test(alias)) koreanLabels.add(alias);
+  }
 }
 regionCodeByName.set('uae', 'AE');
+
+export const koreanResearchRegionPattern = [...koreanLabels]
+  .sort((first, second) => second.length - first.length)
+  .map(label => label.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&'))
+  .join('|');
 
 export function canonicalResearchRegion(label: string): string | undefined {
   const code = regionCodeByName.get(normalizedRegionLabel(label));
