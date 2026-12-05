@@ -950,18 +950,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: trailingDate }, { original: older }]).features).toEqual([]);
     });
 
-    it.each(['We plan to launch it next month.', 'We will launch it next month.'])(
-      'keeps a first-person forecast referring to the feature in the cited passage (%s)',
-      forecast => {
-        const capability = 'Linear CSV export lets you export issue rows.';
-        const result = draft([{ original: capability + ' ' + forecast, excerpt: capability }]);
-        expect(result.features).toEqual([]);
-        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
-          stage: 'PLANNED',
-          anchor: { excerpt: expect.stringContaining(forecast) },
-        });
-      }
-    );
+    it.each([
+      'We plan to launch it next month.',
+      'We will launch it next month.',
+      'We are planning to launch it next month.',
+    ])('keeps a first-person forecast referring to the feature in the cited passage (%s)', forecast => {
+      const capability = 'Linear CSV export lets you export issue rows.';
+      const result = draft([{ original: capability + ' ' + forecast, excerpt: capability }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'PLANNED',
+        anchor: { excerpt: expect.stringContaining(forecast) },
+      });
+    });
 
     it('uses a same-day formal release after a forecast with a leading scheduled date', () => {
       const forecast = 'On March 1, 2020, Linear launches CSV export.';
@@ -2686,6 +2687,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(olderCondition?.availability?.stage).toBe('RELEASED');
       expect(olderCondition?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toContain(oldScope);
       expect(olderCondition?.scopeAnchors?.map(anchor => anchor.excerpt)).not.toContain(oldScope);
+    });
+
+    it.each(['before', 'after'])('keeps the Android beta held when the exclusion is %s the release quote', order => {
+      const restriction = 'Linear CSV export is not available on Android.';
+      const original = order === 'before' ? `${restriction} ${release}` : `${release} ${restriction}`;
+      const result = draft([
+        { original: androidBeta, summary: 'Export rows to CSV.' },
+        { original, excerpt: release },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      const old = 'On March 5, 2020, ' + restriction;
+      expect(
+        draft([{ original: androidBeta }, { original: `${old} ${release}`, excerpt: release }]).features[0]
+          ?.availability?.stage
+      ).toBe('RELEASED');
     });
 
     it.each([
@@ -4826,6 +4843,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Signups are restricted to workspace administrators.',
       'Beta testing is restricted to invited workspace administrators.',
       'Beta invitations are restricted to workspace administrators.',
+      'Invites are restricted to workspace owners.',
       'Beta participation is restricted to invited workspace administrators.',
       'Invitations are sent to workspace owners only.',
       'Enrollment is restricted to workspace owners.',
@@ -4845,6 +4863,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const limit = audience + ' Each workspace can export up to 500 rows per day.';
       const result = draft([{ original: beta, title, extraSnippets: [limit] }]);
       expect(result.heldFeatures?.[0]?.anchors).toContainEqual(expect.objectContaining({ excerpt: limit }));
+    });
+
+    it('holds a claimed rollout that still restricts beta invites', () => {
+      const original = `${release} Invites are restricted to workspace owners.`;
+      const result = draft([{ original: scheduled }, { original, excerpt: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.anchors).toContainEqual(expect.objectContaining({ excerpt: original }));
     });
 
     it('keeps a quota stated per organization in the invited beta cohort', () => {

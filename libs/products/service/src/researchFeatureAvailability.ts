@@ -141,7 +141,7 @@ const pendingLaunch =
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
 const requiresInvitation =
-  /\b(?:must be invited (?:in order )?to (?:use|access|participate|try|join)|(?:an )?invitation is required)\b/iu;
+  /\b(?:must be invited (?:in order )?to (?:use|access|participate|try|join)|(?:an )?(?:invitation|invite) is required)\b/iu;
 const negatedRelease =
   /\b(?:not|never|won't|isn't|aren't|wasn't|no longer|if|when|once|unless|until|provided that|pending approval)\b|(?:미출시|아니|않|취소|중단)/iu;
 const withdrawnAvailability =
@@ -157,6 +157,9 @@ function continuesSubject(sentence: string): boolean {
     /^we (?:(?:plan|expect|aim|intend|hope) to|will|would|should|may|might|could) [^.!?]{1,65}\b(?:it|this feature)\b/iu.test(
       statement
     ) ||
+    (/^we /iu.test(statement) &&
+      statement.search(intendedLaunch) === 3 &&
+      /\b(?:it|this feature)\b/iu.test(statement)) ||
     /^(?:베타\s*)?(?:이용|사용|참여|지원|내보내기|다운로드)\s*(?:대상|한도|제한)/u.test(statement) ||
     /^(?:still )?in (?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu.test(
       statement
@@ -2281,7 +2284,7 @@ function sourceContexts(
       return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
     const describesRollout = (part: string) =>
-      /^(?:(?:the )?(?:beta (?:testing|participation|eligibility|access|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:enrollment|sign[- ]?ups?|registration|(?:an )?invitations?)\b)/iu.test(
+      /^(?:(?:the )?(?:beta (?:testing|participation|eligibility|access|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:enrollment|sign[- ]?ups?|registration|(?:an )?(?:invitation|invite)s?)\b)/iu.test(
         part
       ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
@@ -2501,13 +2504,27 @@ function sourceContexts(
       }
 
       const proof = stage === 'RELEASED' ? findFeatureRelease(sentence, featureName, productNames)?.trim() : undefined;
+      let releaseStart = index;
       let releaseEnd = index + 1;
       if (proof) {
+        const releaseChronology = { eventExcerpt: proof, titleReleaseDate };
+        for (let i = index - 1; i >= 0; i--) {
+          const condition = parts[i]!;
+          if (
+            stages[i] ||
+            !isAttached(i) ||
+            !namesFeature(condition, true) ||
+            !contributesScope(condition) ||
+            researchEvidencePrecedes(condition, releaseChronology)
+          )
+            break;
+          releaseStart = i;
+        }
         for (let i = index + 1; i < stop; i++) {
           if (isAttached(i) && (contributesScope(parts[i]!) || usageLimit.test(parts[i]!))) releaseEnd = i + 1;
         }
       }
-      const fullScope = excerptScope(index, releaseEnd, index);
+      const fullScope = excerptScope(releaseStart, releaseEnd, index);
       const exception = contrastedRelease(sentence, featureName)?.includesException;
       const releaseScope =
         proof && !exception && fullScope.startsWith(sentence) ? proof + fullScope.slice(sentence.length) : fullScope;
@@ -2598,7 +2615,7 @@ function sourceContexts(
       }
       return [
         {
-          excerpt: quote(index, releaseEnd),
+          excerpt: quote(releaseStart, releaseEnd),
           eventExcerpt: sentence,
           scopeExcerpt: releaseScope,
           titleReleaseDate: proof ? titleReleaseDate : undefined,
