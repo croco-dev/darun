@@ -67,7 +67,7 @@ import {
   normalizeResearchFeatureName,
   researchAvailabilityStatements,
   researchAvailabilityHolds,
-  researchQuotePrecedesRelease,
+  researchEvidencePrecedes,
   researchQuoteNamesFeature,
   researchReleaseScopesOverlap,
   sourceNameForResearchFeature,
@@ -1469,7 +1469,7 @@ export class ProductResearchService {
             anchor =>
               !!featurePriceClaim(anchor.excerpt, featureWords) &&
               classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) !== 'RELEASED' &&
-              researchQuotePrecedesRelease(anchor.excerpt, release.eventExcerpt)
+              researchEvidencePrecedes(anchor.excerpt, release)
           )
         : [];
       const pastAnchors = [...(release?.contextAnchors ?? []), ...(release?.pastReleases ?? []), ...oldPrices];
