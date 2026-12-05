@@ -95,9 +95,12 @@ const delayedAvailability =
   /\b(?:won[’']t|wouldn[’']t|will not|would not) (?:be (?:generally )?(?:available|accessible|offered|supported|released|launched)|launch|ship|go live) (?:until|before)\b/iu;
 const prospectiveAvailability =
   /\b(?:will|would) be included (?:in|with|on|by)\b|\b(?:is|are|was|were) (?:still )?earmarked for [^.!?]{1,55}\b(?:launch|release|rollout)\b/iu;
+const tentativeRollout =
+  /\b(?:considering|evaluating|exploring|planning) [^.!?]{1,85}\bfor\s+[^.!?]{1,55}\b(?:update|release|launch|rollout)\b/iu;
 const developmentStatus =
   /\b(?:is|are|was|were) (?:(?:still|currently) )?(?:in|under) development\b(?!\s+(?:branch|environment|mode)\b)/iu;
 const koreanPlannedDecision = /(?:선보이|(?:출시|공개|제공|지원|도입)\s*하)기로\s*(?:했|하였|정했|결정|합의|확정)/u;
+const koreanEffectiveAccess = /(?:년|월|일)\s*부터\s*[^.!?]{0,55}(?:사용|이용|접근)할\s*수\s*있/u;
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
@@ -282,7 +285,7 @@ function formerAccess(statement: string): boolean {
 }
 const reportedEvent = /\b(?:estimate|predict|track|monitor|see|show|check|forecast) (?:when|whether|how)\b/iu;
 const subjectVerb =
-  /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|requires?|needs?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
+  /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|requires?|needs?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?|costs?|charges?)\b/u;
 const generalAvailabilityLabel = /\s*\((?:ga|general availability)\)/giu;
 const scopedAvailabilityPredicate =
   /^(?:on|for|only|exclusive|available|supports? only|does not support|(?:(?:is|are|has been|have been) )?(?:currently |now )?(?:(?:not (?:yet )?|no longer )?(?:generally available|available|offered|supported)|unavailable|unsupported))\b/u;
@@ -399,8 +402,11 @@ export function classifyResearchFeatureAvailability(
     plannedAvailability.test(phaseText) ||
     delayedAvailability.test(phaseText) ||
     prospectiveAvailability.test(phaseText) ||
+    (tentativeRollout.test(phaseText) &&
+      (/\b(?:future|upcoming|next)\b/iu.test(phaseText) || quotedDateRange(phaseText) !== undefined)) ||
     developmentStatus.test(phaseText) ||
     koreanPlannedDecision.test(phaseText) ||
+    (numericDate.test(phaseText) && koreanEffectiveAccess.test(phaseText)) ||
     projectedEvent.test(phaseText) ||
     unavailableYet.test(phaseText) ||
     plannedBeta.test(phaseText) ||
@@ -1839,7 +1845,7 @@ const isFeatureSubject = (predicate: string | undefined) =>
   (!predicate ||
     predicate.search(subjectVerb) === 0 ||
     betaLabel.test(predicate) ||
-    /^(?:scheduled|slated|planned|projected|expected|anticipated|upcoming|launching|releasing|shipping|rolling out)\b/u.test(
+    /^(?:scheduled|slated|planned|projected|expected|anticipated|upcoming|coming|launching|releasing|shipping|rolling out)\b|^beta$/u.test(
       predicate
     ) ||
     /^(?:출시|공개|제공|지원|베타|개발|예정)/u.test(predicate));
@@ -1978,6 +1984,7 @@ function sourceContexts(
       if (
         genericUsageSubject.test(part) ||
         singularUsageSubject.test(part) ||
+        /^there (?:is|are) (?:(?:an?|the) )?(?:limits?|caps?|maximum|quota)\b/iu.test(part) ||
         /^we (?:cap|limit) (?:it|use|usage|exports?|downloads?)\b/iu.test(part) ||
         /^(?:no more than\b|(?:the )?(?:(?:output|downloaded|generated|exported) )?files?\b)/iu.test(part)
       )

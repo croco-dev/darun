@@ -1589,6 +1589,11 @@ export class ProductResearchService {
             anchor.productScope === 'TARGET'
               ? researchAvailabilityStatements(anchor.excerpt)
                   .filter(excerpt => {
+                    if (
+                      !researchQuoteNamesFeature(excerpt, evidenceName, classifyFeatureAnchor.targetNames) &&
+                      !releaseEvidence.some(proof => proof.includes(excerpt))
+                    )
+                      return false;
                     if (claimedPrice && featurePriceClaim(excerpt, featureWords) !== claimedPrice) return false;
                     if (claimedTerms.length === 0) return true;
                     const supportedTerms = quotedPriceTerms(excerpt);

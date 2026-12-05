@@ -1755,6 +1755,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export costs $2.00.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
+    it('does not borrow a price from a different feature of the same product', () => {
+      const price = 'Linear charges $2 for audit logs.';
+      const result = draft([{ original: release, summary: 'CSV export costs $2.' }, { original: price }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    });
+
     it('requires the quoted billing interval for a proposed price', () => {
       const price = 'Linear CSV export costs $2 per year.';
       const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
@@ -2674,6 +2681,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it.each([
       'On January 1, 2020, Linear teased CSV export for release in March 2020.',
       'Linear is preparing CSV export for a March 2020 launch.',
+      'Linear is considering CSV export for the March 2020 update.',
       'Linear CSV export won’t be available until March 2020.',
       'On January 2, 2020, Linear announced that CSV export would be included on March 1, 2020.',
       'Linear will deliver CSV export on March 1, 2020.',
@@ -2710,8 +2718,26 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: title } });
     });
 
+    it.each([
+      ['Linear CSV export — Coming on March 1, 2020', 'PLANNED'],
+      ['CSV Export — Coming Soon', 'PLANNED'],
+      ['Linear CSV export (Beta)', 'LIMITED_BETA'],
+    ])('retains a source heading with the lifecycle phase after the named feature (%s)', (title, stage) => {
+      const original = 'Linear CSV export lets you export issue rows.';
+      const result = draft([{ original, title }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage, anchor: { excerpt: title } });
+    });
+
     it('keeps a Korean decision to introduce the feature on hold', () => {
       const original = 'Linear는 2020년 3월에 CSV 내보내기를 선보이기로 했습니다.';
+      const result = draft([{ original, summary: '이슈를 CSV로 내보냅니다.' }], false, 'CSV 내보내기');
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: original } });
+    });
+
+    it('keeps a Korean notice of an access start date on hold', () => {
+      const original = 'Linear CSV 내보내기는 2020년 3월 1일부터 사용할 수 있습니다.';
       const result = draft([{ original, summary: '이슈를 CSV로 내보냅니다.' }], false, 'CSV 내보내기');
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: original } });
@@ -3998,6 +4024,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         '한 번에 최대 500행을 내보낼 수 있습니다.',
         'Each export is capped at 500 rows.',
         'A file may contain at most 500 rows.',
+        'There is a limit of 500 rows per export.',
         'Use is capped at 500 rows per day.',
         'The output file cannot exceed 50 MB.',
         'No more than 500 rows may be exported each day.',
