@@ -88,6 +88,7 @@ const datedIntent =
   /\b(?:(?:plans?|expects?|aims?|intends?|hopes?|(?:is|are) (?:planning|hoping)) to|(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready)\b/iu;
 const aspirationalLaunch = /\b(?:hopes?|is hoping) to (?:launch|release|ship|introduce|roll out)\b/iu;
 const plannedReleaseTrain = /\b(?:lists?|listed|plans?|scheduled)\b[^.!?]{0,65}\bfor (?:the )?next release train\b/iu;
+const intendedLaunch = /\b(?:is|are|was|were) to (?:launch|release|ship|introduce|roll out|go live)\b/iu;
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
 const requiresInvitation = /\bmust be invited (?:in order )?to (?:use|access|participate|try|join)\b/iu;
@@ -101,7 +102,9 @@ function continuesSubject(sentence: string): boolean {
   const statement = sentence.replace(/^(?:currently|now|for now|at present|현재|당분간)[,\s]+/iu, '');
   return (
     continuation.test(statement) ||
-    /^we (?:plan|expect|aim|intend|hope) to [^.!?]{1,65}\b(?:it|this feature)\b/iu.test(statement) ||
+    /^we (?:(?:plan|expect|aim|intend|hope) to|will|would|should|may|might|could) [^.!?]{1,65}\b(?:it|this feature)\b/iu.test(
+      statement
+    ) ||
     /^(?:베타\s*)?(?:이용|사용|참여|지원|내보내기|다운로드)\s*(?:대상|한도|제한)/u.test(statement) ||
     /^(?:still )?in (?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu.test(
       statement
@@ -124,7 +127,7 @@ const deniedAudience =
 const genericUsageSubject =
   /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
-  /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|can participate)\b/iu;
+  /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
 const betaLabel =
   /^(?:(?:private|public|closed|limited|invite only|invitation only) beta|early access|비공개 베타|공개 베타|제한 베타|초대 베타)(?: |$)/u;
 const months = [
@@ -277,6 +280,7 @@ export function classifyResearchFeatureAvailability(
     launchesSoon.test(forecast) ||
     aspirationalLaunch.test(forecast) ||
     plannedReleaseTrain.test(forecast) ||
+    intendedLaunch.test(forecast) ||
     futureReadiness.test(forecast) ||
     (futureCapability.test(forecast) && futureTiming.test(forecast)) ||
     upcomingLabel.test(forecast) ||
@@ -492,6 +496,10 @@ const excludedPlatformAudience = new RegExp(
   platformAudience.source +
     String.raw` (?:are not (?:yet )?(?:eligible|supported)|(?:cannot|can not|can't|can’t) (?:access|use|export|download)|have no access)\b`,
   'giu'
+);
+const universalRoleAudience = new RegExp(
+  String.raw`\b(?:all|every|each) (?:${platformList} )?(?:(?:workspace|account) )?(?:admins?|administrators?|owners?|members?)\b`,
+  'iu'
 );
 const exclusivePlatform =
   /(?:^|(?<=[.!?]\s))([\p{L}][\p{L}\p{N}.+-]*(?: [\p{L}][\p{L}\p{N}.+-]*)?) (?:is|are) (?:currently )?the (?:only|sole) supported (?:operating system|platform)s?\b/giu;
@@ -733,6 +741,27 @@ function coversScopeCombinations(
   );
 }
 
+function attachedAvailabilityScopes(excerpt: string, includeParticipation = false) {
+  const scope = readScope(excerpt, includeParticipation);
+  const statements = researchAvailabilityStatements(excerpt).map(statement =>
+    readScope(statement, includeParticipation)
+  );
+  // Apply standalone qualifiers within one event and preserve the combinations already stated together.
+  const attached = scope.map((values, index) =>
+    statements.some(statement => statement[index]!.size > 0 && statement.filter(part => part.size > 0).length > 1)
+      ? new Set<string>()
+      : values
+  );
+  return statements.map(
+    ([platforms, plans, regions]) =>
+      [
+        platforms.size > 0 ? platforms : attached[0]!,
+        plans.size > 0 ? plans : attached[1]!,
+        regions.size > 0 ? regions : attached[2]!,
+      ] as const
+  );
+}
+
 function scopeAllowsRelease(releases: readonly string[], earlier: string, canNarrowUnknownScope = false): boolean {
   const before = readScope(earlier, true);
   const scopes = releases.map(release => readScope(release));
@@ -749,26 +778,11 @@ function scopeAllowsRelease(releases: readonly string[], earlier: string, canNar
   });
   if (!coversDimensions) return false;
   if (!supportsPlatformRoles(earlier, releases)) return false;
-  const currentScopes = releases.flatMap(release =>
-    researchAvailabilityStatements(release).map(statement => readScope(statement))
-  );
+  const currentScopes = releases.flatMap(release => attachedAvailabilityScopes(release));
   const unrestricted = after.map(values => values.size === 0);
-  const earlierScopes = researchAvailabilityStatements(earlier).map(statement => readScope(statement, true));
-  // An attached qualifier applies across the beta unless a statement binds it to a specific combination.
-  const attached = before.map((values, index) =>
-    earlierScopes.some(scope => scope[index]!.size > 0 && scope.filter(part => part.size > 0).length > 1)
-      ? new Set<string>()
-      : values
+  return attachedAvailabilityScopes(earlier, true).every(scope =>
+    coversScopeCombinations(scope, currentScopes, unrestricted)
   );
-  const connectedScopes = earlierScopes.map(
-    ([platforms, plans, regions]) =>
-      [
-        platforms.size > 0 ? platforms : attached[0]!,
-        plans.size > 0 ? plans : attached[1]!,
-        regions.size > 0 ? regions : attached[2]!,
-      ] as const
-  );
-  return connectedScopes.every(scope => coversScopeCombinations(scope, currentScopes, unrestricted));
 }
 
 function conflictsWithReleaseScope(release: string, condition: string): boolean {
@@ -823,11 +837,13 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
   )
     return true;
   const availableScope = attributable.map(anchor => readScope(anchor.excerpt, true));
+  const claimsUniversalRole = universalRoleAudience.test(summary);
   const claimsGeneralAvailability =
     /\b(?:generally available|available (?:to|for) everyone)\b/iu.test(summary) ||
     koreanUniversalAccess.test(summary) ||
     availableToEveryone.test(summary) ||
     universalAccess.test(summary) ||
+    claimsUniversalRole ||
     /\bfree (?:to|for) (?:everyone|all (?:customers|users|workspaces))\b/iu.test(summary);
   if (
     claimsGeneralAvailability &&
@@ -836,6 +852,7 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
         /\b(?:generally available|general availability)\b/iu.test(excerpt) ||
         unrestrictedAudience.test(excerpt) ||
         universalAccess.test(excerpt) ||
+        (claimsUniversalRole && universalRoleAudience.test(excerpt)) ||
         koreanUniversalAccess.test(excerpt)
     )
   )
@@ -879,9 +896,7 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
     return true;
   return !coversScopeCombinations(
     assertedScope,
-    attributable.flatMap(({ excerpt }) =>
-      researchAvailabilityStatements(excerpt).map(clause => readScope(clause, true))
-    )
+    attributable.flatMap(({ excerpt }) => attachedAvailabilityScopes(excerpt, true))
   );
 }
 
@@ -1467,7 +1482,7 @@ function sourceContexts(
       return !!subjectFormat && subjectFeatures.some(feature => feature.split(' ').includes(subjectFormat));
     };
     const describesRollout = (part: string) =>
-      /^(?:(?:the )?(?:beta (?:testing|enrollment|participation|eligibility|access|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:sign[- ]?ups?|registration|invitations?)\b)/iu.test(
+      /^(?:(?:the )?(?:beta (?:testing|participation|eligibility|access|program)|program)\b|(?:regional|market|platform) (?:access|availability)\b|(?:beta )?(?:enrollment|sign[- ]?ups?|registration|invitations?)\b)/iu.test(
         part
       ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
