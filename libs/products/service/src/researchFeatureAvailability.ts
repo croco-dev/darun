@@ -101,6 +101,7 @@ function continuesSubject(sentence: string): boolean {
   const statement = sentence.replace(/^(?:currently|now|for now|at present|현재|당분간)[,\s]+/iu, '');
   return (
     continuation.test(statement) ||
+    /^we (?:plan|expect|aim|intend|hope) to [^.!?]{1,65}\b(?:it|this feature)\b/iu.test(statement) ||
     /^(?:베타\s*)?(?:이용|사용|참여|지원|내보내기|다운로드)\s*(?:대상|한도|제한)/u.test(statement) ||
     /^(?:still )?in (?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu.test(
       statement
@@ -483,7 +484,7 @@ const excludedPlatform = new RegExp(
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
 const platformAudience = new RegExp(
-  String.raw`\b(?:only )?${platformList} (?:(?:workspace|account) )?(?:users?|customers?|subscribers?|administrators?|admins?|owners?|members?|organi[sz]ations?|teams?)\b`,
+  String.raw`\b(?:only )?${platformList} (?:(?:workspace|account) )?(users?|customers?|subscribers?|administrators?|admins?|owners?|members?|organi[sz]ations?|teams?)\b`,
   'giu'
 );
 const platformAudienceQualifier = new RegExp(String.raw`\b(?:to|for) (?:all )?${platformAudience.source}`, 'giu');
@@ -663,6 +664,38 @@ function readExcludedScope(excerpt: string): string[][] {
   ];
 }
 
+function platformRoles(excerpt: string, platform: string): string[] {
+  return Array.from(excerpt.replace(excludedPlatformAudience, '').matchAll(platformAudience)).flatMap(match => {
+    const platforms = (match[1]?.toLowerCase().match(platformName) ?? []).map(name =>
+      name.replace(/^chrome os$/u, 'chromeos')
+    );
+    if (!platforms.includes(platform)) return [];
+    const role = match[3]!.toLowerCase().replace(/s$/u, '');
+    if (role === 'admin' || role === 'administrator') return ['administrator'];
+    return role === 'owner' || role === 'member' ? [role] : ['all'];
+  });
+}
+
+function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
+  const [platforms, plans, regions] = readScope(claim, true);
+  if (platforms.size === 0) return true;
+  const candidates = evidence.flatMap(researchAvailabilityStatements).flatMap(statement => {
+    const [availablePlatforms, availablePlans, availableRegions] = readScope(statement, true);
+    if (plans.size > 0 && availablePlans.size > 0 && ![...plans].some(plan => availablePlans.has(plan))) return [];
+    if (regions.size > 0 && availableRegions.size > 0 && ![...regions].some(region => availableRegions.has(region)))
+      return [];
+    return [{ statement, availablePlatforms }];
+  });
+  return [...platforms].every(platform => {
+    const scoped = candidates.filter(candidate => candidate.availablePlatforms.has(platform));
+    const availableRoles = scoped.map(candidate => platformRoles(candidate.statement, platform));
+    if (availableRoles.length === 0 || availableRoles.some(roles => roles.length === 0 || roles.includes('all')))
+      return true;
+    const claimedRoles = platformRoles(claim, platform);
+    return claimedRoles.length > 0 && claimedRoles.every(role => availableRoles.some(roles => roles.includes(role)));
+  });
+}
+
 function readExclusiveScope(excerpt: string) {
   const explicitlyExclusive = /\b(?:only|exclusively|exclusive to|limited to|restricted to)\b/iu;
   const exclusiveMatches = (pattern: RegExp) =>
@@ -715,13 +748,16 @@ function scopeAllowsRelease(releases: readonly string[], earlier: string, canNar
     return [...previous].every(value => values.has(value));
   });
   if (!coversDimensions) return false;
+  if (!supportsPlatformRoles(earlier, releases)) return false;
   const currentScopes = releases.flatMap(release =>
     researchAvailabilityStatements(release).map(statement => readScope(statement))
   );
   const unrestricted = after.map(values => values.size === 0);
-  return researchAvailabilityStatements(earlier).every(statement =>
-    coversScopeCombinations(readScope(statement, true), currentScopes, unrestricted)
-  );
+  const earlierScopes = researchAvailabilityStatements(earlier).map(statement => readScope(statement, true));
+  const connectedScopes = earlierScopes.some(scope => scope.filter(values => values.size > 0).length > 1)
+    ? earlierScopes
+    : [before];
+  return connectedScopes.every(scope => coversScopeCombinations(scope, currentScopes, unrestricted));
 }
 
 function conflictsWithReleaseScope(release: string, condition: string): boolean {
@@ -768,6 +804,13 @@ const universalScope = [
 
 export function assertsUnsupportedReleaseConditions(summary: string, current: readonly ResearchAnchor[]): boolean {
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
+  if (
+    !supportsPlatformRoles(
+      summary,
+      attributable.map(anchor => anchor.excerpt)
+    )
+  )
+    return true;
   const availableScope = attributable.map(anchor => readScope(anchor.excerpt, true));
   const claimsGeneralAvailability =
     /\b(?:generally available|available (?:to|for) everyone)\b/iu.test(summary) ||
@@ -1163,7 +1206,13 @@ function releaseFollowsHold(
   const earlierText = normalizeDayFirstDate(earlier.eventExcerpt);
   const announcement = earlierIsForecast && reportedAvailability.exec(earlierText);
   const announcedAfterVerb =
-    announcement && leadingDate.exec(earlierText.slice(announcement.index + announcement[0].length).trimStart())?.[0];
+    announcement &&
+    leadingDate.exec(
+      earlierText
+        .slice(announcement.index + announcement[0].length)
+        .trimStart()
+        .replace(/[.!?]$/u, ' ')
+    )?.[0];
   const explicitAnnouncementDate = announcedAfterVerb ? quotedDateRange(announcedAfterVerb) : undefined;
   const datedSchedule =
     earlierIsForecast &&
