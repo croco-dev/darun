@@ -463,6 +463,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   }
   const isAnnouncement =
     datedIntent.test(excerpt) ||
+    /\b(?:will|would) deliver\b/iu.test(excerpt) ||
     futureCapability.test(excerpt) ||
     /\b(?:launches|launching|releases|releasing|rolls out|rolling out|goes live|going live|ships|shipping|debut(?:s|ing)?|arrives|is coming|are coming|to launch|to release|(?:availability|access|rollout) (?:begins|starts|opens|(?:will|would) (?:begin|start|open))|(?:is|are) due|(?:expected|anticipated|projected|slated) (?:by|for|in|on))\b/iu.test(
       excerpt

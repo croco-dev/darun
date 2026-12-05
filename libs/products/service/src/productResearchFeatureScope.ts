@@ -215,14 +215,21 @@ export function createFeatureProductScope(
     words: productWords(anchor.excerpt),
   }));
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
+  const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
+  const isBrandedAlias = brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`);
   const sourceNamedAlias =
-    brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`) &&
+    !!pathName &&
     identitySources.some(
       source =>
         source.url.hostname === inputUrl.hostname &&
-        (productPath(source.url).name === pathName || source.url.pathname.startsWith(`${requestedPath}/`)) &&
         !separateOffering.test(source.words) &&
-        (source.words === displayName || startsWithSubject(source.words, displayName))
+        isDirectIdentity(source.words) &&
+        ((isBrandedAlias &&
+          (productPath(source.url).name === pathName || source.url.pathname.startsWith(`${requestedPath}/`))) ||
+          (explicit &&
+            containsName(displayName, pathName) &&
+            source.url.pathname.replace(/\/+$/u, '') === requestedPath &&
+            isDirectIdentity(source.title)))
     );
   const targetNames = new Set([displayName]);
   if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
@@ -235,7 +242,6 @@ export function createFeatureProductScope(
     hostLabels.length > 1 &&
     vendorLabels.includes(firstHostLabel) &&
     containsName(displayName, firstHostLabel);
-  const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
   const localizedRootName = inputUrl.pathname === '/' && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
   const compactDisplayName = displayName.replace(/ /gu, '');
   const marketingHostname =
@@ -297,15 +303,20 @@ export function createFeatureProductScope(
       ? new Set([...targetNames, displayName])
       : targetNames;
   const sourceProductNames = new Set([...targetNames, inputProductName].filter(Boolean));
-  const isSiblingSource = (sourceUrl: string) =>
-    comparisonSourceScope(inputUrl, sourceProductNames, new URL(sourceUrl)) === 'SIBLING';
   const publisherHostname = inputUrl.hostname.replace(/^www\./u, '');
   const needsPublisherPath = !explicit && requestedPath.split('/').filter(Boolean).length > 1;
+  const onPublisherHost = (url: URL) => url.hostname.replace(/^www\./u, '') === publisherHostname;
+  // An ordinary nested path can identify a tenant or repository on a shared host.
+  const inPublisherPath = (url: URL) =>
+    !needsPublisherPath || url.pathname === requestedPath || url.pathname.startsWith(`${requestedPath}/`);
+  const isOtherTenant = (url: URL) => onPublisherHost(url) && !inPublisherPath(url);
+  const isSiblingSource = (sourceUrl: string) => {
+    const url = new URL(sourceUrl);
+    return isOtherTenant(url) || comparisonSourceScope(inputUrl, sourceProductNames, url) === 'SIBLING';
+  };
   const isRequestedPublisher = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
-    if (url.hostname.replace(/^www\./u, '') !== publisherHostname) return false;
-    // An ordinary nested path can identify a tenant or repository on a shared host.
-    return !needsPublisherPath || url.pathname === requestedPath || url.pathname.startsWith(`${requestedPath}/`);
+    return onPublisherHost(url) && inPublisherPath(url);
   };
 
   const classify = (
@@ -326,7 +337,7 @@ export function createFeatureProductScope(
     const citedUrl = new URL(sourceUrl);
     const namedTarget = names.some(product => targetNames.has(product));
     if (purpose === 'comparison') {
-      const citedSite = comparisonSourceScope(inputUrl, targetNames, citedUrl);
+      const citedSite = isOtherTenant(citedUrl) ? 'SIBLING' : comparisonSourceScope(inputUrl, targetNames, citedUrl);
       if (citedSite === 'SIBLING' || !namedTarget) {
         const claimTargets = citedSite === 'TARGET_SITE' ? comparisonNames : targetNames;
         const mentionedNames = [...names, ...[...claimTargets].filter(mentioned)];

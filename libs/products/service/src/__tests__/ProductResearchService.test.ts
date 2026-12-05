@@ -2589,6 +2589,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear is preparing CSV export for a March 2020 launch.',
       'Linear CSV export won’t be available until March 2020.',
       'On January 2, 2020, Linear announced that CSV export would be included on March 1, 2020.',
+      'Linear will deliver CSV export on March 1, 2020.',
       'Linear CSV export is earmarked for a March 2020 launch.',
       'On March 1, 2020, Linear CSV export was still under development.',
       'Linear confirmed that CSV export launches soon.',
@@ -4523,60 +4524,77 @@ describe('ProductResearchService.buildDraftValidator', () => {
     expect(draft.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
   });
 
-  it.each(['target-owner', 'other-owner'])('공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 (%s)', owner => {
-    const host = 'https://suite.example/';
-    const originalUrl = host + 'target-owner/board';
-    const identity = 'Board is a project tracker.';
-    const planned = 'On January 2, 2020, Board announced CSV export for release in March 2020.';
-    const release = 'On April 2, 2020, Board released CSV export to all customers.';
-    const result = ProductResearchService.buildDraftValidator({
-      raw: {
-        ...llmPayload(),
-        name: 'Board',
-        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
-        summary: null,
-        summaryAnchors: [],
-        features: [
-          {
-            name: 'CSV export',
-            summary: 'Exports rows to CSV.',
-            anchors: [
-              { sourceId: 's2', excerpt: planned, productNames: ['Board'], availabilityHold: 'PLANNED' },
-              { sourceId: 's3', excerpt: release, productNames: ['Board'], availabilityHold: null },
-            ],
-            scopeAnchors: [],
-            sourceComparisons: [],
-          },
-        ],
-      },
-      originalUrl,
-      sources: [
-        source({ url: originalUrl, snippet: identity, title: 'Board project tracker' }),
-        source({ id: 's2', url: originalUrl + '/plans', snippet: planned }),
-        source({ id: 's3', url: host + owner + '/board/releases', snippet: release }),
-      ].map(item => ({ ...item, hostname: 'suite.example' })),
-      categories: [],
-      model: 'test',
-      promptVersion: 'research-v6',
-    });
-    if (owner === 'target-owner') {
-      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
-    } else {
-      expect(result.features).toEqual([]);
-      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+  it.each([
+    { owner: 'target-owner', hasForecast: true, hasOtherBeta: false, eligible: true },
+    { owner: 'other-owner', hasForecast: true, hasOtherBeta: false, eligible: false },
+    { owner: 'other-owner', hasForecast: false, hasOtherBeta: false, eligible: false },
+    { owner: 'target-owner', hasForecast: true, hasOtherBeta: true, eligible: true },
+  ])(
+    '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($owner, $hasForecast, $hasOtherBeta)',
+    ({ owner, hasForecast, hasOtherBeta, eligible }) => {
+      const host = 'https://suite.example/';
+      const originalUrl = host + 'target-owner/board';
+      const identity = 'Board is a project tracker.';
+      const planned = 'On January 2, 2020, Board announced CSV export for release in March 2020.';
+      const release = 'On April 2, 2020, Board released CSV export to all customers.';
+      const otherBeta = 'On May 1, 2020, Board CSV export returned to private beta.';
+      const result = ProductResearchService.buildDraftValidator({
+        raw: {
+          ...llmPayload(),
+          name: 'Board',
+          nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+          summary: null,
+          summaryAnchors: [],
+          features: [
+            {
+              name: 'CSV export',
+              summary: 'Exports rows to CSV.',
+              anchors: [
+                ...(hasForecast
+                  ? [{ sourceId: 's2', excerpt: planned, productNames: ['Board'], availabilityHold: 'PLANNED' }]
+                  : []),
+                { sourceId: 's3', excerpt: release, productNames: ['Board'], availabilityHold: null },
+              ],
+              scopeAnchors: [],
+              sourceComparisons: [],
+            },
+          ],
+        },
+        originalUrl,
+        sources: [
+          source({ url: originalUrl, snippet: identity, title: 'Board project tracker' }),
+          ...(hasForecast ? [source({ id: 's2', url: originalUrl + '/plans', snippet: planned })] : []),
+          source({ id: 's3', url: host + owner + '/board/releases', snippet: release }),
+          ...(hasOtherBeta
+            ? [source({ id: 's4', url: host + 'other-owner/board/changelog', snippet: otherBeta })]
+            : []),
+        ].map(item => ({ ...item, hostname: 'suite.example' })),
+        categories: [],
+        model: 'test',
+        promptVersion: 'research-v6',
+      });
+      if (eligible) {
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+      } else {
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability?.stage).toBe(hasForecast ? 'PLANNED' : 'REVIEW_REQUIRED');
+      }
     }
-  });
+  );
 
-  it('요청한 제품의 하위 소개 문서에 명시된 제품 이름으로 출처를 비교한다', () => {
-    const originalUrl = 'https://suite.example/board';
-    const identity = 'Suite Board is a project tracker.';
-    const first = 'Suite Board offers free CSV export.';
-    const second = 'Suite Board does not offer free CSV export.';
-    const firstAnchor = { sourceId: 's2', excerpt: first, productNames: ['Suite Board'] };
+  it.each([
+    ['Suite Board', '/board', '/about'],
+    ['Board Classic', '/products/board', ''],
+  ])('요청한 제품의 소개에 명시된 제품 이름으로 출처를 비교한다 (%s)', (name, path, identityPath) => {
+    const originalUrl = 'https://suite.example' + path;
+    const identity = name + ' is a project tracker.';
+    const first = name + ' offers free CSV export.';
+    const second = name + ' does not offer free CSV export.';
+    const firstAnchor = { sourceId: 's2', excerpt: first, productNames: [name] };
     const result = ProductResearchService.buildDraftValidator({
       raw: {
         ...llmPayload(),
-        name: 'Suite Board',
+        name,
         nameAnchors: [{ sourceId: 's1', excerpt: identity }],
         summary: null,
         summaryAnchors: [],
@@ -4590,7 +4608,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               {
                 kind: 'CONFLICT',
                 featurePhrase: 'CSV export',
-                anchors: [firstAnchor, { sourceId: 's3', excerpt: second, productNames: ['Suite Board'] }],
+                anchors: [firstAnchor, { sourceId: 's3', excerpt: second, productNames: [name] }],
               },
             ],
           },
@@ -4598,7 +4616,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       },
       originalUrl,
       sources: [
-        source({ url: originalUrl + '/about', snippet: identity }),
+        source({ url: originalUrl + identityPath, snippet: identity, title: name }),
         source({ id: 's2', url: originalUrl + '/pricing', snippet: first }),
         source({ id: 's3', url: originalUrl + '/faq', snippet: second }),
       ].map(item => ({ ...item, hostname: 'suite.example' })),
