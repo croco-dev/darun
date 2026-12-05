@@ -6,8 +6,10 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { createClient } from '@/utils/supabase/client';
 import { LoaderCircle, Search } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
+import { APPS_SEARCH_PARAM } from './search-param';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const LOAD_MORE_ROOT_MARGIN = '320px 0px';
@@ -15,15 +17,31 @@ const LOAD_MORE_ROOT_MARGIN = '320px 0px';
 const supabase = createClient();
 
 interface AppsClientProps {
+  initialSearchTerm: string;
   initialApps: AppListItem[];
   initialTotalCount: number;
   initialNextCursor: AppsCursor | null;
 }
 
-export default function AppsClient({ initialApps, initialTotalCount, initialNextCursor }: Readonly<AppsClientProps>) {
+function readSearchTerm(searchParams: Pick<URLSearchParams, 'get'>) {
+  return normalizeAppsSearchTerm(searchParams.get(APPS_SEARCH_PARAM) ?? '');
+}
+
+function readLocationSearchTerm() {
+  return readSearchTerm(new URLSearchParams(window.location.search));
+}
+
+export default function AppsClient({
+  initialSearchTerm,
+  initialApps,
+  initialTotalCount,
+  initialNextCursor,
+}: Readonly<AppsClientProps>) {
+  const urlSearchTerm = readSearchTerm(useSearchParams());
   const [apps, setApps] = useState<AppListItem[]>(initialApps);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+  const [draft, setDraft] = useState({ value: initialSearchTerm, urlTerm: initialSearchTerm });
+  const [composition, setComposition] = useState<'idle' | 'active' | 'cancelled'>('idle');
+  const searchTerm = draft.value;
   const [totalCount, setTotalCount] = useState(initialTotalCount);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const hasNextPage = nextCursor !== null;
@@ -31,9 +49,10 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [queryError, setQueryError] = useState<string | null>(null);
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const [requestedTerm, setRequestedTerm] = useState('');
+  const [requestedTerm, setRequestedTerm] = useState(initialSearchTerm);
   const [searchRetry, setSearchRetry] = useState(0);
   const [initialSnapshot, setInitialSnapshot] = useState({
+    searchTerm: initialSearchTerm,
     apps: initialApps,
     totalCount: initialTotalCount,
     nextCursor: initialNextCursor,
@@ -44,37 +63,59 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
   const hasUserScrolledRef = useRef(false);
 
   if (
-    debouncedSearchTerm !== requestedTerm ||
+    urlSearchTerm !== requestedTerm ||
+    initialSnapshot.searchTerm !== initialSearchTerm ||
     initialSnapshot.apps !== initialApps ||
     initialSnapshot.totalCount !== initialTotalCount ||
     initialSnapshot.nextCursor !== initialNextCursor
   ) {
+    if (urlSearchTerm !== requestedTerm && draft.urlTerm !== urlSearchTerm) {
+      setDraft({ value: urlSearchTerm, urlTerm: urlSearchTerm });
+    }
     setInitialSnapshot({
+      searchTerm: initialSearchTerm,
       apps: initialApps,
       totalCount: initialTotalCount,
       nextCursor: initialNextCursor,
     });
-    setRequestedTerm(debouncedSearchTerm);
+    setRequestedTerm(urlSearchTerm);
     setQueryError(null);
     setLoadMoreError(null);
     setIsLoadingMore(false);
-    setIsRefreshing(Boolean(debouncedSearchTerm));
-    if (!debouncedSearchTerm) {
-      setApps(initialApps);
-      setTotalCount(initialTotalCount);
-      setNextCursor(initialNextCursor);
-    }
+    const hasInitialPage = urlSearchTerm === initialSearchTerm;
+    setIsRefreshing(!hasInitialPage);
+    setApps(hasInitialPage ? initialApps : []);
+    setTotalCount(hasInitialPage ? initialTotalCount : 0);
+    setNextCursor(hasInitialPage ? initialNextCursor : null);
   }
 
   useEffect(() => {
+    const nextTerm = normalizeAppsSearchTerm(draft.value);
+    if (composition === 'active' || draft.urlTerm !== requestedTerm || nextTerm === requestedTerm) return;
+
+    const currentHref = window.location.href;
     const timeoutId = window.setTimeout(() => {
-      setDebouncedSearchTerm(normalizeAppsSearchTerm(searchTerm));
+      const url = new URL(currentHref);
+      if (window.location.href !== currentHref || readSearchTerm(url.searchParams) !== requestedTerm) return;
+
+      if (nextTerm) url.searchParams.set(APPS_SEARCH_PARAM, nextTerm);
+      else url.searchParams.delete(APPS_SEARCH_PARAM);
+      setDraft(current => (current === draft ? { value: current.value, urlTerm: nextTerm } : current));
+      window.history.pushState(null, '', url);
     }, SEARCH_DEBOUNCE_MS);
 
-    return () => {
-      window.clearTimeout(timeoutId);
+    return () => window.clearTimeout(timeoutId);
+  }, [composition, draft, requestedTerm]);
+
+  useEffect(() => {
+    const restoreSearchTerm = () => {
+      const term = readLocationSearchTerm();
+      setDraft({ value: term, urlTerm: term });
+      setComposition(current => (current === 'active' ? 'cancelled' : current));
     };
-  }, [searchTerm]);
+    window.addEventListener('popstate', restoreSearchTerm);
+    return () => window.removeEventListener('popstate', restoreSearchTerm);
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -88,10 +129,13 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     activeRequestIdRef.current += 1;
     isLoadingMoreRef.current = false;
-    if (!requestedTerm) {
+  }, [requestedTerm, initialSnapshot, searchRetry]);
+
+  useEffect(() => {
+    if (requestedTerm === initialSnapshot.searchTerm) {
       return;
     }
 
@@ -147,7 +191,7 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
     try {
       const nextPage = await fetchAppsPage(supabase, {
         after: nextCursor,
-        searchTerm: debouncedSearchTerm,
+        searchTerm: requestedTerm,
       });
 
       if (requestId !== activeRequestIdRef.current) {
@@ -169,18 +213,20 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
         setIsLoadingMore(false);
       }
     }
-  }, [debouncedSearchTerm, isRefreshing, nextCursor, queryError]);
+  }, [isRefreshing, nextCursor, queryError, requestedTerm]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const triggerElement = loadMoreTriggerRef.current;
 
     if (!triggerElement || !hasNextPage || isRefreshing || queryError || loadMoreError) {
       return;
     }
 
+    let isObserving = true;
     let isInitialObservation = true;
     const observer = new IntersectionObserver(
       entries => {
+        if (!isObserving) return;
         if (isInitialObservation) {
           isInitialObservation = false;
           return;
@@ -195,6 +241,7 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
     observer.observe(triggerElement);
 
     return () => {
+      isObserving = false;
       observer.disconnect();
     };
   }, [hasNextPage, isRefreshing, loadMore, queryError, loadMoreError]);
@@ -216,7 +263,27 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
             <Input
               placeholder="앱 이름 또는 설명 검색"
               value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
+              onChange={e => {
+                if (composition === 'cancelled') {
+                  const input = e.nativeEvent;
+                  if (
+                    input instanceof InputEvent &&
+                    (input.isComposing ||
+                      input.inputType === 'insertCompositionText' ||
+                      input.inputType === 'insertFromComposition')
+                  ) {
+                    return;
+                  }
+                  setComposition('idle');
+                }
+                setDraft({ value: e.target.value, urlTerm: readLocationSearchTerm() });
+              }}
+              onCompositionStart={() => setComposition('active')}
+              onCompositionEnd={e => {
+                if (composition !== 'active') return;
+                setDraft({ value: e.currentTarget.value, urlTerm: readLocationSearchTerm() });
+                setComposition('idle');
+              }}
               className="pl-9"
             />
           </div>
@@ -247,7 +314,7 @@ export default function AppsClient({ initialApps, initialTotalCount, initialNext
                   size="sm"
                   disabled={isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm}
                   onClick={() => {
-                    if (isRefreshing || !requestedTerm || normalizeAppsSearchTerm(searchTerm) !== requestedTerm) return;
+                    if (isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm) return;
                     setIsRefreshing(true);
                     setSearchRetry(value => value + 1);
                   }}
