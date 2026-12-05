@@ -134,7 +134,7 @@ const fileFormatWords =
   /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg|zip)\b/giu;
 const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
 const fileDenialState =
-  '(?:unavailable|unsupported|disabled|excluded|(?:not|no longer) (?:available|offered|supported|enabled))';
+  '(?:unavailable|unsupported|disabled|excluded|prohibited|forbidden|blocked|disallowed|(?:not|no longer) (?:available|offered|supported|enabled|permitted))';
 const fileSupportDenial = new RegExp(
   String.raw`\b(?:(?:no support for|without support for|without (?:(?:an?|the) )?(?:option|ability) to (?:support|export|import)|exclud(?:es?|ed|ing)|except(?: for)?|other than|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)\s+(?=(?:(?:exporting|importing) )?${fileFormatWords.source})[^.!?;]+|${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?\s+(?:(?:is|are) )?${fileDenialState}\b)`,
   'giu'

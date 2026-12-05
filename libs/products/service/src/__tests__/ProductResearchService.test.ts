@@ -1881,13 +1881,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ).toBe('RELEASED');
     });
 
-    it('requires evidence for an explicit hourly allowance without a cap keyword', () => {
-      const summary = 'CSV export supports 1,000 requests per hour.';
+    it.each(['hour', 'minute'])('requires evidence for an explicit per-%s allowance without a cap keyword', period => {
+      const summary = `CSV export supports 1,000 requests per ${period}.`;
       expect(draft([{ original: release, summary }]).features).toEqual([]);
-      const limit = 'This feature supports 1,000 requests per hour.';
+      const limit = `This feature supports 1,000 requests per ${period}.`;
       expect(
         draft([{ original: release + ' ' + limit, excerpt: release, summary }]).features[0]?.availability?.stage
       ).toBe('RELEASED');
+      const other = limit.replace(period, period === 'hour' ? 'minute' : 'hour');
+      expect(draft([{ original: release + ' ' + other, excerpt: release, summary }]).features).toEqual([]);
+    });
+
+    it('compares a slash-form usage limit using its actual period', () => {
+      const original = `${release} This feature is capped at 500 rows/month.`;
+      const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+      expect(result('CSV export supports up to 500 rows/day.').features).toEqual([]);
+      expect(result('CSV export supports up to 500 rows/month.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('does not use an aggregate upload cap as evidence for a per-file allowance', () => {
@@ -2550,6 +2559,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(withTitle('April 2, 2020', 'PDF export').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
+    it('does not date an undated Android launch from the same source’s iOS release title', () => {
+      const prior = 'On May 1, 2020, Linear CSV export entered private beta for Android.';
+      const original = 'Linear launched CSV export for Android.';
+      const result = (platform: string) =>
+        draft([
+          { original: prior, summary: 'Export rows to CSV.' },
+          { original, title: `On June 2, 2020, Linear launched CSV export for ${platform}.` },
+        ]);
+      expect(result('iOS').features).toEqual([]);
+      expect(result('iOS').heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      expect(result('Android').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it.each([false, true])('keeps a newer beta held when an old launch creates competing chronology (%s)', uncited => {
       const laterBeta = 'On May 1, 2020, Linear CSV export entered private beta.';
       const graduation = 'Linear CSV export left private beta and became generally available to all customers.';
@@ -3022,21 +3044,26 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(administrator.features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('keeps an unresolved eligibility clause when the role alone does not define the release audience', () => {
-      const previous = 'On March 1, 2020, Linear Report deletion entered private beta for workspace members.';
-      const published = 'On April 2, 2020, Linear released Report deletion to all customers.';
-      const condition = 'Only workspace administrators who have accepted the new terms can delete reports.';
-      const result = draft(
-        [
-          { original: previous, summary: 'Delete reports.' },
-          { original: `${published} ${condition}`, excerpt: published },
-        ],
-        false,
-        'Report deletion'
-      );
-      expect(result.features).toEqual([]);
-      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
-    });
+    it.each([
+      'Only workspace administrators who have accepted the new terms can delete reports.',
+      'Linear Report deletion requires a workspace administrator who has accepted the new terms.',
+    ])(
+      'keeps an unresolved eligibility clause when the role alone does not define the release audience (%s)',
+      condition => {
+        const previous = 'On March 1, 2020, Linear Report deletion entered private beta for workspace members.';
+        const published = 'On April 2, 2020, Linear released Report deletion to all customers.';
+        const result = draft(
+          [
+            { original: previous, summary: 'Delete reports.' },
+            { original: `${published} ${condition}`, excerpt: published },
+          ],
+          false,
+          'Report deletion'
+        );
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      }
+    );
 
     it('uses a release to all plans to resolve a beta on a named plan', () => {
       const prior = 'On March 1, 2020, Linear CSV export entered private beta on the Team plan.';
@@ -3692,15 +3719,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     );
 
-    it('keeps an explicitly excluded ZIP export out of the release proposal', () => {
-      const earlier = 'On March 1, 2020, Linear Spreadsheet transfers entered private beta.';
-      const current =
-        'On April 2, 2020, Linear released Spreadsheet transfers to all customers with support for CSV exports and without ZIP exports.';
-      const result = (summary: string) =>
-        draft([{ original: earlier, summary }, { original: current }], false, 'Spreadsheet transfers');
-      expect(result('Export issue rows as ZIP.').features).toEqual([]);
-      expect(result('Export issue rows as CSV.').features[0]?.availability?.stage).toBe('RELEASED');
-    });
+    it.each(['and without ZIP exports', '; ZIP exports are prohibited'])(
+      'keeps an explicitly excluded ZIP export out of the release proposal (%s)',
+      qualifier => {
+        const earlier = 'On March 1, 2020, Linear Spreadsheet transfers entered private beta.';
+        const current = `On April 2, 2020, Linear released Spreadsheet transfers to all customers with support for CSV exports ${qualifier}.`;
+        const result = (summary: string) =>
+          draft([{ original: earlier, summary }, { original: current }], false, 'Spreadsheet transfers');
+        expect(result('Export issue rows as ZIP.').features).toEqual([]);
+        expect(result('Export issue rows as CSV.').features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    );
 
     it('does not treat the absence of an export option as file support', () => {
       const original =

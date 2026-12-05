@@ -174,10 +174,16 @@ function continuesSubject(sentence: string): boolean {
     )
   );
 }
-const usageLimit =
-  /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|hourly|daily|weekly|monthly|limits?|limited to (?=\d)|maximum|max|quota|per (?:hour|day|week|month|quarter|year|export|request|file|upload)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
-const usageQualifier =
-  /\s+(?:(?:a|per|each|every) (hour|day|week|month|quarter|year|workspace|account|organi[sz]ation|project|team|tenant|user|export|request|file|upload)|(?:in )?(total))\b/giu;
+const usagePeriodNames = 'second|minute|hour|day|week|month|quarter|year';
+const usagePeriod = new RegExp(`^(?:${usagePeriodNames})$`, 'u');
+const usageLimit = new RegExp(
+  String.raw`\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|hourly|daily|weekly|monthly|limits?|limited to (?=\d)|maximum|max|quota|per (?:${usagePeriodNames}|export|request|file|upload)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)`,
+  'iu'
+);
+const usageQualifier = new RegExp(
+  String.raw`(?:(?:\s+(?:a|per|each|every)\s+|\s*/\s*)(${usagePeriodNames}|workspace|account|organi[sz]ation|project|team|tenant|user|export|request|file|upload)|\s+(?:in )?(total))\b`,
+  'giu'
+);
 const usageQuantity = new RegExp(
   String.raw`\b(\d[\d,.]*)[-\s]*(rows?|files?|requests?|exports?|downloads?|items?|records?|results?|bytes?|[kmgt]i?b)\b((?:${usageQualifier.source})*)`,
   'giu'
@@ -568,6 +574,7 @@ function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
     enrollmentCap.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
     requiresInvitation.test(excerpt) ||
+    qualifiedRoleRequirement.test(excerpt) ||
     (!!matchAudienceDenial(excerpt) && (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
     restrictedAvailability.test(rolloutConditions)
   );
@@ -990,6 +997,10 @@ const requiredRole = new RegExp(
   'iu'
 );
 const requiredPrivilege = new RegExp(String.raw`^${roleList} ${privilege} (?:is|are) (?:required|needed)\b`, 'iu');
+const qualifiedRoleRequirement = new RegExp(
+  String.raw`\b(?:requires?|needs?) (?:an? |the )?${roleList} (?:who|whose|that|with|without)\b`,
+  'iu'
+);
 const exclusiveRoleAccess = new RegExp(String.raw`^only ${roleList} (?:can|may) (?!be\b)[\p{L}-]+\b`, 'iu');
 const explicitFeatureAccess = new RegExp(
   String.raw`\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) ${accessAction}|(?:has|have) access|(?:is|are) eligible)\b`,
@@ -1586,12 +1597,11 @@ export function assertsUnsupportedReleaseScope(
           ? 'week'
           : '';
     return [
-      ...Array.from(text.matchAll(usageQuantity)).flatMap(([match, count, unit, qualifiers]) => {
-        if (!usageLimit.test(text) && !/\b(?:a|per|each|every) (?:hour|day|week|month|quarter|year)\b/iu.test(match))
-          return [];
+      ...Array.from(text.matchAll(usageQuantity)).flatMap(([, count, unit, qualifiers]) => {
         const parts = Array.from(qualifiers!.matchAll(usageQualifier), qualifier =>
           (qualifier[1] ?? qualifier[2]!).toLowerCase().replace(/^organisation$/u, 'organization')
         );
+        if (!usageLimit.test(text) && !parts.some(part => usagePeriod.test(part))) return [];
         if (defaultPeriod) parts.push(defaultPeriod);
         const scope = [...new Set(parts)].sort().join(' ');
         return [`${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${scope}`];
@@ -1888,6 +1898,17 @@ function findFeatureRelease(excerpt: string, featureName: string, products: read
     const proof = findFeatureReleaseForProduct(excerpt, featureName, product);
     if (proof) return proof;
   }
+}
+
+function titleCorroboratesRelease(title: string, release: string): boolean {
+  const bodyScope = readScope(release, true);
+  const titleCoversBody = readScope(title, true).every((scope, dimension) => {
+    const values = bodyScope[dimension]!;
+    return (
+      scope.size === 0 || (values.size > 0 && [...values].every(value => coversScopeValue(scope, value, dimension)))
+    );
+  });
+  return titleCoversBody && supportsPlatformRoles(release, [title], false) && !hasContradictoryScope([title, release]);
 }
 
 type ClassifiedExcerpt = EventChronology & {
@@ -2243,7 +2264,7 @@ function sourceContexts(
   const officialSource = !!getPublisherSource(source.id);
   const targetSource = !!anchor.excerpt && anchor.productScope === 'TARGET' && officialSource;
   const titledRelease = targetSource ? findFeatureRelease(source.title, featureName, productNames) : undefined;
-  const titleReleaseDate = titledRelease ? datedEvent(titledRelease) : undefined;
+  const datedTitle = titledRelease ? datedEvent(titledRelease) : undefined;
   const titleNamesFeature = officialSource && normalizeResearchFeatureName(source.title) === displayedFeature;
   const titledBeta =
     officialSource &&
@@ -2350,6 +2371,7 @@ function sourceContexts(
         qualifyingAudience.test(statement) ||
         koreanQualifyingAudience.test(statement) ||
         participationPrerequisite.test(statement) ||
+        qualifiedRoleRequirement.test(statement) ||
         statement.search(passiveRequiredPlan) === 0 ||
         !!matchAudienceDenial(statement) ||
         (subjectlessDenial.test(statement) &&
@@ -2570,6 +2592,8 @@ function sourceContexts(
 
       const proof =
         stage === 'RELEASED' ? (unambiguousCitation ? releaseProofs[index] : directReleaseProof) : undefined;
+      const titleReleaseDate =
+        proof && titledRelease && datedTitle && titleCorroboratesRelease(titledRelease, proof) ? datedTitle : undefined;
       let releaseStart = index;
       let releaseEnd = index + 1;
       if (proof) {
