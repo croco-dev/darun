@@ -2400,15 +2400,56 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result(price('April 3, 2020', 'costs')).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it.each([false, true])('does not use a future quota whose citation omits the date (scope %s)', scope => {
+    it.each([
+      [false, 'On'],
+      [true, 'On'],
+      [false, 'Starting'],
+    ])('keeps a clipped quota tied to its date (scope %s, %s)', (scope, lead) => {
       const excerpt = 'Linear CSV export is capped at 500 rows per export.';
-      const result = (date: string) =>
+      const result = (date: string, summary = 'Export up to 500 rows per export.') =>
         draft([
-          { original: release, summary: 'Export up to 500 rows per export.' },
-          { original: `On ${date}, ${excerpt}`, excerpt, scope },
+          { original: release, summary },
+          { original: `${lead} ${date}, ${excerpt}`, excerpt, scope },
         ]);
       expect(result('April 3, 2035').features).toEqual([]);
+      expect(result('March 19, 2020').features).toEqual([]);
+      expect(
+        result('March 19, 2020', 'Export rows to CSV.').features[0]?.availability?.historicalAnchors
+      ).toContainEqual(expect.objectContaining({ excerpt }));
       expect(result('April 3, 2020').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps a clipped pre-release price with the earlier evidence', () => {
+      const excerpt = 'Linear CSV export is $5.';
+      const original = `On March 19, 2020, ${excerpt}`;
+      const result = (summary: string) =>
+        draft([
+          { original: release, summary },
+          { original, excerpt },
+        ]);
+      expect(result('CSV export is $5.').features).toEqual([]);
+      expect(result('Export rows to CSV.').features[0]?.availability?.historicalAnchors).toContainEqual(
+        expect.objectContaining({ excerpt })
+      );
+    });
+
+    it('retains the platform scope of a clipped quota citation', () => {
+      const launch = 'On April 2, 2020, Linear launched CSV export for iOS.';
+      const excerpt = 'Linear CSV export is capped at 500 rows per export';
+      const result = (summary: string) =>
+        draft([
+          { original: launch, summary },
+          { original: `${excerpt} on iOS.`, excerpt },
+        ]);
+      expect(result('Export up to 500 rows per export.').features).toEqual([]);
+      expect(result('Export up to 500 rows per export on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not apply an attached future invitation requirement to a current release', () => {
+      const result = (date: string) =>
+        draft([{ original: `${release} This feature requires an invitation starting ${date}.`, excerpt: release }]);
+      expect(result('April 3, 2035').features[0]?.availability?.stage).toBe('RELEASED');
+      expect(result('April 3, 2020').features).toEqual([]);
     });
 
     it('does not use a future platform restriction in the source title to assess the current launch', () => {

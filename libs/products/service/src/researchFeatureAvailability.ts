@@ -791,7 +791,7 @@ function featurePredicate(clause: string, feature: string): string | undefined {
 }
 
 const leadingDate =
-  /^(?:(?:on |in |as of )?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|Q[1-4] \d{4}|[a-z]+(?: \d{1,2},?)? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[:,\s]+)/iu;
+  /^(?:(?:on |in |as of |(?:starting|beginning|effective)(?: on| as of)? )?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|Q[1-4] \d{4}|[a-z]+(?: \d{1,2},?)? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[:,\s]+)/iu;
 
 const supportedPlatforms = researchApplicationPlatforms + '|ios|ipados|android|macos|windows|linux|chrome ?os|the web';
 const featurePlatformLabel = new RegExp(
@@ -1873,17 +1873,47 @@ function conditionAppliesToRelease(excerpt: string, release?: EventChronology): 
   return date !== null && (!date || (date[0] <= Date.now() && (!releaseDate || date[1] >= releaseDate[0])));
 }
 
+function containingResearchStatements(excerpt: string, source: NormalizedResearchSource | undefined): string[] {
+  if (!source) return [];
+  const quote = normalizeReviewedResearchText(excerpt);
+  return [
+    ...new Set(
+      [source.title, source.snippet, ...source.extraSnippets]
+        .flatMap(passage => researchAvailabilityStatements(normalizeReviewedResearchText(passage)))
+        .filter(statement => statement.includes(quote))
+        .map(statement => statement.trim())
+    ),
+  ];
+}
+
+export function researchConditionContext(excerpt: string, source: NormalizedResearchSource | undefined) {
+  const statements = containingResearchStatements(excerpt, source);
+  if (statements.length <= 1) return statements[0] ?? excerpt;
+}
+
 export function researchConditionContextApplies(
   excerpt: string,
   source: NormalizedResearchSource | undefined,
   release?: EventChronology
 ): boolean {
-  if (!source) return true;
-  const quote = normalizeReviewedResearchText(excerpt);
-  return [source.title, source.snippet, ...source.extraSnippets]
-    .flatMap(passage => researchAvailabilityStatements(normalizeReviewedResearchText(passage)))
-    .filter(statement => statement.includes(quote))
-    .every(statement => conditionAppliesToRelease(statement, release));
+  return (
+    conditionAppliesToRelease(excerpt, release) &&
+    containingResearchStatements(excerpt, source).every(statement => conditionAppliesToRelease(statement, release))
+  );
+}
+
+export function researchConditionContextPrecedes(
+  excerpt: string,
+  source: NormalizedResearchSource | undefined,
+  release: EventChronology
+): boolean {
+  if (researchEvidencePrecedes(excerpt, release)) return true;
+  const statements = containingResearchStatements(excerpt, source);
+  return statements.length > 0 && statements.every(statement => researchEvidencePrecedes(statement, release));
+}
+
+export function researchConditionMatchesReleaseScope(excerpt: string, release: ScopedReleaseEvidence): boolean {
+  return scopeContextsOverlap(readScope(excerpt, true), readScope(researchReleaseScopeText(release), true));
 }
 
 export function researchEffectiveEvidence(excerpt: string): string {
@@ -2729,6 +2759,7 @@ function sourceContexts(
     const contextHolds = parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       const stage = stages[index];
       if (!stage || stage === 'RELEASED' || betaFeatures[index] === 'SIBLING' || formerAccess(sentence)) return [];
+      if (stage === 'REVIEW_REQUIRED' && !conditionAppliesToRelease(sentence)) return [];
       const describesRoleScope =
         isRoleDenialInReleaseScope(sentence) ||
         (stage === 'REVIEW_REQUIRED' && readRequiredRoles(sentence).length > 0 && !limitsRollout(sentence, true));
@@ -2952,6 +2983,7 @@ function sourceContexts(
       let restrictedAt: number | undefined;
       for (let i = index + 1; i < stop; i++) {
         const part = parts[i]!;
+        if (releaseChronology && !conditionAppliesToRelease(part, releaseChronology)) continue;
         if (stage === 'RELEASED' && formerAccess(part)) continue;
         const attached = isAttached(i);
         const qualifier = stages[i];
@@ -3269,7 +3301,8 @@ export function determineResearchFeatureAvailability(
     );
   };
   const isEarlierCondition = (scope: ResearchAvailabilityAnchor, release: AvailabilityEvent) =>
-    researchEvidencePrecedes(scope.excerpt, release) && !findFeatureRelease(scope.excerpt, featureName, productNames);
+    researchConditionContextPrecedes(scope.excerpt, sources.get(scope.sourceId), release) &&
+    !findFeatureRelease(scope.excerpt, featureName, productNames);
   for (const release of releases) {
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
