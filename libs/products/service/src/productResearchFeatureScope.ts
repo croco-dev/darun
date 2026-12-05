@@ -318,7 +318,14 @@ export function createFeatureProductScope(
   const ownSiteIdentity =
     !isGitHubRepository &&
     displayName === hostProductName &&
-    identitySources.some(source => source.url.pathname === '/' && hasProductIdentityExcerpt(source));
+    identitySources.some(
+      source =>
+        (source.url.pathname === '/' && hasProductIdentityExcerpt(source)) ||
+        (pathSegments.length === 2 &&
+          pathSegments[0] === 'features' &&
+          isRequestedPath(source.url) &&
+          identifiesPublisher(source))
+    );
   const sitePublisherIsNamed =
     ownSiteIdentity || (explicit && (displayName === hostProductName || (isBrandedAlias && sourceNamedAlias)));
   const needsPublisherPath =

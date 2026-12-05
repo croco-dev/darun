@@ -101,8 +101,16 @@ const developmentStatus =
   /\b(?:is|are|was|were) (?:(?:still|currently) )?(?:in|under) development\b(?!\s+(?:branch|environment|mode)\b)/iu;
 const koreanPlannedDecision = /(?:선보이|(?:출시|공개|제공|지원|도입)\s*하)기로\s*(?:했|하였|정했|결정|합의|확정)/u;
 const koreanEffectiveAccess = /(?:년|월|일)\s*부터\s*[^.!?]{0,55}(?:사용|이용|접근)할\s*수\s*있/u;
-const plannedBeta =
-  /\b(?:(?:plans?|is planning|expects?) (?:for )?|(?:will|would|plans? to|expects? to|is planning to) (?:soon )?(?:enter|start|begin|open) )(?:an? |the |its )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
+const betaProgram = '(?:an? |the |its )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta';
+const plannedBeta = new RegExp(
+  String.raw`\b(?:(?:plans?|is planning|expects?) (?:for )?|(?:will|would|plans? to|expects? to|is planning to) (?:soon )?(?:enter|start|begin|open|be in) )${betaProgram}\b`,
+  'iu'
+);
+const scheduledBetaEntry = new RegExp(String.raw`\b(?:enters|starts|begins|opens) ${betaProgram}\b`, 'iu');
+const activeBeta = new RegExp(
+  String.raw`\b(?:is|are|remains?|stays?) (?:(?:currently|still|now) )?in ${betaProgram}\b`,
+  'iu'
+);
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
 const projectedEvent =
   /\b(?:expects?|anticipates?|projects?|plans? for) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|be(?:come)? (?:generally )?available)\b/iu;
@@ -426,7 +434,7 @@ export function classifyResearchFeatureAvailability(
     (statedDate && statedDate[0] > Date.now()) ||
     ((numericDate.test(text) || koreanDayMonth.test(text)) && /(?:출시|공개|제공|지원)\s*(?:됩니다|합니다)/u.test(text))
   ) {
-    return 'PLANNED';
+    return activeBeta.test(phaseText) ? 'LIMITED_BETA' : 'PLANNED';
   }
   if (beta.test(phaseText) || betaOnlyCapability.test(phaseText) || betaHeadingLabel.test(phaseText))
     return 'LIMITED_BETA';
@@ -511,6 +519,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   }
   const isAnnouncement =
     datedIntent.test(excerpt) ||
+    scheduledBetaEntry.test(excerpt) ||
     /\b(?:will|would) deliver\b/iu.test(excerpt) ||
     (!released.test(excerpt) && /\b(?:is|are|was|were) (?:expected|anticipated|projected|slated)\s/iu.test(excerpt)) ||
     futureCapability.test(excerpt) ||
@@ -636,6 +645,7 @@ const platformQualifier = new RegExp(
 );
 const denial = '(?:(?:not|no longer) (?:yet )?(?:available|offered|supported)|unavailable|unsupported)';
 const subjectlessDenial = new RegExp(`^${denial}\\s`, 'iu');
+const deniesOutsideRegion = new RegExp(String.raw`\b${denial} outside\b`, 'iu');
 const excludedPlatform = new RegExp(
   '\\b(?:' +
     denial +
@@ -695,7 +705,7 @@ const participationRegion =
   /\b(?:users|customers|workspaces|admins|administrators|participants) in ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:can|have|are|with|on|since|as of)\s+|[,.!?]|$)/giu;
 const bareRegion = /\bin ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
 const restrictedRegion = new RegExp(
-  String.raw`\b(?:(?:limited|restricted|exclusive) to|${denial} outside) ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)`,
+  String.raw`(?:\b(?:limited|restricted|exclusive) to|${deniesOutsideRegion.source}) ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)`,
   'giu'
 );
 const regionAudience = '(?:the )?([\\p{L}][\\p{L} -]{1,45}?) (?:customers|users|workspaces)\\b';
@@ -1973,6 +1983,7 @@ function sourceContexts(
 
   const officialSource = !!getPublisherSource(source.id);
   const targetSource = !!anchor.excerpt && anchor.productScope === 'TARGET' && officialSource;
+  const titleNamesFeature = officialSource && normalizeResearchFeatureName(source.title) === displayedFeature;
   const titledBeta =
     officialSource &&
     classifyResearchFeatureAvailability(source.title, featureName) === 'LIMITED_BETA' &&
@@ -2044,7 +2055,8 @@ function sourceContexts(
         statement.search(passiveRequiredPlan) === 0 ||
         deniedAudience.test(statement) ||
         deniedAudienceByPredicate.test(statement) ||
-        (subjectlessDenial.test(statement) && hasResearchAvailabilityScope(statement)) ||
+        (subjectlessDenial.test(statement) &&
+          (deniesOutsideRegion.test(statement) || hasResearchAvailabilityScope(statement))) ||
         statement.search(koreanExcludedRegion) === 0 ||
         (statement !== lead &&
           (requiresInvitation.test(statement) || /\b(?:invitations?|invited|qualif\w*|must be)\b/iu.test(statement))) ||
@@ -2119,13 +2131,14 @@ function sourceContexts(
       )
         return [];
       const isNamed = namesFeature(sentence, !citedTitle && !containsQuote);
+      const unnamedPublisherHold = !isNamed && titleNamesFeature && namesFeature(sentence);
       const continuesTrackedFeature =
         containsQuote &&
         index > 0 &&
         isAttached(index) &&
         related[index - 1] &&
         (stage !== 'REVIEW_REQUIRED' || stages[index - 1] === 'RELEASED');
-      if (!isNamed && !continuesTrackedFeature) return [];
+      if (!isNamed && !continuesTrackedFeature && !unnamedPublisherHold) return [];
       const start = stage === 'LIMITED_BETA' ? betaDetailsStart(index) : index;
       const end = stage === 'LIMITED_BETA' ? betaEnd(index, nextRelease(index)) : index + 1;
       return [
@@ -2133,7 +2146,7 @@ function sourceContexts(
           excerpt: quote(start, end),
           eventExcerpt: stage === 'LIMITED_BETA' && passage === source.title ? (betaDatedInBody ?? sentence) : sentence,
           scopeExcerpt: excerptScope(start, end, index),
-          stage,
+          stage: unnamedPublisherHold ? 'REVIEW_REQUIRED' : stage,
           separatePassage: true,
           targetEvidence:
             namesFeature(sentence, true) ||
@@ -2307,8 +2320,9 @@ function sourceContexts(
         }
         const uncertainScope =
           !contributesScope(part) &&
-          ((/\b(?:only|exclusively|exclusive to|limited to|restricted to)\b/iu.test(part) &&
-            /\b(?:available|offered|access|supports?|eligible|rollout|release|feature)\b/iu.test(part)) ||
+          (deniesOutsideRegion.test(part) ||
+            (/\b(?:only|exclusively|exclusive to|limited to|restricted to)\b/iu.test(part) &&
+              /\b(?:available|offered|access|supports?|eligible|rollout|release|feature)\b/iu.test(part)) ||
             /(?:에서만|전용)[^.!?]{0,30}(?:제공|지원)/u.test(part));
         if (
           attached &&

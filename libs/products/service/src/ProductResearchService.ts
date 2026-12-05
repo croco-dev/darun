@@ -1210,7 +1210,7 @@ export class ProductResearchService {
         sourceComparisons?: unknown;
       };
       const featureName = asString(feature.name);
-      const featureSummary = asString(feature.summary);
+      let featureSummary = asString(feature.summary);
       const sourceName = asString(feature.sourceName);
       const emoji = asString(feature.emoji);
       if (
@@ -1270,7 +1270,20 @@ export class ProductResearchService {
             )
         )
       ) {
-        throw new Error(`features[${index}]의 요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.`);
+        const heldExcerpt = confirmedAnchors.find(anchor => {
+          const stage = classifyResearchFeatureAvailability(anchor.excerpt, featureName);
+          return (
+            (stage === 'PLANNED' || stage === 'LIMITED_BETA') &&
+            researchQuoteNamesFeature(anchor.excerpt, featureName, classifyFeatureAnchor.targetNames)
+          );
+        })?.excerpt;
+        if (!heldExcerpt) {
+          throw new Error(`features[${index}]의 요금제·플랫폼 표현을 뒷받침하는 발췌가 없습니다.`);
+        }
+        featureSummary =
+          heldExcerpt.length <= PRODUCT_RESEARCH_FEATURE_SUMMARY_MAX_LENGTH
+            ? heldExcerpt
+            : '출처에 명시된 제공 상태를 확인하세요.';
       }
       const availabilityScopes = reportedScope.filter(
         scope =>

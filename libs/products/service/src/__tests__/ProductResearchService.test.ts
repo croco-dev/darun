@@ -585,7 +585,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }[],
       separateProposals = false,
       featureName = 'CSV export',
-      originalUrl = 'https://linear.app/'
+      originalUrl = 'https://linear.app/',
+      identityUrl = 'https://linear.app/'
     ) => {
       const payload = llmPayload();
       const sources = quotes.map(({ original, otherProduct, external, extraSnippets, title, url }, index) =>
@@ -639,7 +640,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
               ],
         },
         originalUrl,
-        sources: [source(), ...sources],
+        sources: [source({ url: identityUrl }), ...sources],
         categories: [],
         model: 'test',
         promptVersion: 'research-v6',
@@ -1339,6 +1340,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
 
       expect(resultFor('Canada').heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
       expect(resultFor('United States').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('retains a release qualifier when the named market cannot be resolved', () => {
+      const original = release + ' Not available outside APAC.';
+      const result = draft([{ original: canadaBeta }, { original, excerpt: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.anchors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ excerpt: original })])
+      );
     });
 
     it('requires all-customer release copy to carry a stated country exception', () => {
@@ -2698,19 +2708,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
     });
 
-    it('uses the site changelog for a nested official feature page', () => {
-      const input = 'https://linear.app/features/issue-tracking';
-      const result = draft(
-        [
-          { original: scheduled, url: input + '/plans' },
-          { original: release, url: 'https://linear.app/changelog/csv-export' },
-        ],
-        false,
-        'CSV export',
-        input
-      );
-      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
-    });
+    it.each(['https://linear.app/', 'https://linear.app/features/issue-tracking'])(
+      'uses the site changelog for a verified feature page (%s)',
+      identityUrl => {
+        const input = 'https://linear.app/features/issue-tracking';
+        const result = draft(
+          [
+            { original: scheduled, url: input + '/plans' },
+            { original: release, url: 'https://linear.app/changelog/csv-export' },
+          ],
+          false,
+          'CSV export',
+          input,
+          identityUrl
+        );
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+      }
+    );
 
     it('does not use a descendant publisher alone to clear a hold from the requested site', () => {
       const report = { original: release, url: 'https://community.linear.app/posts/csv-export' };
@@ -2940,6 +2954,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const held = proposed.heldFeatures?.[0];
       expect(held?.availability).toMatchObject({ stage, anchor: { excerpt: original } });
       expect(held?.anchors).toEqual(expect.arrayContaining([expect.objectContaining({ excerpt: title })]));
+    });
+
+    it('keeps a same-publisher beta statement for a matching feature under review', () => {
+      const original = 'CSV export is in private beta for invited workspace administrators.';
+      const proposed = draft([
+        { original: 'Linear CSV export lets you select columns.', summary: 'Select columns.' },
+        { original, title: 'CSV export', uncited: true },
+      ]);
+      expect(proposed.features).toEqual([]);
+      expect(proposed.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'REVIEW_REQUIRED',
+        anchor: { excerpt: original, productScope: 'UNCONFIRMED' },
+      });
     });
 
     it.each([
@@ -3362,14 +3389,46 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ).toEqual([]);
     });
 
-    it('reviews a future beta as planned and never requires coverage of its forecast audience', () => {
-      const original = 'On March 1, 2020, Linear CSV export will enter private beta for Android.';
+    it.each([
+      'On March 1, 2020, Linear CSV export will enter private beta for Android.',
+      'Linear CSV export enters private beta for Android on March 1, 2020.',
+    ])('reviews a future beta as planned and keeps its audience in history (%s)', original => {
       const forecast = { original, availabilityHold: 'PLANNED' as const };
       expect(draft([forecast]).heldFeatures?.[0]?.availability).toMatchObject({
         stage: 'PLANNED',
         anchor: { excerpt: original },
       });
       expect(draft([forecast, { original: iosLaunch }]).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('retains the scope of an active beta that also announces general availability', () => {
+      const original =
+        'On March 1, 2020, Linear CSV export is in private beta for Android, with general availability planned for June 1, 2020.';
+      const result = draft([{ original }, { original: iosLaunch }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: original },
+      });
+    });
+
+    it('keeps a verified forecast and independent features when the generated forecast copy adds an unsupported price', () => {
+      const result = draft(
+        [
+          { original: scheduled, summary: 'CSV export will be free.' },
+          {
+            original: 'Linear Pinned filters lets teams pin saved filters.',
+            proposalName: 'Pinned filters',
+            summary: 'Pin saved filters.',
+          },
+        ],
+        true
+      );
+      expect(result.features.map(feature => feature.name)).toEqual(['Pinned filters']);
+      expect(result.heldFeatures?.[0]).toMatchObject({
+        summary: scheduled,
+        availability: { stage: 'PLANNED', anchor: { excerpt: scheduled } },
+      });
     });
 
     it('uses attributable current releases and preserves their verified conditions', () => {
