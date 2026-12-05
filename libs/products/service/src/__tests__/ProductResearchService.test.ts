@@ -711,6 +711,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is on track for a March 2020 launch.',
       'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
+      'Linear CSV export will be enabled on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
       const result = draft([{ original, summary: 'Export rows to CSV.' }]);
       expect(result.features).toEqual([]);
@@ -1828,6 +1829,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features).toEqual([]);
     });
 
+    it('uses the applicable current launch to date a separately quoted cap', () => {
+      const ios = 'On April 2, 2020, Linear officially launched CSV export for iOS.';
+      const android = 'On June 2, 2020, Linear officially launched CSV export for Android.';
+      const cap = 'Linear CSV export is capped at 500 rows per export on iOS.';
+      const result = draft([
+        { original: ios, summary: 'CSV export on iOS is capped at 500 rows per export.' },
+        { original: android },
+        { original: `On May 2, 2020, ${cap}`, excerpt: cap, scope: true },
+      ]);
+      expect(result.features[0]?.availability?.stage).toBe('RELEASED');
+      expect(result.features[0]?.scopeAnchors?.map(anchor => anchor.excerpt)).toContain(cap);
+      expect(result.features[0]?.availability?.historicalAnchors?.map(anchor => anchor.excerpt) ?? []).not.toContain(
+        cap
+      );
+    });
+
     it.each([
       'Workspace administrators can export up to 500 rows per export.',
       'The maximum for workspace administrators is 500 rows per export.',
@@ -2445,11 +2462,27 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('Export up to 500 rows per export on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('does not apply an attached future invitation requirement to a current release', () => {
-      const result = (date: string) =>
-        draft([{ original: `${release} This feature requires an invitation starting ${date}.`, excerpt: release }]);
-      expect(result('April 3, 2035').features[0]?.availability?.stage).toBe('RELEASED');
-      expect(result('April 3, 2020').features).toEqual([]);
+    it.each(['before', 'after', 'separate citation'])(
+      'does not apply a future invitation requirement to a current release (%s)',
+      placement => {
+        const result = (date: string) => {
+          const condition = `Linear CSV export requires an invitation starting ${date}.`;
+          const original = placement === 'before' ? `${condition} ${release}` : `${release} ${condition}`;
+          return draft([
+            { original, excerpt: release },
+            ...(placement === 'separate citation' ? [{ original: condition, sourceIndex: 0 }] : []),
+          ]);
+        };
+        expect(result('April 3, 2035').features[0]?.availability?.stage).toBe('RELEASED');
+        expect(result('April 3, 2020').features).toEqual([]);
+      }
+    );
+
+    it('keeps a separately dated future invitation condition held when no launch is verified', () => {
+      const original = 'Starting April 3, 2035, Linear CSV export requires an invitation.';
+      const result = draft([{ original, excerpt: 'Linear CSV export requires an invitation.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
     it('does not use a future platform restriction in the source title to assess the current launch', () => {
@@ -3602,6 +3635,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is exclusive to beta testers.',
       'Linear CSV export (Beta) lets you select columns.',
       'Linear CSV export remains a beta-only feature.',
+      'Linear CSV export is a beta feature open to invited workspace administrators.',
     ])('retains explicit beta markers when the model omits the hold (%s)', original => {
       const result = draft([{ original, summary: 'Export issue rows to CSV.' }]);
       expect(result.features).toEqual([]);
@@ -6166,6 +6200,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
       path: 'target-owner/board',
       releasePath: 'target-owner/board',
       releaseSuffix: '/issues/42',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: false,
+    },
+    {
+      repositoryHost: 'https://github.com/',
+      path: 'target-owner/board',
+      releasePath: 'target-owner/board',
+      releaseSuffix: '/wiki/Releases',
       hasForecast: true,
       hasOtherBeta: false,
       eligible: false,

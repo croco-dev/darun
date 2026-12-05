@@ -75,7 +75,7 @@ import {
   researchConditionContext,
   researchConditionContextApplies,
   researchConditionContextPrecedes,
-  researchConditionMatchesReleaseScope,
+  researchReleasesForCondition,
   researchEvidencePrecedes,
   researchEffectiveEvidence,
   researchFactsForFeature,
@@ -1506,9 +1506,7 @@ export class ProductResearchService {
       const releasesForCondition = (anchor: ResearchAnchor) => {
         const current = currentReleases.length ? currentReleases : release ? [release] : [];
         const context = quoteContext(anchor) ?? anchor.excerpt;
-        const overlapping = current.filter(event => researchConditionMatchesReleaseScope(context, event));
-        const sameSource = overlapping.filter(event => event.anchor.sourceId === anchor.sourceId);
-        return sameSource.length ? sameSource : overlapping.length ? overlapping : current;
+        return researchReleasesForCondition(current, context, anchor.sourceId);
       };
       const includedInRelease = (anchor: ResearchAnchor) =>
         currentLaunchAnchors.some(

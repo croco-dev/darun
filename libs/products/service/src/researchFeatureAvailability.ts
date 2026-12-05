@@ -47,7 +47,8 @@ const followsEarlierStage =
   /\b(?:after (?:the )?(?:(?:private|public|limited) )?(?:beta|announcement|preview)|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)/iu;
 const beta =
   /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|(?:closed|invitation[- ]only) (?:testing|trial|pilot) (?:cohort|group|program)|preview channel|as a preview)\b|\b(?:available|accessible|offered|open|exclusive|limited|restricted) (?:only )?(?:to|for) (?:the |invited )?beta (?:testers?|participants?|users?)\b|\(\s*beta\s*\)|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
-const betaOnlyCapability = /\b(?:is|are|remains?|stays?) (?:an? )?beta[- ]only (?:feature|function|capability)\b/iu;
+const betaCapabilityLabel =
+  /\b(?:is|are|remains?|stays?) (?:an? )?beta(?:[- ]only)? (?:feature|function|capability)\b/iu;
 const betaProgram =
   '(?:an? |the |its )?(?:(?:private|public|limited|closed|open|invite[- ]only|invitation[- ]only) )?beta';
 const betaCapabilityPhase = new RegExp(
@@ -128,7 +129,7 @@ const announcedUpcomingLaunch =
   /\b(?:will|would) arrive\b|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:선보입니다|도입(?:합니다|됩니다))/iu;
 const futureTiming =
   /\b(?:soon|tomorrow|next (?:week|month|quarter|year)|later this (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter)|(?:early|mid|late) 20\d{2})\b/iu;
-const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
+const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help|be (?:enabled|activated|turned on))\b/iu;
 function isNamedCapabilityForecast(statement: string, featureName: string | undefined): boolean {
   const forecast = futureCapability.exec(statement);
   if (!forecast || !featureName) return false;
@@ -543,7 +544,7 @@ function classifyAvailability(
   }
   if (
     beta.test(phaseText) ||
-    betaOnlyCapability.test(phaseText) ||
+    betaCapabilityLabel.test(phaseText) ||
     betaHeadingLabel.test(phaseText) ||
     betaCapabilityPhase.test(capabilityText)
   )
@@ -1873,6 +1874,11 @@ function conditionAppliesToRelease(excerpt: string, release?: EventChronology): 
   return date !== null && (!date || (date[0] <= Date.now() && (!releaseDate || date[1] >= releaseDate[0])));
 }
 
+function isFutureResearchDate(excerpt: string): boolean {
+  const date = datedEvent(excerpt);
+  return !!date && date[0] > Date.now();
+}
+
 function containingResearchStatements(excerpt: string, source: NormalizedResearchSource | undefined): string[] {
   if (!source) return [];
   const quote = normalizeReviewedResearchText(excerpt);
@@ -1912,8 +1918,17 @@ export function researchConditionContextPrecedes(
   return statements.length > 0 && statements.every(statement => researchEvidencePrecedes(statement, release));
 }
 
-export function researchConditionMatchesReleaseScope(excerpt: string, release: ScopedReleaseEvidence): boolean {
-  return scopeContextsOverlap(readScope(excerpt, true), readScope(researchReleaseScopeText(release), true));
+export function researchReleasesForCondition(
+  releases: readonly ScopedReleaseEvidence[],
+  excerpt: string,
+  sourceId: string
+): readonly ScopedReleaseEvidence[] {
+  const scope = readScope(excerpt, true);
+  const overlapping = releases.filter(event =>
+    scopeContextsOverlap(scope, readScope(researchReleaseScopeText(event), true))
+  );
+  const sameSource = overlapping.filter(event => event.anchor.sourceId === sourceId);
+  return sameSource.length ? sameSource : overlapping.length ? overlapping : releases;
 }
 
 export function researchEffectiveEvidence(excerpt: string): string {
@@ -2759,7 +2774,7 @@ function sourceContexts(
     const contextHolds = parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       const stage = stages[index];
       if (!stage || stage === 'RELEASED' || betaFeatures[index] === 'SIBLING' || formerAccess(sentence)) return [];
-      if (stage === 'REVIEW_REQUIRED' && !conditionAppliesToRelease(sentence)) return [];
+      if (stage === 'REVIEW_REQUIRED' && isFutureResearchDate(sentence)) return [];
       const describesRoleScope =
         isRoleDenialInReleaseScope(sentence) ||
         (stage === 'REVIEW_REQUIRED' && readRequiredRoles(sentence).length > 0 && !limitsRollout(sentence, true));
@@ -2944,6 +2959,7 @@ function sourceContexts(
         const previous = stages[i];
         const eventExcerpt = scopeParts[i]!;
         if (stage === 'RELEASED' && formerAccess(eventExcerpt)) continue;
+        if (proof && previous === 'REVIEW_REQUIRED' && isFutureResearchDate(eventExcerpt)) continue;
         const accessQualifier = previous === 'REVIEW_REQUIRED' && isAttached(i) && isQualifier(eventExcerpt);
         if (!previous || (!related[i] && !accessQualifier)) continue;
         if (previous === 'RELEASED') break;
@@ -3060,6 +3076,11 @@ export function determineResearchFeatureAvailability(
     return source && isRequestedPublisher(source.url) ? source : undefined;
   };
   const held: AvailabilityDecision[] = [];
+  const scheduledConditions: AvailabilityDecision[] = [];
+  const retainHold = (event: AvailabilityDecision) => {
+    if (event.stage === 'REVIEW_REQUIRED' && isFutureResearchDate(event.eventExcerpt)) scheduledConditions.push(event);
+    else held.push(event);
+  };
   const releases: AvailabilityDecision[] = [];
   const unattributedLaunches: AvailabilityDecision[] = [];
   const separateScopes = new Map<string, Set<string>>();
@@ -3141,7 +3162,7 @@ export function determineResearchFeatureAvailability(
     ]) {
       if (stage && stage !== 'RELEASED') {
         const scope = targetEvidence ? 'TARGET' : productScope;
-        held.push({
+        retainHold({
           stage: scope === 'UNCONFIRMED' && source.relationToInput === 'EXTERNAL' ? 'REVIEW_REQUIRED' : stage,
           anchor: { sourceId, productScope: scope, excerpt },
           citedAnchor: anchor,
@@ -3194,7 +3215,7 @@ export function determineResearchFeatureAvailability(
             ' ' + normalizeResearchFeatureName(featureName) + ' '
           )
         ) {
-          held.push(unresolved);
+          retainHold(unresolved);
         } else {
           unrelatedRelease ??= unresolved;
         }
@@ -3225,7 +3246,7 @@ export function determineResearchFeatureAvailability(
           excerpt,
           productScope: targetEvidence ? 'TARGET' : 'UNCONFIRMED',
         };
-        held.push({ stage, anchor, citedAnchor: anchor, eventExcerpt, scopeExcerpt });
+        retainHold({ stage, anchor, citedAnchor: anchor, eventExcerpt, scopeExcerpt });
       }
     }
   }
@@ -3545,14 +3566,17 @@ export function determineResearchFeatureAvailability(
         };
       });
     const currentConditions = currentReleases.flatMap(event => event.conditions);
-    const earlierScopeCitations = anchors.filter(
-      scope =>
-        isScopeCitation(scope) &&
-        isEarlierCondition(scope, released) &&
+    const earlierScopeCitations = anchors.filter(scope => {
+      if (!isScopeCitation(scope)) return false;
+      const context = researchConditionContext(scope.excerpt, sources.get(scope.sourceId)) ?? scope.excerpt;
+      const applicable = researchReleasesForCondition(currentReleases, context, scope.sourceId);
+      return (
+        applicable.every(event => isEarlierCondition(scope, event)) &&
         !currentConditions.some(
           condition => condition.sourceId === scope.sourceId && condition.excerpt === scope.excerpt
         )
-    );
+      );
+    });
     const rejected = conflictingReleases.flatMap(event => [
       event.anchor,
       event.citedAnchor,
@@ -3613,5 +3637,7 @@ export function determineResearchFeatureAvailability(
   }
   const unconfirmed = latestAvailability([...unconfirmedReports, ...unattributedLaunches]);
   if (unconfirmed) return { ...unconfirmed, stage: 'REVIEW_REQUIRED' };
+  const scheduled = latestAvailability(scheduledConditions);
+  if (scheduled) return scheduled;
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }

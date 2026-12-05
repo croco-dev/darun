@@ -378,9 +378,7 @@ export function createFeatureProductScope(
       return true;
     const onVendorRepository = isGitHubProduct && section === 'github';
     return (
-      (isGitHubRepository || onVendorRepository) &&
-      !!page &&
-      (/^(?:issues|discussions|pull|pulls)$/u.test(page) || (onVendorRepository && page === 'wiki'))
+      (isGitHubRepository || onVendorRepository) && !!page && /^(?:issues|discussions|pull|pulls|wiki)$/u.test(page)
     );
   };
   const isSiblingSource = (sourceUrl: string) => {
