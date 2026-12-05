@@ -202,7 +202,7 @@ function formerAccess(statement: string): boolean {
 }
 const reportedEvent = /\b(?:estimate|predict|track|monitor|see|show|check|forecast) (?:when|whether|how)\b/iu;
 const subjectVerb =
-  /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|requires?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
+  /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|requires?|needs?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
 const generalAvailabilityLabel = /\s*\((?:ga|general availability)\)/giu;
 const scopedAvailabilityPredicate =
   /^(?:on|for|only|exclusive|available|supports? only|does not support|(?:(?:is|are|has been|have been) )?(?:currently |now )?(?:(?:not |no longer )?(?:generally available|available|offered|supported)|unavailable|unsupported))\b/u;
@@ -725,22 +725,28 @@ const releaseRole = new RegExp(
   String.raw`\b(?:released|launched|shipped|rolled out) [^.!?]{1,80}?\b(?:to|for) (?:(?:only|all) )?${roleList}`,
   'giu'
 );
-const rolePrerequisite = new RegExp(
-  String.raw`\brequires? (?:an? |the )?${roleList}(?: (?:privileges?|permissions?|role|rights)\b|(?=[.!?]?\s*$))`,
+const privilege = String.raw`(?:privileges?|permissions?|role|rights)\b`;
+const requiredRole = new RegExp(
+  String.raw`\b(?:requires?|needs?) (?:an? |the )?${roleList}(?: ${privilege}|(?=[.!?]?\s*$))`,
   'iu'
 );
+const requiredPrivilege = new RegExp(String.raw`^${roleList} ${privilege} (?:is|are) (?:required|needed)\b`, 'iu');
 const explicitFeatureAccess =
   /\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) (?:access|use|try|export|import|download|upload|participate)|(?:has|have) access|(?:is|are) eligible)\b/iu;
 const koreanRoleClaim =
   /(?:^|[^\p{L}])(?:워크스페이스\s*|계정\s*)?((?:관리자|소유자|멤버|구성원|사용자)(?:(?:와|과| 또는| 및)\s*(?:관리자|소유자|멤버|구성원|사용자))*)(?:만|에게만|에게|은|는|이|가)(?=\s)[^.!?]{0,85}?(?:수\s*있|가능|허용|제공)/u;
 const koreanAccessRoles = { 관리자: 'administrator', 소유자: 'owner', 멤버: 'member', 구성원: 'member', 사용자: 'all' };
 
+function readRequiredRoles(statement: string): string[] {
+  const roles = (requiredRole.exec(statement) ?? requiredPrivilege.exec(statement))?.[1];
+  return roles ? matchAudienceRoles(roles) : [];
+}
+
 function statedAccessRoles(statement: string): string[] {
   const named = [roleFirst, accessFirst, releaseRole].flatMap(pattern =>
     Array.from(statement.matchAll(pattern)).flatMap(match => matchAudienceRoles(match[1]!))
   );
-  const prerequisite = rolePrerequisite.exec(statement)?.[1];
-  if (prerequisite) named.push(...matchAudienceRoles(prerequisite));
+  named.push(...readRequiredRoles(statement));
   const koreanRoles = koreanRoleClaim.exec(statement)?.[1]?.match(/관리자|소유자|멤버|구성원|사용자/gu) ?? [];
   return [
     ...new Set([...named, ...koreanRoles.map(role => koreanAccessRoles[role as keyof typeof koreanAccessRoles])]),
@@ -760,10 +766,15 @@ function rolesOnPlatform(statement: string, roles: string[], platforms: Iterable
 }
 
 function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
-  const scope = readScope(claim, true);
-  const unrestrictedClaim = addressesAllRoles(claim);
-  const namedRoles = unrestrictedClaim ? ['all'] : statedAccessRoles(claim);
-  if (scope[0].size === 0 && namedRoles.length === 0) return true;
+  const claimScopes = attachedAvailabilityScopes(claim, true);
+  const claims = researchAvailabilityStatements(claim).flatMap((statement, index) => {
+    const scope = claimScopes[index]!;
+    const unrestricted = addressesAllRoles(statement);
+    const roles = unrestricted ? ['all'] : statedAccessRoles(statement);
+    if (readScope(statement, true)[0].size === 0 && roles.length === 0) return [];
+    return scopeCombinations(scope).map(combination => ({ statement, combination, roles, unrestricted }));
+  });
+  if (claims.length === 0) return true;
 
   const citations = evidence.map(excerpt => {
     const scopes = attachedAvailabilityScopes(excerpt, true);
@@ -774,7 +785,6 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
         (!released.test(statement) && !explicitFeatureAccess.test(statement) && named.length === 0)
       )
         return [];
-      const prerequisite = rolePrerequisite.exec(statement)?.[1];
       const unrestricted =
         addressesAllRoles(statement) || (named.length === 0 && /\bgenerally available\b/iu.test(statement));
       return [
@@ -782,14 +792,14 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
           statement,
           scope: scopes[index]!,
           roles: unrestricted ? ['all'] : named.filter(role => role !== 'all'),
-          requires: prerequisite ? matchAudienceRoles(prerequisite) : [],
+          requires: readRequiredRoles(statement),
         },
       ];
     });
   });
-  return scopeCombinations(scope).every(combination => {
+  return claims.every(({ statement, combination, roles: namedRoles, unrestricted }) => {
     const [platform] = combination;
-    const claimed = !platform || unrestrictedClaim ? namedRoles : rolesOnPlatform(claim, namedRoles, [platform]);
+    const claimed = !platform || unrestricted ? namedRoles : rolesOnPlatform(statement, namedRoles, [platform]);
     const available = citations.flatMap(citation => {
       const statements = citation.filter(({ scope }) =>
         combination.every((value, index) => value === null || scope[index]!.size === 0 || scope[index]!.has(value))
@@ -878,7 +888,12 @@ function attachedAvailabilityScopes(excerpt: string, includeParticipation = fals
   );
 }
 
-function scopeAllowsRelease(releases: readonly string[], earlier: string, canNarrowUnknownScope = false): boolean {
+function scopeAllowsRelease(
+  releases: readonly string[],
+  earlier: string,
+  canNarrowUnknownScope = false,
+  roleEvidence = releases
+): boolean {
   const before = readScope(earlier, true);
   const scopes = releases.map(release => readScope(release));
   const exclusions = releases.map(release => readExcludedScope(release));
@@ -893,7 +908,7 @@ function scopeAllowsRelease(releases: readonly string[], earlier: string, canNar
     return [...previous].every(value => values.has(value));
   });
   if (!coversDimensions) return false;
-  if (!supportsPlatformRoles(earlier, releases)) return false;
+  if (!supportsPlatformRoles(earlier, roleEvidence)) return false;
   const currentScopes = releases.flatMap(release => attachedAvailabilityScopes(release));
   const unrestricted = after.map(values => values.size === 0);
   return attachedAvailabilityScopes(earlier, true).every(scope =>
@@ -935,7 +950,7 @@ function withoutReleaseScope(excerpt: string): string {
 }
 
 export function hasResearchAvailabilityScope(excerpt: string): boolean {
-  return withoutReleaseScope(excerpt) !== excerpt || rolePrerequisite.test(excerpt);
+  return withoutReleaseScope(excerpt) !== excerpt || readRequiredRoles(excerpt).length > 0;
 }
 
 const universalScope = [
@@ -1011,10 +1026,8 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
     )
   )
     return true;
-  return !coversScopeCombinations(
-    assertedScope,
-    attributable.flatMap(({ excerpt }) => attachedAvailabilityScopes(excerpt, true))
-  );
+  const verifiedScopes = attributable.flatMap(({ excerpt }) => attachedAvailabilityScopes(excerpt, true));
+  return attachedAvailabilityScopes(summary, true).some(scope => !coversScopeCombinations(scope, verifiedScopes));
 }
 
 export function assertsUnsupportedReleaseScope(
@@ -1311,7 +1324,7 @@ type AvailabilityDecision = AvailabilityEvent & {
   citedAnchor: ResearchAvailabilityAnchor;
   contextAnchors?: ResearchAnchor[];
   pastReleases?: ResearchAnchor[];
-  currentReleases?: AvailabilityEvent[];
+  currentReleases?: Array<AvailabilityEvent & { conditions: ResearchAnchor[] }>;
   releaseScopes?: ResearchAnchor[];
   unrelatedCitationAnchors?: ResearchAnchor[];
 };
@@ -1353,7 +1366,8 @@ function latestAvailability(candidates: AvailabilityDecision[]): AvailabilityDec
 function coversEarlierAvailabilityScope(
   release: AvailabilityEvent,
   earlier: AvailabilityEvent,
-  scope: string
+  scope: string,
+  roleEvidence = scope
 ): boolean {
   // Forecasts describe what was promised. The release establishes what shipped.
   if (earlier.stage === 'PLANNED') return true;
@@ -1361,17 +1375,19 @@ function coversEarlierAvailabilityScope(
     [scope],
     earlier.scopeExcerpt ?? earlier.eventExcerpt,
     earlier.stage === 'LIMITED_BETA' &&
-      (betaGraduation.test(release.eventExcerpt) || generalAvailabilityTransition.test(release.eventExcerpt))
+      (betaGraduation.test(release.eventExcerpt) || generalAvailabilityTransition.test(release.eventExcerpt)),
+    [roleEvidence]
   );
 }
 
 function currentRelease(
   release: AvailabilityEvent,
   earlier: AvailabilityEvent,
-  sources: Map<string, NormalizedResearchSource>
+  sources: Map<string, NormalizedResearchSource>,
+  roleEvidence?: string
 ): boolean {
   return (
-    coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt) &&
+    coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt, roleEvidence) &&
     releaseFollowsHold(release, earlier, sources)
   );
 }
@@ -1655,6 +1671,7 @@ function sourceContexts(
       const statement = part.replace(availabilityLead, '');
       return (
         continuesSubject(statement) ||
+        requiredPrivilege.test(statement) ||
         describesRollout(statement) ||
         qualifyingAudience.test(statement) ||
         deniedAudience.test(statement) ||
@@ -1781,7 +1798,7 @@ function sourceContexts(
             const predicate = subject && featurePredicate(subject, displayedFeature);
             const scoped =
               predicate &&
-              (scopedAvailabilityPredicate.test(predicate) || rolePrerequisite.test(predicate)) &&
+              (scopedAvailabilityPredicate.test(predicate) || readRequiredRoles(predicate).length > 0) &&
               hasResearchAvailabilityScope(sentence);
             const capped =
               predicate && /^(?:is|are) (?:capped|limited)\b/u.test(predicate) && usageLimit.test(sentence);
@@ -2119,7 +2136,11 @@ export function determineResearchFeatureAvailability(
     const condition =
       featurePredicate(normalized, feature) ??
       featurePredicate(afterProduct(normalized, productNames.map(normalizeResearchFeatureName)) ?? '', feature);
-    if (condition && scopedAvailabilityPredicate.test(condition) && hasResearchAvailabilityScope(title)) {
+    if (
+      condition &&
+      (scopedAvailabilityPredicate.test(condition) || readRequiredRoles(condition).length > 0) &&
+      hasResearchAvailabilityScope(title)
+    ) {
       return { ...release.anchor, excerpt: normalizeReviewedResearchText(title) };
     }
   };
@@ -2162,7 +2183,7 @@ export function determineResearchFeatureAvailability(
       conflictingReleases.push({ ...release, stage: 'REVIEW_REQUIRED' });
       return [];
     }
-    return [{ release, releaseScope, standaloneScopes }];
+    return [{ release, releaseScope, standaloneScopes, roleEvidence: [releaseScope, ...standaloneScopes].join(' ') }];
   });
   const individuallyResolvedBetas = new Map<AvailabilityDecision, AvailabilityDecision[]>();
   const completedBetaScopes = new Map<AvailabilityDecision, Set<AvailabilityDecision>>();
@@ -2173,9 +2194,9 @@ export function determineResearchFeatureAvailability(
       earlier,
       later
         .filter(
-          ({ release, releaseScope, standaloneScopes }) =>
-            coversEarlierAvailabilityScope(release, earlier, releaseScope) &&
-            standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, earlier, scope))
+          ({ release, releaseScope, standaloneScopes, roleEvidence }) =>
+            coversEarlierAvailabilityScope(release, earlier, releaseScope, roleEvidence) &&
+            standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, earlier, scope, roleEvidence))
         )
         .map(candidate => candidate.release)
     );
@@ -2191,12 +2212,19 @@ export function determineResearchFeatureAvailability(
     )
       continue;
     const combinedScope = later.map(candidate => candidate.releaseScope);
-    if (scopeAllowsRelease(combinedScope, earlier.scopeExcerpt ?? earlier.eventExcerpt)) {
+    if (
+      scopeAllowsRelease(
+        combinedScope,
+        earlier.scopeExcerpt ?? earlier.eventExcerpt,
+        false,
+        later.map(candidate => candidate.roleEvidence)
+      )
+    ) {
       completedBetaScopes.set(earlier, new Set(later.map(candidate => candidate.release)));
     }
   }
   const qualifyingReleases = scopedReleases
-    .filter(({ release, standaloneScopes }) =>
+    .filter(({ release, standaloneScopes, roleEvidence }) =>
       held.every(
         candidate =>
           (candidate.anchor.productScope !== 'TARGET' &&
@@ -2211,19 +2239,18 @@ export function determineResearchFeatureAvailability(
             individuallyResolvedBetas
               .get(candidate)
               ?.some(event => researchQuotePrecedesRelease(event.eventExcerpt, release.eventExcerpt))) ||
-          (currentRelease(release, candidate, sources) &&
-            standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope)))
+          (currentRelease(release, candidate, sources, roleEvidence) &&
+            standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope, roleEvidence)))
       )
     )
     .map(candidate => candidate.release);
   const released = latestAvailability(qualifyingReleases);
-  const currentConditions = released ? releaseScopesOf(released) : [];
-  const earlierAnchors = [
+  const earlierAnchors = (currentConditions: ResearchAnchor[] = []) => [
     ...formerAccessAnchors,
     ...held.flatMap(event => [
       event.anchor,
       ...(event.stage === 'LIMITED_BETA' && event.anchor.productScope === 'TARGET'
-        ? [...(separateLimits.get(event.anchor.sourceId) ?? [])]
+        ? [...(separateScopes.get(event.anchor.sourceId) ?? []), ...(separateLimits.get(event.anchor.sourceId) ?? [])]
             .filter(
               excerpt =>
                 !currentConditions.some(
@@ -2262,11 +2289,21 @@ export function determineResearchFeatureAvailability(
         )
       );
     });
+    const currentReleases = qualifyingReleases
+      .filter(candidate => !supersededReleases.includes(candidate))
+      .map(candidate => ({
+        stage: candidate.stage,
+        anchor: candidate.anchor,
+        eventExcerpt: candidate.eventExcerpt,
+        scopeExcerpt: candidate.scopeExcerpt,
+        conditions: releaseScopesOf(candidate),
+      }));
+    const currentConditions = currentReleases.flatMap(event => event.conditions);
     return {
       ...released,
-      contextAnchors: earlierAnchors,
+      contextAnchors: earlierAnchors(currentConditions),
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
-      currentReleases: qualifyingReleases.filter(candidate => !supersededReleases.includes(candidate)),
+      currentReleases,
       releaseScopes: currentConditions,
       unrelatedCitationAnchors,
     };
@@ -2286,7 +2323,7 @@ export function determineResearchFeatureAvailability(
   const selected =
     laterWithdrawal ?? limitedBeta ?? latestAvailability(held.filter(candidate => candidate.stage === held[0]?.stage));
   if (selected)
-    return { ...selected, contextAnchors: [...earlierAnchors, ...releases.map(candidate => candidate.anchor)] };
+    return { ...selected, contextAnchors: [...earlierAnchors(), ...releases.map(candidate => candidate.anchor)] };
   const conflict = latestAvailability(conflictingReleases);
   if (conflict) return { ...conflict, contextAnchors: releaseScopesOf(conflict) };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;

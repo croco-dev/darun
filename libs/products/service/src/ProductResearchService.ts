@@ -1400,14 +1400,9 @@ export class ProductResearchService {
             })
           : [];
       const releaseEvidence = release
-        ? (release.currentReleases ?? [release]).map(event =>
-            [
-              event.scopeExcerpt ?? event.eventExcerpt,
-              ...(release.releaseScopes ?? [])
-                .filter(scope => scope.sourceId === event.anchor.sourceId)
-                .map(scope => scope.excerpt),
-            ].join(' ')
-          )
+        ? (release.currentReleases?.map(event =>
+            [event.scopeExcerpt ?? event.eventExcerpt, ...event.conditions.map(scope => scope.excerpt)].join(' ')
+          ) ?? [release.scopeExcerpt ?? release.eventExcerpt])
         : [];
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
         if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
@@ -1424,7 +1419,9 @@ export class ProductResearchService {
         if (!matchesReleaseName && !excerptSummary) return;
         const copy = { ...feature, summary: excerptSummary ?? feature.summary };
         const displayedPlatform = platformInResearchFeatureName(copy.name);
-        const scopeClaim = displayedPlatform ? copy.summary + ' on ' + displayedPlatform : copy.summary;
+        const scopeClaim = displayedPlatform
+          ? copy.summary.replace(/[.!?]\s*$/u, '') + ' on ' + displayedPlatform
+          : copy.summary;
         const copyStage = assertedAvailability(copy, evidenceName);
         if (copyStage !== undefined && copyStage !== 'RELEASED') return;
         const claimedPrice =

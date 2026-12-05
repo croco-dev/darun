@@ -1030,6 +1030,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it.each([
       'This feature requires a workspace administrator.',
       'This feature requires workspace administrator privileges.',
+      'This feature needs workspace administrator privileges.',
+      'Workspace administrator privileges are required.',
       'Linear CSV export requires workspace administrator privileges.',
     ])('preserves a prerequisite within a workspace-wide release (%s)', requirement => {
       const launch = 'On April 2, 2020, Linear released CSV export to all workspaces.';
@@ -1069,6 +1071,62 @@ describe('ProductResearchService.buildDraftValidator', () => {
         result('iOS workspace administrators can use CSV export on the Enterprise plan.').features[0]?.availability
           ?.stage
       ).toBe('RELEASED');
+    });
+
+    it('retains each current launch’s separate prerequisite', () => {
+      const ios = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
+      const android = 'On June 2, 2020, Linear CSV export became generally available on Android.';
+      const condition = 'Linear CSV export requires workspace administrator privileges.';
+      const result = (summary: string) =>
+        draft([{ original: ios, extraSnippets: [condition], summary }, { original: android }]);
+      expect(result('CSV export is available to iOS workspace members.').features).toEqual([]);
+      expect(result('CSV export is available to iOS workspace administrators.').features[0]).toMatchObject({
+        availability: { stage: 'RELEASED' },
+        scopeAnchors: expect.arrayContaining([expect.objectContaining({ excerpt: condition })]),
+      });
+    });
+
+    it.each(['Linear CSV export is not available on Android.', 'Linear CSV export is capped at 100 rows per export.'])(
+      'uses the release to prove access and retains its separate condition (%s)',
+      condition => {
+        const previous = 'On March 1, 2020, Linear CSV export entered private beta for iOS workspace administrators.';
+        const original = 'On April 2, 2020, Linear launched CSV export for iOS workspace administrators.';
+        const summary = 'CSV export is available to iOS workspace administrators.';
+        expect(
+          draft([
+            { original: previous, summary },
+            { original, extraSnippets: [condition] },
+          ]).features[0]?.availability?.stage
+        ).toBe('RELEASED');
+      }
+    );
+
+    it('retains explicit audience and quota evidence in other snippets of a beta source', () => {
+      const original = 'On March 1, 2020, Linear CSV export entered private beta.';
+      const requirement = 'Linear CSV export requires workspace administrator privileges.';
+      const cap = 'Linear CSV export is capped at 500 rows per day.';
+      const result = draft([{ original, extraSnippets: [requirement, cap] }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]).toMatchObject({
+        availability: { stage: 'LIMITED_BETA' },
+        anchors: expect.arrayContaining([
+          expect.objectContaining({ excerpt: requirement }),
+          expect.objectContaining({ excerpt: cap }),
+        ]),
+      });
+    });
+
+    it('allows copy that separately states two supported platform and region pairs', () => {
+      const ios = 'On April 2, 2020, Linear launched CSV export on iOS in Canada.';
+      const android = 'On June 2, 2020, Linear launched CSV export on Android in the United States.';
+      const summary =
+        'CSV export is available on iOS in Canada. CSV export is available on Android in the United States.';
+      expect(draft([{ original: ios, summary }, { original: android }]).features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+      const swapped =
+        'CSV export is available on iOS in the United States. CSV export is available on Android in Canada.';
+      expect(draft([{ original: ios, summary: swapped }, { original: android }]).features).toEqual([]);
     });
 
     it('uses an actual release that permits both named roles', () => {
