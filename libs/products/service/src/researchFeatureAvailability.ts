@@ -88,7 +88,7 @@ const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|cust
 const enrollmentCap =
   /\b(?:enrollment|registration|sign[- ]?ups?) (?:is|are) (?:capped|limited|restricted) (?:at|to) \d[\d,]* (?:users|customers|accounts|workspaces|teams|participants)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
-const datedForecastHeading = /^coming\s+[^:：.!?]{1,50}[:：]\s*/iu;
+const datedForecastHeading = /^(?:coming|launching|releasing|shipping|rolling out)\s+[^:：.!?]{1,50}[:：]\s*/iu;
 const plannedAvailability =
   /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:projected|anticipated|forecast(?:ed)?) to (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b|\b(?:may|might|could|should) (?:release|launch|ship|debut|introduce|roll out|go live|become (?:generally )?available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
 const delayedAvailability =
@@ -231,6 +231,9 @@ const betaLabel =
   /^(?:(?:private|public|closed|limited|invite only|invitation only) beta|early access|비공개 베타|공개 베타|제한 베타|초대 베타)(?: |$)/u;
 const betaHeadingLabel =
   /^\s*(?:(?:(?:private|public|closed|limited|open|invite[- ]only|invitation[- ]only) )?beta|(?:비공개|공개|제한|초대) 베타)\s*[:：]\s*/iu;
+const betaHeadingSubject =
+  /^\s*(?:(?:private|public|closed|limited|open|invite[- ]only|invitation[- ]only) )?beta\s+for\s+([^:：]+)(?:[:：]|$)/iu;
+const weekdaySchedule = /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/iu;
 const months = [
   'January',
   'February',
@@ -495,6 +498,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
       leadingDate.test(date.replace(/[.!?]$/u, ' ')) ||
       writtenDate.exec(date)?.index === 0 ||
       shortDate.test(date) ||
+      weekdaySchedule.test(date) ||
       yearLastNumericDate.test(date) ||
       /^(?:tomorrow|next\b)/iu.test(date)
     )
@@ -540,6 +544,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
       shortCalendarDate.test(excerpt) ||
       dayThenMonth.test(excerpt) ||
       calendarMonth.test(excerpt) ||
+      weekdaySchedule.test(excerpt) ||
       futureTiming.test(excerpt))
   );
 }
@@ -1860,11 +1865,12 @@ function namesResearchFeature(
   requireProduct = false
 ): boolean {
   if (!feature) return false;
-  const heading = betaHeadingLabel.test(sentence);
+  const betaSubject = betaHeadingSubject.exec(sentence)?.[1];
+  const heading = betaSubject !== undefined || betaHeadingLabel.test(sentence);
   const matchesNamedSubject = (predicate: string | undefined) =>
     isFeatureSubject(predicate) || (heading && isFeatureObject(predicate));
   const name = normalizeSentence(
-    sentence
+    (betaSubject ?? sentence)
       .replace(availabilityLead, '')
       .replace(upcomingLabel, '')
       .replace(datedForecastHeading, '')

@@ -314,7 +314,13 @@ export function createFeatureProductScope(
   const localizedHostPage =
     displayName === hostProductName &&
     /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/iu.test(pathSegments[0] ?? '');
-  const sitePublisherIsNamed = explicit && (displayName === hostProductName || (isBrandedAlias && sourceNamedAlias));
+  const isGitHubRepository = publisherHostname === 'github.com' && pathSegments.length >= 2;
+  const ownSiteIdentity =
+    !isGitHubRepository &&
+    displayName === hostProductName &&
+    identitySources.some(source => source.url.pathname === '/' && hasProductIdentityExcerpt(source));
+  const sitePublisherIsNamed =
+    ownSiteIdentity || (explicit && (displayName === hostProductName || (isBrandedAlias && sourceNamedAlias)));
   const needsPublisherPath =
     !sitePublisherIsNamed &&
     !localizedHostPage &&
@@ -327,13 +333,21 @@ export function createFeatureProductScope(
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) => !needsPublisherPath || isInRequestedPath(url);
   const isOtherTenant = (url: URL) => onPublisherHost(url) && !inPublisherPath(url);
+  const isCommunityThread = (url: URL) =>
+    isGitHubRepository &&
+    onPublisherHost(url) &&
+    /^\/[^/]+\/[^/]+\/(?:issues|discussions|pull|pulls)(?:\/|$)/u.test(url.pathname);
   const isSiblingSource = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
-    return isOtherTenant(url) || comparisonSourceScope(inputUrl, sourceProductNames, url) === 'SIBLING';
+    return (
+      isOtherTenant(url) ||
+      isCommunityThread(url) ||
+      comparisonSourceScope(inputUrl, sourceProductNames, url) === 'SIBLING'
+    );
   };
   const isRequestedPublisher = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
-    return onPublisherHost(url) && inPublisherPath(url);
+    return onPublisherHost(url) && inPublisherPath(url) && !isCommunityThread(url);
   };
 
   const classify = (
@@ -354,7 +368,10 @@ export function createFeatureProductScope(
     const citedUrl = new URL(sourceUrl);
     const namedTarget = names.some(product => targetNames.has(product));
     if (purpose === 'comparison') {
-      const citedSite = isOtherTenant(citedUrl) ? 'SIBLING' : comparisonSourceScope(inputUrl, targetNames, citedUrl);
+      const citedSite =
+        isOtherTenant(citedUrl) || isCommunityThread(citedUrl)
+          ? 'SIBLING'
+          : comparisonSourceScope(inputUrl, targetNames, citedUrl);
       if (citedSite === 'SIBLING' || !namedTarget) {
         const claimTargets = citedSite === 'TARGET_SITE' ? comparisonNames : targetNames;
         const mentionedNames = [...names, ...[...claimTargets].filter(mentioned)];
