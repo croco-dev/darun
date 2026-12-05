@@ -56,6 +56,10 @@ const standardPlanRestriction = new RegExp(
   String.raw`\b(?:only (?:(?:available|accessible|offered) )?(?:for|to|on)|(?:limited|restricted|exclusive) to|requires?|must (?:have|use|be on)) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?(${namedResearchPlanLabel})${planType}`,
   'giu'
 );
+const passiveRequiredPlan = new RegExp(
+  String.raw`(?:^|(?<=[.!?]\s))(?:(?:an?|the)\s+)?(${namedResearchPlanLabel})${planType}\s+(?:is|are) required\b`,
+  'giu'
+);
 const participationPlan = new RegExp(
   String.raw`\b(?:on|under|with|using|for|to) (?:an? |the )?(${namedResearchPlanLabel})${planType}(?: (?:customers|users|members|subscribers))?`,
   'giu'
@@ -81,6 +85,8 @@ const koreanUniversalAccess =
   /(?:모든|전체) (?:고객|사용자|워크스페이스)(?:(?:에게|에) (?:정식(?:으로)? )?(?:제공|공개|출시)|(?:이|가|은|는) [^.!?]{1,70}\s*수\s*있)|(?:누구나|누구든지)\s+[^.!?]{1,70}\s*수\s*있/u;
 const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudience + '|globally|worldwide)\\b', 'iu');
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
+const enrollmentCap =
+  /\b(?:enrollment|registration|sign[- ]?ups?) (?:is|are) (?:capped|limited|restricted) (?:at|to) \d[\d,]* (?:users|customers|accounts|workspaces|teams|participants)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
 const datedForecastHeading = /^coming\s+[^:：.!?]{1,50}[:：]\s*/iu;
 const plannedAvailability =
@@ -324,15 +330,23 @@ export function classifyResearchFeatureAvailability(
 ): ResearchFeatureAvailability['stage'] | undefined {
   excerpt = contrastedRelease(excerpt, featureName)?.event ?? excerpt;
   const name = featureName?.trim();
+  const koreanBetaLabel = /(?:비공개|공개|제한|초대)\s*베타|(?:^|[ (（])베타\s*(?:[)）]|$)/u;
   const literalName =
     name &&
     /\b(?:beta|upcoming)\b|베타/iu.test(name) &&
-    !beta.test(name) &&
+    !beta.test(name.replace(/베타/gu, '')) &&
+    !koreanBetaLabel.test(name) &&
     !planned.test(name) &&
     !upcomingLabel.test(name) &&
     name.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&');
   const withoutFeatureName = literalName
-    ? excerpt.replace(new RegExp('(?<![\\p{L}\\p{N}])' + literalName + '(?![\\p{L}\\p{N}])', 'iu'), 'feature')
+    ? excerpt.replace(
+        new RegExp(
+          String.raw`(?<![\p{L}\p{N}])${literalName}(?=(?:은|는|이|가|을|를|의|에|에서|도|와|과|으로|로|만)?(?![\p{L}\p{N}]))`,
+          'iu'
+        ),
+        'feature'
+      )
     : excerpt;
   const capabilityClause = /\b(?:lets|allows|enables|helps) \b[^.!?]*?\b(?:for when|to be|so that)\b/iu.exec(
     withoutFeatureName
@@ -424,6 +438,7 @@ export function classifyResearchFeatureAvailability(
 function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
   return (
     initialCohort.test(excerpt) ||
+    enrollmentCap.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
     requiresInvitation.test(excerpt) ||
     ((deniedAudience.test(excerpt.replace(availabilityLead, '')) || deniedAudienceByPredicate.test(excerpt)) &&
@@ -695,7 +710,7 @@ function readScope(excerpt: string, includeParticipation = false) {
   ].map(normalizePlatform);
   const availablePlans = excerpt.replace(excludedPlan, '');
   const plans = [
-    ...[standardPlanRestriction, participationPlan].flatMap(pattern =>
+    ...[standardPlanRestriction, passiveRequiredPlan, participationPlan].flatMap(pattern =>
       Array.from(availablePlans.matchAll(pattern), match => normalizeResearchFeatureName(match[1]!))
     ),
     ...korean.plans,
@@ -920,7 +935,7 @@ function readExclusiveScope(excerpt: string) {
       exclusiveMatches(platformAudience) ||
       excerpt.search(exclusivePlatform) >= 0 ||
       [...excerpt.matchAll(koreanPlatformQualifier)].some(([match]) => /에서만|전용/u.test(match)),
-    excerpt.search(standardPlanRestriction) >= 0,
+    excerpt.search(standardPlanRestriction) >= 0 || excerpt.search(passiveRequiredPlan) >= 0,
     exclusiveMatches(regionalAudience) || exclusiveMatches(restrictedRegion),
   ] as const;
 }
@@ -1075,6 +1090,7 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(koreanExcludedRegion, '')
     .replace(koreanPlatformQualifier, '')
     .replace(standardPlanRestriction, '')
+    .replace(passiveRequiredPlan, '')
     .replace(participationPlan, '');
   return normalized === withoutScope ? excerpt : withoutScope;
 }
@@ -1883,6 +1899,9 @@ function namesResearchFeature(
   if (plannedObject && isFeatureObject(featurePredicate(plannedObject, feature))) return true;
   const announcedObject =
     /^(?:(?:is|are) targeting|(?:has|have) scheduled) .+? for (.+)$/u.exec(subject)?.[1] ??
+    /^(?:announced|scheduled) (?:its |the |our )?(.+?) for (?:release|launch|rollout|general availability)\b/u.exec(
+      subject
+    )?.[1] ??
     /^(?:announced|confirmed|set) .+?\b(?:launch|release|rollout|availability) (?:date|window|schedule) for (.+)$/u.exec(
       subject
     )?.[1];
@@ -1985,6 +2004,7 @@ function sourceContexts(
         qualifyingAudience.test(statement) ||
         koreanQualifyingAudience.test(statement) ||
         participationPrerequisite.test(statement) ||
+        statement.search(passiveRequiredPlan) === 0 ||
         deniedAudience.test(statement) ||
         deniedAudienceByPredicate.test(statement) ||
         (statement !== lead &&

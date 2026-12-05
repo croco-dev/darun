@@ -2579,6 +2579,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
     });
 
+    it.each(['Enrollment is capped at 50 workspaces.', 'An Enterprise plan is required.'])(
+      'retains a beta participation condition and the following quota (%s)',
+      prerequisite => {
+        const original = beta + ' ' + prerequisite + ' Exports are capped at 500 rows per day.';
+        const result = draft([{ original, excerpt: beta }]);
+        expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+      }
+    );
+
     it('retains an adjacent Korean beta audience and usage cap', () => {
       const initial = 'Linear CSV 내보내기는 비공개 베타입니다.';
       const original =
@@ -2683,9 +2692,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original }]).heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
     });
 
-    it('keeps the named launch announcement when the model cites only its capability sentence', () => {
+    it.each([
+      'Linear announced March 1, 2020 as the launch date for CSV export.',
+      'Linear announced CSV export for release in March 2020.',
+    ])('keeps the named launch announcement when the model cites only its capability sentence (%s)', announcement => {
       const capability = 'Linear CSV export lets you save issues as CSV.';
-      const announcement = 'Linear announced March 1, 2020 as the launch date for CSV export.';
       const result = draft([{ original: announcement + ' ' + capability, excerpt: capability }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
@@ -2704,6 +2715,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = draft([{ original, summary: '이슈를 CSV로 내보냅니다.' }], false, 'CSV 내보내기');
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: original } });
+    });
+
+    it('recognizes the formal launch of a Korean feature whose name contains beta', () => {
+      const forecast = 'Linear는 2020년 3월 1일에 베타 피드백을 출시할 예정입니다.';
+      const original = 'Linear는 2020년 4월 2일에 베타 피드백을 모든 고객에게 정식 출시했습니다.';
+      const result = draft(
+        [{ original: forecast, summary: '피드백을 수집합니다.' }, { original }],
+        false,
+        '베타 피드백'
+      );
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
     it('keeps an elapsed Korean target date on hold', () => {
@@ -4688,6 +4710,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       eligible: false,
     },
     {
+      path: 'board',
+      identityTitle: 'Welcome to Board',
+      releasePath: 'other-owner/board',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: false,
+    },
+    {
       path: 'products/board',
       releasePath: 'other-owner/board',
       hasForecast: true,
@@ -4697,7 +4727,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     { path: 'products/board', releasePath: 'products/board', hasForecast: true, hasOtherBeta: false, eligible: true },
   ])(
     '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($path, $releasePath, $hasForecast, $hasOtherBeta)',
-    ({ path, identitySuffix, releasePath, hasForecast, hasOtherBeta, eligible }) => {
+    ({ path, identitySuffix, identityTitle, releasePath, hasForecast, hasOtherBeta, eligible }) => {
       const host = 'https://suite.example/';
       const originalUrl = host + path;
       const identity = 'Board is a project tracker.';
@@ -4728,7 +4758,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
         },
         originalUrl,
         sources: [
-          source({ url: originalUrl + (identitySuffix ?? ''), snippet: identity, title: 'Board project tracker' }),
+          source({
+            url: originalUrl + (identitySuffix ?? ''),
+            snippet: identity,
+            title: identityTitle ?? 'Board project tracker',
+          }),
           ...(hasForecast ? [source({ id: 's2', url: originalUrl + '/plans', snippet: planned })] : []),
           source({ id: 's3', url: host + releasePath + '/releases', snippet: release }),
           ...(hasOtherBeta

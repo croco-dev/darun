@@ -216,11 +216,10 @@ export function createFeatureProductScope(
   }));
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
+  const hasProductIdentityExcerpt = (source: (typeof identitySources)[number]) =>
+    source.url.hostname === inputUrl.hostname && isDirectIdentity(source.words) && !separateOffering.test(source.words);
   const identifiesPublisher = (source: (typeof identitySources)[number]) =>
-    source.url.hostname === inputUrl.hostname &&
-    isDirectIdentity(source.title) &&
-    isDirectIdentity(source.words) &&
-    !separateOffering.test(source.words);
+    hasProductIdentityExcerpt(source) && isDirectIdentity(source.title);
   const isRequestedPath = (url: URL) => url.pathname.replace(/\/+$/u, '') === requestedPath;
   const isInRequestedPath = (url: URL) => isRequestedPath(url) || url.pathname.startsWith(`${requestedPath}/`);
   const isBrandedAlias = brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`);
@@ -322,7 +321,8 @@ export function createFeatureProductScope(
     (pathSegments.length > 1 ||
       (!!pathName &&
         pathName !== hostProductName &&
-        identitySources.some(source => isInRequestedPath(source.url) && identifiesPublisher(source))));
+        (displayName === pathName ||
+          identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
   const onPublisherHost = (url: URL) => url.hostname.replace(/^www\./u, '') === publisherHostname;
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) => !needsPublisherPath || isInRequestedPath(url);
