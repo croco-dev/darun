@@ -47,7 +47,7 @@ const restrictedAvailability =
   /\b(?:invite[- ]only|by invitation only|limited rollout|waitlist|pilot (?:group|program)|hand[- ]picked group|a handful of|design partners|subject to approval|requires? (?:an? )?invitation|(?:to|for) [1-9]?\d(?:\.\d+)?% of (?:customers|users|accounts|workspaces|teams))\b|\b(?:limited|restricted) to\b[^.!?]{0,75}\b(?:invited|selected|users|customers|workspaces|admins|administrators|owners|members|participants|partners|regions|accounts|organizations|teams|tenants)\b|\b(?:only (?:to|for)|(?:to|for) invited)\b|\b(?:to|for)\b[^.!?]{0,75}\bonly\b|\bonly\b[^.!?]{0,75}\b(?:can (?:use|access|participate|try)|(?:have|has) access|eligible)\b|\b(?:to|for)\b[^.!?]{0,65}\b(?:who (?:receive|received) an invitation|selected (?:users|customers|workspaces))\b|초대제|초대받은[^.!?]*(?:한해|만)|(?:일부|선정된|선택된)\s*(?:사용자|고객|워크스페이스|관리자)[^.!?]{0,24}(?:에게만|에만|에 한해)/iu;
 const planType = String.raw`\s+(?:subscriptions?|plans?|tiers?)\b`;
 const standardPlanRestriction = new RegExp(
-  String.raw`\b(?:only (?:(?:available|accessible|offered) )?(?:for|to|on)|(?:limited|restricted|exclusive) to|requires?) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?(${namedResearchPlanLabel})${planType}`,
+  String.raw`\b(?:only (?:(?:available|accessible|offered) )?(?:for|to|on)|(?:limited|restricted|exclusive) to|requires?|must (?:have|use|be on)) (?:all )?(?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?(${namedResearchPlanLabel})${planType}`,
   'giu'
 );
 const participationPlan = new RegExp(
@@ -145,6 +145,24 @@ const releaseUsageQualifier = new RegExp(
 const unlimitedUsage =
   /\b(?:unlimited|no (?:\w+ )?(?:limit|cap|quota)|without (?:a |an )?(?:limit|cap|quota))\b|무제한|한도\s*없|제한\s*없이/iu;
 const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
+const expiryNumberWords = [
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+];
+const expiryDuration = new RegExp(
+  String.raw`\bexpire(?:s|d)? after (\d[\d,.]*|${expiryNumberWords.join('|')}) (minutes?|hours?|days?|weeks?|months?|years?)\b`,
+  'giu'
+);
 const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|(?:api )?developers?|employees?|contractors?|guests?|design partners?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
 const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
@@ -177,6 +195,10 @@ const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
 const purposeLedQualifier =
   /^to (?:participate|join(?: the (?:beta|trial))?|(?:use|access|try) (?:this feature|the feature|it)),\s*/iu;
+const participationPrerequisite = new RegExp(
+  String.raw`^(?:you|${scopedRole})\s+(?:must|needs? to)\s+[^.!?]{1,100}\bto (?:participate|join|use|access|try)\b`,
+  'iu'
+);
 const betaLabel =
   /^(?:(?:private|public|closed|limited|invite only|invitation only) beta|early access|비공개 베타|공개 베타|제한 베타|초대 베타)(?: |$)/u;
 const months = [
@@ -1250,6 +1272,11 @@ export function assertsUnsupportedReleaseScope(
           ? [`${count!.replace(/,/gu, '')} ${koreanUnits[unit as keyof typeof koreanUnits]} ${period}`]
           : []
       ),
+      ...Array.from(text.matchAll(expiryDuration), ([, count, unit]) => {
+        const word = expiryNumberWords.indexOf(count!.toLowerCase());
+        const duration = word >= 0 ? String(word + 1) : count!.replace(/,/gu, '');
+        return `${duration} ${unit!.toLowerCase().replace(/s$/u, '')} expiry`;
+      }),
     ];
   };
   const scopedQuotas = (excerpt: string) => {
@@ -1358,7 +1385,11 @@ const releaseMonthWords = new RegExp('\\bin (?:' + months.join('|').toLowerCase(
 
 function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = false): boolean {
   if (tail === undefined) return false;
-  const remaining = withoutReleaseScope(tail).replace(generalAudienceQualifier, '').replace(betaClosure, '').trim();
+  const remaining = withoutReleaseScope(tail)
+    .replace(generalAudienceQualifier, '')
+    .replace(betaClosure, '')
+    .replace(/\band (?:is |are )?no longer in (?:(?:private|public|limited|closed) )?beta$/u, '')
+    .trim();
   return (
     remaining === '' ||
     releaseDateWords.test(remaining) ||
@@ -1566,24 +1597,21 @@ function coversEarlierAvailabilityScope(
 function currentRelease(
   release: AvailabilityEvent,
   earlier: AvailabilityEvent,
-  sources: Map<string, NormalizedResearchSource>
+  getPublisherSource: (sourceId: string) => NormalizedResearchSource | undefined
 ): boolean {
   return (
     coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt) &&
-    releaseFollowsHold(release, earlier, sources)
+    releaseFollowsHold(release, earlier, getPublisherSource)
   );
 }
 
 function releaseFollowsHold(
   release: AvailabilityEvent,
   earlier: AvailabilityEvent,
-  sources: Map<string, NormalizedResearchSource>
+  getPublisherSource: (sourceId: string) => NormalizedResearchSource | undefined
 ): boolean {
-  if (
-    earlier.anchor.productScope !== 'TARGET' ||
-    sources.get(release.anchor.sourceId)?.relationToInput !== 'INPUT_HOST_MATCH'
-  )
-    return false;
+  const source = getPublisherSource(release.anchor.sourceId);
+  if (earlier.anchor.productScope !== 'TARGET' || !source) return false;
   const earlierIsForecast = earlier.stage === 'PLANNED';
 
   const releaseDate = datedEvent(release.eventExcerpt);
@@ -1648,14 +1676,11 @@ function releaseFollowsHold(
       /\bnow (?:generally available|available to all|released|launched)\b/iu.test(release.eventExcerpt));
   if (!transition) return false;
   if (release.anchor.sourceId === earlier.anchor.sourceId) {
-    const source = sources.get(release.anchor.sourceId);
-    const appearsLater =
-      source &&
-      [source.snippet, ...source.extraSnippets].some(passage => {
-        const text = normalizeReviewedResearchText(passage);
-        const earlierPosition = text.indexOf(earlier.eventExcerpt);
-        return earlierPosition >= 0 && text.indexOf(release.eventExcerpt) > earlierPosition;
-      });
+    const appearsLater = [source.snippet, ...source.extraSnippets].some(passage => {
+      const text = normalizeReviewedResearchText(passage);
+      const earlierPosition = text.indexOf(earlier.eventExcerpt);
+      return earlierPosition >= 0 && text.indexOf(release.eventExcerpt) > earlierPosition;
+    });
     if (appearsLater) return true;
   }
   return false;
@@ -1796,7 +1821,7 @@ function sourceContexts(
   source: NormalizedResearchSource,
   featureName: string,
   productNames: readonly string[],
-  sources: Map<string, NormalizedResearchSource>
+  getPublisherSource: (sourceId: string) => NormalizedResearchSource | undefined
 ): ClassifiedExcerpt[] {
   const displayedFeature = normalizeResearchFeatureName(featureName);
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
@@ -1872,6 +1897,7 @@ function sourceContexts(
         requiredPrivilege.test(statement) ||
         describesRollout(statement) ||
         qualifyingAudience.test(statement) ||
+        participationPrerequisite.test(statement) ||
         deniedAudience.test(statement) ||
         deniedAudienceByPredicate.test(statement) ||
         (statement !== lead &&
@@ -2093,7 +2119,7 @@ function sourceContexts(
               eventExcerpt,
               scopeExcerpt: excerptScope(betaDetailsStart(i), index, i),
             },
-            sources
+            getPublisherSource
           )
         )
           continue;
@@ -2172,8 +2198,15 @@ export function determineResearchFeatureAvailability(
   productNames: readonly string[],
   anchors: ResearchAvailabilityAnchor[],
   sources: Map<string, NormalizedResearchSource>,
+  inputHostname: string,
   isSiblingSource: (sourceUrl: string) => boolean
 ): AvailabilityDecision | undefined {
+  const publisher = inputHostname.replace(/^www\./u, '');
+  const getPublisherSource = (sourceId: string) => {
+    const source = sources.get(sourceId);
+    // Related hosts can contain independently published tenant content.
+    return source && new URL(source.url).hostname.replace(/^www\./u, '') === publisher ? source : undefined;
+  };
   const held: AvailabilityDecision[] = [];
   const releases: AvailabilityDecision[] = [];
   const separateScopes = new Map<string, Set<string>>();
@@ -2226,7 +2259,7 @@ export function determineResearchFeatureAvailability(
       }
       continue;
     }
-    const sourceEvidence = sourceContexts(anchor, source, featureName, productNames, sources);
+    const sourceEvidence = sourceContexts(anchor, source, featureName, productNames, getPublisherSource);
     inspectedSources.add(sourceId);
     if (!anchor.holdOnly) recordConditions(source, sourceEvidence);
     const heldComparisonDetails = anchor.holdOnly
@@ -2320,7 +2353,7 @@ export function determineResearchFeatureAvailability(
     if (inspectedSources.has(source.id) || isSiblingSource(source.url) || (!official && !officialReleaseDates.length))
       continue;
     const sourceAnchor = { sourceId: source.id, excerpt: '', productScope: 'TARGET' as const };
-    const contexts = sourceContexts(sourceAnchor, source, featureName, productNames, sources);
+    const contexts = sourceContexts(sourceAnchor, source, featureName, productNames, getPublisherSource);
     if (official) recordConditions(source, contexts);
     for (const { stage, excerpt, eventExcerpt, scopeExcerpt, targetEvidence } of contexts) {
       if (stage && stage !== 'RELEASED') {
@@ -2466,7 +2499,7 @@ export function determineResearchFeatureAvailability(
   const completedBetaScopes = new Map<AvailabilityDecision, Set<AvailabilityDecision>>();
   for (const earlier of held) {
     if (earlier.stage !== 'LIMITED_BETA') continue;
-    const later = scopedReleases.filter(({ release }) => releaseFollowsHold(release, earlier, sources));
+    const later = scopedReleases.filter(({ release }) => releaseFollowsHold(release, earlier, getPublisherSource));
     individuallyResolvedBetas.set(
       earlier,
       later
@@ -2512,11 +2545,11 @@ export function determineResearchFeatureAvailability(
               )
             )) ||
           completedBetaScopes.get(candidate)?.has(release) ||
-          (releaseFollowsHold(release, candidate, sources) &&
+          (releaseFollowsHold(release, candidate, getPublisherSource) &&
             individuallyResolvedBetas
               .get(candidate)
               ?.some(event => researchQuotePrecedesRelease(event.eventExcerpt, release.eventExcerpt))) ||
-          (releaseFollowsHold(release, candidate, sources) &&
+          (releaseFollowsHold(release, candidate, getPublisherSource) &&
             coversEarlierAvailabilityScope(release, candidate, releaseScope, roleEvidence) &&
             standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope, roleEvidence)))
       )

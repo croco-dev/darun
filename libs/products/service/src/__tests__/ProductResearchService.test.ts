@@ -2452,6 +2452,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(current?.summary).toBe(older.summary);
     });
 
+    it('requires current release evidence for an expiry limit first cited in beta', () => {
+      const expiry = 'Exports expire after seven days.';
+      const summary = 'Exports expire after 7 days.';
+      const prior = { original: beta + ' ' + expiry, excerpt: beta, summary };
+      expect(draft([prior, { original: release }]).features).toEqual([]);
+      const current = draft([prior, { original: release + ' ' + expiry, excerpt: release }]).features[0];
+      expect(current?.summary).toBe(summary);
+      expect(current?.availability?.stage).toBe('RELEASED');
+    });
+
     it('attributes a contrasting beta to the explicitly named sibling feature', () => {
       const prior = 'On March 1, 2020, Linear Search entered private beta for invited admins.';
       const original =
@@ -2487,6 +2497,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const original = beta + ' ' + detail;
       const result = draft([{ original, excerpt: beta, availabilityHold: 'LIMITED_BETA' }]);
       expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
+    it('discloses a plan prerequisite and the quota that follows it with the cited beta', () => {
+      const prerequisite = 'Customers must have the Business plan to participate.';
+      const quota = 'Each export is capped at 500 rows.';
+      const original = [beta, prerequisite, quota].join(' ');
+      const result = draft([{ original, excerpt: beta }]);
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
+    it('accepts a confirmed general release that says the beta has ended', () => {
+      const original =
+        'On April 2, 2020, Linear CSV export is generally available to all customers and is no longer in beta.';
+      const result = draft([{ original: scheduled }, { original }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
+    it('does not use a descendant publisher alone to clear a hold from the requested site', () => {
+      const report = { original: release, url: 'https://community.linear.app/posts/csv-export' };
+      const result = draft([{ original: scheduled }, report]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+      expect(draft([{ original: scheduled }, report, { original: release }]).features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
     });
 
     it.each([
