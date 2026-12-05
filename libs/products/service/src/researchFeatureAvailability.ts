@@ -3,7 +3,12 @@
 import type { NormalizedResearchSource, ResearchAnchor, ResearchFeatureAvailability } from '@darun/products-domain';
 import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 import { maskCalendarAbbreviationStops } from './productResearchFeatureScope';
-import { canonicalResearchRegion, researchRegionIncludes, researchRegionsOverlap } from './productResearchGeography';
+import {
+  canonicalResearchRegion,
+  quotedResearchRegionLabels,
+  researchRegionIncludes,
+  researchRegionsOverlap,
+} from './productResearchGeography';
 import {
   namedResearchPlanLabel,
   quotedKoreanScope,
@@ -56,7 +61,7 @@ const participationPlan = new RegExp(
   'giu'
 );
 const planned =
-  /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?|intends?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
+  /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?|intends?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const completedRollout = /completed (?:the |its )?rollout of/u;
 const completedGoLive = /(?:went live|(?:has|have) gone live)\b/iu;
 const currentGoLive = /(?:is|are) now live\b(?! (?:streaming|broadcasting)\b)/iu;
@@ -82,7 +87,10 @@ const plannedAvailability =
 const delayedAvailability =
   /\b(?:won[’']t|wouldn[’']t|will not|would not) (?:be (?:generally )?(?:available|accessible|offered|supported|released|launched)|launch|ship|go live) (?:until|before)\b/iu;
 const prospectiveAvailability =
-  /\b(?:will|would) be included (?:in|with|on|by)\b|\b(?:is|are|was|were) (?:still )?(?:under development|earmarked for [^.!?]{1,55}\b(?:launch|release|rollout))\b/iu;
+  /\b(?:will|would) be included (?:in|with|on|by)\b|\b(?:is|are|was|were) (?:still )?earmarked for [^.!?]{1,55}\b(?:launch|release|rollout)\b/iu;
+const developmentStatus =
+  /\b(?:is|are|was|were) (?:(?:still|currently) )?(?:in|under) development\b(?!\s+(?:branch|environment|mode)\b)/iu;
+const koreanPlannedDecision = /(?:선보이|(?:출시|공개|제공|지원|도입)\s*하)기로\s*(?:했|하였|정했|결정|합의|확정)/u;
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
@@ -373,6 +381,8 @@ export function classifyResearchFeatureAvailability(
     plannedAvailability.test(phaseText) ||
     delayedAvailability.test(phaseText) ||
     prospectiveAvailability.test(phaseText) ||
+    developmentStatus.test(phaseText) ||
+    koreanPlannedDecision.test(phaseText) ||
     projectedEvent.test(phaseText) ||
     unavailableYet.test(phaseText) ||
     plannedBeta.test(phaseText) ||
@@ -622,9 +632,12 @@ const koreanPlatformNames: Record<string, string> = {
 };
 const koreanPlatform = '(' + supportedPlatforms + '|' + Object.keys(koreanPlatformNames).join('|') + ')';
 const koreanPlatformQualifier = new RegExp(koreanPlatform + '\\s*(?:에서만|에서도|에서는|에서(?=\\s)|전용)', 'giu');
-const koreanExcludedPlatform = new RegExp(
-  String.raw`${koreanPlatform}\s*에서는?\s*(?:(?:아직|더 이상)\s*)?(?:(?:사용|이용)할\s*수\s*없|(?:제공|지원)되지\s*않)`,
-  'giu'
+const koreanAvailabilityDenial = String.raw`(?:(?:아직|더 이상)\s*)?(?:(?:사용|이용)할\s*수\s*없|(?:제공|지원)(?:되지|하지)\s*않)`;
+const koreanExcludedPlatform = new RegExp(String.raw`${koreanPlatform}\s*에서는?\s*${koreanAvailabilityDenial}`, 'giu');
+const koreanRegionLabels = quotedResearchRegionLabels.filter(label => /\p{Script=Hangul}/u.test(label)).join('|');
+const koreanExcludedRegion = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(${koreanRegionLabels})\s*(?:지역\s*)?에서는?\s*${koreanAvailabilityDenial}`,
+  'gu'
 );
 const regionalAudience =
   /\b(?:(?:to|for) all (?:users|customers|workspaces) in|only (?:available |offered )?in|(?:available|offered) only in) ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)|\b(?:available|offered) in ([\p{L}][\p{L} -]{1,45}?) only\b/giu;
@@ -659,7 +672,7 @@ function namedRegions(region: string): string[] {
 }
 
 function readScope(excerpt: string, includeParticipation = false) {
-  const korean = quotedKoreanScope(excerpt);
+  const korean = quotedKoreanScope(excerpt.replace(koreanExcludedRegion, ''));
   const availablePlatforms = excerpt.replace(excludedPlatform, '').replace(excludedPlatformAudience, '');
   const platforms = [
     ...Array.from(availablePlatforms.matchAll(platformQualifier)).flatMap(
@@ -720,9 +733,15 @@ function readExcludedScope(excerpt: string): string[][] {
       ),
     ],
     Array.from(excerpt.matchAll(excludedPlan), match => normalizeResearchFeatureName(match[1]!)),
-    Array.from(normalizeRegionAbbreviations(excerpt).matchAll(excludedRegion)).flatMap(match =>
-      namedRegions((match[1] ?? match[2])!)
-    ),
+    [
+      ...Array.from(normalizeRegionAbbreviations(excerpt).matchAll(excludedRegion)).flatMap(match =>
+        namedRegions((match[1] ?? match[2])!)
+      ),
+      ...Array.from(excerpt.matchAll(koreanExcludedRegion)).flatMap(([, label]) => {
+        const region = canonicalResearchRegion(label!);
+        return region ? [region] : [];
+      }),
+    ],
   ];
 }
 
@@ -1046,6 +1065,7 @@ function withoutReleaseScope(excerpt: string): string {
     .replace(excludedPlan, '')
     .replace(exclusivePlatform, '')
     .replace(koreanExcludedPlatform, '')
+    .replace(koreanExcludedRegion, '')
     .replace(koreanPlatformQualifier, '')
     .replace(standardPlanRestriction, '')
     .replace(participationPlan, '');
@@ -1849,7 +1869,11 @@ function namesResearchFeature(
       subject
     )?.[1];
   if (plannedObject && isFeatureObject(featurePredicate(plannedObject, feature))) return true;
-  const announcedObject = /^(?:(?:is|are) targeting|(?:has|have) scheduled) .+? for (.+)$/u.exec(subject)?.[1];
+  const announcedObject =
+    /^(?:(?:is|are) targeting|(?:has|have) scheduled) .+? for (.+)$/u.exec(subject)?.[1] ??
+    /^(?:announced|confirmed|set) .+?\b(?:launch|release|rollout|availability) (?:date|window|schedule) for (.+)$/u.exec(
+      subject
+    )?.[1];
   if (announcedObject && isFeatureObject(featurePredicate(announcedObject, feature))) return true;
   const offeredObject = /^(?:offers?|provides?|supports?) (?:its |the |our )?(.+)$/u.exec(subject)?.[1];
   return !!offeredObject && isFeatureObject(featurePredicate(offeredObject, feature));
