@@ -2028,9 +2028,27 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
   });
 }
 
-function findFeatureRelease(excerpt: string, featureName: string, products: readonly string[]): string | undefined {
+function findVerbatimFeatureRelease(
+  excerpt: string,
+  featureName: string,
+  products: readonly string[]
+): string | undefined {
   for (const product of products) {
     const proof = findFeatureReleaseForProduct(excerpt, featureName, product);
+    if (proof) return proof;
+  }
+}
+
+function findFeatureRelease(excerpt: string, featureName: string, products: readonly string[]): string | undefined {
+  const direct = findVerbatimFeatureRelease(excerpt, featureName, products);
+  if (direct) return direct;
+  if (!/\b(?:and|or)\b|;/iu.test(excerpt)) return;
+  const facts = researchFactsForFeature(excerpt, featureName, products);
+  if (facts === excerpt) return;
+  for (const clause of facts.split(releaseClauseBoundary)) {
+    const quotedClause = clause.trim();
+    if (!quotedClause || !excerpt.includes(quotedClause)) continue;
+    const proof = findVerbatimFeatureRelease(quotedClause, featureName, products);
     if (proof) return proof;
   }
 }
@@ -2384,7 +2402,10 @@ export function researchFactsForFeature(excerpt: string, featureName: string, pr
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
   const feature = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName));
   const owner = (clause: string) => {
-    if (namesResearchFeature(clause, feature, products) || findFeatureRelease(clause, featureName, productNames))
+    if (
+      namesResearchFeature(clause, feature, products) ||
+      findVerbatimFeatureRelease(clause, featureName, productNames)
+    )
       return 'target';
     const sentence = normalizeSentence(clause);
     const namedProduct = afterProduct(sentence, products);
@@ -2419,8 +2440,10 @@ export function researchFactsForFeature(excerpt: string, featureName: string, pr
       for (let index = 0; index < joins.length; index += 1) {
         const join = joins[index]!;
         const next = join.index + join[0].length;
-        if (owner(clause.slice(next, joins[index + 1]?.index))) {
-          parts.push(clause.slice(start, join.index));
+        const preceding = clause.slice(start, join.index);
+        const nextOwner = owner(clause.slice(next, joins[index + 1]?.index));
+        if (nextOwner === 'other' || (nextOwner === 'target' && owner(preceding) === 'other')) {
+          parts.push(preceding);
           start = next;
         }
       }

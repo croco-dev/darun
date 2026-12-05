@@ -1510,7 +1510,11 @@ export class ProductResearchService {
         );
       };
       const oldPrices = release
-        ? mergeAnchors('anchors').filter(
+        ? [
+            ...new Map(
+              [...mergeAnchors('anchors'), ...mergeAnchors('scopeAnchors')].map(anchor => [anchorKey(anchor), anchor])
+            ).values(),
+          ].filter(
             anchor =>
               (!!featurePriceClaim(anchor.excerpt, featureWords) || quotedPriceTerms(anchor.excerpt).length > 0) &&
               classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) !== 'RELEASED' &&
@@ -1533,7 +1537,7 @@ export class ProductResearchService {
         scope => attributableScopes.has(anchorKey(scope)) && (includedInRelease(scope) || !superseded(scope))
       );
       const unrelatedAnchors = new Set(release?.unrelatedCitationAnchors?.map(anchorKey));
-      const anchors = mergeAnchors('anchors', release ? [...activeScope, ...currentLaunchAnchors] : []);
+      const anchors = mergeAnchors('anchors', release ? [...activeScope, ...currentLaunchAnchors, ...oldPrices] : []);
       const currentAnchors = release && [
         ...currentLaunchAnchors,
         ...anchors.filter(

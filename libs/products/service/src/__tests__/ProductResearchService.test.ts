@@ -2305,21 +2305,26 @@ describe('ProductResearchService.buildDraftValidator', () => {
     );
 
     it.each([
-      ['CSV export: Private beta', 'is free.'],
-      ['March 15, 2020: CSV export update', 'is free.'],
-      ['March 15, 2020: CSV export update', 'is $5.'],
-    ])('keeps an undated price from a former beta page with the earlier evidence (%s %s)', (title, offer) => {
-      const then = `Linear CSV export ${offer}`;
-      const now = `On April 3, 2020, Linear CSV export ${offer}`;
-      const betaPage = { original: beta, title, extraSnippets: [then, now] };
-      const result = (summary: string, price: string) =>
-        draft([{ ...betaPage, summary }, { original: price, sourceIndex: 0 }, { original: release }]);
-      expect(result(`CSV export ${offer}`, then).features).toEqual([]);
-      const neutral = result('Export rows to CSV.', then).features[0];
-      expect(neutral?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toContain(then);
-      expect(neutral?.anchors.map(anchor => anchor.excerpt)).not.toContain(then);
-      expect(result(`CSV export ${offer}`, now).features[0]?.availability?.stage).toBe('RELEASED');
-    });
+      ['CSV export: Private beta', 'is free.', false],
+      ['March 15, 2020: CSV export update', 'is free.', false],
+      ['March 15, 2020: CSV export update', 'is $5.', false],
+      ['March 15, 2020: CSV export update', 'is $5.', true],
+    ])(
+      'keeps an undated price from a former beta page with earlier evidence (%s %s scope %s)',
+      (title, offer, scope) => {
+        const then = `Linear CSV export ${offer}`;
+        const now = `On April 3, 2020, Linear CSV export ${offer}`;
+        const betaPage = { original: beta, title, extraSnippets: [then, now] };
+        const result = (summary: string, price: string) =>
+          draft([{ ...betaPage, summary }, { original: price, sourceIndex: 0, scope }, { original: release }]);
+        expect(result(`CSV export ${offer}`, then).features).toEqual([]);
+        const neutral = result('Export rows to CSV.', then).features[0];
+        expect(neutral?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toContain(then);
+        expect(neutral?.anchors.map(anchor => anchor.excerpt)).not.toContain(then);
+        expect(neutral?.scopeAnchors?.map(anchor => anchor.excerpt)).not.toContain(then);
+        expect(result(`CSV export ${offer}`, now).features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    );
 
     it('ignores a sibling platform limitation inside a target quote', () => {
       const launch = 'On April 2, 2020, Linear released Activity alerts to all customers.';
@@ -2340,6 +2345,18 @@ describe('ProductResearchService.buildDraftValidator', () => {
         'Linear Activity alerts supports sending reminders and the Digest notifications are available on iOS.';
       const result = draft(
         [{ original: launch, summary: 'Send reminders.' }, { original: beta }, { original: quote }],
+        false,
+        'Activity alerts'
+      );
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: launch } });
+    });
+
+    it('keeps a confirmed launch when its sentence also describes another feature', () => {
+      const launch =
+        'On April 2, 2020, Linear released Activity alerts on Android, and Digest notifications are unsupported on Android.';
+      const beta = 'On March 1, 2020, Linear Activity alerts entered private beta on Android.';
+      const result = draft(
+        [{ original: launch, summary: 'Send reminders.' }, { original: beta }],
         false,
         'Activity alerts'
       );
