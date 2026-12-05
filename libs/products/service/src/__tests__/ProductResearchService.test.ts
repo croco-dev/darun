@@ -858,6 +858,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(prior);
     });
 
+    it('keeps the attached plan tied to the beta platform and region', () => {
+      const betaStart = 'On March 1, 2020, Linear CSV export entered private beta for Android in Canada.';
+      const prior = betaStart + ' Only workspace admins on the Enterprise plan can participate.';
+      const ios = 'On April 2, 2020, Linear launched CSV export for iOS on the Enterprise plan in Canada.';
+      const android = 'On June 2, 2020, Linear launched CSV export for Android on the Team plan in Canada.';
+      const result = draft([{ original: prior, excerpt: betaStart }, { original: ios }, { original: android }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(prior);
+    });
+
     it('reviews a completed scoped go-live after beta', () => {
       const ios = 'On April 2, 2020, Linear CSV export went live on iOS.';
       expect(draft([{ original: iosBeta }, { original: ios }]).features[0]?.availability).toMatchObject({

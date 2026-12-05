@@ -754,9 +754,20 @@ function scopeAllowsRelease(releases: readonly string[], earlier: string, canNar
   );
   const unrestricted = after.map(values => values.size === 0);
   const earlierScopes = researchAvailabilityStatements(earlier).map(statement => readScope(statement, true));
-  const connectedScopes = earlierScopes.some(scope => scope.filter(values => values.size > 0).length > 1)
-    ? earlierScopes
-    : [before];
+  // An attached qualifier applies across the beta unless a statement binds it to a specific combination.
+  const attached = before.map((values, index) =>
+    earlierScopes.some(scope => scope[index]!.size > 0 && scope.filter(part => part.size > 0).length > 1)
+      ? new Set<string>()
+      : values
+  );
+  const connectedScopes = earlierScopes.map(
+    ([platforms, plans, regions]) =>
+      [
+        platforms.size > 0 ? platforms : attached[0]!,
+        plans.size > 0 ? plans : attached[1]!,
+        regions.size > 0 ? regions : attached[2]!,
+      ] as const
+  );
   return connectedScopes.every(scope => coversScopeCombinations(scope, currentScopes, unrestricted));
 }
 
