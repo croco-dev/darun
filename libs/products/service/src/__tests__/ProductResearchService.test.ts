@@ -2473,6 +2473,40 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: prior }, { original: sameSubject }], false, 'Search').features).toEqual([]);
     });
 
+    it('keeps a sibling forecast from overriding a confirmed release in the same sentence', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export to all customers';
+      const original = launch + ', while PDF export is scheduled for May 1, 2020.';
+      const result = draft([{ original: scheduled }, { original, excerpt: launch }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
+    it('keeps an in-sentence platform exception with a confirmed release', () => {
+      const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS';
+      const original = launch + ', but it is not available on Android.';
+      const result = (summary: string) =>
+        draft([
+          { original: iosBeta, summary },
+          { original, excerpt: launch },
+        ]);
+      expect(result('CSV export is available on iOS.').features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: original },
+      });
+      expect(result('CSV export is available on Android.').features).toEqual([]);
+    });
+
+    it.each(['Linear CSV export is exclusive to beta testers.', 'Linear CSV export (Beta) lets you select columns.'])(
+      'retains explicit beta markers when the model omits the hold (%s)',
+      original => {
+        const result = draft([{ original, summary: 'Export issue rows to CSV.' }]);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+          stage: 'LIMITED_BETA',
+          anchor: { excerpt: original },
+        });
+      }
+    );
+
     it('retains a regional beta named in contrast to an unqualified launch', () => {
       const previous = 'On March 1, 2020, Linear CSV export entered private beta in California.';
       const launch = 'On April 2, 2020, Linear launched CSV export';
@@ -2527,6 +2561,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it.each([
       'On January 1, 2020, Linear teased CSV export for release in March 2020.',
       'Linear is preparing CSV export for a March 2020 launch.',
+      'Linear CSV export won’t be available until March 2020.',
       'Linear confirmed that CSV export launches soon.',
       'Linear CSV export is available to existing customers starting March 1, 2020.',
       'Linear CSV export is available for existing customers starting next month.',

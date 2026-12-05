@@ -38,7 +38,7 @@ const generalAvailabilityTransition =
 const followsEarlierStage =
   /\b(?:after (?:the )?(?:(?:private|public|limited) )?(?:beta|announcement|preview)|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)/iu;
 const beta =
-  /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|(?:closed|invitation[- ]only) (?:testing|trial|pilot) (?:cohort|group|program)|preview channel|as a preview)\b|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
+  /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|(?:closed|invitation[- ]only) (?:testing|trial|pilot) (?:cohort|group|program)|preview channel|as a preview)\b|\b(?:available|accessible|offered|open|exclusive|limited|restricted) (?:only )?(?:to|for) (?:the |invited )?beta (?:testers?|participants?|users?)\b|\(\s*beta\s*\)|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
 const betaEntry =
   /\b(?:entered|started|began|opened|launched) (?:an? |the )?(?:(?:private|public|limited|closed|open) )?beta\b|베타(?:를)?\s*(?:시작|개시)/iu;
 const betaAudience =
@@ -76,6 +76,8 @@ const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|cust
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
 const plannedAvailability =
   /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:projected|anticipated|forecast(?:ed)?) to (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b|\b(?:may|might|could|should) (?:release|launch|ship|debut|introduce|roll out|go live|become (?:generally )?available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
+const delayedAvailability =
+  /\b(?:won[’']t|wouldn[’']t|will not|would not) (?:be (?:generally )?(?:available|accessible|offered|supported|released|launched)|launch|ship|go live) (?:until|before)\b/iu;
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
@@ -259,18 +261,22 @@ const scopedAvailabilityPredicate =
 const audienceSubject =
   /^(?:the|this|that|it|its|another|some|any|all|on|in|free|pro|team|plus|premium|enterprise|mobile|desktop)\b|\b(?:users?|customers?|subscribers?|participants?|testers?|admins?|administrators?|owners?|teams?|members?|workspaces?|accounts?|organizations?|plans?|tiers?|regions?|cohorts?|developers?|employees?|contractors?|staff|partners?|guests?)\b/u;
 
-function withoutSiblingBeta(excerpt: string, featureName: string | undefined): string {
-  if (!featureName) return excerpt;
+function contrastedRelease(excerpt: string, featureName: string | undefined) {
+  if (!featureName) return;
   const [release, other, ...rest] = excerpt.split(contrast);
-  if (!release || !other || rest.length || !(released.test(release) || availableToEveryone.test(release)))
-    return excerpt;
-  const phase =
-    /^(.+?) (?:is|are|remains?|stays?) (?:still )?(?:in )?(?:an? )?(?:(?:private|public|limited|closed) )?beta\b/iu.exec(
-      other
-    );
-  if (!phase) return excerpt;
+  if (!release || !other || rest.length || !(released.test(release) || availableToEveryone.test(release))) return;
+  const qualification = other.trim().replace(/^(?:it|this feature)\s+/iu, '');
+  if (
+    scopedAvailabilityPredicate.test(qualification.toLowerCase()) &&
+    readExcludedScope(qualification).some(values => values.length > 0)
+  )
+    return { event: release.trim(), includesException: true };
+  const predicate = /\b(?:is|are|remains?|stays?|will|would|launches|ships|goes live)\b/iu.exec(other);
+  if (!predicate) return;
+  const phase = classifyResearchFeatureAvailability(other);
+  if (phase !== 'LIMITED_BETA' && phase !== 'PLANNED') return;
   const feature = normalizeResearchFeatureName(featureName);
-  const subject = phase[1]!.trim();
+  const subject = other.slice(0, predicate.index).trim();
   const sibling = normalizeResearchFeatureName(subject);
   if (
     !/^\p{Lu}/u.test(subject) ||
@@ -281,16 +287,16 @@ function withoutSiblingBeta(excerpt: string, featureName: string | undefined): s
     (!generalAudienceQualifier.test(release) && !hasResearchAvailabilityScope(release)) ||
     !(' ' + normalizeResearchFeatureName(release) + ' ').includes(' ' + feature + ' ')
   ) {
-    return excerpt;
+    return;
   }
-  return release.trim();
+  return { event: release.trim(), includesException: false };
 }
 
 export function classifyResearchFeatureAvailability(
   excerpt: string,
   featureName?: string
 ): ResearchFeatureAvailability['stage'] | undefined {
-  excerpt = withoutSiblingBeta(excerpt, featureName);
+  excerpt = contrastedRelease(excerpt, featureName)?.event ?? excerpt;
   const name = featureName?.trim();
   const literalName =
     name &&
@@ -351,6 +357,7 @@ export function classifyResearchFeatureAvailability(
   if (
     planned.test(phaseText) ||
     plannedAvailability.test(phaseText) ||
+    delayedAvailability.test(phaseText) ||
     projectedEvent.test(phaseText) ||
     unavailableYet.test(phaseText) ||
     plannedBeta.test(phaseText) ||
@@ -524,7 +531,9 @@ export function featureNameWithoutAvailabilityLabel(name: string): string {
       .replace(featurePlatformLabel, '')
       .replace(/\s*[(（]([^()（）]+)[)）]$/u, (label, content: string) => {
         const normalized = normalizeResearchFeatureName(content);
-        return betaLabel.test(normalized) && /(?:beta|early access|베타)$/u.test(normalized) ? '' : label;
+        return normalized === 'beta' || (betaLabel.test(normalized) && /(?:beta|early access|베타)$/u.test(normalized))
+          ? ''
+          : label;
       }) || name
   );
 }
@@ -1424,7 +1433,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
   const feature = normalizeResearchFeatureName(featureName);
   if (!product || !feature) return;
 
-  const clauses = withoutSiblingBeta(excerpt, featureName).split(contrast);
+  const clauses = (contrastedRelease(excerpt, featureName)?.event ?? excerpt).split(contrast);
   if (clauses.length > 1 && (clauses.length !== 2 || !historicalBeta.test(clauses[0]!))) return;
   if (clauses.length === 2) {
     const betaSubject = afterProduct(normalizeSentence(clauses[0]!), [product]);
@@ -2095,8 +2104,9 @@ function sourceContexts(
         }
       }
       const fullScope = excerptScope(index, releaseEnd, index);
+      const exception = contrastedRelease(sentence, featureName)?.includesException;
       const releaseScope =
-        proof && fullScope.startsWith(sentence) ? proof + fullScope.slice(sentence.length) : fullScope;
+        proof && !exception && fullScope.startsWith(sentence) ? proof + fullScope.slice(sentence.length) : fullScope;
       for (let i = index - 1; i >= 0; i--) {
         const previous = stages[i];
         const eventExcerpt = parts[i]!;

@@ -270,7 +270,8 @@ suite('feature research through Apollo and PostgreSQL', () => {
         job: { result: { features: [{ name: 'Pinned filters' }, { name: 'Reminder changes' }] } },
       },
     });
-    expect((await apply(jobId, [update])).errors).toBeUndefined();
+    expect((await apply(jobId, [{ ...add, proposal: 2 }])).errors?.[0]?.extensions?.code).toBe('product/invalid-args');
+    expect((await apply(jobId, [update, add])).errors).toBeUndefined();
     const current = await run(currentQuery, { jobId });
     expect(current.errors).toBeUndefined();
     expect(current.data).toEqual({
@@ -301,14 +302,18 @@ suite('feature research through Apollo and PostgreSQL', () => {
           },
         },
         latestApplied: {
-          changes: [{ after: { name: 'Pinned filters', summary: documentation.summary } }],
-          sources: [{ snippet: released }, { snippet: documentation.excerpt }],
+          changes: [
+            { after: { name: 'Pinned filters', summary: documentation.summary } },
+            { after: { name: 'Reminder changes', summary: excerpts[2]! } },
+          ],
+          sources: [{ snippet: released }, { snippet: excerpts[2]! }, { snippet: documentation.excerpt }],
         },
       },
     });
     const evidence = await assembler.assemble('product-a');
     expect(evidence.evidence.items.flatMap(item => (item.kind === 'research' ? [item.snippet] : []))).toEqual([
       released,
+      excerpts[2]!,
       documentation.excerpt,
     ]);
   });
