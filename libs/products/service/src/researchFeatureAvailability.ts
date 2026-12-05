@@ -80,7 +80,7 @@ const released = new RegExp(
   'iu'
 );
 const universalAudience =
-  /(?:all (?:of (?:its|the) )?(?:users|customers|workspaces)|(?:every|each) (?:user|customer|workspace)|everyone|everybody|anyone|anybody|the public)/
+  /(?:(?:all (?:of )?|100(?:\.0+)?\s*(?:%|percent|per cent) of )(?:(?:its|the) )?(?:users|customers|accounts|workspaces)|(?:every|each) (?:user|customer|account|workspace)|everyone|everybody|anyone|anybody|the public)/
     .source;
 const availableToEveryone = new RegExp('\\bavailable (?:to|for) ' + universalAudience + '\\b', 'iu');
 const introducedToEveryone = new RegExp(String.raw`\bintroduced [^.!?]{1,100} (?:to|for) ${universalAudience}\b`, 'iu');
@@ -229,7 +229,7 @@ const regionNamedByAudience = new RegExp(
 );
 const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
 const deniedAudience = new RegExp(
-  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) (?:(?:currently |explicitly )?excluded|not (?:yet )?(?:eligible|included))|(?:cannot|can't) (?:access|use|participate)|(?:have|has) no access|(?:do|does) not (?:yet )?have access|(?:don[’']t|doesn[’']t) (?:yet )?have access)\b`,
+  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) (?:(?:currently |explicitly )?excluded|not (?:yet )?(?:eligible|included))|(?:cannot|can not|can[’']t|may not|(?:is|are) not (?:allowed|permitted) to) (?:access|use|participate)|(?:have|has) no access|(?:do|does) not (?:yet )?have access|(?:don[’']t|doesn[’']t) (?:yet )?have access)\b`,
   'iu'
 );
 const deniedAudienceByPredicate = new RegExp(
@@ -974,7 +974,7 @@ function statedAccessRoles(statement: string): string[] {
 function addressesAllRoles(statement: string): boolean {
   return [unrestrictedAudience, universalAccess, koreanUniversalAccess].some(pattern => {
     const audience = pattern.exec(statement)?.[0];
-    return audience && !/\bworkspaces?\b|워크스페이스/iu.test(audience);
+    return audience && !/\b(?:accounts?|workspaces?)\b|워크스페이스/iu.test(audience);
   });
 }
 
@@ -1062,7 +1062,16 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[], requi
     const specific = available.filter(({ namesPlatform }) => namesPlatform);
     const applicable = specific.length > 0 ? specific : available;
     const denied = available.flatMap(candidate => candidate.denied);
-    if (denied.length > 0 && (unrestricted || denied.includes('all') || claimed.some(role => denied.includes(role))))
+    if (
+      denied.length > 0 &&
+      (unrestricted ||
+        denied.some(
+          role =>
+            role === 'all' ||
+            claimed.includes(role) ||
+            (role.startsWith('non-') && claimed.some(claimedRole => role !== `non-${claimedRole}`))
+        ))
+    )
       return false;
     const roles = applicable.flatMap(candidate => candidate.roles);
     if (applicable.length === 0) return betaAudienceOnly || !requireNamedAccessEvidence || claimed.length === 0;
@@ -1413,18 +1422,20 @@ export function assertsUnsupportedReleaseConditions(
       )
         return true;
     }
-    if (index === 2 && values.size > 0) {
-      const excludedRegions = attributable.flatMap(({ excerpt }) =>
+    if (values.size > 0) {
+      const applicableExclusions = attributable.flatMap(({ excerpt }) =>
         releaseScopeStatements(excerpt, true)
           .filter(statement => scopeContextsOverlap(assertedScope, readScope(statement, true), index))
           .flatMap(statement => readExcludedScope(statement)[index]!)
       );
       if (
         [...values].some(value =>
-          excludedRegions.some(
+          applicableExclusions.some(
             excluded =>
-              researchRegionIncludes(excluded, value) ||
-              (researchRegionsOverlap(value, excluded) && !coversScopeValue(claimedExclusions[index]!, excluded, index))
+              scopeValueIncludes(excluded, value, index) ||
+              (index === 2 &&
+                researchRegionsOverlap(value, excluded) &&
+                !coversScopeValue(claimedExclusions[index]!, excluded, index))
           )
         )
       )
@@ -1703,7 +1714,9 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
   }
   return clauses.find(clause => {
     if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
-    const datedClause = normalizeDayFirstDate(beforeCapabilityOutcome(clause.trim())).replace(leadingDate, '');
+    const datedClause = normalizeDayFirstDate(beforeCapabilityOutcome(clause.trim()))
+      .replace(leadingDate, '')
+      .replace(/(?<![\d.])\b100(?:\.0+)?\s*%(?= of )/giu, '100 percent');
     const text = normalizeResearchFeatureName(
       datedClause
         .replace(generalAvailabilityLabel, '')
