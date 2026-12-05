@@ -689,6 +689,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear is to launch CSV export before the end of 2020.',
       'Linear plans on adding CSV export in March 2020.',
       'Linear was targeting a March 2020 launch for CSV export.',
+      'Linear is aiming for a March 2020 launch of CSV export.',
+      'Starting March 1, 2020, Linear customers will be able to use CSV export.',
       'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
@@ -1035,6 +1037,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(current?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
+    it('uses verified scopes for older launches that are still available', () => {
+      const ios =
+        'On April 2, 2020, Linear CSV export was in private beta on Android, but is now generally available on iOS.';
+      const windows = 'On June 2, 2020, Linear launched CSV export for Windows.';
+      const result = (summary: string) => draft([{ original: windows, summary }, { original: ios }]);
+      expect(result('CSV export is available on Android.').features).toEqual([]);
+      const supported = result('CSV export is available on iOS.').features[0];
+      expect(supported?.availability?.stage).toBe('RELEASED');
+      expect(supported?.anchors).toContainEqual(expect.objectContaining({ excerpt: ios }));
+    });
+
+    it('requires an asserted release date to match current release evidence', () => {
+      const result = (summary: string) => draft([{ original: release, summary }]);
+      expect(result('CSV export was released on May 2, 2020.').features).toEqual([]);
+      expect(result('CSV export was released on April 2, 2020.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('only applies the quota quoted for the claimed release scope', () => {
       const ios =
         'On April 2, 2020, Linear officially launched CSV export for iOS, with a maximum of 500 rows per export.';
@@ -1101,7 +1120,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const price = 'Linear CSV export costs $2 per year.';
       const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
       expect(result('CSV export costs $2 per month.').features).toEqual([]);
+      expect(result('CSV export is $5 per month.').features).toEqual([]);
+      expect(draft([{ original: release, summary: 'CSV export is available for $99 per month.' }]).features).toEqual(
+        []
+      );
       expect(result('CSV export costs $2 annually.').features[0]?.availability?.stage).toBe('RELEASED');
+      expect(result('CSV export is $2 annually.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('requires a release quote to support an exclusive platform claim', () => {
@@ -1134,9 +1158,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: release, summary: korean }]).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('checks Korean platform denials against a prior beta and released feature copy', () => {
+    it.each(['Android에서', 'Android에서는'])('checks Korean platform denials against a prior beta (%s)', platform => {
       const launch = 'Linear는 2020년 4월 2일에 CSV export를 정식 출시했습니다.';
-      const denial = '이 기능은 Android에서 사용할 수 없습니다.';
+      const denial = `이 기능은 ${platform} 사용할 수 없습니다.`;
       const current = { original: launch + ' ' + denial, excerpt: launch };
       expect(draft([current, { original: androidBeta }]).heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
       const contradicted = draft([{ ...current, summary: 'CSV export는 Android에서 사용할 수 있습니다.' }]);
@@ -3072,6 +3096,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Beta participation is restricted to invited workspace administrators.',
       'Invitations are sent to workspace owners only.',
       'Enrollment is restricted to workspace owners.',
+      'An invitation is required for workspace administrators.',
       'Canadian workspace admins may participate and export up to 500 rows per day.',
     ])('keeps the beta audience and its following limit with a clipped citation (%s)', access => {
       const original = [beta, access, 'The daily limit is 500 rows per workspace.'].join(' ');

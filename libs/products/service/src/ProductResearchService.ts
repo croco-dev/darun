@@ -1331,14 +1331,25 @@ export class ProductResearchService {
       const releaseConditionKeys = new Set(release?.releaseScopes?.map(anchorKey));
       const currentEvidence =
         release && currentAnchors
-          ? currentAnchors.map((anchor, index) => {
+          ? currentAnchors.flatMap((anchor, index) => {
               const releaseScope = release.scopeExcerpt ?? release.eventExcerpt;
-              if (index === 0) return { ...anchor, excerpt: releaseScope };
+              if (index === 0) return [{ ...anchor, excerpt: releaseScope }];
+              const matchingReleases = release.currentReleases?.filter(
+                current =>
+                  current.anchor.sourceId === anchor.sourceId &&
+                  (current.anchor.excerpt.includes(anchor.excerpt) || anchor.excerpt.includes(current.anchor.excerpt))
+              );
+              if (matchingReleases?.length) {
+                return matchingReleases.map(current => ({
+                  ...current.anchor,
+                  excerpt: current.scopeExcerpt ?? current.eventExcerpt,
+                }));
+              }
               // An attached condition inherits its launch's scope when it does not name one.
               if (releaseConditionKeys.has(anchorKey(anchor)) && !hasResearchAvailabilityScope(anchor.excerpt)) {
-                return { ...anchor, excerpt: releaseScope + ' ' + anchor.excerpt };
+                return [{ ...anchor, excerpt: releaseScope + ' ' + anchor.excerpt }];
               }
-              return anchor;
+              return [anchor];
             })
           : [];
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
@@ -1361,13 +1372,13 @@ export class ProductResearchService {
         if (copyStage !== undefined && copyStage !== 'RELEASED') return;
         const claimedPrice =
           featurePriceClaim(copy.summary, featureWords) ?? featurePriceClaim(copy.name, featureWords);
-        if (claimedPrice) {
-          const claimedTerms = quotedPriceTerms(copy.name + ' ' + copy.summary);
+        const claimedTerms = quotedPriceTerms(copy.name + ' ' + copy.summary);
+        if (claimedPrice || claimedTerms.length > 0) {
           const priceEvidence = currentEvidence.flatMap(anchor =>
             anchor.productScope === 'TARGET'
               ? researchAvailabilityStatements(anchor.excerpt)
                   .filter(excerpt => {
-                    if (featurePriceClaim(excerpt, featureWords) !== claimedPrice) return false;
+                    if (claimedPrice && featurePriceClaim(excerpt, featureWords) !== claimedPrice) return false;
                     if (claimedTerms.length === 0) return true;
                     const supportedTerms = quotedPriceTerms(excerpt);
                     return claimedTerms.every(term => supportedTerms.includes(term));
