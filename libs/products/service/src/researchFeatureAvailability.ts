@@ -2532,8 +2532,9 @@ function sourceContexts(
     const parts = segments.map(item => text.slice(item.index, item.index + item.segment.length).trim());
     const quote = (start: number, end: number) =>
       text.slice(segments[start]!.index, segments[end]?.index ?? text.length).trim();
-    const stages = parts.map(part => classifyResearchFeatureAvailability(part, featureName));
-    const betaFeatures = parts.map((part, index) => {
+    const featureParts = parts.map(part => researchFactsForFeature(part, featureName, productNames));
+    const stages = featureParts.map(part => classifyResearchFeatureAvailability(part, featureName));
+    const betaFeatures = featureParts.map((part, index) => {
       if (stages[index] !== 'LIMITED_BETA') return;
       const statement = normalizeDayFirstDate(part).replace(leadingDate, '');
       const target = frontedBetaFeature.exec(statement)?.[1] ?? betaParticipationFeature.exec(statement)?.[1];
@@ -2544,7 +2545,7 @@ function sourceContexts(
       if (audienceSubject.test(subject) || namedRegions(subject).length > 0 || subject.match(platformName)) return;
       return 'SIBLING';
     });
-    const scopeParts = parts.map((part, index) =>
+    const scopeParts = featureParts.map((part, index) =>
       stages[index] === 'LIMITED_BETA' ? (betaInMixedAvailability(part, featureName) ?? part) : part
     );
     const releaseProofs = parts.map((part, index) => {
@@ -2558,7 +2559,7 @@ function sourceContexts(
         namesFeature(parts[index - 1]!, true);
       return findFeatureRelease(part, featureName, publisherSubject ? [...productNames, 'we'] : productNames)?.trim();
     });
-    const related = parts.map(
+    const related = featureParts.map(
       (part, index) =>
         betaFeatures[index] === 'TARGET' ||
         (betaFeatures[index] !== 'SIBLING' && (namesFeature(part) || !!releaseProofs[index]))
@@ -2628,13 +2629,14 @@ function sourceContexts(
     });
     const isAttached = (i: number) => attached[i];
     const contributesScope = hasResearchAvailabilityScope;
-    const excerptScope = (start: number, stop: number, event: number) =>
+    const excerptScope = (start: number, stop: number, event: number, chronology?: EventChronology) =>
       scopeParts
         .slice(start, stop)
         .filter((part, offset) => {
           const position = start + offset;
           if (position === event) return true;
           if (stages[event] === 'LIMITED_BETA' && stages[position] === 'PLANNED') return false;
+          if (chronology && researchEvidencePrecedes(part, chronology)) return false;
           return isAttached(position) && (!releaseProofs[event] || !formerAccess(part));
         })
         .join(' ');
@@ -2818,10 +2820,10 @@ function sourceContexts(
         stage === 'RELEASED' ? (unambiguousCitation ? releaseProofs[index] : directReleaseProof) : undefined;
       const titleReleaseDate =
         proof && titledRelease && datedTitle && titleCorroboratesRelease(titledRelease, proof) ? datedTitle : undefined;
+      const releaseChronology = proof ? { eventExcerpt: proof, titleReleaseDate } : undefined;
       let releaseStart = index;
       let releaseEnd = index + 1;
-      if (proof) {
-        const releaseChronology = { eventExcerpt: proof, titleReleaseDate };
+      if (releaseChronology) {
         for (let i = index - 1; i >= 0; i--) {
           const condition = parts[i]!;
           if (
@@ -2843,10 +2845,13 @@ function sourceContexts(
             releaseEnd = i + 1;
         }
       }
-      const fullScope = excerptScope(releaseStart, releaseEnd, index);
-      const exception = contrastedRelease(sentence, featureName)?.includesException;
+      const fullScope = excerptScope(releaseStart, releaseEnd, index, releaseChronology);
+      const targetSentence = featureParts[index]!;
+      const exception = contrastedRelease(targetSentence, featureName)?.includesException;
       const releaseScope =
-        proof && !exception && fullScope.startsWith(sentence) ? proof + fullScope.slice(sentence.length) : fullScope;
+        proof && !exception && fullScope.startsWith(targetSentence)
+          ? proof + fullScope.slice(targetSentence.length)
+          : fullScope;
       for (let i = index - 1; i >= 0; i--) {
         const previous = stages[i];
         const eventExcerpt = scopeParts[i]!;

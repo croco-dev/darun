@@ -1533,9 +1533,8 @@ export class ProductResearchService {
         ...candidates.flatMap(candidate => candidate.availabilityAnchors.map(anchorKey)),
         ...recoveredScope.map(anchorKey),
       ]);
-      const activeScope = scopeAnchors.filter(
-        scope => attributableScopes.has(anchorKey(scope)) && (includedInRelease(scope) || !superseded(scope))
-      );
+      const ownedScope = scopeAnchors.filter(scope => attributableScopes.has(anchorKey(scope)));
+      const activeScope = ownedScope.filter(scope => includedInRelease(scope) || !superseded(scope));
       const unrelatedAnchors = new Set(release?.unrelatedCitationAnchors?.map(anchorKey));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, ...currentLaunchAnchors, ...oldPrices] : []);
       const currentAnchors = release && [
@@ -1759,7 +1758,7 @@ export class ProductResearchService {
         ...(releaseCopy ?? selected),
         ...(input.compareFeatureSources !== false ? { sourceComparisons: [...sourceComparisons.values()] } : {}),
         anchors: currentAnchors && isReleased ? currentAnchors : mergeAnchors('anchors'),
-        scopeAnchors: isReleased ? activeScope : mergeAnchors('scopeAnchors'),
+        scopeAnchors: isReleased ? activeScope : ownedScope,
         availability: {
           stage,
           anchor: availability?.anchor ?? selected.anchors[0]!,

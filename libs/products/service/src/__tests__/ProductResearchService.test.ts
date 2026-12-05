@@ -2351,16 +2351,29 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: launch } });
     });
 
-    it('keeps a confirmed launch when its sentence also describes another feature', () => {
-      const launch =
-        'On April 2, 2020, Linear released Activity alerts on Android, and Digest notifications are unsupported on Android.';
-      const beta = 'On March 1, 2020, Linear Activity alerts entered private beta on Android.';
-      const result = draft(
-        [{ original: launch, summary: 'Send reminders.' }, { original: beta }],
-        false,
-        'Activity alerts'
-      );
-      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: launch } });
+    it.each(['are unsupported on Android', 'remain in private beta'])(
+      'keeps a confirmed launch when its sentence also describes another feature (%s)',
+      sibling => {
+        const launch = `On April 2, 2020, Linear released Activity alerts on Android, and Digest notifications ${sibling}.`;
+        const beta = 'On March 1, 2020, Linear Activity alerts entered private beta on Android.';
+        const result = draft(
+          [{ original: launch, summary: 'Send reminders.' }, { original: beta }],
+          false,
+          'Activity alerts'
+        );
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: launch } });
+      }
+    );
+
+    it('does not use a dated price from before release when it follows the launch sentence', () => {
+      const summary = 'CSV export is $5.';
+      const present = (date: string) =>
+        draft([
+          { original: `${release} On ${date}, Linear CSV export is $5.`, excerpt: release, summary },
+          { original: beta },
+        ]);
+      expect(present('March 19, 2020').features).toEqual([]);
+      expect(present('April 3, 2020').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('checks that negative platform claims agree with current release evidence', () => {
@@ -3922,13 +3935,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
-    it('does not attach a scope citation for a different feature to the release', () => {
+    it('does not attach a scope citation for a different feature to a release or a held beta', () => {
       const otherFeature = 'Linear Timeline is available only for customers on the Enterprise plan.';
       const feature = draft([{ original: beta }, { original: release }, { original: otherFeature, scope: true }])
         .features[0];
       expect(feature?.availability?.stage).toBe('RELEASED');
       expect(feature?.anchors.map(anchor => anchor.excerpt)).toEqual([release]);
       expect(feature?.scopeAnchors).toEqual([]);
+      const held = draft([{ original: beta }, { original: otherFeature, scope: true }]).heldFeatures?.[0];
+      expect(held?.availability?.stage).toBe('LIMITED_BETA');
+      expect(held?.scopeAnchors).toEqual([]);
     });
 
     it('does not apply scope from a different feature with the same name prefix', () => {
