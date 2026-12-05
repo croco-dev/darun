@@ -2433,6 +2433,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const scope = 'Linear CSV export is available on iOS only.';
       const announcement = { original: release, extraSnippets: [scope] };
       expect(draft([{ original: androidBeta }, announcement]).features).toEqual([]);
+      const leadingScope = { original: scope, extraSnippets: [release], excerpt: release };
+      expect(draft([{ original: androidBeta }, leadingScope]).features).toEqual([]);
       const excluded = { original: release, extraSnippets: ['Linear CSV export is not available on Android.'] };
       expect(draft([{ original: androidBeta }, excluded]).features).toEqual([]);
       expect(draft([{ original: iosBeta }, announcement]).features[0]).toMatchObject({
@@ -2594,6 +2596,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
+    it('uses a release whose object describes the cited feature as new', () => {
+      const original = 'On April 2, 2020, Linear released the new CSV export feature to all customers.';
+      const result = draft([{ original: scheduled }, { original }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
+    it('does not mistake search targets in early access for the search feature’s own status', () => {
+      const original = 'Linear Release tracker lets teams search early access builds.';
+      const result = draft([{ original, summary: 'Search builds.' }], false, 'Release tracker');
+      expect(result.features[0]?.availability).toBeUndefined();
+      expect(result.features).toHaveLength(1);
+    });
+
     it('uses the same-site changelog for a localized product landing page', () => {
       const result = draft(
         [{ original: beta }, { original: release }],
@@ -2623,6 +2638,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is earmarked for a March 2020 launch.',
       'On March 1, 2020, Linear CSV export was still under development.',
       'On March 1, 2020, Linear CSV export was still in development.',
+      'Linear CSV export launches on 03/01/2025.',
       'Linear confirmed that CSV export launches soon.',
       'Linear CSV export is available to existing customers starting March 1, 2020.',
       'Linear CSV export is available for existing customers starting next month.',
@@ -3917,6 +3933,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         '한 번에 500행까지만 내보낼 수 있습니다.',
         '한 번에 최대 500행을 내보낼 수 있습니다.',
         'Each export is capped at 500 rows.',
+        'A file may contain at most 500 rows.',
         'Use is capped at 500 rows per day.',
         'The output file cannot exceed 50 MB.',
         'No more than 500 rows may be exported each day.',
@@ -4075,6 +4092,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
         stage: 'LIMITED_BETA',
         anchor: { excerpt: title },
       });
+    });
+
+    it('retains a beta cap in the first search excerpt when the model cites a later excerpt', () => {
+      const cap = 'Linear CSV export is capped at 500 rows per day.';
+      const result = draft([{ original: cap, extraSnippets: [beta], excerpt: beta }]);
+      const held = result.heldFeatures?.[0];
+      expect(held?.availability?.stage).toBe('LIMITED_BETA');
+      expect(held?.anchors).toEqual(expect.arrayContaining([expect.objectContaining({ excerpt: cap })]));
     });
 
     it.each([
@@ -4612,6 +4637,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
     },
     { path: 'board', releasePath: 'other-owner/board', hasForecast: true, hasOtherBeta: false, eligible: false },
     { path: 'board', releasePath: 'board', hasForecast: true, hasOtherBeta: false, eligible: true },
+    {
+      path: 'products/board',
+      releasePath: 'other-owner/board',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: false,
+    },
+    { path: 'products/board', releasePath: 'products/board', hasForecast: true, hasOtherBeta: false, eligible: true },
   ])(
     '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($path, $releasePath, $hasForecast, $hasOtherBeta)',
     ({ path, releasePath, hasForecast, hasOtherBeta, eligible }) => {

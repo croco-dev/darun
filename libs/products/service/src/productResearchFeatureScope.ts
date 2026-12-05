@@ -311,8 +311,9 @@ export function createFeatureProductScope(
   const localizedHostPage =
     displayName === hostProductName &&
     /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/iu.test(pathSegments[0] ?? '');
+  const sitePublisherIsNamed = explicit && (displayName === hostProductName || (isBrandedAlias && sourceNamedAlias));
   const needsPublisherPath =
-    !explicit &&
+    !sitePublisherIsNamed &&
     !localizedHostPage &&
     (pathSegments.length > 1 ||
       (!!pathName && pathName !== hostProductName && identitySources.some(directlyIdentifiesRequestedPage)));

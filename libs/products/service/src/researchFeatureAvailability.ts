@@ -206,6 +206,7 @@ const deniedAudienceByPredicate = new RegExp(
 );
 const genericUsageSubject =
   /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+|최대\s*\d)/iu;
+const singularUsageSubject = /^an? (?:file|download|export|upload|request) (?:can|may|must|cannot|is|has)\b/iu;
 const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
 const koreanQualifyingAudience =
@@ -248,6 +249,8 @@ const shortDate = new RegExp(
 );
 const koreanDayMonth = /\b\d{1,2}월\s*\d{1,2}일/u;
 const numericDate = /\b(20\d{2})[-./](\d{1,2})[-./](\d{1,2})\b|\b(20\d{2})년\s*(\d{1,2})월(?:\s*(\d{1,2})일)?/u;
+// Recognize the form as a forecast without guessing the order of day and month.
+const yearLastNumericDate = /\b\d{1,2}\/\d{1,2}\/20\d{2}\b/u;
 
 const dayFirstDate = new RegExp(
   `\\b(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+(${months.join('|')})\\s+(20\\d{2})\\b`,
@@ -401,7 +404,8 @@ export function classifyResearchFeatureAvailability(
   ) {
     return 'PLANNED';
   }
-  if (beta.test(text) || betaOnlyCapability.test(text) || betaHeadingLabel.test(text)) return 'LIMITED_BETA';
+  if (beta.test(phaseText) || betaOnlyCapability.test(phaseText) || betaHeadingLabel.test(phaseText))
+    return 'LIMITED_BETA';
   const explicitlyLimitedAccess =
     /\b(?:lets|allows|enables|letting|allowing|enabling) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
       text
@@ -469,6 +473,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
       leadingDate.test(date.replace(/[.!?]$/u, ' ')) ||
       writtenDate.exec(date)?.index === 0 ||
       shortDate.test(date) ||
+      yearLastNumericDate.test(date) ||
       /^(?:tomorrow|next\b)/iu.test(date)
     )
       return true;
@@ -509,6 +514,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
   return (
     isAnnouncement &&
     (!!quotedDateRange(excerpt) ||
+      yearLastNumericDate.test(excerpt) ||
       shortCalendarDate.test(excerpt) ||
       dayThenMonth.test(excerpt) ||
       calendarMonth.test(excerpt) ||
@@ -1559,7 +1565,11 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
         return true;
     }
     const object = releaseObject.exec(releaseStatement)?.[1];
-    const tail = object === undefined ? undefined : featurePredicate(object, feature);
+    const tail =
+      object === undefined
+        ? undefined
+        : (featurePredicate(object, feature) ??
+          (object.startsWith('new ') ? featurePredicate(object.slice(4), feature) : undefined));
     return confirmsGeneralRelease(tail, true);
   });
 }
@@ -1946,6 +1956,7 @@ function sourceContexts(
       if (!usageLimit.test(part)) return false;
       if (
         genericUsageSubject.test(part) ||
+        singularUsageSubject.test(part) ||
         /^we (?:cap|limit) (?:it|use|usage|exports?|downloads?)\b/iu.test(part) ||
         /^(?:no more than\b|(?:the )?(?:(?:output|downloaded|generated|exported) )?files?\b)/iu.test(part)
       )
@@ -2100,32 +2111,33 @@ function sourceContexts(
       }
     }
     if (!containsQuote) {
-      const statementsOfScope = source.extraSnippets.includes(passage)
-        ? parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
-            const subject = afterProduct(normalizeSentence(sentence), products);
-            const predicate = subject && featurePredicate(subject, displayedFeature);
-            const scoped =
-              predicate &&
-              (scopedAvailabilityPredicate.test(predicate) || readRequiredRoles(predicate).length > 0) &&
-              hasResearchAvailabilityScope(sentence);
-            const capped =
-              predicate && /^(?:is|are) (?:capped|limited)\b/u.test(predicate) && usageLimit.test(sentence);
-            if ((!stages[index] || stages[index] === 'RELEASED') && (scoped || capped)) {
-              return [
-                {
-                  excerpt: sentence,
-                  eventExcerpt: sentence,
-                  stage: undefined,
-                  separatePassage: true,
-                  targetEvidence: true,
-                  ...(scoped ? { standaloneScope: true } : {}),
-                  ...(capped ? { standaloneLimit: true } : {}),
-                },
-              ];
-            }
-            return [];
-          })
-        : [];
+      const statementsOfScope =
+        passage === source.snippet || source.extraSnippets.includes(passage)
+          ? parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
+              const subject = afterProduct(normalizeSentence(sentence), products);
+              const predicate = subject && featurePredicate(subject, displayedFeature);
+              const scoped =
+                predicate &&
+                (scopedAvailabilityPredicate.test(predicate) || readRequiredRoles(predicate).length > 0) &&
+                hasResearchAvailabilityScope(sentence);
+              const capped =
+                predicate && /^(?:is|are) (?:capped|limited)\b/u.test(predicate) && usageLimit.test(sentence);
+              if ((!stages[index] || stages[index] === 'RELEASED') && (scoped || capped)) {
+                return [
+                  {
+                    excerpt: sentence,
+                    eventExcerpt: sentence,
+                    stage: undefined,
+                    separatePassage: true,
+                    targetEvidence: true,
+                    ...(scoped ? { standaloneScope: true } : {}),
+                    ...(capped ? { standaloneLimit: true } : {}),
+                  },
+                ];
+              }
+              return [];
+            })
+          : [];
       return [...contextHolds, ...statementsOfScope];
     }
     const firstCitedIndex = segments.findIndex(
