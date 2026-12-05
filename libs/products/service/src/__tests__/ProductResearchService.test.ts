@@ -1911,6 +1911,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
       );
     });
 
+    it('binds an English quota to the period that introduces its amount', () => {
+      const original = `${release} The daily limit varies by plan, and the weekly limit is 100 exports.`;
+      const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+      expect(result('The daily limit is 100 exports.').features).toEqual([]);
+      expect(result('The weekly limit is 100 exports.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('distinguishes abbreviated rate limits while accepting the corresponding full unit', () => {
+      const original = `${release} This feature is capped at 500 requests/sec.`;
+      const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+      expect(result('CSV export is capped at 500 requests/min.').features).toEqual([]);
+      expect(result('CSV export is capped at 500 requests per second.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it('does not equate a quota with an unknown denominator to a bare quota', () => {
+      const original = `${release} This feature is capped at 500 requests per billing cycle.`;
+      const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+      expect(result('CSV export is capped at 500 requests.').features).toEqual([]);
+      expect(result('CSV export is capped at 500 requests per billing cycle.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
     it('distinguishes Korean per-second and per-minute limits', () => {
       const published = 'Linear는 2020년 4월 2일에 CSV export를 정식 출시했습니다.';
       const original = `${published} 이 기능은 분당 최대 500건을 허용합니다.`;
@@ -1926,6 +1951,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('이 기능은 초당 최대 500건을 허용합니다.').features).toEqual([]);
       expect(result('이 기능은 분당 최대 500건을 허용합니다.').features[0]?.availability?.stage).toBe('RELEASED');
       expect(result('이 기능은 초당 최대 100건을 허용합니다.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('preserves the numeric interval in a Korean quota', () => {
+      const published = 'Linear는 2020년 4월 2일에 CSV export를 정식 출시했습니다.';
+      const original = `${published} 이 기능은 15분당 최대 100건을 허용합니다.`;
+      const result = (summary: string) => draft([{ original, excerpt: published, summary }]);
+      expect(result('이 기능은 5분당 최대 100건을 허용합니다.').features).toEqual([]);
+      expect(result('이 기능은 15분당 최대 100건을 허용합니다.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('does not use an aggregate upload cap as evidence for a per-file allowance', () => {
@@ -3077,6 +3110,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Only workspace administrators who have accepted the new terms can delete reports.',
       'Linear Report deletion requires a workspace administrator who has accepted the new terms.',
       'This feature requires moderator permissions.',
+      'Moderator permissions are required.',
     ])(
       'keeps an unresolved eligibility clause when the role alone does not define the release audience (%s)',
       condition => {

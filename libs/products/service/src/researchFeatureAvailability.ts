@@ -174,12 +174,22 @@ function continuesSubject(sentence: string): boolean {
     )
   );
 }
-const usagePeriodNames = 'second|minute|hour|day|week|month|quarter|year';
+const usagePeriodNames = 'second|minute|hour|day|week|month|quarter|year|sec|min|hr';
 const usageScopeNames = String.raw`(?:${usagePeriodNames})s?|workspace|account|organi[sz]ation|project|team|tenant|user|export|request|file|upload`;
 const usageAmount = String.raw`\b(\d[\d,.]*)[-\s]*(rows?|files?|requests?|exports?|downloads?|items?|records?|results?|bytes?|[kmgt]i?b)\b`;
-const usageDenominator = String.raw`(?:\s+(?:a|per|each|every)\s+|\s*/\s*)(?:(\d[\d,.]*)[-\s]+)?(${usageScopeNames})\b`;
+const explicitDenominatorLead = String.raw`(?:\s+(?:per|each|every)\s+|\s*/\s*)`;
+const usageDenominator = String.raw`(?:\s+a\s+|${explicitDenominatorLead})(?:(\d[\d,.]*)[-\s]+)?(${usageScopeNames})\b`;
+const unrecognizedDenominator = new RegExp(
+  String.raw`^${explicitDenominatorLead}((?:(?!(?:and|or|but)\b)[\p{L}\d-]+(?:[ \t]+|\b)){1,5})`,
+  'iu'
+);
+const usageCadence = { hourly: 'hour', daily: 'day', weekly: 'week', monthly: 'month' } as const;
+const cadenceNames = Object.keys(usageCadence).join('|');
+const leadingCadence = new RegExp(String.raw`\b(${cadenceNames})\b`, 'giu');
+const trailingCadence = new RegExp(String.raw`^\s+(${cadenceNames})\b`, 'iu');
+const usageScopeAliases = { sec: 'second', min: 'minute', hr: 'hour', organisation: 'organization' } as const;
 const usageLimit = new RegExp(
-  String.raw`\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|hourly|daily|weekly|monthly|limits?|limited to (?=\d)|maximum|max|quota|per (?:${usagePeriodNames}|export|request|file|upload)|expires? after)\b|${usageAmount}${usageDenominator}|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)`,
+  String.raw`\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|${cadenceNames}|limits?|limited to (?=\d)|maximum|max|quota|per (?:${usagePeriodNames}|export|request|file|upload)|expires? after)\b|${usageAmount}(?:${usageDenominator}|${explicitDenominatorLead}[\p{L}\d])|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)`,
   'iu'
 );
 const usageQualifier = new RegExp(String.raw`(?:${usageDenominator}|\s+(?:in )?(total)\b)`, 'giu');
@@ -192,16 +202,38 @@ const unlimitedUsage =
   /\b(?:unlimited|no (?:\w+ )?(?:limit|cap|quota)|without (?:a |an )?(?:limit|cap|quota))\b|무제한|한도\s*없|제한\s*없이/iu;
 const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
 const koreanUsagePeriods = [
-  [/초당|매초/u, 'second'],
-  [/분당|매분/u, 'minute'],
-  [/시간당|매시간/u, 'hour'],
-  [/일당|일간|하루에|매일/u, 'day'],
-  [/주당|주간|매주|주\s*\d/u, 'week'],
-  [/월당|월간|매월|한 달에/u, 'month'],
-  [/분기당|분기마다/u, 'quarter'],
-  [/년당|연간|매년/u, 'year'],
-  [/한\s*번에/u, 'export'],
+  [/초당|매초/gu, 'second'],
+  [/분당|매분/gu, 'minute'],
+  [/시간당|매시간/gu, 'hour'],
+  [/일당|일간|하루에|매일/gu, 'day'],
+  [/주당|주간|매주|주\s*\d/gu, 'week'],
+  [/월당|월간|매월|한 달에/gu, 'month'],
+  [/분기당|분기마다/gu, 'quarter'],
+  [/년당|연간|매년/gu, 'year'],
+  [/한\s*번에/gu, 'export'],
 ] as const;
+
+function normalizeUsageInterval(count: string | undefined, unit: string): string {
+  const singular = unit.toLowerCase().replace(/s$/u, '');
+  const scope = usageScopeAliases[singular as keyof typeof usageScopeAliases] ?? singular;
+  const interval = count?.replace(/,/gu, '');
+  return interval && Number(interval) !== 1 ? `${interval} ${scope}` : scope;
+}
+
+function koreanUsagePeriod(context: string): string {
+  let period = '';
+  let closest = -1;
+  for (const [pattern, unit] of koreanUsagePeriods) {
+    const matches = Array.from(context.matchAll(pattern));
+    const match = matches[matches.length - 1];
+    if (match && match.index > closest) {
+      closest = match.index;
+      const count = /\b(\d[\d,.]*)\s*$/u.exec(context.slice(0, closest))?.[1];
+      period = normalizeUsageInterval(count, unit);
+    }
+  }
+  return period;
+}
 const expiryNumberWords = [
   'one',
   'two',
@@ -1003,13 +1035,16 @@ const requiredRole = new RegExp(
   String.raw`\b(?:requires?|needs?) (?:an? |the )?${roleList}(?: ${privilege}|(?=[.!?]?\s*$))`,
   'iu'
 );
-const requiredPrivilege = new RegExp(String.raw`^${roleList} ${privilege} (?:is|are) (?:required|needed)\b`, 'iu');
+const requiredPrivilege = new RegExp(
+  String.raw`^(?:(?:an?|the) )?${roleList} ${privilege} (?:is|are) (?:required|needed)\b`,
+  'iu'
+);
 const qualifiedRoleRequirement = new RegExp(
   String.raw`\b(?:requires?|needs?) (?:an? |the )?${roleList} (?:who|whose|that|with|without)\b`,
   'iu'
 );
 const statedPrivilegeRequirement = new RegExp(
-  String.raw`\b(?:requires?|needs?) (?:[\p{L}-]+ ){1,5}${privilege}`,
+  String.raw`\b(?:(?:requires?|needs?) (?:[\p{L}-]+ ){1,5}${privilege}|(?:[\p{L}-]+ ){1,5}${privilege} (?:is|are) (?:required|needed)\b)`,
   'giu'
 );
 const exclusiveRoleAccess = new RegExp(String.raw`^only ${roleList} (?:can|may) (?!be\b)[\p{L}-]+\b`, 'iu');
@@ -1605,33 +1640,36 @@ export function assertsUnsupportedReleaseScope(
   )
     return true;
   const limitsIn = (text: string) => {
-    const quota = /\b(daily|weekly|monthly|hourly)\b/iu.exec(text)?.[1]?.toLowerCase();
-    const frequency = { daily: 'day', weekly: 'week', monthly: 'month', hourly: 'hour' };
-    const defaultPeriod = quota && (frequency[quota as keyof typeof frequency] ?? '');
+    const hasUsageLimit = usageLimit.test(text);
+    const englishQuantities = Array.from(text.matchAll(usageQuantity));
     const koreanUnits = { 행: 'row', 건: 'item', 개: 'item', 회: 'use' };
     const koreanQuantities = Array.from(text.matchAll(koreanUsageQuantity));
     return [
-      ...Array.from(text.matchAll(usageQuantity)).flatMap(([, count, unit, qualifiers]) => {
-        if (!usageLimit.test(text)) return [];
-        const parts = Array.from(qualifiers!.matchAll(usageQualifier), ([, count, qualifier, total]) => {
-          const unit = (qualifier ?? total!)
-            .toLowerCase()
-            .replace(/s$/u, '')
-            .replace(/^organisation$/u, 'organization');
-          const interval = count?.replace(/,/gu, '');
-          return interval && Number(interval) !== 1 ? `${interval} ${unit}` : unit;
-        });
-        if (defaultPeriod) parts.push(defaultPeriod);
+      ...englishQuantities.flatMap((match, index) => {
+        if (!hasUsageLimit) return [];
+        const [, count, unit, qualifiers] = match;
+        const parts = Array.from(qualifiers!.matchAll(usageQualifier), ([, interval, qualifier, total]) =>
+          normalizeUsageInterval(interval, qualifier ?? total!)
+        );
+        const suffix = text.slice(match.index + match[0].length);
+        const unknown = unrecognizedDenominator.exec(suffix)?.[1];
+        if (unknown) parts.push(`per ${unknown.trim().toLowerCase().replace(/\s+/gu, ' ')}`);
+        const previous = englishQuantities[index - 1];
+        const start = previous ? previous.index + previous[0].length : 0;
+        const prefix = text.slice(start, match.index);
+        const leading = Array.from((previous ? prefix.replace(trailingCadence, '') : prefix).matchAll(leadingCadence));
+        const cadence = (trailingCadence.exec(suffix)?.[1] ?? leading[leading.length - 1]?.[1])?.toLowerCase();
+        if (cadence) parts.push(usageCadence[cadence as keyof typeof usageCadence]);
         const scope = [...new Set(parts)].sort().join(' ');
         return [`${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${scope}`];
       }),
       ...koreanQuantities.flatMap((match, index) => {
-        if (!usageLimit.test(text)) return [];
+        if (!hasUsageLimit) return [];
         const [, count, unit] = match;
         const previous = koreanQuantities[index - 1];
         const start = previous ? previous.index + previous[0].length : 0;
         const context = koreanQuantities.length === 1 ? text : text.slice(start, match.index);
-        const period = koreanUsagePeriods.find(([pattern]) => pattern.test(context))?.[1] ?? '';
+        const period = koreanUsagePeriod(context);
         return [`${count!.replace(/,/gu, '')} ${koreanUnits[unit as keyof typeof koreanUnits]} ${period}`];
       }),
       ...Array.from(text.matchAll(expiryDuration), ([, count, unit]) => {
