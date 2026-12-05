@@ -694,6 +694,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export will let teams export issue rows on March 1, 2020.',
       'Linear CSV export will let teams export issue rows starting in early 2020.',
       'Linear is preparing to launch CSV export.',
+      'Linear CSV export is due for release.',
+      'Linear CSV export is pending release.',
       'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
@@ -966,12 +968,24 @@ describe('ProductResearchService.buildDraftValidator', () => {
         draft([{ original: launch, summary: 'CSV export is available to all workspace administrators.' }]).features
       ).toEqual([]);
       expect(draft([{ original: launch, summary: 'Workspace members can use CSV export.' }]).features).toEqual([]);
+      expect(draft([{ original: launch, summary: 'CSV export is available to workspace members.' }]).features).toEqual(
+        []
+      );
       expect(draft([{ original: launch, summary: narrow }]).features[0]?.availability?.stage).toBe('RELEASED');
       const earlier = 'On March 1, 2020, Linear CSV export entered private beta for iOS workspace admins.';
       expect(
         draft([{ original: launch, summary: narrow }, { original: earlier }]).features[0]?.availability?.stage
       ).toBe('RELEASED');
       expect(draft([{ original: launch, summary: narrow }, { original: iosBeta }]).features).toEqual([]);
+    });
+
+    it('keeps a release copy within an explicitly stated workspace role when no platform is named', () => {
+      const original =
+        'On April 2, 2020, Linear released CSV export, enabling only workspace administrators to use it.';
+      expect(draft([{ original, summary: 'Workspace members can use CSV export.' }]).features).toEqual([]);
+      expect(
+        draft([{ original, summary: 'Workspace administrators can use CSV export.' }]).features[0]?.availability?.stage
+      ).toBe('RELEASED');
     });
 
     it.each([false, true])('prefers supported copy from proposals citing the same release (%s)', reverse => {
@@ -1071,6 +1085,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it.each([
       'CSV export became available DATE.',
       'CSV export became available on DATE and lets teams export issue rows.',
+      'CSV export was released DATE.',
+      'CSV export launched DATE.',
     ])('checks an explicit date when the availability copy is phrased as %s', template => {
       const result = (date: string) => draft([{ original: release, summary: template.replace('DATE', date) }]);
       expect(result('May 2, 2020').features).toEqual([]);
@@ -1145,6 +1161,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(
         result('On iOS, CSV export is limited to 500 rows per workspace per month.').features[0]?.availability?.stage
       ).toBe('RELEASED');
+    });
+
+    it('requires evidence for an explicit hourly allowance without a cap keyword', () => {
+      const summary = 'CSV export supports 1,000 requests per hour.';
+      expect(draft([{ original: release, summary }]).features).toEqual([]);
+      const limit = 'This feature supports 1,000 requests per hour.';
+      expect(
+        draft([{ original: release + ' ' + limit, excerpt: release, summary }]).features[0]?.availability?.stage
+      ).toBe('RELEASED');
+    });
+
+    it('does not use an aggregate upload cap as evidence for a per-file allowance', () => {
+      const launch = 'On April 2, 2020, Linear launched File uploads.';
+      const original = launch + ' This feature is capped at 10 MB total.';
+      const result = (summary: string) => draft([{ original, excerpt: launch, summary }], false, 'File uploads');
+      expect(result('Uploads are capped at 10 MB per file.').features).toEqual([]);
+      expect(result('Uploads are capped at 10 MB total.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('checks a proposed paid amount against the quoted price', () => {
@@ -1526,7 +1559,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
 
     it.each([
       'Linear Scheduled Reports launches on March 1, 2020.',
-      'Linear는 2020년 3월 1일 예약 보고서를 출시할 예정입니다.',
+      'Linear는 2020년 3월 1일 예약 보고서(Scheduled Reports)를 출시할 예정입니다.',
       null,
     ])('uses the verified source name and release excerpt for a translated proposal (%s)', planned => {
       const release = 'On April 2, 2020, Linear officially released Scheduled Reports to all customers.';
@@ -1566,6 +1599,20 @@ describe('ProductResearchService.buildDraftValidator', () => {
         availability: { stage: 'RELEASED' },
       });
       expect(build('Reports').features).toEqual([]);
+    });
+
+    it('does not clear a quoted localized forecast using an unrelated English feature name', () => {
+      const forecast = 'Linear는 2020년 3월 1일 예약 보고서를 출시할 예정입니다.';
+      const result = draft(
+        [{ original: forecast, sourceName: 'PDF export' }, { original: sibling }],
+        false,
+        '예약 보고서'
+      );
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]).toMatchObject({
+        name: '예약 보고서',
+        availability: { stage: 'PLANNED', anchor: { excerpt: forecast } },
+      });
     });
 
     it('retains a current feature cap from another snippet and holds a conflicting quota', () => {
@@ -3161,15 +3208,18 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
-    it('retains an upload limit that applies to the cited beta', () => {
-      const excerpt = 'Linear File uploads are in private beta for invited workspace admins.';
-      const original = excerpt + ' Uploads are capped at 10 MB per file.';
-      const result = draft([{ original, excerpt }], false, 'File uploads');
-      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
-        stage: 'LIMITED_BETA',
-        anchor: { excerpt: original },
-      });
-    });
+    it.each(['Uploads are capped at 10 MB per file.', 'Each file cannot exceed 10 MB.'])(
+      'retains an upload limit that applies to the cited beta (%s)',
+      limit => {
+        const excerpt = 'Linear File uploads are in private beta for invited workspace admins.';
+        const original = excerpt + ' ' + limit;
+        const result = draft([{ original, excerpt }], false, 'File uploads');
+        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+          stage: 'LIMITED_BETA',
+          anchor: { excerpt: original },
+        });
+      }
+    );
 
     it('reconciles held events and formal launches across citations', () => {
       const precedingBeta = [separateBeta, ordinaryAvailability].join(' ');

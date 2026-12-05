@@ -91,6 +91,8 @@ const aspirationalLaunch = /\b(?:hopes?|is hoping) to (?:launch|release|ship|int
 const plannedReleaseTrain = /\b(?:lists?|listed|plans?|scheduled)\b[^.!?]{0,65}\bfor (?:the )?next release train\b/iu;
 const intendedLaunch =
   /\b(?:(?:is|are|was|were) (?:(?:preparing|getting ready) )?to|(?:has|have) yet to) (?:launch|release|ship|introduce|roll out|go live)\b/iu;
+const pendingLaunch =
+  /\b(?:(?:is|are|was|were) (?:due for|pending|awaiting) (?:an? |the )?(?:launch|release)|(?:launch|release) (?:is|are|was|were) pending)\b/iu;
 const gatedReleaseAudience =
   /\b(?:available|accessible|open) (?:to|for) (?:(?:selected|invited|approved) (?:workspace |account )?(?:administrators|admins|users|members|owners|customers)|participants? in (?:the |an? )?alpha (?:program|trial|test))\b/iu;
 const requiresInvitation =
@@ -117,8 +119,9 @@ function continuesSubject(sentence: string): boolean {
   );
 }
 const usageLimit =
-  /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|daily|limits?|limited to (?=\d)|maximum|max|quota|per (?:day|week|month|export|request)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
-const usageQualifier = /\s+(?:a|per|each|every) (day|week|month|hour|workspace|account|user|export|request)\b/giu;
+  /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|hourly|daily|weekly|monthly|limits?|limited to (?=\d)|maximum|max|quota|per (?:hour|day|week|month|quarter|year|export|request|file|upload)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
+const usageQualifier =
+  /\s+(?:(?:a|per|each|every) (hour|day|week|month|quarter|year|workspace|account|user|export|request|file|upload)|(?:in )?(total))\b/giu;
 const usageQuantity = new RegExp(
   String.raw`\b(\d[\d,.]*)[-\s]*(rows?|files?|requests?|exports?|downloads?|items?|records?|results?|bytes?|[kmgt]i?b)\b((?:${usageQualifier.source})*)`,
   'giu'
@@ -133,7 +136,7 @@ const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
 const deniedAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers|workspaces)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate))\b/iu;
 const genericUsageSubject =
-  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
+  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
 const betaLabel =
@@ -289,6 +292,7 @@ export function classifyResearchFeatureAvailability(
     aspirationalLaunch.test(forecast) ||
     plannedReleaseTrain.test(forecast) ||
     intendedLaunch.test(forecast) ||
+    pendingLaunch.test(forecast) ||
     futureReadiness.test(forecast) ||
     upcomingLabel.test(forecast) ||
     isDatedAnnouncement(forecast) ||
@@ -691,39 +695,55 @@ function platformRoles(excerpt: string, platform: string): string[] {
   });
 }
 
+function statedAccessRole(statement: string): string | undefined {
+  const roles = String.raw`(?:(?:workspace|account) )?(admins?|administrators?|owners?|members?|users?)`;
+  const roleFirst = new RegExp(String.raw`\b${roles} (?:can|may|have access|are eligible)\b`, 'iu');
+  const accessFirst = new RegExp(
+    String.raw`\b(?:(?:available|accessible|offered|open) (?:only )?(?:to|for)|allow(?:s|ing)?|enabl(?:e|es|ing)|let(?:s|ting)?) (?:only )?${roles}\b`,
+    'iu'
+  );
+  const role = (roleFirst.exec(statement) ?? accessFirst.exec(statement))?.[1];
+  return role && normalizeAudienceRole(role);
+}
+
 function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
   const [platforms, plans, regions] = readScope(claim, true);
-  const namedRole =
-    /\b(?:(?:workspace|account) )?(admins?|administrators?|owners?|members?|users?) (?:can|may|have access|are eligible)\b/iu.exec(
-      claim
-    )?.[1];
+  const namedRole = statedAccessRole(claim);
   if (platforms.size === 0 && !namedRole) return true;
   const candidates = evidence.flatMap(researchAvailabilityStatements).flatMap(statement => {
     const [availablePlatforms, availablePlans, availableRegions] = readScope(statement, true);
     if (plans.size > 0 && availablePlans.size > 0 && ![...plans].some(plan => availablePlans.has(plan))) return [];
     if (regions.size > 0 && availableRegions.size > 0 && ![...regions].some(region => availableRegions.has(region)))
       return [];
-    return [{ statement, availablePlatforms }];
+    return [{ statement, availablePlatforms, role: statedAccessRole(statement) }];
   });
+  const rolesFor = (statement: string, role: string | undefined, platform: string) => {
+    const roles = platformRoles(statement, platform);
+    return roles.length === 0 && role ? [role] : roles;
+  };
   if (platforms.size === 0) {
-    const claimedRole = normalizeAudienceRole(namedRole!);
-    const possibleRoles = candidates.flatMap(({ statement, availablePlatforms }) =>
-      [...availablePlatforms].map(platform => platformRoles(statement, platform))
+    const possibleRoles = candidates.flatMap(({ statement, availablePlatforms, role }) =>
+      availablePlatforms.size > 0
+        ? [...availablePlatforms].map(platform => rolesFor(statement, role, platform))
+        : role
+          ? [[role]]
+          : []
     );
     return (
       possibleRoles.length === 0 ||
-      possibleRoles.some(roles => roles.length === 0 || roles.includes('all') || roles.includes(claimedRole)) ||
+      possibleRoles.some(roles => roles.length === 0 || roles.includes('all') || roles.includes(namedRole!)) ||
       candidates.some(
-        ({ statement, availablePlatforms }) => availablePlatforms.size === 0 && unrestrictedAudience.test(statement)
+        ({ statement, availablePlatforms, role }) =>
+          availablePlatforms.size === 0 && !role && unrestrictedAudience.test(statement)
       )
     );
   }
   return [...platforms].every(platform => {
     const scoped = candidates.filter(candidate => candidate.availablePlatforms.has(platform));
-    const availableRoles = scoped.map(candidate => platformRoles(candidate.statement, platform));
+    const availableRoles = scoped.map(candidate => rolesFor(candidate.statement, candidate.role, platform));
     if (availableRoles.length === 0 || availableRoles.some(roles => roles.length === 0 || roles.includes('all')))
       return true;
-    const claimedRoles = platformRoles(claim, platform);
+    const claimedRoles = rolesFor(claim, namedRole, platform);
     return claimedRoles.length > 0 && claimedRoles.every(role => availableRoles.some(roles => roles.includes(role)));
   });
 }
@@ -965,8 +985,11 @@ export function assertsUnsupportedReleaseScope(summary: string, current: readonl
           : '';
     return [
       ...Array.from(text.matchAll(usageQuantity)).flatMap(([match, count, unit, qualifiers]) => {
-        if (!usageLimit.test(text) && !/\b(?:a|each|every) (?:day|week|month|hour)\b/iu.test(match)) return [];
-        const parts = Array.from(qualifiers!.matchAll(usageQualifier), qualifier => qualifier[1]!.toLowerCase());
+        if (!usageLimit.test(text) && !/\b(?:a|per|each|every) (?:hour|day|week|month|quarter|year)\b/iu.test(match))
+          return [];
+        const parts = Array.from(qualifiers!.matchAll(usageQualifier), qualifier =>
+          (qualifier[1] ?? qualifier[2]!).toLowerCase()
+        );
         if (defaultPeriod) parts.push(defaultPeriod);
         const scope = [...new Set(parts)].sort().join(' ');
         return [`${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${scope}`];
@@ -1030,7 +1053,9 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
     writtenDate.exec(monthOfEvent[1]!)?.index === 0
       ? quotedDateRange(monthOfEvent[1]!)
       : undefined;
-  const bareDate = /\bavailable ([^.!?]+)[.!?]?$/iu.exec(eventText)?.[1]?.trim();
+  const bareDate = /\b(?:available|released|launched|shipped|rolled out|went live) ([^.!?]+)[.!?]?$/iu
+    .exec(eventText)?.[1]
+    ?.trim();
   const dateWithoutPreposition =
     bareDate && leadingDate.exec(bareDate + ' ')?.[0].trim() === bareDate ? quotedDateRange(bareDate) : undefined;
   const eventDate = dayOfEvent ?? eventMonth ?? dateWithoutPreposition;

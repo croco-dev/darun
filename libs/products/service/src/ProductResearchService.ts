@@ -1229,26 +1229,60 @@ export class ProductResearchService {
       });
       proposalsByLabel.set(key, candidates);
     }
-    const sourcedName = ({ sourceName, availabilityAnchors, feature }: FeatureCandidate) =>
-      sourceName &&
-      (/\p{Script=Hangul}/u.test(feature.name) ||
-        matchesResearchFeatureName(featureNameWithoutAvailabilityLabel(feature.name), sourceName)) &&
-      availabilityAnchors.some(
-        anchor =>
-          !anchor.scopeOnly &&
-          anchor.productScope === 'TARGET' &&
-          sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH' &&
-          anchor.excerpt.includes(sourceName) &&
-          ` ${normalizeResearchFeatureName(anchor.excerpt)} `.includes(` ${normalizeResearchFeatureName(sourceName)} `)
+    const isOfficialPrimary = (anchor: FeatureCandidate['availabilityAnchors'][number]) =>
+      !anchor.scopeOnly &&
+      anchor.productScope === 'TARGET' &&
+      sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH';
+    const sourcedName = ({ sourceName, availabilityAnchors, feature }: FeatureCandidate, group: FeatureCandidate[]) => {
+      if (
+        !sourceName ||
+        !availabilityAnchors.some(
+          anchor =>
+            isOfficialPrimary(anchor) &&
+            anchor.excerpt.includes(sourceName) &&
+            ` ${normalizeResearchFeatureName(anchor.excerpt)} `.includes(
+              ` ${normalizeResearchFeatureName(sourceName)} `
+            )
+        )
       )
+        return undefined;
+      const label = featureNameWithoutAvailabilityLabel(feature.name);
+      if (matchesResearchFeatureName(label, sourceName)) return sourceName;
+      if (!/\p{Script=Hangul}/u.test(label)) return undefined;
+
+      const officialAnchors = group.flatMap(candidate => candidate.availabilityAnchors.filter(isOfficialPrimary));
+      const normalizedLabel = normalizeResearchFeatureName(label);
+      const hasLocallyNamedHold = officialAnchors.some(anchor => {
+        if (!normalizeResearchFeatureName(anchor.excerpt).includes(normalizedLabel)) return false;
+        const stage = classifyResearchFeatureAvailability(anchor.excerpt, label) ?? anchor.availabilityHold;
+        return stage && stage !== 'RELEASED';
+      });
+      if (!hasLocallyNamedHold) return sourceName;
+
+      const normalizeAlias = (value: string) =>
+        value
+          .normalize('NFKC')
+          .toLowerCase()
+          .trim()
+          .replace(/\s+/gu, ' ')
+          .replace(/\s*([()])\s*/gu, '$1');
+      const display = normalizeAlias(label);
+      const alias = normalizeAlias(sourceName);
+      return officialAnchors.some(anchor => {
+        const quote = ` ${normalizeAlias(anchor.excerpt)}`;
+        return quote.includes(` ${display}(${alias})`) || quote.includes(` ${alias}(${display})`);
+      })
         ? sourceName
         : undefined;
+    };
     const usesSourcedName = (evidenceName: string, candidates: FeatureCandidate[]) =>
-      candidates.some(candidate => sourcedName(candidate) === evidenceName);
+      candidates.some(candidate => sourcedName(candidate, candidates) === evidenceName);
     const proposalsByEvidence = new Map<string, { evidenceName: string; candidates: FeatureCandidate[] }>();
     for (const candidates of proposalsByLabel.values()) {
       const label = featureNameWithoutAvailabilityLabel(candidates[0]!.feature.name);
-      const sourceNames = [...new Set(candidates.map(sourcedName).filter(name => name !== undefined))];
+      const sourceNames = [
+        ...new Set(candidates.map(candidate => sourcedName(candidate, candidates)).filter(name => name !== undefined)),
+      ];
       const evidenceName =
         sourceNames.length === 1
           ? sourceNames[0]!
