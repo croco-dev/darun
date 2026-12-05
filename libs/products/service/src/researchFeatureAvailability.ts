@@ -1107,12 +1107,26 @@ export function assertsUnsupportedReleaseScope(
     return researchAvailabilityStatements(anchor.excerpt).map(statement => {
       if (readScope(statement, true).some(values => values.size > 0)) scopedStatement = statement;
       const excerpt = scopedStatement && scopedStatement !== statement ? `${scopedStatement} ${statement}` : statement;
-      return { ...anchor, excerpt, limits: limitsIn(statement), unlimited: unlimitedUsage.test(statement) };
+      return { ...anchor, excerpt, statement, limits: limitsIn(statement), unlimited: unlimitedUsage.test(statement) };
     });
   });
-  const supportsSummaryScope = (anchor: ResearchAnchor) =>
-    readScope(anchor.excerpt, true).every(values => values.size === 0) ||
-    !assertsUnsupportedReleaseConditions(summary, [anchor]);
+  const summaryNamesAudience = statedAccessRoles(summary).length > 0 || addressesAllRoles(summary);
+  const supportsSummaryScope = (anchor: (typeof quotaEvidence)[number]) => {
+    const quotaRoles = rolesOnPlatform(
+      anchor.statement,
+      statedAccessRoles(anchor.statement),
+      readScope(anchor.statement, true)[0]
+    );
+    if (
+      quotaRoles.some(role => role !== 'all') &&
+      (!summaryNamesAudience || !supportsPlatformRoles(summary, [anchor.statement]))
+    )
+      return false;
+    return (
+      readScope(anchor.excerpt, true).every(values => values.size === 0) ||
+      !assertsUnsupportedReleaseConditions(summary, [anchor])
+    );
+  };
   const applicableQuotas = quotaEvidence.filter(supportsSummaryScope);
   const availableLimits = new Set(applicableQuotas.flatMap(anchor => anchor.limits));
   const limitUnitAndPeriod = (limit: string) => limit.slice(limit.indexOf(' ') + 1);
@@ -1391,11 +1405,10 @@ function coversEarlierAvailabilityScope(
 function currentRelease(
   release: AvailabilityEvent,
   earlier: AvailabilityEvent,
-  sources: Map<string, NormalizedResearchSource>,
-  roleEvidence?: string
+  sources: Map<string, NormalizedResearchSource>
 ): boolean {
   return (
-    coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt, roleEvidence) &&
+    coversEarlierAvailabilityScope(release, earlier, release.scopeExcerpt ?? release.eventExcerpt) &&
     releaseFollowsHold(release, earlier, sources)
   );
 }
@@ -2176,7 +2189,16 @@ export function determineResearchFeatureAvailability(
   };
   const conflictingReleases: AvailabilityDecision[] = [];
   const releaseSourceIds = new Set(releases.map(event => event.anchor.sourceId));
-  const scopedReleases = releases.flatMap(release => {
+  const releaseGroups = new Map<
+    string,
+    {
+      citations: AvailabilityDecision[];
+      scopeExcerpts: Set<string>;
+      standaloneScopes: Set<string>;
+      conditions: ResearchAnchor[];
+    }
+  >();
+  for (const release of releases) {
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
     const priorEvidence = [
@@ -2196,13 +2218,36 @@ export function determineResearchFeatureAvailability(
           !priorEvidence.some(earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt))
       )
       .map(scope => scope.excerpt);
-    standaloneScopes.push(...releaseScopesOf(release).map(scope => scope.excerpt));
-    const releaseScope = release.scopeExcerpt ?? release.eventExcerpt;
-    if (standaloneScopes.some(scope => conflictsWithReleaseScope(releaseScope, scope))) {
-      conflictingReleases.push({ ...release, stage: 'REVIEW_REQUIRED' });
+    const conditions = releaseScopesOf(release);
+    const group = releaseGroups.get(release.eventExcerpt) ?? {
+      citations: [],
+      scopeExcerpts: new Set<string>(),
+      standaloneScopes: new Set<string>(),
+      conditions: [],
+    };
+    group.citations.push(release);
+    group.scopeExcerpts.add(release.scopeExcerpt ?? release.eventExcerpt);
+    for (const qualifier of [...standaloneScopes, ...conditions.map(scope => scope.excerpt)]) {
+      group.standaloneScopes.add(qualifier);
+    }
+    group.conditions.push(...conditions);
+    releaseGroups.set(release.eventExcerpt, group);
+  }
+  const scopedReleases = [...releaseGroups.values()].flatMap(group => {
+    const corroboratingScopes = [...group.scopeExcerpts];
+    const releaseScope = corroboratingScopes.join(' ');
+    const standaloneScopes = [...group.standaloneScopes];
+    const inconsistentScope = corroboratingScopes.some(
+      scope =>
+        readExclusiveScope(scope).some(Boolean) &&
+        corroboratingScopes.some(other => other !== scope && conflictsWithReleaseScope(other, scope))
+    );
+    if (inconsistentScope || standaloneScopes.some(scope => conflictsWithReleaseScope(releaseScope, scope))) {
+      for (const release of group.citations) conflictingReleases.push({ ...release, stage: 'REVIEW_REQUIRED' });
       return [];
     }
-    return [{ release, releaseScope, standaloneScopes, roleEvidence: [releaseScope, ...standaloneScopes].join(' ') }];
+    const roleEvidence = [releaseScope, ...standaloneScopes].join(' ');
+    return group.citations.map(release => ({ release, releaseScope, standaloneScopes, roleEvidence }));
   });
   const individuallyResolvedBetas = new Map<AvailabilityDecision, AvailabilityDecision[]>();
   const completedBetaScopes = new Map<AvailabilityDecision, Set<AvailabilityDecision>>();
@@ -2243,7 +2288,7 @@ export function determineResearchFeatureAvailability(
     }
   }
   const qualifyingReleases = scopedReleases
-    .filter(({ release, standaloneScopes, roleEvidence }) =>
+    .filter(({ release, releaseScope, standaloneScopes, roleEvidence }) =>
       held.every(
         candidate =>
           (candidate.anchor.productScope !== 'TARGET' &&
@@ -2258,7 +2303,8 @@ export function determineResearchFeatureAvailability(
             individuallyResolvedBetas
               .get(candidate)
               ?.some(event => researchQuotePrecedesRelease(event.eventExcerpt, release.eventExcerpt))) ||
-          (currentRelease(release, candidate, sources, roleEvidence) &&
+          (releaseFollowsHold(release, candidate, sources) &&
+            coversEarlierAvailabilityScope(release, candidate, releaseScope, roleEvidence) &&
             standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope, roleEvidence)))
       )
     )
@@ -2282,8 +2328,10 @@ export function determineResearchFeatureAvailability(
     ]),
   ];
   if (released) {
-    const releaseScope = (event: AvailabilityDecision) =>
-      [event.scopeExcerpt ?? event.eventExcerpt, ...releaseScopesOf(event).map(scope => scope.excerpt)].join(' ');
+    const releaseScope = (event: AvailabilityDecision) => {
+      const group = releaseGroups.get(event.eventExcerpt)!;
+      return [...group.scopeExcerpts, ...group.standaloneScopes].join(' ');
+    };
     const currentScope = releaseScope(released);
     const supersededReleases = earlierReleases(datedEvent(released.eventExcerpt)).filter(earlier => {
       const earlierScope = releaseScope(earlier);
@@ -2309,22 +2357,22 @@ export function determineResearchFeatureAvailability(
         )
       );
     });
-    const events = qualifyingReleases.filter(candidate => !supersededReleases.includes(candidate));
-    const conditionsByEvent = new Map<string, ResearchAnchor[]>();
-    for (const event of events) {
-      const existing = conditionsByEvent.get(event.eventExcerpt) ?? [];
-      conditionsByEvent.set(event.eventExcerpt, [...existing, ...releaseScopesOf(event)]);
-    }
-    const currentReleases = events.map(candidate => ({
-      stage: candidate.stage,
-      anchor: candidate.anchor,
-      eventExcerpt: candidate.eventExcerpt,
-      scopeExcerpt: candidate.scopeExcerpt,
-      conditions: conditionsByEvent.get(candidate.eventExcerpt)!,
-    }));
+    const currentReleases = qualifyingReleases
+      .filter(candidate => !supersededReleases.includes(candidate))
+      .map(candidate => {
+        const group = releaseGroups.get(candidate.eventExcerpt)!;
+        return {
+          stage: candidate.stage,
+          anchor: candidate.anchor,
+          eventExcerpt: candidate.eventExcerpt,
+          scopeExcerpt: [...group.scopeExcerpts].join(' '),
+          conditions: group.conditions,
+        };
+      });
     const currentConditions = currentReleases.flatMap(event => event.conditions);
     return {
       ...released,
+      scopeExcerpt: [...releaseGroups.get(released.eventExcerpt)!.scopeExcerpts].join(' '),
       contextAnchors: earlierAnchors(currentConditions),
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
       currentReleases,
@@ -2347,8 +2395,15 @@ export function determineResearchFeatureAvailability(
   const selected =
     laterWithdrawal ?? limitedBeta ?? latestAvailability(held.filter(candidate => candidate.stage === held[0]?.stage));
   if (selected)
-    return { ...selected, contextAnchors: [...earlierAnchors(), ...releases.map(candidate => candidate.anchor)] };
+    return {
+      ...selected,
+      contextAnchors: [
+        ...earlierAnchors(),
+        ...releases.map(candidate => candidate.anchor),
+        ...[...releaseGroups.values()].flatMap(group => group.conditions),
+      ],
+    };
   const conflict = latestAvailability(conflictingReleases);
-  if (conflict) return { ...conflict, contextAnchors: releaseScopesOf(conflict) };
+  if (conflict) return { ...conflict, contextAnchors: releaseGroups.get(conflict.eventExcerpt)!.conditions };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }

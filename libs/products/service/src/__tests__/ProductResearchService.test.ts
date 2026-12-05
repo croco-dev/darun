@@ -1087,14 +1087,43 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
-    it('retains a prerequisite stated by only one source for the same confirmed launch', () => {
-      const original = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
-      const condition = 'Linear CSV export requires workspace administrator privileges.';
-      const result = (summary: string) => draft([{ original, extraSnippets: [condition], summary }, { original }]);
+    it.each([false, true])('shares a prerequisite between citations of the same launch (inline %s)', inline => {
+      const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
+      const proof = inline
+        ? { original: launch + ' This feature requires workspace administrator privileges.', excerpt: launch }
+        : { original: launch, extraSnippets: ['Linear CSV export requires workspace administrator privileges.'] };
+      const result = (summary: string) => draft([{ ...proof, summary }, { original: launch }]);
       expect(result('CSV export is available to iOS workspace members.').features).toEqual([]);
       expect(result('CSV export is available to iOS workspace administrators.').features[0]?.availability?.stage).toBe(
         'RELEASED'
       );
+    });
+
+    it('retains a contradicted beta hold when one source repeats the same launch without the exclusion', () => {
+      const previous = 'On March 1, 2020, Linear CSV export entered private beta for iOS.';
+      const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
+      const exclusion = 'Linear CSV export is not available on iOS.';
+      const result = draft([
+        { original: previous, summary: 'CSV export is available on iOS.' },
+        { original: launch, extraSnippets: [exclusion] },
+        { original: launch },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]).toMatchObject({
+        availability: { stage: 'LIMITED_BETA' },
+        anchors: expect.arrayContaining([expect.objectContaining({ excerpt: exclusion })]),
+      });
+    });
+
+    it('does not clear an Android beta using a duplicate citation of the iOS-only launch', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export.';
+      const result = draft([
+        { original: androidBeta, summary: 'Export issue rows to CSV.' },
+        { original: launch + ' This feature is only available on iOS.', excerpt: launch },
+        { original: launch },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
     it('does not apply an iOS source’s separately cited scope to an independent Android launch', () => {
@@ -1419,6 +1448,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
         { original: android },
       ]);
       expect(result.features).toEqual([]);
+    });
+
+    it('requires the quota to apply to the same workspace role as the claim', () => {
+      const original = release + ' Workspace administrators can export up to 500 rows per export.';
+      const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+      expect(result('Workspace members can export up to 500 rows per export.').features).toEqual([]);
+      expect(result('CSV export supports up to 500 rows per export.').features).toEqual([]);
+      expect(
+        result('Workspace administrators can export up to 500 rows per export.').features[0]?.availability?.stage
+      ).toBe('RELEASED');
     });
 
     it('requires both the workspace qualifier and the quoted quota period', () => {
