@@ -2063,6 +2063,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     );
 
+    it('keeps an undated price from an explicitly beta-titled page with the earlier evidence', () => {
+      const then = 'Linear CSV export is free.';
+      const now = 'On April 3, 2020, Linear CSV export is free.';
+      const betaPage = { original: beta, title: 'CSV export: Private beta', extraSnippets: [then, now] };
+      const result = (summary: string, price: string) =>
+        draft([{ ...betaPage, summary }, { original: price, sourceIndex: 0 }, { original: release }]);
+      expect(result('CSV export is free.', then).features).toEqual([]);
+      const neutral = result('Export rows to CSV.', then).features[0];
+      expect(neutral?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toContain(then);
+      expect(neutral?.anchors.map(anchor => anchor.excerpt)).not.toContain(then);
+      expect(result('CSV export is free.', now).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('checks that negative platform claims agree with current release evidence', () => {
       const result = draft([
         { original: iosLaunch, summary: 'CSV export is unavailable on iOS.' },
@@ -2173,6 +2186,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
         historicalAnchors: [{ excerpt: earlier }],
       });
       expect(draft([{ original: earlier }]).features).toEqual([]);
+    });
+
+    it('keeps explicit beta evidence on hold when a capability quote is also present', () => {
+      const earlier =
+        'Linear CSV export was previously available only to invited workspace administrators in private beta.';
+      const ordinary = 'Linear CSV export lets you export issues to CSV.';
+      const result = draft([{ original: earlier, summary: 'Export issues as CSV.' }, { original: ordinary }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: earlier },
+      });
+      const dated = 'On March 15, 2020, ' + earlier;
+      expect(
+        draft([{ original: dated }, { original: ordinary }, { original: release }]).features[0]?.availability?.stage
+      ).toBe('RELEASED');
     });
 
     it('keeps a launch eligible when a preceding restriction is explicitly former', () => {
@@ -2940,6 +2969,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     );
 
+    it.each(["isn't", 'isn’t'])('keeps a platform denial with a news release (%s)', contraction => {
+      const original = `${release} It ${contraction} available on Android.`;
+      const result = draft([
+        { original: androidBeta, summary: 'CSV export is available on Android.' },
+        { original, excerpt: release },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
     it.each([
       'Linear CSV export is exclusive to beta testers.',
       'Linear CSV export (Beta) lets you select columns.',
@@ -2968,12 +3007,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
     });
 
-    it('keeps a purpose-led invitation requirement attached to the cited release', () => {
+    it.each(['before', 'after'])('keeps a purpose-led invitation requirement %s the cited release', order => {
       const invitation = 'To use this feature, an invitation is required.';
-      const result = draft([{ original: scheduled }, { original: release + ' ' + invitation, excerpt: release }]);
+      const original = order === 'before' ? `${invitation} ${release}` : `${release} ${invitation}`;
+      const result = draft([{ original: scheduled }, { original, excerpt: release }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.anchors).toEqual(
-        expect.arrayContaining([expect.objectContaining({ excerpt: invitation })])
+        expect.arrayContaining([expect.objectContaining({ excerpt: expect.stringContaining(invitation) })])
       );
     });
 

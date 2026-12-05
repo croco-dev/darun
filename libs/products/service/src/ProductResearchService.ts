@@ -62,6 +62,7 @@ import {
   determineResearchFeatureAvailability,
   featureNameWithoutAvailabilityLabel,
   platformInResearchFeatureName,
+  hasDatedResearchEvidence,
   hasResearchAvailabilityScope,
   matchesResearchFeatureName,
   normalizeResearchFeatureName,
@@ -1462,15 +1463,38 @@ export class ProductResearchService {
         return [...new Map(anchors.map(anchor => [anchorKey(anchor), anchor])).values()];
       };
       const release = availability?.stage === 'RELEASED' ? availability : undefined;
+      const currentReleases = release?.currentReleases ?? [];
+      const formerBetaSources = new Set(
+        release?.contextAnchors
+          ?.filter(
+            anchor =>
+              anchor.productScope === 'TARGET' &&
+              classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) === 'LIMITED_BETA'
+          )
+          .map(anchor => anchor.sourceId)
+      );
+      const releaseSourceIds = new Set([
+        release?.anchor.sourceId,
+        ...currentReleases.map(event => event.anchor.sourceId),
+      ]);
       const featureWords = comparisonFeatureWords(evidenceName);
       const includedInRelease = (anchor: ResearchAnchor) =>
         !!release && release.anchor.sourceId === anchor.sourceId && release.anchor.excerpt.includes(anchor.excerpt);
+      const isUndatedBetaPrice = (anchor: ResearchAnchor) => {
+        if (!formerBetaSources.has(anchor.sourceId) || releaseSourceIds.has(anchor.sourceId)) return false;
+        const source = sourceById.get(anchor.sourceId);
+        return (
+          !!source &&
+          !hasDatedResearchEvidence(anchor.excerpt) &&
+          classifyResearchFeatureAvailability(source.title, evidenceName) === 'LIMITED_BETA'
+        );
+      };
       const oldPrices = release
         ? mergeAnchors('anchors').filter(
             anchor =>
               !!featurePriceClaim(anchor.excerpt, featureWords) &&
               classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) !== 'RELEASED' &&
-              researchEvidencePrecedes(anchor.excerpt, release)
+              (researchEvidencePrecedes(anchor.excerpt, release) || isUndatedBetaPrice(anchor))
           )
         : [];
       const pastAnchors = [...(release?.contextAnchors ?? []), ...(release?.pastReleases ?? []), ...oldPrices];
@@ -1495,7 +1519,6 @@ export class ProductResearchService {
           anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
         ),
       ];
-      const currentReleases = release?.currentReleases ?? [];
       const currentEvidence =
         release && currentAnchors
           ? currentAnchors.flatMap((anchor, index) => {

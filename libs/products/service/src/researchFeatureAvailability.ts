@@ -311,6 +311,7 @@ const historicalBeta = new RegExp(
   String.raw`\b(?:was|were) (?:previously )?in (?:${betaProgram}|(?:(?:private|public) )?preview)\b`,
   'iu'
 );
+const betaAccessPhase = new RegExp(String.raw`\b(?:in|during|as part of) ${betaProgram}\b`, 'iu');
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
 const releaseClauseBoundary = new RegExp(contrast.source + '|\\s*;\\s*', 'iu');
 function formerAccess(statement: string): boolean {
@@ -319,7 +320,7 @@ function formerAccess(statement: string): boolean {
   if (!predicate || contrast.test(statement)) return false;
   // A current restriction can appear before or after a mention of former access.
   const after = statement.slice(predicate.index + predicate[0].length);
-  if (/[;:]|\b(?:now|currently|at present|no longer)\b/iu.test(after)) return false;
+  if (/[;:]|\b(?:now|currently|at present|no longer)\b/iu.test(after) || betaAccessPhase.test(after)) return false;
   const coordinated = after.split(/\band\b/iu).slice(1);
   if (coordinated.some(clause => /\b(?:is|are|has|have|can|may|must|remains?|requires?|needs?)\b/iu.test(clause)))
     return false;
@@ -746,7 +747,7 @@ const platformQualifier = new RegExp(
     '(?: only\\b)?',
   'giu'
 );
-const denial = '(?:(?:not|no longer) (?:yet )?(?:available|offered|supported)|unavailable|unsupported)';
+const denial = String.raw`(?:(?:not|no longer|(?:isn|aren|wasn|weren)[’']t) (?:yet )?(?:available|offered|supported)|unavailable|unsupported)`;
 const subjectlessDenial = new RegExp(`^${denial}\\s`, 'iu');
 const deniesOutsideRegion = new RegExp(String.raw`\b${denial} outside\b`, 'iu');
 const excludedPlatform = new RegExp(
@@ -1688,6 +1689,10 @@ function effectiveEventDate(event: EventChronology) {
   return datedEvent(event.eventExcerpt) ?? event.titleReleaseDate;
 }
 
+export function hasDatedResearchEvidence(excerpt: string): boolean {
+  return datedEvent(excerpt) !== undefined;
+}
+
 export function researchEvidencePrecedes(earlier: string | EventChronology, later: EventChronology): boolean {
   const earlierDate = typeof earlier === 'string' ? datedEvent(earlier) : effectiveEventDate(earlier);
   const laterDate = effectiveEventDate(later);
@@ -2532,7 +2537,7 @@ function sourceContexts(
         const previous = stages[i];
         const eventExcerpt = scopeParts[i]!;
         if (stage === 'RELEASED' && formerAccess(eventExcerpt)) continue;
-        const accessQualifier = previous === 'REVIEW_REQUIRED' && isAttached(i) && continuesSubject(eventExcerpt);
+        const accessQualifier = previous === 'REVIEW_REQUIRED' && isAttached(i) && isQualifier(eventExcerpt);
         if (!previous || (!related[i] && !accessQualifier)) continue;
         if (previous === 'RELEASED') break;
         if (
