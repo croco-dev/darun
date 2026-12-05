@@ -28,7 +28,7 @@ const betaTransition =
 const betaGraduation =
   /\b(?:is out of|has graduated from|(?:has )?left) (?:(?:private|public|limited|closed) )?beta and (?:(?:is|became) )?(?:now )?(?=generally available\b)/iu;
 const betaClosure =
-  /\b(?:ended|ending|closed|closing|completed|completing|concluded|concluding) (?:the |its )?(?:(?:private|public|limited|closed) )?beta\b|(?:(?:비공개|제한)\s*)?베타(?:를)?\s*(?:마치고|종료하고)/iu;
+  /\b(?:(?:ended|ending|closing|completed|completing|concluded|concluding)(?: the| its)?|closed(?: the| its|(?= (?:private|public|limited|closed) beta))) (?:(?:private|public|limited|closed) )?beta\b|(?:(?:비공개|제한)\s*)?베타(?:를)?\s*(?:마치고|종료하고)/iu;
 const betaReentryVerb = 'returned|reverted|re[- ]?entered|went back';
 const betaReentry = new RegExp(
   String.raw`\b(?:${betaReentryVerb}|back in|(?:moved|put|brought)\b[^.!?]{0,80}\bback)\b|다시\s*(?:비공개|제한)?\s*베타`,
@@ -277,7 +277,10 @@ const dayFirstDate = new RegExp(
   'gi'
 );
 const eligibility = /\b(?:only|restricted|limited|participat\w*|eligible)\b|대상|초대|한정|전용|참여|제한/iu;
-const historicalBeta = /\b(?:was|were) (?:previously )?in (?:(?:private|public) )?(?:beta|preview)\b/iu;
+const historicalBeta = new RegExp(
+  String.raw`\b(?:was|were) (?:previously )?in (?:${betaProgram}|(?:(?:private|public) )?preview)\b`,
+  'iu'
+);
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
 const releaseClauseBoundary = new RegExp(contrast.source + '|\\s*;\\s*', 'iu');
 function formerAccess(statement: string): boolean {
@@ -1495,9 +1498,21 @@ export function assertsUnsupportedReleaseScope(
   });
 }
 
-const capabilityOutcome = /,\s+(?:allowing|enabling|letting)\s+|\s+and\s+(?:allows?|enables?|lets?)\s+/iu;
+const capabilityOutcome =
+  /,\s+(?:allowing|enabling|letting|(which (?:allows?|enables?|lets?)))\s+|\s+and\s+(?:allows?|enables?|lets?)\s+/iu;
 function beforeCapabilityOutcome(excerpt: string): string {
-  return excerpt.split(capabilityOutcome, 1)[0]!;
+  const outcome = capabilityOutcome.exec(excerpt);
+  if (!outcome) return excerpt;
+  if (outcome[1]) {
+    const capability = excerpt.slice(outcome.index + outcome[0].length);
+    if (
+      /\b(?:only|except|unless|requires?|limited|restricted|invited|eligible)\b/iu.test(capability) ||
+      hasResearchAvailabilityScope(capability) ||
+      usageLimit.test(capability)
+    )
+      return excerpt;
+  }
+  return excerpt.slice(0, outcome.index);
 }
 
 function datedEvent(excerpt: string): readonly [number, number] | undefined {
@@ -2020,6 +2035,12 @@ export function researchQuoteNamesFeature(
   return researchAvailabilityStatements(excerpt).some(sentence => namesResearchFeature(sentence, feature, products));
 }
 
+const frontedBetaFeature = /^for ([^,.!?]{1,80}),/iu;
+const betaParticipationFeature = new RegExp(
+  String.raw`\b(?:participate in|join|access|try) ${betaProgram} (?:for|of) ([^,.!?]{1,80})`,
+  'iu'
+);
+
 function sourceContexts(
   anchor: ResearchAvailabilityAnchor,
   source: NormalizedResearchSource,
@@ -2071,13 +2092,28 @@ function sourceContexts(
     const quote = (start: number, end: number) =>
       text.slice(segments[start]!.index, segments[end]?.index ?? text.length).trim();
     const stages = parts.map(part => classifyResearchFeatureAvailability(part, featureName));
+    const betaFeatures = parts.map((part, index) => {
+      if (stages[index] !== 'LIMITED_BETA') return;
+      const statement = normalizeDayFirstDate(part).replace(leadingDate, '');
+      const target = frontedBetaFeature.exec(statement)?.[1] ?? betaParticipationFeature.exec(statement)?.[1];
+      if (!target) return;
+      const label = normalizeResearchFeatureName(target);
+      const subject = afterProduct(label, products) ?? label;
+      if (subjectFeatures.some(feature => isFeatureObject(featurePredicate(subject, feature)))) return 'TARGET';
+      if (audienceSubject.test(subject) || namedRegions(subject).length > 0 || subject.match(platformName)) return;
+      return 'SIBLING';
+    });
     const scopeParts = parts.map((part, index) =>
       stages[index] === 'LIMITED_BETA' ? (betaInMixedAvailability(part, featureName) ?? part) : part
     );
     const releaseProofs = parts.map((part, index) =>
       stages[index] === 'RELEASED' ? findFeatureRelease(part, featureName, productNames) : undefined
     );
-    const related = parts.map((part, index) => namesFeature(part) || !!releaseProofs[index]);
+    const related = parts.map(
+      (part, index) =>
+        betaFeatures[index] === 'TARGET' ||
+        (betaFeatures[index] !== 'SIBLING' && (namesFeature(part) || !!releaseProofs[index]))
+    );
     const isUsageDetail = (part: string) => {
       if (!usageLimit.test(part)) return false;
       if (
@@ -2123,6 +2159,7 @@ function sourceContexts(
       );
     };
     const siblingSubject = parts.map((part, index) => {
+      if (betaFeatures[index] === 'SIBLING') return true;
       if (related[index] || isQualifier(part)) return false;
       const sentence = normalizeSentence(part);
       return (afterProduct(sentence, products) ?? sentence).search(subjectVerb) > 0 || stages[index] === 'RELEASED';
@@ -2133,8 +2170,11 @@ function sourceContexts(
         relatedSubject = true;
         return true;
       }
+      if (siblingSubject[index]) {
+        relatedSubject = false;
+        return false;
+      }
       if (isQualifier(part)) return relatedSubject;
-      if (siblingSubject[index]) relatedSubject = false;
       return false;
     });
     const isAttached = (i: number) => attached[i];
@@ -2182,7 +2222,7 @@ function sourceContexts(
     const citedTitle = targetSource && passage === source.title;
     const contextHolds = parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       const stage = stages[index];
-      if (!stage || stage === 'RELEASED' || formerAccess(sentence)) return [];
+      if (!stage || stage === 'RELEASED' || betaFeatures[index] === 'SIBLING' || formerAccess(sentence)) return [];
       if (
         containsQuote &&
         isAttached(index) &&
@@ -2190,7 +2230,8 @@ function sourceContexts(
         releaseProofs.slice(0, index).some((proof, prior) => proof && attached.slice(prior + 1, index).every(Boolean))
       )
         return [];
-      const isNamed = namesFeature(sentence, !citedTitle && !containsQuote);
+      const isNamed =
+        namesFeature(sentence, !citedTitle && !containsQuote) || (containsQuote && betaFeatures[index] === 'TARGET');
       const unnamedPublisherHold = !isNamed && titleNamesFeature && namesFeature(sentence);
       const continuesTrackedFeature =
         containsQuote &&
@@ -2642,15 +2683,20 @@ export function determineResearchFeatureAvailability(
   };
   const conflictingReleases: AvailabilityDecision[] = [];
   const releaseSourceIds = new Set(releases.map(event => event.anchor.sourceId));
+  // Repeated event text does not make a non-publisher's scope authoritative.
+  const releaseGroupKey = (event: AvailabilityEvent) =>
+    (getPublisherSource(event.anchor.sourceId) ? 'publisher:' : 'other:') + event.eventExcerpt;
   const releaseGroups = new Map<
     string,
     {
+      eventExcerpt: string;
       citations: AvailabilityDecision[];
       scopeExcerpts: Set<string>;
       standaloneScopes: Set<string>;
       conditions: ResearchAnchor[];
     }
   >();
+  const releaseGroupFor = (event: AvailabilityEvent) => releaseGroups.get(releaseGroupKey(event))!;
   for (const release of releases) {
     // A separately cited condition may narrow this release. It must never
     // broaden the release beyond scope already stated by the release itself.
@@ -2672,7 +2718,9 @@ export function determineResearchFeatureAvailability(
       )
       .map(scope => scope.excerpt);
     const conditions = releaseScopesOf(release);
-    const group = releaseGroups.get(release.eventExcerpt) ?? {
+    const key = releaseGroupKey(release);
+    const group = releaseGroups.get(key) ?? {
+      eventExcerpt: release.eventExcerpt,
       citations: [],
       scopeExcerpts: new Set<string>(),
       standaloneScopes: new Set<string>(),
@@ -2684,30 +2732,30 @@ export function determineResearchFeatureAvailability(
       group.standaloneScopes.add(qualifier);
     }
     group.conditions.push(...conditions);
-    releaseGroups.set(release.eventExcerpt, group);
+    releaseGroups.set(key, group);
   }
   const exactLaunchDay = (excerpt: string) => {
     const date = datedEvent(excerpt);
     return date && date[0] === date[1] ? date[0] : undefined;
   };
   const reportsByDay = new Map<number, Map<string, string[]>>();
-  for (const [excerpt, group] of releaseGroups) {
-    const day = exactLaunchDay(excerpt);
+  for (const [key, group] of releaseGroups) {
+    const day = exactLaunchDay(group.eventExcerpt);
     if (day === undefined) continue;
     const reports = reportsByDay.get(day) ?? new Map<string, string[]>();
-    reports.set(excerpt, [...group.scopeExcerpts, ...group.standaloneScopes]);
+    reports.set(key, [...group.scopeExcerpts, ...group.standaloneScopes]);
     reportsByDay.set(day, reports);
   }
-  const scopedReleases = [...releaseGroups.entries()].flatMap(([excerpt, group]) => {
+  const scopedReleases = [...releaseGroups.entries()].flatMap(([key, group]) => {
     const corroboratingScopes = [...group.scopeExcerpts];
     const releaseScope = corroboratingScopes.join(' ');
     const standaloneScopes = [...group.standaloneScopes];
     const ownScope = [...corroboratingScopes, ...standaloneScopes];
-    const day = exactLaunchDay(excerpt);
+    const day = exactLaunchDay(group.eventExcerpt);
     const sameDayReports = day === undefined ? undefined : reportsByDay.get(day);
     const conflictingSameDayReport =
       sameDayReports &&
-      [...sameDayReports].some(([other, scope]) => other !== excerpt && hasContradictoryScope(ownScope, scope));
+      [...sameDayReports].some(([other, scope]) => other !== key && hasContradictoryScope(ownScope, scope));
     if (
       hasContradictoryScope(ownScope) ||
       conflictingSameDayReport ||
@@ -2800,7 +2848,7 @@ export function determineResearchFeatureAvailability(
   ];
   if (released) {
     const releaseScope = (event: AvailabilityDecision) => {
-      const group = releaseGroups.get(event.eventExcerpt)!;
+      const group = releaseGroupFor(event);
       return [...group.scopeExcerpts, ...group.standaloneScopes].join(' ');
     };
     const currentScope = releaseScope(released);
@@ -2831,7 +2879,7 @@ export function determineResearchFeatureAvailability(
     const currentReleases = qualifyingReleases
       .filter(candidate => !supersededReleases.includes(candidate))
       .map(candidate => {
-        const group = releaseGroups.get(candidate.eventExcerpt)!;
+        const group = releaseGroupFor(candidate);
         return {
           stage: candidate.stage,
           anchor: candidate.anchor,
@@ -2844,11 +2892,11 @@ export function determineResearchFeatureAvailability(
     const rejected = conflictingReleases.flatMap(event => [
       event.anchor,
       event.citedAnchor,
-      ...releaseGroups.get(event.eventExcerpt)!.conditions,
+      ...releaseGroupFor(event).conditions,
     ]);
     return {
       ...released,
-      scopeExcerpt: [...releaseGroups.get(released.eventExcerpt)!.scopeExcerpts].join(' '),
+      scopeExcerpt: [...releaseGroupFor(released).scopeExcerpts].join(' '),
       contextAnchors: [...earlierAnchors(currentConditions), ...rejected],
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
       currentReleases,
@@ -2886,7 +2934,7 @@ export function determineResearchFeatureAvailability(
     };
   const conflict = latestAvailability(conflictingReleases);
   if (conflict) {
-    const group = releaseGroups.get(conflict.eventExcerpt)!;
+    const group = releaseGroupFor(conflict);
     return { ...conflict, contextAnchors: [...group.citations.map(citation => citation.anchor), ...group.conditions] };
   }
   return hasCapabilityEvidence ? undefined : unrelatedRelease;

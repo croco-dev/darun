@@ -1123,6 +1123,20 @@ describe('ProductResearchService.buildDraftValidator', () => {
       );
     });
 
+    it('requires publisher evidence for the full scope of a repeated launch', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export.';
+      const result = (external: boolean) =>
+        draft([
+          { original: androidBeta, summary: 'Exports rows to CSV.' },
+          { original: launch + ' This feature is available on iOS.', excerpt: launch },
+          { original: launch + ' This feature is available on Android.', excerpt: launch, external },
+        ]);
+
+      expect(result(true).features).toEqual([]);
+      expect(result(true).heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      expect(result(false).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('retains a contradicted beta hold when one source repeats the same launch without the exclusion', () => {
       const previous = 'On March 1, 2020, Linear CSV export entered private beta for iOS.';
       const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
@@ -2000,7 +2014,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ).toBe('RELEASED');
     });
 
-    it.each(['private beta', 'private beta for invited workspace admins only'])(
+    it.each(['private beta', 'private beta for invited workspace admins only', 'limited beta', 'closed beta'])(
       'recognizes a release that shares the attributed subject of its historical beta clause (%s)',
       formerBeta => {
         const actual = `Linear CSV export was in ${formerBeta}, but is now generally available to all customers.`;
@@ -2015,6 +2029,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
         const sibling =
           'Linear CSV export was in private beta, but PDF export is now generally available to all customers.';
         expect(draft([{ original: sibling }]).features).toEqual([]);
+        const current = actual.replace('was in', 'is currently in');
+        expect(draft([{ original: current }]).heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
       }
     );
 
@@ -2547,6 +2563,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const original = launch + ', while PDF export is scheduled for May 1, 2020.';
       const result = draft([{ original: scheduled }, { original, excerpt: launch }]);
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
+    it('uses a complete release statement with an appended capability description', () => {
+      const original = 'On April 2, 2020, Linear released CSV export, which lets teams download issue rows.';
+      expect(draft([{ original: beta }, { original }]).features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: original },
+      });
+      const restricted = original.replace('lets teams', 'lets only invited teams');
+      expect(draft([{ original: beta }, { original: restricted }]).features).toEqual([]);
+    });
+
+    it('applies adjacent beta audience restrictions to the feature they name', () => {
+      const unrelated = 'Only invited workspace admins can participate in the private beta for PDF export.';
+      const related = 'For CSV export, only invited workspace admins can participate in the private beta.';
+      const result = (qualifier: string) => draft([{ original: release + ' ' + qualifier, excerpt: release }]);
+      expect(result(unrelated).features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: release },
+      });
+      expect(result(related).features).toEqual([]);
+      expect(result(related).heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: release + ' ' + related },
+      });
     });
 
     it.each([', but it is not', '; it is not', '; it is not yet'])(
