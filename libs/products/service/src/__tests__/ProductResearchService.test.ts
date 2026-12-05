@@ -1027,6 +1027,50 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
+    it.each([
+      'This feature requires a workspace administrator.',
+      'This feature requires workspace administrator privileges.',
+      'Linear CSV export requires workspace administrator privileges.',
+    ])('preserves a prerequisite within a workspace-wide release (%s)', requirement => {
+      const launch = 'On April 2, 2020, Linear released CSV export to all workspaces.';
+      const original = launch + ' ' + requirement;
+      const result = (summary: string) => draft([{ original, excerpt: launch, summary }]);
+      expect(result('Anyone can use CSV export.').features).toEqual([]);
+      expect(result('Workspace members can use CSV export.').features).toEqual([]);
+      expect(result('Workspace administrators can use CSV export.').features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: original },
+      });
+    });
+
+    it('uses a named role prerequisite from another excerpt of the same release source', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export to all workspaces.';
+      const condition = 'Linear CSV export requires workspace administrator privileges.';
+      const result = (summary: string) => draft([{ original: launch, extraSnippets: [condition], summary }]);
+      expect(result('Workspace members can use CSV export.').features).toEqual([]);
+      expect(result('Workspace administrators can use CSV export.').features[0]).toMatchObject({
+        availability: { stage: 'RELEASED' },
+        scopeAnchors: [expect.objectContaining({ excerpt: condition })],
+      });
+    });
+
+    it('verifies role entitlements separately for each plan in a proposal', () => {
+      const enterprise =
+        'On April 2, 2020, Linear launched CSV export for iOS workspace administrators on the Enterprise plan.';
+      const business = 'On June 2, 2020, Linear launched CSV export for iOS workspace members on the Business plan.';
+      const result = (summary: string) => draft([{ original: enterprise, summary }, { original: business }]);
+      expect(
+        result('iOS workspace members can use CSV export on the Enterprise plan and on the Business plan.').features
+      ).toEqual([]);
+      expect(
+        result('iOS workspace members can use CSV export on the Business plan.').features[0]?.availability?.stage
+      ).toBe('RELEASED');
+      expect(
+        result('iOS workspace administrators can use CSV export on the Enterprise plan.').features[0]?.availability
+          ?.stage
+      ).toBe('RELEASED');
+    });
+
     it('uses an actual release that permits both named roles', () => {
       const original = 'On April 2, 2020, Linear launched CSV export for iOS workspace administrators and members.';
       const summary = 'CSV export is available to iOS workspace administrators and members.';

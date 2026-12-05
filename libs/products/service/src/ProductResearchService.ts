@@ -1400,7 +1400,14 @@ export class ProductResearchService {
             })
           : [];
       const releaseEvidence = release
-        ? (release.currentReleases ?? [release]).map(event => event.scopeExcerpt ?? event.eventExcerpt)
+        ? (release.currentReleases ?? [release]).map(event =>
+            [
+              event.scopeExcerpt ?? event.eventExcerpt,
+              ...(release.releaseScopes ?? [])
+                .filter(scope => scope.sourceId === event.anchor.sourceId)
+                .map(scope => scope.excerpt),
+            ].join(' ')
+          )
         : [];
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
         if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
