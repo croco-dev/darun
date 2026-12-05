@@ -2382,13 +2382,18 @@ export function researchFactsForFeature(excerpt: string, featureName: string, pr
     const predicate = namedProduct ?? sentence;
     const verb = predicate.search(subjectVerb);
     if (verb <= 0 || verb > 81) return;
-    const subject = predicate.slice(0, verb).trim();
+    const subject = predicate
+      .slice(0, verb)
+      .trim()
+      .replace(/^(?:the|an?) /u, '');
     if (isFeatureObject(featurePredicate(subject, feature))) return 'target';
     if (
       audienceSubject.test(subject) ||
       genericUsageSubject.test(predicate) ||
       singularUsageSubject.test(predicate) ||
-      /^(?:(?:only|each|every|there|no|these|those|we|you|they|that|which)\b|\d)/u.test(subject) ||
+      /^(?:(?:only|each|every|there|no|these|those|we|you|they|that|which|feature|product|service|app|functionality)\b|\d)/u.test(
+        subject
+      ) ||
       (!namedProduct &&
         /^(?:does not|do not|cannot|(?:is|are) (?:unsupported|unavailable|not))\b/u.test(predicate.slice(verb)))
     )

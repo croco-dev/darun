@@ -1505,7 +1505,8 @@ export class ProductResearchService {
         return (
           !!source &&
           !hasDatedResearchEvidence(anchor.excerpt) &&
-          classifyResearchFeatureAvailability(source.title, evidenceName) === 'LIMITED_BETA'
+          (classifyResearchFeatureAvailability(source.title, evidenceName) === 'LIMITED_BETA' ||
+            (!!release && researchEvidencePrecedes(source.title, release)))
         );
       };
       const oldPrices = release

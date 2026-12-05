@@ -2197,7 +2197,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export costs $5 per month.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it.each([', but Linear', ', and Linear', ' and', ', Linear'])(
+    it.each([', but Linear', ', and Linear', ' and', ' and the', ', Linear'])(
       'does not borrow a sibling quota in a mixed citation (%j)',
       connector => {
         const quota = `Linear CSV export supports downloading issue rows${connector} PDF export supports up to 500 rows.`;
@@ -2304,18 +2304,21 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     );
 
-    it('keeps an undated price from an explicitly beta-titled page with the earlier evidence', () => {
-      const then = 'Linear CSV export is free.';
-      const now = 'On April 3, 2020, Linear CSV export is free.';
-      const betaPage = { original: beta, title: 'CSV export: Private beta', extraSnippets: [then, now] };
-      const result = (summary: string, price: string) =>
-        draft([{ ...betaPage, summary }, { original: price, sourceIndex: 0 }, { original: release }]);
-      expect(result('CSV export is free.', then).features).toEqual([]);
-      const neutral = result('Export rows to CSV.', then).features[0];
-      expect(neutral?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toContain(then);
-      expect(neutral?.anchors.map(anchor => anchor.excerpt)).not.toContain(then);
-      expect(result('CSV export is free.', now).features[0]?.availability?.stage).toBe('RELEASED');
-    });
+    it.each(['CSV export: Private beta', 'March 15, 2020: CSV export update'])(
+      'keeps an undated price from a former beta page with the earlier evidence (%s)',
+      title => {
+        const then = 'Linear CSV export is free.';
+        const now = 'On April 3, 2020, Linear CSV export is free.';
+        const betaPage = { original: beta, title, extraSnippets: [then, now] };
+        const result = (summary: string, price: string) =>
+          draft([{ ...betaPage, summary }, { original: price, sourceIndex: 0 }, { original: release }]);
+        expect(result('CSV export is free.', then).features).toEqual([]);
+        const neutral = result('Export rows to CSV.', then).features[0];
+        expect(neutral?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toContain(then);
+        expect(neutral?.anchors.map(anchor => anchor.excerpt)).not.toContain(then);
+        expect(result('CSV export is free.', now).features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    );
 
     it('checks that negative platform claims agree with current release evidence', () => {
       const result = draft([
