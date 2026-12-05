@@ -1323,8 +1323,14 @@ function scopeContextsOverlap(
   );
 }
 
-export function researchReleaseScopesOverlap(claim: string, evidence: string): boolean {
-  return scopeContextsOverlap(readScope(claim, true), readScope(evidence, true));
+export function researchReleaseDenialOverlaps(claim: string, evidence: string): boolean {
+  const available = readScope(evidence, true);
+  const excluded = readExcludedScope(researchAvailabilityStatements(evidence).slice(-1)[0] ?? evidence);
+  const scopeOfDenial = (dimension: 0 | 1 | 2) => {
+    const specific = excluded[dimension]!;
+    return specific.length > 0 ? new Set(specific) : available[dimension];
+  };
+  return scopeContextsOverlap(readScope(claim, true), [scopeOfDenial(0), scopeOfDenial(1), scopeOfDenial(2)]);
 }
 
 function hasContradictoryScope(excerpts: readonly string[], corroboration = excerpts): boolean {
@@ -1977,7 +1983,8 @@ function currentRelease(
 function releaseFollowsHold(
   release: AvailabilityEvent,
   earlier: AvailabilityEvent,
-  getPublisherSource: (sourceId: string) => NormalizedResearchSource | undefined
+  getPublisherSource: (sourceId: string) => NormalizedResearchSource | undefined,
+  requiresLinkedTransition = false
 ): boolean {
   const source = getPublisherSource(release.anchor.sourceId);
   if (earlier.anchor.productScope !== 'TARGET' || !source) return false;
@@ -2029,6 +2036,7 @@ function releaseFollowsHold(
     return true;
   if (
     earlier.stage === 'LIMITED_BETA' &&
+    !requiresLinkedTransition &&
     betaEntry.test(earlier.eventExcerpt) &&
     !betaReentry.test(earlier.eventExcerpt) &&
     (betaGraduation.test(event) || generalAvailabilityTransition.test(event))
@@ -2258,7 +2266,11 @@ function sourceContexts(
   const passages = [source.title, source.snippet, ...source.extraSnippets];
   const normalizedPassages = passages.map(normalizeReviewedResearchText);
   const unambiguousCitation =
-    !!anchor.excerpt && new Set(normalizedPassages.filter(passage => passage.includes(anchor.excerpt))).size === 1;
+    !!anchor.excerpt &&
+    new Set(normalizedPassages.slice(1).filter(passage => passage.includes(anchor.excerpt))).size <= 1;
+  const directReleaseProof = unambiguousCitation
+    ? undefined
+    : findFeatureRelease(anchor.excerpt, featureName, productNames)?.trim();
   return passages.flatMap((passage, passageIndex) => {
     const text = normalizedPassages[passageIndex]!;
     const firstQuote = anchor.excerpt ? text.indexOf(anchor.excerpt) : -1;
@@ -2524,7 +2536,8 @@ function sourceContexts(
         (citesFeatureContext || followsInterveningHold);
       if (!startsWithCitation && !verifiedReleaseInCitedPassage) return [];
       const sentence = parts[index]!;
-      const detected = stages[index];
+      const detected =
+        stages[index] === 'RELEASED' && !unambiguousCitation && !directReleaseProof ? 'REVIEW_REQUIRED' : stages[index];
       const stage =
         detected === 'PLANNED' || detected === 'LIMITED_BETA' || !startsWithCitation
           ? detected
@@ -2545,7 +2558,8 @@ function sourceContexts(
         ];
       }
 
-      const proof = stage === 'RELEASED' ? releaseProofs[index] : undefined;
+      const proof =
+        stage === 'RELEASED' ? (unambiguousCitation ? releaseProofs[index] : directReleaseProof) : undefined;
       let releaseStart = index;
       let releaseEnd = index + 1;
       if (proof) {
@@ -3008,11 +3022,25 @@ export function determineResearchFeatureAvailability(
     candidate.standaloneScopes.every(scope =>
       coversEarlierAvailabilityScope(candidate.release, earlier, scope, candidate.roleEvidence)
     );
+  const betaAfterPriorRelease = new Set(
+    held.filter(
+      phase =>
+        phase.stage === 'LIMITED_BETA' &&
+        scopedReleases.some(
+          candidate =>
+            !!getPublisherSource(candidate.release.anchor.sourceId) &&
+            researchEvidencePrecedes(candidate.release, phase) &&
+            coversHeldScope(candidate, phase)
+        )
+    )
+  );
+  const followsHeldPhase = (release: AvailabilityEvent, earlier: AvailabilityDecision) =>
+    releaseFollowsHold(release, earlier, getPublisherSource, betaAfterPriorRelease.has(earlier));
   const individuallyResolvedBetas = new Map<AvailabilityDecision, AvailabilityDecision[]>();
   const completedBetaScopes = new Map<AvailabilityDecision, Set<AvailabilityDecision>>();
   for (const earlier of held) {
     if (earlier.stage !== 'LIMITED_BETA') continue;
-    const later = scopedReleases.filter(({ release }) => releaseFollowsHold(release, earlier, getPublisherSource));
+    const later = scopedReleases.filter(({ release }) => followsHeldPhase(release, earlier));
     individuallyResolvedBetas.set(
       earlier,
       later.filter(candidate => coversHeldScope(candidate, earlier)).map(candidate => candidate.release)
@@ -3054,9 +3082,9 @@ export function determineResearchFeatureAvailability(
               )
             )) ||
           completedBetaScopes.get(candidate)?.has(release) ||
-          (releaseFollowsHold(release, candidate, getPublisherSource) &&
+          (followsHeldPhase(release, candidate) &&
             individuallyResolvedBetas.get(candidate)?.some(event => researchEvidencePrecedes(event, release))) ||
-          (releaseFollowsHold(release, candidate, getPublisherSource) && coversHeldScope(launch, candidate))
+          (followsHeldPhase(release, candidate) && coversHeldScope(launch, candidate))
       );
     })
     .map(candidate => candidate.release);

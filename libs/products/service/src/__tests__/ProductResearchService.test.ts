@@ -2331,6 +2331,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(repeated.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
+    it('holds a beta when a clipped availability quote can come from two different body passages', () => {
+      const fragment = 'Linear CSV export is now available';
+      const actual = `On April 2, 2020, ${fragment} to all customers.`;
+      const summarize = 'Download the issue list.';
+      const ambiguous = draft([
+        { original: `${beta} ${fragment}.`, excerpt: fragment, summary: summarize, extraSnippets: [actual] },
+      ]);
+      expect(ambiguous.features).toEqual([]);
+      expect(ambiguous.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      const unique = draft([{ original: `${beta} ${actual}`, excerpt: fragment, summary: summarize }]);
+      expect(unique.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: actual } });
+    });
+
     it.each([true, false])('verifies release text near a linked capability quote (%s)', sameSource => {
       const neutral = 'Linear CSV export is now available.';
       const summary = 'Download the issue list.';
@@ -2522,6 +2535,24 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
       expect(withTitle('June 2, 2020').features[0]?.availability?.stage).toBe('RELEASED');
       expect(withTitle('April 2, 2020', 'PDF export').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not use an undated beta graduation to resolve a newer cycle after a dated launch', () => {
+      const laterBeta = 'On May 1, 2020, Linear CSV export entered private beta.';
+      const graduation = 'Linear CSV export left private beta and became generally available to all customers.';
+      const result = (original: string) =>
+        draft([
+          { original: beta, summary: 'Export rows to CSV.' },
+          { original: release },
+          { original: laterBeta },
+          { original },
+        ]);
+      expect(result(graduation).features).toEqual([]);
+      expect(result(graduation).heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: laterBeta },
+      });
+      expect(result('On June 2, 2020, ' + graduation).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('uses a verified title date to check a release date written in the proposal', () => {
@@ -3572,6 +3603,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = (summary: string) => draft([{ original: release, summary }, { original: formats }]);
       expect(result('Export issue rows as TSV.').features).toEqual([]);
       expect(result('Export issue rows as CSV.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps an unavailable export format out of the same cited release sentence', () => {
+      const excerpt = 'On April 2, 2020, Linear released Data transfer with support for JSON imports';
+      const original = `${excerpt}; CSV exports are unavailable.`;
+      const result = (summary: string) => draft([{ original, excerpt, summary }], false, 'Data transfer');
+      expect(result('Export data as CSV.').features).toEqual([]);
+      expect(result('Import data from JSON.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('does not apply one platform’s file-format denial to another platform', () => {
