@@ -203,7 +203,8 @@ const invitedCapability = new RegExp(
   String.raw`\b(?:lets?|allows?|enables?|letting|allowing|enabling) (?:only )?(?:invited|selected|approved) ${capabilityActor} (?:to )?\p{L}+\b`,
   'iu'
 );
-const restrictedAudience = String.raw`(?:(?:only |just )?(?:(?:the )?(?:first|initial) ${rolloutCohortSize}|[1-9]?\d(?:\.\d+)?% of) ${capabilityActor}|(?:only )?(?:invited|selected|approved) ${capabilityActor}|${capabilityActor} (?:(?:with|holding|who (?:has|have|holds?|receives?|received)) (?:an? |the )?invitation|who (?:is|are|was|were) invited))`;
+const partialCohort = String.raw`(?:(?:the )?(?:first|initial) ${rolloutCohortSize}|(?:[1-9]?\d(?:\.\d+)?\s*(?:%|percent|per cent)|a (?:subset|fraction|handful|small group)) of)`;
+const restrictedAudience = String.raw`(?:(?:only |just )?${partialCohort} ${capabilityActor}|(?:only )?(?:invited|selected|approved) ${capabilityActor}|${capabilityActor} (?:(?:with|holding|who (?:has|have|holds?|receives?|received)) (?:an? |the )?invitation|who (?:is|are|was|were) invited))`;
 const restrictedCapabilityAudience = new RegExp(String.raw`^${restrictedAudience}\b`, 'iu');
 const restrictedRolloutAudience = new RegExp(String.raw`\b(?:to|for) ${restrictedAudience}\b`, 'iu');
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
@@ -228,7 +229,7 @@ const regionNamedByAudience = new RegExp(
 );
 const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
 const deniedAudience = new RegExp(
-  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate)|(?:have|has) no access|(?:do|does) not (?:yet )?have access|(?:don[’']t|doesn[’']t) (?:yet )?have access)\b`,
+  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) (?:(?:currently |explicitly )?excluded|not (?:yet )?(?:eligible|included))|(?:cannot|can't) (?:access|use|participate)|(?:have|has) no access|(?:do|does) not (?:yet )?have access|(?:don[’']t|doesn[’']t) (?:yet )?have access)\b`,
   'iu'
 );
 const deniedAudienceByPredicate = new RegExp(
@@ -710,9 +711,13 @@ const leadingDate =
   /^(?:(?:on |in |as of )?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|Q[1-4] \d{4}|[a-z]+(?: \d{1,2},?)? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[:,\s]+)/iu;
 
 const supportedPlatforms = researchApplicationPlatforms + '|ios|ipados|android|macos|windows|linux|chrome ?os|the web';
-const featurePlatformLabel = new RegExp(String.raw`\s+\((${supportedPlatforms})\)$`, 'iu');
+const featurePlatformLabel = new RegExp(
+  String.raw`\s+(?:\((${supportedPlatforms})\)|(?:for|on) (${supportedPlatforms}))$`,
+  'iu'
+);
 export function platformInResearchFeatureName(name: string): string | undefined {
-  return featurePlatformLabel.exec(name.trim())?.[1];
+  const match = featurePlatformLabel.exec(name.trim());
+  return match?.[1] ?? match?.[2];
 }
 const platformList =
   '(?:(?:both|either) )?(?:the )?((' +
@@ -1150,25 +1155,36 @@ function releaseScopeStatements(excerpt: string, includeParticipation: boolean):
   });
 }
 
-function attachedAvailabilityScopes(excerpt: string, includeParticipation = false) {
+function attachedAvailabilityScopes(
+  excerpt: string,
+  includeParticipation = false,
+  claimedScope?: ReturnType<typeof readScope>
+) {
   const scope = readScope(excerpt, includeParticipation);
-  const statements = releaseScopeStatements(excerpt, includeParticipation).map(statement =>
-    readScope(statement, includeParticipation)
-  );
+  const parts = releaseScopeStatements(excerpt, includeParticipation);
+  const statements = parts.map(statement => readScope(statement, includeParticipation));
   // Apply standalone qualifiers within one event and preserve the combinations already stated together.
   const attached = scope.map((values, index) =>
     statements.some(statement => statement[index]!.size > 0 && statement.filter(part => part.size > 0).length > 1)
       ? new Set<string>()
       : values
   );
-  return statements.map(
-    ([platforms, plans, regions]) =>
-      [
-        platforms.size > 0 ? platforms : attached[0]!,
-        plans.size > 0 ? plans : attached[1]!,
-        regions.size > 0 ? regions : attached[2]!,
-      ] as const
-  );
+  const claims = claimedScope && {
+    scope: claimedScope,
+    excluded: readExcludedScope(excerpt),
+    exclusive: readExclusiveScope(excerpt),
+  };
+  return statements.map((statement, row) => {
+    const valuesFor = (dimension: number) => {
+      const values = statement[dimension]!.size > 0 ? statement[dimension]! : attached[dimension]!;
+      if (!claims || claims.exclusive[dimension] || !universalScope[dimension]!.test(parts[row]!)) return values;
+      const coveredClaims = [...claims.scope[dimension]!].filter(
+        value => !scopeValuesOverlap([value], claims.excluded[dimension]!, dimension)
+      );
+      return new Set([...values, ...coveredClaims]);
+    };
+    return [valuesFor(0), valuesFor(1), valuesFor(2)] as const;
+  });
 }
 
 function scopeAllowsRelease(
@@ -1363,6 +1379,9 @@ export function assertsUnsupportedReleaseConditions(
   const assertedScope = readScope(summary, true);
   const claimedExclusions = readExcludedScope(summary);
   const suppliedExclusions = attributable.map(anchor => readExcludedScope(anchor.excerpt));
+  const verifiedScopes = attributable.flatMap(({ excerpt }) =>
+    attachedAvailabilityScopes(excerpt, true, assertedScope)
+  );
   const unsupportedScope = assertedScope.some((values, index) => {
     const available = new Set(availableScope.flatMap(scope => [...scope[index]!]));
     const universalClaim = universalScope[index]!;
@@ -1411,7 +1430,13 @@ export function assertsUnsupportedReleaseConditions(
       )
         return true;
     }
-    return [...values].some(value => !coversScopeValue(available, value, index));
+    return [...values].some(
+      value =>
+        !coversScopeValue(available, value, index) &&
+        !verifiedScopes.some(
+          scope => scopeContextsOverlap(assertedScope, scope, index) && coversScopeValue(scope[index]!, value, index)
+        )
+    );
   });
   if (unsupportedScope) return true;
   if (
@@ -1428,7 +1453,6 @@ export function assertsUnsupportedReleaseConditions(
     )
   )
     return true;
-  const verifiedScopes = attributable.flatMap(({ excerpt }) => attachedAvailabilityScopes(excerpt, true));
   return attachedAvailabilityScopes(summary, true).some(scope => !coversScopeCombinations(scope, verifiedScopes));
 }
 
