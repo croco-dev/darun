@@ -7,6 +7,8 @@ import { buildSchemaSync } from 'type-graphql';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import {
+  ProductBySlugOnProductInformationDocument,
+  ProductBySlugOnProductSummaryDocument,
   RankedProductsOnRankedProductListDocument,
   RecentProductsOnRecentProductListDocument,
   SearchProductsOnSearchProductListDocument,
@@ -97,6 +99,8 @@ function fixture() {
     run: (source: string, variableValues?: Record<string, unknown>) => graphql({ schema, source, variableValues }),
     runCard: (document: GraphQL.DocumentNode, locale: string) =>
       execute({ schema, document, variableValues: { locale } }),
+    runDetail: (document: GraphQL.DocumentNode, locale: string) =>
+      execute({ schema, document, variableValues: { slug: 'product-0', locale } }),
     search: () =>
       execute({
         schema,
@@ -154,6 +158,42 @@ describe('상품 카드 목록의 선택적 본문 번역', () => {
       }))
     );
     expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['ko', 'en'])('상품 상세의 요약 카드와 본문은 필요한 필드만 요청한다 (%s)', async locale => {
+    const { runDetail, findMany, findProductOverrides, products } = fixture();
+    const card = await runDetail(ProductBySlugOnProductInformationDocument, locale);
+    expect(card.errors).toBeUndefined();
+
+    if (locale === 'en') {
+      expect(findMany).toHaveBeenCalledTimes(1);
+      const requested = findMany.mock.calls[0][0].entities;
+      expect(requested.map(entry => entry.field).sort()).toEqual(['name', 'summary']);
+      expect(findProductOverrides).toHaveBeenCalledExactlyOnceWith(requested);
+    } else {
+      expect(findMany).not.toHaveBeenCalled();
+      expect(findProductOverrides).not.toHaveBeenCalled();
+    }
+
+    expect(Object.keys(card.data?.productBySlug ?? {})).not.toContain('description');
+    expect(card.data?.productBySlug).toEqual({
+      id: 'p0',
+      name: locale === 'en' ? 'English name 0' : products[0].name,
+      summary: locale === 'en' ? 'English summary 0' : products[0].summary,
+      logoUrl: products[0].logoUrl,
+      tags: [],
+    });
+
+    const body = await runDetail(ProductBySlugOnProductSummaryDocument, locale);
+    expect(body.errors).toBeUndefined();
+    expect(body.data?.productBySlug).toEqual({
+      id: 'p0',
+      description: locale === 'en' ? 'English description 0' : products[0].description,
+    });
+    if (locale === 'en') {
+      expect(findMany).toHaveBeenCalledTimes(2);
+      expect(findMany.mock.calls[1][0].entities).toContainEqual({ entityId: 'p0', field: 'description' });
+    }
   });
 
   it.each([
