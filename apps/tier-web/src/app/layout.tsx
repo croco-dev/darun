@@ -3,8 +3,8 @@ import { Toaster } from '@/components/ui/toaster';
 import { pretendardFont } from '@croco/utils-next-font-pretendard';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Script from 'next/script';
 import './globals.css';
+import { TierAnalytics } from './TierAnalytics';
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://tier.darun.io';
 
@@ -102,7 +102,7 @@ export default function RootLayout({
           </footer>
         </div>
         <Toaster />
-        <Script async src="https://analytics.ahrefs.com/analytics.js" data-key="19qS6SoXo5c041VRvZmh7g" />
+        <TierAnalytics />
       </body>
     </html>
   );

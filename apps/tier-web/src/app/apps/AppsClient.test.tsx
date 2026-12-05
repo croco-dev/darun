@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { AppListItem, fetchAppsPage } from './app-list';
 import AppsClient from './AppsClient';
 
@@ -14,6 +14,36 @@ vi.mock('./app-list', async importOriginal => ({
   ...(await importOriginal<typeof import('./app-list')>()),
   fetchAppsPage: fetchPage,
 }));
+
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await import('react');
+  function subscribe(listener: () => void) {
+    window.addEventListener('search-params-changed', listener);
+    window.addEventListener('popstate', listener);
+    return () => {
+      window.removeEventListener('search-params-changed', listener);
+      window.removeEventListener('popstate', listener);
+    };
+  }
+
+  return {
+    useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+  };
+});
+
+let observeHistoryImmediately: boolean;
+
+beforeEach(() => {
+  observeHistoryImmediately = true;
+  window.history.replaceState(null, '', '/apps');
+  const pushState = window.history.pushState.bind(window.history);
+  vi.spyOn(window.history, 'pushState').mockImplementation((...args) => {
+    pushState(...args);
+    if (observeHistoryImmediately) window.dispatchEvent(new Event('search-params-changed'));
+  });
+});
+
+afterEach(() => vi.restoreAllMocks());
 
 type Page = Awaited<ReturnType<typeof fetchAppsPage>>;
 
@@ -64,7 +94,14 @@ test.each(['success', 'failure'] as const)(
     const moreButton = () => [...container.querySelectorAll('button')].find(node => node.textContent === '앱 더 보기');
     try {
       await act(async () =>
-        root.render(<AppsClient initialApps={initialApps} initialTotalCount={49} initialNextCursor={firstCursor} />)
+        root.render(
+          <AppsClient
+            initialSearchTerm=""
+            initialApps={initialApps}
+            initialTotalCount={49}
+            initialNextCursor={firstCursor}
+          />
+        )
       );
       expect(fetchPage).not.toHaveBeenCalled();
       await act(async () => window.dispatchEvent(new Event('scroll')));
@@ -143,7 +180,9 @@ test('clearing a pending search restores the catalog and ignores its late respon
 
   try {
     await act(async () => {
-      root.render(<AppsClient initialApps={initialApps} initialTotalCount={1} initialNextCursor={null} />);
+      root.render(
+        <AppsClient initialSearchTerm="" initialApps={initialApps} initialTotalCount={1} initialNextCursor={null} />
+      );
     });
     const input = container.querySelector('input')!;
     // eslint-disable-next-line @typescript-eslint/unbound-method -- the native setter is called with call(input) below.
@@ -217,7 +256,9 @@ test.each([
   const root = createRoot(container);
   try {
     await act(async () =>
-      root.render(<AppsClient initialApps={initialApps} initialTotalCount={1} initialNextCursor={null} />)
+      root.render(
+        <AppsClient initialSearchTerm="" initialApps={initialApps} initialTotalCount={1} initialNextCursor={null} />
+      )
     );
     const input = container.querySelector('input')!;
     const search = async (value: string) => {
@@ -335,6 +376,7 @@ test.each(['resolve', 'reject'] as const)(
       await act(async () =>
         root.render(
           <AppsClient
+            initialSearchTerm=""
             initialApps={initialApps}
             initialTotalCount={90}
             initialNextCursor={cursor('catalog', 'Catalog app')}
@@ -346,6 +388,7 @@ test.each(['resolve', 'reject'] as const)(
         after: cursor('catalog', 'Catalog app'),
         searchTerm: '',
       });
+      const catalogIntersection = intersect;
       const input = container.querySelector('input')!;
       await act(async () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'search');
@@ -354,6 +397,11 @@ test.each(['resolve', 'reject'] as const)(
       await act(async () => vi.advanceTimersByTimeAsync(250));
       expect(container.querySelector('h3')?.textContent).toBe('search-first');
       expect(container.textContent).not.toContain('다음 앱 목록을 불러오는 중입니다.');
+      await act(async () => {
+        window.dispatchEvent(new Event('scroll'));
+        catalogIntersection();
+      });
+      expect(fetchPage).toHaveBeenCalledTimes(2);
       await act(async () => scrollAndIntersect());
       expect(fetchPage.mock.calls).toEqual([
         [client, { after: cursor('catalog', 'Catalog app'), searchTerm: '' }],
@@ -447,7 +495,14 @@ test.each(['clear', 'props'] as const)('%s 뒤 새 목록의 더보기 오류를
     });
   try {
     await act(async () =>
-      root.render(<AppsClient initialApps={initialApps} initialTotalCount={48} initialNextCursor={cursor('catalog')} />)
+      root.render(
+        <AppsClient
+          initialSearchTerm=""
+          initialApps={initialApps}
+          initialTotalCount={48}
+          initialNextCursor={cursor('catalog')}
+        />
+      )
     );
     if (transition === 'clear') {
       // 첫 검색은 진행 중으로 두고, 검색 지우기로 catalog snapshot을 복원한다.
@@ -458,6 +513,7 @@ test.each(['clear', 'props'] as const)('%s 뒤 새 목록의 더보기 오류를
       await act(async () =>
         root.render(
           <AppsClient
+            initialSearchTerm=""
             initialApps={[app('replacement')]}
             initialTotalCount={48}
             initialNextCursor={cursor('replacement')}
@@ -482,6 +538,172 @@ test.each(['clear', 'props'] as const)('%s 뒤 새 목록의 더보기 오류를
     ]);
     expect(container.textContent).not.toContain('retry me');
     expect(container.textContent).toContain('모든 앱을 불러왔습니다.');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});
+
+test('restores a shared search from history and discards an uncommitted edit and a late response', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  fetchPage.mockReset();
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const initialTerm = '파란 노트 (베타)';
+  const sharedUrl = '/apps?q=%ED%8C%8C%EB%9E%80+%EB%85%B8%ED%8A%B8+%28%EB%B2%A0%ED%83%80%29';
+  const late = Promise.withResolvers<Page>();
+  fetchPage.mockReturnValueOnce(late.promise);
+  window.history.replaceState(null, '', sharedUrl);
+  try {
+    await act(async () =>
+      root.render(
+        <AppsClient
+          initialSearchTerm={initialTerm}
+          initialApps={[app('shared', 'Shared result')]}
+          initialTotalCount={1}
+          initialNextCursor={null}
+        />
+      )
+    );
+    const input = container.querySelector('input')!;
+    expect(input.value).toBe(initialTerm);
+    expect(container.querySelector('h3')?.textContent).toBe('Shared result');
+    expect(fetchPage).not.toHaveBeenCalled();
+
+    const edit = async (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await edit('초록 캘린더');
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(window.location.search).toBe('?q=%EC%B4%88%EB%A1%9D+%EC%BA%98%EB%A6%B0%EB%8D%94');
+    expect(fetchPage).toHaveBeenCalledExactlyOnceWith(client, { searchTerm: '초록 캘린더' });
+
+    await edit('abandoned draft');
+    await act(async () => {
+      window.history.replaceState(null, '', sharedUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => {
+      late.resolve({ apps: [app('late', 'Late result')], totalCount: 1, nextCursor: null });
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(window.location.pathname + window.location.search).toBe(sharedUrl);
+    expect(input.value).toBe(initialTerm);
+    expect(container.querySelector('h3')?.textContent).toBe('Shared result');
+    expect(fetchPage).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});
+
+test('keeps an edit made while the router is applying the previous committed search', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  fetchPage.mockReset();
+  fetchPage.mockResolvedValue({ apps: [], totalCount: 0, nextCursor: null });
+  // Next updates browser history synchronously and observes the new query in a transition.
+  observeHistoryImmediately = false;
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(<AppsClient initialSearchTerm="" initialApps={[]} initialTotalCount={0} initialNextCursor={null} />)
+    );
+    const input = container.querySelector('input')!;
+    const edit = async (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await edit('first');
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(window.location.search).toBe('?q=first');
+    await edit('first draft');
+    observeHistoryImmediately = true;
+    await act(async () => window.dispatchEvent(new Event('search-params-changed')));
+    expect(input.value).toBe('first draft');
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(window.location.search).toBe('?q=first+draft');
+    expect(fetchPage).toHaveBeenLastCalledWith(client, { searchTerm: 'first draft' });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});
+
+test('does not send or store text while Korean IME composition is in progress', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  fetchPage.mockReset();
+  fetchPage.mockResolvedValue({ apps: [], totalCount: 0, nextCursor: null });
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(<AppsClient initialSearchTerm="" initialApps={[]} initialTotalCount={0} initialNextCursor={null} />)
+    );
+    const input = container.querySelector('input')!;
+    const type = (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
+    };
+
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      type('파');
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(input.value).toBe('파');
+    expect(window.location.search).toBe('');
+    expect(fetchPage).not.toHaveBeenCalled();
+
+    await act(async () => {
+      type('파란');
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '파란' }));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('파란');
+    expect(fetchPage).toHaveBeenCalledExactlyOnceWith(client, { searchTerm: '파란' });
+
+    await act(async () => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      type('초');
+      window.history.replaceState(null, '', '/apps');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(input.value).toBe('');
+    await act(async () => {
+      type('옛 조합');
+      input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '옛 조합' }));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(window.location.search).toBe('');
+    expect(fetchPage).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'new result');
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: false }));
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(new URLSearchParams(window.location.search).get('q')).toBe('new result');
+    expect(fetchPage).toHaveBeenLastCalledWith(client, { searchTerm: 'new result' });
   } finally {
     await act(async () => root.unmount());
     container.remove();
