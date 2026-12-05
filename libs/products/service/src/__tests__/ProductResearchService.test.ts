@@ -1839,6 +1839,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ).toBe('RELEASED');
     });
 
+    it('retains the launch audience when a following sentence states the quota', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export, enabling only workspace administrators to use it.';
+      const original = launch + ' Each export is capped at 500 rows per export.';
+      const result = (summary: string) => draft([{ original, excerpt: launch, summary }]);
+      expect(result('Export up to 500 rows per export.').features).toEqual([]);
+      expect(
+        result('Workspace administrators can export up to 500 rows per export.').features[0]?.availability?.stage
+      ).toBe('RELEASED');
+    });
+
     it('checks each stated quota against its own audience', () => {
       const admins = 'Workspace administrators can export up to 500 rows per export.';
       const members = 'Workspace members can export up to 100 rows per export.';
@@ -2124,6 +2134,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export is free on Android.').features).toEqual([]);
       expect(result('CSV export is free.').features).toEqual([]);
       expect(result('CSV export is free on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps the stated role when the price applies to workspace administrators', () => {
+      const administrators = 'Linear CSV export is free for workspace administrators.';
+      const result = (summary: string) => draft([{ original: release, summary }, { original: administrators }]);
+      expect(result('CSV export is free.').features).toEqual([]);
+      expect(result('CSV export is free for workspace members.').features).toEqual([]);
+      expect(result('CSV export is free for workspace administrators.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it('keeps the launch platform when the next sentence states the price', () => {
+      const original = iosLaunch + ' It costs $2 per export.';
+      const result = (summary: string) => draft([{ original, excerpt: iosLaunch, summary }]);
+      expect(result('CSV export costs $2 per export.').features).toEqual([]);
+      expect(result('CSV export costs $2 per export on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it.each(['body', 'title'])(
@@ -2884,6 +2911,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ]);
       expect(capability.features).toHaveLength(1);
       expect(capability.features[0]?.availability).toBeUndefined();
+    });
+
+    it('does not use an ordinary capability quote to confirm an external launch', () => {
+      const android = 'On April 2, 2020, Linear launched CSV export for Android.';
+      const result = draft([
+        { original: 'Linear supports exporting rows to CSV.', summary: 'Export rows on Android.' },
+        { original: android, external: true },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'REVIEW_REQUIRED',
+        anchor: { excerpt: android },
+      });
     });
 
     it('keeps a separately reported external launch out of the confirmed platform scope', () => {

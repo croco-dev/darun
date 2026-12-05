@@ -1592,15 +1592,49 @@ export function researchReleaseScopeText(event: ScopedReleaseEvidence): string {
   ].join(' ');
 }
 
+type ScopedAvailabilityStatement = {
+  statement: string;
+  excerpt: string;
+  audience: string;
+};
+
+export function researchScopedAvailabilityStatements(excerpt: string): ScopedAvailabilityStatement[] {
+  let precedingScope: string | undefined;
+  let precedingAudience: { statement: string; scope: ReturnType<typeof readScope> } | undefined;
+  return researchAvailabilityStatements(excerpt).map(statement => {
+    const scope = readScope(statement, true);
+    if (scope.some(values => values.size > 0)) precedingScope = statement;
+    const unrestricted = addressesAllRoles(statement);
+    if (unrestricted || statedAccessRoles(statement).length > 0) precedingAudience = { statement, scope };
+    const inheritedAudience =
+      precedingAudience && scopeContextsOverlap(scope, precedingAudience.scope)
+        ? precedingAudience.statement
+        : statement;
+    return {
+      statement,
+      excerpt: precedingScope && precedingScope !== statement ? `${precedingScope} ${statement}` : statement,
+      audience: unrestricted || matchAudienceRoles(statement).length > 0 ? statement : inheritedAudience,
+    };
+  });
+}
+
 export function supportsScopedReleaseFact(
-  claim: string,
-  anchor: ResearchAnchor,
+  claim: Pick<ScopedAvailabilityStatement, 'excerpt' | 'audience'>,
+  anchor: ResearchAnchor & Pick<ScopedAvailabilityStatement, 'audience'>,
   requireNamedAccessEvidence = true
 ): boolean {
-  const assertedScope = readScope(claim, true);
+  const roles = matchAudienceRoles(anchor.audience);
+  const claimRoles = matchAudienceRoles(claim.audience);
+  if (
+    roles.some(role => role !== 'all') &&
+    !addressesAllRoles(anchor.audience) &&
+    (addressesAllRoles(claim.audience) || claimRoles.length === 0 || !claimRoles.every(role => roles.includes(role)))
+  )
+    return false;
+  const assertedScope = readScope(claim.excerpt, true);
   return (
     readScope(anchor.excerpt, true).every((values, index) => values.size === 0 || assertedScope[index]!.size > 0) &&
-    !assertsUnsupportedReleaseConditions(claim, [anchor], requireNamedAccessEvidence)
+    !assertsUnsupportedReleaseConditions(claim.excerpt, [anchor], requireNamedAccessEvidence)
   );
 }
 
@@ -1691,24 +1725,12 @@ export function assertsUnsupportedReleaseScope(
       }),
     ];
   };
-  const scopedQuotas = (excerpt: string) => {
-    let scopedStatement: string | undefined;
-    return researchAvailabilityStatements(excerpt).flatMap(statement => {
-      if (readScope(statement, true).some(values => values.size > 0)) scopedStatement = statement;
+  const scopedQuotas = (excerpt: string) =>
+    researchScopedAvailabilityStatements(excerpt).flatMap(({ statement, excerpt, audience }) => {
       const limits = limitsIn(statement);
       const unlimited = unlimitedUsage.test(statement);
-      if (limits.length === 0 && !unlimited) return [];
-      return [
-        {
-          excerpt: scopedStatement && scopedStatement !== statement ? `${scopedStatement} ${statement}` : statement,
-          roles: matchAudienceRoles(statement),
-          unrestricted: addressesAllRoles(statement),
-          limits,
-          unlimited,
-        },
-      ];
+      return limits.length === 0 && !unlimited ? [] : [{ excerpt, audience, limits, unlimited }];
     });
-  };
   const claims = scopedQuotas(summary);
   if (claims.length === 0) return false;
   const quotaEvidence = attributable.flatMap(anchor =>
@@ -1716,15 +1738,7 @@ export function assertsUnsupportedReleaseScope(
   );
   const limitUnitAndPeriod = (limit: string) => limit.slice(limit.indexOf(' ') + 1);
   return claims.some(claim => {
-    const applicable = quotaEvidence.filter(anchor => {
-      if (
-        anchor.roles.some(role => role !== 'all') &&
-        !anchor.unrestricted &&
-        (claim.unrestricted || claim.roles.length === 0 || !claim.roles.every(role => anchor.roles.includes(role)))
-      )
-        return false;
-      return supportsScopedReleaseFact(claim.excerpt, anchor, false);
-    });
+    const applicable = quotaEvidence.filter(anchor => supportsScopedReleaseFact(claim, anchor, false));
     const available = new Set(applicable.flatMap(anchor => anchor.limits));
     return (
       (claim.unlimited && (available.size > 0 || !applicable.some(anchor => anchor.unlimited))) ||
@@ -3344,7 +3358,7 @@ export function determineResearchFeatureAvailability(
     const group = releaseGroupFor(conflict);
     return { ...conflict, contextAnchors: [...group.citations.map(citation => citation.anchor), ...group.conditions] };
   }
-  if (hasCapabilityEvidence) return;
   const unconfirmed = latestAvailability(unconfirmedReports);
-  return unconfirmed ? { ...unconfirmed, stage: 'REVIEW_REQUIRED' } : unrelatedRelease;
+  if (unconfirmed) return { ...unconfirmed, stage: 'REVIEW_REQUIRED' };
+  return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }

@@ -72,6 +72,7 @@ import {
   researchQuoteNamesFeature,
   researchReleaseScopeText,
   researchReleaseDenialOverlaps,
+  researchScopedAvailabilityStatements,
   sourceNameForResearchFeature,
   supportsScopedReleaseFact,
   type ResearchAvailabilityAnchor,
@@ -1650,22 +1651,23 @@ export class ProductResearchService {
         if (claimedPrice || claimedTerms.length > 0) {
           const priceEvidence = currentEvidence.flatMap(anchor =>
             anchor.productScope === 'TARGET'
-              ? researchAvailabilityStatements(anchor.excerpt)
-                  .filter(excerpt => {
+              ? researchScopedAvailabilityStatements(anchor.excerpt)
+                  .filter(({ statement }) => {
                     if (
-                      !researchQuoteNamesFeature(excerpt, evidenceName, classifyFeatureAnchor.targetNames) &&
-                      !releaseEvidence.some(proof => researchReleaseScopeText(proof).includes(excerpt))
+                      !researchQuoteNamesFeature(statement, evidenceName, classifyFeatureAnchor.targetNames) &&
+                      !releaseEvidence.some(proof => researchReleaseScopeText(proof).includes(statement))
                     )
                       return false;
-                    if (claimedPrice && featurePriceClaim(excerpt, featureWords) !== claimedPrice) return false;
+                    if (claimedPrice && featurePriceClaim(statement, featureWords) !== claimedPrice) return false;
                     if (claimedTerms.length === 0) return true;
-                    const supportedTerms = quotedPriceTerms(excerpt);
+                    const supportedTerms = quotedPriceTerms(statement);
                     return claimedTerms.every(term => supportedTerms.includes(term));
                   })
-                  .map(excerpt => ({ ...anchor, excerpt }))
+                  .map(({ excerpt, audience }) => ({ ...anchor, excerpt, audience }))
               : []
           );
-          if (!priceEvidence.some(anchor => supportsScopedReleaseFact(scopeClaim, anchor))) return;
+          const claim = { excerpt: scopeClaim, audience: scopeClaim };
+          if (!priceEvidence.some(anchor => supportsScopedReleaseFact(claim, anchor))) return;
         }
         if (assertsUnsupportedReleaseScope(scopeClaim, currentEvidence, releaseEvidence)) return;
         if (
