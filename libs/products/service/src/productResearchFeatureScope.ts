@@ -220,10 +220,11 @@ export function createFeatureProductScope(
   }));
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
   const publisherHostname = publisherHost(inputUrl);
-  const onPublisherHost = (url: URL) => publisherHost(url) === publisherHostname;
+  const onPublisherOrigin = (url: URL) =>
+    publisherHost(url) === publisherHostname && url.protocol === inputUrl.protocol && url.port === inputUrl.port;
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
   const hasProductIdentityExcerpt = (source: (typeof identitySources)[number]) =>
-    onPublisherHost(source.url) && isDirectIdentity(source.words) && !separateOffering.test(source.words);
+    onPublisherOrigin(source.url) && isDirectIdentity(source.words) && !separateOffering.test(source.words);
   const identifiesPublisher = (source: (typeof identitySources)[number]) =>
     hasProductIdentityExcerpt(source) && isDirectIdentity(source.title);
   const isRequestedPath = (url: URL) => url.pathname.replace(/\/+$/u, '') === requestedPath;
@@ -338,10 +339,10 @@ export function createFeatureProductScope(
           identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) => !needsPublisherPath || isInRequestedPath(url);
-  const isOtherTenant = (url: URL) => onPublisherHost(url) && !inPublisherPath(url);
+  const isOtherTenant = (url: URL) => onPublisherOrigin(url) && !inPublisherPath(url);
   const isCommunityThread = (url: URL) =>
     isGitHubRepository &&
-    onPublisherHost(url) &&
+    onPublisherOrigin(url) &&
     /^\/[^/]+\/[^/]+\/(?:issues|discussions|pull|pulls)(?:\/|$)/u.test(url.pathname);
   const isSiblingSource = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
@@ -353,7 +354,7 @@ export function createFeatureProductScope(
   };
   const isRequestedPublisher = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
-    return onPublisherHost(url) && inPublisherPath(url) && !isCommunityThread(url);
+    return onPublisherOrigin(url) && inPublisherPath(url) && !isCommunityThread(url);
   };
 
   const classify = (

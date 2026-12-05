@@ -1137,6 +1137,33 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result(false).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
+    it('retains conflicting scope on matching undated launch evidence', () => {
+      const launch = 'Linear CSV export moved from private beta to general availability.';
+      const publishedScope = 'This feature is available on iOS and Android.';
+      const resultFor = (externalScope: string) =>
+        draft([
+          { original: androidBeta, summary: 'Export rows to CSV.' },
+          { original: launch + ' ' + publishedScope, excerpt: launch },
+          { original: launch + ' ' + externalScope, excerpt: launch, external: true },
+        ]);
+      expect(resultFor('This feature is only available on iOS.').features).toEqual([]);
+      expect(resultFor(publishedScope).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('requires publisher evidence for an audience named only by a separate online source', () => {
+      const previous = 'On March 1, 2020, Linear CSV export entered private beta for iOS workspace admins.';
+      const launch = 'On April 2, 2020, Linear released CSV export for iOS.';
+      const condition = 'Linear CSV export requires workspace administrator privileges.';
+      const result = (external: boolean) =>
+        draft([
+          { original: previous, summary: 'Export rows to CSV.' },
+          { original: launch },
+          { original: condition, scope: true, external },
+        ]);
+      expect(result(true).features).toEqual([]);
+      expect(result(false).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('retains a contradicted beta hold when one source repeats the same launch without the exclusion', () => {
       const previous = 'On March 1, 2020, Linear CSV export entered private beta for iOS.';
       const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
@@ -2575,6 +2602,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: beta }, { original: restricted }]).features).toEqual([]);
     });
 
+    it('keeps an invite-only rollout held when the qualifier uses the feature verb', () => {
+      const shared = 'On April 2, 2020, Linear released CSV export, allowing';
+      const result = (audience: string) =>
+        draft([{ original: beta, summary: 'Export rows to CSV.' }, { original: shared + audience }]);
+      expect(result(' only invited teams to export issue rows.').features).toEqual([]);
+      expect(result(' teams to export issue rows.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it('applies adjacent beta audience restrictions to the feature they name', () => {
       const unrelated = 'Only invited workspace admins can participate in the private beta for PDF export.';
       const related = 'For CSV export, only invited workspace admins can participate in the private beta.';
@@ -2768,15 +2803,18 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     );
 
-    it('does not use a descendant publisher alone to clear a hold from the requested site', () => {
-      const report = { original: release, url: 'https://community.linear.app/posts/csv-export' };
-      const result = draft([{ original: scheduled }, report]);
-      expect(result.features).toEqual([]);
-      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
-      expect(draft([{ original: scheduled }, report, { original: release }]).features[0]?.availability?.stage).toBe(
-        'RELEASED'
-      );
-    });
+    it.each(['https://community.linear.app', 'https://linear.app:8443', 'http://linear.app'])(
+      'requires release proof from the requested publisher origin (%s)',
+      origin => {
+        const report = { original: release, url: origin + '/posts/csv-export' };
+        const result = draft([{ original: scheduled }, report]);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+        expect(draft([{ original: scheduled }, report, { original: release }]).features[0]?.availability?.stage).toBe(
+          'RELEASED'
+        );
+      }
+    );
 
     it.each([
       'On January 1, 2020, Linear teased CSV export for release in March 2020.',
