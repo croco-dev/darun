@@ -210,6 +210,8 @@ const participationPrerequisite = new RegExp(
 );
 const betaLabel =
   /^(?:(?:private|public|closed|limited|invite only|invitation only) beta|early access|비공개 베타|공개 베타|제한 베타|초대 베타)(?: |$)/u;
+const betaHeadingLabel =
+  /^\s*(?:(?:(?:private|public|closed|limited|open|invite[- ]only|invitation[- ]only) )?beta|(?:비공개|공개|제한|초대) 베타)\s*[:：]\s*/iu;
 const months = [
   'January',
   'February',
@@ -389,7 +391,7 @@ export function classifyResearchFeatureAvailability(
   ) {
     return 'PLANNED';
   }
-  if (beta.test(text) || betaOnlyCapability.test(text)) return 'LIMITED_BETA';
+  if (beta.test(text) || betaOnlyCapability.test(text) || betaHeadingLabel.test(text)) return 'LIMITED_BETA';
   const explicitlyLimitedAccess =
     /\b(?:lets|allows|enables|letting|allowing|enabling) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
       text
@@ -1805,18 +1807,22 @@ function namesResearchFeature(
   requireProduct = false
 ): boolean {
   if (!feature) return false;
+  const heading = betaHeadingLabel.test(sentence);
+  const matchesNamedSubject = (predicate: string | undefined) =>
+    isFeatureSubject(predicate) || (heading && isFeatureObject(predicate));
   const name = normalizeSentence(
     sentence
       .replace(availabilityLead, '')
       .replace(upcomingLabel, '')
+      .replace(betaHeadingLabel, '')
       .replace(/^\s*[:：]\s*/u, '')
   );
   const barePredicate = featurePredicate(name, feature);
   const inProduct = products.map(product => 'in ' + product + ' ').find(prefix => barePredicate?.startsWith(prefix));
-  if (inProduct && isFeatureSubject(barePredicate?.slice(inProduct.length))) {
+  if (inProduct && matchesNamedSubject(barePredicate?.slice(inProduct.length))) {
     return true;
   }
-  if (!requireProduct && isFeatureSubject(barePredicate)) {
+  if (!requireProduct && matchesNamedSubject(barePredicate)) {
     const qualifiedBeta = /\b(?:private |public |limited )?beta in ([\p{L}\p{N} ]+?)(?= (?:as of|on|for)\b|$)/u.exec(
       barePredicate ?? ''
     );
@@ -1828,7 +1834,7 @@ function namesResearchFeature(
   }
   const subject = afterProduct(name, products);
   if (!subject) return false;
-  if (isFeatureSubject(featurePredicate(subject, feature))) return true;
+  if (matchesNamedSubject(featurePredicate(subject, feature))) return true;
   const betaObject =
     /^(?:(?:has|have) )?(?:opened|started|launched|announced|introduced) (?:an? |the )?(?:(?:private|public|limited) )?beta (?:for|of) (.+)$/u.exec(
       subject

@@ -2574,6 +2574,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
+    it('uses the same-site changelog for a localized product landing page', () => {
+      const result = draft(
+        [{ original: beta }, { original: release }],
+        false,
+        'CSV export',
+        'https://linear.app/en-us/home'
+      );
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+    });
+
     it('does not use a descendant publisher alone to clear a hold from the requested site', () => {
       const report = { original: release, url: 'https://community.linear.app/posts/csv-export' };
       const result = draft([{ original: scheduled }, report]);
@@ -4020,6 +4030,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     });
 
+    it('retains a beta audience named by a status-first source heading', () => {
+      const title = 'Limited beta: Linear CSV export for invited workspace admins';
+      const original = 'Linear CSV export lets you export issue rows.';
+      const result = draft([{ original, title }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: title },
+      });
+    });
+
     it.each([
       'Signups are restricted to workspace administrators.',
       'Beta testing is restricted to invited workspace administrators.',
@@ -4525,15 +4546,41 @@ describe('ProductResearchService.buildDraftValidator', () => {
   });
 
   it.each([
-    { owner: 'target-owner', hasForecast: true, hasOtherBeta: false, eligible: true },
-    { owner: 'other-owner', hasForecast: true, hasOtherBeta: false, eligible: false },
-    { owner: 'other-owner', hasForecast: false, hasOtherBeta: false, eligible: false },
-    { owner: 'target-owner', hasForecast: true, hasOtherBeta: true, eligible: true },
+    {
+      path: 'target-owner/board',
+      releasePath: 'target-owner/board',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: true,
+    },
+    {
+      path: 'target-owner/board',
+      releasePath: 'other-owner/board',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: false,
+    },
+    {
+      path: 'target-owner/board',
+      releasePath: 'other-owner/board',
+      hasForecast: false,
+      hasOtherBeta: false,
+      eligible: false,
+    },
+    {
+      path: 'target-owner/board',
+      releasePath: 'target-owner/board',
+      hasForecast: true,
+      hasOtherBeta: true,
+      eligible: true,
+    },
+    { path: 'board', releasePath: 'other-owner/board', hasForecast: true, hasOtherBeta: false, eligible: false },
+    { path: 'board', releasePath: 'board', hasForecast: true, hasOtherBeta: false, eligible: true },
   ])(
-    '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($owner, $hasForecast, $hasOtherBeta)',
-    ({ owner, hasForecast, hasOtherBeta, eligible }) => {
+    '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($path, $releasePath, $hasForecast, $hasOtherBeta)',
+    ({ path, releasePath, hasForecast, hasOtherBeta, eligible }) => {
       const host = 'https://suite.example/';
-      const originalUrl = host + 'target-owner/board';
+      const originalUrl = host + path;
       const identity = 'Board is a project tracker.';
       const planned = 'On January 2, 2020, Board announced CSV export for release in March 2020.';
       const release = 'On April 2, 2020, Board released CSV export to all customers.';
@@ -4564,7 +4611,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         sources: [
           source({ url: originalUrl, snippet: identity, title: 'Board project tracker' }),
           ...(hasForecast ? [source({ id: 's2', url: originalUrl + '/plans', snippet: planned })] : []),
-          source({ id: 's3', url: host + owner + '/board/releases', snippet: release }),
+          source({ id: 's3', url: host + releasePath + '/releases', snippet: release }),
           ...(hasOtherBeta
             ? [source({ id: 's4', url: host + 'other-owner/board/changelog', snippet: otherBeta })]
             : []),

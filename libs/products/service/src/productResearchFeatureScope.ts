@@ -216,6 +216,12 @@ export function createFeatureProductScope(
   }));
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
+  const directlyIdentifiesRequestedPage = (source: (typeof identitySources)[number]) =>
+    source.url.hostname === inputUrl.hostname &&
+    source.url.pathname.replace(/\/+$/u, '') === requestedPath &&
+    isDirectIdentity(source.title) &&
+    isDirectIdentity(source.words) &&
+    !separateOffering.test(source.words);
   const isBrandedAlias = brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`);
   const sourceNamedAlias =
     !!pathName &&
@@ -226,10 +232,7 @@ export function createFeatureProductScope(
         isDirectIdentity(source.words) &&
         ((isBrandedAlias &&
           (productPath(source.url).name === pathName || source.url.pathname.startsWith(`${requestedPath}/`))) ||
-          (explicit &&
-            containsName(displayName, pathName) &&
-            source.url.pathname.replace(/\/+$/u, '') === requestedPath &&
-            isDirectIdentity(source.title)))
+          (explicit && containsName(displayName, pathName) && directlyIdentifiesRequestedPage(source)))
     );
   const targetNames = new Set([displayName]);
   if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
@@ -304,7 +307,15 @@ export function createFeatureProductScope(
       : targetNames;
   const sourceProductNames = new Set([...targetNames, inputProductName].filter(Boolean));
   const publisherHostname = inputUrl.hostname.replace(/^www\./u, '');
-  const needsPublisherPath = !explicit && requestedPath.split('/').filter(Boolean).length > 1;
+  const pathSegments = requestedPath.split('/').filter(Boolean).map(decodePathSegment);
+  const localizedHostPage =
+    displayName === hostProductName &&
+    /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/iu.test(pathSegments[0] ?? '');
+  const needsPublisherPath =
+    !explicit &&
+    !localizedHostPage &&
+    (pathSegments.length > 1 ||
+      (!!pathName && pathName !== hostProductName && identitySources.some(directlyIdentifiesRequestedPage)));
   const onPublisherHost = (url: URL) => url.hostname.replace(/^www\./u, '') === publisherHostname;
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) =>
