@@ -58,9 +58,11 @@ const participationPlan = new RegExp(
 const planned =
   /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?|intends?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const completedRollout = /completed (?:the |its )?rollout of/u;
+const completedGoLive = /(?:went live|(?:has|have) gone live)\b/iu;
+const currentGoLive = /(?:is|are) now live\b(?! (?:streaming|broadcasting)\b)/iu;
 const reportedAvailability = /\b(?:announc(?:e|es|ed)|confirm(?:s|ed)|report(?:s|ed)|say(?:s)?|said|stated)\b/iu;
 const released = new RegExp(
-  String.raw`\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:announc(?:ed|es)|pleased to announce) the general availability of|released|launched|shipped|rolled out|went live|${completedRollout.source})\b|정식(?:으로)?\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다`,
+  String.raw`\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:announc(?:ed|es)|pleased to announce) the general availability of|released|launched|shipped|rolled out|${completedGoLive.source}|${currentGoLive.source}|${completedRollout.source})\b|정식(?:으로)?\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다`,
   'iu'
 );
 const universalAudience =
@@ -79,6 +81,8 @@ const plannedAvailability =
   /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:projected|anticipated|forecast(?:ed)?) to (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b|\b(?:may|might|could|should) (?:release|launch|ship|debut|introduce|roll out|go live|become (?:generally )?available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
 const delayedAvailability =
   /\b(?:won[’']t|wouldn[’']t|will not|would not) (?:be (?:generally )?(?:available|accessible|offered|supported|released|launched)|launch|ship|go live) (?:until|before)\b/iu;
+const prospectiveAvailability =
+  /\b(?:will|would) be included (?:in|with|on|by)\b|\b(?:is|are|was|were) (?:still )?(?:under development|earmarked for [^.!?]{1,55}\b(?:launch|release|rollout))\b/iu;
 const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
@@ -193,9 +197,11 @@ const deniedAudienceByPredicate = new RegExp(
   'iu'
 );
 const genericUsageSubject =
-  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
+  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+|최대\s*\d)/iu;
 const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
+const koreanQualifyingAudience =
+  /^(?:초대받은|선정된|승인된)\s+(?:[\p{Script=Hangul}]+\s+){0,3}(?:관리자|멤버|구성원|사용자|고객)만\s*(?:참여|이용|사용)할\s*수\s*있/u;
 const purposeLedQualifier =
   /^to (?:participate|join(?: the (?:beta|trial))?|(?:use|access|try) (?:this feature|the feature|it)),\s*/iu;
 const participationPrerequisite = new RegExp(
@@ -364,6 +370,7 @@ export function classifyResearchFeatureAvailability(
     planned.test(phaseText) ||
     plannedAvailability.test(phaseText) ||
     delayedAvailability.test(phaseText) ||
+    prospectiveAvailability.test(phaseText) ||
     projectedEvent.test(phaseText) ||
     unavailableYet.test(phaseText) ||
     plannedBeta.test(phaseText) ||
@@ -1387,8 +1394,10 @@ export function researchQuotePrecedesRelease(excerpt: string, release: string): 
   return !!earlierDate && !!releaseDate && earlierDate[1] < releaseDate[0];
 }
 
-const formalReleasePredicate =
-  /^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become) generally available|went live|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
+const formalReleasePredicate = new RegExp(
+  String.raw`^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
+  'u'
+);
 const releaseObject = new RegExp(
   String.raw`^(?:(?:has|have) )?(?:now )?(?:(?:officially )?(?:released|launched|shipped|rolled out|introduced)|announced the general availability of|${completedRollout.source}) (?:its |the |our )?(.+)$`,
   'u'
@@ -1503,7 +1512,8 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
       predicate &&
       confirmsGeneralRelease(
         formalReleaseTail(predicate),
-        /^(?:became|has become|has been|have been|was|were)\b/u.test(predicate)
+        /^(?:became|has become|has been|have been|was|were)\b/u.test(predicate) ||
+          predicate.search(completedGoLive) === 0
       )
     )
       return true;
@@ -1929,6 +1939,7 @@ function sourceContexts(
         requiredPrivilege.test(statement) ||
         describesRollout(statement) ||
         qualifyingAudience.test(statement) ||
+        koreanQualifyingAudience.test(statement) ||
         participationPrerequisite.test(statement) ||
         deniedAudience.test(statement) ||
         deniedAudienceByPredicate.test(statement) ||
@@ -2231,14 +2242,13 @@ export function determineResearchFeatureAvailability(
   productNames: readonly string[],
   anchors: ResearchAvailabilityAnchor[],
   sources: Map<string, NormalizedResearchSource>,
-  inputHostname: string,
+  isRequestedPublisher: (sourceUrl: string) => boolean,
   isSiblingSource: (sourceUrl: string) => boolean
 ): AvailabilityDecision | undefined {
-  const publisher = inputHostname.replace(/^www\./u, '');
   const getPublisherSource = (sourceId: string) => {
     const source = sources.get(sourceId);
     // Related hosts can contain independently published tenant content.
-    return source && new URL(source.url).hostname.replace(/^www\./u, '') === publisher ? source : undefined;
+    return source && isRequestedPublisher(source.url) ? source : undefined;
   };
   const held: AvailabilityDecision[] = [];
   const releases: AvailabilityDecision[] = [];

@@ -2551,6 +2551,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
     });
 
+    it('retains an adjacent Korean beta audience and usage cap', () => {
+      const initial = 'Linear CSV 내보내기는 비공개 베타입니다.';
+      const original =
+        initial + ' 초대받은 워크스페이스 관리자만 참여할 수 있습니다. 최대 500행까지 내보낼 수 있습니다.';
+      const result = draft([{ original, excerpt: initial }], false, 'CSV 내보내기');
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
+    it.each([
+      'On April 2, 2020, Linear CSV export is now live for all customers.',
+      'Linear CSV export went live in April 2020.',
+    ])('uses explicit go-live evidence after earlier beta or forecast (%s)', original => {
+      const result = draft([{ original: scheduled }, { original }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
     it('accepts a confirmed general release that says the beta has ended', () => {
       const original =
         'On April 2, 2020, Linear CSV export is generally available to all customers and is no longer in beta.';
@@ -2572,6 +2588,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'On January 1, 2020, Linear teased CSV export for release in March 2020.',
       'Linear is preparing CSV export for a March 2020 launch.',
       'Linear CSV export won’t be available until March 2020.',
+      'On January 2, 2020, Linear announced that CSV export would be included on March 1, 2020.',
+      'Linear CSV export is earmarked for a March 2020 launch.',
+      'On March 1, 2020, Linear CSV export was still under development.',
       'Linear confirmed that CSV export launches soon.',
       'Linear CSV export is available to existing customers starting March 1, 2020.',
       'Linear CSV export is available for existing customers starting next month.',
@@ -4502,6 +4521,50 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
     expect(draft.features).toEqual([]);
     expect(draft.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+  });
+
+  it.each(['target-owner', 'other-owner'])('공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 (%s)', owner => {
+    const host = 'https://suite.example/';
+    const originalUrl = host + 'target-owner/board';
+    const identity = 'Board is a project tracker.';
+    const planned = 'On January 2, 2020, Board announced CSV export for release in March 2020.';
+    const release = 'On April 2, 2020, Board released CSV export to all customers.';
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...llmPayload(),
+        name: 'Board',
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Exports rows to CSV.',
+            anchors: [
+              { sourceId: 's2', excerpt: planned, productNames: ['Board'], availabilityHold: 'PLANNED' },
+              { sourceId: 's3', excerpt: release, productNames: ['Board'], availabilityHold: null },
+            ],
+            scopeAnchors: [],
+            sourceComparisons: [],
+          },
+        ],
+      },
+      originalUrl,
+      sources: [
+        source({ url: originalUrl, snippet: identity, title: 'Board project tracker' }),
+        source({ id: 's2', url: originalUrl + '/plans', snippet: planned }),
+        source({ id: 's3', url: host + owner + '/board/releases', snippet: release }),
+      ].map(item => ({ ...item, hostname: 'suite.example' })),
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    if (owner === 'target-owner') {
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
+    } else {
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+    }
   });
 
   it('요청한 제품의 하위 소개 문서에 명시된 제품 이름으로 출처를 비교한다', () => {

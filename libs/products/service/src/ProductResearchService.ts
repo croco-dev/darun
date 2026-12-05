@@ -1410,7 +1410,7 @@ export class ProductResearchService {
         classifyFeatureAnchor.targetNames,
         candidates.flatMap(candidate => candidate.availabilityAnchors),
         sourceById,
-        inputUrl.hostname,
+        classifyFeatureAnchor.isRequestedPublisher,
         classifyFeatureAnchor.isSiblingSource
       );
       const assertedAvailability = (feature: ProductResearchFeature, name = feature.name) =>

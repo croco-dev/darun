@@ -299,6 +299,14 @@ export function createFeatureProductScope(
   const sourceProductNames = new Set([...targetNames, inputProductName].filter(Boolean));
   const isSiblingSource = (sourceUrl: string) =>
     comparisonSourceScope(inputUrl, sourceProductNames, new URL(sourceUrl)) === 'SIBLING';
+  const publisherHostname = inputUrl.hostname.replace(/^www\./u, '');
+  const needsPublisherPath = !explicit && requestedPath.split('/').filter(Boolean).length > 1;
+  const isRequestedPublisher = (sourceUrl: string) => {
+    const url = new URL(sourceUrl);
+    if (url.hostname.replace(/^www\./u, '') !== publisherHostname) return false;
+    // An ordinary nested path can identify a tenant or repository on a shared host.
+    return !needsPublisherPath || url.pathname === requestedPath || url.pathname.startsWith(`${requestedPath}/`);
+  };
 
   const classify = (
     rawNames: unknown,
@@ -344,5 +352,5 @@ export function createFeatureProductScope(
       : missingTarget;
   };
 
-  return Object.assign(classify, { targetNames: [...targetNames], isSiblingSource });
+  return Object.assign(classify, { targetNames: [...targetNames], isSiblingSource, isRequestedPublisher });
 }
