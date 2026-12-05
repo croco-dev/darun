@@ -2588,7 +2588,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
-    it.each(['no support for Parquet', 'no Parquet export support'])(
+    it.each(['no support for Parquet', 'no Parquet export support', 'without Parquet exports'])(
       'uses supported file format names without treating a denial as support (%s)',
       denial => {
         const original = `On April 2, 2020, Linear released CSV export with support for CSV and ${denial}.`;
@@ -2639,6 +2639,35 @@ describe('ProductResearchService.buildDraftValidator', () => {
         'On June 2, 2020, Linear released Spreadsheet transfers for Android with support for CSV exports and no support for XLSX exports.';
       const result = (summary: string) =>
         draft([{ original: ios, summary }, { original: android }], false, 'Spreadsheet transfers');
+      expect(result('Export issue rows as XLSX on Android.').features).toEqual([]);
+      expect(result('Export issue rows as XLSX on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not interpret an affirmative format claim after a contrast as a denial', () => {
+      const original =
+        'On April 2, 2020, Linear released Spreadsheet transfers with support for TSV exports and no support for XLSX exports or CSV exports.';
+      const summary = 'Spreadsheet transfers does not support XLSX exports but supports CSV exports.';
+      expect(draft([{ original, summary }], false, 'Spreadsheet transfers').features).toEqual([]);
+    });
+
+    it('retains different file support scopes stated in a single citation', () => {
+      const launch = 'On April 2, 2020, Linear released Spreadsheet transfers for iOS with support for CSV exports.';
+      const original = launch + ' This feature is also available on Android with support for XLSX imports.';
+      const result = (summary: string) =>
+        draft([{ original, excerpt: launch, summary }], false, 'Spreadsheet transfers');
+      expect(result('Import issue rows from XLSX on iOS.').features).toEqual([]);
+      expect(result('Export issue rows as CSV on Android.').features).toEqual([]);
+      expect(
+        result('Import issue rows from XLSX on Android. Export issue rows as CSV on iOS.').features[0]?.availability
+          ?.stage
+      ).toBe('RELEASED');
+    });
+
+    it('keeps a denial in an attached statement within its own platform', () => {
+      const launch = 'On April 2, 2020, Linear released Spreadsheet transfers for iOS with support for XLSX exports.';
+      const original = launch + ' This feature is available on Android without XLSX exports.';
+      const result = (summary: string) =>
+        draft([{ original, excerpt: launch, summary }], false, 'Spreadsheet transfers');
       expect(result('Export issue rows as XLSX on Android.').features).toEqual([]);
       expect(result('Export issue rows as XLSX on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
     });

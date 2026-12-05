@@ -128,8 +128,11 @@ const freeFormatTerms = /^\s+(?:form|text|style|hand|format)\b/iu;
 const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|bandwidth)\b/iu;
 const fileFormatWords = /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu;
 const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
-const fileSupportDenial =
-  /\b(?:(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)(?:\s+[\p{L}\p{N}-]+){1,5}\s+support\b)/giu;
+const fileSupportDenial = new RegExp(
+  String.raw`\b(?:(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)\s+(?=(?:(?:exporting|importing) )?${fileFormatWords.source})[^.!?;]+)`,
+  'giu'
+);
+const fileClauseBoundary = /\s*;\s*|\s+(?:and|or)\s+(?=(?:also )?(?:supports?|offers?|provides?|allows?|can)\b)/iu;
 
 type FileOperation = 'import' | 'export';
 type FileFormatClaim = { format: string; operation?: FileOperation; statement: string };
@@ -138,26 +141,36 @@ function fileOperation(word: string): FileOperation {
   return /^(?:import|가져)/iu.test(word) ? 'import' : 'export';
 }
 
-function namedFileClaims(text: string, defaultOperation?: FileOperation): FileFormatClaim[] {
+function readFileClaims(text: string, defaultOperation?: FileOperation) {
   const normalized = text
     .replace(/\bcomma[- ]separated values\b/giu, 'CSV')
     .replace(/\btab[- ]separated values\b/giu, 'TSV')
     .replace(/\b(?:microsoft )?excel(?: (?:files?|workbooks?|spreadsheets?))?\b/giu, 'XLSX');
-  return researchAvailabilityStatements(normalized).flatMap(statement => {
-    const operations = [...statement.matchAll(fileOperationWords)].reverse();
-    return Array.from(statement.matchAll(fileFormatWords), match => {
+  const readClause = (clause: string, statement: string): FileFormatClaim[] => {
+    const operations = [...clause.matchAll(fileOperationWords)].reverse();
+    return Array.from(clause.matchAll(fileFormatWords), match => {
       const format = match[0]!;
-      const following = statement.slice(match.index! + format.length);
+      const following = clause.slice(match.index! + format.length);
       const suffix = /^\s+(?:files?\s+)?((?:import|export)s?)\b/iu.exec(following)?.[1];
       const preceding = operations.find(operation => operation.index! < match.index!)?.[0];
       const verb = suffix ?? preceding;
       return { format: format.toLowerCase(), operation: verb ? fileOperation(verb) : defaultOperation, statement };
     });
-  });
-}
-
-function deniedFileClaims(text: string, defaultOperation?: FileOperation): FileFormatClaim[] {
-  return Array.from(text.matchAll(fileSupportDenial)).flatMap(([clause]) => namedFileClaims(clause!, defaultOperation));
+  };
+  const affirmed: FileFormatClaim[] = [];
+  const denied: FileFormatClaim[] = [];
+  let precedingScope: string | undefined;
+  for (const clause of researchAvailabilityStatements(normalized).flatMap(statement =>
+    statement.split(fileClauseBoundary)
+  )) {
+    const explicitScope = hasResearchAvailabilityScope(clause);
+    const statement =
+      !explicitScope && precedingScope ? `${precedingScope.replace(/[.!?]\s*$/u, '')}. ${clause}` : clause;
+    if (explicitScope) precedingScope = clause;
+    affirmed.push(...readClause(clause.replace(fileSupportDenial, ''), statement));
+    for (const [denial] of clause.matchAll(fileSupportDenial)) denied.push(...readClause(denial!, statement));
+  }
+  return { affirmed, denied };
 }
 
 const commonScopeWords = new Set([
@@ -1449,23 +1462,32 @@ export class ProductResearchService {
         ...new Set(Array.from(evidenceName.matchAll(fileOperationWords), ([word]) => fileOperation(word!))),
       ];
       const defaultOperation = labelOperations.length === 1 ? labelOperations[0] : undefined;
-      const namedReleaseFiles = namedFileClaims(evidenceName, defaultOperation);
+      const namedReleaseFiles = readFileClaims(evidenceName, defaultOperation).affirmed;
+      const scopedFileEvidence = fileEvidence.map(anchor => ({
+        anchor,
+        claims: readFileClaims(anchor.excerpt, defaultOperation),
+      }));
       const supportedFiles = [
-        ...currentReleases.flatMap(event =>
-          namedReleaseFiles.map(claim => ({
+        ...currentReleases.flatMap(event => {
+          const scope = event.scopeExcerpt ?? event.eventExcerpt;
+          const claims = readFileClaims(scope, defaultOperation);
+          const describesNamedFiles =
+            claims.denied.length === 0 &&
+            claims.affirmed.every(claim =>
+              namedReleaseFiles.some(named => named.format === claim.format && named.operation === claim.operation)
+            );
+          const anchor = { ...event.anchor, excerpt: describesNamedFiles ? scope : event.eventExcerpt };
+          return namedReleaseFiles.map(claim => ({ ...claim, anchor }));
+        }),
+        ...scopedFileEvidence.flatMap(({ anchor, claims }) =>
+          claims.affirmed.map(claim => ({
             ...claim,
-            anchor: { ...event.anchor, excerpt: event.scopeExcerpt ?? event.eventExcerpt },
-          }))
-        ),
-        ...fileEvidence.flatMap(anchor =>
-          namedFileClaims(anchor.excerpt.replace(fileSupportDenial, ''), defaultOperation).map(claim => ({
-            ...claim,
-            anchor,
+            anchor: { ...anchor, excerpt: claim.statement },
           }))
         ),
       ];
-      const deniedFiles = fileEvidence.flatMap(anchor =>
-        deniedFileClaims(anchor.excerpt, defaultOperation).map(claim => ({ ...claim, anchor }))
+      const deniedFiles = scopedFileEvidence.flatMap(({ anchor, claims }) =>
+        claims.denied.map(claim => ({ ...claim, anchor: { ...anchor, excerpt: claim.statement } }))
       );
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
         if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
@@ -1487,9 +1509,9 @@ export class ProductResearchService {
         const scopeClaim = withDisplayedPlatform(copy.summary);
         const fileClaimScope = (claim: FileFormatClaim) =>
           hasResearchAvailabilityScope(claim.statement) ? withDisplayedPlatform(claim.statement) : scopeClaim;
-        const affirmativeCopy = copy.summary.replace(fileSupportDenial, '');
+        const fileClaims = readFileClaims(copy.summary, defaultOperation);
         if (
-          namedFileClaims(affirmativeCopy, defaultOperation).some(
+          fileClaims.affirmed.some(
             claim =>
               deniedFiles.some(
                 denied =>
@@ -1504,7 +1526,7 @@ export class ProductResearchService {
                   !assertsUnsupportedReleaseConditions(fileClaimScope(claim), [supported.anchor], false)
               )
           ) ||
-          deniedFileClaims(copy.summary, defaultOperation).some(
+          fileClaims.denied.some(
             claim =>
               !deniedFiles.some(
                 denied =>
