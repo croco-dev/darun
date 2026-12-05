@@ -701,6 +701,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'Linear CSV export is pending release.',
       'Linear CSV export rollout will begin on March 1, 2020.',
       'Linear CSV export will let teams download issue rows.',
+      'Linear plans for CSV export to be available in March 2020.',
+      'Linear CSV export is not available yet.',
       'On January 2, 2020, Linear confirmed CSV export is generally available as of April 2, 2020.',
       'Linear CSV export will debut on March 1, 2020.',
     ])('holds elapsed shipping forecasts even when the model omits the status (%s)', original => {
@@ -1074,6 +1076,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ).toBe('RELEASED');
     });
 
+    it('retains a named cohort denial alongside otherwise broad access', () => {
+      const original = release + ' API developers are not eligible.';
+      const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+      expect(result('API developers can use CSV export.').features).toEqual([]);
+      expect(result('Anyone can use CSV export.').features).toEqual([]);
+      expect(result('Workspace members can use CSV export.').features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: original },
+      });
+    });
+
     it('retains each current launch’s separate prerequisite', () => {
       const ios = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
       const android = 'On June 2, 2020, Linear CSV export became generally available on Android.';
@@ -1178,6 +1191,48 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.anchors).toContainEqual(
         expect.objectContaining({ excerpt: launch + ' ' + restriction })
       );
+    });
+
+    it('does not use rejected newer launch reports to widen an older confirmed launch', () => {
+      const earlier = 'On March 1, 2020, Linear launched CSV export on iOS.';
+      const broad = 'On April 2, 2020, Linear CSV export became generally available on iOS and Android.';
+      const restricted = 'On April 2, 2020, Linear launched CSV export on iOS only.';
+      const result = draft([
+        { original: earlier, summary: 'CSV export is available on Android.' },
+        { original: broad },
+        { original: restricted },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.anchors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ excerpt: broad }),
+          expect.objectContaining({ excerpt: restricted }),
+        ])
+      );
+    });
+
+    it('does not clear a Canada beta using a worldwide report contradicted on the same day', () => {
+      const previous = 'On March 1, 2020, Linear CSV export entered private beta in Canada.';
+      const global = 'On April 2, 2020, Linear released CSV export worldwide.';
+      const qualified = 'On April 2, 2020, Linear CSV export became generally available.';
+      const result = draft([
+        { original: previous, summary: 'Export issue rows to CSV.' },
+        { original: global },
+        { original: qualified + ' This feature is not available in Canada.', excerpt: qualified },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
+    it('requires the later release to cover scope from a separate beta excerpt', () => {
+      const additionalScope = 'Linear CSV export is available on Android for beta participants.';
+      const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
+      const result = draft([
+        { original: iosBeta, extraSnippets: [additionalScope], summary: 'CSV export is available on iOS.' },
+        { original: launch },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
     it('requires worldwide copy to retain a stated country exception', () => {
@@ -2513,16 +2568,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
-    it('does not support a different output format with an otherwise valid launch citation', () => {
-      const result = draft([{ original: release, summary: 'Preserve embedded fonts in PDF exports.' }]);
+    it.each([
+      'Preserve embedded fonts in PDF exports.',
+      'Download reports in Apache Parquet format.',
+      'Download issue rows as an Excel workbook.',
+      'Import issue rows from CSV.',
+    ])('does not borrow a different file operation or format from a release citation (%s)', summary => {
+      const result = draft([{ original: release, summary }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
-      expect(draft([{ original: release, summary: 'Download reports in Apache Parquet format.' }]).features).toEqual(
-        []
-      );
+    });
+
+    it('uses supported file format names without treating a denial as support', () => {
+      const original = 'On April 2, 2020, Linear released CSV export with support for CSV and no support for Parquet.';
+      expect(draft([{ original, summary: 'Export issue rows as CSV or Parquet.' }]).features).toEqual([]);
       expect(
-        draft([{ original: release, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability
-          ?.stage
+        draft([{ original, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability?.stage
       ).toBe('RELEASED');
     });
 

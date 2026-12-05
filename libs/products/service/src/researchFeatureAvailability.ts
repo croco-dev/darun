@@ -79,7 +79,8 @@ const plannedBeta =
   /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
 const projectedEvent =
-  /\b(?:expects?|anticipates?|projects?) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b/iu;
+  /\b(?:expects?|anticipates?|projects?|plans? for) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|be(?:come)? (?:generally )?available)\b/iu;
+const unavailableYet = /\bnot (?:available|accessible|released|launched) yet\b/iu;
 const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
 const futureTiming =
   /\b(?:soon|tomorrow|next (?:week|month|quarter|year)|later this (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter)|(?:early|mid|late) 20\d{2})\b/iu;
@@ -143,8 +144,14 @@ const releaseUsageQualifier = new RegExp(
 const unlimitedUsage =
   /\b(?:unlimited|no (?:\w+ )?(?:limit|cap|quota)|without (?:a |an )?(?:limit|cap|quota))\b|무제한|한도\s*없|제한\s*없이/iu;
 const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
-const deniedAudience =
-  /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers|workspaces)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate))\b/iu;
+const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|(?:api )?developers?|employees?|contractors?|guests?|design partners?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
+const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
+const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
+const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
+const deniedAudience = new RegExp(
+  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate)|have no access)\b`,
+  'iu'
+);
 const genericUsageSubject =
   /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
@@ -296,6 +303,7 @@ export function classifyResearchFeatureAvailability(
     planned.test(forecast) ||
     plannedAvailability.test(forecast) ||
     projectedEvent.test(forecast) ||
+    unavailableYet.test(forecast) ||
     plannedBeta.test(forecast) ||
     roadmapStatement.test(forecast) ||
     launchesSoon.test(forecast) ||
@@ -327,12 +335,13 @@ export function classifyResearchFeatureAvailability(
   }
 }
 
-function limitsRollout(excerpt: string): boolean {
+function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
   return (
     initialCohort.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
     requiresInvitation.test(excerpt) ||
-    deniedAudience.test(excerpt.replace(availabilityLead, '')) ||
+    (deniedAudience.test(excerpt.replace(availabilityLead, '')) &&
+      (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
     restrictedAvailability.test(excerpt.replace(standardPlanRestriction, ''))
   );
 }
@@ -516,10 +525,6 @@ function normalizePlatform(name: string): string {
     .replace(/^(ios|android) app$/u, '$1')
     .replace(/^chrome os$/u, 'chromeos');
 }
-const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|(?:api )?developers?|employees?|contractors?|guests?|design partners?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
-const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
-const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
-const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
 const platformAudience = new RegExp(String.raw`\b(?:only )?${platformList} ${roleList}`, 'giu');
 const platformAudienceQualifier = new RegExp(String.raw`\b(?:to|for) (?:all )?${platformAudience.source}`, 'giu');
 const excludedPlatformAudience = new RegExp(
@@ -707,6 +712,15 @@ function matchAudienceRoles(roles: string): string[] {
   return [...english, ...korean.map(role => koreanAccessRoles[role as keyof typeof koreanAccessRoles])];
 }
 
+function readDeniedRoles(statement: string): string[] {
+  const roles = deniedAudience.exec(statement.replace(availabilityLead, ''))?.[1];
+  return roles ? matchAudienceRoles(roles) : [];
+}
+
+function isRoleDenialInReleaseScope(statement: string): boolean {
+  return readDeniedRoles(statement).length > 0 && !/\b(?:until|not yet)\b/iu.test(statement);
+}
+
 function platformRoles(excerpt: string, platform: string): string[] {
   return Array.from(excerpt.replace(excludedPlatformAudience, '').matchAll(platformAudience)).flatMap(match => {
     const platforms = (match[1]?.toLowerCase().match(platformName) ?? []).map(normalizePlatform);
@@ -778,20 +792,24 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
   const citations = evidence.map(excerpt => {
     const scopes = attachedAvailabilityScopes(excerpt, true);
     return researchAvailabilityStatements(excerpt).flatMap((statement, index) => {
-      const named = statedAccessRoles(statement);
+      const denied = readDeniedRoles(statement);
+      const named = denied.length > 0 ? [] : statedAccessRoles(statement);
       if (
-        negatedRelease.test(statement) ||
-        (!released.test(statement) && !explicitFeatureAccess.test(statement) && named.length === 0)
+        denied.length === 0 &&
+        (negatedRelease.test(statement) ||
+          (!released.test(statement) && !explicitFeatureAccess.test(statement) && named.length === 0))
       )
         return [];
       const unrestricted =
-        addressesAllRoles(statement) || (named.length === 0 && /\bgenerally available\b/iu.test(statement));
+        denied.length === 0 &&
+        (addressesAllRoles(statement) || (named.length === 0 && /\bgenerally available\b/iu.test(statement)));
       return [
         {
           statement,
           scope: scopes[index]!,
           roles: unrestricted ? ['all'] : named.filter(role => role !== 'all'),
-          requires: readRequiredRoles(statement),
+          requires: denied.length === 0 ? readRequiredRoles(statement) : [],
+          denied,
         },
       ];
     });
@@ -814,12 +832,15 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[]): bool
               requirements.every(({ requires }) => requires.includes(role))
           )
         : grants;
-      return roles.length > 0 || requirements.length > 0
-        ? [{ roles, namesPlatform: !!platform && statements.some(({ scope }) => scope[0].has(platform)) }]
+      const denied = statements.flatMap(statement => statement.denied);
+      return roles.length > 0 || requirements.length > 0 || denied.length > 0
+        ? [{ roles, denied, namesPlatform: !!platform && statements.some(({ scope }) => scope[0].has(platform)) }]
         : [];
     });
     const specific = available.filter(({ namesPlatform }) => namesPlatform);
     const applicable = specific.length > 0 ? specific : available;
+    const denied = available.flatMap(candidate => candidate.denied);
+    if (denied.length > 0 && (unrestricted || claimed.some(role => denied.includes(role)))) return false;
     const roles = applicable.flatMap(candidate => candidate.roles);
     if (applicable.length === 0) return claimed.length === 0;
     return roles.includes('all') || (claimed.length > 0 && claimed.every(role => roles.includes(role)));
@@ -949,7 +970,9 @@ function withoutReleaseScope(excerpt: string): string {
 }
 
 export function hasResearchAvailabilityScope(excerpt: string): boolean {
-  return withoutReleaseScope(excerpt) !== excerpt || readRequiredRoles(excerpt).length > 0;
+  return (
+    withoutReleaseScope(excerpt) !== excerpt || readRequiredRoles(excerpt).length > 0 || deniedAudience.test(excerpt)
+  );
 }
 
 const universalScope = [
@@ -987,8 +1010,19 @@ function hasContradictoryScope(excerpts: readonly string[], corroboration = exce
     restrictions.some(restriction =>
       affirmations.some(affirmation =>
         affirmation.scope.some((values, index) => {
+          const denialDisagrees = restriction.excluded[index]!.some(
+            value =>
+              values.has(value) ||
+              (corroboration !== excerpts &&
+                affirmation.universal[index] &&
+                !affirmations.some(
+                  exception =>
+                    exception.excluded[index]!.includes(value) &&
+                    scopeContextsOverlap(exception.scope, affirmation.scope, index)
+                ))
+          );
           const disagrees =
-            restriction.excluded[index]!.some(value => values.has(value)) ||
+            denialDisagrees ||
             (restriction.exclusive[index] &&
               (affirmation.universal[index] || [...values].some(value => !restriction.scope[index]!.has(value))));
           return disagrees && scopeContextsOverlap(restriction.scope, affirmation.scope, index);
@@ -1820,6 +1854,13 @@ function sourceContexts(
     const contextHolds = parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       const stage = stages[index];
       if (!stage || stage === 'RELEASED' || formerAccess(sentence)) return [];
+      if (
+        containsQuote &&
+        isAttached(index) &&
+        isRoleDenialInReleaseScope(sentence) &&
+        releaseProofs.slice(0, index).some((proof, prior) => proof && attached.slice(prior + 1, index).every(Boolean))
+      )
+        return [];
       const isNamed = namesFeature(sentence, !citedTitle && !containsQuote);
       const continuesTrackedFeature =
         containsQuote &&
@@ -2012,7 +2053,7 @@ function sourceContexts(
             /(?:에서만|전용)[^.!?]{0,30}(?:제공|지원)/u.test(part));
         if (
           attached &&
-          (limitsRollout(part) || uncertainScope || (eligibility.test(part) && betaAudience.test(part)))
+          (limitsRollout(part, !!proof) || uncertainScope || (eligibility.test(part) && betaAudience.test(part)))
         ) {
           restrictedAt = i;
         }
@@ -2210,6 +2251,15 @@ export function determineResearchFeatureAvailability(
         held.push({ stage, anchor, citedAnchor: anchor, eventExcerpt, scopeExcerpt });
       }
     }
+  }
+  for (const event of held) {
+    if (event.stage !== 'LIMITED_BETA' || event.anchor.productScope !== 'TARGET') continue;
+    const quote = event.scopeExcerpt ?? event.eventExcerpt;
+    const extraScope = [
+      ...(separateScopes.get(event.anchor.sourceId) ?? []),
+      ...(event.contextAnchors ?? []).map(anchor => anchor.excerpt).filter(hasResearchAvailabilityScope),
+    ];
+    if (extraScope.length > 0) event.scopeExcerpt = [...new Set([quote, ...extraScope])].join(' ');
   }
   const earlierReleases = (date: readonly [number, number] | undefined) =>
     date
@@ -2448,14 +2498,19 @@ export function determineResearchFeatureAvailability(
         };
       });
     const currentConditions = currentReleases.flatMap(event => event.conditions);
+    const rejected = conflictingReleases.flatMap(event => [
+      event.anchor,
+      event.citedAnchor,
+      ...releaseGroups.get(event.eventExcerpt)!.conditions,
+    ]);
     return {
       ...released,
       scopeExcerpt: [...releaseGroups.get(released.eventExcerpt)!.scopeExcerpts].join(' '),
-      contextAnchors: earlierAnchors(currentConditions),
+      contextAnchors: [...earlierAnchors(currentConditions), ...rejected],
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
       currentReleases,
       releaseScopes: currentConditions,
-      unrelatedCitationAnchors,
+      unrelatedCitationAnchors: [...unrelatedCitationAnchors, ...rejected],
     };
   }
   const limitedBeta = latestAvailability(held.filter(candidate => candidate.stage === 'LIMITED_BETA'));
