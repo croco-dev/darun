@@ -10,6 +10,7 @@ import {
   researchRegionsOverlap,
 } from './productResearchGeography';
 import {
+  hasResearchPriceCondition,
   isUniversalResearchPlanLabel,
   namedResearchPlanLabel,
   quotedKoreanScope,
@@ -1602,15 +1603,23 @@ type ScopedAvailabilityStatement = {
 
 export function researchScopedAvailabilityStatements(
   excerpt: string,
-  separateFacts?: (clause: string) => string[]
+  separateFacts?: (clause: string) => Array<
+    Pick<ScopedAvailabilityStatement, 'statement' | 'subjectStatement'> & {
+      startsNewSubject?: boolean;
+    }
+  >
 ): ScopedAvailabilityStatement[] {
   let precedingScope: Pick<ScopedAvailabilityStatement, 'excerpt' | 'scope'> | undefined;
   let precedingAudience: Pick<ScopedAvailabilityStatement, 'statement' | 'scope'> | undefined;
   return researchAvailabilityStatements(excerpt)
     .flatMap(statement => statement.split(releaseClauseBoundary))
     .flatMap(clause => {
-      const facts = separateFacts ? separateFacts(clause) : [clause];
-      return facts.map(statement => {
+      const facts = separateFacts ? separateFacts(clause) : [{ statement: clause, subjectStatement: clause }];
+      return facts.map(({ statement, subjectStatement, startsNewSubject }) => {
+        if (startsNewSubject) {
+          precedingScope = undefined;
+          precedingAudience = undefined;
+        }
         const statedScope = readScope(statement, true);
         const preceding =
           precedingScope && scopeContextsOverlap(statedScope, precedingScope.scope) ? precedingScope : undefined;
@@ -1632,7 +1641,7 @@ export function researchScopedAvailabilityStatements(
           scopeContextsOverlap(scope, precedingAudience.scope)
             ? precedingAudience.statement
             : statement;
-        return { statement, subjectStatement: facts[0]!, excerpt, audience, scope };
+        return { statement, subjectStatement, excerpt, audience, scope };
       });
     });
 }
@@ -1665,7 +1674,9 @@ export function supportsScopedReleaseFact(
 export function assertsUnsupportedReleaseScope(
   summary: string,
   current: readonly ResearchAnchor[],
-  releaseEvidence: readonly ScopedReleaseEvidence[]
+  releaseEvidence: readonly ScopedReleaseEvidence[],
+  featureName: string,
+  productNames: readonly string[]
 ): boolean {
   const releaseScopes = releaseEvidence.map(event => ({
     event,
@@ -1753,12 +1764,27 @@ export function assertsUnsupportedReleaseScope(
     researchScopedAvailabilityStatements(excerpt).flatMap(({ statement, excerpt, audience, scope }) => {
       const limits = limitsIn(statement);
       const unlimited = unlimitedUsage.test(statement);
-      return limits.length === 0 && !unlimited ? [] : [{ excerpt, audience, scope, limits, unlimited }];
+      return limits.length === 0 && !unlimited ? [] : [{ statement, excerpt, audience, scope, limits, unlimited }];
     });
   const claims = scopedQuotas(summary);
   if (claims.length === 0) return false;
+  const products = productNames.map(normalizeResearchFeatureName);
+  const normalizedFeature = normalizeResearchFeatureName(featureName);
   const quotaEvidence = attributable.flatMap(anchor =>
-    scopedQuotas(anchor.excerpt).map(quota => ({ ...anchor, ...quota }))
+    scopedQuotas(anchor.excerpt)
+      .filter(({ statement }) => {
+        if (
+          researchQuoteNamesFeature(statement, featureName, productNames) ||
+          findFeatureRelease(statement, featureName, productNames)
+        )
+          return true;
+        const subject = citedFeatureSubject({ ...anchor, excerpt: statement }, products);
+        return (
+          (!subject || isFeatureObject(featurePredicate(subject, normalizedFeature))) &&
+          releaseScopes.some(({ anchor }) => anchor.excerpt.includes(statement))
+        );
+      })
+      .map(quota => ({ ...anchor, ...quota }))
   );
   const limitUnitAndPeriod = (limit: string) => limit.slice(limit.indexOf(' ') + 1);
   return claims.some(claim => {
@@ -2719,7 +2745,12 @@ function sourceContexts(
           releaseStart = i;
         }
         for (let i = index + 1; i < stop; i++) {
-          if (isAttached(i) && (contributesScope(parts[i]!) || usageLimit.test(parts[i]!))) releaseEnd = i + 1;
+          const condition = parts[i]!;
+          if (
+            isAttached(i) &&
+            (contributesScope(condition) || usageLimit.test(condition) || hasResearchPriceCondition(condition))
+          )
+            releaseEnd = i + 1;
         }
       }
       const fullScope = excerptScope(releaseStart, releaseEnd, index);

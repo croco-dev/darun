@@ -1,8 +1,77 @@
+/// <reference lib="es2022.intl" />
+
 import {
   canonicalResearchRegion,
   quotedResearchRegionLabels,
   researchRegionsOverlap,
 } from './productResearchGeography';
+
+const billingQualifier =
+  /\s*(?:\/\s*|(?:per|a|each|every)\s+)(hour|day|week|month|quarter|year|user|seat|account|workspace|export|project|organi[sz]ation)s?\b/giu;
+const currencyCodes = Intl.supportedValuesOf('currency').join('|');
+export const researchMonetaryPrefix = String.raw`(?:\p{Sc}|\b(?:${currencyCodes})\b)\s*\d`;
+const unknownBillingBasis =
+  /^(?:\s*\/\s*|\s+(?:per|each|every)\s+)((?:(?!(?:on|in|for|with|under|and|or|but)\b)[\p{L}\d-]+(?:[ \t]+|\b)){1,5})/iu;
+const koreanBillingCadence = {
+  시간: 'hour',
+  일: 'day',
+  주: 'week',
+  월: 'month',
+  분기: 'quarter',
+  연: 'year',
+  년: 'year',
+} as const;
+const leadingKoreanBillingCadence = /(?:^|[^\p{L}\p{N}])(?:매\s*)?(시간|일|주|월|분기|연|년)(?:당|간|마다)?\s*$/u;
+
+export function quotedPriceTerms(text: string): string[] {
+  const amount = /\d+(?:,\d{3})*(?:\.\d+)?/u.source;
+  const monetaryAmount = new RegExp(
+    String.raw`(?:(\p{Sc}|\b(?:${currencyCodes})\b)\s*(${amount})|(\b${amount})\s*(\p{Sc}|\b(?:${currencyCodes})\b|원))((?:${billingQualifier.source})*)`,
+    'giu'
+  );
+  const cadence = /\b(hourly|daily|weekly|monthly|quarterly|annually|yearly)\b/iu.exec(text)?.[1]?.toLowerCase();
+  const intervals = {
+    hourly: 'hour',
+    daily: 'day',
+    weekly: 'week',
+    monthly: 'month',
+    quarterly: 'quarter',
+    annually: 'year',
+    yearly: 'year',
+  };
+  return Array.from(text.matchAll(monetaryAmount), match => {
+    const [, prefix, leadingAmount, trailingAmount, suffix, qualifiers] = match;
+    const [integer, fraction = ''] = (leadingAmount ?? trailingAmount)!.replace(/,/gu, '').split('.');
+    const decimals = fraction.replace(/0+$/u, '');
+    const value = integer!.replace(/^0+(?=\d)/u, '') + (decimals ? '.' + decimals : '');
+    const scope = Array.from(qualifiers!.matchAll(billingQualifier), match =>
+      match[1]!.toLowerCase().replace(/^organisation$/u, 'organization')
+    );
+    const basis = unknownBillingBasis.exec(text.slice(match.index + match[0].length))?.[1];
+    if (basis) scope.push(basis.trim().toLowerCase().replace(/\s+/gu, ' '));
+    const koreanCadence = leadingKoreanBillingCadence.exec(text.slice(0, match.index))?.[1];
+    if (koreanCadence) scope.push(koreanBillingCadence[koreanCadence as keyof typeof koreanBillingCadence]);
+    if (cadence) scope.push(intervals[cadence as keyof typeof intervals]);
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    if (/\b(?:up to|at most|no more than|maximum(?: of)?)\s*$/iu.test(before) || /^\s*(?:or less\b|이하)/iu.test(after))
+      scope.push('upper bound');
+    if (/\b(?:at least|from|starting at|minimum(?: of)?)\s*$/iu.test(before) || /^\s*(?:or more\b|이상)/iu.test(after))
+      scope.push('lower bound');
+    if (/\b(?:about|around|approximately)\s*$/iu.test(before) || /약\s*$/u.test(before)) scope.push('estimate');
+    return [(prefix ?? suffix)!.toUpperCase() + value, ...new Set(scope.sort())].join(' ');
+  });
+}
+
+const paidPriceWording = /\b(?:costs?|charges?|priced at|price (?:is|of)|fees?)\b|요금|가격|비용/iu;
+export function hasResearchPriceCondition(text: string): boolean {
+  return (
+    /\b(?:(?:is|are|was|were) free(?! text\b)|no (?:(?:additional|extra) )?(?:charge|fee|cost)|(?:is|are) paid)\b|무료|무상|유료/iu.test(
+      text
+    ) ||
+    (paidPriceWording.test(text) && quotedPriceTerms(text).length > 0)
+  );
+}
 
 const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|its|their|your|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
 export const namedResearchPlanLabel = String.raw`${planWord}(?:\s+${planWord}){0,3}?`;

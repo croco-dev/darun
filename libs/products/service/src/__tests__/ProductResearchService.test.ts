@@ -2189,12 +2189,52 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result(price).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('does not borrow the price of another feature in the same sentence', () => {
-      const price = 'Linear CSV export costs $5 per month and Linear PDF export costs $8 per month.';
+    it.each([' and ', ', '])('does not borrow prices when the feature changes (%j)', separator => {
+      const price = `Linear CSV export costs $5 per month${separator}Linear PDF export costs $8 per month and costs $96 per year.`;
       const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
       expect(result('CSV export costs $8 per month.').features).toEqual([]);
+      expect(result('CSV export costs $96 per year.').features).toEqual([]);
       expect(result('CSV export costs $5 per month.').features[0]?.availability?.stage).toBe('RELEASED');
     });
+
+    it('does not borrow a quota from a different feature in a mixed citation', () => {
+      const quota = 'Linear CSV export supports downloading issue rows, but Linear PDF export supports up to 500 rows.';
+      const result = (original: string) =>
+        draft([{ original: release, summary: 'Export up to 500 rows.' }, { original }]);
+      expect(result(quota).features).toEqual([]);
+      expect(result('Linear CSV export supports up to 500 rows.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it.each(['CHF 5', '5 €'])('requires evidence for the literal price (%s)', price => {
+      const summary = `CSV export costs ${price}.`;
+      expect(draft([{ original: release, summary }]).features).toEqual([]);
+      expect(
+        draft([{ original: release, summary }, { original: `Linear ${summary}` }]).features[0]?.availability?.stage
+      ).toBe('RELEASED');
+    });
+
+    it('does not equate a capped or starting price to a fixed price', () => {
+      for (const modifier of ['up to', 'at least']) {
+        const price = `Linear CSV export costs ${modifier} $5 per export.`;
+        const result = (summary: string) => draft([{ original: release, summary }, { original: price }]);
+        expect(result('CSV export costs $5 per export.').features).toEqual([]);
+        expect(result(`CSV export costs ${modifier} $5 per export.`).features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    });
+
+    it.each(['It costs $2.', 'It costs $5 per workspace.', 'It is free.'])(
+      'stores the attached price even when suggested copy is neutral (%s)',
+      condition => {
+        const original = release + ' ' + condition;
+        const result = draft([{ original, excerpt: release, summary: 'Export rows to CSV.' }]);
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+        expect(result.features[0]?.anchors).toContainEqual({
+          sourceId: 'claim-0',
+          excerpt: original,
+          productScope: 'TARGET',
+        });
+      }
+    );
 
     it.each(['per billing cycle', 'per 100 requests'])('keeps an explicit billing basis (%s)', basis => {
       const price = `Linear CSV export costs $5 ${basis}.`;

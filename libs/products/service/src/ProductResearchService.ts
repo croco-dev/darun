@@ -51,8 +51,10 @@ import { createFeatureProductScope, type FeatureProductScope } from './productRe
 import {
   featureTailHasUnverifiedConditions,
   productClaimWithQuotedConditions,
+  quotedPriceTerms,
   quotesHaveDistinctConditions,
   quotesHaveSharedConditions,
+  researchMonetaryPrefix,
   withoutQuotedConditions,
 } from './productResearchQuotedConditions';
 import {
@@ -764,59 +766,10 @@ function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeatureP
   if (/\b(?:supports|includes|offers|provides|allows)\b|지원|제공/iu.test(claim)) return 'SUPPORTED';
 }
 
-const billingQualifier =
-  /\s*(?:\/\s*|(?:per|a|each|every)\s+)(hour|day|week|month|quarter|year|user|seat|account|workspace|export|project|organi[sz]ation)s?\b/giu;
-const currencyCodes = 'USD|EUR|GBP|JPY|KRW|CAD|AUD|CNY';
-const monetaryPrefix = String.raw`(?:\p{Sc}|\b(?:${currencyCodes})\b)\s*\d`;
 const amountOrPriceContinuation = new RegExp(
-  String.raw`^\s*(?:(?:it|this feature)\s+)?(?:${monetaryPrefix}|(?:costs?|charges?|is (?:free\b|paid\b|priced at\b)))`,
+  String.raw`^\s*(?:(?:it|this feature)\s+)?(?:${researchMonetaryPrefix}|(?:costs?|charges?|is (?:free\b|paid\b|priced at\b)))`,
   'iu'
 );
-const unknownBillingBasis =
-  /^(?:\s*\/\s*|\s+(?:per|each|every)\s+)((?:(?!(?:on|in|for|with|under|and|or|but)\b)[\p{L}\d-]+(?:[ \t]+|\b)){1,5})/iu;
-const koreanBillingCadence = {
-  시간: 'hour',
-  일: 'day',
-  주: 'week',
-  월: 'month',
-  분기: 'quarter',
-  연: 'year',
-  년: 'year',
-} as const;
-const leadingKoreanBillingCadence = /(?:^|[^\p{L}\p{N}])(?:매\s*)?(시간|일|주|월|분기|연|년)(?:당|간|마다)?\s*$/u;
-
-function quotedPriceTerms(text: string): string[] {
-  const amount = /\d+(?:,\d{3})*(?:\.\d+)?/u.source;
-  const monetaryAmount = new RegExp(
-    String.raw`(?:(\p{Sc}|\b(?:${currencyCodes})\b)\s*(${amount})|(\b${amount})\s*(\b(?:${currencyCodes})\b|원))((?:${billingQualifier.source})*)`,
-    'giu'
-  );
-  const cadence = /\b(hourly|daily|weekly|monthly|quarterly|annually|yearly)\b/iu.exec(text)?.[1]?.toLowerCase();
-  const intervals = {
-    hourly: 'hour',
-    daily: 'day',
-    weekly: 'week',
-    monthly: 'month',
-    quarterly: 'quarter',
-    annually: 'year',
-    yearly: 'year',
-  };
-  return Array.from(text.matchAll(monetaryAmount), match => {
-    const [, prefix, leadingAmount, trailingAmount, suffix, qualifiers] = match;
-    const [integer, fraction = ''] = (leadingAmount ?? trailingAmount)!.replace(/,/gu, '').split('.');
-    const decimals = fraction.replace(/0+$/u, '');
-    const value = integer!.replace(/^0+(?=\d)/u, '') + (decimals ? '.' + decimals : '');
-    const scope = Array.from(qualifiers!.matchAll(billingQualifier), match =>
-      match[1]!.toLowerCase().replace(/^organisation$/u, 'organization')
-    );
-    const basis = unknownBillingBasis.exec(text.slice(match.index + match[0].length))?.[1];
-    if (basis) scope.push(basis.trim().toLowerCase().replace(/\s+/gu, ' '));
-    const koreanCadence = leadingKoreanBillingCadence.exec(text.slice(0, match.index))?.[1];
-    if (koreanCadence) scope.push(koreanBillingCadence[koreanCadence as keyof typeof koreanBillingCadence]);
-    if (cadence) scope.push(intervals[cadence as keyof typeof intervals]);
-    return [(prefix ?? suffix)!.toUpperCase() + value, ...new Set(scope.sort())].join(' ');
-  });
-}
 
 function featurePriceClaim(text: string, feature: string[]) {
   const position = quotedFeaturePosition(text, feature);
@@ -834,20 +787,31 @@ function featurePriceClaim(text: string, feature: string[]) {
     return 'PAID';
 }
 
-function splitPriceFacts(clause: string, feature: string[]): string[] {
-  const joins = Array.from(clause.matchAll(/\s+(?:and|or)\s+/giu));
+function splitPriceFacts(clause: string, feature: string[]) {
+  const joins = Array.from(clause.matchAll(/,\s+|\s+(?:and|or)\s+/giu));
   const facts: string[] = [];
   const statesPrice = (text: string) => !!featurePriceClaim(text, feature) || quotedPriceTerms(text).length > 0;
   let start = 0;
   for (let index = 0; index < joins.length; index += 1) {
     const join = joins[index]!;
     const next = join.index + join[0].length;
-    if (statesPrice(clause.slice(next, joins[index + 1]?.index)) && statesPrice(clause.slice(start, join.index))) {
-      facts.push(clause.slice(start, join.index));
+    const preceding = clause.slice(start, join.index);
+    if (
+      !/\bbetween\b[^.;!?]*$/iu.test(preceding) &&
+      statesPrice(preceding) &&
+      statesPrice(clause.slice(next, joins[index + 1]?.index))
+    ) {
+      facts.push(preceding);
       start = next;
     }
   }
-  return [...facts, clause.slice(start)];
+  facts.push(clause.slice(start));
+  let subjectStatement = facts[0]!;
+  return facts.map((statement, index) => {
+    const startsNewSubject = index > 0 && !amountOrPriceContinuation.test(statement);
+    if (startsNewSubject) subjectStatement = statement;
+    return { statement, subjectStatement, startsNewSubject };
+  });
 }
 
 function opposedFeaturePositions(positions: ReadonlySet<QuotedFeaturePosition | undefined>): boolean {
@@ -1719,7 +1683,9 @@ export class ProductResearchService {
                 !priceEvidence.some(
                   anchor =>
                     (!claim.price || claim.price === anchor.price) &&
-                    claim.terms.every(term => anchor.terms.includes(term)) &&
+                    (claim.terms.length === 0 ||
+                      (claim.terms.length === anchor.terms.length &&
+                        claim.terms.every(term => anchor.terms.includes(term)))) &&
                     supportsScopedReleaseFact(
                       {
                         ...claim,
@@ -1733,7 +1699,16 @@ export class ProductResearchService {
           )
             return;
         }
-        if (assertsUnsupportedReleaseScope(scopeClaim, currentEvidence, releaseEvidence)) return;
+        if (
+          assertsUnsupportedReleaseScope(
+            scopeClaim,
+            currentEvidence,
+            releaseEvidence,
+            evidenceName,
+            classifyFeatureAnchor.targetNames
+          )
+        )
+          return;
         if (
           !(displayedPlatform && matchesReleaseName) &&
           normalizeResearchFeatureName(copy.name) !== normalizeResearchFeatureName(evidenceName)
