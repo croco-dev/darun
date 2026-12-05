@@ -1115,15 +1115,44 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
-    it('does not clear an Android beta using a duplicate citation of the iOS-only launch', () => {
-      const launch = 'On April 2, 2020, Linear released CSV export.';
+    it.each(['', ' This feature is available on iOS and Android.'])(
+      'does not clear an Android beta using a duplicate citation of the iOS-only launch (%s)',
+      additionalScope => {
+        const launch = 'On April 2, 2020, Linear released CSV export.';
+        const result = draft([
+          { original: androidBeta, summary: 'Export issue rows to CSV.' },
+          { original: launch + ' This feature is only available on iOS.', excerpt: launch },
+          { original: launch + additionalScope, excerpt: launch },
+        ]);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      }
+    );
+
+    it('keeps a forecast on hold when one same-launch citation denies the declared platform', () => {
+      const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
+      const denial = 'This feature is not available on iOS.';
       const result = draft([
-        { original: androidBeta, summary: 'Export issue rows to CSV.' },
-        { original: launch + ' This feature is only available on iOS.', excerpt: launch },
+        { original: scheduled, summary: 'CSV export is available on iOS.' },
+        { original: launch + ' ' + denial, excerpt: launch },
         { original: launch },
       ]);
       expect(result.features).toEqual([]);
-      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      expect(result.heldFeatures?.[0]?.anchors).toContainEqual(
+        expect.objectContaining({ excerpt: launch + ' ' + denial })
+      );
+    });
+
+    it.each([false, true])('holds a global launch with a contradictory Canada-only restriction (%s)', duplicate => {
+      const launch = 'On April 2, 2020, Linear released CSV export globally.';
+      const restriction = 'This feature is only available in Canada.';
+      const quotes = [{ original: launch + ' ' + restriction, excerpt: launch, summary: 'Export issue rows to CSV.' }];
+      if (duplicate) quotes.push({ original: launch, excerpt: launch, summary: quotes[0]!.summary });
+      const result = draft(quotes);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.anchors).toContainEqual(
+        expect.objectContaining({ excerpt: launch + ' ' + restriction })
+      );
     });
 
     it('does not apply an iOS source’s separately cited scope to an independent Android launch', () => {
@@ -1450,8 +1479,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features).toEqual([]);
     });
 
-    it('requires the quota to apply to the same workspace role as the claim', () => {
-      const original = release + ' Workspace administrators can export up to 500 rows per export.';
+    it.each([
+      'Workspace administrators can export up to 500 rows per export.',
+      'The maximum for workspace administrators is 500 rows per export.',
+      'The limit for workspace administrators is 500 rows per export.',
+    ])('requires the quota to apply to the same workspace role as the claim (%s)', quota => {
+      const original = release + ' ' + quota;
       const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
       expect(result('Workspace members can export up to 500 rows per export.').features).toEqual([]);
       expect(result('CSV export supports up to 500 rows per export.').features).toEqual([]);
@@ -2422,6 +2455,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    });
+
+    it('does not support a different output format with an otherwise valid launch citation', () => {
+      const result = draft([{ original: release, summary: 'Preserve embedded fonts in PDF exports.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+      expect(
+        draft([{ original: release, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability
+          ?.stage
+      ).toBe('RELEASED');
     });
 
     it('keeps a different feature’s beta separate from the official launch', () => {

@@ -496,7 +496,7 @@ const platformList =
   supportedPlatforms +
   '))*)\\b';
 const platformQualifier = new RegExp(
-  '\\b(?:(?:(?:only|exclusively) )?(?:for|on|across)|supports?(?: only)?|only supports?|exclusive to|limited to|restricted to) ' +
+  '\\b(?:(?:(?:only|exclusively)(?: (?:available|accessible|offered|supported))? )?(?:for|on|across)|supports?(?: only)?|only supports?|exclusive to|limited to|restricted to) ' +
     platformList +
     '(?: only\\b)?',
   'giu'
@@ -959,6 +959,38 @@ const universalScope = [
   /\b(?:worldwide|globally|(?:all|every) (?:regions?|countries|markets?))\b|전\s*세계|(?:모든|전체)\s*(?:국가|지역)/iu,
 ] as const;
 
+function hasContradictoryScope(excerpts: readonly string[]): boolean {
+  const facts = excerpts
+    .flatMap(researchAvailabilityStatements)
+    .filter(statement => !formerAccess(statement) && !historicalBeta.test(statement))
+    .map(statement => ({
+      scope: readScope(statement, true),
+      excluded: readExcludedScope(statement),
+      exclusive: readExclusiveScope(statement),
+      universal: universalScope.map(pattern => pattern.test(statement)),
+    }));
+  return facts.some(restriction =>
+    facts.some(affirmation =>
+      affirmation.scope.some((values, index) => {
+        const disagrees =
+          restriction.excluded[index]!.some(value => values.has(value)) ||
+          (restriction.exclusive[index] &&
+            (affirmation.universal[index] || [...values].some(value => !restriction.scope[index]!.has(value))));
+        return (
+          disagrees &&
+          restriction.scope.every(
+            (restricted, dimension) =>
+              dimension === index ||
+              restricted.size === 0 ||
+              affirmation.scope[dimension]!.size === 0 ||
+              [...restricted].some(value => affirmation.scope[dimension]!.has(value))
+          )
+        );
+      })
+    )
+  );
+}
+
 export function assertsUnsupportedReleaseConditions(summary: string, current: readonly ResearchAnchor[]): boolean {
   const attributable = current.filter(anchor => anchor.productScope === 'TARGET');
   if (
@@ -1110,16 +1142,19 @@ export function assertsUnsupportedReleaseScope(
       return { ...anchor, excerpt, statement, limits: limitsIn(statement), unlimited: unlimitedUsage.test(statement) };
     });
   });
-  const summaryNamesAudience = statedAccessRoles(summary).length > 0 || addressesAllRoles(summary);
+  const quotaClaims = researchAvailabilityStatements(summary).filter(
+    statement => limitsIn(statement).length > 0 || unlimitedUsage.test(statement)
+  );
+  const claimedQuotaRoles = quotaClaims.flatMap(matchAudienceRoles);
+  const claimsUniversallyApplicableQuota = quotaClaims.some(addressesAllRoles);
   const supportsSummaryScope = (anchor: (typeof quotaEvidence)[number]) => {
-    const quotaRoles = rolesOnPlatform(
-      anchor.statement,
-      statedAccessRoles(anchor.statement),
-      readScope(anchor.statement, true)[0]
-    );
+    const quotaRoles = matchAudienceRoles(anchor.statement);
     if (
       quotaRoles.some(role => role !== 'all') &&
-      (!summaryNamesAudience || !supportsPlatformRoles(summary, [anchor.statement]))
+      !addressesAllRoles(anchor.statement) &&
+      (claimsUniversallyApplicableQuota ||
+        claimedQuotaRoles.length === 0 ||
+        !claimedQuotaRoles.every(role => quotaRoles.includes(role)))
     )
       return false;
     return (
@@ -2237,12 +2272,10 @@ export function determineResearchFeatureAvailability(
     const corroboratingScopes = [...group.scopeExcerpts];
     const releaseScope = corroboratingScopes.join(' ');
     const standaloneScopes = [...group.standaloneScopes];
-    const inconsistentScope = corroboratingScopes.some(
-      scope =>
-        readExclusiveScope(scope).some(Boolean) &&
-        corroboratingScopes.some(other => other !== scope && conflictsWithReleaseScope(other, scope))
-    );
-    if (inconsistentScope || standaloneScopes.some(scope => conflictsWithReleaseScope(releaseScope, scope))) {
+    if (
+      hasContradictoryScope([...corroboratingScopes, ...standaloneScopes]) ||
+      standaloneScopes.some(scope => conflictsWithReleaseScope(releaseScope, scope))
+    ) {
       for (const release of group.citations) conflictingReleases.push({ ...release, stage: 'REVIEW_REQUIRED' });
       return [];
     }
@@ -2404,6 +2437,9 @@ export function determineResearchFeatureAvailability(
       ],
     };
   const conflict = latestAvailability(conflictingReleases);
-  if (conflict) return { ...conflict, contextAnchors: releaseGroups.get(conflict.eventExcerpt)!.conditions };
+  if (conflict) {
+    const group = releaseGroups.get(conflict.eventExcerpt)!;
+    return { ...conflict, contextAnchors: [...group.citations.map(citation => citation.anchor), ...group.conditions] };
+  }
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }

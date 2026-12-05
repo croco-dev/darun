@@ -125,6 +125,14 @@ const restrictedFeatureScopePatterns = [
 ];
 const freeFormatTerms = /^\s+(?:form|text|style|hand|format)\b/iu;
 const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|bandwidth)\b/iu;
+function namedFileFormats(text: string): string[] {
+  const normalized = text
+    .replace(/\bcomma[- ]separated values\b/giu, 'CSV')
+    .replace(/\btab[- ]separated values\b/giu, 'TSV');
+  return (normalized.match(/\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|xml|yaml|png|jpe?g|svg)\b/giu) ?? []).map(format =>
+    format.toLowerCase()
+  );
+}
 const commonScopeWords = new Set([
   'the',
   'and',
@@ -1409,6 +1417,12 @@ export class ProductResearchService {
             [event.scopeExcerpt ?? event.eventExcerpt, ...event.conditions.map(scope => scope.excerpt)].join(' ')
           ) ?? [release.scopeExcerpt ?? release.eventExcerpt])
         : [];
+      const supportedFormats = new Set([
+        ...namedFileFormats(evidenceName),
+        ...currentEvidence.flatMap(anchor =>
+          anchor.productScope === 'TARGET' ? namedFileFormats(anchor.excerpt) : []
+        ),
+      ]);
       const supportedReleaseCopy = (feature: ProductResearchFeature): ProductResearchFeature | undefined => {
         if (!release || feature.anchors.some(anchor => unrelatedAnchors.has(anchorKey(anchor)))) return;
         const matchesReleaseName = matchesResearchFeatureName(
@@ -1423,6 +1437,7 @@ export class ProductResearchService {
             : undefined;
         if (!matchesReleaseName && !excerptSummary) return;
         const copy = { ...feature, summary: excerptSummary ?? feature.summary };
+        if (namedFileFormats(copy.summary).some(format => !supportedFormats.has(format))) return;
         const displayedPlatform = platformInResearchFeatureName(copy.name);
         const scopeClaim = displayedPlatform
           ? copy.summary.replace(/[.!?]\s*$/u, '') + ' on ' + displayedPlatform
