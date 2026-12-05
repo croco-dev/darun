@@ -65,6 +65,12 @@ function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+export function researchRegionIncludes(region: string, place: string): boolean {
+  const parent = regionByName.get(normalizedLabel(region))?.label;
+  const child = regionByName.get(normalizedLabel(place));
+  return region === place || (parent !== undefined && (parent === child?.label || parent === child?.parent));
+}
+
 export function quotedKoreanScope(excerpt: string) {
   return {
     plans: Array.from(excerpt.matchAll(koreanPlan), match => normalizedLabel(match[1]!)).filter(
@@ -152,9 +158,8 @@ export function quotesHaveDistinctConditions(first: string, second: string): boo
   if (
     firstRegion &&
     secondRegion &&
-    firstRegion.label !== secondRegion.label &&
-    firstRegion.parent !== secondRegion.label &&
-    secondRegion.parent !== firstRegion.label
+    !researchRegionIncludes(firstRegion.label, secondRegion.label) &&
+    !researchRegionIncludes(secondRegion.label, firstRegion.label)
   ) {
     return true;
   }

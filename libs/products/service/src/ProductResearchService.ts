@@ -134,6 +134,10 @@ const fileSupportDenial = new RegExp(
 );
 const fileClauseBoundary =
   /\s*;\s*|,?\s+(?:and|or)\s+(?=(?:also )?(?:supports?|offers?|provides?|allows?|can|cannot|can[’']t|does not|doesn[’']t)\b)/iu;
+const trailingFileListDenial = new RegExp(
+  String.raw`^\s*(?:(?:both|the)\s+)?${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?(?:\s*,?\s+(?:and|or)\s+${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?)+\s+(?:is|are)\s+(?:unsupported|not supported)\b`,
+  'iu'
+);
 const fileScopeJoin = new RegExp(
   String.raw`,?\s+(?:and|or)\s+(?=(?:for|on|in|under)\s+|${fileFormatWords.source})`,
   'giu'
@@ -146,21 +150,29 @@ function fileOperation(word: string): FileOperation {
   return /^(?:import|가져)/iu.test(word) ? 'import' : 'export';
 }
 
-function splitFileClauses(statement: string): string[] {
+function splitFileClauses(statement: string): Array<{ clause: string; denied: boolean; inherited: string }> {
   return statement.split(fileClauseBoundary).flatMap(clause => {
+    const firstFormat = [...clause.matchAll(fileFormatWords)][0];
+    const leadingDenial =
+      firstFormat &&
+      [...clause.matchAll(fileSupportDenial)].find(
+        match => match.index < firstFormat.index && match.index + match[0].length > firstFormat.index
+      );
+    const denied = Boolean(leadingDenial) || trailingFileListDenial.test(clause);
+    const inherited = leadingDenial ? clause.slice(leadingDenial.index, firstFormat.index) : '';
     const joins = [...clause.matchAll(fileScopeJoin)];
-    const result: string[] = [];
+    const result: Array<{ clause: string; denied: boolean; inherited: string }> = [];
     let start = 0;
     for (const [index, join] of joins.entries()) {
       const left = clause.slice(start, join.index);
       const next = join.index! + join[0]!.length;
       const right = clause.slice(next, joins[index + 1]?.index);
       if (left.match(fileFormatWords) && hasResearchAvailabilityScope(left) && hasResearchAvailabilityScope(right)) {
-        result.push(left);
+        result.push({ clause: left, denied, inherited: start === 0 ? '' : inherited });
         start = next;
       }
     }
-    result.push(clause.slice(start));
+    result.push({ clause: clause.slice(start), denied, inherited: start === 0 ? '' : inherited });
     return result;
   });
 }
@@ -184,11 +196,17 @@ function readFileClaims(text: string, defaultOperation?: FileOperation) {
   const affirmed: FileFormatClaim[] = [];
   const denied: FileFormatClaim[] = [];
   let precedingScope: string | undefined;
-  for (const clause of researchAvailabilityStatements(normalized).flatMap(splitFileClauses)) {
+  for (const { clause, denied: inheritedDenial, inherited } of researchAvailabilityStatements(normalized).flatMap(
+    splitFileClauses
+  )) {
     const explicitScope = hasResearchAvailabilityScope(clause);
     const statement =
       !explicitScope && precedingScope ? `${precedingScope.replace(/[.!?]\s*$/u, '')}. ${clause}` : clause;
     if (explicitScope) precedingScope = clause;
+    if (inheritedDenial) {
+      denied.push(...readClause(inherited + clause, statement));
+      continue;
+    }
     affirmed.push(...readClause(clause.replace(fileSupportDenial, ''), statement));
     for (const [denial] of clause.matchAll(fileSupportDenial)) denied.push(...readClause(denial!, statement));
   }

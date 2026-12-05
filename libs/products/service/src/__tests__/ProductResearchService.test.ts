@@ -1089,9 +1089,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
-    it('honors a denial that names its audience after the availability predicate', () => {
+    it.each(['This feature is unavailable', 'Unavailable'])('honors an attached audience denial (%s)', denial => {
       const launch = 'On April 2, 2020, Linear CSV export became generally available.';
-      const original = launch + ' This feature is unavailable to workspace members.';
+      const original = launch + ` ${denial} to workspace members.`;
       const result = draft([{ original, excerpt: launch, summary: 'Workspace members can use CSV export.' }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
@@ -1245,6 +1245,20 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
+    it('checks whether a regional launch includes the country in the earlier beta', () => {
+      const previous = 'On March 1, 2020, Linear CSV export entered private beta in Canada.';
+      const release = 'On April 2, 2020, Linear released CSV export to all users in North America.';
+      expect(draft([{ original: previous }, { original: release }]).features[0]?.availability?.stage).toBe('RELEASED');
+      const launch = 'On April 2, 2020, Linear released CSV export.';
+      const excluded = launch + ' This feature is not available in North America.';
+      const result = draft([
+        { original: previous },
+        { original: excluded, excerpt: launch, summary: 'Export rows to CSV.' },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
     it('requires worldwide copy to retain a stated country exception', () => {
       const launch = 'On April 2, 2020, Linear released CSV export worldwide.';
       const original = launch + ' This feature is not available in Canada.';
@@ -1308,6 +1322,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const swapped =
         'CSV export is available on iOS in the United States. CSV export is available on Android in Canada.';
       expect(draft([{ original: ios, summary: swapped }, { original: android }]).features).toEqual([]);
+    });
+
+    it('retains platform and region pairs joined in one availability statement', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export.';
+      const original = launch + ' This feature is available on iOS in Canada, and on Android in the United States.';
+      const result = (summary: string) => draft([{ original, excerpt: launch, summary }]);
+      expect(result('CSV export is available on Android in Canada.').features).toEqual([]);
+      expect(result('CSV export is available on iOS in the United States.').features).toEqual([]);
+      expect(result('CSV export is available on Android in the United States.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
     });
 
     it('uses an actual release that permits both named roles', () => {
@@ -2682,6 +2707,21 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('Export issue rows as CSV on Android.').features).toEqual([]);
       expect(result('Import issue rows from XLSX on iOS.').features).toEqual([]);
       expect(result('Export issue rows as CSV on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('applies a trailing denial to each coordinated file format', () => {
+      const original =
+        'On April 2, 2020, Linear released Data transfer with support for JSON imports; CSV exports and XLSX imports are unsupported.';
+      const result = (summary: string) => draft([{ original, summary }], false, 'Data transfer');
+      expect(result('Export CSV files.').features).toEqual([]);
+      expect(result('Import JSON files.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('applies a leading denial to each coordinated file format within its platform', () => {
+      const launch = 'On April 2, 2020, Linear released Spreadsheet transfers.';
+      const original = launch + ' This feature does not support XLSX exports on iOS or CSV exports on Android.';
+      const summary = 'Export issue rows as CSV on Android.';
+      expect(draft([{ original, excerpt: launch, summary }], false, 'Spreadsheet transfers').features).toEqual([]);
     });
 
     it('keeps an affirmative and a denied file claim in different scopes within one sentence', () => {

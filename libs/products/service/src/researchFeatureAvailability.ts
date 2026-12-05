@@ -7,6 +7,7 @@ import {
   namedResearchPlanLabel,
   quotedKoreanScope,
   researchApplicationPlatforms,
+  researchRegionIncludes,
 } from './productResearchQuotedConditions';
 
 export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
@@ -791,7 +792,7 @@ function rolesOnPlatform(statement: string, roles: string[], platforms: Iterable
 
 function supportsPlatformRoles(claim: string, evidence: readonly string[], requireNamedAccessEvidence = true): boolean {
   const claimScopes = attachedAvailabilityScopes(claim, true);
-  const claims = researchAvailabilityStatements(claim).flatMap((statement, index) => {
+  const claims = releaseScopeStatements(claim, true).flatMap((statement, index) => {
     const scope = claimScopes[index]!;
     const unrestricted = addressesAllRoles(statement);
     const roles = unrestricted ? ['all'] : statedAccessRoles(statement);
@@ -802,7 +803,7 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[], requi
 
   const citations = evidence.map(excerpt => {
     const scopes = attachedAvailabilityScopes(excerpt, true);
-    return researchAvailabilityStatements(excerpt).flatMap((statement, index) => {
+    return releaseScopeStatements(excerpt, true).flatMap((statement, index) => {
       const denied = readDeniedRoles(statement);
       const named = denied.length > 0 ? [] : statedAccessRoles(statement);
       if (
@@ -894,14 +895,44 @@ function coversScopeCombinations(
   if (claimed.filter(values => values.size > 0).length < 2) return true;
   return scopeCombinations(claimed).every(combination =>
     evidence.some(scope =>
-      combination.every((value, index) => value === null || unrestricted[index] || scope[index]!.has(value))
+      combination.every(
+        (value, index) => value === null || unrestricted[index] || coversScopeValue(scope[index]!, value, index)
+      )
     )
   );
 }
 
+function coversScopeValue(values: ReadonlySet<string>, value: string, dimension: number): boolean {
+  return dimension === 2 ? [...values].some(region => researchRegionIncludes(region, value)) : values.has(value);
+}
+
+const joinedScopeQualifier = /,?\s+(?:and|or)\s+(?=(?:on|for|in|under)\s+)/giu;
+
+function releaseScopeStatements(excerpt: string, includeParticipation: boolean): string[] {
+  return researchAvailabilityStatements(excerpt).flatMap(statement => {
+    const joins = [...statement.matchAll(joinedScopeQualifier)];
+    const parts: string[] = [];
+    let start = 0;
+    for (const [index, join] of joins.entries()) {
+      const left = statement.slice(start, join.index);
+      const next = join.index + join[0].length;
+      const right = statement.slice(next, joins[index + 1]?.index);
+      const leftScope = readScope(left, includeParticipation);
+      const rightScope = readScope(right, includeParticipation);
+      // A qualifier of a second dimension can apply to the entire list.
+      const sharedDimensions = leftScope.filter((values, dim) => values.size > 0 && rightScope[dim]!.size > 0);
+      if (sharedDimensions.length < 2) continue;
+      parts.push(left);
+      start = next;
+    }
+    parts.push(statement.slice(start));
+    return parts;
+  });
+}
+
 function attachedAvailabilityScopes(excerpt: string, includeParticipation = false) {
   const scope = readScope(excerpt, includeParticipation);
-  const statements = researchAvailabilityStatements(excerpt).map(statement =>
+  const statements = releaseScopeStatements(excerpt, includeParticipation).map(statement =>
     readScope(statement, includeParticipation)
   );
   // Apply standalone qualifiers within one event and preserve the combinations already stated together.
@@ -934,10 +965,21 @@ function scopeAllowsRelease(
   const coversDimensions = after.every((values, index) => {
     const previous = before[index]!;
     const denied = excluded[index]!;
-    if (denied.length && (!previous.size || denied.some(value => previous.has(value)))) return false;
+    if (
+      denied.length &&
+      (!previous.size ||
+        denied.some(value =>
+          index === 2
+            ? [...previous].some(
+                region => researchRegionIncludes(value, region) || researchRegionIncludes(region, value)
+              )
+            : previous.has(value)
+        ))
+    )
+      return false;
     if (!values.size) return true;
     if (!previous.size) return canNarrowUnknownScope && !universalScope[index]!.test(earlier);
-    return [...previous].every(value => values.has(value));
+    return [...previous].every(value => coversScopeValue(values, value, index));
   });
   if (!coversDimensions) return false;
   if (!supportsPlatformRoles(earlier, roleEvidence)) return false;
@@ -1815,6 +1857,7 @@ function sourceContexts(
         describesRollout(statement) ||
         qualifyingAudience.test(statement) ||
         deniedAudience.test(statement) ||
+        deniedAudienceByPredicate.test(statement) ||
         isUsageDetail(statement) ||
         statement.search(exclusivePlatform) === 0
       );
