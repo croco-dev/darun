@@ -48,6 +48,12 @@ const beta =
 const betaOnlyCapability = /\b(?:is|are|remains?|stays?) (?:an? )?beta[- ]only (?:feature|function|capability)\b/iu;
 const betaProgram =
   '(?:an? |the |its )?(?:(?:private|public|limited|closed|open|invite[- ]only|invitation[- ]only) )?beta';
+const betaCapabilityPhase = new RegExp(
+  String.raw`\b(?:in|during|as part of) (?:${betaProgram}|early access)(?: only)?(?: for [^.!?]{1,65})?[.!?]?\s*$`,
+  'iu'
+);
+const capabilityLaunchForecast =
+  /,\s*(?:launching|releasing|shipping|rolling out|going live) (?:soon|next (?:week|month|quarter|year))\b/iu;
 const betaEntry = new RegExp(
   String.raw`\b(?:entered|started|began|opened|launched) ${betaProgram}\b|베타(?:를)?\s*(?:시작|개시)`,
   'iu'
@@ -449,6 +455,7 @@ function classifyAvailability(
   }
   const capability = /\b(?:lets|allows|enables|helps) \b/iu.exec(text);
   const phaseText = capability ? text.slice(0, capability.index) : text;
+  const capabilityText = capability ? text.slice(capability.index) : '';
   const explicitlyReleased =
     released.test(phaseText) || availableToEveryone.test(phaseText) || introducedToEveryone.test(phaseText);
   const statedDate =
@@ -469,6 +476,7 @@ function classifyAvailability(
     unavailableYet.test(phaseText) ||
     plannedBeta.test(phaseText) ||
     roadmapStatement.test(phaseText) ||
+    capabilityLaunchForecast.test(capabilityText) ||
     launchesSoon.test(phaseText) ||
     aspirationalLaunch.test(phaseText) ||
     plannedReleaseTrain.test(phaseText) ||
@@ -483,7 +491,12 @@ function classifyAvailability(
   ) {
     return preserveActiveBeta && betaInMixedAvailability(phaseText, featureName) ? 'LIMITED_BETA' : 'PLANNED';
   }
-  if (beta.test(phaseText) || betaOnlyCapability.test(phaseText) || betaHeadingLabel.test(phaseText))
+  if (
+    beta.test(phaseText) ||
+    betaOnlyCapability.test(phaseText) ||
+    betaHeadingLabel.test(phaseText) ||
+    betaCapabilityPhase.test(capabilityText)
+  )
     return 'LIMITED_BETA';
   const explicitlyLimitedAccess =
     /\b(?:lets|allows|enables|letting|allowing|enabling) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
@@ -2242,8 +2255,12 @@ function sourceContexts(
             !!datedEvent(statement)
         )
     : undefined;
-  return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
-    const text = normalizeReviewedResearchText(passage);
+  const passages = [source.title, source.snippet, ...source.extraSnippets];
+  const normalizedPassages = passages.map(normalizeReviewedResearchText);
+  const unambiguousCitation =
+    !!anchor.excerpt && new Set(normalizedPassages.filter(passage => passage.includes(anchor.excerpt))).size === 1;
+  return passages.flatMap((passage, passageIndex) => {
+    const text = normalizedPassages[passageIndex]!;
     const firstQuote = anchor.excerpt ? text.indexOf(anchor.excerpt) : -1;
     const containsQuote = firstQuote >= 0;
     const segmentationInput = maskCalendarAbbreviationStops(text);
@@ -2271,6 +2288,7 @@ function sourceContexts(
       const publisherSubject =
         targetSource &&
         containsQuote &&
+        unambiguousCitation &&
         index > 0 &&
         /^we\b/u.test(normalizeSentence(part)) &&
         namesFeature(parts[index - 1]!, true);
@@ -2452,38 +2470,36 @@ function sourceContexts(
         }
       }
     }
-    if (!containsQuote) {
-      const statementsOfScope =
-        passage === source.snippet || source.extraSnippets.includes(passage)
-          ? parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
-              const subject = afterProduct(normalizeSentence(sentence), products);
-              const predicate = subject && featurePredicate(subject, displayedFeature);
-              const scoped =
-                predicate &&
-                (scopedAvailabilityPredicate.test(predicate) || readRequiredRoles(predicate).length > 0) &&
-                hasResearchAvailabilityScope(sentence);
-              const capped =
-                predicate &&
-                /^(?:(?:is|are) (?:capped|limited)|supports? up to)\b/u.test(predicate) &&
-                usageLimit.test(sentence);
-              if ((!stages[index] || stages[index] === 'RELEASED') && (scoped || capped)) {
-                return [
-                  {
-                    excerpt: sentence,
-                    eventExcerpt: sentence,
-                    stage: undefined,
-                    separatePassage: true,
-                    targetEvidence: true,
-                    ...(scoped ? { standaloneScope: true } : {}),
-                    ...(capped ? { standaloneLimit: true } : {}),
-                  },
-                ];
-              }
-              return [];
-            })
-          : [];
-      return [...contextHolds, ...statementsOfScope];
-    }
+    const statementsOfScope =
+      passage === source.snippet || source.extraSnippets.includes(passage)
+        ? parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
+            const subject = afterProduct(normalizeSentence(sentence), products);
+            const predicate = subject && featurePredicate(subject, displayedFeature);
+            const scoped =
+              predicate &&
+              (scopedAvailabilityPredicate.test(predicate) || readRequiredRoles(predicate).length > 0) &&
+              hasResearchAvailabilityScope(sentence);
+            const capped =
+              predicate &&
+              /^(?:(?:is|are) (?:capped|limited)|supports? up to)\b/u.test(predicate) &&
+              usageLimit.test(sentence);
+            if ((!stages[index] || stages[index] === 'RELEASED') && (scoped || capped)) {
+              return [
+                {
+                  excerpt: sentence,
+                  eventExcerpt: sentence,
+                  stage: undefined,
+                  separatePassage: true,
+                  targetEvidence: true,
+                  ...(scoped ? { standaloneScope: true } : {}),
+                  ...(capped ? { standaloneLimit: true } : {}),
+                },
+              ];
+            }
+            return [];
+          })
+        : [];
+    if (!containsQuote) return [...contextHolds, ...statementsOfScope];
     const firstCitedIndex = segments.findIndex(
       segment => segment.index <= firstQuote && segment.index + segment.segment.length > firstQuote
     );
@@ -2502,7 +2518,10 @@ function sourceContexts(
               (phase === 'LIMITED_BETA' || phase === 'PLANNED') && related[firstCitedIndex + 1 + offset]
           );
       const verifiedReleaseInCitedPassage =
-        targetSource && !!releaseProofs[index] && (citesFeatureContext || followsInterveningHold);
+        targetSource &&
+        unambiguousCitation &&
+        !!releaseProofs[index] &&
+        (citesFeatureContext || followsInterveningHold);
       if (!startsWithCitation && !verifiedReleaseInCitedPassage) return [];
       const sentence = parts[index]!;
       const detected = stages[index];
@@ -2647,7 +2666,11 @@ function sourceContexts(
         },
       ];
     });
-    return [...exactContexts, ...contextHolds];
+    const contexts = [...exactContexts, ...contextHolds];
+    return [
+      ...contexts,
+      ...statementsOfScope.filter(statement => !contexts.some(context => context.excerpt.includes(statement.excerpt))),
+    ];
   });
 }
 

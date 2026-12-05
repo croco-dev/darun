@@ -2324,6 +2324,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const separate = draft([{ original: betaAndQuote, excerpt: neutral, summary, extraSnippets: [release] }]);
       expect(separate.features).toEqual([]);
       expect(separate.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      const repeated = draft([
+        { original: betaAndQuote, excerpt: neutral, summary, extraSnippets: [`${neutral} ${release}`] },
+      ]);
+      expect(repeated.features).toEqual([]);
+      expect(repeated.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
     it.each([true, false])('verifies release text near a linked capability quote (%s)', sameSource => {
@@ -3560,6 +3565,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
         result('Import issue rows from XLSX on Android. Export issue rows as CSV on iOS.').features[0]?.availability
           ?.stage
       ).toBe('RELEASED');
+    });
+
+    it('does not mistake a format explicitly excluded by a current source for support', () => {
+      const formats = 'Linear CSV export supports CSV and excludes TSV.';
+      const result = (summary: string) => draft([{ original: release, summary }, { original: formats }]);
+      expect(result('Export issue rows as TSV.').features).toEqual([]);
+      expect(result('Export issue rows as CSV.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('does not apply one platform’s file-format denial to another platform', () => {
@@ -4910,6 +4922,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const held = result.heldFeatures?.[0];
       expect(held?.availability?.stage).toBe('LIMITED_BETA');
       expect(held?.anchors).toEqual(expect.arrayContaining([expect.objectContaining({ excerpt: cap })]));
+    });
+
+    it('retains a named beta quota after an unrelated sentence in the cited snippet', () => {
+      const cap = 'Linear CSV export is capped at 500 rows per day.';
+      const original = `${beta} Linear Dashboards are available to everyone. ${cap}`;
+      const result = draft([{ original, excerpt: beta }]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      expect(result.heldFeatures?.[0]?.anchors).toContainEqual(expect.objectContaining({ excerpt: cap }));
+    });
+
+    it.each([
+      ['Linear CSV export lets workspace admins export up to 500 rows in the private beta.', 'LIMITED_BETA'],
+      ['Linear CSV export lets you download issue rows, launching next month.', 'PLANNED'],
+    ])('holds a capability with an explicit trailing availability condition (%s)', (original, stage) => {
+      const result = draft([{ original, summary: 'Download issue rows.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage, anchor: { excerpt: original } });
     });
 
     it.each([

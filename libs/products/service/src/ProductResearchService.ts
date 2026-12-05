@@ -133,11 +133,11 @@ const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|band
 const fileFormatWords = /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu;
 const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
 const fileSupportDenial = new RegExp(
-  String.raw`\b(?:(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)\s+(?=(?:(?:exporting|importing) )?${fileFormatWords.source})[^.!?;]+|${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?\s+(?:(?:is|are) )?(?:unsupported|not supported)\b)`,
+  String.raw`\b(?:(?:no support for|without support for|exclud(?:es?|ed|ing)|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)\s+(?=(?:(?:exporting|importing) )?${fileFormatWords.source})[^.!?;]+|${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?\s+(?:(?:is|are) )?(?:unsupported|not supported)\b)`,
   'giu'
 );
 const fileClauseBoundary =
-  /\s*;\s*|,?\s+(?:and|or)\s+(?=(?:also )?(?:supports?|offers?|provides?|allows?|can|cannot|can[’']t|does not|doesn[’']t)\b)/iu;
+  /\s*;\s*|,?\s+(?:and|or)\s+(?=(?:also )?(?:supports?|offers?|provides?|allows?|exclud(?:es?|ed|ing)|can|cannot|can[’']t|does not|doesn[’']t)\b)/iu;
 const trailingFileListDenial = new RegExp(
   String.raw`^\s*(?:(?:both|the)\s+)?${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?(?:\s*,?\s+(?:and|or)\s+${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?)+\s+(?:is|are)\s+(?:unsupported|not supported)\b`,
   'iu'
