@@ -16,6 +16,7 @@ const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '�
 const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|additional fee|extra fee) is required$/u;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
+const separateOffering = /\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u;
 
 export function maskCalendarAbbreviationStops(text: string): string {
   return text.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/giu, '$1 ');
@@ -219,6 +220,7 @@ export function createFeatureProductScope(
       source =>
         source.url.hostname === inputUrl.hostname &&
         productPath(source.url).name === pathName &&
+        !separateOffering.test(source.words) &&
         (source.words === displayName || startsWithSubject(source.words, displayName))
     );
   const targetNames = new Set([displayName]);
@@ -247,7 +249,7 @@ export function createFeatureProductScope(
         (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname))) &&
       isDirectIdentity(source.title) &&
       isDirectIdentity(source.words) &&
-      !/\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u.test(source.words)
+      !separateOffering.test(source.words)
   );
   const requiresRootBinding =
     !pathName &&

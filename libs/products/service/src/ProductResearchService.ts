@@ -67,6 +67,7 @@ import {
   researchAvailabilityStatements,
   researchAvailabilityHolds,
   researchQuotePrecedesRelease,
+  researchQuoteNamesFeature,
   researchReleaseScopesOverlap,
   sourceNameForResearchFeature,
   type ResearchAvailabilityAnchor,
@@ -1273,7 +1274,7 @@ export class ProductResearchService {
       }
       const availabilityScopes = reportedScope.filter(
         scope =>
-          scope.excerpt.toLowerCase().includes(featureName.toLowerCase()) ||
+          researchQuoteNamesFeature(scope.excerpt, featureName, classifyFeatureAnchor.targetNames) ||
           anchors.some(anchor => {
             const source = sourceById.get(scope.sourceId)!;
             if (scopeBelongsToCitedFeature(scope, anchor, source, featureName)) return true;

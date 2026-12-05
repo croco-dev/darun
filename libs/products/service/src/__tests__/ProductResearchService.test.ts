@@ -1304,6 +1304,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export is available in France.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
+    it('keeps a Canadian beta on hold after a US-only graduation', () => {
+      const previous =
+        'On March 1, 2020, Linear CSV export entered private beta for invited Canadian workspace administrators.';
+      const release =
+        'On April 2, 2020, Linear CSV export left private beta and became generally available to all customers in the United States.';
+      const result = draft([{ original: previous }, { original: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
     it('requires worldwide copy to retain a stated country exception', () => {
       const launch = 'On April 2, 2020, Linear released CSV export worldwide.';
       const original = launch + ' This feature is not available in Canada.';
@@ -2462,6 +2472,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
+    it('keeps a purpose-led invitation requirement attached to the cited release', () => {
+      const invitation = 'To use this feature, an invitation is required.';
+      const result = draft([{ original: scheduled }, { original: release + ' ' + invitation, excerpt: release }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.anchors).toEqual(
+        expect.arrayContaining([expect.objectContaining({ excerpt: invitation })])
+      );
+    });
+
+    it('discloses purpose-led eligibility and usage conditions with a beta', () => {
+      const detail =
+        'To participate, you must be a workspace administrator in Canada and may export up to 500 rows per day.';
+      const original = beta + ' ' + detail;
+      const result = draft([{ original, excerpt: beta, availabilityHold: 'LIMITED_BETA' }]);
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
     it.each([
       'On January 1, 2020, Linear teased CSV export for release in March 2020.',
       'Linear is preparing CSV export for a March 2020 launch.',
@@ -2652,6 +2679,20 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(feature?.availability?.stage).toBe('RELEASED');
       expect(feature?.anchors.map(anchor => anchor.excerpt)).toEqual([release]);
       expect(feature?.scopeAnchors).toEqual([]);
+    });
+
+    it('does not apply scope from a different feature with the same name prefix', () => {
+      const history = 'Linear CSV export history is available on Android.';
+      const scope = { original: history, scope: true };
+      const launch = 'On April 2, 2020, Linear released CSV export on iOS.';
+      const confirmed = draft([{ original: iosBeta }, { original: launch }, scope]);
+      expect(confirmed.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: launch } });
+      const unsupported = draft([
+        { original: scheduled, summary: 'Available on Android.' },
+        { original: release },
+        scope,
+      ]);
+      expect(unsupported.features).toEqual([]);
     });
 
     it('keeps copy backed by a different feature in review even when the cited launch is valid', () => {
@@ -4370,6 +4411,46 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
     expect(draft.features).toEqual([]);
     expect(draft.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+  });
+
+  it('제품 경로의 소개가 별도 제품이라고 밝히면 두 제품의 출시 이력을 합치지 않는다', () => {
+    const originalUrl = 'https://suite.example/products/board/';
+    const identityName = 'Suite Board for Business';
+    const identity = identityName + ' is a separate scheduling application.';
+    const beta = 'On March 1, 2020, Board CSV export entered private beta.';
+    const release = 'On April 2, 2020, Suite Board for Business released CSV export to all customers.';
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...llmPayload(),
+        name: identityName,
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Exports rows to CSV.',
+            anchors: [
+              { sourceId: 's2', excerpt: beta, productNames: ['Board'], availabilityHold: 'LIMITED_BETA' },
+              { sourceId: 's3', excerpt: release, productNames: [identityName], availabilityHold: null },
+            ],
+            scopeAnchors: [],
+            sourceComparisons: [],
+          },
+        ],
+      },
+      originalUrl,
+      sources: [
+        source({ url: originalUrl, snippet: identity }),
+        source({ id: 's2', url: originalUrl + 'changelog/1', snippet: beta }),
+        source({ id: 's3', url: 'https://suite.example/changelog/2', snippet: release }),
+      ].map(item => ({ ...item, hostname: 'suite.example' })),
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    expect(result.features).toEqual([]);
+    expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
   });
 
   it.each([

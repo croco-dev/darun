@@ -148,6 +148,20 @@ const koreanUsageQuantity = /\b(\d[\d,.]*)\s*(행|건|개|회)/gu;
 const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|(?:api )?developers?|employees?|contractors?|guests?|design partners?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
 const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
+const audienceRegions = new Map([
+  ['canadian', 'canada'],
+  ['british', 'united kingdom'],
+  ['french', 'france'],
+  ['german', 'germany'],
+  ['spanish', 'spain'],
+  ['japanese', 'japan'],
+  ['australian', 'australia'],
+  ['new zealand', 'new zealand'],
+]);
+const regionNamedByAudience = new RegExp(
+  String.raw`\b(${[...audienceRegions.keys()].join('|')}) (?=${scopedRole}\b)`,
+  'giu'
+);
 const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
 const deniedAudience = new RegExp(
   String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate)|have no access)\b`,
@@ -161,6 +175,8 @@ const genericUsageSubject =
   /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
+const purposeLedQualifier =
+  /^to (?:participate|join(?: the (?:beta|trial))?|(?:use|access|try) (?:this feature|the feature|it)),\s*/iu;
 const betaLabel =
   /^(?:(?:private|public|closed|limited|invite only|invitation only) beta|early access|비공개 베타|공개 베타|제한 베타|초대 베타)(?: |$)/u;
 const months = [
@@ -634,6 +650,9 @@ function readScope(excerpt: string, includeParticipation = false) {
       Array.from(geographicScope.matchAll(pattern)).flatMap(match => namedRegions(match[1]!))
     ),
     ...Array.from(geographicScope.matchAll(availabilityRegionAudience)).flatMap(match => namedRegions(match[1]!)),
+    ...Array.from(geographicScope.matchAll(regionNamedByAudience), ([, audience]) =>
+      audienceRegions.get(audience!.toLowerCase())!
+    ),
     ...korean.regions,
   ];
   return [new Set(platforms), new Set(plans), new Set(regions)] as const;
@@ -1698,6 +1717,80 @@ export function sourceNameForResearchFeature(
   return names.size === 1 ? [...names.values()][0]! : featureName;
 }
 
+const isFeatureSubject = (predicate: string | undefined) =>
+  predicate !== undefined &&
+  (!predicate ||
+    predicate.search(subjectVerb) === 0 ||
+    betaLabel.test(predicate) ||
+    /^(?:scheduled|slated|planned|projected|expected|anticipated|upcoming|launching|releasing|shipping|rolling out)\b/u.test(
+      predicate
+    ) ||
+    /^(?:출시|공개|제공|지원|베타|개발|예정)/u.test(predicate));
+const isFeatureObject = (predicate: string | undefined) =>
+  predicate !== undefined &&
+  (!predicate || /^(?:(?:only|exclusively) )?(?:for|on|in|to|with|next|soon|today|tomorrow)\b/u.test(predicate));
+
+function namesResearchFeature(
+  sentence: string,
+  feature: string,
+  products: readonly string[],
+  requireProduct = false
+): boolean {
+  if (!feature) return false;
+  const name = normalizeSentence(
+    sentence
+      .replace(availabilityLead, '')
+      .replace(upcomingLabel, '')
+      .replace(/^\s*[:：]\s*/u, '')
+  );
+  const barePredicate = featurePredicate(name, feature);
+  const inProduct = products.map(product => 'in ' + product + ' ').find(prefix => barePredicate?.startsWith(prefix));
+  if (inProduct && isFeatureSubject(barePredicate?.slice(inProduct.length))) {
+    return true;
+  }
+  if (!requireProduct && isFeatureSubject(barePredicate)) {
+    const qualifiedBeta = /\b(?:private |public |limited )?beta in ([\p{L}\p{N} ]+?)(?= (?:as of|on|for)\b|$)/u.exec(
+      barePredicate ?? ''
+    );
+    return (
+      !qualifiedBeta ||
+      products.includes(qualifiedBeta[1]!) ||
+      supportedPlatforms.split('|').includes(qualifiedBeta[1]!)
+    );
+  }
+  const subject = afterProduct(name, products);
+  if (!subject) return false;
+  if (isFeatureSubject(featurePredicate(subject, feature))) return true;
+  const betaObject =
+    /^(?:(?:has|have) )?(?:opened|started|launched|announced|introduced) (?:an? |the )?(?:(?:private|public|limited) )?beta (?:for|of) (.+)$/u.exec(
+      subject
+    )?.[1];
+  if (betaObject && isFeatureObject(featurePredicate(betaObject, feature))) return true;
+  const returnedObject = reenteredFeature.exec(subject)?.[1];
+  if (returnedObject && isFeatureObject(featurePredicate(returnedObject, feature))) return true;
+  const withdrawnObject = /^(?:discontinued|withdrew|retired) (?:its |the |our )?(.+)$/u.exec(subject)?.[1];
+  if (withdrawnObject && isFeatureObject(featurePredicate(withdrawnObject, feature))) return true;
+  const plannedObject =
+    /^(?:plans? to|will|expects? to|aims? to|is scheduled to) (?:release|launch|offer|support|ship|add|introduce|roll out) (?:its |the |our )?(.+)$/u.exec(
+      subject
+    )?.[1];
+  if (plannedObject && isFeatureObject(featurePredicate(plannedObject, feature))) return true;
+  const announcedObject = /^(?:(?:is|are) targeting|(?:has|have) scheduled) .+? for (.+)$/u.exec(subject)?.[1];
+  if (announcedObject && isFeatureObject(featurePredicate(announcedObject, feature))) return true;
+  const offeredObject = /^(?:offers?|provides?|supports?) (?:its |the |our )?(.+)$/u.exec(subject)?.[1];
+  return !!offeredObject && isFeatureObject(featurePredicate(offeredObject, feature));
+}
+
+export function researchQuoteNamesFeature(
+  excerpt: string,
+  featureName: string,
+  productNames: readonly string[]
+): boolean {
+  const feature = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName));
+  const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
+  return researchAvailabilityStatements(excerpt).some(sentence => namesResearchFeature(sentence, feature, products));
+}
+
 function sourceContexts(
   anchor: ResearchAvailabilityAnchor,
   source: NormalizedResearchSource,
@@ -1710,67 +1803,8 @@ function sourceContexts(
 
   const citedFeature = citedFeatureSubject(anchor, products);
   const subjectFeatures = [...new Set(citedFeature ? [displayedFeature, citedFeature] : [displayedFeature])];
-  const isFeatureSubject = (predicate: string | undefined) =>
-    predicate !== undefined &&
-    (!predicate ||
-      predicate.search(subjectVerb) === 0 ||
-      betaLabel.test(predicate) ||
-      /^(?:scheduled|slated|planned|projected|expected|anticipated|upcoming|launching|releasing|shipping|rolling out)\b/u.test(
-        predicate
-      ) ||
-      /^(?:출시|공개|제공|지원|베타|개발|예정)/u.test(predicate));
-  const isFeatureObject = (predicate: string | undefined) =>
-    predicate !== undefined &&
-    (!predicate || /^(?:(?:only|exclusively) )?(?:for|on|in|to|with|next|soon|today|tomorrow)\b/u.test(predicate));
   const namesFeature = (sentence: string, requireProduct = false) =>
-    subjectFeatures.some(feature => {
-      if (!feature) return false;
-      const name = normalizeSentence(
-        sentence
-          .replace(availabilityLead, '')
-          .replace(upcomingLabel, '')
-          .replace(/^\s*[:：]\s*/u, '')
-      );
-      const barePredicate = featurePredicate(name, feature);
-      const inProduct = products
-        .map(product => 'in ' + product + ' ')
-        .find(prefix => barePredicate?.startsWith(prefix));
-      if (inProduct && isFeatureSubject(barePredicate?.slice(inProduct.length))) {
-        return true;
-      }
-      if (!requireProduct && isFeatureSubject(barePredicate)) {
-        const qualifiedBeta =
-          /\b(?:private |public |limited )?beta in ([\p{L}\p{N} ]+?)(?= (?:as of|on|for)\b|$)/u.exec(
-            barePredicate ?? ''
-          );
-        return (
-          !qualifiedBeta ||
-          products.includes(qualifiedBeta[1]!) ||
-          supportedPlatforms.split('|').includes(qualifiedBeta[1]!)
-        );
-      }
-      const subject = afterProduct(name, products);
-      if (!subject) return false;
-      if (isFeatureSubject(featurePredicate(subject, feature))) return true;
-      const betaObject =
-        /^(?:(?:has|have) )?(?:opened|started|launched|announced|introduced) (?:an? |the )?(?:(?:private|public|limited) )?beta (?:for|of) (.+)$/u.exec(
-          subject
-        )?.[1];
-      if (betaObject && isFeatureObject(featurePredicate(betaObject, feature))) return true;
-      const returnedObject = reenteredFeature.exec(subject)?.[1];
-      if (returnedObject && isFeatureObject(featurePredicate(returnedObject, feature))) return true;
-      const withdrawnObject = /^(?:discontinued|withdrew|retired) (?:its |the |our )?(.+)$/u.exec(subject)?.[1];
-      if (withdrawnObject && isFeatureObject(featurePredicate(withdrawnObject, feature))) return true;
-      const plannedObject =
-        /^(?:plans? to|will|expects? to|aims? to|is scheduled to) (?:release|launch|offer|support|ship|add|introduce|roll out) (?:its |the |our )?(.+)$/u.exec(
-          subject
-        )?.[1];
-      if (plannedObject && isFeatureObject(featurePredicate(plannedObject, feature))) return true;
-      const announcedObject = /^(?:(?:is|are) targeting|(?:has|have) scheduled) .+? for (.+)$/u.exec(subject)?.[1];
-      if (announcedObject && isFeatureObject(featurePredicate(announcedObject, feature))) return true;
-      const offeredObject = /^(?:offers?|provides?|supports?) (?:its |the |our )?(.+)$/u.exec(subject)?.[1];
-      return !!offeredObject && isFeatureObject(featurePredicate(offeredObject, feature));
-    });
+    subjectFeatures.some(feature => namesResearchFeature(sentence, feature, products, requireProduct));
 
   const targetSource =
     !!anchor.excerpt && anchor.productScope === 'TARGET' && source.relationToInput === 'INPUT_HOST_MATCH';
@@ -1831,7 +1865,8 @@ function sourceContexts(
       ) &&
       (limitsRollout(part) || hasResearchAvailabilityScope(part) || betaAudience.test(part));
     const isQualifier = (part: string) => {
-      const statement = part.replace(availabilityLead, '');
+      const lead = part.replace(availabilityLead, '');
+      const statement = lead.replace(purposeLedQualifier, '');
       return (
         continuesSubject(statement) ||
         requiredPrivilege.test(statement) ||
@@ -1839,6 +1874,8 @@ function sourceContexts(
         qualifyingAudience.test(statement) ||
         deniedAudience.test(statement) ||
         deniedAudienceByPredicate.test(statement) ||
+        (statement !== lead &&
+          (requiresInvitation.test(statement) || /\b(?:invitations?|invited|qualif\w*|must be)\b/iu.test(statement))) ||
         isUsageDetail(statement) ||
         statement.search(exclusivePlatform) === 0
       );
