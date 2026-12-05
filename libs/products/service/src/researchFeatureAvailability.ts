@@ -10,6 +10,7 @@ import {
   researchRegionsOverlap,
 } from './productResearchGeography';
 import {
+  isUniversalResearchPlanLabel,
   namedResearchPlanLabel,
   quotedKoreanScope,
   researchApplicationPlatforms,
@@ -89,10 +90,6 @@ const koreanUniversalAccess =
   /(?:모든|전체) (?:고객|사용자|워크스페이스)(?:(?:에게|에) (?:정식(?:으로)? )?(?:제공|공개|출시)|(?:이|가|은|는) [^.!?]{1,70}\s*수\s*있)|(?:누구나|누구든지)\s+[^.!?]{1,70}\s*수\s*있/u;
 const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudience + '|globally|worldwide)\\b', 'iu');
 const rolloutCohortSize = String.raw`\d+(?:[,.\u00a0\u202f ]\d{3})*`;
-const initialCohort = new RegExp(
-  String.raw`\b(?:to|for) (?:the )?(?:first|initial) ${rolloutCohortSize} (?:users|customers|accounts|workspaces|teams)\b`,
-  'iu'
-);
 const enrollmentCap =
   /\b(?:enrollment|registration|sign[- ]?ups?) (?:is|are) (?:capped|limited|restricted) (?:at|to) \d[\d,]* (?:users|customers|accounts|workspaces|teams|participants)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
@@ -206,10 +203,9 @@ const invitedCapability = new RegExp(
   String.raw`\b(?:lets?|allows?|enables?|letting|allowing|enabling) (?:only )?(?:invited|selected|approved) ${capabilityActor} (?:to )?\p{L}+\b`,
   'iu'
 );
-const restrictedCapabilityAudience = new RegExp(
-  String.raw`^(?:(?:only |just )?(?:the )?(?:first|initial) ${rolloutCohortSize} ${capabilityAudience}|${capabilityActor} (?:(?:with|holding|who (?:has|have|holds?|receives?|received)) (?:an? |the )?invitation|who (?:is|are|was|were) invited))\b`,
-  'iu'
-);
+const restrictedAudience = String.raw`(?:(?:only |just )?(?:(?:the )?(?:first|initial) ${rolloutCohortSize}|[1-9]?\d(?:\.\d+)?% of) ${capabilityActor}|(?:only )?(?:invited|selected|approved) ${capabilityActor}|${capabilityActor} (?:(?:with|holding|who (?:has|have|holds?|receives?|received)) (?:an? |the )?invitation|who (?:is|are|was|were) invited))`;
+const restrictedCapabilityAudience = new RegExp(String.raw`^${restrictedAudience}\b`, 'iu');
+const restrictedRolloutAudience = new RegExp(String.raw`\b(?:to|for) ${restrictedAudience}\b`, 'iu');
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
 const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
 const betaAudienceRoles = new RegExp(
@@ -232,7 +228,7 @@ const regionNamedByAudience = new RegExp(
 );
 const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
 const deniedAudience = new RegExp(
-  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate)|have no access)\b`,
+  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate)|(?:have|has) no access|(?:do|does) not (?:yet )?have access|(?:don[’']t|doesn[’']t) (?:yet )?have access)\b`,
   'iu'
 );
 const deniedAudienceByPredicate = new RegExp(
@@ -533,12 +529,11 @@ function betaInMixedAvailability(excerpt: string, featureName: string | undefine
 
 function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
   return (
-    initialCohort.test(excerpt) ||
+    restrictedRolloutAudience.test(excerpt) ||
     enrollmentCap.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
     requiresInvitation.test(excerpt) ||
-    ((deniedAudience.test(excerpt.replace(availabilityLead, '')) || deniedAudienceByPredicate.test(excerpt)) &&
-      (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
+    (!!matchAudienceDenial(excerpt) && (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
     restrictedAvailability.test(excerpt.replace(standardPlanRestriction, ''))
   );
 }
@@ -847,7 +842,7 @@ function readScope(excerpt: string, includeParticipation = false) {
       Array.from(availablePlans.matchAll(pattern), match => normalizeResearchFeatureName(match[1]!))
     ),
     ...korean.plans,
-  ];
+  ].filter(plan => !isUniversalResearchPlanLabel(plan));
 
   const regionsIn = (excerpt: string, pattern: RegExp) =>
     Array.from(excerpt.matchAll(pattern)).flatMap(match =>
@@ -912,10 +907,13 @@ function matchAudienceRoles(roles: string): string[] {
   return [...english, ...korean.map(role => koreanAccessRoles[role as keyof typeof koreanAccessRoles])];
 }
 
+function matchAudienceDenial(statement: string): RegExpExecArray | null {
+  const claim = statement.replace(availabilityLead, '');
+  return deniedAudience.exec(claim) ?? deniedAudienceByPredicate.exec(claim);
+}
+
 function readDeniedRoles(statement: string): string[] {
-  const roles = (
-    deniedAudience.exec(statement.replace(availabilityLead, '')) ?? deniedAudienceByPredicate.exec(statement)
-  )?.[1];
+  const roles = matchAudienceDenial(statement)?.[1];
   return roles ? matchAudienceRoles(roles) : [];
 }
 
@@ -1239,10 +1237,7 @@ function withoutReleaseScope(excerpt: string): string {
 
 export function hasResearchAvailabilityScope(excerpt: string): boolean {
   return (
-    withoutReleaseScope(excerpt) !== excerpt ||
-    readRequiredRoles(excerpt).length > 0 ||
-    deniedAudience.test(excerpt) ||
-    deniedAudienceByPredicate.test(excerpt)
+    withoutReleaseScope(excerpt) !== excerpt || readRequiredRoles(excerpt).length > 0 || !!matchAudienceDenial(excerpt)
   );
 }
 
@@ -2205,8 +2200,7 @@ function sourceContexts(
         koreanQualifyingAudience.test(statement) ||
         participationPrerequisite.test(statement) ||
         statement.search(passiveRequiredPlan) === 0 ||
-        deniedAudience.test(statement) ||
-        deniedAudienceByPredicate.test(statement) ||
+        !!matchAudienceDenial(statement) ||
         (subjectlessDenial.test(statement) &&
           (deniesOutsideRegion.test(statement) || hasResearchAvailabilityScope(statement))) ||
         statement.search(koreanExcludedRegion) === 0 ||

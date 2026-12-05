@@ -17,19 +17,7 @@ const quotedDate =
 const effectiveDate = /\beffective\s+\d{4}\b/iu;
 const leadingCondition =
   /^(?:(?:on|under|within|in|across|with|for|as of|effective|during|throughout)\b|[\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*\s+(?:플랜|요금제|지역)(?:에서는|에서|의|에)|[\p{Script=Hangul}]+에서|\d{4}년)/iu;
-const genericPlans = new Set([
-  'all',
-  'any',
-  'current',
-  'eligible',
-  'paid',
-  'selected',
-  'some',
-  '유료',
-  '해당',
-  '모든',
-  '일부',
-]);
+const genericPlans = new Set(['current', 'eligible', 'paid', 'selected', 'some', '유료', '해당', '일부']);
 const regionNames = quotedResearchRegionLabels.join('|');
 const quotedRegion = new RegExp(
   String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(?<![\p{L}\p{N}])(${regionNames})(?:\s*(?:지역(?:에서는|에서만|에서|의|에)?|에서(?:는|만)?)|\s+(?:users?|customers?|residents?))(?=$|[\s.,;:!?)]))`,
@@ -72,11 +60,18 @@ function oneValue<T>(values: T[]): T | undefined {
   if (unique.size === 1) return unique.values().next().value;
 }
 
+export function isUniversalResearchPlanLabel(label: string): boolean {
+  const name = normalizedLabel(label);
+  return /^(?:(?:all|any|every)(?: (?:supported|available))?|모든|전체)$/u.test(name);
+}
+
 function planName(excerpt: string): string | undefined {
   const all = [...excerpt.matchAll(englishPlan), ...excerpt.matchAll(koreanPlan)];
   if (all.some(match => /(?:[/／]|또는|혹은|및)\s*$/u.test(excerpt.slice(0, match.index)))) return undefined;
   const name = oneValue(all.map(match => normalizedLabel(match[1]!)));
-  return name && !genericPlans.has(name) && !/\b(?:and|or)\b|및|또는/u.test(name) ? name : undefined;
+  return name && !genericPlans.has(name) && !isUniversalResearchPlanLabel(name) && !/\b(?:and|or)\b|및|또는/u.test(name)
+    ? name
+    : undefined;
 }
 
 function regionName(excerpt: string) {

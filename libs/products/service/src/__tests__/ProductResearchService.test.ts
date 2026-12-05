@@ -2621,6 +2621,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'only teams with an invitation',
       'only teams who have an invitation',
       'only the first 25 customers',
+      'only 25% of customers',
     ])('keeps a restricted rollout held when the qualifier uses the feature verb (%s)', audience => {
       const shared = 'On April 2, 2020, Linear released CSV export, allowing';
       const result = (target: string) =>
@@ -2632,6 +2633,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('teams').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
+    it.each(['the first 25 organizations', 'the first 25 eligible workspaces', 'teams with an invitation'])(
+      'does not select a direct availability claim restricted to %s',
+      audience => {
+        const original = `Linear CSV export is available to ${audience}.`;
+        const result = draft([{ original, summary: 'Export rows to CSV.' }]);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+          stage: 'REVIEW_REQUIRED',
+          anchor: { excerpt: original },
+        });
+      }
+    );
+
     it.each(['1000', '1,000', '1 000'])('does not select access limited to the first %s workspaces', count => {
       const original = `Linear CSV export is now available to the first ${count} workspaces.`;
       const result = draft([{ original, summary: 'Export rows to CSV.' }]);
@@ -2642,11 +2656,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
-    it('keeps an earlier beta on hold when the release excludes its named workspace role', () => {
+    it.each([
+      'Workspace administrators are not eligible.',
+      'However, workspace administrators are not eligible.',
+      'However, workspace administrators do not have access.',
+    ])('keeps an earlier beta on hold when the release excludes its named workspace role (%s)', denial => {
       const previous =
         'On March 1, 2020, Linear CSV export entered private beta for invited workspace administrators in Canada.';
       const published = 'On April 2, 2020, Linear released CSV export to all customers in Canada.';
-      const current = published + ' Workspace administrators are not eligible.';
+      const current = published + ' ' + denial;
       const result = draft([
         { original: previous, summary: 'Export rows to CSV.' },
         { original: current, excerpt: published },
@@ -2659,6 +2677,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: previous }, { original: published }]).features[0]?.availability?.stage).toBe(
         'RELEASED'
       );
+    });
+
+    it('uses a release to all plans to resolve a beta on a named plan', () => {
+      const prior = 'On March 1, 2020, Linear CSV export entered private beta on the Team plan.';
+      const current = 'On April 2, 2020, Linear released CSV export on all plans.';
+      expect(draft([{ original: prior }, { original: current }]).features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: current },
+      });
+      const otherPlan = current.replace('all plans', 'the Pro plan');
+      expect(draft([{ original: prior }, { original: otherPlan }]).features).toEqual([]);
     });
 
     it('applies adjacent beta audience restrictions to the feature they name', () => {
