@@ -102,7 +102,7 @@ const developmentStatus =
 const koreanPlannedDecision = /(?:선보이|(?:출시|공개|제공|지원|도입)\s*하)기로\s*(?:했|하였|정했|결정|합의|확정)/u;
 const koreanEffectiveAccess = /(?:년|월|일)\s*부터\s*[^.!?]{0,55}(?:사용|이용|접근)할\s*수\s*있/u;
 const plannedBeta =
-  /\b(?:plans?|is planning|expects?) (?:for )?(?:an? |the )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
+  /\b(?:(?:plans?|is planning|expects?) (?:for )?|(?:will|would|plans? to|expects? to|is planning to) (?:soon )?(?:enter|start|begin|open) )(?:an? |the |its )?(?:(?:private|public|limited|closed|invite[- ]only|invitation[- ]only) )?beta\b/iu;
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
 const projectedEvent =
   /\b(?:expects?|anticipates?|projects?|plans? for) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|be(?:come)? (?:generally )?available)\b/iu;
@@ -440,7 +440,12 @@ export function classifyResearchFeatureAvailability(
   if (explicitlyReleased) {
     if (/[?？]\s*$/u.test(availabilityClause)) return 'REVIEW_REQUIRED';
     if (leadingDate.test(normalizeDayFirstDate(text)) && !statedDate) return 'REVIEW_REQUIRED';
-    return negatedRelease.test(text) ? 'PLANNED' : 'RELEASED';
+    const releaseClaim = normalizeRegionAbbreviations(text)
+      .replace(excludedRegion, (qualifier, region: string | undefined, audience: string | undefined) =>
+        namedRegions(region ?? audience ?? '').length > 0 ? '' : qualifier
+      )
+      .replace(koreanExcludedRegion, '');
+    return negatedRelease.test(releaseClaim) ? 'PLANNED' : 'RELEASED';
   }
 }
 
@@ -689,8 +694,10 @@ const regionalAudience =
 const participationRegion =
   /\b(?:users|customers|workspaces|admins|administrators|participants) in ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:can|have|are|with|on|since|as of)\s+|[,.!?]|$)/giu;
 const bareRegion = /\bin ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
-const restrictedRegion =
-  /\b(?:limited|restricted|exclusive) to ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)/giu;
+const restrictedRegion = new RegExp(
+  String.raw`\b(?:(?:limited|restricted|exclusive) to|${denial} outside) ([\p{L}][\p{L} -]{1,45}?)(?=\s+(?:on|since|as of)\s+|[,.!?]|$)`,
+  'giu'
+);
 const regionAudience = '(?:the )?([\\p{L}][\\p{L} -]{1,45}?) (?:customers|users|workspaces)\\b';
 const availabilityRegionAudience = new RegExp(
   '\\b(?:available|accessible|offered) (?:to|for) (?:all )?' + regionAudience,
@@ -958,7 +965,7 @@ function readExclusiveScope(excerpt: string) {
       excerpt.search(exclusivePlatform) >= 0 ||
       [...excerpt.matchAll(koreanPlatformQualifier)].some(([match]) => /에서만|전용/u.test(match)),
     excerpt.search(standardPlanRestriction) >= 0 || excerpt.search(passiveRequiredPlan) >= 0,
-    exclusiveMatches(regionalAudience) || exclusiveMatches(restrictedRegion),
+    exclusiveMatches(regionalAudience) || excerpt.search(restrictedRegion) >= 0,
   ] as const;
 }
 
@@ -1243,9 +1250,14 @@ export function assertsUnsupportedReleaseConditions(
   const unsupportedScope = assertedScope.some((values, index) => {
     const available = new Set(availableScope.flatMap(scope => [...scope[index]!]));
     const universalClaim = universalScope[index]!;
-    if (universalClaim.test(summary)) {
+    const claimsUniversalScope = universalClaim.test(summary);
+    const omitsScope = claimsGeneralAvailability && !values.size;
+    if (claimsUniversalScope || omitsScope) {
       const applicable = availableScope.map(scope => scopeContextsOverlap(assertedScope, scope, index));
-      if (!attributable.some((anchor, anchorIndex) => applicable[anchorIndex] && universalClaim.test(anchor.excerpt)))
+      if (
+        claimsUniversalScope &&
+        !attributable.some((anchor, anchorIndex) => applicable[anchorIndex] && universalClaim.test(anchor.excerpt))
+      )
         return true;
       if (
         suppliedExclusions.some(
@@ -1255,7 +1267,7 @@ export function assertsUnsupportedReleaseConditions(
       )
         return true;
     }
-    if (claimsGeneralAvailability && !values.size && available.size) return true;
+    if (omitsScope && available.size) return true;
     if (exclusiveClaims[index] && values.size > 0) {
       if (values.size !== available.size) return true;
       if (
@@ -2032,7 +2044,7 @@ function sourceContexts(
         statement.search(passiveRequiredPlan) === 0 ||
         deniedAudience.test(statement) ||
         deniedAudienceByPredicate.test(statement) ||
-        (subjectlessDenial.test(statement) && readExcludedScope(statement).some(values => values.length > 0)) ||
+        (subjectlessDenial.test(statement) && hasResearchAvailabilityScope(statement)) ||
         statement.search(koreanExcludedRegion) === 0 ||
         (statement !== lead &&
           (requiresInvitation.test(statement) || /\b(?:invitations?|invited|qualif\w*|must be)\b/iu.test(statement))) ||
@@ -2673,6 +2685,7 @@ export function determineResearchFeatureAvailability(
       held.every(
         candidate =>
           (candidate.anchor.productScope !== 'TARGET' &&
+            !getPublisherSource(candidate.anchor.sourceId) &&
             sources.get(candidate.anchor.sourceId)?.relationToInput === 'EXTERNAL' &&
             !productNames.some(product =>
               (' ' + normalizeResearchFeatureName(candidate.anchor.excerpt) + ' ').includes(
