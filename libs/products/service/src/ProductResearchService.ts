@@ -49,6 +49,7 @@ import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
 import { createFeatureProductScope, type FeatureProductScope } from './productResearchFeatureScope';
 import {
+  explicitPaidResearchCondition,
   featureTailHasUnverifiedConditions,
   productClaimWithQuotedConditions,
   quotedPriceTerms,
@@ -76,6 +77,7 @@ import {
   researchQuoteNamesFeature,
   researchReleaseScopeText,
   researchReleaseDenialOverlaps,
+  researchScopeNamesOtherFeature,
   researchScopedAvailabilityStatements,
   sourceNameForResearchFeature,
   supportsScopedReleaseFact,
@@ -779,9 +781,7 @@ function featurePriceClaim(text: string, feature: string[]) {
   if (hasFreePriceWord(text) || /\bno (?:(?:additional|extra) )?(?:charge|fee|cost)\b|무료|무상/iu.test(text))
     return 'FREE';
   if (
-    /\b(?:(?:is|are|was|were) paid|requires? (?:an? )?(?:payment|additional fee)|(?:charges?|costs?) extra)\b|유료|비용을 부과|별도(?:의|로)?\s*결제/iu.test(
-      text
-    ) ||
+    explicitPaidResearchCondition.test(text) ||
     (/\b(?:charges?|costs?|priced at|price (?:is|of))\b|가격|요금|비용/iu.test(text) &&
       quotedPriceTerms(text).length > 0)
   )
@@ -1278,19 +1278,20 @@ export class ProductResearchService {
       const availabilityScopes = reportedScope.filter(
         scope =>
           researchQuoteNamesFeature(scope.excerpt, featureName, classifyFeatureAnchor.targetNames) ||
-          anchors.some(anchor => {
-            const source = sourceById.get(scope.sourceId)!;
-            if (scopeBelongsToCitedFeature(scope, anchor, source, featureName)) return true;
-            return (
-              scope.availabilityHold &&
-              scope.sourceId === anchor.sourceId &&
-              [source.snippet, ...source.extraSnippets].some(passage =>
-                [anchor.excerpt + ' ' + scope.excerpt, scope.excerpt + ' ' + anchor.excerpt].some(pair =>
-                  normalizeWhitespace(passage).includes(pair)
+          (!researchScopeNamesOtherFeature(scope.excerpt, featureName, classifyFeatureAnchor.targetNames) &&
+            anchors.some(anchor => {
+              const source = sourceById.get(scope.sourceId)!;
+              if (scopeBelongsToCitedFeature(scope, anchor, source, featureName)) return true;
+              return (
+                scope.availabilityHold &&
+                scope.sourceId === anchor.sourceId &&
+                [source.snippet, ...source.extraSnippets].some(passage =>
+                  [anchor.excerpt + ' ' + scope.excerpt, scope.excerpt + ' ' + anchor.excerpt].some(pair =>
+                    normalizeWhitespace(passage).includes(pair)
+                  )
                 )
-              )
-            );
-          })
+              );
+            }))
       );
       const sourceComparisons =
         input.compareFeatureSources === false

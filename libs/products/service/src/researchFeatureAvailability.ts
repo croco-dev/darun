@@ -509,7 +509,7 @@ function classifyAvailability(
     released.test(phaseText) || availableToEveryone.test(phaseText) || introducedToEveryone.test(phaseText);
   const statedDate =
     explicitlyReleased || /\bavailable as of\b/iu.test(phaseText)
-      ? datedEvent(sharesHistoricalSubject ? availabilityClause : phaseText)
+      ? readClaimedEventDate(sharesHistoricalSubject ? availabilityClause : phaseText)
       : undefined;
   if (
     planned.test(phaseText) ||
@@ -560,7 +560,7 @@ function classifyAvailability(
     return 'REVIEW_REQUIRED';
   if (explicitlyReleased) {
     if (/[?？]\s*$/u.test(availabilityClause)) return 'REVIEW_REQUIRED';
-    if (leadingDate.test(normalizeDayFirstDate(text)) && !statedDate) return 'REVIEW_REQUIRED';
+    if (statedDate === null) return 'REVIEW_REQUIRED';
     const releaseClaim = normalizeRegionAbbreviations(text)
       .replace(excludedRegion, (qualifier, region: string | undefined, audience: string | undefined) =>
         namedRegions(region ?? audience ?? '').length > 0 ? '' : qualifier
@@ -622,7 +622,7 @@ function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
 }
 
 function dateRange(year: number, month?: number, day?: number): readonly [number, number] | undefined {
-  if (!month) return [Date.UTC(year, 0, 1), Date.UTC(year, 11, 31)];
+  if (month === undefined) return [Date.UTC(year, 0, 1), Date.UTC(year, 11, 31)];
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
   if (month < 1 || month > 12 || (day !== undefined && (day < 1 || day > last))) return;
   return [Date.UTC(year, month - 1, day ?? 1), Date.UTC(year, month - 1, day ?? last)];
@@ -718,6 +718,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
 
 function quotedDateRange(excerpt: string): readonly [number, number] | undefined {
   const text = normalizeDayFirstDate(excerpt);
+  const dayNumber = (day: string | undefined) => (day === undefined ? undefined : Number(day));
   const monthNumber = (name: string) => months.findIndex(month => month.toLowerCase() === name.toLowerCase()) + 1;
   const ranges = [
     ...Array.from(text.matchAll(/\bQ([1-4])\s+(20\d{2})\b/giu), date => {
@@ -726,10 +727,10 @@ function quotedDateRange(excerpt: string): readonly [number, number] | undefined
       return [Date.UTC(year, month, 1), Date.UTC(year, month + 3, 0)] as const;
     }),
     ...Array.from(text.matchAll(new RegExp(numericDate, 'gu')), date =>
-      dateRange(Number(date[1] ?? date[4]), Number(date[2] ?? date[5]), Number(date[3] ?? date[6]) || undefined)
+      dateRange(Number(date[1] ?? date[4]), Number(date[2] ?? date[5]), dayNumber(date[3] ?? date[6]))
     ),
     ...Array.from(text.matchAll(new RegExp(writtenDate, 'gi')), date =>
-      dateRange(Number(date[3]), monthNumber(date[1]!), Number(date[2]) || undefined)
+      dateRange(Number(date[3]), monthNumber(date[1]!), dayNumber(date[2]))
     ),
   ];
   if (ranges.length === 0) {
@@ -1696,29 +1697,29 @@ export function assertsUnsupportedReleaseScope(
     const statesAvailability =
       /\b(?:became|(?:has|had) become|(?:was|were) made) available\b|\bavailable (?:since|as of)\b/iu.test(statement);
     if (statesAvailability || classifyResearchFeatureAvailability(statement) === 'RELEASED')
-      return datedEvent(statement);
+      return readClaimedEventDate(statement);
   };
-  const claimedDates = researchAvailabilityStatements(summary).flatMap(statement => {
-    const date = availabilityDate(statement);
-    return date ? [date] : [];
-  });
+  const claimedDates = researchAvailabilityStatements(summary).map(availabilityDate);
+  if (claimedDates.includes(null)) return true;
   if (
-    claimedDates.some(
-      ([first, last]) =>
-        !releaseScopes.some(({ event, anchor }) => {
-          const date = effectiveEventDate(event);
-          return (
-            !!date && date[0] >= first && date[1] <= last && !assertsUnsupportedReleaseConditions(summary, [anchor])
-          );
-        }) &&
-        !attributable.some(anchor => {
-          if (assertsUnsupportedReleaseConditions(summary, [anchor])) return false;
-          return researchAvailabilityStatements(anchor.excerpt).some(statement => {
-            const date = availabilityDate(statement);
-            return !!date && date[0] >= first && date[1] <= last;
-          });
-        })
-    )
+    claimedDates
+      .filter(date => date !== null && date !== undefined)
+      .some(
+        ([first, last]) =>
+          !releaseScopes.some(({ event, anchor }) => {
+            const date = effectiveEventDate(event);
+            return (
+              !!date && date[0] >= first && date[1] <= last && !assertsUnsupportedReleaseConditions(summary, [anchor])
+            );
+          }) &&
+          !attributable.some(anchor => {
+            if (assertsUnsupportedReleaseConditions(summary, [anchor])) return false;
+            return researchAvailabilityStatements(anchor.excerpt).some(statement => {
+              const date = availabilityDate(statement);
+              return !!date && date[0] >= first && date[1] <= last;
+            });
+          })
+      )
   )
     return true;
   const limitsIn = (text: string) => {
@@ -1774,6 +1775,7 @@ export function assertsUnsupportedReleaseScope(
   const quotaEvidence = attributable.flatMap(anchor =>
     scopedQuotas(anchor.excerpt)
       .filter(({ statement }) => {
+        if (!conditionAppliesToRelease(statement)) return false;
         if (
           researchQuoteNamesFeature(statement, featureName, productNames) ||
           findFeatureRelease(statement, featureName, productNames)
@@ -1820,7 +1822,8 @@ function beforeCapabilityOutcome(excerpt: string): string {
   return excerpt.slice(0, outcome.index);
 }
 
-function datedEvent(excerpt: string): readonly [number, number] | undefined {
+// A missing date and an explicitly invalid date carry different evidence.
+function readClaimedEventDate(excerpt: string): readonly [number, number] | null | undefined {
   const text = normalizeDayFirstDate(
     withoutReleaseScope(beforeCapabilityOutcome(excerpt)).replace(generalAudienceQualifier, '').trim()
   );
@@ -1830,25 +1833,29 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
   const suffix = /\b(?:on|as of|since) ([^.!?]+(?:\.\d{1,2}){0,2})[.!?]?$/iu.exec(eventText);
   const dateCanDescribeRelease = suffix && !/\bwith support for\b/iu.test(eventText.slice(0, suffix.index));
   const dayOfEvent =
-    dateCanDescribeRelease && releaseDateWords.test(normalizeResearchFeatureName(suffix[0]))
-      ? quotedDateRange(suffix[0])
-      : undefined;
+    dateCanDescribeRelease && releaseDateWords.test(normalizeResearchFeatureName(suffix[0])) ? suffix[0] : undefined;
   const periodOfEvent = releasePeriodAtEnd.exec(eventText);
   const eventPeriod =
     periodOfEvent && !/\bwith support for\b/iu.test(eventText.slice(0, periodOfEvent.index))
-      ? quotedDateRange(periodOfEvent[0])
+      ? periodOfEvent[0]
       : undefined;
   const bareDate = /\b(?:available|released|launched|shipped|rolled out|went live) ([^.!?]+)[.!?]?$/iu
     .exec(eventText)?.[1]
     ?.trim();
   const dateWithoutPreposition =
-    bareDate && leadingDate.exec(bareDate + ' ')?.[0].trim() === bareDate ? quotedDateRange(bareDate) : undefined;
-  const eventDate = dayOfEvent ?? eventPeriod ?? dateWithoutPreposition;
+    bareDate && leadingDate.exec(bareDate + ' ')?.[0].trim() === bareDate ? bareDate : undefined;
+  const eventDateText = dayOfEvent ?? eventPeriod ?? dateWithoutPreposition;
+  const eventDate = eventDateText ? (quotedDateRange(eventDateText) ?? null) : undefined;
+  if (eventDate === null) return null;
   const reportsRelease = reportedAvailability.test(text) && (released.test(text) || availableToEveryone.test(text));
-  if (prefix) return reportsRelease && eventDate ? eventDate : quotedDateRange(prefix);
+  if (prefix) return reportsRelease && eventDate ? eventDate : (quotedDateRange(prefix) ?? null);
   if (eventDate) return eventDate;
   const koreanDate = /\b(20\d{2}년\s*\d{1,2}월\s*\d{1,2}일)(?:에)?(?=\s)/u.exec(text);
-  if (koreanDate) return quotedDateRange(koreanDate[1]!);
+  if (koreanDate) return quotedDateRange(koreanDate[1]!) ?? null;
+}
+
+function datedEvent(excerpt: string): readonly [number, number] | undefined {
+  return readClaimedEventDate(excerpt) ?? undefined;
 }
 
 type EventChronology = {
@@ -1858,6 +1865,12 @@ type EventChronology = {
 
 function effectiveEventDate(event: EventChronology) {
   return datedEvent(event.eventExcerpt) ?? event.titleReleaseDate;
+}
+
+function conditionAppliesToRelease(excerpt: string, release?: EventChronology): boolean {
+  const date = readClaimedEventDate(excerpt);
+  const releaseDate = release && effectiveEventDate(release);
+  return date !== null && (!date || (date[0] <= Date.now() && (!releaseDate || date[1] >= releaseDate[0])));
 }
 
 export function hasDatedResearchEvidence(excerpt: string): boolean {
@@ -2033,6 +2046,7 @@ function findVerbatimFeatureRelease(
   featureName: string,
   products: readonly string[]
 ): string | undefined {
+  if (readClaimedEventDate(excerpt) === null) return;
   for (const product of products) {
     const proof = findFeatureReleaseForProduct(excerpt, featureName, product);
     if (proof) return proof;
@@ -2258,9 +2272,8 @@ function afterProduct(sentence: string, products: readonly string[]): string | u
   }
 }
 
-function citedFeatureSubject(anchor: ResearchAvailabilityAnchor, products: readonly string[]): string | undefined {
-  if (anchor.productScope !== 'TARGET') return;
-  const subject = afterProduct(normalizeSentence(anchor.excerpt), products);
+function namedResearchSubject(excerpt: string, products: readonly string[]): string | undefined {
+  const subject = afterProduct(normalizeSentence(excerpt), products);
   if (!subject) return;
   const predicate = subject.search(subjectVerb);
   if (predicate > 0 && predicate <= 81) return subject.slice(0, predicate).trim();
@@ -2269,6 +2282,10 @@ function citedFeatureSubject(anchor: ResearchAvailabilityAnchor, products: reado
       subject
     )?.[1];
   }
+}
+
+function citedFeatureSubject(anchor: ResearchAvailabilityAnchor, products: readonly string[]): string | undefined {
+  return anchor.productScope === 'TARGET' ? namedResearchSubject(anchor.excerpt, products) : undefined;
 }
 
 export function sourceNameForResearchFeature(
@@ -2388,6 +2405,23 @@ export function researchQuoteNamesFeature(
   const feature = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName));
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
   return researchAvailabilityStatements(excerpt).some(sentence => namesResearchFeature(sentence, feature, products));
+}
+
+export function researchScopeNamesOtherFeature(
+  excerpt: string,
+  featureName: string,
+  productNames: readonly string[]
+): boolean {
+  const products = productNames.map(normalizeResearchFeatureName);
+  const feature = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName));
+  const subject = namedResearchSubject(excerpt, products)?.replace(/^(?:the|an?) /u, '');
+  return (
+    !!subject &&
+    !isFeatureObject(featurePredicate(subject, feature)) &&
+    !audienceSubject.test(subject) &&
+    !genericUsageSubject.test(subject) &&
+    !/^(?:only|each|every|feature|product|service|app|functionality)\b/u.test(subject)
+  );
 }
 
 const fileConditionSubject = new RegExp(
@@ -2636,7 +2670,7 @@ function sourceContexts(
           const position = start + offset;
           if (position === event) return true;
           if (stages[event] === 'LIMITED_BETA' && stages[position] === 'PLANNED') return false;
-          if (chronology && researchEvidencePrecedes(part, chronology)) return false;
+          if (chronology && !conditionAppliesToRelease(part, chronology)) return false;
           return isAttached(position) && (!releaseProofs[event] || !formerAccess(part));
         })
         .join(' ');
@@ -2831,7 +2865,7 @@ function sourceContexts(
             !isAttached(i) ||
             !namesFeature(condition, true) ||
             !contributesScope(condition) ||
-            researchEvidencePrecedes(condition, releaseChronology)
+            !conditionAppliesToRelease(condition, releaseChronology)
           )
             break;
           releaseStart = i;
@@ -3174,14 +3208,12 @@ export function determineResearchFeatureAvailability(
   };
   const releaseScopesOf = (release: AvailabilityDecision): ResearchAnchor[] => {
     const titleScope = titleScopeOf(release);
-    const releaseDate = effectiveEventDate(release);
     const sourceId = release.anchor.sourceId;
     const currentLimits = [...(separateLimits.get(sourceId) ?? [])].filter(
       excerpt => !held.some(candidate => candidate.anchor.sourceId === sourceId) || !!datedEvent(excerpt)
     );
     const snippets = [...(separateScopes.get(sourceId) ?? []), ...currentLimits].flatMap(excerpt => {
-      const date = datedEvent(excerpt);
-      if (date && releaseDate && date[1] < releaseDate[0]) return [];
+      if (!conditionAppliesToRelease(excerpt, release)) return [];
       return [{ ...release.anchor, excerpt }];
     });
     return titleScope ? [titleScope, ...snippets] : snippets;
@@ -3227,6 +3259,7 @@ export function determineResearchFeatureAvailability(
       scope =>
         isScopeCitation(scope) &&
         (!releaseSourceIds.has(scope.sourceId) || scope.sourceId === release.anchor.sourceId) &&
+        conditionAppliesToRelease(scope.excerpt, release) &&
         !isEarlierCondition(scope, release) &&
         !priorEvidence.some(earlier => earlier.sourceId === scope.sourceId && earlier.excerpt.includes(scope.excerpt))
     );

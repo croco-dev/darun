@@ -2241,19 +2241,23 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     });
 
-    it.each(['It costs $2.', 'It costs $5 per workspace.', 'It is $5 per workspace.', 'It is free.'])(
-      'stores the attached price even when suggested copy is neutral (%s)',
-      condition => {
-        const original = release + ' ' + condition;
-        const result = draft([{ original, excerpt: release, summary: 'Export rows to CSV.' }]);
-        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
-        expect(result.features[0]?.anchors).toContainEqual({
-          sourceId: 'claim-0',
-          excerpt: original,
-          productScope: 'TARGET',
-        });
-      }
-    );
+    it.each([
+      'It costs $2.',
+      'It costs $5 per workspace.',
+      'It is $5 per workspace.',
+      'It is free.',
+      'It costs extra.',
+      'It requires a payment.',
+    ])('stores the attached price even when suggested copy is neutral (%s)', condition => {
+      const original = release + ' ' + condition;
+      const result = draft([{ original, excerpt: release, summary: 'Export rows to CSV.' }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+      expect(result.features[0]?.anchors).toContainEqual({
+        sourceId: 'claim-0',
+        excerpt: original,
+        productScope: 'TARGET',
+      });
+    });
 
     it('allows copy to cite a verified flat price in the attached launch sentence', () => {
       const original = release + ' It is $5 per workspace.';
@@ -2375,6 +2379,27 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(present('March 19, 2020').features).toEqual([]);
       expect(present('April 3, 2020').features[0]?.availability?.stage).toBe('RELEASED');
     });
+
+    it('does not use an announced future quota as an effective one', () => {
+      const result = (condition: string) =>
+        draft([
+          { original: `${release} ${condition}`, excerpt: release, summary: 'Export up to 500 rows per export.' },
+        ]);
+      const future = 'On April 3, 2035, Linear CSV export will be capped at 500 rows per export.';
+      const current = 'On April 3, 2020, Linear CSV export is capped at 500 rows per export.';
+      expect(result(future).features).toEqual([]);
+      expect(result(current).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it.each(['February 30, 2020', '2020-02-00', '2020-00-10'])(
+      'does not confirm or publish an impossible trailing release date (%s)',
+      date => {
+        expect(
+          draft([{ original: `Linear released CSV export on ${date}.` }]).heldFeatures?.[0]?.availability?.stage
+        ).toBe('REVIEW_REQUIRED');
+        expect(draft([{ original: release, summary: `CSV export was released on ${date}.` }]).features).toEqual([]);
+      }
+    );
 
     it('checks that negative platform claims agree with current release evidence', () => {
       const result = draft([
@@ -3945,6 +3970,19 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const held = draft([{ original: beta }, { original: otherFeature, scope: true }]).heldFeatures?.[0];
       expect(held?.availability?.stage).toBe('LIMITED_BETA');
       expect(held?.scopeAnchors).toEqual([]);
+    });
+
+    it('does not show sibling feature scope from the same page as a beta restriction', () => {
+      const scope = 'Linear PDF export is available only on the Enterprise plan.';
+      const result = draft([
+        { original: `${beta} ${scope}`, excerpt: beta },
+        { original: scope, sourceIndex: 0, scope: true },
+      ]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: beta },
+      });
+      expect(result.heldFeatures?.[0]?.scopeAnchors).toEqual([]);
     });
 
     it('does not apply scope from a different feature with the same name prefix', () => {

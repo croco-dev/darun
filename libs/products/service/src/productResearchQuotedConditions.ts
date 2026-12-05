@@ -65,11 +65,14 @@ export function quotedPriceTerms(text: string): string[] {
 
 const paidPriceWording =
   /\b(?:costs?|charges?|priced at|price (?:is|of)|fees?)\b|\b(?:is|was|starts? at)\s+(?=(?:\p{Sc}|\d|[a-z]{3}\s+\d))|요금|가격|비용/iu;
+export const explicitPaidResearchCondition =
+  /\b(?:(?:is|are|was|were) paid|requires? (?:an? )?(?:payment|additional fee)|(?:charges?|costs?) extra)\b|유료|비용을 부과|별도(?:의|로)?\s*결제/iu;
 export function hasResearchPriceCondition(text: string): boolean {
   return (
     /\b(?:(?:is|are|was|were) free(?! text\b)|no (?:(?:additional|extra) )?(?:charge|fee|cost)|(?:is|are) paid)\b|무료|무상|유료/iu.test(
       text
     ) ||
+    explicitPaidResearchCondition.test(text) ||
     (paidPriceWording.test(text) && quotedPriceTerms(text).length > 0)
   );
 }
