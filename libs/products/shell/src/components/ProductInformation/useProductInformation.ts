@@ -9,7 +9,6 @@ gql`
       id
       name
       summary
-      description
       logoUrl
       tags {
         id
