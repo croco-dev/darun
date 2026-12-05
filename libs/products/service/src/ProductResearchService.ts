@@ -1375,26 +1375,31 @@ export class ProductResearchService {
           anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
         ),
       ];
-      const releaseConditionKeys = new Set(release?.releaseScopes?.map(anchorKey));
+      const currentReleases = release?.currentReleases ?? [];
       const currentEvidence =
         release && currentAnchors
           ? currentAnchors.flatMap((anchor, index) => {
               const releaseScope = release.scopeExcerpt ?? release.eventExcerpt;
               if (index === 0) return [{ ...anchor, excerpt: releaseScope }];
-              const matchingReleases = release.currentReleases?.filter(
+              const matchingReleases = currentReleases.filter(
                 current =>
                   current.anchor.sourceId === anchor.sourceId &&
                   (current.anchor.excerpt.includes(anchor.excerpt) || anchor.excerpt.includes(current.anchor.excerpt))
               );
-              if (matchingReleases?.length) {
+              if (matchingReleases.length > 0) {
                 return matchingReleases.map(current => ({
                   ...current.anchor,
                   excerpt: current.scopeExcerpt ?? current.eventExcerpt,
                 }));
               }
-              // An attached condition inherits its launch's scope when it does not name one.
-              if (releaseConditionKeys.has(anchorKey(anchor)) && !hasResearchAvailabilityScope(anchor.excerpt)) {
-                return [{ ...anchor, excerpt: releaseScope + ' ' + anchor.excerpt }];
+              const conditionOwners = currentReleases.filter(event =>
+                event.conditions.some(condition => anchorKey(condition) === anchorKey(anchor))
+              );
+              if (conditionOwners.length > 0) {
+                return conditionOwners.map(event => ({
+                  ...anchor,
+                  excerpt: (event.scopeExcerpt ?? event.eventExcerpt) + ' ' + anchor.excerpt,
+                }));
               }
               return [anchor];
             })

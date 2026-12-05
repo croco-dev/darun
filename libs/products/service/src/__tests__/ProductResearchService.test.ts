@@ -1039,6 +1039,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = (summary: string) => draft([{ original, excerpt: launch, summary }]);
       expect(result('Anyone can use CSV export.').features).toEqual([]);
       expect(result('Workspace members can use CSV export.').features).toEqual([]);
+      expect(result('CSV export is available to every workspace member.').features).toEqual([]);
       expect(result('Workspace administrators can use CSV export.').features[0]?.availability).toMatchObject({
         stage: 'RELEASED',
         anchor: { excerpt: original },
@@ -1084,6 +1085,28 @@ describe('ProductResearchService.buildDraftValidator', () => {
         availability: { stage: 'RELEASED' },
         scopeAnchors: expect.arrayContaining([expect.objectContaining({ excerpt: condition })]),
       });
+    });
+
+    it('retains a prerequisite stated by only one source for the same confirmed launch', () => {
+      const original = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
+      const condition = 'Linear CSV export requires workspace administrator privileges.';
+      const result = (summary: string) => draft([{ original, extraSnippets: [condition], summary }, { original }]);
+      expect(result('CSV export is available to iOS workspace members.').features).toEqual([]);
+      expect(result('CSV export is available to iOS workspace administrators.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it('does not apply an iOS source’s separately cited scope to an independent Android launch', () => {
+      const ios = 'On April 2, 2020, Linear launched CSV export for iOS.';
+      const android = 'On June 2, 2020, Linear launched CSV export for Android.';
+      const scope = 'Linear CSV export is available on iOS.';
+      const result = draft([
+        { original: ios, extraSnippets: [scope], summary: 'CSV export is available on Android.' },
+        { original: android },
+        { original: scope, scope: true, sourceIndex: 0 },
+      ]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: android } });
     });
 
     it.each(['Linear CSV export is not available on Android.', 'Linear CSV export is capped at 100 rows per export.'])(
@@ -1174,7 +1197,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it('holds a proposal when a retained comparison explicitly cites its limited beta', () => {
       const payload = llmPayload();
       const capability = 'Linear supports CSV export of issue rows.';
-      const comparison = 'Linear offers CSV export in private beta to invited workspace admins.';
+      const comparison = 'Linear offers CSV export in private beta.';
+      const requirement = 'Linear CSV export requires workspace administrator privileges.';
+      const cap = 'Linear CSV export is capped at 500 rows per day.';
       const primary = { sourceId: 'docs', excerpt: capability, productNames: ['Linear'] };
       const external = { sourceId: 'review', excerpt: comparison, productNames: ['Linear'] };
       const result = ProductResearchService.buildDraftValidator({
@@ -1200,6 +1225,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
             hostname: 'example.com',
             relationToInput: 'EXTERNAL',
             snippet: comparison,
+            extraSnippets: [requirement, cap],
           }),
         ],
         categories: [],
@@ -1209,6 +1235,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]).toMatchObject({
         availability: { stage: 'LIMITED_BETA', anchor: { excerpt: comparison } },
+        anchors: expect.arrayContaining([
+          expect.objectContaining({ excerpt: requirement }),
+          expect.objectContaining({ excerpt: cap }),
+        ]),
         sourceComparisons: [{ anchors: [{ excerpt: capability }, { excerpt: comparison, productScope: 'TARGET' }] }],
       });
     });
@@ -1362,11 +1392,13 @@ describe('ProductResearchService.buildDraftValidator', () => {
       );
     });
 
-    it('ties a separately quoted quota to the launch from the same source', () => {
-      const ios = 'On June 2, 2020, Linear officially launched CSV export for iOS.';
+    it.each([
+      ['June', 'April'],
+      ['April', 'June'],
+    ])('ties a separately quoted quota to its own launch (%s iOS, %s Android)', (iosMonth, androidMonth) => {
+      const ios = `On ${iosMonth} 2, 2020, Linear officially launched CSV export for iOS.`;
       const cap = 'Linear CSV export is capped at 500 rows per export.';
-      const android =
-        'On April 2, 2020, Linear officially launched CSV export for Android, with a maximum of 250 rows per export.';
+      const android = `On ${androidMonth} 2, 2020, Linear officially launched CSV export for Android, with a maximum of 250 rows per export.`;
       const result = (summary: string) =>
         draft([{ original: ios, extraSnippets: [cap], summary }, { original: android }]);
       expect(result('CSV export on Android is capped at 500 rows per export.').features).toEqual([]);
@@ -1376,6 +1408,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export on iOS is capped at 500 rows per export.').features[0]?.scopeAnchors).toContainEqual(
         expect.objectContaining({ excerpt: cap })
       );
+    });
+
+    it('does not give the latest launch a separately quoted cap that applies to a prior current launch', () => {
+      const ios = 'On April 2, 2020, Linear officially launched CSV export for iOS.';
+      const cap = 'Linear CSV export is capped at 500 rows per export.';
+      const android = 'On June 2, 2020, Linear officially launched CSV export for Android.';
+      const result = draft([
+        { original: ios, extraSnippets: [cap], summary: 'CSV export on Android is capped at 500 rows per export.' },
+        { original: android },
+      ]);
+      expect(result.features).toEqual([]);
     });
 
     it('requires both the workspace qualifier and the quoted quota period', () => {
