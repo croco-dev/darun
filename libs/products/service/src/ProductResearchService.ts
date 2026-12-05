@@ -1172,7 +1172,12 @@ export class ProductResearchService {
       nameValue,
       nameAnchors.map(anchor => {
         const source = sourceById.get(anchor.sourceId)!;
-        return { url: source.url, title: source.title, excerpt: anchor.excerpt };
+        return {
+          url: source.url,
+          title: source.title,
+          excerpt: anchor.excerpt,
+          passages: [source.snippet, ...source.extraSnippets],
+        };
       })
     );
     if (!Array.isArray(payload.features)) {
@@ -1327,6 +1332,14 @@ export class ProductResearchService {
         classifyFeatureAnchor.isRequestedPublisher(source.url)
       );
     };
+    const publisherStatements = sources
+      .filter(
+        source =>
+          classifyFeatureAnchor.isRequestedPublisher(source.url) && !classifyFeatureAnchor.isSiblingSource(source.url)
+      )
+      .flatMap(source =>
+        [source.title, source.snippet, ...source.extraSnippets].flatMap(researchAvailabilityStatements)
+      );
     const sourcedName = ({ sourceName, availabilityAnchors, feature }: FeatureCandidate, group: FeatureCandidate[]) => {
       if (
         !sourceName ||
@@ -1346,11 +1359,17 @@ export class ProductResearchService {
 
       const officialAnchors = group.flatMap(candidate => candidate.availabilityAnchors.filter(isOfficialPrimary));
       const normalizedLabel = normalizeResearchFeatureName(label);
-      const hasLocallyNamedHold = officialAnchors.some(anchor => {
-        if (!normalizeResearchFeatureName(anchor.excerpt).includes(normalizedLabel)) return false;
-        const stage = classifyResearchFeatureAvailability(anchor.excerpt, label) ?? anchor.availabilityHold;
-        return stage && stage !== 'RELEASED';
-      });
+      const hasLocallyNamedHold =
+        officialAnchors.some(anchor => {
+          if (!normalizeResearchFeatureName(anchor.excerpt).includes(normalizedLabel)) return false;
+          const stage = classifyResearchFeatureAvailability(anchor.excerpt, label) ?? anchor.availabilityHold;
+          return stage && stage !== 'RELEASED';
+        }) ||
+        publisherStatements.some(statement => {
+          if (!researchQuoteNamesFeature(statement, label, classifyFeatureAnchor.targetNames)) return false;
+          const stage = classifyResearchFeatureAvailability(statement, label);
+          return stage && stage !== 'RELEASED';
+        });
       if (!hasLocallyNamedHold) return sourceName;
 
       const normalizeAlias = (value: string) =>
@@ -1362,8 +1381,8 @@ export class ProductResearchService {
           .replace(/\s*([()])\s*/gu, '$1');
       const display = normalizeAlias(label);
       const alias = normalizeAlias(sourceName);
-      return officialAnchors.some(anchor => {
-        const quote = ` ${normalizeAlias(anchor.excerpt)}`;
+      return [...officialAnchors.map(anchor => anchor.excerpt), ...publisherStatements].some(statement => {
+        const quote = ` ${normalizeAlias(statement)}`;
         return quote.includes(` ${display}(${alias})`) || quote.includes(` ${alias}(${display})`);
       })
         ? sourceName

@@ -17,6 +17,8 @@ const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|addi
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
 const separateOffering = /\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u;
+const identitySentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+const identityContinuation = /^(?:it|(?:this|the) (?:product|application|app|service))\b/u;
 
 export function maskCalendarAbbreviationStops(text: string): string {
   return text.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/giu, '$1 ');
@@ -201,7 +203,7 @@ function needsTargetAttributionReview(
 export function createFeatureProductScope(
   inputUrl: URL,
   name: string,
-  identityAnchors: ReadonlyArray<{ url: string; title: string; excerpt: string }>
+  identityAnchors: ReadonlyArray<{ url: string; title: string; excerpt: string; passages: readonly string[] }>
 ) {
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
@@ -213,18 +215,28 @@ export function createFeatureProductScope(
     const vendor = productWords(label);
     return [`${vendor} ${pathName}`, `${pathName} by ${vendor}`];
   });
-  const identitySources = identityAnchors.map(anchor => ({
-    url: new URL(anchor.url),
-    title: productWords(anchor.title),
-    words: productWords(anchor.excerpt),
-  }));
+  const identitySources = identityAnchors.map(anchor => {
+    const words = productWords(anchor.excerpt);
+    const context = anchor.passages.flatMap(passage => {
+      const sentences = Array.from(identitySentences.segment(passage), item => productWords(item.segment));
+      return sentences.flatMap((sentence, index) => {
+        if (!containsName(sentence, words)) return [];
+        const next = sentences[index + 1];
+        return [next && identityContinuation.test(next) ? sentence + ' ' + next : sentence];
+      });
+    });
+    return { url: new URL(anchor.url), title: productWords(anchor.title), words, context };
+  });
   const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
   const publisherHostname = publisherHost(inputUrl);
   const onPublisherOrigin = (url: URL) =>
     publisherHost(url) === publisherHostname && url.protocol === inputUrl.protocol && url.port === inputUrl.port;
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
   const hasProductIdentityExcerpt = (source: (typeof identitySources)[number]) =>
-    onPublisherOrigin(source.url) && isDirectIdentity(source.words) && !separateOffering.test(source.words);
+    onPublisherOrigin(source.url) &&
+    isDirectIdentity(source.words) &&
+    !separateOffering.test(source.words) &&
+    !source.context.some(sentence => isDirectIdentity(sentence) && separateOffering.test(sentence));
   const identifiesPublisher = (source: (typeof identitySources)[number]) =>
     hasProductIdentityExcerpt(source) && isDirectIdentity(source.title);
   const isRequestedPath = (url: URL) => url.pathname.replace(/\/+$/u, '') === requestedPath;

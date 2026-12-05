@@ -88,7 +88,11 @@ const unrestrictedAudience = new RegExp(String.raw`\b(?:to|for) ${universalAudie
 const koreanUniversalAccess =
   /(?:모든|전체) (?:고객|사용자|워크스페이스)(?:(?:에게|에) (?:정식(?:으로)? )?(?:제공|공개|출시)|(?:이|가|은|는) [^.!?]{1,70}\s*수\s*있)|(?:누구나|누구든지)\s+[^.!?]{1,70}\s*수\s*있/u;
 const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudience + '|globally|worldwide)\\b', 'iu');
-const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
+const rolloutCohortSize = String.raw`\d+(?:[,.\u00a0\u202f ]\d{3})*`;
+const initialCohort = new RegExp(
+  String.raw`\b(?:to|for) (?:the )?(?:first|initial) ${rolloutCohortSize} (?:users|customers|accounts|workspaces|teams)\b`,
+  'iu'
+);
 const enrollmentCap =
   /\b(?:enrollment|registration|sign[- ]?ups?) (?:is|are) (?:capped|limited|restricted) (?:at|to) \d[\d,]* (?:users|customers|accounts|workspaces|teams|participants)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
@@ -203,11 +207,15 @@ const invitedCapability = new RegExp(
   'iu'
 );
 const restrictedCapabilityAudience = new RegExp(
-  String.raw`^(?:(?:only |just )?(?:the )?(?:first|initial) \d[\d,.]* ${capabilityAudience}|${capabilityActor} (?:with|holding) (?:an? |the )?invitation)\b`,
+  String.raw`^(?:(?:only |just )?(?:the )?(?:first|initial) ${rolloutCohortSize} ${capabilityAudience}|${capabilityActor} (?:(?:with|holding|who (?:has|have|holds?|receives?|received)) (?:an? |the )?invitation|who (?:is|are|was|were) invited))\b`,
   'iu'
 );
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
 const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
+const betaAudienceRoles = new RegExp(
+  String.raw`\b${betaProgram} (?:for|among|to) (?:(?:invited|selected|approved) )?${roleList}`,
+  'iu'
+);
 const audienceRegions = new Map([
   ['canadian', 'canada'],
   ['british', 'united kingdom'],
@@ -977,9 +985,19 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[], requi
   const claims = releaseScopeStatements(claim, true).flatMap((statement, index) => {
     const scope = claimScopes[index]!;
     const unrestricted = addressesAllRoles(statement);
-    const roles = unrestricted ? ['all'] : statedAccessRoles(statement);
+    const explicitRoles = unrestricted ? ['all'] : statedAccessRoles(statement);
+    const betaAudience = explicitRoles.length
+      ? []
+      : matchAudienceRoles(betaAudienceRoles.exec(statement)?.[1] ?? '').filter(role => role !== 'all');
+    const roles = explicitRoles.length ? explicitRoles : betaAudience;
     if (readScope(statement, true)[0].size === 0 && roles.length === 0) return [];
-    return scopeCombinations(scope).map(combination => ({ statement, combination, roles, unrestricted }));
+    return scopeCombinations(scope).map(combination => ({
+      statement,
+      combination,
+      roles,
+      unrestricted,
+      betaAudienceOnly: betaAudience.length > 0,
+    }));
   });
   if (claims.length === 0) return true;
 
@@ -1008,7 +1026,7 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[], requi
       ];
     });
   });
-  return claims.every(({ statement, combination, roles: namedRoles, unrestricted }) => {
+  return claims.every(({ statement, combination, roles: namedRoles, unrestricted, betaAudienceOnly }) => {
     const [platform] = combination;
     const claimed = !platform || unrestricted ? namedRoles : rolesOnPlatform(statement, namedRoles, [platform]);
     const available = citations.flatMap(citation => {
@@ -1044,7 +1062,7 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[], requi
     if (denied.length > 0 && (unrestricted || denied.includes('all') || claimed.some(role => denied.includes(role))))
       return false;
     const roles = applicable.flatMap(candidate => candidate.roles);
-    if (applicable.length === 0) return !requireNamedAccessEvidence || claimed.length === 0;
+    if (applicable.length === 0) return betaAudienceOnly || !requireNamedAccessEvidence || claimed.length === 0;
     return roles.includes('all') || (claimed.length > 0 && claimed.every(role => roles.includes(role)));
   });
 }
