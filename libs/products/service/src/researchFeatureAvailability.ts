@@ -196,8 +196,14 @@ const expiryDuration = new RegExp(
   'giu'
 );
 const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|(?:api )?developers?|employees?|contractors?|guests?|design partners?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
+const capabilityAudience = String.raw`(?:${roleNoun}|accounts?|workspaces?|participants?|testers?|tenants?)`;
+const capabilityActor = String.raw`(?:[\p{L}-]+ ){0,4}${capabilityAudience}`;
 const invitedCapability = new RegExp(
-  String.raw`\b(?:lets?|allows?|enables?|letting|allowing|enabling) (?:only )?(?:invited|selected|approved) (?:[\p{L}-]+ ){0,4}(?:${roleNoun}|accounts?|workspaces?|participants?|testers?|tenants?) (?:to )?\p{L}+\b`,
+  String.raw`\b(?:lets?|allows?|enables?|letting|allowing|enabling) (?:only )?(?:invited|selected|approved) ${capabilityActor} (?:to )?\p{L}+\b`,
+  'iu'
+);
+const restrictedCapabilityAudience = new RegExp(
+  String.raw`^(?:(?:only |just )?(?:the )?(?:first|initial) \d[\d,.]* ${capabilityAudience}|${capabilityActor} (?:with|holding) (?:an? |the )?invitation)\b`,
   'iu'
 );
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
@@ -462,7 +468,10 @@ function classifyAvailability(
     /\b(?:lets|allows|enables|letting|allowing|enabling) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
       text
     );
-  if (limitsRollout(phaseText) || explicitlyLimitedAccess || invitedCapability.test(text)) return 'REVIEW_REQUIRED';
+  const outcome = capabilityOutcome.exec(text);
+  const limitedAudience = outcome && restrictedCapabilityAudience.test(text.slice(outcome.index + outcome[0].length));
+  if (limitsRollout(phaseText) || explicitlyLimitedAccess || invitedCapability.test(text) || limitedAudience)
+    return 'REVIEW_REQUIRED';
   if (withdrawnAvailability.test(phaseText) && readExcludedScope(phaseText).every(values => values.length === 0))
     return 'REVIEW_REQUIRED';
   if (explicitlyReleased) {
@@ -651,6 +660,20 @@ export function normalizeResearchFeatureName(text: string): string {
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}+#]+/gu, ' ')
     .trim();
+}
+
+const translatedOperation = new Map([
+  ['내보내기', 'export'],
+  ['가져오기', 'import'],
+]);
+
+export function matchesResearchFeatureName(proposal: string, evidence: string): boolean {
+  const canonicalName = (name: string) =>
+    normalizeResearchFeatureName(name)
+      .split(' ')
+      .map(word => translatedOperation.get(word) ?? word)
+      .join(' ');
+  return canonicalName(proposal) === canonicalName(evidence);
 }
 
 export function featureNameWithoutAvailabilityLabel(name: string): string {
@@ -1214,7 +1237,7 @@ const universalScope = [
 function scopeContextsOverlap(
   first: ReturnType<typeof readScope>,
   second: ReturnType<typeof readScope>,
-  exceptDimension: number
+  exceptDimension?: number
 ): boolean {
   return first.every(
     (values, index) =>
@@ -1226,7 +1249,7 @@ function scopeContextsOverlap(
 }
 
 export function researchReleaseScopesOverlap(claim: string, evidence: string): boolean {
-  return scopeContextsOverlap(readScope(claim, true), readScope(evidence, true), -1);
+  return scopeContextsOverlap(readScope(claim, true), readScope(evidence, true));
 }
 
 function hasContradictoryScope(excerpts: readonly string[], corroboration = excerpts): boolean {
@@ -1234,16 +1257,25 @@ function hasContradictoryScope(excerpts: readonly string[], corroboration = exce
     quotes
       .flatMap(researchAvailabilityStatements)
       .filter(statement => !formerAccess(statement) && !historicalBeta.test(statement))
-      .map(statement => ({
-        scope: readScope(statement, true),
-        excluded: readExcludedScope(statement),
-        exclusive: readExclusiveScope(statement),
-        universal: universalScope.map(pattern => pattern.test(statement)),
-      }));
+      .map(statement => {
+        const deniedRoles = readDeniedRoles(statement);
+        return {
+          scope: readScope(statement, true),
+          excluded: readExcludedScope(statement),
+          exclusive: readExclusiveScope(statement),
+          universal: universalScope.map(pattern => pattern.test(statement)),
+          grantedRoles: deniedRoles.length > 0 ? [] : statedAccessRoles(statement).filter(role => role !== 'all'),
+          deniedRoles,
+        };
+      });
   const disagreesWith = (restrictions: ReturnType<typeof scopeFacts>, affirmations: ReturnType<typeof scopeFacts>) =>
     restrictions.some(restriction =>
-      affirmations.some(affirmation =>
-        affirmation.scope.some((values, index) => {
+      affirmations.some(affirmation => {
+        const roleConflict = affirmation.grantedRoles.some(
+          role => restriction.deniedRoles.includes(role) || restriction.deniedRoles.includes('all')
+        );
+        if (roleConflict && scopeContextsOverlap(restriction.scope, affirmation.scope)) return true;
+        return affirmation.scope.some((values, index) => {
           const denialDisagrees = restriction.excluded[index]!.some(
             value =>
               [...values].some(available => scopeValueIncludes(value, available, index)) ||
@@ -1261,8 +1293,8 @@ function hasContradictoryScope(excerpts: readonly string[], corroboration = exce
               (affirmation.universal[index] ||
                 [...values].some(value => !coversScopeValue(restriction.scope[index]!, value, index))));
           return disagrees && scopeContextsOverlap(restriction.scope, affirmation.scope, index);
-        })
-      )
+        });
+      })
     );
   const facts = scopeFacts(excerpts);
   if (corroboration === excerpts) return disagreesWith(facts, facts);
@@ -1507,8 +1539,9 @@ const capabilityOutcome =
 function beforeCapabilityOutcome(excerpt: string): string {
   const outcome = capabilityOutcome.exec(excerpt);
   if (!outcome) return excerpt;
+  const capability = excerpt.slice(outcome.index + outcome[0].length);
+  if (restrictedCapabilityAudience.test(capability)) return excerpt;
   if (outcome[1]) {
-    const capability = excerpt.slice(outcome.index + outcome[0].length);
     if (
       /\b(?:only|except|unless|requires?|limited|restricted|invited|eligible)\b/iu.test(capability) ||
       hasResearchAvailabilityScope(capability) ||
@@ -2056,7 +2089,10 @@ function sourceContexts(
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
 
   const citedFeature = citedFeatureSubject(anchor, products);
-  const subjectFeatures = [...new Set(citedFeature ? [displayedFeature, citedFeature] : [displayedFeature])];
+  const subjectFeatures =
+    citedFeature && citedFeature !== displayedFeature && matchesResearchFeatureName(displayedFeature, citedFeature)
+      ? [displayedFeature, citedFeature]
+      : [displayedFeature];
   const namesFeature = (sentence: string, requireProduct = false) =>
     subjectFeatures.some(feature => namesResearchFeature(sentence, feature, products, requireProduct));
 
@@ -2303,7 +2339,9 @@ function sourceContexts(
                 (scopedAvailabilityPredicate.test(predicate) || readRequiredRoles(predicate).length > 0) &&
                 hasResearchAvailabilityScope(sentence);
               const capped =
-                predicate && /^(?:is|are) (?:capped|limited)\b/u.test(predicate) && usageLimit.test(sentence);
+                predicate &&
+                /^(?:(?:is|are) (?:capped|limited)|supports? up to)\b/u.test(predicate) &&
+                usageLimit.test(sentence);
               if ((!stages[index] || stages[index] === 'RELEASED') && (scoped || capped)) {
                 return [
                   {
@@ -2747,15 +2785,18 @@ export function determineResearchFeatureAvailability(
   const launchReports = [...releaseGroups.values()].map(group => ({
     group,
     day: exactLaunchDay(group.eventExcerpt),
+    event: normalizeResearchFeatureName(
+      normalizeDayFirstDate(group.eventExcerpt).replace(generalAvailabilityTransition, 'reached general availability')
+    ),
     scope: [...group.scopeExcerpts, ...group.standaloneScopes],
   }));
-  const scopedReleases = launchReports.flatMap(({ group, day, scope }) => {
+  const scopedReleases = launchReports.flatMap(({ group, day, event, scope }) => {
     const releaseScope = [...group.scopeExcerpts].join(' ');
     const standaloneScopes = [...group.standaloneScopes];
     const conflictingReport = launchReports.some(
       other =>
         other.group !== group &&
-        (other.group.eventExcerpt === group.eventExcerpt || (day !== undefined && other.day === day)) &&
+        (other.event === event || (day !== undefined && other.day === day)) &&
         hasContradictoryScope(scope, other.scope)
     );
     if (

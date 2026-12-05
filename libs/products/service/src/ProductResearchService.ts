@@ -63,6 +63,7 @@ import {
   featureNameWithoutAvailabilityLabel,
   platformInResearchFeatureName,
   hasResearchAvailabilityScope,
+  matchesResearchFeatureName,
   normalizeResearchFeatureName,
   researchAvailabilityStatements,
   researchAvailabilityHolds,
@@ -546,19 +547,6 @@ function truncate(text: string, max: number): string {
 
 function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
-}
-
-function matchesResearchFeatureName(proposal: string, evidence: string): boolean {
-  const operation = new Map([
-    ['내보내기', 'export'],
-    ['가져오기', 'import'],
-  ]);
-  const canonicalName = (name: string) =>
-    normalizeResearchFeatureName(name)
-      .split(' ')
-      .map(word => operation.get(word) ?? word)
-      .join(' ');
-  return canonicalName(proposal) === canonicalName(evidence);
 }
 
 function hasFreePriceWord(text: string): boolean {
@@ -1389,14 +1377,16 @@ export class ProductResearchService {
       const sourceNames = [
         ...new Set(candidates.map(candidate => sourcedName(candidate, candidates)).filter(name => name !== undefined)),
       ];
+      const heldEvidenceName = sourceNameForResearchFeature(
+        label,
+        classifyFeatureAnchor.targetNames,
+        candidates.flatMap(candidate => candidate.availabilityAnchors.filter(isOfficialPrimary))
+      );
+      const reportedName = sourceNames.length === 1 ? sourceNames[0] : undefined;
       const evidenceName =
-        sourceNames.length === 1
-          ? sourceNames[0]!
-          : sourceNameForResearchFeature(
-              label,
-              classifyFeatureAnchor.targetNames,
-              candidates.flatMap(candidate => candidate.availabilityAnchors.filter(isOfficialPrimary))
-            );
+        reportedName && (heldEvidenceName === label || matchesResearchFeatureName(heldEvidenceName, reportedName))
+          ? reportedName
+          : heldEvidenceName;
       const key = normalizeResearchFeatureName(
         matchesResearchFeatureName(label, evidenceName) || usesSourcedName(evidenceName, candidates)
           ? evidenceName
