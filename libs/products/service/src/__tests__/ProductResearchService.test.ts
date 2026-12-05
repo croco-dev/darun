@@ -1892,11 +1892,40 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: release + ' ' + other, excerpt: release, summary }]).features).toEqual([]);
     });
 
-    it('compares a slash-form usage limit using its actual period', () => {
-      const original = `${release} This feature is capped at 500 rows/month.`;
+    it.each(['is capped at', 'supports'])(
+      'compares a slash-form usage limit using its actual period (%s)',
+      predicate => {
+        const original = `${release} This feature ${predicate} 500 rows/month.`;
+        const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+        expect(result('CSV export supports up to 500 rows/day.').features).toEqual([]);
+        expect(result('CSV export supports up to 500 rows/month.').features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    );
+
+    it('preserves the number of minutes in the usage period', () => {
+      const original = `${release} This feature supports up to 100 requests per 15 minutes.`;
       const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
-      expect(result('CSV export supports up to 500 rows/day.').features).toEqual([]);
-      expect(result('CSV export supports up to 500 rows/month.').features[0]?.availability?.stage).toBe('RELEASED');
+      expect(result('CSV export supports up to 100 requests per 5 minutes.').features).toEqual([]);
+      expect(result('CSV export supports 100 requests per 15 minutes.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
+    });
+
+    it('distinguishes Korean per-second and per-minute limits', () => {
+      const published = 'Linear는 2020년 4월 2일에 CSV export를 정식 출시했습니다.';
+      const original = `${published} 이 기능은 분당 최대 500건을 허용합니다.`;
+      const result = (summary: string) => draft([{ original, excerpt: published, summary }]);
+      expect(result('이 기능은 초당 최대 500건을 허용합니다.').features).toEqual([]);
+      expect(result('이 기능은 분당 최대 500건을 허용합니다.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('binds each Korean quota to its own interval when both are quoted together', () => {
+      const published = 'Linear는 2020년 4월 2일에 CSV export를 정식 출시했습니다.';
+      const original = `${published} 이 기능은 분당 최대 500건과 초당 최대 100건을 허용합니다.`;
+      const result = (summary: string) => draft([{ original, excerpt: published, summary }]);
+      expect(result('이 기능은 초당 최대 500건을 허용합니다.').features).toEqual([]);
+      expect(result('이 기능은 분당 최대 500건을 허용합니다.').features[0]?.availability?.stage).toBe('RELEASED');
+      expect(result('이 기능은 초당 최대 100건을 허용합니다.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('does not use an aggregate upload cap as evidence for a per-file allowance', () => {
@@ -3047,6 +3076,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it.each([
       'Only workspace administrators who have accepted the new terms can delete reports.',
       'Linear Report deletion requires a workspace administrator who has accepted the new terms.',
+      'This feature requires moderator permissions.',
     ])(
       'keeps an unresolved eligibility clause when the role alone does not define the release audience (%s)',
       condition => {
@@ -5100,14 +5130,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.anchors).toContainEqual(expect.objectContaining({ excerpt: cap }));
     });
 
-    it('keeps the quota for all exports immediately after a cited beta event', () => {
-      const original = `${beta} All exports are capped at 500 rows per day.`;
-      const result = draft([{ original, excerpt: beta }]);
-      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
-        stage: 'LIMITED_BETA',
-        anchor: { excerpt: original },
-      });
-    });
+    it.each(['All exports are capped at 500 rows per day.', 'You can export 500 rows/month.'])(
+      'keeps an adjacent usage limit with the cited beta event (%s)',
+      limit => {
+        const original = `${beta} ${limit}`;
+        const result = draft([{ original, excerpt: beta }]);
+        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+          stage: 'LIMITED_BETA',
+          anchor: { excerpt: original },
+        });
+      }
+    );
 
     it.each([
       ['Linear CSV export lets workspace admins export up to 500 rows in the private beta.', 'LIMITED_BETA'],
