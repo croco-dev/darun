@@ -129,16 +129,40 @@ const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|band
 const fileFormatWords = /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu;
 const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
 const fileSupportDenial = new RegExp(
-  String.raw`\b(?:(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)\s+(?=(?:(?:exporting|importing) )?${fileFormatWords.source})[^.!?;]+)`,
+  String.raw`\b(?:(?:no support for|without support for|(?:does not|doesn[’']t|cannot|can[’']t) (?:support|export|import))\s+[^.!?;]+|(?:no|without)\s+(?=(?:(?:exporting|importing) )?${fileFormatWords.source})[^.!?;]+|${fileFormatWords.source}(?:\s+(?:imports?|exports?|formats?))?\s+(?:(?:is|are) )?(?:unsupported|not supported)\b)`,
   'giu'
 );
-const fileClauseBoundary = /\s*;\s*|\s+(?:and|or)\s+(?=(?:also )?(?:supports?|offers?|provides?|allows?|can)\b)/iu;
+const fileClauseBoundary =
+  /\s*;\s*|,?\s+(?:and|or)\s+(?=(?:also )?(?:supports?|offers?|provides?|allows?|can|cannot|can[’']t|does not|doesn[’']t)\b)/iu;
+const fileScopeJoin = new RegExp(
+  String.raw`,?\s+(?:and|or)\s+(?=(?:for|on|in|under)\s+|${fileFormatWords.source})`,
+  'giu'
+);
 
 type FileOperation = 'import' | 'export';
 type FileFormatClaim = { format: string; operation?: FileOperation; statement: string };
 
 function fileOperation(word: string): FileOperation {
   return /^(?:import|가져)/iu.test(word) ? 'import' : 'export';
+}
+
+function splitFileClauses(statement: string): string[] {
+  return statement.split(fileClauseBoundary).flatMap(clause => {
+    const joins = [...clause.matchAll(fileScopeJoin)];
+    const result: string[] = [];
+    let start = 0;
+    for (const [index, join] of joins.entries()) {
+      const left = clause.slice(start, join.index);
+      const next = join.index! + join[0]!.length;
+      const right = clause.slice(next, joins[index + 1]?.index);
+      if (left.match(fileFormatWords) && hasResearchAvailabilityScope(left) && hasResearchAvailabilityScope(right)) {
+        result.push(left);
+        start = next;
+      }
+    }
+    result.push(clause.slice(start));
+    return result;
+  });
 }
 
 function readFileClaims(text: string, defaultOperation?: FileOperation) {
@@ -160,9 +184,7 @@ function readFileClaims(text: string, defaultOperation?: FileOperation) {
   const affirmed: FileFormatClaim[] = [];
   const denied: FileFormatClaim[] = [];
   let precedingScope: string | undefined;
-  for (const clause of researchAvailabilityStatements(normalized).flatMap(statement =>
-    statement.split(fileClauseBoundary)
-  )) {
+  for (const clause of researchAvailabilityStatements(normalized).flatMap(splitFileClauses)) {
     const explicitScope = hasResearchAvailabilityScope(clause);
     const statement =
       !explicitScope && precedingScope ? `${precedingScope.replace(/[.!?]\s*$/u, '')}. ${clause}` : clause;

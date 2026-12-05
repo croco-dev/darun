@@ -152,6 +152,10 @@ const deniedAudience = new RegExp(
   String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) not (?:yet )?(?:eligible|included)|(?:cannot|can't) (?:access|use|participate)|have no access)\b`,
   'iu'
 );
+const deniedAudienceByPredicate = new RegExp(
+  String.raw`\b(?:unavailable|unsupported|not (?:yet )?(?:available|accessible|offered)) (?:to|for) (?:(?:all|any|each|every) )?${roleList}`,
+  'iu'
+);
 const genericUsageSubject =
   /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+)/iu;
 const qualifyingAudience =
@@ -345,7 +349,7 @@ function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
     initialCohort.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
     requiresInvitation.test(excerpt) ||
-    (deniedAudience.test(excerpt.replace(availabilityLead, '')) &&
+    ((deniedAudience.test(excerpt.replace(availabilityLead, '')) || deniedAudienceByPredicate.test(excerpt)) &&
       (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
     restrictedAvailability.test(excerpt.replace(standardPlanRestriction, ''))
   );
@@ -718,12 +722,14 @@ function matchAudienceRoles(roles: string): string[] {
 }
 
 function readDeniedRoles(statement: string): string[] {
-  const roles = deniedAudience.exec(statement.replace(availabilityLead, ''))?.[1];
+  const roles = (
+    deniedAudience.exec(statement.replace(availabilityLead, '')) ?? deniedAudienceByPredicate.exec(statement)
+  )?.[1];
   return roles ? matchAudienceRoles(roles) : [];
 }
 
 function isRoleDenialInReleaseScope(statement: string): boolean {
-  return readDeniedRoles(statement).length > 0 && !/\b(?:until|not yet)\b/iu.test(statement);
+  return readDeniedRoles(statement).some(role => role !== 'all') && !/\b(?:until|yet)\b/iu.test(statement);
 }
 
 function platformRoles(excerpt: string, platform: string): string[] {
@@ -845,7 +851,8 @@ function supportsPlatformRoles(claim: string, evidence: readonly string[], requi
     const specific = available.filter(({ namesPlatform }) => namesPlatform);
     const applicable = specific.length > 0 ? specific : available;
     const denied = available.flatMap(candidate => candidate.denied);
-    if (denied.length > 0 && (unrestricted || claimed.some(role => denied.includes(role)))) return false;
+    if (denied.length > 0 && (unrestricted || denied.includes('all') || claimed.some(role => denied.includes(role))))
+      return false;
     const roles = applicable.flatMap(candidate => candidate.roles);
     if (applicable.length === 0) return !requireNamedAccessEvidence || claimed.length === 0;
     return roles.includes('all') || (claimed.length > 0 && claimed.every(role => roles.includes(role)));
@@ -976,7 +983,10 @@ function withoutReleaseScope(excerpt: string): string {
 
 export function hasResearchAvailabilityScope(excerpt: string): boolean {
   return (
-    withoutReleaseScope(excerpt) !== excerpt || readRequiredRoles(excerpt).length > 0 || deniedAudience.test(excerpt)
+    withoutReleaseScope(excerpt) !== excerpt ||
+    readRequiredRoles(excerpt).length > 0 ||
+    deniedAudience.test(excerpt) ||
+    deniedAudienceByPredicate.test(excerpt)
   );
 }
 

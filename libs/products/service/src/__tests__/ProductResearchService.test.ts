@@ -1089,6 +1089,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
+    it('honors a denial that names its audience after the availability predicate', () => {
+      const launch = 'On April 2, 2020, Linear CSV export became generally available.';
+      const original = launch + ' This feature is unavailable to workspace members.';
+      const result = draft([{ original, excerpt: launch, summary: 'Workspace members can use CSV export.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
     it('retains each current launch’s separate prerequisite', () => {
       const ios = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
       const android = 'On June 2, 2020, Linear CSV export became generally available on Android.';
@@ -2588,16 +2596,18 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
     });
 
-    it.each(['no support for Parquet', 'no Parquet export support', 'without Parquet exports'])(
-      'uses supported file format names without treating a denial as support (%s)',
-      denial => {
-        const original = `On April 2, 2020, Linear released CSV export with support for CSV and ${denial}.`;
-        expect(draft([{ original, summary: 'Export issue rows as CSV or Parquet.' }]).features).toEqual([]);
-        expect(
-          draft([{ original, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability?.stage
-        ).toBe('RELEASED');
-      }
-    );
+    it.each([
+      'no support for Parquet',
+      'no Parquet export support',
+      'without Parquet exports',
+      'Parquet export is unsupported',
+    ])('uses supported file format names without treating a denial as support (%s)', denial => {
+      const original = `On April 2, 2020, Linear released CSV export with support for CSV and ${denial}.`;
+      expect(draft([{ original, summary: 'Export issue rows as CSV or Parquet.' }]).features).toEqual([]);
+      expect(
+        draft([{ original, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability?.stage
+      ).toBe('RELEASED');
+    });
 
     it('does not use import support to override an explicit export denial for the same format', () => {
       const original =
@@ -2661,6 +2671,27 @@ describe('ProductResearchService.buildDraftValidator', () => {
         result('Import issue rows from XLSX on Android. Export issue rows as CSV on iOS.').features[0]?.availability
           ?.stage
       ).toBe('RELEASED');
+    });
+
+    it.each([
+      'for iOS with support for CSV exports, and for Android with support for XLSX imports',
+      'with support for CSV exports on iOS and XLSX imports on Android',
+    ])('supports only the platform named in each coordinated file claim (%s)', scope => {
+      const original = `On April 2, 2020, Linear released Spreadsheet transfers ${scope}.`;
+      const result = (summary: string) => draft([{ original, summary }], false, 'Spreadsheet transfers');
+      expect(result('Export issue rows as CSV on Android.').features).toEqual([]);
+      expect(result('Import issue rows from XLSX on iOS.').features).toEqual([]);
+      expect(result('Export issue rows as CSV on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('keeps an affirmative and a denied file claim in different scopes within one sentence', () => {
+      const launch = 'On April 2, 2020, Linear released Spreadsheet transfers.';
+      const original =
+        launch + ' This feature supports XLSX exports on iOS and does not support CSV exports on Android.';
+      const result = (summary: string) =>
+        draft([{ original, excerpt: launch, summary }], false, 'Spreadsheet transfers');
+      expect(result('Export issue rows as XLSX on Android.').features).toEqual([]);
+      expect(result('Export issue rows as XLSX on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('keeps a denial in an attached statement within its own platform', () => {
