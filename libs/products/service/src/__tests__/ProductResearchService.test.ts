@@ -2372,6 +2372,28 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: beta }, { original: afterAnnouncement }]).features).toEqual([]);
     });
 
+    it('orders an undated graduation by its same-feature release title', () => {
+      const original = 'Linear CSV export left private beta and became generally available to all customers.';
+      const laterBeta = 'On May 1, 2020, Linear CSV export entered private beta.';
+      const withTitle = (date: string, feature = 'CSV export') =>
+        draft([
+          {
+            original,
+            title: `On ${date}, Linear ${feature} reached general availability.`,
+            summary: 'Export rows to CSV.',
+          },
+          { original: laterBeta },
+        ]);
+      const held = withTitle('April 2, 2020');
+      expect(held.features).toEqual([]);
+      expect(held.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: laterBeta },
+      });
+      expect(withTitle('June 2, 2020').features[0]?.availability?.stage).toBe('RELEASED');
+      expect(withTitle('April 2, 2020', 'PDF export').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
     it.each([
       'Each CSV file can contain no more than 500 rows.',
       'The download is limited to 10 MB.',
@@ -2657,7 +2679,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('teams').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it.each(['100% of customers', '100 percent of customers', 'all accounts'])(
+    it.each(['100% of customers', '100 percent of customers', '100.0 percent of customers', 'all accounts'])(
       'clears a forecast with a confirmed rollout to %s',
       audience => {
         const current = `On April 2, 2020, Linear released CSV export to ${audience}.`;
@@ -2698,6 +2720,8 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'However, workspace administrators do not have access.',
       'However, workspace administrators are excluded from this rollout.',
       'However, workspace administrators may not use CSV export.',
+      'However, workspace administrators may not export CSV.',
+      'This feature is available to all customers except workspace administrators.',
     ])('keeps an earlier beta on hold when the release excludes its named workspace role (%s)', denial => {
       const previous =
         'On March 1, 2020, Linear CSV export entered private beta for invited workspace administrators in Canada.';

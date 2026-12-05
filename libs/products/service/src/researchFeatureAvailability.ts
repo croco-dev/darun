@@ -228,12 +228,17 @@ const regionNamedByAudience = new RegExp(
   'giu'
 );
 const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
+const accessAction = '(?:access|use|try|participate|export|import|download|upload)';
 const deniedAudience = new RegExp(
-  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) (?:(?:currently |explicitly )?excluded|not (?:yet )?(?:eligible|included))|(?:cannot|can not|can[’']t|may not|(?:is|are) not (?:allowed|permitted) to) (?:access|use|participate)|(?:have|has) no access|(?:do|does) not (?:yet )?have access|(?:don[’']t|doesn[’']t) (?:yet )?have access)\b`,
+  String.raw`^\s*(?:[\p{L}-]+ ){0,3}?(?:${roleList}|workspaces?\b)\s+(?:(?:is|are) (?:(?:currently |explicitly )?excluded|not (?:yet )?(?:eligible|included))|(?:cannot|can not|can[’']t|may not|(?:is|are) not (?:allowed|permitted) to) ${accessAction}|(?:have|has) no access|(?:do|does) not (?:yet )?have access|(?:don[’']t|doesn[’']t) (?:yet )?have access)\b`,
   'iu'
 );
 const deniedAudienceByPredicate = new RegExp(
   String.raw`\b(?:unavailable|unsupported|not (?:yet )?(?:available|accessible|offered)) (?:to|for) (?:(?:all|any|each|every) )?${roleList}`,
+  'iu'
+);
+const audienceException = new RegExp(
+  String.raw`\b(?:to|for) ${universalAudience}[, ]+(?:except(?: for)?|excluding|other than) (?:the )?${roleList}`,
   'iu'
 );
 const genericUsageSubject =
@@ -914,7 +919,7 @@ function matchAudienceRoles(roles: string): string[] {
 
 function matchAudienceDenial(statement: string): RegExpExecArray | null {
   const claim = statement.replace(availabilityLead, '');
-  return deniedAudience.exec(claim) ?? deniedAudienceByPredicate.exec(claim);
+  return deniedAudience.exec(claim) ?? deniedAudienceByPredicate.exec(claim) ?? audienceException.exec(claim);
 }
 
 function readDeniedRoles(statement: string): string[] {
@@ -952,8 +957,10 @@ const requiredRole = new RegExp(
   'iu'
 );
 const requiredPrivilege = new RegExp(String.raw`^${roleList} ${privilege} (?:is|are) (?:required|needed)\b`, 'iu');
-const explicitFeatureAccess =
-  /\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) (?:access|use|try|export|import|download|upload|participate)|(?:has|have) access|(?:is|are) eligible)\b/iu;
+const explicitFeatureAccess = new RegExp(
+  String.raw`\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) ${accessAction}|(?:has|have) access|(?:is|are) eligible)\b`,
+  'iu'
+);
 const koreanRoleClaim =
   /(?:^|[^\p{L}])(?:워크스페이스\s*|계정\s*)?((?:관리자|소유자|멤버|구성원|사용자)(?:(?:와|과| 또는| 및)\s*(?:관리자|소유자|멤버|구성원|사용자))*)(?:만|에게만|에게|은|는|이|가)(?=\s)[^.!?]{0,85}?(?:수\s*있|가능|허용|제공)/u;
 const koreanAccessRoles = { 관리자: 'administrator', 소유자: 'owner', 멤버: 'member', 구성원: 'member', 사용자: 'all' };
@@ -1641,7 +1648,7 @@ const releaseStateAuxiliary = '(?:is|are|was|were|has been|have been) (?:now )?'
 const passiveReleaseVerb = '(?:officially )?(?:released|launched)';
 const passivePublisherRelease = new RegExp(`^${releaseStateAuxiliary}${passiveReleaseVerb} by `, 'u');
 const formalReleasePredicate = new RegExp(
-  String.raw`^(?:${releaseStateAuxiliary}(?:generally available|${passiveReleaseVerb})|(?:was|were|has been|have been) made (?:generally )?available|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
+  String.raw`^(?:${releaseStateAuxiliary}(?:generally available|${passiveReleaseVerb})|(?:was|were|has been|have been) made (?:generally )?available|(?:became|has become) generally available|${completedGoLive.source}|${currentGoLive.source}|(?:(?:has|have) )?(?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))`,
   'u'
 );
 const releaseObject = new RegExp(
@@ -1716,7 +1723,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
     if (classifyResearchFeatureAvailability(clause, featureName) !== 'RELEASED') return false;
     const datedClause = normalizeDayFirstDate(beforeCapabilityOutcome(clause.trim()))
       .replace(leadingDate, '')
-      .replace(/(?<![\d.])\b100(?:\.0+)?\s*%(?= of )/giu, '100 percent');
+      .replace(/(?<![\d.])\b100(?:\.0+)?\s*(?:%|percent|per cent)(?= of )/giu, '100 percent');
     const text = normalizeResearchFeatureName(
       datedClause
         .replace(generalAvailabilityLabel, '')
@@ -1807,12 +1814,17 @@ type ClassifiedExcerpt = {
   eventExcerpt: string;
   stage: ResearchFeatureAvailability['stage'] | undefined;
   scopeExcerpt?: string;
+  titleReleaseDate?: ReturnType<typeof datedEvent>;
   separatePassage?: true;
   targetEvidence?: boolean;
   standaloneScope?: true;
   standaloneLimit?: true;
 };
-type AvailabilityEvent = ResearchFeatureAvailability & { eventExcerpt: string; scopeExcerpt?: string };
+type AvailabilityEvent = ResearchFeatureAvailability & {
+  eventExcerpt: string;
+  scopeExcerpt?: string;
+  titleReleaseDate?: ReturnType<typeof datedEvent>;
+};
 type AvailabilityDecision = AvailabilityEvent & {
   citedAnchor: ResearchAvailabilityAnchor;
   contextAnchors?: ResearchAnchor[];
@@ -1835,7 +1847,7 @@ function latestAvailability(candidates: AvailabilityDecision[]): AvailabilityDec
   let selected: AvailabilityDecision | undefined;
   let selectedDate: ReturnType<typeof datedEvent>;
   for (const candidate of candidates) {
-    const date = datedEvent(candidate.eventExcerpt);
+    const date = datedEvent(candidate.eventExcerpt) ?? candidate.titleReleaseDate;
     const sameEvent = selected?.eventExcerpt === candidate.eventExcerpt;
     const sameSource = selected?.anchor.sourceId === candidate.anchor.sourceId;
     const strongerEvidence =
@@ -1905,7 +1917,7 @@ function releaseFollowsHold(
   if (earlier.anchor.productScope !== 'TARGET' || !source) return false;
   const earlierIsForecast = earlier.stage === 'PLANNED';
 
-  const releaseDate = datedEvent(release.eventExcerpt);
+  const releaseDate = datedEvent(release.eventExcerpt) ?? release.titleReleaseDate;
   const earlierText = normalizeDayFirstDate(earlier.eventExcerpt);
   const announcement = earlierIsForecast && reportedAvailability.exec(earlierText);
   const announcedAfterVerb =
@@ -2148,6 +2160,8 @@ function sourceContexts(
 
   const officialSource = !!getPublisherSource(source.id);
   const targetSource = !!anchor.excerpt && anchor.productScope === 'TARGET' && officialSource;
+  const titledRelease = targetSource ? findFeatureRelease(source.title, featureName, productNames) : undefined;
+  const titleReleaseDate = titledRelease ? datedEvent(titledRelease) : undefined;
   const titleNamesFeature = officialSource && normalizeResearchFeatureName(source.title) === displayedFeature;
   const titledBeta =
     officialSource &&
@@ -2468,6 +2482,7 @@ function sourceContexts(
               anchor: { ...anchor, excerpt: sentence },
               eventExcerpt: proof,
               scopeExcerpt: releaseScope,
+              titleReleaseDate,
             },
             {
               stage: previous,
@@ -2542,6 +2557,7 @@ function sourceContexts(
           excerpt: quote(index, releaseEnd),
           eventExcerpt: sentence,
           scopeExcerpt: releaseScope,
+          titleReleaseDate: proof ? titleReleaseDate : undefined,
           stage,
         },
       ];
@@ -2677,6 +2693,7 @@ export function determineResearchFeatureAvailability(
             citedAnchor: anchor,
             eventExcerpt: proof,
             scopeExcerpt: context.scopeExcerpt,
+            titleReleaseDate: context.titleReleaseDate,
           });
         }
       } else {
