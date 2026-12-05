@@ -27,7 +27,7 @@ const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 const betaTransition =
   /\b(?:out of|graduat\w* from|no longer in|formerly in) (?:(?:private|public|limited|closed) )?beta\b|베타(?:를)?\s*(?:종료하고|마치고)/iu;
 const betaGraduation =
-  /\b(?:is out of|has graduated from|(?:has )?left) (?:(?:private|public|limited|closed) )?beta and (?:(?:is|became) )?(?:now )?(?=generally available\b)/iu;
+  /\b(?:is out of|(?:(?:has|have) )?(?:graduated from|left)) (?:(?:private|public|limited|closed) )?beta and (?:(?:is|became) )?(?:now )?(?=generally available\b)/iu;
 const betaClosure =
   /\b(?:(?:ended|ending|closing|completed|completing|concluded|concluding)(?: the| its)?|closed(?: the| its|(?= (?:private|public|limited|closed) beta))) (?:(?:private|public|limited|closed) )?beta\b|(?:(?:비공개|제한)\s*)?베타(?:를)?\s*(?:마치고|종료하고)/iu;
 const betaReentryVerb = 'returned|reverted|re[- ]?entered|went back';
@@ -122,6 +122,8 @@ const projectedEvent =
   /\b(?:expects?|anticipates?|projects?|plans? for) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|be(?:come)? (?:generally )?available)\b/iu;
 const unavailableYet = /\bnot (?:available|accessible|released|launched) yet\b/iu;
 const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|ships|shipping|goes live) soon\b/iu;
+const announcedUpcomingLaunch =
+  /\b(?:will|would) arrive\b|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:선보입니다|도입(?:합니다|됩니다))/iu;
 const futureTiming =
   /\b(?:soon|tomorrow|next (?:week|month|quarter|year)|later this (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter)|(?:early|mid|late) 20\d{2})\b/iu;
 const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
@@ -258,7 +260,7 @@ const koreanAudienceDenial = new RegExp(
   'u'
 );
 const genericUsageSubject =
-  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+|최대\s*\d)/iu;
+  /^(?:you\b|(?:an? |the )?(?:\d+[- ](?:rows?|files?|requests?) )?(?:(?:daily|weekly|monthly|per[- ](?:workspace|account|user|export)) )?(?:(?:export|request|upload|download) )?(?:caps?|limits?|maximum|max|quota)\b|(?:(?:the|beta|all|each|every) )?(?:use|usage|exports?|downloads?|uploads?|files?|rows|requests?|participants?|testers?|users)\b|(?:한 번에|하루에|매일)\s*(?:최대\s*)?\d+|최대\s*\d)/iu;
 const singularUsageSubject = /^an? (?:file|download|export|upload|request) (?:can|may|must|cannot|is|has)\b/iu;
 const qualifyingAudience =
   /^(?:[\p{L}-]+ ){0,3}(?:admins|administrators|owners|members|users|customers)\b[^.!?]{0,65}\b(?:qualify|are eligible|(?:can|may) participate)\b/iu;
@@ -478,6 +480,7 @@ function classifyAvailability(
     roadmapStatement.test(phaseText) ||
     capabilityLaunchForecast.test(capabilityText) ||
     launchesSoon.test(phaseText) ||
+    announcedUpcomingLaunch.test(phaseText) ||
     aspirationalLaunch.test(phaseText) ||
     plannedReleaseTrain.test(phaseText) ||
     intendedLaunch.test(phaseText) ||
@@ -985,6 +988,7 @@ const requiredRole = new RegExp(
   'iu'
 );
 const requiredPrivilege = new RegExp(String.raw`^${roleList} ${privilege} (?:is|are) (?:required|needed)\b`, 'iu');
+const exclusiveRoleAccess = new RegExp(String.raw`^only ${roleList} (?:can|may) ${accessAction}\b`, 'iu');
 const explicitFeatureAccess = new RegExp(
   String.raw`\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) ${accessAction}|(?:has|have) access|(?:is|are) eligible)\b`,
   'iu'
@@ -996,7 +1000,8 @@ const koreanRoleClaim = new RegExp(
 const koreanAccessRoles = { 관리자: 'administrator', 소유자: 'owner', 멤버: 'member', 구성원: 'member', 사용자: 'all' };
 
 function readRequiredRoles(statement: string): string[] {
-  const roles = (requiredRole.exec(statement) ?? requiredPrivilege.exec(statement))?.[1];
+  const claim = statement.replace(availabilityLead, '');
+  const roles = (requiredRole.exec(claim) ?? requiredPrivilege.exec(claim) ?? exclusiveRoleAccess.exec(claim))?.[1];
   return roles ? matchAudienceRoles(roles) : [];
 }
 
@@ -3022,15 +3027,39 @@ export function determineResearchFeatureAvailability(
     candidate.standaloneScopes.every(scope =>
       coversEarlierAvailabilityScope(candidate.release, earlier, scope, candidate.roleEvidence)
     );
+  const datedBetas = held.filter(phase => phase.stage === 'LIMITED_BETA' && !!effectiveEventDate(phase));
+  // Collected release dates can disambiguate older beta cycles without making a proposal selectable.
+  const uncitedEarlierLaunches = datedBetas.length
+    ? [...sources.values()].flatMap<AvailabilityEvent>(source => {
+        if (releaseSourceIds.has(source.id) || !getPublisherSource(source.id) || isSiblingSource(source.url)) return [];
+        return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage =>
+          researchAvailabilityStatements(passage).flatMap(excerpt => {
+            const proof = findFeatureRelease(excerpt, featureName, productNames);
+            if (!proof || !datedEvent(proof)) return [];
+            return [
+              {
+                stage: 'RELEASED',
+                anchor: { sourceId: source.id, productScope: 'TARGET', excerpt },
+                eventExcerpt: proof,
+              },
+            ];
+          })
+        );
+      })
+    : [];
   const betaAfterPriorRelease = new Set(
-    held.filter(
+    datedBetas.filter(
       phase =>
-        phase.stage === 'LIMITED_BETA' &&
         scopedReleases.some(
           candidate =>
             !!getPublisherSource(candidate.release.anchor.sourceId) &&
             researchEvidencePrecedes(candidate.release, phase) &&
             coversHeldScope(candidate, phase)
+        ) ||
+        uncitedEarlierLaunches.some(
+          earlier =>
+            researchEvidencePrecedes(earlier, phase) &&
+            coversEarlierAvailabilityScope(earlier, phase, earlier.eventExcerpt)
         )
     )
   );
