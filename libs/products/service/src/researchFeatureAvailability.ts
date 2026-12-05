@@ -39,6 +39,7 @@ const followsEarlierStage =
   /\b(?:after (?:the )?(?:(?:private|public|limited) )?(?:beta|announcement|preview)|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)/iu;
 const beta =
   /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|(?:closed|invitation[- ]only) (?:testing|trial|pilot) (?:cohort|group|program)|preview channel|as a preview)\b|\b(?:available|accessible|offered|open|exclusive|limited|restricted) (?:only )?(?:to|for) (?:the |invited )?beta (?:testers?|participants?|users?)\b|\(\s*beta\s*\)|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
+const betaOnlyCapability = /\b(?:is|are|remains?|stays?) (?:an? )?beta[- ]only (?:feature|function|capability)\b/iu;
 const betaEntry =
   /\b(?:entered|started|began|opened|launched) (?:an? |the )?(?:(?:private|public|limited|closed|open) )?beta\b|베타(?:를)?\s*(?:시작|개시)/iu;
 const betaAudience =
@@ -239,6 +240,7 @@ const dayFirstDate = new RegExp(
 const eligibility = /\b(?:only|restricted|limited|participat\w*|eligible)\b|대상|초대|한정|전용|참여|제한/iu;
 const historicalBeta = /\b(?:was|were) (?:previously )?in (?:(?:private|public) )?(?:beta|preview)\b/iu;
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
+const releaseClauseBoundary = new RegExp(contrast.source + '|\\s*;\\s*', 'iu');
 function formerAccess(statement: string): boolean {
   const predicate =
     /\b(?:was|were) (?:previously|formerly) (?:available|accessible|offered|limited|restricted)\b/iu.exec(statement);
@@ -257,13 +259,18 @@ const subjectVerb =
   /\b(?:is|are|was|were|has|have|remains?|became|entered|returned|will|would|can|lets|allows?|enables?|helps?|supports?|offers?|requires?|needs?|plans?|starts?|started|launches|launched|releases|released|goes|rolls|ships|comes|arrives|looks?)\b/u;
 const generalAvailabilityLabel = /\s*\((?:ga|general availability)\)/giu;
 const scopedAvailabilityPredicate =
-  /^(?:on|for|only|exclusive|available|supports? only|does not support|(?:(?:is|are|has been|have been) )?(?:currently |now )?(?:(?:not |no longer )?(?:generally available|available|offered|supported)|unavailable|unsupported))\b/u;
+  /^(?:on|for|only|exclusive|available|supports? only|does not support|(?:(?:is|are|has been|have been) )?(?:currently |now )?(?:(?:not (?:yet )?|no longer )?(?:generally available|available|offered|supported)|unavailable|unsupported))\b/u;
 const audienceSubject =
   /^(?:the|this|that|it|its|another|some|any|all|on|in|free|pro|team|plus|premium|enterprise|mobile|desktop)\b|\b(?:users?|customers?|subscribers?|participants?|testers?|admins?|administrators?|owners?|teams?|members?|workspaces?|accounts?|organizations?|plans?|tiers?|regions?|cohorts?|developers?|employees?|contractors?|staff|partners?|guests?)\b/u;
 
+function contrastingSubject(clause: string): string {
+  const predicate = /\b(?:is|are|remains?|stays?|will|would|launches|ships|goes live)\b/iu.exec(clause);
+  return predicate ? clause.slice(0, predicate.index).trim() : '';
+}
+
 function contrastedRelease(excerpt: string, featureName: string | undefined) {
   if (!featureName) return;
-  const [release, other, ...rest] = excerpt.split(contrast);
+  const [release, other, ...rest] = excerpt.split(releaseClauseBoundary);
   if (!release || !other || rest.length || !(released.test(release) || availableToEveryone.test(release))) return;
   const qualification = other.trim().replace(/^(?:it|this feature)\s+/iu, '');
   if (
@@ -271,12 +278,11 @@ function contrastedRelease(excerpt: string, featureName: string | undefined) {
     readExcludedScope(qualification).some(values => values.length > 0)
   )
     return { event: release.trim(), includesException: true };
-  const predicate = /\b(?:is|are|remains?|stays?|will|would|launches|ships|goes live)\b/iu.exec(other);
-  if (!predicate) return;
+  const subject = contrastingSubject(other);
+  if (!subject) return;
   const phase = classifyResearchFeatureAvailability(other);
   if (phase !== 'LIMITED_BETA' && phase !== 'PLANNED') return;
   const feature = normalizeResearchFeatureName(featureName);
-  const subject = other.slice(0, predicate.index).trim();
   const sibling = normalizeResearchFeatureName(subject);
   if (
     !/^\p{Lu}/u.test(subject) ||
@@ -376,7 +382,7 @@ export function classifyResearchFeatureAvailability(
   ) {
     return 'PLANNED';
   }
-  if (beta.test(text)) return 'LIMITED_BETA';
+  if (beta.test(text) || betaOnlyCapability.test(text)) return 'LIMITED_BETA';
   const explicitlyLimitedAccess =
     /\b(?:lets|allows|enables|letting|allowing|enabling) (?:only )?(?:invited|selected) [^.!?]{0,80}\b(?:use|access|participate|try)\b/iu.test(
       text
@@ -1594,6 +1600,18 @@ function coversEarlierAvailabilityScope(
 ): boolean {
   // Forecasts describe what was promised. The release establishes what shipped.
   if (earlier.stage === 'PLANNED') return true;
+  if (earlier.stage === 'LIMITED_BETA') {
+    const prior = ` ${normalizeResearchFeatureName(earlier.scopeExcerpt ?? earlier.eventExcerpt)} `;
+    const continuingCohort = release.anchor.excerpt
+      .split(releaseClauseBoundary)
+      .slice(1)
+      .some(clause => {
+        if (classifyResearchFeatureAvailability(clause) !== 'LIMITED_BETA') return false;
+        const subject = normalizeResearchFeatureName(contrastingSubject(clause));
+        return subject && ['in', 'for', 'among'].some(word => prior.includes(` beta ${word} ${subject} `));
+      });
+    if (continuingCohort) return false;
+  }
   return scopeAllowsRelease(
     [scope],
     earlier.scopeExcerpt ?? earlier.eventExcerpt,
@@ -1714,6 +1732,11 @@ function citedFeatureSubject(anchor: ResearchAvailabilityAnchor, products: reado
   if (!subject) return;
   const predicate = subject.search(subjectVerb);
   if (predicate > 0 && predicate <= 81) return subject.slice(0, predicate).trim();
+  if (predicate === 0) {
+    return /^(?:offers?|supports?|provides?|enables?)\b.{1,100}?\b(?:for|in) (?:the )?(.{1,80}?) feature$/u.exec(
+      subject
+    )?.[1];
+  }
 }
 
 export function sourceNameForResearchFeature(
@@ -2111,7 +2134,7 @@ function sourceContexts(
         const previous = stages[i];
         const eventExcerpt = parts[i]!;
         if (stage === 'RELEASED' && formerAccess(eventExcerpt)) continue;
-        const accessQualifier = previous === 'REVIEW_REQUIRED' && continuesSubject(eventExcerpt);
+        const accessQualifier = previous === 'REVIEW_REQUIRED' && isAttached(i) && continuesSubject(eventExcerpt);
         if (!previous || (!related[i] && !accessQualifier)) continue;
         if (previous === 'RELEASED') break;
         if (

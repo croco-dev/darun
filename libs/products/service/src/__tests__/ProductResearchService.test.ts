@@ -2480,40 +2480,50 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
     });
 
-    it('keeps an in-sentence platform exception with a confirmed release', () => {
-      const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS';
-      const original = launch + ', but it is not available on Android.';
-      const result = (summary: string) =>
-        draft([
-          { original: iosBeta, summary },
-          { original, excerpt: launch },
-        ]);
-      expect(result('CSV export is available on iOS.').features[0]?.availability).toMatchObject({
-        stage: 'RELEASED',
-        anchor: { excerpt: original },
-      });
-      expect(result('CSV export is available on Android.').features).toEqual([]);
-    });
-
-    it.each(['Linear CSV export is exclusive to beta testers.', 'Linear CSV export (Beta) lets you select columns.'])(
-      'retains explicit beta markers when the model omits the hold (%s)',
-      original => {
-        const result = draft([{ original, summary: 'Export issue rows to CSV.' }]);
-        expect(result.features).toEqual([]);
-        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
-          stage: 'LIMITED_BETA',
+    it.each([', but it is not', '; it is not', '; it is not yet'])(
+      'keeps an in-sentence platform exception with a confirmed release (%s)',
+      exception => {
+        const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS';
+        const original = launch + exception + ' available on Android.';
+        const result = (summary: string) =>
+          draft([
+            { original: iosBeta, summary },
+            { original, excerpt: launch },
+          ]);
+        expect(result('CSV export is available on iOS.').features[0]?.availability).toMatchObject({
+          stage: 'RELEASED',
           anchor: { excerpt: original },
         });
+        expect(result('CSV export is available on Android.').features).toEqual([]);
       }
     );
 
-    it('retains a regional beta named in contrast to an unqualified launch', () => {
+    it.each([
+      'Linear CSV export is exclusive to beta testers.',
+      'Linear CSV export (Beta) lets you select columns.',
+      'Linear CSV export remains a beta-only feature.',
+    ])('retains explicit beta markers when the model omits the hold (%s)', original => {
+      const result = draft([{ original, summary: 'Export issue rows to CSV.' }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: original },
+      });
+    });
+
+    it.each(['', ' to all customers'])('retains a regional beta named in contrast to a launch (%s)', audience => {
       const previous = 'On March 1, 2020, Linear CSV export entered private beta in California.';
-      const launch = 'On April 2, 2020, Linear launched CSV export';
+      const launch = 'On April 2, 2020, Linear launched CSV export' + audience;
       const original = launch + ', but California remains in private beta.';
       const result = draft([{ original: previous }, { original, excerpt: launch }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
+    it('keeps an earlier access qualifier attached to the feature named before the cited launch', () => {
+      const original = 'Linear PDF export is in private beta. Only invited administrators can access it. ' + release;
+      const result = draft([{ original: scheduled }, { original, excerpt: release }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: release } });
     });
 
     it('keeps a purpose-led invitation requirement attached to the cited release', () => {
@@ -2769,6 +2779,17 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const pdf = 'Linear PDF export lets you preserve embedded fonts.';
       const result = draft([
         { original: beta, summary: 'Preserve embedded fonts in PDF exports.' },
+        { original: release },
+        { original: pdf },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+    });
+
+    it('does not borrow file support from a feature named after the capability', () => {
+      const pdf = 'Linear supports PDF exports for the Reports feature.';
+      const result = draft([
+        { original: beta, summary: 'Export issue rows as PDF.' },
         { original: release },
         { original: pdf },
       ]);
@@ -4481,6 +4502,51 @@ describe('ProductResearchService.buildDraftValidator', () => {
     });
     expect(draft.features).toEqual([]);
     expect(draft.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+  });
+
+  it('요청한 제품의 하위 소개 문서에 명시된 제품 이름으로 출처를 비교한다', () => {
+    const originalUrl = 'https://suite.example/board';
+    const identity = 'Suite Board is a project tracker.';
+    const first = 'Suite Board offers free CSV export.';
+    const second = 'Suite Board does not offer free CSV export.';
+    const firstAnchor = { sourceId: 's2', excerpt: first, productNames: ['Suite Board'] };
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...llmPayload(),
+        name: 'Suite Board',
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Exports rows to CSV.',
+            anchors: [firstAnchor],
+            scopeAnchors: [],
+            sourceComparisons: [
+              {
+                kind: 'CONFLICT',
+                featurePhrase: 'CSV export',
+                anchors: [firstAnchor, { sourceId: 's3', excerpt: second, productNames: ['Suite Board'] }],
+              },
+            ],
+          },
+        ],
+      },
+      originalUrl,
+      sources: [
+        source({ url: originalUrl + '/about', snippet: identity }),
+        source({ id: 's2', url: originalUrl + '/pricing', snippet: first }),
+        source({ id: 's3', url: originalUrl + '/faq', snippet: second }),
+      ].map(item => ({ ...item, hostname: 'suite.example' })),
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    expect(result.features[0]?.sourceComparisons?.[0]?.anchors).toEqual([
+      { sourceId: 's2', excerpt: first, productScope: 'TARGET' },
+      { sourceId: 's3', excerpt: second, productScope: 'TARGET' },
+    ]);
   });
 
   it('제품 경로의 소개가 별도 제품이라고 밝히면 두 제품의 출시 이력을 합치지 않는다', () => {

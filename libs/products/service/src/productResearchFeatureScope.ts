@@ -214,12 +214,13 @@ export function createFeatureProductScope(
     title: productWords(anchor.title),
     words: productWords(anchor.excerpt),
   }));
+  const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
   const sourceNamedAlias =
     brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`) &&
     identitySources.some(
       source =>
         source.url.hostname === inputUrl.hostname &&
-        productPath(source.url).name === pathName &&
+        (productPath(source.url).name === pathName || source.url.pathname.startsWith(`${requestedPath}/`)) &&
         !separateOffering.test(source.words) &&
         (source.words === displayName || startsWithSubject(source.words, displayName))
     );
