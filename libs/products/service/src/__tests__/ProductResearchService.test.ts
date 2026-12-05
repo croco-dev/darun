@@ -2197,12 +2197,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('CSV export costs $5 per month.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it('does not borrow a quota from a different feature in a mixed citation', () => {
-      const quota = 'Linear CSV export supports downloading issue rows, but Linear PDF export supports up to 500 rows.';
-      const result = (original: string) =>
-        draft([{ original: release, summary: 'Export up to 500 rows.' }, { original }]);
-      expect(result(quota).features).toEqual([]);
-      expect(result('Linear CSV export supports up to 500 rows.').features[0]?.availability?.stage).toBe('RELEASED');
+    it.each([', but Linear', ', and Linear', ' and', ', Linear'])(
+      'does not borrow a sibling quota in a mixed citation (%j)',
+      connector => {
+        const quota = `Linear CSV export supports downloading issue rows${connector} PDF export supports up to 500 rows.`;
+        const result = (original: string) =>
+          draft([{ original: release, summary: 'Export up to 500 rows.' }, { original }]);
+        expect(result(quota).features).toEqual([]);
+        expect(result('Linear CSV export supports up to 500 rows.').features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    );
+
+    it('does not use a mixed citation to apply another feature’s price', () => {
+      const price = 'Linear CSV export supports downloading issue rows and Linear PDF export costs $8 per month.';
+      const summary = 'CSV export costs $8 per month.';
+      expect(draft([{ original: release, summary }, { original: price }]).features).toEqual([]);
+    });
+
+    it('does not use a mixed citation to confirm another feature’s export format', () => {
+      const quote = 'Linear CSV export supports downloading issue rows, but Linear PDF export supports JSON files.';
+      const summary = 'Export issue rows as JSON.';
+      const result = (original: string) => draft([{ original: release, summary }, { original }]);
+      expect(result(quote).features).toEqual([]);
+      expect(result('Linear CSV export supports exporting rows as JSON.').features[0]?.availability?.stage).toBe(
+        'RELEASED'
+      );
     });
 
     it.each(['CHF 5', '5 €'])('requires evidence for the literal price (%s)', price => {
@@ -2222,7 +2241,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     });
 
-    it.each(['It costs $2.', 'It costs $5 per workspace.', 'It is free.'])(
+    it.each(['It costs $2.', 'It costs $5 per workspace.', 'It is $5 per workspace.', 'It is free.'])(
       'stores the attached price even when suggested copy is neutral (%s)',
       condition => {
         const original = release + ' ' + condition;
@@ -2235,6 +2254,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
         });
       }
     );
+
+    it('allows copy to cite a verified flat price in the attached launch sentence', () => {
+      const original = release + ' It is $5 per workspace.';
+      const result = draft([{ original, excerpt: release, summary: 'CSV export is $5 per workspace.' }]);
+      expect(result.features[0]?.availability?.stage).toBe('RELEASED');
+    });
 
     it.each(['per billing cycle', 'per 100 requests'])('keeps an explicit billing basis (%s)', basis => {
       const price = `Linear CSV export costs $5 ${basis}.`;

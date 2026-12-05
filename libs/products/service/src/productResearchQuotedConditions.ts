@@ -63,7 +63,8 @@ export function quotedPriceTerms(text: string): string[] {
   });
 }
 
-const paidPriceWording = /\b(?:costs?|charges?|priced at|price (?:is|of)|fees?)\b|요금|가격|비용/iu;
+const paidPriceWording =
+  /\b(?:costs?|charges?|priced at|price (?:is|of)|fees?)\b|\b(?:is|was|starts? at)\s+(?=(?:\p{Sc}|\d|[a-z]{3}\s+\d))|요금|가격|비용/iu;
 export function hasResearchPriceCondition(text: string): boolean {
   return (
     /\b(?:(?:is|are|was|were) free(?! text\b)|no (?:(?:additional|extra) )?(?:charge|fee|cost)|(?:is|are) paid)\b|무료|무상|유료/iu.test(

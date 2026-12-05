@@ -2371,6 +2371,58 @@ export function researchQuoteNamesFeature(
   return researchAvailabilityStatements(excerpt).some(sentence => namesResearchFeature(sentence, feature, products));
 }
 
+export function researchFactsForFeature(excerpt: string, featureName: string, productNames: readonly string[]): string {
+  const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
+  const feature = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName));
+  const owner = (clause: string) => {
+    if (namesResearchFeature(clause, feature, products) || findFeatureRelease(clause, featureName, productNames))
+      return 'target';
+    const sentence = normalizeSentence(clause);
+    const namedProduct = afterProduct(sentence, products);
+    const predicate = namedProduct ?? sentence;
+    const verb = predicate.search(subjectVerb);
+    if (verb <= 0 || verb > 81) return;
+    const subject = predicate.slice(0, verb).trim();
+    if (isFeatureObject(featurePredicate(subject, feature))) return 'target';
+    if (
+      audienceSubject.test(subject) ||
+      genericUsageSubject.test(predicate) ||
+      singularUsageSubject.test(predicate) ||
+      /^(?:(?:only|each|every|there|no|these|those|we|you|they|that|which)\b|\d)/u.test(subject) ||
+      (!namedProduct &&
+        /^(?:does not|do not|cannot|(?:is|are) (?:unsupported|unavailable|not))\b/u.test(predicate.slice(verb)))
+    )
+      return;
+    return 'other';
+  };
+  const facts = researchAvailabilityStatements(excerpt)
+    .flatMap(statement => statement.split(releaseClauseBoundary))
+    .flatMap(clause => {
+      const joins = Array.from(clause.matchAll(/,\s+(?:(?:and|or)\s+)?|\s+(?:and|or)\s+/giu));
+      const parts: string[] = [];
+      let start = 0;
+      for (let index = 0; index < joins.length; index += 1) {
+        const join = joins[index]!;
+        const next = join.index + join[0].length;
+        if (owner(clause.slice(next, joins[index + 1]?.index))) {
+          parts.push(clause.slice(start, join.index));
+          start = next;
+        }
+      }
+      return [...parts, clause.slice(start)].map(statement => ({ statement, owner: owner(statement) }));
+    });
+  if (!facts.some(fact => fact.owner === 'target') || !facts.some(fact => fact.owner === 'other')) return excerpt;
+  let belongs = true;
+  return facts
+    .filter(fact => {
+      if (fact.owner) belongs = fact.owner === 'target';
+      return belongs;
+    })
+    .map(fact => fact.statement.trim())
+    .filter(Boolean)
+    .join('; ');
+}
+
 const frontedBetaFeature = /^for ([^,.!?]{1,80}),/iu;
 const betaParticipationFeature = new RegExp(
   String.raw`\b(?:participate in|join|access|try) ${betaProgram} (?:for|of) ([^,.!?]{1,80})`,

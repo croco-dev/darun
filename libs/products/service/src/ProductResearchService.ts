@@ -71,6 +71,7 @@ import {
   researchAvailabilityStatements,
   researchAvailabilityHolds,
   researchEvidencePrecedes,
+  researchFactsForFeature,
   researchQuoteNamesFeature,
   researchReleaseScopeText,
   researchReleaseDenialOverlaps,
@@ -1538,7 +1539,9 @@ export class ProductResearchService {
           anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
         ),
       ];
-      const currentEvidence =
+      const featureFacts = (excerpt: string) =>
+        researchFactsForFeature(excerpt, evidenceName, classifyFeatureAnchor.targetNames);
+      const currentEvidence = (
         release && currentAnchors
           ? currentAnchors.flatMap((anchor, index) => {
               const releaseScope = release.scopeExcerpt ?? release.eventExcerpt;
@@ -1565,8 +1568,12 @@ export class ProductResearchService {
               }
               return [anchor];
             })
-          : [];
-      const releaseEvidence = release ? (release.currentReleases ?? [release]) : [];
+          : []
+      ).map(anchor => ({ ...anchor, excerpt: featureFacts(anchor.excerpt) }));
+      const releaseEvidence = (release ? (release.currentReleases ?? [release]) : []).map(event => ({
+        ...event,
+        scopeExcerpt: featureFacts(event.scopeExcerpt ?? event.eventExcerpt),
+      }));
       const fileEvidence = currentEvidence.filter(anchor => anchor.productScope === 'TARGET');
       const labelOperations = [
         ...new Set(Array.from(evidenceName.matchAll(fileOperationWords), ([word]) => fileOperation(word!))),
@@ -1579,7 +1586,7 @@ export class ProductResearchService {
       }));
       const supportedFiles = [
         ...currentReleases.flatMap(event => {
-          const scope = event.scopeExcerpt ?? event.eventExcerpt;
+          const scope = featureFacts(event.scopeExcerpt ?? event.eventExcerpt);
           const claims = readFileClaims(scope, defaultOperation);
           const describesNamedFiles =
             claims.denied.length === 0 &&
