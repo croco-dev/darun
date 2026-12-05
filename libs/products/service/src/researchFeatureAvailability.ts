@@ -1873,6 +1873,12 @@ function conditionAppliesToRelease(excerpt: string, release?: EventChronology): 
   return date !== null && (!date || (date[0] <= Date.now() && (!releaseDate || date[1] >= releaseDate[0])));
 }
 
+export function researchEffectiveEvidence(excerpt: string): string {
+  const statements = researchAvailabilityStatements(excerpt);
+  const effective = statements.filter(statement => conditionAppliesToRelease(statement));
+  return effective.length === statements.length ? excerpt : effective.join(' ');
+}
+
 export function hasDatedResearchEvidence(excerpt: string): boolean {
   return datedEvent(excerpt) !== undefined;
 }

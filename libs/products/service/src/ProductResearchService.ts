@@ -73,6 +73,7 @@ import {
   researchAvailabilityStatements,
   researchAvailabilityHolds,
   researchEvidencePrecedes,
+  researchEffectiveEvidence,
   researchFactsForFeature,
   researchQuoteNamesFeature,
   researchReleaseScopeText,
@@ -1535,17 +1536,23 @@ export class ProductResearchService {
         ...recoveredScope.map(anchorKey),
       ]);
       const ownedScope = scopeAnchors.filter(scope => attributableScopes.has(anchorKey(scope)));
-      const activeScope = ownedScope.filter(scope => includedInRelease(scope) || !superseded(scope));
+      const activeScope = ownedScope.filter(
+        scope => (includedInRelease(scope) || !superseded(scope)) && researchEffectiveEvidence(scope.excerpt)
+      );
       const unrelatedAnchors = new Set(release?.unrelatedCitationAnchors?.map(anchorKey));
       const anchors = mergeAnchors('anchors', release ? [...activeScope, ...currentLaunchAnchors, ...oldPrices] : []);
       const currentAnchors = release && [
         ...currentLaunchAnchors,
         ...anchors.filter(
-          anchor => !includedInRelease(anchor) && !superseded(anchor) && !unrelatedAnchors.has(anchorKey(anchor))
+          anchor =>
+            !includedInRelease(anchor) &&
+            !superseded(anchor) &&
+            !unrelatedAnchors.has(anchorKey(anchor)) &&
+            researchEffectiveEvidence(anchor.excerpt)
         ),
       ];
       const featureFacts = (excerpt: string) =>
-        researchFactsForFeature(excerpt, evidenceName, classifyFeatureAnchor.targetNames);
+        researchEffectiveEvidence(researchFactsForFeature(excerpt, evidenceName, classifyFeatureAnchor.targetNames));
       const currentEvidence = (
         release && currentAnchors
           ? currentAnchors.flatMap((anchor, index) => {
@@ -1574,7 +1581,9 @@ export class ProductResearchService {
               return [anchor];
             })
           : []
-      ).map(anchor => ({ ...anchor, excerpt: featureFacts(anchor.excerpt) }));
+      )
+        .map(anchor => ({ ...anchor, excerpt: featureFacts(anchor.excerpt) }))
+        .filter(anchor => anchor.excerpt);
       const releaseEvidence = (release ? (release.currentReleases ?? [release]) : []).map(event => ({
         ...event,
         scopeExcerpt: featureFacts(event.scopeExcerpt ?? event.eventExcerpt),

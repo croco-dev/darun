@@ -2391,6 +2391,28 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result(current).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
+    it('does not use a separate future price as current', () => {
+      const summary = 'CSV export costs $5.';
+      const price = (date: string, predicate: string) => `On ${date}, Linear CSV export ${predicate} $5.`;
+      const result = (original: string) => draft([{ original: release, summary }, { original }]);
+      expect(result(price('April 3, 2035', 'will cost')).features).toEqual([]);
+      expect(result(price('April 3, 2020', 'costs')).features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not use a separate future platform condition as current', () => {
+      const launch = 'On April 2, 2020, Linear launched CSV export for iOS.';
+      const condition = 'On April 3, 2035, Linear CSV export is available on Android.';
+      const result = (summary: string) =>
+        draft([
+          { original: launch, summary },
+          { original: condition, scope: true },
+        ]);
+      expect(result('Export rows on Android.').features).toEqual([]);
+      const supported = result('Export rows on iOS.').features[0];
+      expect(supported?.availability?.stage).toBe('RELEASED');
+      expect(supported?.scopeAnchors?.map(anchor => anchor.excerpt)).not.toContain(condition);
+    });
+
     it.each(['February 30, 2020', '2020-02-00', '2020-00-10'])(
       'does not confirm or publish an impossible trailing release date (%s)',
       date => {
@@ -6160,6 +6182,54 @@ describe('ProductResearchService.buildDraftValidator', () => {
       }
     }
   );
+
+  it.each([
+    ['/external-owner/project/wiki/Releases', false],
+    ['/external-owner/project', false],
+    ['/github/roadmap/issues/42', false],
+    ['/github/roadmap/releases/tag/current', true],
+    ['/features/issues', true],
+  ])('공용 GitHub 호스트의 제품 출시에는 공식 출판 경로를 사용한다 (%s)', (path, eligible) => {
+    const originalUrl = 'https://github.com/';
+    const identity = 'GitHub is a software development platform.';
+    const planned = 'On January 2, 2020, GitHub announced CSV export for release in March 2020.';
+    const release = 'On April 2, 2020, GitHub released CSV export to all customers.';
+    const result = ProductResearchService.buildDraftValidator({
+      raw: {
+        ...llmPayload(),
+        name: 'GitHub',
+        nameAnchors: [{ sourceId: 's1', excerpt: identity }],
+        summary: null,
+        summaryAnchors: [],
+        features: [
+          {
+            name: 'CSV export',
+            summary: 'Export rows to CSV.',
+            anchors: [
+              { sourceId: 's2', excerpt: planned, productNames: ['GitHub'] },
+              { sourceId: 's3', excerpt: release, productNames: ['GitHub'] },
+            ],
+            scopeAnchors: [],
+            sourceComparisons: [],
+          },
+        ],
+      },
+      originalUrl,
+      sources: [
+        source({ id: 's1', url: originalUrl, title: 'GitHub', snippet: identity }),
+        source({ id: 's2', url: 'https://github.com/features', snippet: planned }),
+        source({ id: 's3', url: new URL(path, originalUrl).href, snippet: release }),
+      ].map(item => ({ ...item, hostname: 'github.com' })),
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+    if (eligible) expect(result.features[0]?.availability?.stage).toBe('RELEASED');
+    else {
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+    }
+  });
 
   it.each([
     ['Suite Board', '/board', '/about'],

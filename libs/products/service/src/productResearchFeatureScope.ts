@@ -19,6 +19,18 @@ const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'e
 const separateOffering = /\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u;
 const identitySentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
 const identityContinuation = /^(?:it|(?:this|the) (?:product|application|app|service))\b/u;
+const githubProductSections = new Set([
+  'about',
+  'customer-stories',
+  'enterprise',
+  'features',
+  'platform',
+  'pricing',
+  'resources',
+  'security',
+  'solutions',
+  'trust-center',
+]);
 
 export function maskCalendarAbbreviationStops(text: string): string {
   return text.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/giu, '$1 ');
@@ -327,7 +339,9 @@ export function createFeatureProductScope(
   const localizedHostPage =
     displayName === hostProductName &&
     /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/iu.test(pathSegments[0] ?? '');
-  const isGitHubRepository = publisherHostname === 'github.com' && pathSegments.length >= 2;
+  const isGitHub = publisherHostname === 'github.com';
+  const isGitHubProduct = isGitHub && (pathSegments.length === 0 || githubProductSections.has(pathSegments[0]!));
+  const isGitHubRepository = isGitHub && !isGitHubProduct && pathSegments.length >= 2;
   const ownSiteIdentity =
     !isGitHubRepository &&
     displayName === hostProductName &&
@@ -352,21 +366,34 @@ export function createFeatureProductScope(
   // An ordinary nested path can identify a tenant or repository on a shared host.
   const inPublisherPath = (url: URL) => !needsPublisherPath || isInRequestedPath(url);
   const isOtherTenant = (url: URL) => onPublisherOrigin(url) && !inPublisherPath(url);
-  const isCommunityThread = (url: URL) =>
-    isGitHubRepository &&
-    onPublisherOrigin(url) &&
-    /^\/[^/]+\/[^/]+\/(?:issues|discussions|pull|pulls)(?:\/|$)/u.test(url.pathname);
+  const isGitHubUserContent = (url: URL) => {
+    if (!isGitHub || !onPublisherOrigin(url)) return false;
+    const [section, , page] = url.pathname
+      .split('/')
+      .filter(Boolean)
+      .map(decodePathSegment)
+      .map(part => part.toLowerCase());
+    // Platform-wide claims require GitHub's own product pages or verified organization.
+    if (isGitHubProduct && section !== undefined && section !== 'github' && !githubProductSections.has(section))
+      return true;
+    const onVendorRepository = isGitHubProduct && section === 'github';
+    return (
+      (isGitHubRepository || onVendorRepository) &&
+      !!page &&
+      (/^(?:issues|discussions|pull|pulls)$/u.test(page) || (onVendorRepository && page === 'wiki'))
+    );
+  };
   const isSiblingSource = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
     return (
       isOtherTenant(url) ||
-      isCommunityThread(url) ||
+      isGitHubUserContent(url) ||
       comparisonSourceScope(inputUrl, sourceProductNames, url) === 'SIBLING'
     );
   };
   const isRequestedPublisher = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
-    return onPublisherOrigin(url) && inPublisherPath(url) && !isCommunityThread(url);
+    return onPublisherOrigin(url) && inPublisherPath(url) && !isGitHubUserContent(url);
   };
 
   const classify = (
@@ -388,7 +415,7 @@ export function createFeatureProductScope(
     const namedTarget = names.some(product => targetNames.has(product));
     if (purpose === 'comparison') {
       const citedSite =
-        isOtherTenant(citedUrl) || isCommunityThread(citedUrl)
+        isOtherTenant(citedUrl) || isGitHubUserContent(citedUrl)
           ? 'SIBLING'
           : comparisonSourceScope(inputUrl, targetNames, citedUrl);
       if (citedSite === 'SIBLING' || !namedTarget) {
