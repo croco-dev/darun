@@ -1594,33 +1594,53 @@ export function researchReleaseScopeText(event: ScopedReleaseEvidence): string {
 
 type ScopedAvailabilityStatement = {
   statement: string;
+  subjectStatement: string;
   excerpt: string;
   audience: string;
+  scope: ReturnType<typeof readScope>;
 };
 
-export function researchScopedAvailabilityStatements(excerpt: string): ScopedAvailabilityStatement[] {
-  let precedingScope: string | undefined;
-  let precedingAudience: { statement: string; scope: ReturnType<typeof readScope> } | undefined;
-  return researchAvailabilityStatements(excerpt).map(statement => {
-    const scope = readScope(statement, true);
-    if (scope.some(values => values.size > 0)) precedingScope = statement;
-    const unrestricted = addressesAllRoles(statement);
-    if (unrestricted || statedAccessRoles(statement).length > 0) precedingAudience = { statement, scope };
-    const inheritedAudience =
-      precedingAudience && scopeContextsOverlap(scope, precedingAudience.scope)
-        ? precedingAudience.statement
-        : statement;
-    return {
-      statement,
-      excerpt: precedingScope && precedingScope !== statement ? `${precedingScope} ${statement}` : statement,
-      audience: unrestricted || matchAudienceRoles(statement).length > 0 ? statement : inheritedAudience,
-    };
-  });
+export function researchScopedAvailabilityStatements(
+  excerpt: string,
+  separateFacts?: RegExp
+): ScopedAvailabilityStatement[] {
+  let precedingScope: Pick<ScopedAvailabilityStatement, 'excerpt' | 'scope'> | undefined;
+  let precedingAudience: Pick<ScopedAvailabilityStatement, 'statement' | 'scope'> | undefined;
+  return researchAvailabilityStatements(excerpt)
+    .flatMap(statement => statement.split(releaseClauseBoundary))
+    .flatMap(clause => {
+      const facts = separateFacts ? clause.split(separateFacts) : [clause];
+      return facts.map(statement => {
+        const statedScope = readScope(statement, true);
+        const preceding =
+          precedingScope && scopeContextsOverlap(statedScope, precedingScope.scope) ? precedingScope : undefined;
+        const [platforms, plans, regions] = statedScope;
+        const scope = [
+          platforms.size ? platforms : (preceding?.scope[0] ?? platforms),
+          plans.size ? plans : (preceding?.scope[1] ?? plans),
+          regions.size ? regions : (preceding?.scope[2] ?? regions),
+        ] as const;
+        const usesInheritedScope = preceding && statedScope.some((values, index) => !values.size && scope[index]!.size);
+        const excerpt = usesInheritedScope ? `${preceding.excerpt} ${statement}` : statement;
+        if (statedScope.some(values => values.size > 0)) precedingScope = { excerpt, scope };
+        const unrestricted = addressesAllRoles(statement);
+        if (unrestricted || statedAccessRoles(statement).length > 0) precedingAudience = { statement, scope };
+        const audience =
+          !unrestricted &&
+          matchAudienceRoles(statement).length === 0 &&
+          precedingAudience &&
+          scopeContextsOverlap(scope, precedingAudience.scope)
+            ? precedingAudience.statement
+            : statement;
+        return { statement, subjectStatement: facts[0]!, excerpt, audience, scope };
+      });
+    });
 }
 
 export function supportsScopedReleaseFact(
-  claim: Pick<ScopedAvailabilityStatement, 'excerpt' | 'audience'>,
-  anchor: ResearchAnchor & Pick<ScopedAvailabilityStatement, 'audience'>,
+  claim: Pick<ScopedAvailabilityStatement, 'excerpt' | 'audience'> &
+    Partial<Pick<ScopedAvailabilityStatement, 'scope'>>,
+  anchor: ResearchAnchor & Pick<ScopedAvailabilityStatement, 'audience' | 'scope'>,
   requireNamedAccessEvidence = true
 ): boolean {
   const roles = matchAudienceRoles(anchor.audience);
@@ -1631,10 +1651,14 @@ export function supportsScopedReleaseFact(
     (addressesAllRoles(claim.audience) || claimRoles.length === 0 || !claimRoles.every(role => roles.includes(role)))
   )
     return false;
-  const assertedScope = readScope(claim.excerpt, true);
+  const assertedScope = claim.scope ?? readScope(claim.excerpt, true);
   return (
-    readScope(anchor.excerpt, true).every((values, index) => values.size === 0 || assertedScope[index]!.size > 0) &&
-    !assertsUnsupportedReleaseConditions(claim.excerpt, [anchor], requireNamedAccessEvidence)
+    anchor.scope.every(
+      (values, index) =>
+        values.size === 0 ||
+        (assertedScope[index]!.size > 0 &&
+          [...assertedScope[index]!].every(value => coversScopeValue(values, value, index)))
+    ) && !assertsUnsupportedReleaseConditions(claim.excerpt, [anchor], requireNamedAccessEvidence)
   );
 }
 
@@ -1726,10 +1750,10 @@ export function assertsUnsupportedReleaseScope(
     ];
   };
   const scopedQuotas = (excerpt: string) =>
-    researchScopedAvailabilityStatements(excerpt).flatMap(({ statement, excerpt, audience }) => {
+    researchScopedAvailabilityStatements(excerpt).flatMap(({ statement, excerpt, audience, scope }) => {
       const limits = limitsIn(statement);
       const unlimited = unlimitedUsage.test(statement);
-      return limits.length === 0 && !unlimited ? [] : [{ excerpt, audience, limits, unlimited }];
+      return limits.length === 0 && !unlimited ? [] : [{ excerpt, audience, scope, limits, unlimited }];
     });
   const claims = scopedQuotas(summary);
   if (claims.length === 0) return false;
@@ -2822,6 +2846,7 @@ export function determineResearchFeatureAvailability(
   };
   const held: AvailabilityDecision[] = [];
   const releases: AvailabilityDecision[] = [];
+  const unattributedLaunches: AvailabilityDecision[] = [];
   const separateScopes = new Map<string, Set<string>>();
   const separateLimits = new Map<string, Set<string>>();
   const unrelatedCitationAnchors: ResearchAnchor[] = [];
@@ -2916,12 +2941,15 @@ export function determineResearchFeatureAvailability(
     const releaseContexts = states.filter(({ stage }) => stage === 'RELEASED');
     if (releaseContexts.length === 0 || anchor.holdOnly) continue;
     if (anchor.productScope !== 'TARGET') {
-      unrelatedRelease ??= {
-        stage: 'REVIEW_REQUIRED',
+      const review = {
+        stage: 'REVIEW_REQUIRED' as const,
         anchor: { sourceId, productScope, excerpt: releaseContexts[0]!.excerpt },
         citedAnchor: anchor,
         eventExcerpt: releaseContexts[0]!.eventExcerpt,
       };
+      if (productScope === 'UNCONFIRMED' && findFeatureRelease(review.eventExcerpt, featureName, productNames))
+        unattributedLaunches.push(review);
+      else unrelatedRelease ??= review;
     } else {
       const proofs = releaseContexts.flatMap(context => {
         const proof =
@@ -3318,7 +3346,12 @@ export function determineResearchFeatureAvailability(
     return {
       ...released,
       scopeExcerpt: [...releaseGroupFor(released).scopeExcerpts].join(' '),
-      contextAnchors: [...earlierAnchors(currentConditions), ...earlierScopeCitations, ...unconfirmed],
+      contextAnchors: [
+        ...earlierAnchors(currentConditions),
+        ...earlierScopeCitations,
+        ...unconfirmed,
+        ...unattributedLaunches.flatMap(event => [event.anchor, event.citedAnchor]),
+      ],
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
       currentReleases,
       releaseScopes: currentConditions,
@@ -3358,7 +3391,7 @@ export function determineResearchFeatureAvailability(
     const group = releaseGroupFor(conflict);
     return { ...conflict, contextAnchors: [...group.citations.map(citation => citation.anchor), ...group.conditions] };
   }
-  const unconfirmed = latestAvailability(unconfirmedReports);
+  const unconfirmed = latestAvailability([...unconfirmedReports, ...unattributedLaunches]);
   if (unconfirmed) return { ...unconfirmed, stage: 'REVIEW_REQUIRED' };
   return hasCapabilityEvidence ? undefined : unrelatedRelease;
 }

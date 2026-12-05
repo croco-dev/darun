@@ -765,13 +765,14 @@ function quotedFeaturePosition(claim: string, feature: string[]): QuotedFeatureP
 }
 
 const billingQualifier =
-  /\s*(?:\/\s*|(?:per|a|each|every)\s+)(hour|day|week|month|quarter|year|user|seat|account|workspace|export)\b/giu;
+  /\s*(?:\/\s*|(?:per|a|each|every)\s+)(hour|day|week|month|quarter|year|user|seat|account|workspace|export|project|organi[sz]ation)s?\b/giu;
+const currencyCodes = 'USD|EUR|GBP|JPY|KRW|CAD|AUD|CNY';
+const priceAlternatives = new RegExp(String.raw`\s+(?:and|or)\s+(?=(?:\p{Sc}|(?:${currencyCodes})\b)\s*\d)`, 'iu');
 
 function quotedPriceTerms(text: string): string[] {
-  const currency = 'USD|EUR|GBP|JPY|KRW|CAD|AUD|CNY';
   const amount = /\d+(?:,\d{3})*(?:\.\d+)?/u.source;
   const monetaryAmount = new RegExp(
-    String.raw`(?:(\p{Sc}|\b(?:${currency})\b)\s*(${amount})|(\b${amount})\s*(\b(?:${currency})\b|원))((?:${billingQualifier.source})*)`,
+    String.raw`(?:(\p{Sc}|\b(?:${currencyCodes})\b)\s*(${amount})|(\b${amount})\s*(\b(?:${currencyCodes})\b|원))((?:${billingQualifier.source})*)`,
     'giu'
   );
   const cadence = /\b(hourly|daily|weekly|monthly|quarterly|annually|yearly)\b/iu.exec(text)?.[1]?.toLowerCase();
@@ -788,7 +789,9 @@ function quotedPriceTerms(text: string): string[] {
     const [integer, fraction = ''] = (leadingAmount ?? trailingAmount)!.replace(/,/gu, '').split('.');
     const decimals = fraction.replace(/0+$/u, '');
     const value = integer!.replace(/^0+(?=\d)/u, '') + (decimals ? '.' + decimals : '');
-    const scope = Array.from(qualifiers!.matchAll(billingQualifier), match => match[1]!.toLowerCase());
+    const scope = Array.from(qualifiers!.matchAll(billingQualifier), match =>
+      match[1]!.toLowerCase().replace(/^organisation$/u, 'organization')
+    );
     if (cadence) scope.push(intervals[cadence as keyof typeof intervals]);
     return [(prefix ?? suffix)!.toUpperCase() + value, ...new Set(scope.sort())].join(' ');
   });
@@ -1651,19 +1654,22 @@ export class ProductResearchService {
         if (claimedPrice || claimedTerms.length > 0) {
           const priceEvidence = currentEvidence.flatMap(anchor =>
             anchor.productScope === 'TARGET'
-              ? researchScopedAvailabilityStatements(anchor.excerpt)
-                  .filter(({ statement }) => {
+              ? researchScopedAvailabilityStatements(anchor.excerpt, priceAlternatives)
+                  .filter(({ statement, subjectStatement }) => {
                     if (
-                      !researchQuoteNamesFeature(statement, evidenceName, classifyFeatureAnchor.targetNames) &&
+                      !researchQuoteNamesFeature(subjectStatement, evidenceName, classifyFeatureAnchor.targetNames) &&
                       !releaseEvidence.some(proof => researchReleaseScopeText(proof).includes(statement))
                     )
                       return false;
-                    if (claimedPrice && featurePriceClaim(statement, featureWords) !== claimedPrice) return false;
+                    const price =
+                      featurePriceClaim(statement, featureWords) ??
+                      (statement !== subjectStatement ? featurePriceClaim(subjectStatement, featureWords) : undefined);
+                    if (claimedPrice && price !== claimedPrice) return false;
                     if (claimedTerms.length === 0) return true;
                     const supportedTerms = quotedPriceTerms(statement);
                     return claimedTerms.every(term => supportedTerms.includes(term));
                   })
-                  .map(({ excerpt, audience }) => ({ ...anchor, excerpt, audience }))
+                  .map(({ excerpt, audience, scope }) => ({ ...anchor, excerpt, audience, scope }))
               : []
           );
           const claim = { excerpt: scopeClaim, audience: scopeClaim };
