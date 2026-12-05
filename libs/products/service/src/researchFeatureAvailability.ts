@@ -309,19 +309,25 @@ function contrastingSubject(clause: string): string {
 
 function contrastedRelease(excerpt: string, featureName: string | undefined) {
   if (!featureName) return;
-  const [release, other, ...rest] = excerpt.split(releaseClauseBoundary);
-  if (!release || !other || rest.length || !(released.test(release) || availableToEveryone.test(release))) return;
+  const [first, second, ...rest] = excerpt.split(releaseClauseBoundary);
+  if (!first || !second || rest.length) return;
+  const feature = normalizeResearchFeatureName(featureName);
+  const namesFeature = (clause: string) => ` ${normalizeResearchFeatureName(clause)} `.includes(` ${feature} `);
+  const signalsRelease = (clause: string) => released.test(clause) || availableToEveryone.test(clause);
+  const releaseComesSecond = !namesFeature(first) && namesFeature(second) && signalsRelease(second);
+  const release = releaseComesSecond ? statementWithReportDate(second, first) : first.trim();
+  if (!signalsRelease(release)) return;
+  const other = releaseComesSecond ? normalizeDayFirstDate(first).replace(leadingDate, '') : second;
   const qualification = other.trim().replace(/^(?:it|this feature)\s+/iu, '');
   if (
     scopedAvailabilityPredicate.test(qualification.toLowerCase()) &&
     readExcludedScope(qualification).some(values => values.length > 0)
   )
-    return { event: release.trim(), includesException: true };
+    return { event: release, includesException: true };
   const subject = contrastingSubject(other);
   if (!subject) return;
   const phase = classifyResearchFeatureAvailability(other);
   if (phase !== 'LIMITED_BETA' && phase !== 'PLANNED') return;
-  const feature = normalizeResearchFeatureName(featureName);
   const sibling = normalizeResearchFeatureName(subject);
   if (
     !/^\p{Lu}/u.test(subject) ||
@@ -330,11 +336,11 @@ function contrastedRelease(excerpt: string, featureName: string | undefined) {
     sibling.match(platformName) ||
     namedRegions(sibling).length > 0 ||
     (!generalAudienceQualifier.test(release) && !hasResearchAvailabilityScope(release)) ||
-    !(' ' + normalizeResearchFeatureName(release) + ' ').includes(' ' + feature + ' ')
+    !namesFeature(release)
   ) {
     return;
   }
-  return { event: release.trim(), includesException: false };
+  return { event: release, includesException: false };
 }
 
 export function classifyResearchFeatureAvailability(
@@ -464,7 +470,14 @@ function classifyAvailability(
   }
 }
 
-const phaseBoundary = /(?:[,;]\s*(?:with\s+)?|\s+(?:and|but|while|with)\s+|(?:이며|이고|하고)\s*)/giu;
+const phaseBoundary = /(?:[,;]\s*(?:(?:and|but|while|with)\s+)?|\s+(?:and|but|while|with)\s+|(?:이며|이고|하고)\s*)/giu;
+const sameFeatureSubject = /^(?:(?:it|(?:this|the) feature)\b|(?:이|해당)\s*기능)/iu;
+
+function statementWithReportDate(statement: string, report: string): string {
+  const trimmed = statement.trim();
+  const reportDate = leadingDate.exec(normalizeDayFirstDate(report))?.[0];
+  return reportDate && !datedEvent(trimmed) ? reportDate + trimmed : trimmed;
+}
 
 function betaInMixedAvailability(excerpt: string, featureName: string | undefined): string | undefined {
   if (!beta.test(excerpt)) return;
@@ -479,15 +492,16 @@ function betaInMixedAvailability(excerpt: string, featureName: string | undefine
   for (const boundary of excerpt.matchAll(phaseBoundary)) {
     const earlier = excerpt.slice(0, boundary.index).trim();
     const later = excerpt.slice(boundary.index + boundary[0].length).trim();
-    const earlierNamesBeta = beta.test(earlier) && refersToFeature(earlier);
-    const laterNamesBeta = beta.test(later) && refersToFeature(later);
+    const earlierNamesFeature = refersToFeature(earlier);
+    const earlierNamesBeta = beta.test(earlier) && earlierNamesFeature;
+    const laterNamesBeta =
+      beta.test(later) &&
+      (refersToFeature(later) || (earlierNamesFeature && sameFeatureSubject.test(later.replace(availabilityLead, ''))));
     if (!earlierNamesBeta && !laterNamesBeta) continue;
     const earlierStage = classifyAvailability(earlier, featureName);
     const laterStage = classifyAvailability(later, featureName);
-    if (laterNamesBeta && earlierStage === 'PLANNED' && laterStage === 'LIMITED_BETA') {
-      const reportDate = leadingDate.exec(normalizeDayFirstDate(excerpt))?.[0];
-      return reportDate && !datedEvent(later) ? reportDate + later : later;
-    }
+    if (laterNamesBeta && earlierStage === 'PLANNED' && laterStage === 'LIMITED_BETA')
+      return statementWithReportDate(later, earlier);
     if (earlierNamesBeta && earlierStage === 'LIMITED_BETA' && laterStage === 'PLANNED') earlierBeta = earlier;
   }
   return earlierBeta;
@@ -2361,7 +2375,7 @@ function sourceContexts(
           return [
             {
               excerpt: quote(index, end),
-              eventExcerpt: part,
+              eventExcerpt: scopeParts[i]!,
               scopeExcerpt: excerptScope(index, end, i),
               stage: qualifier,
             },

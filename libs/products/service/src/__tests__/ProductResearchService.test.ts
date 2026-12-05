@@ -2530,10 +2530,11 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(current?.availability?.stage).toBe('RELEASED');
     });
 
-    it('attributes a contrasting beta to the explicitly named sibling feature', () => {
+    it.each([
+      'On April 2, 2020, Linear released Search to all customers, but Analytics remains in private beta.',
+      'On April 2, 2020, Linear Analytics remains in private beta, but Linear released Search to all customers.',
+    ])('attributes a contrasting beta to the explicitly named sibling feature (%s)', original => {
       const prior = 'On March 1, 2020, Linear Search entered private beta for invited admins.';
-      const original =
-        'On April 2, 2020, Linear released Search to all customers, but Analytics remains in private beta.';
       expect(draft([{ original: prior }, { original }], false, 'Search').features[0]?.availability?.stage).toBe(
         'RELEASED'
       );
@@ -3446,17 +3447,32 @@ describe('ProductResearchService.buildDraftValidator', () => {
       });
     });
 
-    it('keeps current beta scope when the same excerpt mentions the forecast first', () => {
+    it.each(['Linear CSV export', 'it'])(
+      'keeps current beta scope when the same excerpt forecasts first (%s)',
+      subject => {
+        const original = `On March 1, 2020, Linear plans to launch CSV export in June, but ${subject} is currently in private beta for Android.`;
+        const partialRelease = draft([{ original }, { original: iosLaunch }]);
+        expect(partialRelease.features).toEqual([]);
+        expect(partialRelease.heldFeatures?.[0]?.availability).toMatchObject({
+          stage: 'LIMITED_BETA',
+          anchor: { excerpt: original },
+        });
+        const released = 'On April 2, 2020, Linear launched CSV export for Android.';
+        expect(draft([{ original }, { original: released }]).features[0]?.availability?.stage).toBe('RELEASED');
+      }
+    );
+
+    it('dates an attached beta from its own clause when the cited capability omits the date', () => {
+      const capability = 'Linear CSV export is now available.';
       const original =
-        'On March 1, 2020, Linear plans to launch CSV export in June, but Linear CSV export is currently in private beta for Android.';
-      const partialRelease = draft([{ original }, { original: iosLaunch }]);
-      expect(partialRelease.features).toEqual([]);
-      expect(partialRelease.heldFeatures?.[0]?.availability).toMatchObject({
-        stage: 'LIMITED_BETA',
-        anchor: { excerpt: original },
+        capability +
+        ' Linear CSV export entered private beta for Android on March 1, 2020, with general availability planned for June 1, 2020.';
+      const released = 'On July 2, 2020, Linear launched CSV export for Android.';
+      const result = draft([{ original, excerpt: capability }, { original: released }]);
+      expect(result.features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        historicalAnchors: expect.arrayContaining([expect.objectContaining({ excerpt: original })]),
       });
-      const released = 'On April 2, 2020, Linear launched CSV export for Android.';
-      expect(draft([{ original }, { original: released }]).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('does not borrow beta scope from another feature mentioned in a forecast', () => {
