@@ -82,6 +82,7 @@ const koreanUniversalAccess =
 const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudience + '|globally|worldwide)\\b', 'iu');
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
+const datedForecastHeading = /^coming\s+[^:：.!?]{1,50}[:：]\s*/iu;
 const plannedAvailability =
   /\b(?:will|would)\b[^.!?]{0,65}\b(?:reach|enter) general availability\b|\b(?:projected|anticipated|forecast(?:ed)?) to (?:ship|launch|release|roll out|go live|become (?:generally )?available)\b|\b(?:may|might|could|should) (?:release|launch|ship|debut|introduce|roll out|go live|become (?:generally )?available)\b|\b(?:is|are) coming[.!?]?$|\b(?:pencil(?:l)?ed in|postponed|deferred|prepared for (?:a )?future (?:launch|release))\b|(?:출시|공개|제공|지원)(?:을|를)\s*(?:목표|앞두)|(?:선보일|도입할)\s*예정/iu;
 const delayedAvailability =
@@ -214,7 +215,7 @@ const koreanQualifyingAudience =
 const purposeLedQualifier =
   /^to (?:participate|join(?: the (?:beta|trial))?|(?:use|access|try) (?:this feature|the feature|it)),\s*/iu;
 const participationPrerequisite = new RegExp(
-  String.raw`^(?:you|${scopedRole})\s+(?:must|needs? to)\s+[^.!?]{1,100}\bto (?:participate|join|use|access|try)\b`,
+  String.raw`^(?:you|workspaces?|accounts?|${scopedRole})\s+(?:must|needs?)\s+[^.!?]{1,100}\bto (?:participate|join|use|access|try)\b`,
   'iu'
 );
 const betaLabel =
@@ -539,8 +540,8 @@ function quotedDateRange(excerpt: string): readonly [number, number] | undefined
     ),
   ];
   if (ranges.length === 0) {
-    const year = /\b(?:in|as of) (20\d{2})\b|\b(20\d{2})년/u.exec(text);
-    return year ? dateRange(Number(year[1] ?? year[2])) : undefined;
+    const year = /\b(?:in|as of) (20\d{2})\b|\bfor (20\d{2})(?=\s*(?:[.!?,;]|$))|\b(20\d{2})년/iu.exec(text);
+    return year ? dateRange(Number(year[1] ?? year[2] ?? year[3])) : undefined;
   }
   if (ranges.some(range => !range)) return;
   return [Math.min(...ranges.map(range => range![0])), Math.max(...ranges.map(range => range![1]))];
@@ -1397,19 +1398,17 @@ function datedEvent(excerpt: string): readonly [number, number] | undefined {
     dateCanDescribeRelease && releaseDateWords.test(normalizeResearchFeatureName(suffix[0]))
       ? quotedDateRange(suffix[0])
       : undefined;
-  const monthOfEvent = /\bin ([a-z]+ 20\d{2})[.!?]?$/iu.exec(eventText);
-  const eventMonth =
-    monthOfEvent &&
-    !/\bwith support for\b/iu.test(eventText.slice(0, monthOfEvent.index)) &&
-    writtenDate.exec(monthOfEvent[1]!)?.index === 0
-      ? quotedDateRange(monthOfEvent[1]!)
+  const periodOfEvent = releasePeriodAtEnd.exec(eventText);
+  const eventPeriod =
+    periodOfEvent && !/\bwith support for\b/iu.test(eventText.slice(0, periodOfEvent.index))
+      ? quotedDateRange(periodOfEvent[0])
       : undefined;
   const bareDate = /\b(?:available|released|launched|shipped|rolled out|went live) ([^.!?]+)[.!?]?$/iu
     .exec(eventText)?.[1]
     ?.trim();
   const dateWithoutPreposition =
     bareDate && leadingDate.exec(bareDate + ' ')?.[0].trim() === bareDate ? quotedDateRange(bareDate) : undefined;
-  const eventDate = dayOfEvent ?? eventMonth ?? dateWithoutPreposition;
+  const eventDate = dayOfEvent ?? eventPeriod ?? dateWithoutPreposition;
   const reportsRelease = reportedAvailability.test(text) && (released.test(text) || availableToEveryone.test(text));
   if (prefix) return reportsRelease && eventDate ? eventDate : quotedDateRange(prefix);
   if (eventDate) return eventDate;
@@ -1434,7 +1433,9 @@ const releaseObject = new RegExp(
 const releaseDateWords =
   /^(?:on|as of|since) (?:(?:20\d{2} \d{1,2} \d{1,2}|[a-z]+ \d{1,2} 20\d{2})|20\d{2}년 \d{1,2}월 \d{1,2}일)$/u;
 
-const releaseMonthWords = new RegExp('\\bin (?:' + months.join('|').toLowerCase() + ') 20\\d{2}$', 'u');
+const releasePeriod = String.raw`in (?:(?:${months.join('|')}) )?20\d{2}`;
+const releasePeriodAtEnd = new RegExp(String.raw`\b${releasePeriod}[.!?]?$`, 'iu');
+const releasePeriodWords = new RegExp(`^${releasePeriod}$`, 'iu');
 
 function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = false): boolean {
   if (tail === undefined) return false;
@@ -1446,7 +1447,7 @@ function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = fal
   return (
     remaining === '' ||
     releaseDateWords.test(remaining) ||
-    (knownPastRelease && releaseMonthWords.test(remaining)) ||
+    (knownPastRelease && releasePeriodWords.test(remaining)) ||
     /^(?:out of beta|after (?:the )?(?:beta|preview|announcement))$/u.test(remaining) ||
     releaseUsageQualifier.test(remaining) ||
     /^with support for (?!.*\b(?:only|workspaces|customers|users|admins|administrators|partners|participants)\b).+$/u.test(
@@ -1844,6 +1845,7 @@ function namesResearchFeature(
     sentence
       .replace(availabilityLead, '')
       .replace(upcomingLabel, '')
+      .replace(datedForecastHeading, '')
       .replace(betaHeadingLabel, '')
       .replace(/^\s*[:：]\s*/u, '')
   );
@@ -2718,15 +2720,20 @@ export function determineResearchFeatureAvailability(
     };
   }
   const limitedBeta = latestAvailability(held.filter(candidate => candidate.stage === 'LIMITED_BETA'));
+  const pendingAvailability =
+    limitedBeta ??
+    latestAvailability(
+      held.filter(candidate => candidate.stage === 'PLANNED' && candidate.anchor.productScope === 'TARGET')
+    );
   const laterWithdrawal =
-    limitedBeta &&
+    pendingAvailability &&
     latestAvailability(
       held.filter(
         candidate =>
           candidate.stage === 'REVIEW_REQUIRED' &&
           candidate.anchor.productScope === 'TARGET' &&
           withdrawnAvailability.test(candidate.eventExcerpt) &&
-          researchQuotePrecedesRelease(limitedBeta.eventExcerpt, candidate.eventExcerpt)
+          researchQuotePrecedesRelease(pendingAvailability.eventExcerpt, candidate.eventExcerpt)
       )
     );
   const selected =

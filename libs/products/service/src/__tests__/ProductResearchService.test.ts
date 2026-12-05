@@ -2573,6 +2573,12 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
     });
 
+    it('discloses the workspace seat requirement for a beta', () => {
+      const original = beta + ' Workspaces need at least 50 paid seats to join.';
+      const result = draft([{ original, excerpt: beta }]);
+      expect(result.heldFeatures?.[0]?.availability?.anchor.excerpt).toBe(original);
+    });
+
     it('retains an adjacent Korean beta audience and usage cap', () => {
       const initial = 'Linear CSV 내보내기는 비공개 베타입니다.';
       const original =
@@ -2600,6 +2606,33 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const original = 'On April 2, 2020, Linear released the new CSV export feature to all customers.';
       const result = draft([{ original: scheduled }, { original }]);
       expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
+    it.each(['Linear released CSV export in 2021.', 'In 2021, Linear released CSV export.'])(
+      'uses a later confirmed release dated by year (%s)',
+      original => {
+        const result = draft([{ original: scheduled }, { original }]);
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+      }
+    );
+
+    it('compares a year-only forecast with a later year-only release', () => {
+      const original = 'Linear released CSV export in 2021.';
+      const result = draft([{ original: 'Linear announced CSV export for 2020.' }, { original }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+    });
+
+    it('shows a dated withdrawal after a forecast regardless of the evidence order', () => {
+      const withdrawn = 'On July 1, 2020, Linear discontinued CSV export.';
+      const quotes = [{ original: scheduled }, { original: withdrawn }];
+      for (const order of [quotes, [...quotes].reverse()]) {
+        const result = draft(order);
+        expect(result.features).toEqual([]);
+        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+          stage: 'REVIEW_REQUIRED',
+          anchor: { excerpt: withdrawn },
+        });
+      }
     });
 
     it('does not mistake search targets in early access for the search feature’s own status', () => {
@@ -2639,6 +2672,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       'On March 1, 2020, Linear CSV export was still under development.',
       'On March 1, 2020, Linear CSV export was still in development.',
       'Linear CSV export launches on 03/01/2025.',
+      'Linear announced CSV export for 2020.',
       'Linear confirmed that CSV export launches soon.',
       'Linear CSV export is available to existing customers starting March 1, 2020.',
       'Linear CSV export is available for existing customers starting next month.',
@@ -2655,6 +2689,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = draft([{ original: announcement + ' ' + capability, excerpt: capability }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+    });
+
+    it('retains a status-first launch forecast from the source title', () => {
+      const title = 'Coming May 1, 2020: Linear CSV export.';
+      const original = 'Linear CSV export lets you select columns.';
+      const result = draft([{ original, title }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({ stage: 'PLANNED', anchor: { excerpt: title } });
     });
 
     it('keeps a Korean decision to introduce the feature on hold', () => {
@@ -4638,6 +4680,14 @@ describe('ProductResearchService.buildDraftValidator', () => {
     { path: 'board', releasePath: 'other-owner/board', hasForecast: true, hasOtherBeta: false, eligible: false },
     { path: 'board', releasePath: 'board', hasForecast: true, hasOtherBeta: false, eligible: true },
     {
+      path: 'board',
+      identitySuffix: '/about',
+      releasePath: 'other-owner/board',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: false,
+    },
+    {
       path: 'products/board',
       releasePath: 'other-owner/board',
       hasForecast: true,
@@ -4647,7 +4697,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     { path: 'products/board', releasePath: 'products/board', hasForecast: true, hasOtherBeta: false, eligible: true },
   ])(
     '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($path, $releasePath, $hasForecast, $hasOtherBeta)',
-    ({ path, releasePath, hasForecast, hasOtherBeta, eligible }) => {
+    ({ path, identitySuffix, releasePath, hasForecast, hasOtherBeta, eligible }) => {
       const host = 'https://suite.example/';
       const originalUrl = host + path;
       const identity = 'Board is a project tracker.';
@@ -4678,7 +4728,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         },
         originalUrl,
         sources: [
-          source({ url: originalUrl, snippet: identity, title: 'Board project tracker' }),
+          source({ url: originalUrl + (identitySuffix ?? ''), snippet: identity, title: 'Board project tracker' }),
           ...(hasForecast ? [source({ id: 's2', url: originalUrl + '/plans', snippet: planned })] : []),
           source({ id: 's3', url: host + releasePath + '/releases', snippet: release }),
           ...(hasOtherBeta
