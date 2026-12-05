@@ -3401,18 +3401,40 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([forecast, { original: iosLaunch }]).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it.each(['is in', 'is available in', 'entered'])(
-      'retains the scope of an active beta that also announces general availability (%s)',
-      predicate => {
-        const original = `On March 1, 2020, Linear CSV export ${predicate} private beta for Android, with general availability planned for June 1, 2020.`;
-        const result = draft([{ original }, { original: iosLaunch }]);
-        expect(result.features).toEqual([]);
-        expect(result.heldFeatures?.[0]?.availability).toMatchObject({
-          stage: 'LIMITED_BETA',
-          anchor: { excerpt: original },
-        });
-      }
-    );
+    it.each([
+      'Linear CSV export is in private beta',
+      'Linear CSV export is available in private beta',
+      'Linear CSV export is available as a private beta',
+      'Linear CSV export entered private beta',
+      'Linear CSV export launched in private beta',
+      'Linear launched CSV export in private beta',
+    ])('retains the scope of an active beta that also announces general availability (%s)', betaStatement => {
+      const original = `On March 1, 2020, ${betaStatement} for Android, with general availability planned for June 1, 2020.`;
+      const result = draft([{ original }, { original: iosLaunch }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: original },
+      });
+    });
+
+    it('keeps future launch scope separate from the active beta scope', () => {
+      const original =
+        'On March 1, 2020, Linear CSV export entered private beta for Android, with general availability planned for iOS in June 2020.';
+      const androidRelease = 'On April 2, 2020, Linear launched CSV export for Android.';
+      expect(draft([{ original }, { original: androidRelease }]).features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        historicalAnchors: [{ excerpt: original }],
+      });
+
+      const multiPlatform = original.replace('for Android,', 'for Android and on iOS,');
+      const partialRelease = draft([{ original: multiPlatform }, { original: androidRelease }]);
+      expect(partialRelease.features).toEqual([]);
+      expect(partialRelease.heldFeatures?.[0]?.availability).toMatchObject({
+        stage: 'LIMITED_BETA',
+        anchor: { excerpt: multiPlatform },
+      });
+    });
 
     it.each([
       [scheduled, undefined],

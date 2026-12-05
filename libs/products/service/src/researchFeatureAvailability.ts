@@ -47,8 +47,10 @@ const beta =
 const betaOnlyCapability = /\b(?:is|are|remains?|stays?) (?:an? )?beta[- ]only (?:feature|function|capability)\b/iu;
 const betaProgram =
   '(?:an? |the |its )?(?:(?:private|public|limited|closed|open|invite[- ]only|invitation[- ]only) )?beta';
-const completedBetaEntry = new RegExp(String.raw`\b(?:entered|started|began|opened|launched) ${betaProgram}\b`, 'iu');
-const betaEntry = new RegExp(String.raw`${completedBetaEntry.source}|베타(?:를)?\s*(?:시작|개시)`, 'iu');
+const betaEntry = new RegExp(
+  String.raw`\b(?:entered|started|began|opened|launched) ${betaProgram}\b|베타(?:를)?\s*(?:시작|개시)`,
+  'iu'
+);
 const betaAudience =
   /\b(?:invited|invitation|selected (?:users|customers|workspaces)|limited rollout|waitlist)\b|초대|일부\s*(?:사용자|고객)|대기\s*목록/iu;
 const restrictedAvailability =
@@ -108,10 +110,6 @@ const plannedBeta = new RegExp(
   'iu'
 );
 const scheduledBetaEntry = new RegExp(String.raw`\b(?:enters|starts|begins|opens) ${betaProgram}\b`, 'iu');
-const activeBeta = new RegExp(
-  String.raw`\b(?:is|are|remains?|stays?|has been|have been) (?:(?:currently|still|now) )?(?:(?:available|accessible|offered) )?in ${betaProgram}\b`,
-  'iu'
-);
 const roadmapStatement = /\b(?:is|are) on (?:our|their|its|the) roadmap\b/iu;
 const projectedEvent =
   /\b(?:expects?|anticipates?|projects?|plans? for) [^.!?]{1,80}\bto (?:ship|launch|release|roll out|go live|be(?:come)? (?:generally )?available)\b/iu;
@@ -343,6 +341,14 @@ export function classifyResearchFeatureAvailability(
   excerpt: string,
   featureName?: string
 ): ResearchFeatureAvailability['stage'] | undefined {
+  return classifyAvailability(excerpt, featureName, true);
+}
+
+function classifyAvailability(
+  excerpt: string,
+  featureName: string | undefined,
+  preserveBetaBeforeForecast = false
+): ResearchFeatureAvailability['stage'] | undefined {
   excerpt = contrastedRelease(excerpt, featureName)?.event ?? excerpt;
   const name = featureName?.trim();
   const koreanBetaLabel = /(?:비공개|공개|제한|초대)\s*베타|(?:^|[ (（])베타\s*(?:[)）]|$)/u;
@@ -435,7 +441,7 @@ export function classifyResearchFeatureAvailability(
     (statedDate && statedDate[0] > Date.now()) ||
     ((numericDate.test(text) || koreanDayMonth.test(text)) && /(?:출시|공개|제공|지원)\s*(?:됩니다|합니다)/u.test(text))
   ) {
-    return activeBeta.test(phaseText) || completedBetaEntry.test(phaseText) ? 'LIMITED_BETA' : 'PLANNED';
+    return preserveBetaBeforeForecast && betaPhaseBeforeForecast(phaseText, featureName) ? 'LIMITED_BETA' : 'PLANNED';
   }
   if (beta.test(phaseText) || betaOnlyCapability.test(phaseText) || betaHeadingLabel.test(phaseText))
     return 'LIMITED_BETA';
@@ -455,6 +461,20 @@ export function classifyResearchFeatureAvailability(
       )
       .replace(koreanExcludedRegion, '');
     return negatedRelease.test(releaseClaim) ? 'PLANNED' : 'RELEASED';
+  }
+}
+
+const phaseBoundary = /(?:[,;]\s*(?:with\s+)?|\s+(?:and|but|while|with)\s+|(?:이며|이고|하고)\s*)/giu;
+
+function betaPhaseBeforeForecast(excerpt: string, featureName: string | undefined): string | undefined {
+  if (!beta.test(excerpt)) return;
+  const boundaries = [...excerpt.matchAll(phaseBoundary)].reverse();
+  for (const boundary of boundaries) {
+    const earlier = excerpt.slice(0, boundary.index).trim();
+    if (!beta.test(earlier)) continue;
+    const later = excerpt.slice(boundary.index + boundary[0].length).trim();
+    if (classifyAvailability(later, featureName) !== 'PLANNED') continue;
+    if (classifyAvailability(earlier, featureName) === 'LIMITED_BETA') return earlier;
   }
 }
 
@@ -2002,6 +2022,7 @@ function sourceContexts(
             text.slice(segment.index, segment.index + segment.segment.length).trim()
           );
         })
+        .map(statement => betaPhaseBeforeForecast(statement, featureName) ?? statement)
         .find(
           statement =>
             namesFeature(statement, true) &&
@@ -2017,6 +2038,9 @@ function sourceContexts(
     const quote = (start: number, end: number) =>
       text.slice(segments[start]!.index, segments[end]?.index ?? text.length).trim();
     const stages = parts.map(part => classifyResearchFeatureAvailability(part, featureName));
+    const scopeParts = parts.map((part, index) =>
+      stages[index] === 'LIMITED_BETA' ? (betaPhaseBeforeForecast(part, featureName) ?? part) : part
+    );
     const releaseProofs = parts.map((part, index) =>
       stages[index] === 'RELEASED' ? findFeatureRelease(part, featureName, productNames) : undefined
     );
@@ -2083,7 +2107,7 @@ function sourceContexts(
     const isAttached = (i: number) => attached[i];
     const contributesScope = hasResearchAvailabilityScope;
     const excerptScope = (start: number, stop: number, event: number) =>
-      parts
+      scopeParts
         .slice(start, stop)
         .filter(
           (part, offset) =>
@@ -2145,7 +2169,10 @@ function sourceContexts(
       return [
         {
           excerpt: quote(start, end),
-          eventExcerpt: stage === 'LIMITED_BETA' && passage === source.title ? (betaDatedInBody ?? sentence) : sentence,
+          eventExcerpt:
+            stage === 'LIMITED_BETA' && passage === source.title
+              ? (betaDatedInBody ?? scopeParts[index]!)
+              : scopeParts[index]!,
           scopeExcerpt: excerptScope(start, end, index),
           stage: unnamedPublisherHold ? 'REVIEW_REQUIRED' : stage,
           separatePassage: true,
@@ -2159,7 +2186,7 @@ function sourceContexts(
     if (titledBeta && passage === source.title && contextHolds.length === 0) {
       contextHolds.push({
         excerpt: text,
-        eventExcerpt: betaDatedInBody ?? text,
+        eventExcerpt: betaDatedInBody ?? betaPhaseBeforeForecast(text, featureName) ?? text,
         stage: titledTarget ? 'LIMITED_BETA' : 'REVIEW_REQUIRED',
         separatePassage: true,
         targetEvidence: titledTarget,
@@ -2240,7 +2267,7 @@ function sourceContexts(
         return [
           {
             excerpt: quote(start, end),
-            eventExcerpt: passage === source.title ? (betaDatedInBody ?? sentence) : sentence,
+            eventExcerpt: passage === source.title ? (betaDatedInBody ?? scopeParts[index]!) : scopeParts[index]!,
             scopeExcerpt: excerptScope(start, end, index),
             stage,
             targetEvidence: passage === source.title && !!betaDatedInBody,
@@ -2261,7 +2288,7 @@ function sourceContexts(
         proof && !exception && fullScope.startsWith(sentence) ? proof + fullScope.slice(sentence.length) : fullScope;
       for (let i = index - 1; i >= 0; i--) {
         const previous = stages[i];
-        const eventExcerpt = parts[i]!;
+        const eventExcerpt = scopeParts[i]!;
         if (stage === 'RELEASED' && formerAccess(eventExcerpt)) continue;
         const accessQualifier = previous === 'REVIEW_REQUIRED' && isAttached(i) && continuesSubject(eventExcerpt);
         if (!previous || (!related[i] && !accessQualifier)) continue;
