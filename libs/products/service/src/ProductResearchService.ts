@@ -130,7 +130,8 @@ const restrictedFeatureScopePatterns = [
 ];
 const freeFormatTerms = /^\s+(?:form|text|style|hand|format)\b/iu;
 const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|bandwidth)\b/iu;
-const fileFormatWords = /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu;
+const fileFormatWords =
+  /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg|zip)\b/giu;
 const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
 const fileDenialState =
   '(?:unavailable|unsupported|disabled|excluded|(?:not|no longer) (?:available|offered|supported|enabled))';

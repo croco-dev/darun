@@ -177,7 +177,7 @@ function continuesSubject(sentence: string): boolean {
 const usageLimit =
   /\b(?:caps?|capped|up to|at most|no more than|cannot exceed|below|hourly|daily|weekly|monthly|limits?|limited to (?=\d)|maximum|max|quota|per (?:hour|day|week|month|quarter|year|export|request|file|upload)|expires? after)\b|최대|한도|\d+\s*(?:행|건|개)(?:까지만|까지 가능)/iu;
 const usageQualifier =
-  /\s+(?:(?:a|per|each|every) (hour|day|week|month|quarter|year|workspace|account|user|export|request|file|upload)|(?:in )?(total))\b/giu;
+  /\s+(?:(?:a|per|each|every) (hour|day|week|month|quarter|year|workspace|account|organi[sz]ation|project|team|tenant|user|export|request|file|upload)|(?:in )?(total))\b/giu;
 const usageQuantity = new RegExp(
   String.raw`\b(\d[\d,.]*)[-\s]*(rows?|files?|requests?|exports?|downloads?|items?|records?|results?|bytes?|[kmgt]i?b)\b((?:${usageQualifier.source})*)`,
   'giu'
@@ -561,13 +561,15 @@ function betaInMixedAvailability(excerpt: string, featureName: string | undefine
 }
 
 function limitsRollout(excerpt: string, hasReleaseProof = false): boolean {
+  const conditions = excerpt.replace(availabilityLead, '').replace(standardPlanRestriction, '');
+  const rolloutConditions = hasReleaseProof ? conditions.replace(exclusiveRoleAccess, '') : conditions;
   return (
     restrictedRolloutAudience.test(excerpt) ||
     enrollmentCap.test(excerpt) ||
     gatedReleaseAudience.test(excerpt) ||
     requiresInvitation.test(excerpt) ||
     (!!matchAudienceDenial(excerpt) && (!hasReleaseProof || !isRoleDenialInReleaseScope(excerpt))) ||
-    restrictedAvailability.test(excerpt.replace(standardPlanRestriction, ''))
+    restrictedAvailability.test(rolloutConditions)
   );
 }
 
@@ -988,7 +990,7 @@ const requiredRole = new RegExp(
   'iu'
 );
 const requiredPrivilege = new RegExp(String.raw`^${roleList} ${privilege} (?:is|are) (?:required|needed)\b`, 'iu');
-const exclusiveRoleAccess = new RegExp(String.raw`^only ${roleList} (?:can|may) ${accessAction}\b`, 'iu');
+const exclusiveRoleAccess = new RegExp(String.raw`^only ${roleList} (?:can|may) (?!be\b)[\p{L}-]+\b`, 'iu');
 const explicitFeatureAccess = new RegExp(
   String.raw`\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) ${accessAction}|(?:has|have) access|(?:is|are) eligible)\b`,
   'iu'
@@ -1588,7 +1590,7 @@ export function assertsUnsupportedReleaseScope(
         if (!usageLimit.test(text) && !/\b(?:a|per|each|every) (?:hour|day|week|month|quarter|year)\b/iu.test(match))
           return [];
         const parts = Array.from(qualifiers!.matchAll(usageQualifier), qualifier =>
-          (qualifier[1] ?? qualifier[2]!).toLowerCase()
+          (qualifier[1] ?? qualifier[2]!).toLowerCase().replace(/^organisation$/u, 'organization')
         );
         if (defaultPeriod) parts.push(defaultPeriod);
         const scope = [...new Set(parts)].sort().join(' ');
@@ -2422,10 +2424,13 @@ function sourceContexts(
     const contextHolds = parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       const stage = stages[index];
       if (!stage || stage === 'RELEASED' || betaFeatures[index] === 'SIBLING' || formerAccess(sentence)) return [];
+      const describesRoleScope =
+        isRoleDenialInReleaseScope(sentence) ||
+        (stage === 'REVIEW_REQUIRED' && readRequiredRoles(sentence).length > 0 && !limitsRollout(sentence, true));
       if (
         containsQuote &&
         isAttached(index) &&
-        isRoleDenialInReleaseScope(sentence) &&
+        describesRoleScope &&
         releaseProofs.slice(0, index).some((proof, prior) => proof && attached.slice(prior + 1, index).every(Boolean))
       )
         return [];
@@ -2653,6 +2658,7 @@ function sourceContexts(
         const uncertainScope =
           !contributesScope(part) &&
           (deniesOutsideRegion.test(part) ||
+            /^only [^.!?]{1,100}\b(?:can|may)\s+\p{L}/iu.test(part.replace(availabilityLead, '')) ||
             (/\b(?:only|exclusively|exclusive to|limited to|restricted to)\b/iu.test(part) &&
               /\b(?:available|offered|access|supports?|eligible|rollout|release|feature)\b/iu.test(part)) ||
             /(?:에서만|전용)[^.!?]{0,30}(?:제공|지원)/u.test(part));
@@ -3028,14 +3034,16 @@ export function determineResearchFeatureAvailability(
       coversEarlierAvailabilityScope(candidate.release, earlier, scope, candidate.roleEvidence)
     );
   const datedBetas = held.filter(phase => phase.stage === 'LIMITED_BETA' && !!effectiveEventDate(phase));
+  const releaseProofKey = (sourceId: string, proof: string) => `${sourceId}\u0000${proof}`;
+  const citedReleaseProofs = new Set(releases.map(event => releaseProofKey(event.anchor.sourceId, event.eventExcerpt)));
   // Collected release dates can disambiguate older beta cycles without making a proposal selectable.
   const uncitedEarlierLaunches = datedBetas.length
     ? [...sources.values()].flatMap<AvailabilityEvent>(source => {
-        if (releaseSourceIds.has(source.id) || !getPublisherSource(source.id) || isSiblingSource(source.url)) return [];
+        if (!getPublisherSource(source.id) || isSiblingSource(source.url)) return [];
         return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage =>
           researchAvailabilityStatements(passage).flatMap(excerpt => {
-            const proof = findFeatureRelease(excerpt, featureName, productNames);
-            if (!proof || !datedEvent(proof)) return [];
+            const proof = findFeatureRelease(excerpt, featureName, productNames)?.trim();
+            if (!proof || !datedEvent(proof) || citedReleaseProofs.has(releaseProofKey(source.id, proof))) return [];
             return [
               {
                 stage: 'RELEASED',
