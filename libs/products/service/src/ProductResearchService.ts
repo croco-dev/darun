@@ -129,9 +129,10 @@ function namedFileFormats(text: string): string[] {
   const normalized = text
     .replace(/\bcomma[- ]separated values\b/giu, 'CSV')
     .replace(/\btab[- ]separated values\b/giu, 'TSV');
-  return (normalized.match(/\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|xml|yaml|png|jpe?g|svg)\b/giu) ?? []).map(format =>
-    format.toLowerCase()
-  );
+  return (
+    normalized.match(/\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg)\b/giu) ??
+    []
+  ).map(format => format.toLowerCase());
 }
 const commonScopeWords = new Set([
   'the',

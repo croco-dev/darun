@@ -516,7 +516,7 @@ function normalizePlatform(name: string): string {
     .replace(/^(ios|android) app$/u, '$1')
     .replace(/^chrome os$/u, 'chromeos');
 }
-const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
+const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|(?:api )?developers?|employees?|contractors?|guests?|design partners?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
 const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
 const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
@@ -698,11 +698,13 @@ function normalizeAudienceRole(name: string): string {
   const excludedRole = /^non[- ](.+)$/u.exec(role)?.[1];
   if (excludedRole) return `non-${normalizeAudienceRole(excludedRole)}`;
   if (role === 'admin' || role === 'administrator') return 'administrator';
-  return role === 'owner' || role === 'member' ? role : 'all';
+  return /^(?:owner|member|(?:api )?developer|employee|contractor|guest|design partner)$/u.test(role) ? role : 'all';
 }
 
 function matchAudienceRoles(roles: string): string[] {
-  return Array.from(roles.matchAll(roleWords), ([role]) => normalizeAudienceRole(role!));
+  const english = Array.from(roles.matchAll(roleWords), ([role]) => normalizeAudienceRole(role!));
+  const korean = roles.match(/관리자|소유자|멤버|구성원|사용자/gu) ?? [];
+  return [...english, ...korean.map(role => koreanAccessRoles[role as keyof typeof koreanAccessRoles])];
 }
 
 function platformRoles(excerpt: string, platform: string): string[] {
@@ -747,10 +749,7 @@ function statedAccessRoles(statement: string): string[] {
     Array.from(statement.matchAll(pattern)).flatMap(match => matchAudienceRoles(match[1]!))
   );
   named.push(...readRequiredRoles(statement));
-  const koreanRoles = koreanRoleClaim.exec(statement)?.[1]?.match(/관리자|소유자|멤버|구성원|사용자/gu) ?? [];
-  return [
-    ...new Set([...named, ...koreanRoles.map(role => koreanAccessRoles[role as keyof typeof koreanAccessRoles])]),
-  ];
+  return [...new Set([...named, ...matchAudienceRoles(koreanRoleClaim.exec(statement)?.[1] ?? '')])];
 }
 
 function addressesAllRoles(statement: string): boolean {
@@ -959,36 +958,47 @@ const universalScope = [
   /\b(?:worldwide|globally|(?:all|every) (?:regions?|countries|markets?))\b|전\s*세계|(?:모든|전체)\s*(?:국가|지역)/iu,
 ] as const;
 
-function hasContradictoryScope(excerpts: readonly string[]): boolean {
-  const facts = excerpts
-    .flatMap(researchAvailabilityStatements)
-    .filter(statement => !formerAccess(statement) && !historicalBeta.test(statement))
-    .map(statement => ({
-      scope: readScope(statement, true),
-      excluded: readExcludedScope(statement),
-      exclusive: readExclusiveScope(statement),
-      universal: universalScope.map(pattern => pattern.test(statement)),
-    }));
-  return facts.some(restriction =>
-    facts.some(affirmation =>
-      affirmation.scope.some((values, index) => {
-        const disagrees =
-          restriction.excluded[index]!.some(value => values.has(value)) ||
-          (restriction.exclusive[index] &&
-            (affirmation.universal[index] || [...values].some(value => !restriction.scope[index]!.has(value))));
-        return (
-          disagrees &&
-          restriction.scope.every(
-            (restricted, dimension) =>
-              dimension === index ||
-              restricted.size === 0 ||
-              affirmation.scope[dimension]!.size === 0 ||
-              [...restricted].some(value => affirmation.scope[dimension]!.has(value))
-          )
-        );
-      })
-    )
+function scopeContextsOverlap(
+  first: ReturnType<typeof readScope>,
+  second: ReturnType<typeof readScope>,
+  exceptDimension: number
+): boolean {
+  return first.every(
+    (values, index) =>
+      index === exceptDimension ||
+      values.size === 0 ||
+      second[index]!.size === 0 ||
+      [...values].some(value => second[index]!.has(value))
   );
+}
+
+function hasContradictoryScope(excerpts: readonly string[], corroboration = excerpts): boolean {
+  const scopeFacts = (quotes: readonly string[]) =>
+    quotes
+      .flatMap(researchAvailabilityStatements)
+      .filter(statement => !formerAccess(statement) && !historicalBeta.test(statement))
+      .map(statement => ({
+        scope: readScope(statement, true),
+        excluded: readExcludedScope(statement),
+        exclusive: readExclusiveScope(statement),
+        universal: universalScope.map(pattern => pattern.test(statement)),
+      }));
+  const disagreesWith = (restrictions: ReturnType<typeof scopeFacts>, affirmations: ReturnType<typeof scopeFacts>) =>
+    restrictions.some(restriction =>
+      affirmations.some(affirmation =>
+        affirmation.scope.some((values, index) => {
+          const disagrees =
+            restriction.excluded[index]!.some(value => values.has(value)) ||
+            (restriction.exclusive[index] &&
+              (affirmation.universal[index] || [...values].some(value => !restriction.scope[index]!.has(value))));
+          return disagrees && scopeContextsOverlap(restriction.scope, affirmation.scope, index);
+        })
+      )
+    );
+  const facts = scopeFacts(excerpts);
+  if (corroboration === excerpts) return disagreesWith(facts, facts);
+  const otherFacts = scopeFacts(corroboration);
+  return disagreesWith(facts, otherFacts) || disagreesWith(otherFacts, facts);
 }
 
 export function assertsUnsupportedReleaseConditions(summary: string, current: readonly ResearchAnchor[]): boolean {
@@ -1032,10 +1042,23 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
   const exclusiveClaims = readExclusiveScope(summary);
   const verifiedExclusiveScope = attributable.map(anchor => readExclusiveScope(anchor.excerpt));
   const assertedScope = readScope(summary, true);
+  const claimedExclusions = readExcludedScope(summary);
+  const suppliedExclusions = attributable.map(anchor => readExcludedScope(anchor.excerpt));
   const unsupportedScope = assertedScope.some((values, index) => {
     const available = new Set(availableScope.flatMap(scope => [...scope[index]!]));
     const universalClaim = universalScope[index]!;
-    if (universalClaim.test(summary) && !attributable.some(anchor => universalClaim.test(anchor.excerpt))) return true;
+    if (universalClaim.test(summary)) {
+      const applicable = availableScope.map(scope => scopeContextsOverlap(assertedScope, scope, index));
+      if (!attributable.some((anchor, anchorIndex) => applicable[anchorIndex] && universalClaim.test(anchor.excerpt)))
+        return true;
+      if (
+        suppliedExclusions.some(
+          (scope, anchorIndex) =>
+            applicable[anchorIndex] && scope[index]!.some(value => !claimedExclusions[index]!.includes(value))
+        )
+      )
+        return true;
+    }
     if (claimsGeneralAvailability && !values.size && available.size) return true;
     if (exclusiveClaims[index] && values.size > 0) {
       if (values.size !== available.size) return true;
@@ -1050,8 +1073,6 @@ export function assertsUnsupportedReleaseConditions(summary: string, current: re
     return [...values].some(value => !available.has(value));
   });
   if (unsupportedScope) return true;
-  const claimedExclusions = readExcludedScope(summary);
-  const suppliedExclusions = attributable.map(anchor => readExcludedScope(anchor.excerpt));
   if (
     claimedExclusions.some((excluded, index) =>
       excluded.some(
@@ -1131,48 +1152,53 @@ export function assertsUnsupportedReleaseScope(
       ),
     ];
   };
-  const mentioned = limitsIn(summary);
-  const claimsNoLimit = unlimitedUsage.test(summary);
-  if (!mentioned.length && !claimsNoLimit) return false;
-  const quotaEvidence = attributable.flatMap(anchor => {
+  const scopedQuotas = (excerpt: string) => {
     let scopedStatement: string | undefined;
-    return researchAvailabilityStatements(anchor.excerpt).map(statement => {
+    return researchAvailabilityStatements(excerpt).flatMap(statement => {
       if (readScope(statement, true).some(values => values.size > 0)) scopedStatement = statement;
-      const excerpt = scopedStatement && scopedStatement !== statement ? `${scopedStatement} ${statement}` : statement;
-      return { ...anchor, excerpt, statement, limits: limitsIn(statement), unlimited: unlimitedUsage.test(statement) };
+      const limits = limitsIn(statement);
+      const unlimited = unlimitedUsage.test(statement);
+      if (limits.length === 0 && !unlimited) return [];
+      return [
+        {
+          excerpt: scopedStatement && scopedStatement !== statement ? `${scopedStatement} ${statement}` : statement,
+          roles: matchAudienceRoles(statement),
+          unrestricted: addressesAllRoles(statement),
+          limits,
+          unlimited,
+        },
+      ];
     });
-  });
-  const quotaClaims = researchAvailabilityStatements(summary).filter(
-    statement => limitsIn(statement).length > 0 || unlimitedUsage.test(statement)
-  );
-  const claimedQuotaRoles = quotaClaims.flatMap(matchAudienceRoles);
-  const claimsUniversallyApplicableQuota = quotaClaims.some(addressesAllRoles);
-  const supportsSummaryScope = (anchor: (typeof quotaEvidence)[number]) => {
-    const quotaRoles = matchAudienceRoles(anchor.statement);
-    if (
-      quotaRoles.some(role => role !== 'all') &&
-      !addressesAllRoles(anchor.statement) &&
-      (claimsUniversallyApplicableQuota ||
-        claimedQuotaRoles.length === 0 ||
-        !claimedQuotaRoles.every(role => quotaRoles.includes(role)))
-    )
-      return false;
-    return (
-      readScope(anchor.excerpt, true).every(values => values.size === 0) ||
-      !assertsUnsupportedReleaseConditions(summary, [anchor])
-    );
   };
-  const applicableQuotas = quotaEvidence.filter(supportsSummaryScope);
-  const availableLimits = new Set(applicableQuotas.flatMap(anchor => anchor.limits));
-  const limitUnitAndPeriod = (limit: string) => limit.slice(limit.indexOf(' ') + 1);
-  return (
-    (claimsNoLimit && (availableLimits.size > 0 || !applicableQuotas.some(anchor => anchor.unlimited))) ||
-    mentioned.some(
-      limit =>
-        !availableLimits.has(limit) ||
-        [...availableLimits].some(other => other !== limit && limitUnitAndPeriod(other) === limitUnitAndPeriod(limit))
-    )
+  const claims = scopedQuotas(summary);
+  if (claims.length === 0) return false;
+  const quotaEvidence = attributable.flatMap(anchor =>
+    scopedQuotas(anchor.excerpt).map(quota => ({ ...anchor, ...quota }))
   );
+  const limitUnitAndPeriod = (limit: string) => limit.slice(limit.indexOf(' ') + 1);
+  return claims.some(claim => {
+    const applicable = quotaEvidence.filter(anchor => {
+      if (
+        anchor.roles.some(role => role !== 'all') &&
+        !anchor.unrestricted &&
+        (claim.unrestricted || claim.roles.length === 0 || !claim.roles.every(role => anchor.roles.includes(role)))
+      )
+        return false;
+      return (
+        readScope(anchor.excerpt, true).every(values => values.size === 0) ||
+        !assertsUnsupportedReleaseConditions(claim.excerpt, [anchor])
+      );
+    });
+    const available = new Set(applicable.flatMap(anchor => anchor.limits));
+    return (
+      (claim.unlimited && (available.size > 0 || !applicable.some(anchor => anchor.unlimited))) ||
+      claim.limits.some(
+        limit =>
+          !available.has(limit) ||
+          [...available].some(other => other !== limit && limitUnitAndPeriod(other) === limitUnitAndPeriod(limit))
+      )
+    );
+  });
 }
 
 const capabilityOutcome = /,\s+(?:allowing|enabling|letting)\s+|\s+and\s+(?:allows?|enables?|lets?)\s+/iu;
@@ -2268,12 +2294,31 @@ export function determineResearchFeatureAvailability(
     group.conditions.push(...conditions);
     releaseGroups.set(release.eventExcerpt, group);
   }
-  const scopedReleases = [...releaseGroups.values()].flatMap(group => {
+  const exactLaunchDay = (excerpt: string) => {
+    const date = datedEvent(excerpt);
+    return date && date[0] === date[1] ? date[0] : undefined;
+  };
+  const reportsByDay = new Map<number, Map<string, string[]>>();
+  for (const [excerpt, group] of releaseGroups) {
+    const day = exactLaunchDay(excerpt);
+    if (day === undefined) continue;
+    const reports = reportsByDay.get(day) ?? new Map<string, string[]>();
+    reports.set(excerpt, [...group.scopeExcerpts, ...group.standaloneScopes]);
+    reportsByDay.set(day, reports);
+  }
+  const scopedReleases = [...releaseGroups.entries()].flatMap(([excerpt, group]) => {
     const corroboratingScopes = [...group.scopeExcerpts];
     const releaseScope = corroboratingScopes.join(' ');
     const standaloneScopes = [...group.standaloneScopes];
+    const ownScope = [...corroboratingScopes, ...standaloneScopes];
+    const day = exactLaunchDay(excerpt);
+    const sameDayReports = day === undefined ? undefined : reportsByDay.get(day);
+    const conflictingSameDayReport =
+      sameDayReports &&
+      [...sameDayReports].some(([other, scope]) => other !== excerpt && hasContradictoryScope(ownScope, scope));
     if (
-      hasContradictoryScope([...corroboratingScopes, ...standaloneScopes]) ||
+      hasContradictoryScope(ownScope) ||
+      conflictingSameDayReport ||
       standaloneScopes.some(scope => conflictsWithReleaseScope(releaseScope, scope))
     ) {
       for (const release of group.citations) conflictingReleases.push({ ...release, stage: 'REVIEW_REQUIRED' });

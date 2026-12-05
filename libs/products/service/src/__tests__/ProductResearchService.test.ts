@@ -1143,6 +1143,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
       );
     });
 
+    it.each([
+      'On April 2, 2020, Linear CSV export became generally available on iOS only.',
+      'On April 2, 2020, Linear launched CSV export on iOS only.',
+    ])('retains a hold when differently worded same-day launches disagree (%s)', restricted => {
+      const broad = 'On April 2, 2020, Linear CSV export became generally available on iOS and Android.';
+      const result = draft([
+        { original: androidBeta, summary: 'CSV export is available on Android.' },
+        { original: broad },
+        { original: restricted },
+      ]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
+    it('keeps a same-day denial attached when the other launch quote uses a different release verb', () => {
+      const launch = 'On April 2, 2020, Linear CSV export became generally available on iOS.';
+      const other = 'On April 2, 2020, Linear launched CSV export on iOS.';
+      const result = draft([
+        { original: scheduled, summary: 'CSV export is available on iOS.' },
+        { original: launch + ' This feature is not available on iOS.', excerpt: launch },
+        { original: other },
+      ]);
+      expect(result.features).toEqual([]);
+    });
+
     it.each([false, true])('holds a global launch with a contradictory Canada-only restriction (%s)', duplicate => {
       const launch = 'On April 2, 2020, Linear released CSV export globally.';
       const restriction = 'This feature is only available in Canada.';
@@ -1153,6 +1178,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.anchors).toContainEqual(
         expect.objectContaining({ excerpt: launch + ' ' + restriction })
       );
+    });
+
+    it('requires worldwide copy to retain a stated country exception', () => {
+      const launch = 'On April 2, 2020, Linear released CSV export worldwide.';
+      const original = launch + ' This feature is not available in Canada.';
+      const result = (summary: string) => draft([{ original, excerpt: launch, summary }]);
+      expect(result('CSV export is available worldwide.').features).toEqual([]);
+      expect(
+        result('CSV export is available worldwide. It is not available in Canada.').features[0]?.availability?.stage
+      ).toBe('RELEASED');
     });
 
     it('does not apply an iOS source’s separately cited scope to an independent Android launch', () => {
@@ -1491,6 +1526,27 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(
         result('Workspace administrators can export up to 500 rows per export.').features[0]?.availability?.stage
       ).toBe('RELEASED');
+    });
+
+    it('checks each stated quota against its own audience', () => {
+      const admins = 'Workspace administrators can export up to 500 rows per export.';
+      const members = 'Workspace members can export up to 100 rows per export.';
+      const original = [release, admins, members].join(' ');
+      const result = (summary: string) => draft([{ original, excerpt: release, summary }]);
+      expect(result(admins + ' ' + members).features[0]?.availability?.stage).toBe('RELEASED');
+      expect(result(admins.replace('500', '100') + ' ' + members.replace('100', '500')).features).toEqual([]);
+    });
+
+    it.each([
+      ['이 기능은 관리자에게 하루에 최대 500행을 허용합니다.', '이 기능은 하루에 최대 500행을 허용합니다.'],
+      [
+        'Each export by API developers is capped at 500 rows per export.',
+        'All users can export up to 500 rows per export.',
+      ],
+    ])('requires a claim to preserve the audience of the cited quota (%s)', (quota, broad) => {
+      const result = (summary: string) => draft([{ original: release + ' ' + quota, excerpt: release, summary }]);
+      expect(result(broad).features).toEqual([]);
+      expect(result(quota).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it('requires both the workspace qualifier and the quoted quota period', () => {
@@ -2461,6 +2517,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       const result = draft([{ original: release, summary: 'Preserve embedded fonts in PDF exports.' }]);
       expect(result.features).toEqual([]);
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('REVIEW_REQUIRED');
+      expect(draft([{ original: release, summary: 'Download reports in Apache Parquet format.' }]).features).toEqual(
+        []
+      );
       expect(
         draft([{ original: release, summary: 'Export issues as comma-separated values.' }]).features[0]?.availability
           ?.stage
