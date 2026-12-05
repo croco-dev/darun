@@ -55,9 +55,9 @@ const participationPlan = new RegExp(
 const planned =
   /\b(?:(?:is|are) upcoming|coming (?:soon|next|in|on|to)|(?:is|are) targeting|(?:is|are|was|were) (?:in development|on the roadmap|planned\b|scheduled\b)|(?:planned|scheduled|slated) (?:for|to)|(?:plans?|expects?|aims?|intends?) to (?:release|launch|ship|roll out|offer|provide|introduce|support|make|open|add)|announced for (?:release|launch)|set to|slated to|expected to|not yet|(?:launches|releases|rolls out|goes live|ships) (?:tomorrow|next (?:week|month|quarter|year))|(?:will|would)\b[^.!?]{0,60}\b(?:available|accessible|release[ds]?|launch(?:ed)?|support(?:ed)?|roll(?:ed)? out|ship(?:ped)?|go live|add(?:ed)?|introduce(?:d)?|offer(?:ed)?|provide(?:d)?|open (?:an? )?(?:private )?beta))\b|(?:출시|제공|지원|공개)\s*(?:할\s*)?(?:예정|계획|예고)|정식\s*(?:출시|공개|제공)\s*(?:하면|되면|할\s*경우)|(?:다음\s*(?:달|주|분기)|내년|곧)[^.!?]{0,60}(?:출시|공개|제공|지원)(?:합니다|됩니다)|(?:출시|공개|제공|지원)\s*할\s*것(?:입니다|이다)|(?:개발|준비)\s*중(?:입니다|이다)?|아직[^.!?]*(?:않|없)/iu;
 const completedRollout = /completed (?:the |its )?rollout of/u;
-const reportedAvailability = /\b(?:announc(?:e|es|ed)|confirm(?:s|ed)|report(?:s|ed)|say(?:s)?|said)\b/iu;
+const reportedAvailability = /\b(?:announc(?:e|es|ed)|confirm(?:s|ed)|report(?:s|ed)|say(?:s)?|said|stated)\b/iu;
 const released = new RegExp(
-  String.raw`\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:announc(?:ed|es)|pleased to announce) the general availability of|released|launched|shipped|rolled out|${completedRollout.source})\b|정식(?:으로)?\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다`,
+  String.raw`\b(?:generally available|officially (?:released|launched)|(?:reached|entered) general availability|(?:announc(?:ed|es)|pleased to announce) the general availability of|released|launched|shipped|rolled out|went live|${completedRollout.source})\b|정식(?:으로)?\s*(?:출시|공개|제공)(?:했|했습|되었|됐|합니|됩니)|(?:출시|공개)했습니다`,
   'iu'
 );
 const universalAudience =
@@ -483,7 +483,7 @@ const excludedPlatform = new RegExp(
 );
 const platformName = new RegExp('\\b(?:' + supportedPlatforms + ')\\b', 'giu');
 const platformAudience = new RegExp(
-  String.raw`\b(?:only )?${platformList} (?:users?|customers?|subscribers?)\b`,
+  String.raw`\b(?:only )?${platformList} (?:(?:workspace|account) )?(?:users?|customers?|subscribers?|administrators?|admins?|owners?|members?|organi[sz]ations?|teams?)\b`,
   'giu'
 );
 const platformAudienceQualifier = new RegExp(String.raw`\b(?:to|for) (?:all )?${platformAudience.source}`, 'giu');
@@ -700,10 +700,12 @@ function coversScopeCombinations(
   );
 }
 
-function scopeAllowsRelease(release: string, earlier: string, canNarrowUnknownScope = false): boolean {
+function scopeAllowsRelease(releases: readonly string[], earlier: string, canNarrowUnknownScope = false): boolean {
   const before = readScope(earlier, true);
-  const after = readScope(release);
-  const excluded = readExcludedScope(release);
+  const scopes = releases.map(release => readScope(release));
+  const exclusions = releases.map(release => readExcludedScope(release));
+  const after = before.map((_, index) => new Set(scopes.flatMap(scope => [...scope[index]!])));
+  const excluded = before.map((_, index) => exclusions.flatMap(scope => scope[index]!));
   const coversDimensions = after.every((values, index) => {
     const previous = before[index]!;
     const denied = excluded[index]!;
@@ -713,7 +715,9 @@ function scopeAllowsRelease(release: string, earlier: string, canNarrowUnknownSc
     return [...previous].every(value => values.has(value));
   });
   if (!coversDimensions) return false;
-  const currentScopes = researchAvailabilityStatements(release).map(statement => readScope(statement));
+  const currentScopes = releases.flatMap(release =>
+    researchAvailabilityStatements(release).map(statement => readScope(statement))
+  );
   const unrestricted = after.map(values => values.size === 0);
   return researchAvailabilityStatements(earlier).every(statement =>
     coversScopeCombinations(readScope(statement, true), currentScopes, unrestricted)
@@ -917,7 +921,7 @@ export function researchQuotePrecedesRelease(excerpt: string, release: string): 
 }
 
 const formalReleasePredicate =
-  /^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become) generally available|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
+  /^(?:(?:is|are|was|were|has been|have been) (?:now )?(?:generally available|(?:officially )?(?:released|launched))|(?:became|has become) generally available|went live|(?:has|have) (?:now )?(?:reached|entered) general availability|(?:정식(?:으로)? )?(?:출시|공개)(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다)|정식(?:으로)? 제공(?:했습니다|됐습니다|되었습니다|했다|됐다|되었다))/u;
 const releaseObject = new RegExp(
   String.raw`^(?:(?:has|have) )?(?:now )?(?:(?:officially )?(?:released|launched|shipped|rolled out|introduced)|announced the general availability of|${completedRollout.source}) (?:its |the |our )?(.+)$`,
   'u'
@@ -1078,6 +1082,7 @@ type AvailabilityDecision = AvailabilityEvent & {
   citedAnchor: ResearchAvailabilityAnchor;
   contextAnchors?: ResearchAnchor[];
   pastReleases?: ResearchAnchor[];
+  currentReleases?: AvailabilityEvent[];
   releaseScopes?: ResearchAnchor[];
   unrelatedCitationAnchors?: ResearchAnchor[];
 };
@@ -1124,7 +1129,7 @@ function coversEarlierAvailabilityScope(
   // Forecasts describe what was promised. The release establishes what shipped.
   if (earlier.stage === 'PLANNED') return true;
   return scopeAllowsRelease(
-    scope,
+    [scope],
     earlier.scopeExcerpt ?? earlier.eventExcerpt,
     earlier.stage === 'LIMITED_BETA' &&
       (betaGraduation.test(release.eventExcerpt) || generalAvailabilityTransition.test(release.eventExcerpt))
@@ -1156,9 +1161,9 @@ function releaseFollowsHold(
 
   const releaseDate = datedEvent(release.eventExcerpt);
   const earlierText = normalizeDayFirstDate(earlier.eventExcerpt);
-  const announcement = earlierIsForecast && /\b(?:announced|confirmed|stated) (?=on |in |as of )/iu.exec(earlierText);
+  const announcement = earlierIsForecast && reportedAvailability.exec(earlierText);
   const announcedAfterVerb =
-    announcement && leadingDate.exec(earlierText.slice(announcement.index + announcement[0].length))?.[0];
+    announcement && leadingDate.exec(earlierText.slice(announcement.index + announcement[0].length).trimStart())?.[0];
   const explicitAnnouncementDate = announcedAfterVerb ? quotedDateRange(announcedAfterVerb) : undefined;
   const datedSchedule =
     earlierIsForecast &&
@@ -1913,10 +1918,21 @@ export function determineResearchFeatureAvailability(
     }
     return [{ release, releaseScope, standaloneScopes }];
   });
+  const individuallyResolvedBetas = new Map<AvailabilityDecision, AvailabilityDecision[]>();
   const completedBetaScopes = new Map<AvailabilityDecision, Set<AvailabilityDecision>>();
   for (const earlier of held) {
     if (earlier.stage !== 'LIMITED_BETA') continue;
     const later = scopedReleases.filter(({ release }) => releaseFollowsHold(release, earlier, sources));
+    individuallyResolvedBetas.set(
+      earlier,
+      later
+        .filter(
+          ({ release, releaseScope, standaloneScopes }) =>
+            coversEarlierAvailabilityScope(release, earlier, releaseScope) &&
+            standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, earlier, scope))
+        )
+        .map(candidate => candidate.release)
+    );
     // Separate launches can cover the beta together when none introduces a conflicting scope.
     if (
       later.length < 2 ||
@@ -1928,7 +1944,7 @@ export function determineResearchFeatureAvailability(
       )
     )
       continue;
-    const combinedScope = later.map(candidate => candidate.releaseScope).join(' ');
+    const combinedScope = later.map(candidate => candidate.releaseScope);
     if (scopeAllowsRelease(combinedScope, earlier.scopeExcerpt ?? earlier.eventExcerpt)) {
       completedBetaScopes.set(earlier, new Set(later.map(candidate => candidate.release)));
     }
@@ -1945,6 +1961,10 @@ export function determineResearchFeatureAvailability(
               )
             )) ||
           completedBetaScopes.get(candidate)?.has(release) ||
+          (releaseFollowsHold(release, candidate, sources) &&
+            individuallyResolvedBetas
+              .get(candidate)
+              ?.some(event => researchQuotePrecedesRelease(event.eventExcerpt, release.eventExcerpt))) ||
           (currentRelease(release, candidate, sources) &&
             standaloneScopes.every(scope => coversEarlierAvailabilityScope(release, candidate, scope)))
       )
@@ -1974,7 +1994,7 @@ export function determineResearchFeatureAvailability(
     const currentScope = releaseScope(released);
     const supersededReleases = earlierReleases(datedEvent(released.eventExcerpt)).filter(earlier => {
       const earlierScope = releaseScope(earlier);
-      if (scopeAllowsRelease(currentScope, earlierScope)) return true;
+      if (scopeAllowsRelease([currentScope], earlierScope)) return true;
       const priorScope = readScope(earlierScope);
       const excludesPriorScope = (excerpt: string) => {
         const denied = readExcludedScope(excerpt);
@@ -2000,6 +2020,7 @@ export function determineResearchFeatureAvailability(
       ...released,
       contextAnchors: earlierAnchors,
       pastReleases: supersededReleases.map(earlier => earlier.anchor),
+      currentReleases: qualifyingReleases.filter(candidate => !supersededReleases.includes(candidate)),
       releaseScopes: currentConditions,
       unrelatedCitationAnchors,
     };

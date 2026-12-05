@@ -839,6 +839,31 @@ describe('ProductResearchService.buildDraftValidator', () => {
       ).toEqual([]);
     });
 
+    it('does not combine the platform and region from different punctuation-free release excerpts', () => {
+      const prior = 'On March 1, 2020, Linear CSV export entered private beta for Android in Canada.';
+      const ios = 'On April 2, 2020, Linear launched CSV export for iOS in Canada';
+      const android = 'On June 2, 2020, Linear launched CSV export for Android in the United States';
+      const result = draft([{ original: prior }, { original: ios }, { original: android }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
+    it('reviews a completed scoped go-live after beta', () => {
+      const ios = 'On April 2, 2020, Linear CSV export went live on iOS.';
+      expect(draft([{ original: iosBeta }, { original: ios }]).features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: ios },
+      });
+    });
+
+    it('uses the actual report date when a release claims to follow an announcement', () => {
+      const forecast = 'Linear said on May 1, 2020 that CSV export would launch next quarter.';
+      const older = 'On April 2, 2020, Linear officially released CSV export after the announcement.';
+      const result = draft([{ original: forecast }, { original: older }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('PLANNED');
+    });
+
     it('uses a same-day formal release after a forecast with a leading scheduled date', () => {
       const forecast = 'On March 1, 2020, Linear launches CSV export.';
       const actual = 'On March 1, 2020, Linear released CSV export to all customers.';
@@ -873,6 +898,36 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.features).toHaveLength(1);
       expect(result.features[0]).toMatchObject({ summary, availability: { stage: 'RELEASED' } });
       expect(result.heldFeatures).toBeUndefined();
+    });
+
+    it('offers supported copy that cites any current launch that covers a shared beta', () => {
+      const early = 'On March 1, 2020, Linear CSV export entered private beta on iOS and Android.';
+      const android = 'On June 2, 2020, Linear launched CSV export for Android.';
+      const summary = 'CSV export is available on iOS.';
+      const result = draft(
+        [
+          { original: early },
+          { original: iosLaunch, summary },
+          { original: android, summary: 'CSV export is available on Windows.' },
+        ],
+        true
+      );
+      expect(result.features[0]).toMatchObject({ summary, availability: { stage: 'RELEASED' } });
+      expect(result.heldFeatures).toBeUndefined();
+    });
+
+    it('keeps a fully released beta in history after a later launch narrows support', () => {
+      const early = 'On March 1, 2020, Linear CSV export entered private beta on iOS and Android.';
+      const both = 'On April 2, 2020, Linear launched CSV export for iOS and Android.';
+      const latest = 'On June 2, 2020, Linear CSV export became generally available on iOS only.';
+      const result = (summary: string) =>
+        draft([{ original: latest, summary }, { original: early }, { original: both }]);
+      expect(result('CSV export is available on Android.').features).toEqual([]);
+      expect(result('CSV export is available on iOS.').features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: latest },
+        historicalAnchors: expect.arrayContaining([{ sourceId: 'claim-2', excerpt: both, productScope: 'TARGET' }]),
+      });
     });
 
     it.each([
@@ -953,6 +1008,9 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: onlyIOS, summary: 'All users can export CSV reports.' }]).features).toEqual([]);
       const androidClaim = 'Android users can export rows to CSV.';
       expect(draft([{ original: onlyIOS, summary: androidClaim }]).features).toEqual([]);
+      expect(
+        draft([{ original: onlyIOS, summary: 'CSV export is available to Android workspace administrators.' }]).features
+      ).toEqual([]);
       const android = 'On April 2, 2020, Linear CSV export became generally available on Android.';
       expect(draft([{ original: android, summary: androidClaim }]).features[0]?.availability?.stage).toBe('RELEASED');
     });

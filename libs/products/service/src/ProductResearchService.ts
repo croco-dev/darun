@@ -1356,9 +1356,12 @@ export class ProductResearchService {
             anchor =>
               !anchor.scopeOnly &&
               anchor.productScope === 'TARGET' &&
-              (includedInRelease(anchor) ||
-                (anchor.excerpt === release.eventExcerpt &&
-                  sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH'))
+              release.currentReleases?.some(
+                current =>
+                  (anchor.sourceId === current.anchor.sourceId && current.anchor.excerpt.includes(anchor.excerpt)) ||
+                  (anchor.excerpt === current.eventExcerpt &&
+                    sourceById.get(anchor.sourceId)?.relationToInput === 'INPUT_HOST_MATCH')
+              )
           );
           if (citesRelease) releaseCopy = supportedReleaseCopy(candidate.feature);
           if (releaseCopy) break;
