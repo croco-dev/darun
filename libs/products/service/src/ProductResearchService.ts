@@ -54,6 +54,7 @@ import {
   quotedPriceTerms,
   quotesHaveDistinctConditions,
   quotesHaveSharedConditions,
+  researchFileFormats,
   researchMonetaryPrefix,
   withoutQuotedConditions,
 } from './productResearchQuotedConditions';
@@ -135,8 +136,7 @@ const restrictedFeatureScopePatterns = [
 ];
 const freeFormatTerms = /^\s+(?:form|text|style|hand|format)\b/iu;
 const freeCapacityTerms = /^\s+(?:disk|memory|storage|space|capacity|slots?|bandwidth)\b/iu;
-const fileFormatWords =
-  /\b(?:csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg|zip)\b/giu;
+const fileFormatWords = new RegExp(String.raw`\b(?:${researchFileFormats})\b`, 'giu');
 const fileOperationWords = /\b(?:import|export)(?:s|ed|ing)?\b|가져오|가져올|내보내|내보낼/giu;
 const fileDenialState =
   '(?:unavailable|unsupported|disabled|excluded|prohibited|forbidden|blocked|disallowed|(?:not|no longer) (?:available|offered|supported|enabled|permitted))';
@@ -1512,7 +1512,7 @@ export class ProductResearchService {
       const oldPrices = release
         ? mergeAnchors('anchors').filter(
             anchor =>
-              !!featurePriceClaim(anchor.excerpt, featureWords) &&
+              (!!featurePriceClaim(anchor.excerpt, featureWords) || quotedPriceTerms(anchor.excerpt).length > 0) &&
               classifyResearchFeatureAvailability(anchor.excerpt, evidenceName) !== 'RELEASED' &&
               (researchEvidencePrecedes(anchor.excerpt, release) || isUndatedBetaPrice(anchor))
           )

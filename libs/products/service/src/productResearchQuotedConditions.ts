@@ -94,6 +94,8 @@ const quotedRegion = new RegExp(
   'giu'
 );
 export const researchApplicationPlatforms = 'desktop app|mobile app|ios app|android app|web app';
+export const researchFileFormats =
+  'csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg|zip';
 const quotedPlatform = new RegExp(String.raw`\b(?:on|in|for)\s+(?:the\s+)?(${researchApplicationPlatforms})\b`, 'giu');
 const scopePatterns = [englishPlan, koreanPlan, quotedRegion, quotedDate, quotedPlatform];
 const exclusiveScope = /\b(?:only|exclusively|exclusive to)\b|에서만|전용/iu;

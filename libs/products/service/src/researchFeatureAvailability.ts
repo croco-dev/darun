@@ -15,6 +15,7 @@ import {
   namedResearchPlanLabel,
   quotedKoreanScope,
   researchApplicationPlatforms,
+  researchFileFormats,
 } from './productResearchQuotedConditions';
 
 export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
@@ -2371,6 +2372,14 @@ export function researchQuoteNamesFeature(
   return researchAvailabilityStatements(excerpt).some(sentence => namesResearchFeature(sentence, feature, products));
 }
 
+const fileConditionSubject = new RegExp(
+  String.raw`^(?:${researchFileFormats})(?: (?:files?|exports|imports|formats?))?$`,
+  'iu'
+);
+const platformConditionSubject = new RegExp(String.raw`^(?:${supportedPlatforms})$`, 'iu');
+const accessConditionSubject =
+  /^(?:(?:regional|market|platform|beta|release|feature) )?(?:access|availability|rollout|eligibility|enrollment|participation)\b/u;
+
 export function researchFactsForFeature(excerpt: string, featureName: string, productNames: readonly string[]): string {
   const products = productNames.map(normalizeResearchFeatureName).filter(Boolean);
   const feature = normalizeResearchFeatureName(featureNameWithoutAvailabilityLabel(featureName));
@@ -2391,11 +2400,12 @@ export function researchFactsForFeature(excerpt: string, featureName: string, pr
       audienceSubject.test(subject) ||
       genericUsageSubject.test(predicate) ||
       singularUsageSubject.test(predicate) ||
+      platformConditionSubject.test(subject) ||
+      accessConditionSubject.test(subject) ||
       /^(?:(?:only|each|every|there|no|these|those|we|you|they|that|which|feature|product|service|app|functionality)\b|\d)/u.test(
         subject
       ) ||
-      (!namedProduct &&
-        /^(?:does not|do not|cannot|(?:is|are) (?:unsupported|unavailable|not))\b/u.test(predicate.slice(verb)))
+      (!namedProduct && subject.split(/ (?:and|or) /u).every(part => fileConditionSubject.test(part)))
     )
       return;
     return 'other';
@@ -3166,12 +3176,15 @@ export function determineResearchFeatureAvailability(
     }
   >();
   const releaseGroupFor = (event: AvailabilityEvent) => releaseGroups.get(releaseGroupKey(event))!;
-  const isScopeCitation = (scope: ResearchAvailabilityAnchor) =>
-    scope.productScope === 'TARGET' &&
-    !scope.holdOnly &&
-    (scope.scopeOnly ||
-      (hasResearchAvailabilityScope(scope.excerpt) &&
-        !classifyResearchFeatureAvailability(scope.excerpt, featureName)));
+  const featureFacts = (excerpt: string) => researchFactsForFeature(excerpt, featureName, productNames);
+  const isScopeCitation = (scope: ResearchAvailabilityAnchor) => {
+    if (scope.productScope !== 'TARGET' || scope.holdOnly) return false;
+    const facts = featureFacts(scope.excerpt);
+    return (
+      scope.scopeOnly ||
+      (hasResearchAvailabilityScope(facts) && !classifyResearchFeatureAvailability(facts, featureName))
+    );
+  };
   const isEarlierCondition = (scope: ResearchAvailabilityAnchor, release: AvailabilityEvent) =>
     researchEvidencePrecedes(scope.excerpt, release) && !findFeatureRelease(scope.excerpt, featureName, productNames);
   for (const release of releases) {
@@ -3201,11 +3214,12 @@ export function determineResearchFeatureAvailability(
       conditions: [],
     };
     group.citations.push(release);
-    group.scopeExcerpts.add(release.scopeExcerpt ?? release.eventExcerpt);
+    group.scopeExcerpts.add(featureFacts(release.scopeExcerpt ?? release.eventExcerpt));
     const publisherRelease = !!getPublisherSource(release.anchor.sourceId);
     for (const qualifier of [...standaloneScopes, ...conditions]) {
-      group.standaloneScopes.add(qualifier.excerpt);
-      if (!publisherRelease || getPublisherSource(qualifier.sourceId)) group.supportingScopes.add(qualifier.excerpt);
+      const facts = featureFacts(qualifier.excerpt);
+      group.standaloneScopes.add(facts);
+      if (!publisherRelease || getPublisherSource(qualifier.sourceId)) group.supportingScopes.add(facts);
     }
     group.conditions.push(...conditions);
     releaseGroups.set(key, group);
