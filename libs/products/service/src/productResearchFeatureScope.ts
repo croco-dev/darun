@@ -234,11 +234,17 @@ export function createFeatureProductScope(
     containsName(displayName, firstHostLabel);
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
   const localizedRootName = inputUrl.pathname === '/' && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
+  const compactDisplayName = displayName.replace(/ /gu, '');
+  const marketingHostname =
+    inputUrl.pathname === '/' &&
+    compactDisplayName.length >= 3 &&
+    ['use', 'get', 'try'].some(prefix => hostProductName.replace(/ /gu, '') === prefix + compactDisplayName);
   const confirmedRootName = identitySources.some(
     source =>
       source.url.hostname.replace(/^www\./u, '') === inputUrl.hostname.replace(/^www\./u, '') &&
       (source.url.pathname === inputUrl.pathname ||
-        (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname))) &&
+        (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
+        (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname))) &&
       isDirectIdentity(source.title) &&
       isDirectIdentity(source.words) &&
       !/\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u.test(source.words)

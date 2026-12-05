@@ -62,14 +62,14 @@ const released = new RegExp(
   'iu'
 );
 const universalAudience =
-  /(?:all (?:of (?:its|the) )?(?:users|customers|workspaces)|(?:every|each) (?:user|customer|workspace)|everyone|the public)/
+  /(?:all (?:of (?:its|the) )?(?:users|customers|workspaces)|(?:every|each) (?:user|customer|workspace)|everyone|everybody|anyone|anybody|the public)/
     .source;
 const availableToEveryone = new RegExp('\\bavailable (?:to|for) ' + universalAudience + '\\b', 'iu');
 const introducedToEveryone = new RegExp(String.raw`\bintroduced [^.!?]{1,100} (?:to|for) ${universalAudience}\b`, 'iu');
 const universalAccess = new RegExp(String.raw`\b${universalAudience} (?:can|may|are able to)\b`, 'iu');
 const unrestrictedAudience = new RegExp(String.raw`\b(?:to|for) ${universalAudience}\b`, 'iu');
 const koreanUniversalAccess =
-  /(?:모든|전체) (?:고객|사용자|워크스페이스)(?:(?:에게|에) (?:정식(?:으로)? )?(?:제공|공개|출시)|(?:이|가|은|는) [^.!?]{1,70}\s*수\s*있)/u;
+  /(?:모든|전체) (?:고객|사용자|워크스페이스)(?:(?:에게|에) (?:정식(?:으로)? )?(?:제공|공개|출시)|(?:이|가|은|는) [^.!?]{1,70}\s*수\s*있)|(?:누구나|누구든지)\s+[^.!?]{1,70}\s*수\s*있/u;
 const generalAudienceQualifier = new RegExp('\\b(?:(?:to|for) ' + universalAudience + '|globally|worldwide)\\b', 'iu');
 const initialCohort = /\b(?:to|for) (?:the )?(?:first|initial) \d+ (?:users|customers|accounts|workspaces|teams)\b/iu;
 const upcomingLabel = /^(?:upcoming (?:feature|release|launch)\b|next up\s*[:：])/iu;
@@ -84,6 +84,15 @@ const launchesSoon = /\b(?:launch(?:es|ing)|releas(?:es|ing)|roll(?:s|ing) out|s
 const futureTiming =
   /\b(?:soon|tomorrow|next (?:week|month|quarter|year)|later this (?:week|month|quarter|year)|this (?:spring|summer|fall|autumn|winter)|(?:early|mid|late) 20\d{2})\b/iu;
 const futureCapability = /\bwill (?:soon |also )?(?:let|allow|enable|help)\b/iu;
+function isNamedCapabilityForecast(statement: string, featureName: string | undefined): boolean {
+  const forecast = futureCapability.exec(statement);
+  if (!forecast || !featureName) return false;
+  const subject = statement.slice(0, forecast.index);
+  return (
+    !/\b(?:using|enabling|configuring|when|after|once|if|by|with)\b/iu.test(subject) &&
+    ` ${normalizeResearchFeatureName(subject)}`.endsWith(` ${normalizeResearchFeatureName(featureName)}`)
+  );
+}
 const futureReadiness =
   /\b(?:will|would|should|may|might|could)(?: soon)? (?:be|become) ready (?:to (?:use|launch|ship)|for (?:use|launch|release))\b/iu;
 const datedIntent =
@@ -297,6 +306,7 @@ export function classifyResearchFeatureAvailability(
     futureReadiness.test(forecast) ||
     upcomingLabel.test(forecast) ||
     isDatedAnnouncement(forecast) ||
+    (!explicitlyReleased && isNamedCapabilityForecast(forecast, featureName)) ||
     (statedDate && statedDate[0] > Date.now()) ||
     ((numericDate.test(text) || koreanDayMonth.test(text)) && /(?:출시|공개|제공|지원)\s*(?:됩니다|합니다)/u.test(text))
   ) {
@@ -506,10 +516,11 @@ function normalizePlatform(name: string): string {
     .replace(/^(ios|android) app$/u, '$1')
     .replace(/^chrome os$/u, 'chromeos');
 }
-const platformAudience = new RegExp(
-  String.raw`\b(?:only )?${platformList} (?:(?:workspace|account) )?(users?|customers?|subscribers?|administrators?|admins?|owners?|members?|organi[sz]ations?|teams?)\b`,
-  'giu'
-);
+const roleNoun = String.raw`(?:non[- ](?:administrators?|admins?|owners?|members?)|administrators?|admins?|owners?|members?|users?|customers?|subscribers?|organi[sz]ations?|teams?)`;
+const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
+const roleList = String.raw`(${scopedRole}(?:\b(?:,? (?:and|or) |, )${scopedRole})*)\b`;
+const roleWords = new RegExp(String.raw`\b${roleNoun}\b`, 'giu');
+const platformAudience = new RegExp(String.raw`\b(?:only )?${platformList} ${roleList}`, 'giu');
 const platformAudienceQualifier = new RegExp(String.raw`\b(?:to|for) (?:all )?${platformAudience.source}`, 'giu');
 const excludedPlatformAudience = new RegExp(
   platformAudience.source +
@@ -684,89 +695,103 @@ function readExcludedScope(excerpt: string): string[][] {
 
 function normalizeAudienceRole(name: string): string {
   const role = name.toLowerCase().replace(/s$/u, '');
+  const excludedRole = /^non[- ](.+)$/u.exec(role)?.[1];
+  if (excludedRole) return `non-${normalizeAudienceRole(excludedRole)}`;
   if (role === 'admin' || role === 'administrator') return 'administrator';
   return role === 'owner' || role === 'member' ? role : 'all';
+}
+
+function matchAudienceRoles(roles: string): string[] {
+  return Array.from(roles.matchAll(roleWords), ([role]) => normalizeAudienceRole(role!));
 }
 
 function platformRoles(excerpt: string, platform: string): string[] {
   return Array.from(excerpt.replace(excludedPlatformAudience, '').matchAll(platformAudience)).flatMap(match => {
     const platforms = (match[1]?.toLowerCase().match(platformName) ?? []).map(normalizePlatform);
     if (!platforms.includes(platform)) return [];
-    return [normalizeAudienceRole(match[3]!)];
+    return matchAudienceRoles(match[3]!);
   });
 }
 
-const accessRoles = String.raw`(?:(?:workspace|account) )?(admins?|administrators?|owners?|members?|users?)`;
-const roleFirst = new RegExp(String.raw`\b${accessRoles} (?:can|may|have access|are eligible)\b`, 'iu');
+const roleFirst = new RegExp(
+  String.raw`\b${roleList} (?:can|may|has access|have access|is eligible|are eligible)\b`,
+  'giu'
+);
 const accessFirst = new RegExp(
-  String.raw`\b(?:(?:available|accessible|offered|open) (?:only )?(?:to|for)|allow(?:s|ing)?|enabl(?:e|es|ing)|let(?:s|ting)?) (?:(?:only|all) )?${accessRoles}\b`,
-  'iu'
+  String.raw`\b(?:(?:available|accessible|offered|open) (?:only )?(?:to|for)|allow(?:s|ing)?|enabl(?:e|es|ing)|let(?:s|ting)?) (?:(?:only|all) )?${roleList}`,
+  'giu'
 );
 const releaseRole = new RegExp(
-  String.raw`\b(?:released|launched|shipped|rolled out) [^.!?]{1,80}?\b(?:to|for) (?:(?:only|all) )?${accessRoles}\b`,
+  String.raw`\b(?:released|launched|shipped|rolled out) [^.!?]{1,80}?\b(?:to|for) (?:(?:only|all) )?${roleList}`,
+  'giu'
+);
+const rolePrerequisite = new RegExp(
+  String.raw`\brequires? (?:an? |the )?${roleList} (?:privileges?|permissions?|role|rights)\b`,
   'iu'
 );
 const explicitFeatureAccess =
   /\b(?:(?:is|are|became|become) (?:now |generally )?(?:available|accessible|offered|open)|(?:available|accessible|offered|open) (?:only )?(?:to|for)|(?:can|may) (?:access|use|try|export|import|download|upload|participate)|(?:has|have) access|(?:is|are) eligible)\b/iu;
 const koreanRoleClaim =
-  /(?:^|[^\p{L}])(?:워크스페이스\s*|계정\s*)?(관리자|소유자|멤버|구성원|사용자)(?:만|에게만|에게|은|는|이|가)(?=\s)[^.!?]{0,85}?(?:수\s*있|가능|허용|제공)/u;
+  /(?:^|[^\p{L}])(?:워크스페이스\s*|계정\s*)?((?:관리자|소유자|멤버|구성원|사용자)(?:(?:와|과| 또는| 및)\s*(?:관리자|소유자|멤버|구성원|사용자))*)(?:만|에게만|에게|은|는|이|가)(?=\s)[^.!?]{0,85}?(?:수\s*있|가능|허용|제공)/u;
 const koreanAccessRoles = { 관리자: 'administrator', 소유자: 'owner', 멤버: 'member', 구성원: 'member', 사용자: 'all' };
 
-function statedAccessRole(statement: string): string | undefined {
-  const role = (roleFirst.exec(statement) ?? accessFirst.exec(statement) ?? releaseRole.exec(statement))?.[1];
-  if (role) return normalizeAudienceRole(role);
-  const koreanRole = koreanRoleClaim.exec(statement)?.[1];
-  return koreanRole ? koreanAccessRoles[koreanRole as keyof typeof koreanAccessRoles] : undefined;
+function statedAccessRoles(statement: string): string[] {
+  const named = [roleFirst, accessFirst, releaseRole].flatMap(pattern =>
+    Array.from(statement.matchAll(pattern)).flatMap(match => matchAudienceRoles(match[1]!))
+  );
+  const prerequisite = rolePrerequisite.exec(statement)?.[1];
+  if (prerequisite) named.push(...matchAudienceRoles(prerequisite));
+  const koreanRoles = koreanRoleClaim.exec(statement)?.[1]?.match(/관리자|소유자|멤버|구성원|사용자/gu) ?? [];
+  return [
+    ...new Set([...named, ...koreanRoles.map(role => koreanAccessRoles[role as keyof typeof koreanAccessRoles])]),
+  ];
 }
 
 function supportsPlatformRoles(claim: string, evidence: readonly string[]): boolean {
   const [platforms, plans, regions] = readScope(claim, true);
   const unrestrictedClaim =
     availableToEveryone.test(claim) || universalAccess.test(claim) || koreanUniversalAccess.test(claim);
-  const namedRole = unrestrictedClaim ? 'all' : statedAccessRole(claim);
-  if (platforms.size === 0 && !namedRole) return true;
-  const rolesFor = (statement: string, role: string | undefined, platform: string) => {
+  const namedRoles = unrestrictedClaim ? ['all'] : statedAccessRoles(claim);
+  if (platforms.size === 0 && namedRoles.length === 0) return true;
+  const rolesFor = (statement: string, named: string[], platform: string) => {
     const roles = platformRoles(statement, platform);
-    return roles.length === 0 && role ? [role] : roles;
+    return roles.length > 0 ? roles : named;
   };
   const candidates = evidence.flatMap(researchAvailabilityStatements).flatMap(statement => {
+    const named = statedAccessRoles(statement);
     if (
       negatedRelease.test(statement) ||
-      (!released.test(statement) &&
-        !explicitFeatureAccess.test(statement) &&
-        !accessFirst.test(statement) &&
-        !koreanRoleClaim.test(statement))
+      (!released.test(statement) && !explicitFeatureAccess.test(statement) && named.length === 0)
     )
       return [];
     const [availablePlatforms, availablePlans, availableRegions] = readScope(statement, true);
     if (plans.size > 0 && availablePlans.size > 0 && ![...plans].some(plan => availablePlans.has(plan))) return [];
     if (regions.size > 0 && availableRegions.size > 0 && ![...regions].some(region => availableRegions.has(region)))
       return [];
-    const named = statedAccessRole(statement);
     const unrestricted =
       unrestrictedAudience.test(statement) || universalAccess.test(statement) || koreanUniversalAccess.test(statement);
-    const role = unrestricted ? 'all' : named === 'all' ? undefined : named;
-    return [{ statement, availablePlatforms, role }];
+    const roles = unrestricted ? ['all'] : named.filter(role => role !== 'all');
+    return [{ statement, availablePlatforms, roles }];
   });
-  const generalRoles = candidates.flatMap(({ availablePlatforms, role }) =>
-    availablePlatforms.size === 0 && role ? [role] : []
+  const generalRoles = candidates.flatMap(({ availablePlatforms, roles }) =>
+    availablePlatforms.size === 0 ? roles : []
   );
   const platformEvidence = candidates.filter(({ availablePlatforms }) => availablePlatforms.size > 0);
   if (platforms.size === 0) {
     const roles = [
       ...generalRoles,
-      ...platformEvidence.flatMap(({ statement, availablePlatforms, role }) =>
-        [...availablePlatforms].flatMap(platform => rolesFor(statement, role, platform))
+      ...platformEvidence.flatMap(({ statement, availablePlatforms, roles }) =>
+        [...availablePlatforms].flatMap(platform => rolesFor(statement, roles, platform))
       ),
     ];
-    return roles.length === 0 || roles.includes('all') || roles.includes(namedRole!);
+    return roles.length === 0 || roles.includes('all') || namedRoles.every(role => roles.includes(role));
   }
   return [...platforms].every(platform => {
     const scoped = platformEvidence.filter(candidate => candidate.availablePlatforms.has(platform));
-    const scopedRoles = scoped.flatMap(candidate => rolesFor(candidate.statement, candidate.role, platform));
+    const scopedRoles = scoped.flatMap(candidate => rolesFor(candidate.statement, candidate.roles, platform));
     const availableRoles = scopedRoles.length > 0 ? scopedRoles : generalRoles;
     if (availableRoles.length === 0 || availableRoles.includes('all')) return true;
-    const claimedRoles = rolesFor(claim, namedRole, platform);
+    const claimedRoles = unrestrictedClaim ? namedRoles : rolesFor(claim, namedRoles, platform);
     return claimedRoles.length > 0 && claimedRoles.every(role => availableRoles.includes(role));
   });
 }
@@ -1629,7 +1654,7 @@ function sourceContexts(
       return false;
     });
     const isAttached = (i: number) => attached[i];
-    const contributesScope = hasResearchAvailabilityScope;
+    const contributesScope = (part: string) => hasResearchAvailabilityScope(part) || rolePrerequisite.test(part);
     const excerptScope = (start: number, stop: number, event: number) =>
       parts
         .slice(start, stop)
