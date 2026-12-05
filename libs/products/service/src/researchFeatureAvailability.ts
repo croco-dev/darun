@@ -3,11 +3,11 @@
 import type { NormalizedResearchSource, ResearchAnchor, ResearchFeatureAvailability } from '@darun/products-domain';
 import { normalizeReviewedResearchText } from '@darun/products-domain/research';
 import { maskCalendarAbbreviationStops } from './productResearchFeatureScope';
+import { canonicalResearchRegion, researchRegionIncludes, researchRegionsOverlap } from './productResearchGeography';
 import {
   namedResearchPlanLabel,
   quotedKoreanScope,
   researchApplicationPlatforms,
-  researchRegionIncludes,
 } from './productResearchQuotedConditions';
 
 export const researchAvailabilityHolds = ['PLANNED', 'LIMITED_BETA', 'REVIEW_REQUIRED'] as const;
@@ -240,6 +240,7 @@ function withoutSiblingBeta(excerpt: string, featureName: string | undefined): s
     audienceSubject.test(sibling) ||
     sibling.match(platformName) ||
     namedRegions(sibling).length > 0 ||
+    (!generalAudienceQualifier.test(release) && !hasResearchAvailabilityScope(release)) ||
     !(' ' + normalizeResearchFeatureName(release) + ' ').includes(' ' + feature + ' ')
   ) {
     return excerpt;
@@ -418,6 +419,7 @@ function isDatedAnnouncement(excerpt: string): boolean {
           excerpt
         ) ||
         /\b(?:plans?|planning) (?:an? |the )?[^.!?]{0,80}\b(?:launch|release|rollout|beta)\b/iu.test(excerpt) ||
+        /\bpreparing [^.!?]{1,80}\bfor\s+[^.!?]{1,45}\b(?:launch|release|rollout)\b/iu.test(excerpt) ||
         /\b(?:is|are) planning to (?:release|launch|ship|add|introduce|open|roll out)\b/iu.test(excerpt) ||
         (/\b(?:expects?|anticipates?) [^.!?]{1,75}\b/iu.test(excerpt) && calendarMonth.test(excerpt)) ||
         /\b(?:announce[ds]|set|confirmed)\b[^.!?]*\b(?:launch|release|target) date\b/iu.test(excerpt) ||
@@ -581,53 +583,6 @@ const excludedPlan = new RegExp(
   String.raw`\b${denial} (?:on|for|to) (?:(?:customers|users|workspaces|members|subscribers) (?:on|with|using|of) )?(?:an? |the )?(${namedResearchPlanLabel})${planType}`,
   'giu'
 );
-const regionDisplayNames = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
-const letters = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index));
-const macroregions = [
-  '002',
-  '003',
-  '005',
-  '009',
-  '011',
-  '013',
-  '014',
-  '015',
-  '017',
-  '018',
-  '021',
-  '029',
-  '030',
-  '034',
-  '035',
-  '039',
-  '053',
-  '054',
-  '057',
-  '061',
-  '142',
-  '143',
-  '145',
-  '150',
-  '151',
-  '154',
-  '155',
-  '419',
-];
-const regionNames = new Set(
-  [...letters.flatMap(first => letters.map(last => first + last)), ...macroregions]
-    .filter(code => code !== 'ZZ')
-    .flatMap(code => {
-      const name = regionDisplayNames.of(code);
-      return name ? [normalizeResearchFeatureName(name)] : [];
-    })
-);
-const regionAliases = new Map([
-  ['us', 'united states'],
-  ['usa', 'united states'],
-  ['uk', 'united kingdom'],
-  ['uae', 'united arab emirates'],
-]);
-
 function normalizeRegionAbbreviations(excerpt: string): string {
   return excerpt.replace(
     /\b(?:U\.S(?:\.A)?|U\.K|U\.A\.E)\b(?:\.(?=\s+(?:customers|users|workspaces)\b))?/giu,
@@ -636,11 +591,8 @@ function normalizeRegionAbbreviations(excerpt: string): string {
 }
 
 function namedRegions(region: string): string[] {
-  const names = region
-    .split(/\s+(?:and|or)\s+/iu)
-    .map(name => normalizeResearchFeatureName(name).replace(/^the /u, ''))
-    .map(name => regionAliases.get(name) ?? name);
-  return names.every(name => regionNames.has(name)) ? names : [];
+  const names = region.split(/\s+(?:and|or)\s+/iu).map(canonicalResearchRegion);
+  return names.every(name => name !== undefined) ? names : [];
 }
 
 function readScope(excerpt: string, includeParticipation = false) {
@@ -674,9 +626,9 @@ function readScope(excerpt: string, includeParticipation = false) {
     );
   const geographicScope = normalizeRegionAbbreviations(excerpt).replace(excludedRegion, '');
   const regions = [
-    ...regionsIn(geographicScope, regionalAudience).map(region => regionAliases.get(region) ?? region),
+    ...regionsIn(geographicScope, regionalAudience).map(region => canonicalResearchRegion(region) ?? region),
     ...(includeParticipation
-      ? regionsIn(geographicScope, participationRegion).map(region => regionAliases.get(region) ?? region)
+      ? regionsIn(geographicScope, participationRegion).map(region => canonicalResearchRegion(region) ?? region)
       : []),
     ...[bareRegion, restrictedRegion].flatMap(pattern =>
       Array.from(geographicScope.matchAll(pattern)).flatMap(match => namedRegions(match[1]!))
@@ -924,9 +876,7 @@ function scopeValuesOverlap(
 ): boolean {
   const otherValues = [...second];
   return [...first].some(value =>
-    otherValues.some(
-      other => scopeValueIncludes(value, other, dimension) || scopeValueIncludes(other, value, dimension)
-    )
+    otherValues.some(other => (dimension === 2 ? researchRegionsOverlap(value, other) : value === other))
   );
 }
 
@@ -1195,7 +1145,7 @@ export function assertsUnsupportedReleaseConditions(
           excludedRegions.some(
             excluded =>
               researchRegionIncludes(excluded, value) ||
-              (researchRegionIncludes(value, excluded) && !coversScopeValue(claimedExclusions[index]!, excluded, index))
+              (researchRegionsOverlap(value, excluded) && !coversScopeValue(claimedExclusions[index]!, excluded, index))
           )
         )
       )

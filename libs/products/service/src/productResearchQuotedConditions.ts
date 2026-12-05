@@ -1,3 +1,9 @@
+import {
+  canonicalResearchRegion,
+  quotedResearchRegionLabels,
+  researchRegionsOverlap,
+} from './productResearchGeography';
+
 const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|its|their|your|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
 export const namedResearchPlanLabel = String.raw`${planWord}(?:\s+${planWord}){0,3}?`;
 const englishPlan = new RegExp(
@@ -24,25 +30,7 @@ const genericPlans = new Set([
   '모든',
   '일부',
 ]);
-const regions = [
-  { label: 'European Union', aliases: ['European Union', 'EU', '유럽연합'] },
-  { label: 'France', aliases: ['France', '프랑스'], parent: 'European Union' },
-  { label: 'Germany', aliases: ['Germany', '독일'], parent: 'European Union' },
-  { label: 'North America', aliases: ['North America', '북미'] },
-  { label: 'South America', aliases: ['South America', '남미'] },
-  { label: 'United States', aliases: ['United States', 'US', 'USA', '미국'], parent: 'North America' },
-  { label: 'Canada', aliases: ['Canada', '캐나다'], parent: 'North America' },
-  { label: 'United Kingdom', aliases: ['United Kingdom', 'UK', '영국'] },
-  { label: 'South Korea', aliases: ['South Korea', 'Korea', '한국', '대한민국'] },
-  { label: 'Japan', aliases: ['Japan', '일본'] },
-  { label: 'Oceania', aliases: ['Oceania', '오세아니아'] },
-  { label: 'Australia', aliases: ['Australia', '호주'], parent: 'Oceania' },
-  { label: 'New Zealand', aliases: ['New Zealand', '뉴질랜드'], parent: 'Oceania' },
-];
-const regionByName = new Map(
-  regions.flatMap(region => region.aliases.map(name => [name.toLowerCase(), region] as const))
-);
-const regionNames = regions.flatMap(region => region.aliases).join('|');
+const regionNames = quotedResearchRegionLabels.join('|');
 const quotedRegion = new RegExp(
   String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(?<![\p{L}\p{N}])(${regionNames})(?:\s*(?:지역(?:에서는|에서만|에서|의|에)?|에서(?:는|만)?)|\s+(?:users?|customers?|residents?))(?=$|[\s.,;:!?)]))`,
   'giu'
@@ -65,12 +53,6 @@ function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-export function researchRegionIncludes(region: string, place: string): boolean {
-  const parent = regionByName.get(normalizedLabel(region))?.label;
-  const child = regionByName.get(normalizedLabel(place));
-  return region === place || (parent !== undefined && (parent === child?.label || parent === child?.parent));
-}
-
 export function quotedKoreanScope(excerpt: string) {
   return {
     plans: Array.from(excerpt.matchAll(koreanPlan), match => normalizedLabel(match[1]!)).filter(
@@ -79,8 +61,8 @@ export function quotedKoreanScope(excerpt: string) {
     regions: Array.from(excerpt.matchAll(quotedRegion)).flatMap(match => {
       const label = match[2];
       if (!label || !/\p{Script=Hangul}/u.test(label)) return [];
-      const region = regionByName.get(normalizedLabel(label));
-      return region ? [normalizedLabel(region.label)] : [];
+      const region = canonicalResearchRegion(label);
+      return region ? [region] : [];
     }),
   };
 }
@@ -98,9 +80,7 @@ function planName(excerpt: string): string | undefined {
 }
 
 function regionName(excerpt: string) {
-  return oneValue(
-    [...excerpt.matchAll(quotedRegion)].map(match => regionByName.get(normalizedLabel(match[1] ?? match[2]!)))
-  );
+  return oneValue([...excerpt.matchAll(quotedRegion)].map(match => canonicalResearchRegion(match[1] ?? match[2]!)));
 }
 
 function dateValue(date: string): string {
@@ -155,12 +135,7 @@ export function quotesHaveDistinctConditions(first: string, second: string): boo
 
   const firstRegion = regionName(first);
   const secondRegion = regionName(second);
-  if (
-    firstRegion &&
-    secondRegion &&
-    !researchRegionIncludes(firstRegion.label, secondRegion.label) &&
-    !researchRegionIncludes(secondRegion.label, firstRegion.label)
-  ) {
+  if (firstRegion && secondRegion && !researchRegionsOverlap(firstRegion, secondRegion)) {
     return true;
   }
 
@@ -178,7 +153,7 @@ export function quotesHaveSharedConditions(first: string, second: string): boole
     !hasUnverifiedScope(first) &&
     !hasUnverifiedScope(second) &&
     planName(first) === planName(second) &&
-    regionName(first)?.label === regionName(second)?.label &&
+    regionName(first) === regionName(second) &&
     conditionDate(first) === conditionDate(second) &&
     platformName(first) === platformName(second)
   );
