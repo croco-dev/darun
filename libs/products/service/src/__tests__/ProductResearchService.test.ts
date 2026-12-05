@@ -2188,9 +2188,10 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(draft([{ original: earlier }]).features).toEqual([]);
     });
 
-    it('keeps explicit beta evidence on hold when a capability quote is also present', () => {
-      const earlier =
-        'Linear CSV export was previously available only to invited workspace administrators in private beta.';
+    it.each([
+      'Linear CSV export was previously available only to invited workspace administrators in private beta.',
+      'Linear CSV export was previously restricted to invited participants of the private beta.',
+    ])('keeps explicit beta evidence on hold when a capability quote is also present (%s)', earlier => {
       const ordinary = 'Linear CSV export lets you export issues to CSV.';
       const result = draft([{ original: earlier, summary: 'Export issues as CSV.' }, { original: ordinary }]);
       expect(result.features).toEqual([]);
@@ -2338,6 +2339,28 @@ describe('ProductResearchService.buildDraftValidator', () => {
         stage: 'RELEASED',
         anchor: { excerpt: release },
       });
+    });
+
+    it('uses a verified re-release after an intervening beta in the cited passage', () => {
+      const first = 'On March 1, 2020, Linear released CSV export to all customers.';
+      const returnToBeta = 'On April 2, 2020, Linear CSV export returned to private beta.';
+      const latest = 'On May 2, 2020, Linear released CSV export to all customers.';
+      const quotes = (original: string) => draft([{ original, excerpt: first, summary: 'Export rows to CSV.' }]);
+      const middle = `${first} ${returnToBeta}`;
+      expect(quotes(middle).heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      expect(quotes(`${middle} ${latest}`).features[0]?.availability).toMatchObject({
+        stage: 'RELEASED',
+        anchor: { excerpt: latest },
+        historicalAnchors: expect.arrayContaining([expect.objectContaining({ excerpt: returnToBeta })]),
+      });
+    });
+
+    it('uses first-person release copy when the cited publisher passage establishes its feature and product', () => {
+      const prior = 'On March 1, 2020, Linear CSV export entered private beta.';
+      const current = 'On April 2, 2020, we released CSV export to all customers.';
+      const result = draft([{ original: `${prior} ${current}`, excerpt: prior, summary: 'Export rows to CSV.' }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: current } });
+      expect(draft([{ original: prior }, { original: current, external: true }]).features).toEqual([]);
     });
 
     it('rejects a primary availability citation that contradicts the actual release scope', () => {
@@ -2816,6 +2839,16 @@ describe('ProductResearchService.buildDraftValidator', () => {
         ]);
       expect(result(audience).features).toEqual([]);
       expect(result('teams').features[0]?.availability?.stage).toBe('RELEASED');
+    });
+
+    it('does not resolve a beta when the release serves a different account age cohort', () => {
+      const prior = 'On March 1, 2020, Linear CSV export entered private beta for accounts created after January 1.';
+      const current =
+        'On April 2, 2020, Linear released CSV export, allowing only accounts created before January 1 to use the feature.';
+      const result = (original: string) => draft([{ original: prior, summary: 'Export issue rows.' }, { original }]);
+      expect(result(current).features).toEqual([]);
+      expect(result(current).heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+      expect(result(release).features[0]?.availability?.stage).toBe('RELEASED');
     });
 
     it.each(['100% of customers', '100 percent of customers', '100.0 percent of customers', 'all accounts'])(

@@ -207,7 +207,7 @@ const invitedCapability = new RegExp(
   'iu'
 );
 const partialCohort = String.raw`(?:(?:the )?(?:first|initial) ${rolloutCohortSize}|(?:[1-9]?\d(?:\.\d+)?\s*(?:%|percent|per cent)|a (?:subset|fraction|handful|small group)) of)`;
-const restrictedAudience = String.raw`(?:(?:only |just )?${partialCohort} ${capabilityActor}|(?:only )?(?:invited|selected|approved) ${capabilityActor}|${capabilityActor} (?:(?:with|holding|who (?:has|have|holds?|receives?|received)) (?:an? |the )?invitation|who (?:is|are|was|were) invited))`;
+const restrictedAudience = String.raw`(?:(?:only |just )?${partialCohort} ${capabilityActor}|(?:only )?(?:invited|selected|approved) ${capabilityActor}|(?:only |just )?${capabilityActor} (?:(?:with|holding|who (?:has|have|holds?|receives?|received)) (?:an? |the )?invitation|who (?:is|are|was|were) invited|(?:created|opened|registered|established|set up) (?:before|after|since|on or before|on or after)))`;
 const restrictedCapabilityAudience = new RegExp(String.raw`^${restrictedAudience}\b`, 'iu');
 const restrictedRolloutAudience = new RegExp(String.raw`\b(?:to|for) ${restrictedAudience}\b`, 'iu');
 const scopedRole = String.raw`(?:(?:workspace|account) )?${roleNoun}`;
@@ -311,7 +311,6 @@ const historicalBeta = new RegExp(
   String.raw`\b(?:was|were) (?:previously )?in (?:${betaProgram}|(?:(?:private|public) )?preview)\b`,
   'iu'
 );
-const betaAccessPhase = new RegExp(String.raw`\b(?:in|during|as part of) ${betaProgram}\b`, 'iu');
 const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
 const releaseClauseBoundary = new RegExp(contrast.source + '|\\s*;\\s*', 'iu');
 function formerAccess(statement: string): boolean {
@@ -320,10 +319,11 @@ function formerAccess(statement: string): boolean {
   if (!predicate || contrast.test(statement)) return false;
   // A current restriction can appear before or after a mention of former access.
   const after = statement.slice(predicate.index + predicate[0].length);
-  if (/[;:]|\b(?:now|currently|at present|no longer)\b/iu.test(after) || betaAccessPhase.test(after)) return false;
+  if (/[;:]|\b(?:now|currently|at present|no longer)\b/iu.test(after)) return false;
   const coordinated = after.split(/\band\b/iu).slice(1);
   if (coordinated.some(clause => /\b(?:is|are|has|have|can|may|must|remains?|requires?|needs?)\b/iu.test(clause)))
     return false;
+  if (classifyResearchFeatureAvailability(statement) === 'LIMITED_BETA') return false;
   const subject = normalizeDayFirstDate(statement.slice(0, predicate.index)).replace(leadingDate, '').toLowerCase();
   return !/[,;:]|\b(?:now|currently|requires?)\b/u.test(subject) && subject.search(subjectVerb) < 0;
 }
@@ -1866,6 +1866,7 @@ function findFeatureRelease(excerpt: string, featureName: string, products: read
 
 type ClassifiedExcerpt = EventChronology & {
   excerpt: string;
+  releaseProof?: string;
   stage: ResearchFeatureAvailability['stage'] | undefined;
   scopeExcerpt?: string;
   separatePassage?: true;
@@ -2243,6 +2244,8 @@ function sourceContexts(
     : undefined;
   return [source.title, source.snippet, ...source.extraSnippets].flatMap(passage => {
     const text = normalizeReviewedResearchText(passage);
+    const firstQuote = anchor.excerpt ? text.indexOf(anchor.excerpt) : -1;
+    const containsQuote = firstQuote >= 0;
     const segmentationInput = maskCalendarAbbreviationStops(text);
     const segments = Array.from(sentences.segment(segmentationInput));
     const parts = segments.map(item => text.slice(item.index, item.index + item.segment.length).trim());
@@ -2263,9 +2266,16 @@ function sourceContexts(
     const scopeParts = parts.map((part, index) =>
       stages[index] === 'LIMITED_BETA' ? (betaInMixedAvailability(part, featureName) ?? part) : part
     );
-    const releaseProofs = parts.map((part, index) =>
-      stages[index] === 'RELEASED' ? findFeatureRelease(part, featureName, productNames) : undefined
-    );
+    const releaseProofs = parts.map((part, index) => {
+      if (stages[index] !== 'RELEASED') return;
+      const publisherSubject =
+        targetSource &&
+        containsQuote &&
+        index > 0 &&
+        /^we\b/u.test(normalizeSentence(part)) &&
+        namesFeature(parts[index - 1]!, true);
+      return findFeatureRelease(part, featureName, publisherSubject ? [...productNames, 'we'] : productNames)?.trim();
+    });
     const related = parts.map(
       (part, index) =>
         betaFeatures[index] === 'TARGET' ||
@@ -2373,8 +2383,6 @@ function sourceContexts(
       }
       return start;
     };
-    const firstQuote = anchor.excerpt ? text.indexOf(anchor.excerpt) : -1;
-    const containsQuote = firstQuote >= 0;
     const citedTitle = targetSource && passage === source.title;
     const contextHolds = parts.flatMap<ClassifiedExcerpt>((sentence, index) => {
       const stage = stages[index];
@@ -2484,7 +2492,17 @@ function sourceContexts(
     const exactContexts = segments.flatMap<ClassifiedExcerpt>((segment, index) => {
       const quoteStart = text.indexOf(anchor.excerpt, segment.index);
       const startsWithCitation = quoteStart >= 0 && quoteStart < segment.index + segment.segment.length;
-      const verifiedReleaseInCitedPassage = targetSource && citesFeatureContext && !!releaseProofs[index];
+      const followsInterveningHold =
+        citedStage === 'RELEASED' &&
+        related[firstCitedIndex] &&
+        stages
+          .slice(firstCitedIndex + 1, index)
+          .some(
+            (phase, offset) =>
+              (phase === 'LIMITED_BETA' || phase === 'PLANNED') && related[firstCitedIndex + 1 + offset]
+          );
+      const verifiedReleaseInCitedPassage =
+        targetSource && !!releaseProofs[index] && (citesFeatureContext || followsInterveningHold);
       if (!startsWithCitation && !verifiedReleaseInCitedPassage) return [];
       const sentence = parts[index]!;
       const detected = stages[index];
@@ -2508,7 +2526,7 @@ function sourceContexts(
         ];
       }
 
-      const proof = stage === 'RELEASED' ? findFeatureRelease(sentence, featureName, productNames)?.trim() : undefined;
+      const proof = stage === 'RELEASED' ? releaseProofs[index] : undefined;
       let releaseStart = index;
       let releaseEnd = index + 1;
       if (proof) {
@@ -2622,6 +2640,7 @@ function sourceContexts(
         {
           excerpt: quote(releaseStart, releaseEnd),
           eventExcerpt: sentence,
+          releaseProof: proof,
           scopeExcerpt: releaseScope,
           titleReleaseDate: proof ? titleReleaseDate : undefined,
           stage,
@@ -2749,7 +2768,8 @@ export function determineResearchFeatureAvailability(
       };
     } else {
       const proofs = releaseContexts.flatMap(context => {
-        const proof = findFeatureRelease(context.eventExcerpt, featureName, productNames)?.trim();
+        const proof =
+          context.releaseProof ?? findFeatureRelease(context.eventExcerpt, featureName, productNames)?.trim();
         return proof ? [{ context, proof }] : [];
       });
       if (proofs.length === releaseContexts.length) {
