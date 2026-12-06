@@ -2,7 +2,7 @@ import DOMPurify from 'isomorphic-dompurify';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
 const sectionIdAttribute = 'data-section-id';
-const sectionIdPattern = /^(?:legacy-[a-f0-9]{16}-[1-9][0-9]*|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
+const sectionIdPattern = /^(?:legacy-[a-f0-9]{16}-[1-9]\d*|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/;
 export const contentsId = 'magazine-contents';
 export const sectionPrefix = 'magazine-section-';
 
@@ -40,16 +40,18 @@ export function prepareMagazineEditorContent(html: string) {
   return container.innerHTML;
 }
 
-export function renderMagazineSections(html: string, backToContents: string) {
-  const container = parseMagazineBody(html);
-
+function removeReservedTargets(container: HTMLElement) {
   for (const element of container.querySelectorAll('[id], [name]')) {
     for (const attribute of ['id', 'name']) {
       const value = element.getAttribute(attribute);
       if (value === contentsId || value?.startsWith(sectionPrefix)) element.removeAttribute(attribute);
     }
   }
+}
 
+export function renderMagazineSections(html: string, backToContents: string) {
+  const container = parseMagazineBody(html);
+  removeReservedTargets(container);
   const headings = identifySections(container, html);
   const tokenCounts = new Map<string, number>();
   for (const heading of headings) {
