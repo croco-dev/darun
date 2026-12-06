@@ -1,5 +1,5 @@
 import { Fragment, type Node, Slice } from '@tiptap/pm/model';
-import { Plugin, type Transaction } from '@tiptap/pm/state';
+import { Plugin, Selection, type Transaction } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';
 import { Extension } from '@tiptap/react';
 
@@ -67,6 +67,21 @@ export const HeadingAnchors = Extension.create<{ prepareContent: (html: string) 
           transformPasted(slice, view) {
             if (view.dragging) return slice;
             return new Slice(stripPastedIds(slice.content), slice.openStart, slice.openEnd);
+          },
+          handlePaste(view, _event, slice) {
+            const { selection } = view.state;
+            const { $from } = selection;
+            if (!selection.empty || $from.parent.type.name !== 'heading' || $from.parentOffset !== 0) return false;
+            if (slice.content.childCount < 2 && slice.content.firstChild?.type.name !== 'heading') return false;
+
+            const index = $from.index(-1);
+            if (!$from.node(-1).canReplace(index, index, slice.content)) return false;
+
+            const position = $from.before();
+            const tr = view.state.tr.insert(position, slice.content);
+            tr.setSelection(Selection.near(tr.doc.resolve(position + slice.content.size), -1));
+            view.dispatch(tr.setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
+            return true;
           },
         },
         appendTransaction(transactions, oldState, state) {

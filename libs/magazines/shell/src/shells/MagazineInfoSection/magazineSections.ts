@@ -63,6 +63,7 @@ export function renderMagazineSections(html: string, backToContents: string) {
     const token = heading.getAttribute(sectionIdAttribute);
     const label = heading.textContent?.replace(/\s+/g, ' ').trim();
     if (!label || !token || !sectionIdPattern.test(token) || tokenCounts.get(token) !== 1) continue;
+    if (heading.closest('[hidden], [aria-hidden="true"]')) continue;
 
     const id = sectionPrefix + token;
     if (heading.id) {

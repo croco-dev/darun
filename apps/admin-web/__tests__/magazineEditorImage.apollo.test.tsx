@@ -180,11 +180,11 @@ it('keeps published section IDs after inserting a pasted heading and deleting th
   const editor = editorOf(view.container);
   const core = editor.editor;
   vi.spyOn(core.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
-  act(() => void core.commands.setTextSelection(1));
+  act(() => void core.commands.setTextSelection(core.state.doc.child(0).nodeSize + 1));
   fireEvent.paste(editor, {
     clipboardData: {
       getData: (type: string) =>
-        type === 'text/html' ? `<p>새 도입</p><h2 data-section-id="${secondId}">새 절</h2><p>새 본문</p>` : '',
+        type === 'text/html' ? `<h2 data-section-id="${secondId}">새 절</h2><p>새 본문</p>` : '',
     },
   });
   const [newId] = headingIds(editor);

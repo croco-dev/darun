@@ -241,9 +241,13 @@ describe('published magazine reading', () => {
   });
 
   it('omits the contents for an article without any named sections', async () => {
-    await show('<p>Article text</p><h2><br></h2>');
+    await show(
+      '<p>Article text</p><h2><br></h2><h2 hidden>Archived section</h2>' +
+        '<div hidden><h2>Unreleased section</h2></div>'
+    );
     expect(screen.queryByRole('navigation', { name: '목차' })).toBeNull();
     expect(screen.getByText('Article text')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '목차로 돌아가기' })).toBeNull();
   });
 
   it('removes executable HTML while preserving safe article content', async () => {
