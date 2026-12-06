@@ -136,13 +136,31 @@ it.each([null, '여러 팀원이 함께 원고를 편집합니다.'])(
   }
 );
 
+it('요약에 공통어가 없어도 이름의 역할을 나타내는 단어가 여러 개 겹치면 후보로 보여준다', async () => {
+  const { proposal } = await mount(
+    [{ id: 'collaboration', name: '공동 문서 편집', summary: '한 원고를 팀원들과 동시에 수정할 수 있습니다.' }],
+    [{ name: '실시간 협업 문서 편집', summary: '여러 사람이 함께 같은 문서에 변경 사항을 입력합니다.' }]
+  );
+  const candidates = within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' });
+
+  expect(within(candidates).getByText('이름에 공통으로 쓰인 말 · 문서, 편집')).toBeTruthy();
+});
+
 it.each([
   { existing: { name: 'C++', summary: null }, suggestion: { name: 'C#', summary: '언어 도구' } },
   {
     existing: { name: 'C++ SDK', summary: 'C++ SDK를 지원합니다.' },
     suggestion: { name: 'C# SDK', summary: 'C# SDK를 지원합니다.' },
   },
-])('이름과 요약의 기호를 보존해 서로 다른 기술을 구분한다', async ({ existing, suggestion }) => {
+  {
+    existing: { name: 'C SDK', summary: 'C SDK를 지원합니다.' },
+    suggestion: { name: 'R SDK', summary: 'R SDK를 지원합니다.' },
+  },
+  {
+    existing: { name: 'C SDK', summary: 'SDK를 지원합니다.' },
+    suggestion: { name: 'R SDK', summary: 'SDK를 지원합니다.' },
+  },
+])('이름과 요약의 표기를 보존해 서로 다른 기술을 구분한다', async ({ existing, suggestion }) => {
   const { proposal } = await mount([{ id: 'cpp', ...existing }], [suggestion]);
 
   expect(within(proposal(0)).queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();
@@ -190,10 +208,35 @@ it.each(['워크플로 자동화', '워크플로를 자동화합니다.'])(
 );
 
 it.each([
-  ['사용자는 오디오 파일을 편집할 수 있습니다.', '사용자는 여러 명과 문서를 함께 편집할 수 있습니다.'],
-  ['오디오 음향을 실시간으로 편집할 수 있습니다.', '문서를 실시간으로 편집할 수 있습니다.'],
-])('동명 기능의 다른 설명 %s을 제안 %s과 구분한다', async (existingSummary, proposalSummary) => {
-  const name = '실시간 협업 편집';
+  [
+    '실시간 협업 편집',
+    '사용자는 오디오 파일을 편집할 수 있습니다.',
+    '사용자는 여러 명과 문서를 함께 편집할 수 있습니다.',
+  ],
+  ['실시간 협업 편집', '오디오 음향을 실시간으로 편집할 수 있습니다.', '문서를 실시간으로 편집할 수 있습니다.'],
+  [
+    '빠른 실행',
+    '설정 메뉴에서 채팅방을 바로 열 수 있습니다.',
+    '설정 메뉴에서 비용 보고서를 바로 내려받을 수 있습니다.',
+  ],
+  [
+    '빠른 실행',
+    '관리자 설정 화면에서 채팅방을 바로 열 수 있습니다.',
+    '관리자 설정 화면에서 비용 보고서를 바로 내려받을 수 있습니다.',
+  ],
+  [
+    '빠른 실행',
+    '관리자 설정 화면에서는 채팅방을 바로 열 수 있습니다.',
+    '관리자 설정 화면에서는 비용 보고서를 바로 내려받을 수 있습니다.',
+  ],
+  ['빠른 실행', '채팅방을 클릭 두 번으로 열 수 있습니다.', '비용 보고서를 클릭 두 번으로 내려받을 수 있습니다.'],
+  ['파일 변환', 'PNG를 PDF로 변환합니다.', 'PDF를 PNG로 변환합니다.'],
+  [
+    '접근 제한',
+    '외부 팀의 공유 문서 접근을 기본적으로 허용합니다.',
+    '외부 팀의 공유 문서 접근을 기본적으로 허용하지 않습니다.',
+  ],
+])('동명 기능 %s의 기존 요약 %s과 새 요약 %s을 구분한다', async (name, existingSummary, proposalSummary) => {
   const { proposal } = await mount(
     [{ id: 'audio-edit', name, summary: existingSummary }],
     [{ name, summary: proposalSummary }]
@@ -201,8 +244,82 @@ it.each([
   const group = within(proposal(0));
 
   expect(group.queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();
-  expect(group.getByRole('option', { name: '실시간 협업 편집 수정' })).toBeTruthy();
+  expect(group.getByRole('option', { name: `${name} 수정` })).toBeTruthy();
 });
+
+it.each([
+  ['파일 변환.', '파일 변환'],
+  ['파일 변환 기능', '파일 변환'],
+  ['PNG PDF 변환', 'PDF PNG 변환'],
+])('이름 %s과 %s의 요약에 있는 변환 방향을 구분한다', async (existingName, proposalName) => {
+  const { proposal } = await mount(
+    [{ id: 'png-to-pdf', name: existingName, summary: 'PNG를 PDF로 변환합니다.' }],
+    [{ name: proposalName, summary: 'PDF를 PNG로 변환합니다.' }]
+  );
+
+  expect(within(proposal(0)).queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();
+});
+
+it.each([
+  ['PDF에서 PNG로 변환', 'PNG에서 PDF로 변환'],
+  ['PNG 이미지 변환', 'PDF 형식 변환'],
+])('제안 %s과 기존 기능 %s의 변환 방향을 요약에서 비교한다', async (name, reverseName) => {
+  const { proposal } = await mount(
+    [
+      { id: 'forward', name: 'PDF의 PNG 내보내기', summary: 'PDF를 PNG로 변환합니다.' },
+      { id: 'reverse', name: reverseName, summary: 'PNG를 PDF로 변환합니다.' },
+    ],
+    [{ name, summary: 'PDF를 PNG로 변환합니다.' }]
+  );
+  const candidates = within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' });
+
+  expect(within(candidates).getByRole('button', { name: 'PDF의 PNG 내보내기 수정 대상으로 선택' })).toBeTruthy();
+  expect(within(candidates).queryByText(reverseName)).toBeNull();
+});
+
+it.each([
+  ['PDF 파일을 PNG로 변환합니다.', 'PNG 파일을 PDF로 변환합니다.'],
+  ['PDF에서 PNG로 변환합니다.', 'PNG에서 PDF로 변환합니다.'],
+  ['PDF를 PNG로 변환합니다.', '(PNG를 PDF로 변환합니다.)'],
+])('요약 %s과 %s의 변환 방향을 구분한다', async (summary, reverseSummary) => {
+  const { proposal } = await mount(
+    [
+      { id: 'forward', name: 'PDF의 PNG 내보내기', summary },
+      { id: 'reverse', name: 'PNG 문서의 PDF 변환', summary: reverseSummary },
+    ],
+    [{ name: 'PDF에서 PNG로 변환', summary }]
+  );
+  const candidates = within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' });
+
+  expect(within(candidates).getByRole('button', { name: 'PDF의 PNG 내보내기 수정 대상으로 선택' })).toBeTruthy();
+  expect(within(candidates).queryByText('PNG 문서의 PDF 변환')).toBeNull();
+});
+
+it('기능을 설명하지 않는 공통 요약이 이름이 비슷한 후보를 밀어내지 않는다', async () => {
+  const summary = '설정 메뉴에서 사용할 수 있습니다.';
+  const unrelated = ['알림 조정', '월별 통계', '보안 로그'].map(name => ({ id: name, name, summary }));
+  const { proposal } = await mount(
+    [...unrelated, { id: 'collaboration', name: '공동 편집', summary: null }],
+    [{ name: '실시간 협업 편집', summary }]
+  );
+  const candidates = within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' });
+
+  expect(within(candidates).getAllByRole('listitem')).toHaveLength(1);
+  expect(within(candidates).getByRole('button', { name: '공동 편집 수정 대상으로 선택' })).toBeTruthy();
+});
+
+it.each(['PDF를 PNG로 변환합니다.', 'PDF를 PNG로 변환합니다'])(
+  '동명 기능과 요약 %s이 일치하면 후보로 보여준다',
+  async summary => {
+    const name = '파일 변환';
+    const { proposal } = await mount(
+      [{ id: 'pdf-to-png', name, summary: 'PDF를 PNG로 변환합니다.' }],
+      [{ name, summary }]
+    );
+
+    expect(within(proposal(0)).getByRole('button', { name: '파일 변환 수정 대상으로 선택' })).toBeTruthy();
+  }
+);
 
 it('이름이 같은 후보도 선택 버튼에서 각자의 요약으로 구분할 수 있다', async () => {
   const name = '리포트 내보내기';
@@ -213,7 +330,7 @@ it('이름이 같은 후보도 선택 버튼에서 각자의 요약으로 구분
       { id: 'csv', name, summary: csvSummary },
       { id: 'pdf', name, summary: pdfSummary },
     ],
-    [{ name, summary: '고객별 월간 지표 CSV PDF' }]
+    [{ name: '월간 리포트 내보내기', summary: '고객별 월간 지표 CSV PDF' }]
   );
   const group = within(proposal(0));
   const options = { name: '리포트 내보내기 수정 대상으로 선택' };
