@@ -19,6 +19,7 @@ import type {
 } from '@darun/products-domain';
 import {
   ProductMutationResolver,
+  ProductQueryResolver,
   ProductResearchMutationResolver,
   ProductFeatureComparisonResolver,
   ProductScreenshotOrderMutationResolver,
@@ -229,7 +230,15 @@ beforeAll(async () => {
     } as PostgresqlVisualGuides,
     undefined as never
   );
+  const productSearch = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
+    searchProductUseCase: {
+      async execute({ query }: { query: string }) {
+        throw new Error(`Synthetic lookup unavailable: ${query.trim()}`);
+      },
+    },
+  });
   const resolvers = new Map<Function, object>([
+    [ProductQueryResolver, productSearch],
     [ProductResearchMutationResolver, research],
     [AdminCategoryDictionaryResolver, dictionary],
     [AdminProductCategoriesResolver, categorySelection],
@@ -279,6 +288,7 @@ beforeAll(async () => {
         TranslationQueryResolver,
         ExistingProductCandidatesResolver,
         ProductMutationResolver,
+        ProductQueryResolver,
         ProductResearchMutationResolver,
         AdminCompanyCorrectionsResolver,
         FeatureMutationResolver,
@@ -1337,6 +1347,38 @@ it.each(['variables', 'inline', 'default'] as const)('교정문의 %s 입력을 
   expect(events).toHaveLength(1);
   expect(events[0].exception?.values?.[0].value).toContain('Synthetic translation storage failure');
   expect(JSON.stringify(events[0])).not.toContain(draft);
+});
+
+it.each(['variables', 'inline'] as const)('공개 상품 검색의 %s 검색어를 오류 진단에서 가린다', async encoding => {
+  const term = `교정 후보 ${randomUUID()}`;
+  const input = ` ${term} `;
+  const body =
+    encoding === 'variables'
+      ? {
+          query: 'query KeyboardSearch($candidate: String!) { result: searchProducts(query: $candidate) { name } }',
+          variables: { candidate: input },
+        }
+      : { query: `query KeyboardSearch { result: searchProducts(query: ${JSON.stringify(input)}) { name } }` };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => [] }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+      path: ['result'],
+      extensions: { code: 'INTERNAL_SERVER_ERROR' },
+    });
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('KeyboardSearch');
+  expect(events[0].exception?.values?.[0].value).toContain('Synthetic lookup unavailable');
+  expect(JSON.stringify(events[0])).not.toContain(term);
 });
 
 it.each([

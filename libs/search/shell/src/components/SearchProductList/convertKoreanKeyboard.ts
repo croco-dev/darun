@@ -51,12 +51,12 @@ function syllableKeys(syllable: string): string {
 
 export function convertKoreanKeyboard(query: string): string | null {
   const normalized = query.normalize();
-  if (/[A-Za-z]/.test(normalized) && /^[A-Za-z\d .&+_-]+$/.test(normalized)) {
+  if (/[A-Za-z]/.test(normalized) && /^[A-Za-z\d \p{P}\p{S}]+$/u.test(normalized)) {
     const parts = normalized.split(/([A-Za-z]+)/).map(part => (/[A-Za-z]/.test(part) ? composeWord(part) : part));
     return parts.includes(null) ? null : parts.join('');
   }
 
-  if (/[가-힣ㄱ-ㅣ]/.test(normalized) && /^[가-힣ㄱ-ㅣ\d .&+_-]+$/.test(normalized)) {
+  if (/[가-힣ㄱ-ㅣ]/.test(normalized) && /^[가-힣ㄱ-ㅣ\d \p{P}\p{S}]+$/u.test(normalized)) {
     return normalized.replace(/[가-힣ㄱ-ㅣ]/g, character =>
       character >= '가' ? syllableKeys(character) : JAMO_KEYS[character.charCodeAt(0) - 'ㄱ'.charCodeAt(0)]
     );

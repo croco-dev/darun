@@ -107,7 +107,7 @@ function redactSensitiveArguments(
   const trimmedFieldVariables = new Set<string>();
   const lookupUrlVariables = new Set<string>();
   const boundedIdentifierVariables = new Set<string>();
-  const boundedSynonymVariables = new Set<string>();
+  const boundedSearchTextVariables = new Set<string>();
   const guideDraftVariables = new Set<string>();
   const secrets = new Set<string>();
   const propertyNames = new Set<string>();
@@ -156,7 +156,7 @@ function redactSensitiveArguments(
       collectSecret(id);
     }
   };
-  const collectBoundedSynonymText = (value: unknown) => {
+  const collectBoundedSearchText = (value: unknown) => {
     collectBoundedIdentifier(value);
     if (identifierBudget.exceeded) return;
     for (const item of Array.isArray(value) ? value : [value]) {
@@ -205,7 +205,7 @@ function redactSensitiveArguments(
       },
       Variable(node) {
         (boundedIdentifiers ? boundedIdentifierVariables : secretVariables).add(node.name.value);
-        if (collectValue === collectBoundedSynonymText) boundedSynonymVariables.add(node.name.value);
+        if (collectValue === collectBoundedSearchText) boundedSearchTextVariables.add(node.name.value);
         if (collectVariables) collectValue(variables?.[node.name.value]);
       },
     });
@@ -263,7 +263,7 @@ function redactSensitiveArguments(
     if (name === 'evidenceIds') {
       if (value != null) collectBoundedIdentifier(value);
     } else if (name === 'terms') {
-      if (value != null) collectBoundedSynonymText(value);
+      if (value != null) collectBoundedSearchText(value);
     } else {
       collectTrimmedValue(value);
     }
@@ -297,7 +297,7 @@ function redactSensitiveArguments(
       if (field.name.value === 'evidenceIds') {
         collectLiteralOccurrences(field.value, collectBoundedIdentifier, true);
       } else if (field.name.value === 'terms') {
-        collectLiteralOccurrences(field.value, collectBoundedSynonymText, true);
+        collectLiteralOccurrences(field.value, collectBoundedSearchText, true);
       } else {
         if (field.value.kind === Kind.VARIABLE) trimmedFieldVariables.add(field.value.name.value);
         collectLiteralOccurrences(field.value, collectTrimmedValue);
@@ -327,7 +327,9 @@ function redactSensitiveArguments(
       const privateSynonymDraft =
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
-      const privateSynonymQueries = node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview';
+      const privateSearchText =
+        (node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview') ||
+        (node.name.value === 'query' && fieldName === 'searchProducts');
       const privateEditorialDraft =
         node.name.value === 'draft' && (fieldName === 'saveVisualGuide' || fieldName === 'saveScreenshotComparison');
       const privateInputFields =
@@ -346,13 +348,13 @@ function redactSensitiveArguments(
         !privateConditions &&
         !lookupUrl &&
         !privateIdentifiers &&
-        !privateSynonymQueries &&
+        !privateSearchText &&
         !privateEditorialDraft &&
         !Object.prototype.hasOwnProperty.call(SECRET_ARGUMENTS, node.name.value)
       )
         return;
-      if (privateSynonymQueries) {
-        collectLiteralOccurrences(node.value, collectBoundedSynonymText, true);
+      if (privateSearchText) {
+        collectLiteralOccurrences(node.value, collectBoundedSearchText, true);
       } else if (privateIdentifiers) {
         const active = operationName ? (activeDefinitions ??= collectActiveDefinitions(document, operationName)) : null;
         const inActiveOperation =
@@ -387,7 +389,7 @@ function redactSensitiveArguments(
           (node.type.kind === Kind.NON_NULL_TYPE && node.type.type.kind === Kind.LIST_TYPE) ||
           !isSecret)
       ) {
-        const collect = boundedSynonymVariables.has(name) ? collectBoundedSynonymText : collectBoundedIdentifier;
+        const collect = boundedSearchTextVariables.has(name) ? collectBoundedSearchText : collectBoundedIdentifier;
         collectLiteralOccurrences(node.defaultValue, collect, true);
       } else if (guideDraftVariables.has(name)) {
         collectGuideDraftLiteral(node.defaultValue);

@@ -7,7 +7,7 @@ import { ProductCard, getCategoryIcon } from '@darun/products-shell';
 import {
   CompactCategoriesForSearchProductListDocument,
   CompactTrendingPreviewForSearchProductListDocument,
-  SearchProductsOnSearchProductListDocument,
+  SearchProductsOnSearchProductFieldDocument,
 } from '@darun/provider-graphql';
 import { Button, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
@@ -268,13 +268,13 @@ function EmptySearchResults({ query }: { query: string }) {
 function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
   const locale = useLocale();
   const t = useTranslations('Search');
-  const { data, dataState, error, loading } = useQuery(SearchProductsOnSearchProductListDocument, {
-    // The Korean locale returns the original product names used by the search index.
-    variables: { query: candidate, locale: 'ko' },
+  const normalizedCandidate = candidate.toLowerCase();
+  const { data, dataState, error, loading } = useQuery(SearchProductsOnSearchProductFieldDocument, {
+    // The default locale returns the original names used by the search index.
+    variables: { query: normalizedCandidate },
     fetchPolicy: 'no-cache',
     context: { queryDeduplication: false },
   });
-  const normalizedCandidate = candidate.toLowerCase();
   const match =
     dataState === 'complete' && !loading && !error
       ? data.searchProducts.find(product => product.name.trim().normalize().toLowerCase() === normalizedCandidate)
