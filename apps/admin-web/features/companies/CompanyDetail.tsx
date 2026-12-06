@@ -2,14 +2,16 @@
 
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
-import { useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   AdminCompanyDetailOnCompanyDetailDocument,
   AdminCompanyMergeReceiptOnCompanyDetailDocument,
+  AdminCompanyOlderCorrectionsOnCompanyDetailDocument,
   CompanyCorrectionFieldsFragmentDoc,
   CorrectAdminCompanyOnCompanyDetailDocument,
   useFragment as readCorrection,
   type AdminCompanyDetailOnCompanyDetailQuery,
+  type CompanyCorrectionFieldsFragment,
   type CompanyMergeReceiptFieldsFragment,
 } from '@darun/provider-graphql';
 import { Button, formatCalendarDate, formatDate } from '@darun/ui';
@@ -86,6 +88,15 @@ gql`
     }
   }
 
+  query AdminCompanyOlderCorrectionsOnCompanyDetail($id: ID!, $beforeVersion: Int!) {
+    adminCompanyOlderCorrections(id: $id, beforeVersion: $beforeVersion) {
+      corrections {
+        ...CompanyCorrectionFields
+      }
+      hasMore
+    }
+  }
+
   mutation CorrectAdminCompanyOnCompanyDetail($input: CorrectAdminCompanyInput!) {
     correctAdminCompany(input: $input) {
       company {
@@ -113,6 +124,7 @@ const impactChangedMessage = '연결된 서비스 목록이나 공개 상태가 
 const impactReadError = '연결된 서비스를 다시 확인하지 못했습니다. 다시 시도해 주세요.';
 const visibilityUnavailableMessage = '연결된 서비스의 공개 상태를 불러오지 못했습니다. 공개 상태를 다시 확인해 주세요.';
 const mergeReceiptFields = new Set(['adminCompanyMergeReceipt']);
+const recentCorrectionLimit = 50;
 
 function hasUnknownProductVisibility(detail: Detail) {
   return detail.linkedProducts.some(product => product.publishedAt != null && product.visibilityPaused == null);
@@ -210,7 +222,11 @@ export function CompanyDetail({ id }: { id: string }) {
           )}
         </>
       )}
-      <CompanyCorrectionHistory corrections={result.adminCompanyDetail.corrections} />
+      <CompanyCorrectionHistory
+        key={result.adminCompanyDetail.company.id}
+        companyId={result.adminCompanyDetail.company.id}
+        corrections={result.adminCompanyDetail.corrections}
+      />
     </div>
   );
 }
@@ -322,7 +338,7 @@ function CompanyCorrectionForm({
                 ...existing.adminCompanyDetail,
                 company,
                 version,
-                corrections: [correction, ...existing.adminCompanyDetail.corrections].slice(0, 50),
+                corrections: [correction, ...existing.adminCompanyDetail.corrections].slice(0, recentCorrectionLimit),
               },
             };
           });
@@ -452,34 +468,119 @@ function CompanyCorrectionForm({
   );
 }
 
-function CompanyCorrectionHistory({ corrections }: { corrections: Detail['corrections'] }) {
+type CorrectionRange = { newestVersion: number; oldestVersion: number };
+
+function mergeCorrectionRanges(ranges: CorrectionRange[]) {
+  const merged: CorrectionRange[] = [];
+  for (const range of ranges.sort((a, b) => b.newestVersion - a.newestVersion)) {
+    const previous = merged.at(-1);
+    if (!previous || range.newestVersion < previous.oldestVersion - 1) {
+      merged.push({ ...range });
+    } else {
+      previous.oldestVersion = Math.min(previous.oldestVersion, range.oldestVersion);
+    }
+  }
+  return merged;
+}
+
+function CompanyCorrectionHistory({
+  companyId,
+  corrections,
+}: {
+  companyId: string;
+  corrections: Detail['corrections'];
+}) {
+  const client = useApolloClient();
+  const [history, setHistory] = useState<{
+    records: Map<number, CompanyCorrectionFieldsFragment>;
+    ranges: CorrectionRange[];
+  }>();
+  const [loading, setLoading] = useState(false);
+  const [failedBeforeVersion, setFailedBeforeVersion] = useState<number>();
+  const loadingOlder = useRef(false);
+  const recent = readCorrection(CompanyCorrectionFieldsFragmentDoc, corrections);
+  const ranges = [...(history?.ranges ?? [])];
+  const newest = recent[0];
+  const oldest = recent.at(-1);
+  if (newest && oldest) {
+    ranges.push({
+      newestVersion: newest.version,
+      oldestVersion: recent.length < recentCorrectionLimit ? 1 : oldest.version,
+    });
+  }
+  const covered = mergeCorrectionRanges(ranges);
+  const oldestCovered = covered[0]?.oldestVersion ?? 1;
+  const beforeVersion = failedBeforeVersion ?? (oldestCovered > 1 ? oldestCovered : undefined);
+  const recordsByVersion = new Map(history?.records);
+  for (const correction of recent) recordsByVersion.set(correction.version, correction);
+  const records = [...recordsByVersion.values()].sort((a, b) => b.version - a.version);
+  const timeFormatter = new Intl.DateTimeFormat('ko', { timeStyle: 'short' });
+
+  async function loadOlder() {
+    if (beforeVersion === undefined || loadingOlder.current) return;
+    loadingOlder.current = true;
+    setHistory({ records: recordsByVersion, ranges: covered });
+    setLoading(true);
+    try {
+      const { data } = await client.query({
+        query: AdminCompanyOlderCorrectionsOnCompanyDetailDocument,
+        variables: { id: companyId, beforeVersion },
+        fetchPolicy: 'no-cache',
+      });
+      if (!data) throw new Error('Company correction history response is empty');
+      const page = data.adminCompanyOlderCorrections;
+      const older = readCorrection(CompanyCorrectionFieldsFragmentDoc, page.corrections);
+      const oldestCoveredByPage = page.hasMore ? older.at(-1)?.version : 1;
+      if (oldestCoveredByPage === undefined) throw new Error('Company correction page has no cursor');
+      const coveredPage = { newestVersion: beforeVersion - 1, oldestVersion: oldestCoveredByPage };
+      const updatedRecords = new Map(recordsByVersion);
+      for (const correction of older) updatedRecords.set(correction.version, correction);
+      setHistory({
+        records: updatedRecords,
+        ranges: mergeCorrectionRanges([...covered, coveredPage]),
+      });
+      setFailedBeforeVersion(undefined);
+    } catch {
+      setFailedBeforeVersion(beforeVersion);
+    } finally {
+      loadingOlder.current = false;
+      setLoading(false);
+    }
+  }
+
   return (
     <AdminPanel className="space-y-3 p-4">
-      <h2 className="text-lg font-semibold">최근 정정 이력</h2>
-      {corrections.length === 0 ? (
+      <h2 className="text-lg font-semibold">정정 이력</h2>
+      {records.length === 0 ? (
         <p>정정 이력이 없습니다.</p>
       ) : (
-        <ol className="space-y-4">
-          {corrections.map(record => {
-            const correction = readCorrection(CompanyCorrectionFieldsFragmentDoc, record);
-            return (
-              <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
-                <p className="font-medium">
-                  {formatDate(correction.correctedAt)} ·{' '}
-                  {new Intl.DateTimeFormat('ko', { timeStyle: 'short' }).format(new Date(correction.correctedAt))}
-                </p>
-                <p className="break-all text-sm">관리자 {correction.actorId}</p>
-                <CompanyChanges before={correction.previous} after={correction.current} />
-                {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
-                {correction.referenceUrl && (
-                  <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
-                    정정 근거
-                  </a>
-                )}
-              </li>
-            );
-          })}
+        <ol className="space-y-4" aria-busy={loading}>
+          {records.map(correction => (
+            <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
+              <p className="font-medium">
+                {formatDate(correction.correctedAt)} · {timeFormatter.format(new Date(correction.correctedAt))}
+              </p>
+              <p className="break-all text-sm">관리자 {correction.actorId}</p>
+              <CompanyChanges before={correction.previous} after={correction.current} />
+              {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
+              {correction.referenceUrl && (
+                <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
+                  정정 근거
+                </a>
+              )}
+            </li>
+          ))}
         </ol>
+      )}
+      {failedBeforeVersion !== undefined && !loading && <p role="alert">이전 정정 이력을 불러오지 못했습니다.</p>}
+      {beforeVersion !== undefined && (
+        <Button type="button" disabled={loading} onClick={() => void loadOlder()}>
+          {loading
+            ? '이전 정정 이력 불러오는 중'
+            : failedBeforeVersion !== undefined
+              ? '이전 정정 이력 다시 불러오기'
+              : '이전 정정 이력 더 보기'}
+        </Button>
       )}
     </AdminPanel>
   );

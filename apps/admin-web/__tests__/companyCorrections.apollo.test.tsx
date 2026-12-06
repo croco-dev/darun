@@ -10,7 +10,9 @@ import {
   AdminCompanyDetailOnCompanyDetailDocument,
   AdminCompanyMergeReceiptOnCompanyDetailDocument,
   AllCompaniesOnAllCompanyListTableDocument,
+  CompanyCorrectionFieldsFragmentDoc,
   CorrectAdminCompanyOnCompanyDetailDocument,
+  makeFragmentData,
   TempProductBySlugOnProductCompanyInfoDocument,
 } from '@darun/provider-graphql';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -26,6 +28,138 @@ function unmergedCompany(id: string) {
     result: { data: { adminCompanyMergeReceipt: null } },
   };
 }
+
+it('이전 정정 이력 조회에 실패해도 같은 버전에서 재시도하고, 새 정정이 도착해도 읽은 기록을 보존한다', async () => {
+  const company = { __typename: 'Company', id: 'company', name: '회사', type: '', address: '', startAt: null } as const;
+  const values = {
+    __typename: 'AdminCompanyCorrectionValues',
+    name: '회사',
+    type: '',
+    address: '',
+    startAt: null,
+  } as const;
+  const records = (from: number, to: number) =>
+    Array.from({ length: from - to + 1 }, (_, index) => {
+      const version = from - index;
+      return makeFragmentData(
+        {
+          __typename: 'AdminCompanyCorrection',
+          version,
+          actorId: 'fixture-actor',
+          memo: `정정 메모 ${version}`,
+          referenceUrl: `https://example.com/records/${version}`,
+          correctedAt: '2026-11-01T00:00:00.000Z',
+          previous: values,
+          current: values,
+        },
+        CompanyCorrectionFieldsFragmentDoc
+      );
+    });
+  const detailData = (version: number) => ({
+    adminCompanyDetail: {
+      __typename: 'AdminCompanyDetail',
+      company,
+      version,
+      linkedProductRevision: 'fixture',
+      linkedProducts: [],
+      corrections: records(version, version - 49),
+    },
+  });
+  const pageRequests: unknown[] = [];
+  let completeRetry: (() => void) | undefined;
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === 'AdminCompanyDetailOnCompanyDetail') {
+            observer.next({ data: detailData(103) });
+          } else if (operation.operationName === 'AdminCompanyMergeReceiptOnCompanyDetail') {
+            observer.next({ data: { adminCompanyMergeReceipt: null } });
+          } else if (operation.operationName === 'AdminCompanyOlderCorrectionsOnCompanyDetail') {
+            pageRequests.push(operation.variables);
+            if (pageRequests.length === 1) {
+              observer.error(new Error('Fixture network error'));
+              return;
+            }
+            const sendPage = (from: number, to: number, hasMore: boolean) => {
+              observer.next({
+                data: {
+                  adminCompanyOlderCorrections: {
+                    __typename: 'AdminCompanyCorrectionPage',
+                    corrections: records(from, to),
+                    hasMore,
+                  },
+                },
+              });
+              observer.complete();
+            };
+            if (pageRequests.length === 2) {
+              completeRetry = () => sendPage(53, 4, true);
+              return;
+            }
+            const beforeVersion = operation.variables.beforeVersion as number;
+            sendPage(beforeVersion - 1, Math.max(beforeVersion - 50, 1), beforeVersion > 51);
+          }
+          observer.complete();
+        })
+    ),
+  });
+  const view = render(
+    <ApolloProvider client={client}>
+      <CompanyDetail id={company.id} />
+    </ApolloProvider>
+  );
+
+  try {
+    const buttonName = /이전 정정 .*보기/;
+    const button = await screen.findByRole('button', { name: buttonName });
+    const list = screen.getByRole('list');
+    expect(list.children).toHaveLength(50);
+    expect(pageRequests).toHaveLength(0);
+    fireEvent.click(button);
+    expect(await screen.findByText('이전 정정 이력을 불러오지 못했습니다.')).toBeVisible();
+    expect(list.children).toHaveLength(50);
+
+    client.writeQuery({
+      query: AdminCompanyDetailOnCompanyDetailDocument,
+      variables: { id: company.id },
+      data: detailData(104),
+    });
+    expect(await screen.findByText('정정 메모 104')).toBeVisible();
+    expect(screen.getByText('정정 메모 54')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /이전 정정 .*다시/ }));
+    await waitFor(() => expect(completeRetry).toBeDefined());
+    completeRetry!();
+    expect(await screen.findByText('정정 메모 4')).toBeVisible();
+    expect(list.children).toHaveLength(101);
+
+    client.writeQuery({
+      query: AdminCompanyDetailOnCompanyDetailDocument,
+      variables: { id: company.id },
+      data: detailData(155),
+    });
+    expect(await screen.findByText('정정 메모 155')).toBeVisible();
+    expect(screen.getByText('정정 메모 4')).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: buttonName }));
+    expect(await screen.findByText('정정 메모 105')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: buttonName }));
+    expect(await screen.findByText('정정 메모 1')).toBeVisible();
+    expect(Array.from(list.querySelectorAll('a'), link => link.getAttribute('href'))).toEqual(
+      Array.from({ length: 155 }, (_, index) => `https://example.com/records/${155 - index}`)
+    );
+    expect(pageRequests).toEqual([
+      { id: company.id, beforeVersion: 54 },
+      { id: company.id, beforeVersion: 54 },
+      { id: company.id, beforeVersion: 106 },
+      { id: company.id, beforeVersion: 4 },
+    ]);
+    expect(screen.queryByRole('button', { name: buttonName })).not.toBeInTheDocument();
+  } finally {
+    view.unmount();
+    client.stop();
+  }
+});
 
 it('회사 통합을 지원하지 않는 API에서도 바뀐 영향 목록을 확인하고 정정을 다시 제출한다', async () => {
   const company = { __typename: 'Company', id: 'company', name: '기존 회사', type: '', address: '', startAt: null };
@@ -205,7 +339,7 @@ it('구형 API에서도 회사 정보를 읽고 작성하며 공개 상태를 �
   try {
     const name = await screen.findByRole('textbox', { name: '회사 이름' });
     expect(screen.getByText('공개 상태 확인 불가')).toBeVisible();
-    expect(screen.getByRole('heading', { name: '최근 정정 이력' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '정정 이력' })).toBeVisible();
     const save = screen.getByRole('button', { name: '정정 저장' });
     fireEvent.change(name, { target: { value: '새 회사' } });
     expect(save).toBeDisabled();

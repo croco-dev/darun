@@ -1,7 +1,7 @@
 import { companies, companyCorrections, companyMerges } from '@darun/companies-datasource';
 import { findProductsLinkedToCompany } from '@darun/products-datasource';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, lt } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 
 type StoredCompany = typeof companies.$inferSelect;
@@ -10,6 +10,8 @@ type CorrectionWrite = Pick<
   typeof companyCorrections.$inferInsert,
   'previous' | 'current' | 'actorId' | 'memo' | 'referenceUrl'
 > & { startAt: Date | null };
+
+const correctionPageSize = 50;
 
 @Service()
 export class PostgresqlCompanyCorrections {
@@ -26,11 +28,21 @@ export class PostgresqlCompanyCorrections {
           .from(companyCorrections)
           .where(eq(companyCorrections.companyId, id))
           .orderBy(desc(companyCorrections.version))
-          .limit(50);
+          .limit(correctionPageSize);
         return { company, linkedProducts, corrections };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' }
     );
+  }
+
+  async findOlderCorrections(id: string, beforeVersion: number) {
+    const rows = await this.db
+      .select()
+      .from(companyCorrections)
+      .where(and(eq(companyCorrections.companyId, id), lt(companyCorrections.version, beforeVersion)))
+      .orderBy(desc(companyCorrections.version))
+      .limit(correctionPageSize + 1);
+    return { corrections: rows.slice(0, correctionPageSize), hasMore: rows.length > correctionPageSize };
   }
 
   async correct(

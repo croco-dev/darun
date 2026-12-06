@@ -50,6 +50,11 @@ type AdminCompanyCorrection {
   version: Int!
 }
 
+type AdminCompanyCorrectionPage {
+  corrections: [AdminCompanyCorrection!]!
+  hasMore: Boolean!
+}
+
 type AdminCompanyCorrectionPayload {
   company: Company!
   correction: AdminCompanyCorrection!
@@ -1339,6 +1344,7 @@ type Query {
   adminCompanyDetail(id: ID!): AdminCompanyDetail
   adminCompanyMergePreview(sourceId: ID!, targetId: ID!): AdminCompanyMergePreview!
   adminCompanyMergeReceipt(id: ID!): AdminCompanyMergeReceipt
+  adminCompanyOlderCorrections(beforeVersion: Int!, id: ID!): AdminCompanyCorrectionPage!
   adminComparisonCriteria: [ComparisonCriterion!]!
   adminFeatureComparisonLink(featureId: ID!, productId: ID!): FeatureComparisonLink!
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!

@@ -67,6 +67,11 @@ export class CorrectCompany {
     };
   }
 
+  async getOlderCorrections(id: string, beforeVersion: number) {
+    if (beforeVersion < 1) throw badInput('올바른 정정 이력 버전을 입력해 주세요.');
+    return this.companies.findOlderCorrections(companyId(id), beforeVersion);
+  }
+
   async execute(input: CompanyCorrectionInput, actorId: string) {
     const id = companyId(input.id);
     const { expectedVersion, expectedLinkedProductRevision } = input;
