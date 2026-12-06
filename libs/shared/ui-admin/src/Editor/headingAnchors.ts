@@ -38,7 +38,13 @@ function withoutTrailingClipboardBoundary(slice: Slice) {
 
 function wholeBlocks(selection: Selection) {
   const { $from, $to } = selection;
-  if ($from.depth < 1 || $from.depth !== $to.depth || $from.node(-1) !== $to.node(-1) || $from.parentOffset !== 0) {
+  if (
+    !$from.parent.attrs.sectionId ||
+    $from.sameParent($to) ||
+    $from.depth !== $to.depth ||
+    $from.node(-1) !== $to.node(-1) ||
+    $from.parentOffset !== 0
+  ) {
     return null;
   }
   const from = $from.before();

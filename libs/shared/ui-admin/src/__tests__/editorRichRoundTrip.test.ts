@@ -80,6 +80,40 @@ describe('admin editor rich schema round-trip', () => {
     }
   });
 
+  it('keeps ordinary text drops inline in an editor with section IDs', () => {
+    const editor = new Editor({
+      extensions: createAdminEditorExtensions(undefined, false, html => html),
+      content: '<h2 data-section-id="saved-section">Title</h2><p>Move me</p><p>One two</p>',
+    });
+    try {
+      const from = editor.state.doc.child(0).nodeSize + 1;
+      const end = from + 'Move me'.length;
+      const destination = from + editor.state.doc.child(1).nodeSize + 'One '.length;
+      editor.commands.setTextSelection({ from, to: end });
+      vi.spyOn(editor.view, 'posAtCoords')
+        .mockReturnValueOnce({ pos: from, inside: from - 1 })
+        .mockReturnValue({ pos: destination, inside: destination - 1 });
+      vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+
+      const contents = new Map<string, string>();
+      const transfer = {
+        files: [],
+        clearData: () => contents.clear(),
+        getData: (type: string) => contents.get(type) ?? '',
+        setData: (type: string, value: string) => contents.set(type, value),
+      };
+      for (const type of ['dragstart', 'drop']) {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+        Object.defineProperty(event, 'dataTransfer', { value: transfer });
+        editor.view.dom.dispatchEvent(event);
+      }
+
+      expect(editor.getHTML()).toBe('<h2 data-section-id="saved-section">Title</h2><p></p><p>One Move metwo</p>');
+    } finally {
+      editor.destroy();
+    }
+  });
+
   it('keeps legacy v1 candidate HTML readable by the editor', () => {
     const storedV1Html = '<h3>구 소개 제목</h3><p>구 렌더러로 만든 후보</p><p><em>2026년 9월 - Editor. DAO</em></p>';
     const editor = new Editor({ extensions: createAdminEditorExtensions(), content: storedV1Html });
