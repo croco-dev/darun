@@ -166,15 +166,17 @@ it.each([
   expect(within(proposal(0)).queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();
 });
 
-it('이름에 설명의 단어가 모두 들어 있어도 같은 요약을 가진 기능을 추천한다', async () => {
-  const summary = '문서 편집을 지원합니다.';
-  const { proposal } = await mount(
-    [{ id: 'document-edit', name: '문서 편집', summary }],
-    [{ name: '문서 편집 도구', summary }]
-  );
+it.each(['문서 편집을 지원합니다.', '문서 편집을 제공합니다.', '문서를 편집합니다.'])(
+  '이름에 설명의 단어가 모두 들어 있어도 요약이 %s인 기능을 추천한다',
+  async summary => {
+    const { proposal } = await mount(
+      [{ id: 'document-edit', name: '문서 편집 기능', summary }],
+      [{ name: '문서 편집 도구', summary: '문서 편집을 지원합니다.' }]
+    );
 
-  expect(within(proposal(0)).getByRole('button', { name: '문서 편집 수정 대상으로 선택' })).toBeTruthy();
-});
+    expect(within(proposal(0)).getByRole('button', { name: '문서 편집 기능 수정 대상으로 선택' })).toBeTruthy();
+  }
+);
 
 it('이름에 일반적인 수식어가 붙어도 요약이 구체적으로 겹치는 기능을 추천한다', async () => {
   const { proposal } = await mount(
@@ -292,6 +294,7 @@ it.each([
   ],
   ['빠른 실행', '채팅방을 클릭 두 번으로 열 수 있습니다.', '비용 보고서를 클릭 두 번으로 내려받을 수 있습니다.'],
   ['파일 변환', 'PNG를 PDF로 변환합니다.', 'PDF를 PNG로 변환합니다.'],
+  ['파일 변환', 'PDF로 PNG를 변환합니다.', 'PDF를 PNG로 변환합니다.'],
   [
     '접근 제한',
     '외부 팀의 공유 문서 접근을 기본적으로 허용합니다.',
@@ -351,6 +354,7 @@ it.each([
   ['PDF 파일을 PNG로 변환합니다.', 'PNG 파일을 PDF로 변환합니다.'],
   ['PDF에서 PNG로 변환합니다.', 'PNG에서 PDF로 변환합니다.'],
   ['PDF를 PNG로 변환합니다.', '(PNG를 PDF로 변환합니다.)'],
+  ['PNG로 PDF를 변환합니다.', 'PNG를 PDF로 변환합니다.'],
 ])('요약 %s과 %s의 변환 방향을 구분한다', async (summary, reverseSummary) => {
   const { proposal } = await mount(
     [

@@ -20,6 +20,18 @@ const genericSummaryWords = new Set([
   '가능',
   '가능합니다',
 ]);
+const formatWithOptionalNoun = String.raw`([\p{L}\p{N}+#]+?)(?:\s+(?:파일|문서|이미지|형식|포맷|사진|데이터))*`;
+const conversionSource = `${formatWithOptionalNoun}(?:을|를|에서)`;
+const conversionTarget = `${formatWithOptionalNoun}(?:으로|로)`;
+const conversionBoundary = String.raw`(?:^|[^\p{L}\p{N}+#])`;
+const sourceFirstConversion = new RegExp(
+  String.raw`${conversionBoundary}${conversionSource}\s+${conversionTarget}\s+변환`,
+  'gu'
+);
+const targetFirstConversion = new RegExp(
+  String.raw`${conversionBoundary}${conversionTarget}\s+${conversionSource}\s+변환`,
+  'gu'
+);
 
 function normalizedText(text: string) {
   return text.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
@@ -40,14 +52,11 @@ function summaryStem(word: string) {
 }
 
 function explicitConversionDirection(summary: string) {
-  const format = String.raw`([\p{L}\p{N}+#]+?)(?:\s+(?:파일|문서|이미지|형식|포맷|사진|데이터))*`;
-  const conversion = new RegExp(
-    String.raw`(?:^|[^\p{L}\p{N}+#])${format}(?:을|를|에서)\s+${format}(?:으로|로)\s+변환`,
-    'gu'
-  );
-  const conversions = [...summary.matchAll(conversion)];
-  if (conversions.length !== 1) return undefined;
-  const [, from, to] = conversions[0]!;
+  const sourceFirst = [...summary.matchAll(sourceFirstConversion)];
+  const targetFirst = [...summary.matchAll(targetFirstConversion)];
+  if (sourceFirst.length + targetFirst.length !== 1) return undefined;
+  const [, first, second] = (sourceFirst[0] ?? targetFirst[0])!;
+  const [from, to] = sourceFirst.length ? [first, second] : [second, first];
   return from && to && from !== to ? { from, to } : undefined;
 }
 
@@ -119,8 +128,14 @@ function nameSupportedBySummary(
   );
 }
 
-function summarySupportsRephrasing(sameNamePhrase: boolean, allTermsMatch: boolean, endingMatches: boolean) {
-  return sameNamePhrase ? allTermsMatch && endingMatches : allTermsMatch || endingMatches;
+function summarySupportsRephrasing(
+  sameNamePhrase: boolean,
+  allTermsMatch: boolean,
+  endingMatches: boolean,
+  independentSummaryTerms: number
+) {
+  if (allTermsMatch) return !sameNamePhrase || endingMatches;
+  return !sameNamePhrase && endingMatches && independentSummaryTerms >= 2;
 }
 
 export function suggestFeatureMatches(proposal: FeatureText, features: ExistingFeature[]) {
@@ -165,11 +180,11 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
       const similarSummary = summaryMatches.length >= 2 && summaryMatches.length * 2 >= shorterSummarySize;
       const rephrasedSummary =
         similarSummary &&
-        distinctSummaryMatches.length >= 2 &&
         summarySupportsRephrasing(
           name.join(' ') === proposalNamePhrase,
           sameSummary,
-          [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1)
+          [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1),
+          distinctSummaryMatches.length
         );
       if (
         sameNameWords &&
