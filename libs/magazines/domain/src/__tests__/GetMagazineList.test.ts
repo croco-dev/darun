@@ -42,13 +42,13 @@ describe('GetMagazineList', () => {
     const result = { data: [], total: 103 };
     findAllWithPagination.mockResolvedValue(result);
     expect(await usecase.execute({ page: 3, limit })).toBe(result);
-    expect(findAllWithPagination).toHaveBeenCalledWith(3, limit);
+    expect(findAllWithPagination).toHaveBeenCalledWith(3, limit, true);
   });
 
   it('limit 생략 시 기존 기본값 50을 사용한다', async () => {
     const { usecase, findAllWithPagination } = fixture();
     await usecase.execute({ page: 1 });
-    expect(findAllWithPagination).toHaveBeenCalledWith(1, 50);
+    expect(findAllWithPagination).toHaveBeenCalledWith(1, 50, true);
   });
 
   it('저장소 오류는 빈 목록으로 바꾸지 않는다', async () => {

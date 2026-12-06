@@ -8,7 +8,11 @@ export interface MagazineRepository {
   findPublishedOneById(id: string): Promise<Magazine | null>;
   findOneById(id: string): Promise<Magazine | null>;
   findOneBySlug(slug: string): Promise<Magazine | null>;
-  findAllWithPagination(page: number, limit: number): Promise<{ data: Magazine[]; total: number }>;
+  findAllWithPagination(
+    page: number,
+    limit: number,
+    includeContent?: boolean
+  ): Promise<{ data: Magazine[]; total: number }>;
   findPublishedPage(first: number, after?: PublishedMagazineCursor): Promise<PublishedMagazinePage>;
   findPublishedContentsByIds(ids: readonly string[]): Promise<(string | null)[]>;
   insert(values: Magazine): Promise<Magazine | null>;

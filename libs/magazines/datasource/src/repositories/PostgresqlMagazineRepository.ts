@@ -13,7 +13,7 @@ import {
 } from '@darun/magazines-domain';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
-import { and, count, desc, eq, isNotNull, lt, or, sql, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, isNotNull, lt, or, sql, inArray } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazineProductReferences, magazines } from '../entities/MagazineSchema';
 import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
@@ -146,12 +146,17 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
   }
 
-  async findAllWithPagination(page: number = 1, limit: number = 50): Promise<{ data: Magazine[]; total: number }> {
+  async findAllWithPagination(
+    page: number = 1,
+    limit: number = 50,
+    includeContent = true
+  ): Promise<{ data: Magazine[]; total: number }> {
     const offset = (page - 1) * limit;
+    const columns = getTableColumns(magazines);
 
     const [data, total] = await Promise.all([
       this.db
-        .select()
+        .select({ ...columns, content: includeContent ? columns.content : sql<null>`null` })
         .from(magazines)
         .orderBy(desc(magazines.createdAt), desc(magazines.id))
         .limit(limit)

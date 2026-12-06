@@ -11,7 +11,15 @@ export class GetMagazineList {
     private readonly magazineRepository: MagazineRepository
   ) {}
 
-  async execute({ page, limit = 50 }: { page: number; limit?: number }): Promise<{ data: Magazine[]; total: number }> {
+  async execute({
+    page,
+    limit = 50,
+    includeContent = true,
+  }: {
+    page: number;
+    limit?: number;
+    includeContent?: boolean;
+  }): Promise<{ data: Magazine[]; total: number }> {
     if (
       !Number.isSafeInteger(page) ||
       page < 1 ||
@@ -22,6 +30,6 @@ export class GetMagazineList {
     ) {
       throw magazineInvalidArgs();
     }
-    return this.magazineRepository.findAllWithPagination(page, limit);
+    return this.magazineRepository.findAllWithPagination(page, limit, includeContent);
   }
 }
