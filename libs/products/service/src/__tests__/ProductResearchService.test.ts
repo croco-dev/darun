@@ -7620,19 +7620,45 @@ describe('ProductResearchService.executeResearch', () => {
     };
   }
 
-  it.each(['Developed by Linear Orbit Inc.', 'Linear Orbit Inc.가 운영하는 이슈 추적 도구입니다.'])(
-    '회사 발췌(%s)를 확보한 최초 조사는 남은 검색으로 기능 근거를 찾고 부분 실패를 보존한다',
-    async companyExcerpt => {
-      const homepage = {
-        title: 'Linear 공식',
-        url: 'https://linear.app/',
-        description: 'Linear는 이슈 트래킹 도구입니다',
-        extraSnippets: [companyExcerpt],
-      };
-      const privacy = {
+  it.each([
+    {
+      companyExcerpt: 'Developed by Linear Orbit Inc.',
+      officialUrl: 'https://linear.app/',
+      unrelated: {
+        title: 'Privacy policy',
+        url: 'https://linear.app/docs/privacy',
+        description: 'We share personal information with service providers.',
+      },
+      expectedProduct: null,
+    },
+    {
+      companyExcerpt: 'Linear Orbit Inc.가 운영하는 이슈 추적 도구입니다.',
+      officialUrl: 'https://linear.app/',
+      unrelated: {
         title: 'Privacy policy',
         url: 'https://linear.app/docs/privacy',
         description: 'You can contact our privacy team for help.',
+      },
+      expectedProduct: null,
+    },
+    {
+      companyExcerpt: 'Developed by Linear Orbit Inc.',
+      officialUrl: 'https://linear.app/products/issues',
+      unrelated: {
+        title: 'Calendar',
+        url: 'https://linear.app/products/calendar',
+        description: 'Calendar lets you schedule meetings.',
+      },
+      expectedProduct: 'issues',
+    },
+  ])(
+    '$unrelated.url 발췌가 기능 근거를 대신하지 않으며 나머지 검색에서 찾은 자료를 보존한다',
+    async ({ companyExcerpt, officialUrl, unrelated, expectedProduct }) => {
+      const homepage = {
+        title: 'Linear 공식',
+        url: officialUrl,
+        description: 'Linear는 이슈 트래킹 도구입니다',
+        extraSnippets: [companyExcerpt],
       };
       const docs = {
         title: 'Linear 이슈 관리',
@@ -7640,9 +7666,13 @@ describe('ProductResearchService.executeResearch', () => {
         description: '빠르게 이슈를 관리합니다',
       };
       const deps = executeDeps(stableFixture({ payload: llmPayload('s2') }));
+      deps.jobRepository.claimJob.mockResolvedValue({
+        claimed: true,
+        job: { id: 'job-1', officialUrl },
+      });
       const search = deps.searchClient.search
         .mockReset()
-        .mockResolvedValueOnce({ ok: true, results: [homepage, privacy] })
+        .mockResolvedValueOnce({ ok: true, results: [homepage, unrelated] })
         .mockResolvedValueOnce({ ok: false, code: 'TIMEOUT' })
         .mockImplementation(async (query: string) => ({
           ok: true,
@@ -7655,11 +7685,12 @@ describe('ProductResearchService.executeResearch', () => {
       expect(search).toHaveBeenCalledTimes(5);
       expect(search.mock.calls.map(([, count]) => count)).toEqual([5, 5, 5, 5, 5]);
       expect(search.mock.calls[4]?.[0]).toMatch(/^site:linear\.app .*(?:help|documentation)/u);
+      if (expectedProduct) expect(search.mock.calls[4]?.[0]).toContain(expectedProduct);
       expect(result).toMatchObject({
         sources: [
           { id: 's1', url: homepage.url, snippet: homepage.description, extraSnippets: homepage.extraSnippets },
           { id: 's2', url: docs.url, snippet: docs.description },
-          { id: 's3', url: privacy.url, snippet: privacy.description },
+          { id: 's3', url: unrelated.url, snippet: unrelated.description },
         ],
         features: [{ anchors: [{ sourceId: 's2', excerpt: docs.description }] }],
         warnings: expect.arrayContaining(['PARTIAL_SEARCH_FAILURE']),

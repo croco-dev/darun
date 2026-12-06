@@ -113,6 +113,11 @@ function productPath(url: URL): { name: string; explicit: boolean } {
   return { name: pathProductName(segment), explicit };
 }
 
+export function explicitResearchProductName(url: URL): string | undefined {
+  const path = productPath(url);
+  return path.explicit && path.name ? path.name : undefined;
+}
+
 function publisherHost(url: URL): string {
   return url.hostname.replace(/^www\./u, '');
 }

@@ -47,7 +47,11 @@ import {
 } from '@darun/utils-llm';
 import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
-import { createFeatureProductScope, type FeatureProductScope } from './productResearchFeatureScope';
+import {
+  createFeatureProductScope,
+  explicitResearchProductName,
+  type FeatureProductScope,
+} from './productResearchFeatureScope';
 import {
   explicitPaidResearchCondition,
   featureTailHasUnverifiedConditions,
@@ -137,12 +141,19 @@ function collectRankedSearchResults(queryResults: WebSearchResult[][]): WebSearc
   return collected;
 }
 
-function needsFeatureDocumentation(queryResults: WebSearchResult[][], hostname: string): boolean {
-  const sources = normalizeResearchSources(collectRankedSearchResults(queryResults), hostname);
+function featureDocumentationQuery(queryResults: WebSearchResult[][], inputUrl: URL): string | undefined {
+  const sources = normalizeResearchSources(collectRankedSearchResults(queryResults), inputUrl.hostname);
+  const productName = explicitResearchProductName(inputUrl);
+  const publisherPrivacyStatement =
+    /\b(?:we|our)\b[^.!?]*\b(?:personal (?:data|information)|privacy policy)\b|(?:당사|회사)[가은는의]?[^.!?]*개인정보/iu;
   let hasCompanyEvidence = false;
   for (const source of sources) {
     if (source.relationToInput !== 'INPUT_HOST_MATCH') continue;
-    const excerpts = [source.snippet, ...source.extraSnippets];
+    const sourceProduct = productName ? explicitResearchProductName(new URL(source.url)) : undefined;
+    if (sourceProduct && sourceProduct !== productName) continue;
+    const excerpts = [source.snippet, ...source.extraSnippets].filter(
+      excerpt => !publisherPrivacyStatement.test(excerpt)
+    );
     if (
       excerpts.some(
         excerpt =>
@@ -154,7 +165,7 @@ function needsFeatureDocumentation(queryResults: WebSearchResult[][], hostname: 
           )
       )
     ) {
-      return false;
+      return;
     }
     hasCompanyEvidence ||= excerpts.some(
       excerpt =>
@@ -163,7 +174,9 @@ function needsFeatureDocumentation(queryResults: WebSearchResult[][], hostname: 
         ) || /[\p{L}\p{N}][.)]?\s*(?:이|가|에서)\s+(?:개발|운영|제공)(?:한|하는|합니다)/u.test(excerpt)
     );
   }
-  return hasCompanyEvidence;
+  if (!hasCompanyEvidence) return;
+  const searchHost = inputUrl.hostname.replace(/^www\./u, '');
+  return [`site:${searchHost}`, 'help documentation features', productName].filter(Boolean).join(' ');
 }
 
 const broadFeatureScopePatterns = [
@@ -2307,14 +2320,8 @@ export class ProductResearchService {
           throwIfAborted(options?.signal);
         }
         let query = plannedQuery;
-        if (
-          !supplement &&
-          !job.refreshProductId &&
-          index === queries.length - 1 &&
-          needsFeatureDocumentation(queryResults, normalized.hostname)
-        ) {
-          const searchHost = normalized.hostname.replace(/^www\./u, '');
-          query = `site:${searchHost} help documentation features`;
+        if (!supplement && !job.refreshProductId && index === queries.length - 1) {
+          query = featureDocumentationQuery(queryResults, new URL(normalized.url)) ?? plannedQuery;
         }
         const searchCount = supplement ? SUPPLEMENT_SEARCH_COUNTS[index]! : RESEARCH_LIMITS.resultsPerQuery;
         let outcome: Awaited<ReturnType<ProductResearchWebSearch['search']>>;
