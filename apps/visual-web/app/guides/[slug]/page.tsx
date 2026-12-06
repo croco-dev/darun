@@ -1,5 +1,6 @@
 import { VisualGuideArticleDocument } from '@darun/provider-graphql';
 import { Link, notFound } from '@darun/utils-router';
+import type { Metadata } from 'next';
 import { cache } from 'react';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
@@ -16,10 +17,24 @@ const read = cache(async (slug: string) => {
   return data?.visualGuide ?? null;
 });
 
-export async function generateMetadata({ params }: Props) {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const guide = await read(slug);
-  return guide ? { title: `${guide.title} — 다른 Visual`, alternates: { canonical: `/guides/${guide.slug}` } } : {};
+  if (!guide) return {};
+
+  const title = `${guide.title} — 다른 Visual`;
+  const description = guide.introduction;
+  const screenshot = guide.items[0]?.screenshot;
+  const images = screenshot ? [{ url: screenshot.imageUrl, alt: screenshot.imageAlt }] : undefined;
+  const preview = { title, description, images };
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/guides/${guide.slug}` },
+    openGraph: preview,
+    twitter: screenshot ? { ...preview, card: 'summary_large_image' } : undefined,
+  };
 }
 
 export default async function GuidePage({ params }: Props) {

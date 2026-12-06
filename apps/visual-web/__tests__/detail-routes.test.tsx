@@ -3,6 +3,7 @@ import { Children, isValidElement } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AppPage, { generateMetadata as appMetadata } from '../app/apps/[slug]/page';
 import FlowPage, { generateMetadata as flowMetadata } from '../app/flows/[id]/page';
+import GuidePage, { generateMetadata as guideMetadata } from '../app/guides/[slug]/page';
 import ScreenshotPage, { generateMetadata as screenshotMetadata } from '../app/screenshots/[id]/page';
 
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
@@ -62,13 +63,39 @@ it('서버의 전체 플로 상세와 앱 상세를 전달하고 metadata를 유
     alternates: { canonical: '/apps/memo' },
   });
 });
-it('존재하지 않는 세 상세는 404이고 조회 장애를 404로 숨기지 않는다', async () => {
-  query.mockResolvedValue({ data: { visualScreenshot: null, visualFlow: null, productBySlug: null } });
+it('자료집 공유 카드는 현재 공개 목록의 첫 화면과 소개를 사용한다', async () => {
+  const first = { imageUrl: 'https://example.com/z.png', imageAlt: '검색창과 최근 검색어' };
+  const second = { imageUrl: 'https://example.com/a.png', imageAlt: '필터가 열린 화면' };
+  const guide = { title: '검색과 필터', introduction: '검색 화면과 결과 필터를 비교합니다.', slug: 'search' };
+  query
+    .mockResolvedValueOnce({
+      data: { visualGuide: { ...guide, items: [{ screenshot: first }, { screenshot: second }] } },
+    })
+    .mockResolvedValueOnce({ data: { visualGuide: { ...guide, items: [{ screenshot: second }] } } });
+  const params = Promise.resolve({ slug: guide.slug });
+  const title = '검색과 필터 — 다른 Visual';
+
+  for (const { imageUrl, imageAlt } of [first, second]) {
+    const card = { title, description: guide.introduction, images: [{ url: imageUrl, alt: imageAlt }] };
+    expect(await guideMetadata({ params })).toMatchObject({
+      title,
+      description: guide.introduction,
+      alternates: { canonical: '/guides/search' },
+      openGraph: card,
+      twitter: { ...card, card: 'summary_large_image' },
+    });
+  }
+});
+it('존재하지 않는 상세는 404이고 조회 장애를 404로 숨기지 않는다', async () => {
+  query.mockResolvedValue({
+    data: { visualScreenshot: null, visualFlow: null, visualGuide: null, productBySlug: null },
+  });
   const params = Promise.resolve({ id: 'missing', slug: 'missing' });
-  for (const page of [ScreenshotPage, FlowPage, AppPage]) await expect(page({ params })).rejects.toThrow('NOT_FOUND');
-  for (const metadata of [screenshotMetadata, flowMetadata, appMetadata])
+  for (const page of [ScreenshotPage, FlowPage, GuidePage, AppPage])
+    await expect(page({ params })).rejects.toThrow('NOT_FOUND');
+  for (const metadata of [screenshotMetadata, flowMetadata, guideMetadata, appMetadata])
     expect(await metadata({ params })).toEqual({});
   query.mockRejectedValue(new Error('합성 서버 조회 실패'));
-  for (const page of [ScreenshotPage, FlowPage, AppPage])
+  for (const page of [ScreenshotPage, FlowPage, GuidePage, AppPage])
     await expect(page({ params })).rejects.toThrow('합성 서버 조회 실패');
 });
