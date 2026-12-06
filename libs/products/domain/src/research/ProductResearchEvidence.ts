@@ -2,7 +2,7 @@ type EvidenceAnchor = { sourceId: string; excerpt: string };
 type EvidenceSource = { hostname: string; relationToInput?: string };
 
 const MIN_SUBSTANTIAL_EXCERPT_CHARACTERS = 60;
-const evidenceCharacter = new RegExp('[\\p{L}\\p{N}]', 'gu');
+const evidenceCharacter = /[\p{L}\p{N}]/gu;
 
 function normalizeExcerpt(excerpt: string): string {
   return excerpt.normalize('NFC').replace(/\s+/g, ' ').trim();

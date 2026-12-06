@@ -253,21 +253,22 @@ export function ResearchFieldEvidence({
             <p className="text-xs font-semibold">조사 제안에 연결된 발췌</p>
             {label && <p className="text-xs">{label}</p>}
             <ul className="flex flex-col gap-2">
-              {groups.map((group, index) => {
+              {groups.map(group => {
                 const first = group[0]!;
                 const repeated = group.length > 1;
                 return (
-                  <li key={index} className="rounded-md bg-surface-100 p-3">
+                  <li key={JSON.stringify([first.sourceId, first.excerpt])} className="rounded-md bg-surface-100 p-3">
                     {repeated ? (
                       <p className="mb-1 text-xs font-medium">같은 문구가 실린 여러 출처를 한 근거로 묶었습니다.</p>
                     ) : (
                       <ResearchAnchorProductScope productScope={first.productScope} />
                     )}
                     <blockquote className="whitespace-pre-wrap">{first.excerpt}</blockquote>
-                    {group.map((anchor, occurrence) => {
+                    {group.map(anchor => {
                       const source = sources.get(anchor.sourceId);
+                      const key = JSON.stringify([anchor.sourceId, anchor.excerpt]);
                       return source ? (
-                        <div key={occurrence} className="mt-2 flex flex-col items-start gap-1 text-xs">
+                        <div key={key} className="mt-2 flex flex-col items-start gap-1 text-xs">
                           {repeated && <ResearchAnchorProductScope productScope={anchor.productScope} />}
                           <ResearchSourceLink source={source} />
                           <p>
@@ -284,7 +285,7 @@ export function ResearchFieldEvidence({
                           )}
                         </div>
                       ) : (
-                        <p key={occurrence} className="mt-2 text-xs">
+                        <p key={key} className="mt-2 text-xs">
                           연결된 출처를 찾을 수 없습니다.
                         </p>
                       );

@@ -7188,7 +7188,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
       excerpts.map((excerpt, index) => ({
         title: `기사 ${index + 1}`,
         url: `https://article-${index + 1}.example/linear`,
-        description: index === 1 ? excerpt.replaceAll(' ', '  ') : excerpt,
+        description: index === 1 ? excerpt.replace(/ /g, '  ') : excerpt,
       })),
       'linear.app'
     );
