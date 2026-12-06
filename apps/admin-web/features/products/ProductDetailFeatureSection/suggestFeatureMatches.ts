@@ -239,11 +239,12 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
         roleWords,
         nameMatches
       );
-      const similarName = hasBothSummaries
-        ? nameSupportedBySummary(specificNameMatches, summaryMatches, distinctSummaryMatches, closeNames)
-        : closeNames;
-
       const hasDistinctSummary = summaryFrequency.get(summaryKey) === 1;
+      const similarName =
+        hasBothSummaries && hasDistinctSummary
+          ? nameSupportedBySummary(specificNameMatches, summaryMatches, distinctSummaryMatches, closeNames)
+          : closeNames;
+
       if (!sameName && !similarName && !(hasDistinctSummary && (sameSummary || similarSummary))) return [];
 
       const score =

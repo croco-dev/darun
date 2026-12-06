@@ -424,9 +424,9 @@ it('기능마다 표현만 다른 공통 안내도 후보 자리를 차지하지
   const summary = '작업 공간에서 바로 열 수 있습니다.';
   const { proposal } = await mount(
     [
-      { id: 'notifications', name: '알림 조정', summary },
-      { id: 'stats', name: '월별 통계', summary: '작업 공간에서 열 수 있습니다.' },
-      { id: 'logs', name: '보안 로그', summary: '작업 공간에서 바로 이용할 수 있습니다.' },
+      { id: 'notifications', name: '실시간 알림', summary },
+      { id: 'stats', name: '실시간 통계', summary: '작업 공간에서 열 수 있습니다.' },
+      { id: 'logs', name: '실시간 보안', summary: '작업 공간에서 바로 이용할 수 있습니다.' },
       { id: 'collaboration', name: '공동 편집', summary: null },
     ],
     [{ name: '실시간 협업 편집', summary }]
