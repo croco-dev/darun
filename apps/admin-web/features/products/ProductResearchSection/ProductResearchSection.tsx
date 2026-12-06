@@ -428,6 +428,8 @@ export const ProductResearchSection = () => {
   const jobLoading = jobLookup.loading;
   const result = job?.result ?? null;
   const reusableSearchUrl = job?.canReuseSearch ? job.officialUrl : undefined;
+  const requestButtonLabel = job?.canReuseSearch ? '새로 검색해 조사' : '조사 요청';
+  const retryButtonLabel = job?.canReuseSearch ? '같은 근거로 재시도' : '실패 작업 재조사';
   const normalizedOfficialUrl = normalizeResearchRequestUrl(officialUrl);
   const urlCandidates = useExistingProductCandidates('', normalizeResearchCandidateUrl(officialUrl));
   const canReviewCandidates = Boolean(result && !materializedSlug && !job?.materializedProductId);
@@ -1242,7 +1244,7 @@ export const ProductResearchSection = () => {
               color="primary"
               disabled={isRequesting || !officialUrl.trim() || urlCandidates.status === 'loading'}
             >
-              {isRequesting ? '조사 요청 중...' : job?.canReuseSearch ? '새로 검색해 조사' : '조사 요청'}
+              {isRequesting ? '조사 요청 중...' : requestButtonLabel}
             </Button>
             {pendingResearch?.kind === 'request' &&
               normalizedOfficialUrl.ok &&
@@ -1270,7 +1272,7 @@ export const ProductResearchSection = () => {
             )}
             {job?.status === 'failed' && !materializedSlug && (
               <Button type="button" variant="contained" color="secondary" disabled={isRetrying} onClick={handleRetry}>
-                {isRetrying ? '재조사 요청 중...' : job.canReuseSearch ? '같은 근거로 재시도' : '실패 작업 재조사'}
+                {isRetrying ? '재조사 요청 중...' : retryButtonLabel}
               </Button>
             )}
           </AdminActions>

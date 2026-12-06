@@ -144,6 +144,7 @@ it('checks the serialized research URL and the exact values that review material
     status: 'completed',
     errorCode: null,
     errorMessage: null,
+    canReuseSearch: false,
     officialUrl: url,
     materializedProductId: null,
     result: {
