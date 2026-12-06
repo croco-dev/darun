@@ -1980,7 +1980,9 @@ function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = fal
     remaining === '' ||
     releaseDateWords.test(remaining) ||
     (knownPastRelease && releasePeriodWords.test(remaining)) ||
-    /^(?:out of beta|after (?:the )?(?:beta|preview|announcement))$/u.test(remaining) ||
+    /^(?:out of beta|after (?:the )?(?:(?:private|public|limited|closed) )?(?:beta|preview|announcement))$/u.test(
+      remaining
+    ) ||
     releaseUsageQualifier.test(remaining) ||
     /^with support for (?!.*\b(?:only|workspaces|customers|users|admins|administrators|partners|participants)\b).+$/u.test(
       remaining
@@ -2664,7 +2666,7 @@ function sourceContexts(
         containsQuote &&
         unambiguousCitation &&
         index > 0 &&
-        /^we\b/u.test(normalizeSentence(part)) &&
+        /^we\b/iu.test(normalizeDayFirstDate(part).replace(leadingDate, '')) &&
         namesFeature(parts[index - 1]!, true)
       );
     });

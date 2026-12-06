@@ -2854,6 +2854,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
             summary: 'Export rows to CSV.',
           },
         ]);
+        expect(result.features[0]?.evidenceType).toBe('INPUT_HOST');
         expect(result.features[0]?.availability).toMatchObject({
           stage: 'RELEASED',
           anchor: { excerpt: current, productScope: 'TARGET' },
@@ -2870,6 +2871,22 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(
         draft([{ original: `${prior} ${current}`, excerpt: current, reportedProducts: [], external: true }]).features
       ).toEqual([]);
+    });
+
+    it('holds a publisher passage when the first-person release is quoted speech', () => {
+      const quotation = 'On April 2, 2020, “we released CSV export to all customers.”';
+      const original = `${beta} ${quotation}`;
+      const result = draft([{ original, excerpt: quotation, reportedProducts: [] }]);
+      expect(result.features).toEqual([]);
+      expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
+    });
+
+    it('recognizes a dated general release that explicitly follows a named beta stage', () => {
+      const original = 'On April 2, 2020, Linear released CSV export to all customers after the private beta.';
+      const result = draft([{ original: beta }, { original }]);
+      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+      const stillRestricted = `${original} CSV export requires an invitation.`;
+      expect(draft([{ original: beta }, { original: stillRestricted, excerpt: original }]).features).toEqual([]);
     });
 
     it('rejects a primary availability citation that contradicts the actual release scope', () => {
@@ -6263,6 +6280,35 @@ describe('ProductResearchService.buildDraftValidator', () => {
     {
       repositoryHost: 'https://github.com/',
       path: 'Target-Owner/Board/blob/main/README.md',
+      identityPath: 'target-owner/board',
+      releasePath: 'target-owner/board',
+      releaseSuffix: '/releases/tag/v1',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: true,
+    },
+    {
+      repositoryHost: 'https://github.com/',
+      path: 'Target-Owner/Board-App/blob/main/README.md',
+      identityPath: 'target-owner/board-app',
+      releasePath: 'target-owner/board-app',
+      releaseSuffix: '/releases/tag/v1',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: true,
+    },
+    {
+      repositoryHost: 'https://github.com/',
+      path: 'target-owner/board',
+      releasePath: 'target-owner/board',
+      releaseSuffix: '/compare',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: false,
+    },
+    {
+      repositoryHost: 'https://github.com/',
+      path: 'Target-Owner/Board/blob/main/README.md',
       releasePath: 'target-owner/board-fork',
       releaseSuffix: '/releases/tag/v1',
       hasForecast: true,
@@ -6273,6 +6319,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
     '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($path, $releasePath, $hasForecast, $hasOtherBeta)',
     ({
       path,
+      identityPath,
       identitySuffix,
       identityTitle,
       releasePath,
@@ -6313,7 +6360,7 @@ describe('ProductResearchService.buildDraftValidator', () => {
         originalUrl,
         sources: [
           source({
-            url: originalUrl + (identitySuffix ?? ''),
+            url: identityPath ? host + identityPath : originalUrl + (identitySuffix ?? ''),
             snippet: identity,
             title: identityTitle ?? 'Board project tracker',
           }),

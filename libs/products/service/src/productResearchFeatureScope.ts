@@ -92,6 +92,11 @@ function githubPath(url: URL): string[] {
     .map(part => part.toLowerCase());
 }
 
+function isGitHubRepositoryPublication(url: URL): boolean {
+  const page = githubPath(url)[2];
+  return page === undefined || page === 'releases';
+}
+
 function pathProductName(segment: string | undefined): string {
   return segment ? productWords(decodePathSegment(segment)) : '';
 }
@@ -251,6 +256,14 @@ export function createFeatureProductScope(
   const publisherHostname = publisherHost(inputUrl);
   const onPublisherOrigin = (url: URL) =>
     publisherHost(url) === publisherHostname && url.protocol === inputUrl.protocol && url.port === inputUrl.port;
+  const isGitHub = publisherHostname === 'github.com';
+  const [repositoryOwner, repositoryName] = isGitHub ? githubPath(inputUrl) : [];
+  const isGitHubProduct = isGitHub && (!repositoryOwner || githubProductSections.has(repositoryOwner));
+  const isGitHubRepository = isGitHub && !isGitHubProduct && !!repositoryName;
+  const inRequestedRepository = (url: URL) => {
+    const [owner, name] = githubPath(url);
+    return owner === repositoryOwner && name === repositoryName;
+  };
   const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
   const hasProductIdentityExcerpt = (source: (typeof identitySources)[number]) =>
     onPublisherOrigin(source.url) &&
@@ -277,7 +290,7 @@ export function createFeatureProductScope(
   const targetNames = new Set([displayName]);
   if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
   const hostProductName = productWords(vendorLabels[vendorLabels.length - 1] ?? '');
-  const rootProductName = !pathName ? hostProductName : '';
+  const rootProductName = !pathName ? (isGitHubRepository ? productWords(repositoryName) : hostProductName) : '';
   const inputProductName = pathName || rootProductName;
   const firstHostLabel = productWords(hostLabels[0] ?? '');
   const namesSubdomainProduct =
@@ -294,9 +307,11 @@ export function createFeatureProductScope(
   const confirmedRootName = identitySources.some(
     source =>
       identifiesPublisher(source) &&
-      (source.url.pathname === inputUrl.pathname ||
-        (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
-        (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname)))
+      (isGitHubRepository
+        ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
+        : source.url.pathname === inputUrl.pathname ||
+          (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
+          (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname)))
   );
   const requiresRootBinding =
     !pathName &&
@@ -347,10 +362,6 @@ export function createFeatureProductScope(
   const localizedHostPage =
     displayName === hostProductName &&
     /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/iu.test(pathSegments[0] ?? '');
-  const isGitHub = publisherHostname === 'github.com';
-  const [repositoryOwner, repositoryName] = isGitHub ? githubPath(inputUrl) : [];
-  const isGitHubProduct = isGitHub && (!repositoryOwner || githubProductSections.has(repositoryOwner));
-  const isGitHubRepository = isGitHub && !isGitHubProduct && !!repositoryName;
   const ownSiteIdentity =
     !isGitHubRepository &&
     displayName === hostProductName &&
@@ -373,13 +384,8 @@ export function createFeatureProductScope(
         (displayName === pathName ||
           identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
   // An ordinary nested path can identify a tenant or repository on a shared host.
-  const inPublisherPath = (url: URL) => {
-    if (isGitHubRepository) {
-      const [owner, name] = githubPath(url);
-      return owner === repositoryOwner && name === repositoryName;
-    }
-    return !needsPublisherPath || isInRequestedPath(url);
-  };
+  const inPublisherPath = (url: URL) =>
+    isGitHubRepository ? inRequestedRepository(url) : !needsPublisherPath || isInRequestedPath(url);
   const isOtherTenant = (url: URL) => onPublisherOrigin(url) && !inPublisherPath(url);
   const isGitHubUserContent = (url: URL) => {
     if (!isGitHub || !onPublisherOrigin(url)) return false;
@@ -389,7 +395,9 @@ export function createFeatureProductScope(
       return true;
     const onVendorRepository = isGitHubProduct && section === 'github';
     return (
-      (isGitHubRepository || onVendorRepository) && !!page && /^(?:issues|discussions|pull|pulls|wiki)$/u.test(page)
+      (isGitHubRepository || onVendorRepository) &&
+      !!page &&
+      /^(?:compare|issues|discussions|pull|pulls|wiki)$/u.test(page)
     );
   };
   const isSiblingSource = (sourceUrl: string) => {
@@ -402,7 +410,13 @@ export function createFeatureProductScope(
   };
   const isRequestedPublisher = (sourceUrl: string) => {
     const url = new URL(sourceUrl);
-    return onPublisherOrigin(url) && inPublisherPath(url) && !isGitHubUserContent(url);
+    const onVendorRepository = isGitHubProduct && githubPath(url)[0] === 'github';
+    return (
+      onPublisherOrigin(url) &&
+      inPublisherPath(url) &&
+      !isGitHubUserContent(url) &&
+      (!(isGitHubRepository || onVendorRepository) || isGitHubRepositoryPublication(url))
+    );
   };
 
   const classify = (
