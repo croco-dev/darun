@@ -19,6 +19,7 @@ import {
   type ResearchEvidence,
   type ResearchSource,
 } from '../ProductResearchSection/ResearchFieldEvidence';
+import { suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
 
 const WORKSPACE = gql`
   query AdminProductFeatureResearchWorkspace($slug: String!, $jobId: ID) {
@@ -136,7 +137,6 @@ const APPLY = gql`
   }
 `;
 
-type FeatureText = { name: string; summary: string | null };
 type Applied = {
   jobId: string;
   changes: {
@@ -262,6 +262,9 @@ function FeatureComparison({
     >
       {suggestions.map((feature, index) => {
         const current = features.find(item => item.id === choices[index]);
+        const candidates = suggestFeatureMatches(feature, features);
+        const candidateHeadingId = `${baseId}-candidates-${index}`;
+        const choose = (choice: string) => setChoices(previous => ({ ...previous, [index]: choice }));
         return (
           <fieldset key={index} className="min-w-0 space-y-3 rounded-lg border border-dark-200 px-3 pb-3">
             <legend className="max-w-full break-words px-1 font-semibold">{feature.name}</legend>
@@ -281,6 +284,58 @@ function FeatureComparison({
             <ResearchFieldEvidence field={fields[index]!} sources={sources}>
               {null}
             </ResearchFieldEvidence>
+            {candidates.length > 0 && (
+              <div className="grid gap-2 text-sm">
+                <p id={candidateHeadingId} className="font-medium">
+                  비교할 기존 기능 후보
+                </p>
+                <ul aria-labelledby={candidateHeadingId} className="grid gap-2">
+                  {candidates.map(({ feature: candidate, sameName, nameMatches, summaryMatches }, candidateIndex) => {
+                    const summaryId = `${candidateHeadingId}-${candidateIndex}-summary`;
+                    return (
+                      <li
+                        key={candidate.id}
+                        className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-dark-200 p-2 [overflow-wrap:anywhere]"
+                      >
+                        <div className="min-w-0 flex-1 basis-64">
+                          <p className="font-medium">{candidate.name}</p>
+                          <p id={summaryId} className="text-dark-700">
+                            {candidate.summary ?? '요약 없음'}
+                          </p>
+                          {sameName ? (
+                            <p className="text-xs text-dark-700">이름이 같습니다.</p>
+                          ) : (
+                            nameMatches.length > 0 && (
+                              <p className="text-xs text-dark-700">
+                                이름에 공통으로 쓰인 말 · {nameMatches.join(', ')}
+                              </p>
+                            )
+                          )}
+                          {summaryMatches.length > 0 && (
+                            <p className="text-xs text-dark-700">
+                              요약에 공통으로 쓰인 말 · {summaryMatches.join(', ')}
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="base"
+                          color="primary"
+                          size="sm"
+                          aria-label={`${candidate.name} 수정 대상으로 선택`}
+                          aria-describedby={summaryId}
+                          aria-pressed={current?.id === candidate.id}
+                          disabled={!canApply || busy}
+                          onClick={() => choose(candidate.id)}
+                        >
+                          수정 대상으로 선택
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             <label className="grid gap-1 text-sm">
               <span>반영 방법</span>
               <select
@@ -288,7 +343,7 @@ function FeatureComparison({
                 className="min-w-0 max-w-full rounded-md border border-dark-300 bg-white p-2"
                 value={choices[index] ?? ''}
                 disabled={!canApply || busy}
-                onChange={event => setChoices({ ...choices, [index]: event.target.value })}
+                onChange={event => choose(event.target.value)}
               >
                 <option value="">기존 정보 유지</option>
                 <option value="add">새 기능으로 추가</option>
