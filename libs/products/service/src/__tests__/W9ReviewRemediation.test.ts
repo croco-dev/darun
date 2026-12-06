@@ -26,7 +26,7 @@ describe('W9 review remediation: research abort', () => {
     const attempted = await service.executeResearch(
       'job-w9-abort',
       {
-        jobRepository: { claimJob, completeJob, failJob },
+        jobRepository: { claimJob, completeJob, failJob, saveSearchSnapshot: vi.fn().mockResolvedValue(true) },
         searchClient: { search },
         llm: { getModel: vi.fn().mockResolvedValue('fake-model'), complete: vi.fn() },
       } as never,
@@ -62,7 +62,7 @@ describe('W9 review remediation: research abort', () => {
     await service.executeResearch(
       'job-w9-llm-abort',
       {
-        jobRepository: { claimJob, completeJob: vi.fn(), failJob },
+        jobRepository: { claimJob, completeJob: vi.fn(), failJob, saveSearchSnapshot: vi.fn().mockResolvedValue(true) },
         searchClient: { search },
         llm: { getModel: vi.fn().mockResolvedValue('fake-model'), complete },
       } as never,

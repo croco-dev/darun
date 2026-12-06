@@ -1,6 +1,7 @@
 import { Token } from 'typedi';
 import type {
   ProductResearchJobEntity,
+  ProductResearchSearchSnapshot,
   ProductResearchSupplement,
   ProductResearchSupplementResult,
 } from '../entities/ProductResearchJobEntity';
@@ -52,6 +53,12 @@ export interface ProductResearchJobRepository {
     retryOfJobId?: string;
     refreshProductId?: string;
   }): Promise<ProductResearchJobEntity>;
+  saveSearchSnapshot(input: {
+    jobId: string;
+    leaseToken: string;
+    snapshot: ProductResearchSearchSnapshot;
+    commitBefore?: Date;
+  }): Promise<boolean>;
   saveSupplementSearches(input: {
     jobId: string;
     leaseToken: string;

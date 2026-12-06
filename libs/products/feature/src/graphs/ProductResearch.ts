@@ -215,6 +215,9 @@ export class ProductResearchJob {
   @Field(() => String, { nullable: true })
   errorMessage?: string | null;
 
+  @Field(() => Boolean)
+  canReuseSearch: boolean;
+
   @Field(() => ProductResearchDraftGraph, { nullable: true })
   result?: ProductResearchDraftGraph | null;
 
@@ -523,6 +526,7 @@ export function toProductResearchJobGraph(job: ProductResearchJobEntity): Produc
     stage: job.stage,
     errorCode: job.errorCode,
     errorMessage: job.errorMessage,
+    canReuseSearch: job.status === 'failed' && Boolean(job.searchSnapshot) && !job.refreshProductId && !job.supplement,
     result,
     materializedProductId: job.materializedProductId,
     createdAt: job.createdAt,

@@ -33,6 +33,7 @@ export const productResearchJobs = pgTable(
     errorCode: text('error_code'),
     errorMessage: text('error_message'),
     resultJson: text('result_json'),
+    searchSnapshotJson: text('search_snapshot_json'),
     sourceSnapshotHash: text('source_snapshot_hash'),
     promptVersion: text('prompt_version'),
     model: text('model'),

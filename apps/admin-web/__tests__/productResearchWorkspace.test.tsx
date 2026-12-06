@@ -71,6 +71,7 @@ const completedJob = {
   status: 'completed',
   errorCode: null,
   errorMessage: null,
+  canReuseSearch: false,
   officialUrl: 'https://linear.app/',
   materializedProductId: null,
   result: {
@@ -1418,6 +1419,50 @@ describe('admin research workspace flow', () => {
     expect(await screen.findByDisplayValue('빠른 이슈 관리')).toBeTruthy();
     expect(scenario.jobQueries).toEqual(['job-1', 'job-1']);
     expect(screen.queryByText('원문에 나온 요금제·플랫폼 조건')).toBeNull();
+  });
+
+  it('이전 API가 검색 근거 재사용 여부를 모르면 실패한 작업을 기존 방식으로 열 수 있다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: failedRaceJob.id };
+    const scenario = newScenario();
+    const { canReuseSearch: _canReuseSearch, ...legacyJob } = failedRaceJob;
+    scenario.jobResponses = [
+      new GraphQLError('Cannot query field "canReuseSearch" on type "ProductResearchJob".', {
+        extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+      }),
+      legacyJob,
+    ];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    expect(await screen.findByRole('button', { name: '실패 작업 재조사' })).toBeTruthy();
+    expect(scenario.jobQueries).toEqual([failedRaceJob.id, failedRaceJob.id]);
+  });
+
+  it.each(['같은 근거로 재시도', '새로 검색해 조사'])('자료가 남은 실패 작업에서 %s를 선택할 수 있다', async action => {
+    testGlobal().researchSearchParams = { researchJobId: failedRaceJob.id };
+    const scenario = newScenario();
+    scenario.jobResponses = [{ ...failedRaceJob, canReuseSearch: true }, pendingJob];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    const button = await screen.findByRole('button', { name: action });
+    expect(screen.getByRole('button', { name: '같은 근거로 재시도' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '새로 검색해 조사' })).toBeTruthy();
+    await waitFor(() => expect(button).toHaveProperty('disabled', false));
+    fireEvent.click(button);
+    if (action === '같은 근거로 재시도') {
+      await waitFor(() => expect(scenario.retryInputs).toEqual([expect.objectContaining({ jobId: failedRaceJob.id })]));
+      expect(scenario.requestInputs).toHaveLength(0);
+    } else {
+      await waitFor(() =>
+        expect(scenario.requestInputs).toEqual([expect.objectContaining({ officialUrl: failedRaceJob.officialUrl })])
+      );
+      expect(scenario.retryInputs).toHaveLength(0);
+    }
   });
 
   it.each([false, true])('이전 API가 새 작업의 조건을 읽지 못해도 등록 여부를 보존한다 (%s)', async materialized => {

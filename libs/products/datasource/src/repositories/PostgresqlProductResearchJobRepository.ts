@@ -6,6 +6,7 @@ import {
   type ProductResearchJobEntity,
   type ProductResearchJobRepository,
   type ProductResearchJobSummary,
+  type ProductResearchSearchSnapshot,
   type ProductResearchSupplement,
   type ProductResearchSupplementResult,
   ProductResearchJobRepositoryToken,
@@ -48,6 +49,9 @@ export function toProductResearchJobEntity(row: ProductResearchJobRow): ProductR
     errorCode: (row.errorCode ?? null) as ProductResearchJobEntity['errorCode'],
     errorMessage: row.errorMessage,
     result: parseProductResearchResult(row.resultJson),
+    ...(row.searchSnapshotJson
+      ? { searchSnapshot: JSON.parse(row.searchSnapshotJson) as ProductResearchSearchSnapshot }
+      : {}),
     ...(row.refreshProductId
       ? { refreshProductId: row.refreshProductId, refreshContentRevision: row.refreshContentRevision }
       : {}),
@@ -328,7 +332,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
         .update(productResearchJobs)
         .set({
           status: storedStatus('in_progress', row.parentJobId),
-          stage: 'searching',
+          stage: row.searchSnapshotJson ? 'synthesizing' : 'searching',
           leaseToken: input.leaseToken,
           leaseUntil: input.leaseUntil,
           attemptCount: row.attemptCount + 1,
@@ -358,7 +362,7 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
         stage: null,
         ...(supplement
           ? { supplementResult: result, supplementSearches: null }
-          : { resultJson: JSON.stringify(result) }),
+          : { resultJson: JSON.stringify(result), searchSnapshotJson: null }),
         sourceSnapshotHash: input.sourceSnapshotHash,
         promptVersion: input.promptVersion,
         model: input.model,
@@ -381,6 +385,34 @@ export class PostgresqlProductResearchJobRepository implements ProductResearchJo
       .returning();
     const row = rows[0];
     return row ? toProductResearchJobEntity(row) : null;
+  }
+
+  async saveSearchSnapshot(input: {
+    jobId: string;
+    leaseToken: string;
+    snapshot: ProductResearchSearchSnapshot;
+    commitBefore?: Date;
+  }): Promise<boolean> {
+    const rows = await this.db
+      .update(productResearchJobs)
+      .set({ searchSnapshotJson: JSON.stringify(input.snapshot), stage: 'synthesizing', updatedAt: new Date() })
+      .where(
+        and(
+          eq(productResearchJobs.id, input.jobId),
+          eq(productResearchJobs.leaseToken, input.leaseToken),
+          eq(productResearchJobs.status, 'in_progress'),
+          isNull(productResearchJobs.parentJobId),
+          isNull(productResearchJobs.refreshProductId),
+          isNull(productResearchJobs.searchSnapshotJson),
+          gt(
+            productResearchJobs.leaseUntil,
+            sql`clock_timestamp() + ${JOB_COMMIT_MARGIN_MS} * interval '1 millisecond'`
+          ),
+          input.commitBefore ? sql`clock_timestamp() < ${input.commitBefore.toISOString()}::timestamptz` : undefined
+        )
+      )
+      .returning({ id: productResearchJobs.id });
+    return rows.length === 1;
   }
 
   async saveSupplementSearches(input: {

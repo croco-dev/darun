@@ -51,6 +51,7 @@ const job = {
   status: 'completed',
   errorCode: null,
   errorMessage: null,
+  canReuseSearch: false,
   officialUrl: review.officialUrl,
   materializedProductId: null,
   result: {

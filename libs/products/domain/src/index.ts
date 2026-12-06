@@ -130,6 +130,7 @@ export type {
 } from './entities/ProductDescriptionJobEntity';
 export type {
   ProductResearchJobEntity,
+  ProductResearchSearchSnapshot,
   ProductFeatureResearchChange,
   ProductResearchJobStatus,
   ProductResearchDispatchStatus,

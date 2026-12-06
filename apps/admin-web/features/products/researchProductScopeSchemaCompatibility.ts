@@ -4,6 +4,7 @@ import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { withoutGraphQLFields } from './withoutGraphQLFields';
 
 type ResearchJob = {
+  canReuseSearch?: boolean;
   result?: { promptVersion?: string; features?: { anchors: object[]; availability?: object | null }[] } | null;
 };
 
@@ -14,11 +15,12 @@ export class ResearchProductScopeUnavailableError extends Error {
   }
 }
 
-function withLegacyScopes(job: ResearchJob, missing: ReadonlySet<string>) {
+function withLegacyResearchFields(job: ResearchJob, missing: ReadonlySet<string>) {
+  const legacyJob = missing.has('canReuseSearch') ? { ...job, canReuseSearch: false } : job;
   const result = job.result;
-  if (!result?.features) return job;
+  if (!result?.features) return legacyJob;
   return {
-    ...job,
+    ...legacyJob,
     result: {
       ...result,
       ...(missing.has('heldFeatures') ? { heldFeatures: null } : {}),
@@ -43,8 +45,9 @@ const productScopeFields = new Map([
   ['ResearchFeatureGraph', new Set(['scopeAnchors', 'sourceComparisons', 'availability'])],
   ['ResearchFeatureAvailabilityGraph', new Set(['historicalAnchors'])],
   ['ProductResearchDraftGraph', new Set(['heldFeatures'])],
+  ['ProductResearchJob', new Set(['canReuseSearch'])],
 ]);
-// Admin web can deploy before the API adds productScope to research citations.
+// Admin web can deploy before the API adds fields to research jobs and citations.
 export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
   const registration = operation.operationName === 'ProductResearchJobWorkspace';
   if (!registration && operation.operationName !== 'AdminProductFeatureResearchWorkspace') return;
@@ -77,7 +80,7 @@ export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, o
         if (registration && job) {
           observer.next({
             ...result,
-            data: { ...data, productResearchJob: withLegacyScopes(job, missing) },
+            data: { ...data, productResearchJob: withLegacyResearchFields(job, missing) },
           });
           return;
         }
@@ -86,7 +89,7 @@ export const researchProductScopeSchemaCompatibility = new ErrorLink(({ error, o
             ...result,
             data: {
               ...data,
-              adminProductFeatureResearch: { ...workspace, job: withLegacyScopes(job, missing) },
+              adminProductFeatureResearch: { ...workspace, job: withLegacyResearchFields(job, missing) },
             },
           });
           return;

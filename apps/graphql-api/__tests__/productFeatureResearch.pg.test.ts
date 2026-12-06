@@ -228,6 +228,151 @@ suite('feature research through Apollo and PostgreSQL', () => {
     return jobId;
   }
 
+  it('reuses a failed registration job’s saved evidence once, and starts fresh for a new search', async () => {
+    const startRegistration = (requestId: string) =>
+      run('mutation($input: RequestProductResearchInput!) { requestProductResearch(input: $input) { id } }', {
+        input: { officialUrl, requestId },
+      });
+    const retryMutation = `mutation($jobId: String!, $input: RetryProductResearchInput!) {
+      retryProductResearch(jobId: $jobId, input: $input) { id status }
+    }`;
+    const jobQuery = `query($id: String!) {
+      productResearchJob(id: $id) { canReuseSearch status result { sourceSnapshotHash warnings } }
+    }`;
+    const original = await startRegistration(randomUUID());
+    expect(original.errors).toBeUndefined();
+    const { id } = original.data?.['requestProductResearch'] as { id: string };
+    const description = 'Existing is an issue tracker with pinned filters.';
+    const anchor = { sourceId: 's1', excerpt: description };
+    const search = vi.fn(async () => ({
+      ok: true as const,
+      results: [{ title: 'Existing', url: officialUrl, description }],
+    }));
+    const synthesize = vi.fn(async () =>
+      JSON.stringify({
+        name: 'Existing',
+        nameAnchors: [anchor],
+        summary: 'Issue tracker',
+        summaryAnchors: [anchor],
+        categoryCandidates: [],
+        features: [],
+        tags: [],
+        companyCandidate: null,
+        alternativeCandidates: [],
+        suggestedSlug: 'existing',
+        warnings: [],
+      })
+    );
+    search.mockRejectedValueOnce(new Error('fixture search failure'));
+    synthesize.mockResolvedValueOnce('{invalid');
+    const deps = {
+      jobRepository: jobs,
+      searchClient: { search },
+      llm: { getModel: async () => 'fixture-model', complete: synthesize },
+    };
+    expect(await research.executeResearch(id, deps)).toMatchObject({
+      status: 'failed',
+      errorCode: 'INVALID_GENERATION',
+    });
+    const originalJob = await jobs.findById(id);
+    const snapshot = originalJob?.searchSnapshot;
+    expect(snapshot).toMatchObject({
+      sources: [{ id: 's1', url: officialUrl, snippet: description }],
+      hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      partialSearchFailure: true,
+    });
+    expect((await run(jobQuery, { id })).data?.['productResearchJob']).toMatchObject({ canReuseSearch: true });
+    expect((await run(jobQuery, { id }, false)).errors).toBeDefined();
+
+    const requestId = randomUUID();
+    const variables = { jobId: id, input: { requestId } };
+    const previouslyQueued = await jobs.createPendingJob({
+      requestKey: `request:${requestId}`,
+      officialUrl,
+      retryOfJobId: id,
+    });
+    const [first, replay] = await Promise.all([run(retryMutation, variables), run(retryMutation, variables)]);
+    expect(first.errors).toBeUndefined();
+    expect(replay.errors).toBeUndefined();
+    expect(replay.data).toEqual(first.data);
+    const { id: retryId } = first.data?.['retryProductResearch'] as { id: string };
+    expect(retryId).toBe(previouslyQueued.id);
+    expect((await jobs.findById(retryId))?.searchSnapshot).toBeUndefined();
+    const requestConflict = await startRegistration(requestId);
+    expect(requestConflict.errors?.[0]?.extensions?.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+
+    await Promise.all([research.executeResearch(retryId, deps), research.executeResearch(retryId, deps)]);
+    expect(search).toHaveBeenCalledTimes(5);
+    expect(synthesize).toHaveBeenCalledTimes(2);
+    expect((await jobs.findById(retryId))?.result).toMatchObject({
+      sources: snapshot?.sources,
+      sourceSnapshotHash: snapshot?.hash,
+      warnings: expect.arrayContaining(['PARTIAL_SEARCH_FAILURE']),
+    });
+    expect((await jobs.findById(retryId))?.attemptCount).toBe(1);
+
+    const fresh = await startRegistration(randomUUID());
+    expect(fresh.errors).toBeUndefined();
+    const { id: freshId } = fresh.data?.['requestProductResearch'] as { id: string };
+    expect(freshId).not.toBe(retryId);
+    expect((await jobs.findById(freshId))?.searchSnapshot).toBeUndefined();
+    const failedSearch = vi.fn(async () => ({ ok: false as const, code: 'NOT_CONFIGURED' as const }));
+    expect(await research.executeResearch(freshId, { ...deps, searchClient: { search: failedSearch } })).toMatchObject({
+      status: 'failed',
+      errorCode: 'SEARCH_NOT_CONFIGURED',
+    });
+    expect(failedSearch).toHaveBeenCalledTimes(1);
+    expect((await run(jobQuery, { id: freshId })).data?.['productResearchJob']).toMatchObject({
+      canReuseSearch: false,
+    });
+    const conflict = await run(retryMutation, { ...variables, jobId: freshId });
+    expect(conflict.errors?.[0]?.extensions?.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+
+    const fallbackVariables = { jobId: freshId, input: { requestId: randomUUID() } };
+    const [fallback, repeatedFallback] = await Promise.all([
+      run(retryMutation, fallbackVariables),
+      run(retryMutation, fallbackVariables),
+    ]);
+    expect(fallback.errors).toBeUndefined();
+    expect(repeatedFallback.errors).toBeUndefined();
+    expect(repeatedFallback.data).toEqual(fallback.data);
+    const { id: fallbackId } = fallback.data?.['retryProductResearch'] as { id: string };
+    expect(await research.executeResearch(fallbackId, deps)).toMatchObject({ status: 'completed' });
+    expect(search).toHaveBeenCalledTimes(10);
+  });
+
+  it('lets only the current lease save evidence and preserves it when a worker reclaims the job', async () => {
+    const { id } = await jobs.createPendingJob({ requestKey: `request:${randomUUID()}`, officialUrl });
+    const leaseUntil = new Date(Date.now() + 60_000);
+    const expired = await jobs.claimJob({ jobId: id, leaseToken: 'expired', leaseUntil });
+    expect(expired.claimed).toBe(true);
+    await sql`update product_research_jobs set lease_until = clock_timestamp() - interval '1 second' where id = ${id}`;
+    const snapshot = {
+      sources: [
+        {
+          id: 's1',
+          url: officialUrl,
+          hostname: 'fixture.example',
+          title: 'Existing',
+          snippet: 'Pinned filters',
+          extraSnippets: [],
+          relationToInput: 'INPUT_HOST_MATCH' as const,
+        },
+      ],
+      hash: 'fixture-snapshot',
+      partialSearchFailure: false,
+    };
+    const save = (leaseToken: string) => jobs.saveSearchSnapshot({ jobId: id, leaseToken, snapshot });
+    await expect(save('expired')).resolves.toBe(false);
+    expect((await jobs.claimJob({ jobId: id, leaseToken: 'new', leaseUntil })).claimed).toBe(true);
+    await expect(save('expired')).resolves.toBe(false);
+    await expect(save('new')).resolves.toBe(true);
+    await expect(save('new')).resolves.toBe(false);
+    await sql`update product_research_jobs set lease_until = clock_timestamp() - interval '1 second' where id = ${id}`;
+    const recovery = await jobs.claimJob({ jobId: id, leaseToken: 'recovery', leaseUntil });
+    expect(recovery).toMatchObject({ claimed: true, job: { id, stage: 'synthesizing', searchSnapshot: snapshot } });
+  });
+
   it('keeps the held proposal visible after adoption and gives legacy callers only eligible proposals', async () => {
     const jobId = await newJob();
     const limited = 'CSV export is available in private beta to invited workspace admins.';

@@ -7528,6 +7528,7 @@ describe('ProductResearchService.requestResearch', () => {
       requestKey: 'request:feedfacebeef4d5e8021c0ffee123456',
       status: 'pending',
       officialUrl: 'https://linear.app/',
+      retryOfJobId: 'job-old',
     };
     const confinedError = Object.assign(new Error('duplicate key value violates unique constraint'), {
       code: '23505',
@@ -7635,6 +7636,25 @@ describe('ProductResearchService.requestResearch', () => {
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
   });
 
+  it.each([false, true])('rejects a retry job’s request ID for a fresh search (insert race: %s)', async raced => {
+    const requestId = 'aa11bb22cc334d5599aa11bb22cc3344';
+    const officialUrl = 'https://linear.app/';
+    const existing = { requestKey: `request:${requestId}`, officialUrl, retryOfJobId: 'job-old' };
+    const jobRepository = requestDeps(existing);
+    if (raced) {
+      jobRepository.findByRequestKey.mockResolvedValueOnce(null);
+      jobRepository.createPendingJob.mockRejectedValueOnce(Object.assign(new Error('duplicate'), { code: '23505' }));
+    }
+    const service = new ProductResearchService();
+    await expect(
+      service.requestResearch({ requestId, officialUrl }, {
+        jobRepository,
+        searchClient: { search: vi.fn() },
+        llm: { getModel: vi.fn(), complete: vi.fn() },
+      } as never)
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_CONFLICT' });
+  });
+
   it('returns the terminal job as deduped when retry targets a non-failed job', async () => {
     const terminal = { id: 'job-done', status: 'completed', officialUrl: 'https://linear.app/' };
     const deps = {
@@ -7728,6 +7748,7 @@ describe('ProductResearchService.executeResearch', () => {
           claimed: true,
           job: { id: 'job-1', officialUrl: 'https://linear.app/' },
         }),
+        saveSearchSnapshot: vi.fn().mockResolvedValue(true),
         failJob: vi.fn().mockResolvedValue(null),
         retryJobLease: vi.fn().mockResolvedValue(null),
         completeJob: vi.fn().mockImplementation(async (input: { result: unknown }) => input.result),

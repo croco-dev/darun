@@ -41,6 +41,12 @@ export type ResearchSource = {
   relationToInput: ResearchRelationToInput;
 };
 
+export type ProductResearchSearchSnapshot = {
+  sources: ResearchSource[];
+  hash: string;
+  partialSearchFailure: boolean;
+};
+
 export type ResearchAnchor = {
   sourceId: string;
   excerpt: string;
@@ -136,6 +142,7 @@ export type ProductResearchJobEntity = {
   errorCode: ProductResearchFailureCode | null;
   errorMessage: string | null;
   result: ProductResearchDraftV1 | null;
+  searchSnapshot?: ProductResearchSearchSnapshot;
   supplement?: ProductResearchSupplement;
   sourceSnapshotHash: string | null;
   promptVersion: string | null;

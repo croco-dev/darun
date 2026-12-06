@@ -1276,6 +1276,7 @@ type ProductResearchDraftGraph {
 }
 
 type ProductResearchJob {
+  canReuseSearch: Boolean!
   createdAt: DateTimeISO!
   dispatchStatus: String
   errorCode: String

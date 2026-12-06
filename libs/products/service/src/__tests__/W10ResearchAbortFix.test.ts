@@ -64,7 +64,12 @@ describe('W10 lease abort fix: research caller-abort', () => {
     await service.executeResearch(
       'job-w10-timeout',
       {
-        jobRepository: { claimJob, completeJob: complete, failJob },
+        jobRepository: {
+          claimJob,
+          completeJob: complete,
+          failJob,
+          saveSearchSnapshot: vi.fn().mockResolvedValue(true),
+        },
         searchClient: { search },
         llm: { getModel: vi.fn().mockResolvedValue('m'), complete: vi.fn().mockResolvedValue('{}') },
       } as never,
@@ -110,7 +115,12 @@ describe('W10 lease abort fix: research caller-abort', () => {
     await service.executeResearch(
       'job-w10-budget',
       {
-        jobRepository: { claimJob, completeJob: complete, failJob },
+        jobRepository: {
+          claimJob,
+          completeJob: complete,
+          failJob,
+          saveSearchSnapshot: vi.fn().mockResolvedValue(true),
+        },
         searchClient: { search },
         llm: { getModel: vi.fn().mockResolvedValue('m'), complete: vi.fn().mockResolvedValue('{}') },
       } as never,
@@ -249,6 +259,7 @@ describe('W10 body abort fix: 실제 BraveSearchClient와 로컬 전송', () => 
             claimed: true,
             job: { id: 'job-body-next-query', officialUrl: 'https://linear.app/' },
           }),
+          saveSearchSnapshot: vi.fn().mockResolvedValue(true),
           completeJob,
           failJob,
           retryJobLease,
