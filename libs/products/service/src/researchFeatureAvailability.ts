@@ -372,7 +372,7 @@ const historicalBeta = new RegExp(
   String.raw`\b(?:was|were) (?:previously )?in (?:${betaProgram}|(?:(?:private|public) )?preview)\b`,
   'iu'
 );
-const contrast = /(?:[;,]\s*|\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
+const contrast = /(?:[;,]\s*|(?<!\s)\s+)(?:but|while|whereas|however|다만|하지만|반면)\b/iu;
 const releaseClauseBoundary = new RegExp(contrast.source + '|\\s*;\\s*', 'iu');
 function formerAccess(statement: string): boolean {
   const predicate =
@@ -445,6 +445,10 @@ export function classifyResearchFeatureAvailability(
   return classifyAvailability(excerpt, featureName, true);
 }
 
+function escapeRegexLiteral(text: string): string {
+  return text.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&');
+}
+
 function classifyAvailability(
   excerpt: string,
   featureName: string | undefined,
@@ -460,7 +464,7 @@ function classifyAvailability(
     !koreanBetaLabel.test(name) &&
     !planned.test(name) &&
     !upcomingLabel.test(name) &&
-    name.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&');
+    escapeRegexLiteral(name);
   const withoutFeatureName = literalName
     ? excerpt.replace(
         new RegExp(
@@ -858,10 +862,13 @@ const koreanPlatformNames: Record<string, string> = {
   맥: 'macos',
 };
 const koreanPlatformName = '(?:' + supportedPlatforms + '|' + Object.keys(koreanPlatformNames).join('|') + ')';
-const koreanPlatformJoin = /\s*(?:와|과|및|또는|,)\s*/u;
-const koreanPlatform = String.raw`(${koreanPlatformName}(?:${koreanPlatformJoin.source}${koreanPlatformName})*)`;
+const koreanPlatformSeparator = /(?:와|과|및|또는|,)/u;
+const koreanPlatform = String.raw`(${koreanPlatformName}(?:\s*${koreanPlatformSeparator.source}\s*${koreanPlatformName})*)`;
 const koreanPlatformList = (label: string) =>
-  label.split(koreanPlatformJoin).map(name => koreanPlatformNames[name] ?? name);
+  label.split(koreanPlatformSeparator).map(part => {
+    const name = part.trim();
+    return koreanPlatformNames[name] ?? name;
+  });
 const koreanPlatformQualifier = new RegExp(koreanPlatform + '\\s*(?:에서만|에서도|에서는|에서(?=\\s)|전용)', 'giu');
 const koreanExcludedPlatform = new RegExp(String.raw`${koreanPlatform}\s*에서는?\s*${koreanAvailabilityDenial}`, 'giu');
 const koreanExcludedRegion = new RegExp(
@@ -1811,7 +1818,7 @@ export function assertsUnsupportedReleaseScope(
 }
 
 const capabilityOutcome =
-  /,\s+(?:allowing|enabling|letting|(which (?:allows?|enables?|lets?)))\s+|\s+and\s+(?:allows?|enables?|lets?)\s+/iu;
+  /,\s+(?:allowing|enabling|letting|(which (?:allows?|enables?|lets?)))\s+|(?<!\s)\s+and\s+(?:allows?|enables?|lets?)\s+/iu;
 function beforeCapabilityOutcome(excerpt: string): string {
   const outcome = capabilityOutcome.exec(excerpt);
   if (!outcome) return excerpt;
@@ -2380,7 +2387,7 @@ export function sourceNameForResearchFeature(
       )?.[1];
     const name = citedFeatureSubject(anchor, products) ?? scheduledObject;
     if (!name || /\p{Script=Hangul}/u.test(name)) continue;
-    const words = name.split(' ').map(word => word.replace(/\+/g, '\\+'));
+    const words = name.split(' ').map(word => escapeRegexLiteral(word));
     const literal = new RegExp(
       '(?<![\\p{L}\\p{N}+#])' + words.join('[^\\p{L}\\p{N}+#]+') + '(?![\\p{L}\\p{N}+#])',
       'iu'
