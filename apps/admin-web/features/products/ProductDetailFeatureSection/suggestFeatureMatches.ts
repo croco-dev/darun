@@ -64,7 +64,7 @@ function explicitConversionDirection(summary: string): Direction | undefined {
 }
 
 function markedParticipants(terms: string[], marker: RegExp) {
-  return terms.flatMap(word => word.match(marker)?.[1] ?? []);
+  return terms.flatMap(word => marker.exec(word)?.[1] ?? []);
 }
 
 function explicitParticipantDirection(terms: string[]): Direction | undefined {
@@ -88,6 +88,11 @@ function nameTermsForComparison(name: string[]) {
 
 function sameTerms(reference: Set<string>, candidate: Set<string>) {
   return candidate.size > 0 && candidate.size === reference.size && [...candidate].every(word => reference.has(word));
+}
+
+function compareTerms(left: string, right: string) {
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
 }
 
 function summaryWords(words: string[]) {
@@ -186,7 +191,7 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
     }
 
     const summary = summaryWords(summaryTokens);
-    const summaryKey = [...new Set(summary.values())].sort().join(' ');
+    const summaryKey = [...new Set(summary.values())].sort(compareTerms).join(' ');
     return [{ feature, summaryText, summary, summaryKey }];
   });
   const summaryFrequency = new Map<string, number>();
