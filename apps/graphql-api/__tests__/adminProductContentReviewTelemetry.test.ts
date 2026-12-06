@@ -1349,37 +1349,53 @@ it.each(['variables', 'inline', 'default'] as const)('교정문의 %s 입력을 
   expect(JSON.stringify(events[0])).not.toContain(draft);
 });
 
-it.each(['variables', 'inline'] as const)('공개 상품 검색의 %s 검색어를 오류 진단에서 가린다', async encoding => {
-  const term = `교정 후보 ${randomUUID()}`;
-  const input = ` ${term} `;
-  const body =
-    encoding === 'variables'
+it.each(['correction', 'short correction', 'regular search'] as const)(
+  '공개 상품 검색의 %s 오류 진단을 기록한다',
+  async scenario => {
+    const correction = scenario !== 'regular search';
+    const term = scenario === 'correction' ? `교정 후보 ${randomUUID()}` : 'query';
+    const body = correction
       ? {
-          query: 'query KeyboardSearch($candidate: String!) { result: searchProducts(query: $candidate) { name } }',
-          variables: { candidate: input },
+          query:
+            'query SearchProductNamesForKeyboardCorrection($candidate: String!) { searchProducts(query: $candidate) { id name } }',
+          variables: { candidate: term },
         }
-      : { query: `query KeyboardSearch { result: searchProducts(query: ${JSON.stringify(input)}) { name } }` };
-  events.length = 0;
-  await Sentry.withIsolationScope(async scope => {
-    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
-    const headers = new HeaderMap();
-    headers.set('content-type', 'application/json');
-    const response = await server.executeHTTPGraphQLRequest({
-      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
-      context: async () => ({ getRoles: async () => [] }),
+      : {
+          query: 'query PublicProductSearch($term: String!) { searchProducts(query: $term) { id name } }',
+          variables: { term },
+        };
+    events.length = 0;
+    await Sentry.withIsolationScope(async scope => {
+      scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+      const headers = new HeaderMap();
+      headers.set('content-type', 'application/json');
+      const response = await server.executeHTTPGraphQLRequest({
+        httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+        context: async () => ({ getRoles: async () => [] }),
+      });
+      if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+      expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+        path: ['searchProducts'],
+        extensions: { code: 'INTERNAL_SERVER_ERROR' },
+      });
+      await Sentry.flush(2000);
     });
-    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
-    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
-      path: ['result'],
-      extensions: { code: 'INTERNAL_SERVER_ERROR' },
-    });
-    await Sentry.flush(2000);
-  });
-  expect(events).toHaveLength(1);
-  expect(events[0].extra?.query).toContain('KeyboardSearch');
-  expect(events[0].exception?.values?.[0].value).toContain('Synthetic lookup unavailable');
-  expect(JSON.stringify(events[0])).not.toContain(term);
-});
+    expect(events).toHaveLength(1);
+    const event = events[0];
+    expect(event.tags?.kind).toBe('query');
+    if (correction) {
+      expect(event.tags?.operation).toBe('SearchProductNamesForKeyboardCorrection');
+      expect(event.exception?.values?.[0].value).toBe('Keyboard correction search failed');
+      expect(event.extra).toMatchObject({ query: null, variables: null });
+      expect(event.request?.data).toBeUndefined();
+      if (scenario === 'correction') expect(JSON.stringify(event)).not.toContain(term);
+    } else {
+      expect(event.extra?.query).toContain('query PublicProductSearch');
+      expect(event.extra?.variables).toEqual({ term });
+      expect(event.exception?.values?.[0].value).toContain(`Synthetic lookup unavailable: ${term}`);
+    }
+  }
+);
 
 it.each([
   { field: 'save', encoding: 'variables' },

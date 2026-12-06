@@ -10,6 +10,7 @@ import {
   type DefinitionNode,
   type DocumentNode,
   type FragmentDefinitionNode,
+  type OperationDefinitionNode,
   type ValueNode,
 } from 'graphql';
 
@@ -107,7 +108,7 @@ function redactSensitiveArguments(
   const trimmedFieldVariables = new Set<string>();
   const lookupUrlVariables = new Set<string>();
   const boundedIdentifierVariables = new Set<string>();
-  const boundedSearchTextVariables = new Set<string>();
+  const boundedSynonymVariables = new Set<string>();
   const guideDraftVariables = new Set<string>();
   const secrets = new Set<string>();
   const propertyNames = new Set<string>();
@@ -156,7 +157,7 @@ function redactSensitiveArguments(
       collectSecret(id);
     }
   };
-  const collectBoundedSearchText = (value: unknown) => {
+  const collectBoundedSynonymText = (value: unknown) => {
     collectBoundedIdentifier(value);
     if (identifierBudget.exceeded) return;
     for (const item of Array.isArray(value) ? value : [value]) {
@@ -205,7 +206,7 @@ function redactSensitiveArguments(
       },
       Variable(node) {
         (boundedIdentifiers ? boundedIdentifierVariables : secretVariables).add(node.name.value);
-        if (collectValue === collectBoundedSearchText) boundedSearchTextVariables.add(node.name.value);
+        if (collectValue === collectBoundedSynonymText) boundedSynonymVariables.add(node.name.value);
         if (collectVariables) collectValue(variables?.[node.name.value]);
       },
     });
@@ -263,7 +264,7 @@ function redactSensitiveArguments(
     if (name === 'evidenceIds') {
       if (value != null) collectBoundedIdentifier(value);
     } else if (name === 'terms') {
-      if (value != null) collectBoundedSearchText(value);
+      if (value != null) collectBoundedSynonymText(value);
     } else {
       collectTrimmedValue(value);
     }
@@ -297,7 +298,7 @@ function redactSensitiveArguments(
       if (field.name.value === 'evidenceIds') {
         collectLiteralOccurrences(field.value, collectBoundedIdentifier, true);
       } else if (field.name.value === 'terms') {
-        collectLiteralOccurrences(field.value, collectBoundedSearchText, true);
+        collectLiteralOccurrences(field.value, collectBoundedSynonymText, true);
       } else {
         if (field.value.kind === Kind.VARIABLE) trimmedFieldVariables.add(field.value.name.value);
         collectLiteralOccurrences(field.value, collectTrimmedValue);
@@ -327,9 +328,7 @@ function redactSensitiveArguments(
       const privateSynonymDraft =
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
-      const privateSearchText =
-        (node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview') ||
-        (node.name.value === 'query' && fieldName === 'searchProducts');
+      const privateSynonymQueries = node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview';
       const privateEditorialDraft =
         node.name.value === 'draft' && (fieldName === 'saveVisualGuide' || fieldName === 'saveScreenshotComparison');
       const privateInputFields =
@@ -348,13 +347,13 @@ function redactSensitiveArguments(
         !privateConditions &&
         !lookupUrl &&
         !privateIdentifiers &&
-        !privateSearchText &&
+        !privateSynonymQueries &&
         !privateEditorialDraft &&
         !Object.prototype.hasOwnProperty.call(SECRET_ARGUMENTS, node.name.value)
       )
         return;
-      if (privateSearchText) {
-        collectLiteralOccurrences(node.value, collectBoundedSearchText, true);
+      if (privateSynonymQueries) {
+        collectLiteralOccurrences(node.value, collectBoundedSynonymText, true);
       } else if (privateIdentifiers) {
         const active = operationName ? (activeDefinitions ??= collectActiveDefinitions(document, operationName)) : null;
         const inActiveOperation =
@@ -389,7 +388,7 @@ function redactSensitiveArguments(
           (node.type.kind === Kind.NON_NULL_TYPE && node.type.type.kind === Kind.LIST_TYPE) ||
           !isSecret)
       ) {
-        const collect = boundedSearchTextVariables.has(name) ? collectBoundedSearchText : collectBoundedIdentifier;
+        const collect = boundedSynonymVariables.has(name) ? collectBoundedSynonymText : collectBoundedIdentifier;
         collectLiteralOccurrences(node.defaultValue, collect, true);
       } else if (guideDraftVariables.has(name)) {
         collectGuideDraftLiteral(node.defaultValue);
@@ -767,6 +766,31 @@ export const sentryRequestRedaction = {
   beforeSendTransaction: redactSentryRequestCredentials,
 };
 
+const KEYBOARD_CORRECTION_OPERATION = 'SearchProductNamesForKeyboardCorrection';
+
+function isKeyboardCorrectionLookup(operation: OperationDefinitionNode): boolean {
+  const selections = operation.selectionSet.selections;
+  const [field] = selections;
+  if (
+    operation.operation !== 'query' ||
+    operation.name?.value !== KEYBOARD_CORRECTION_OPERATION ||
+    selections.length !== 1 ||
+    field?.kind !== Kind.FIELD ||
+    field.name.value !== 'searchProducts' ||
+    field.alias ||
+    field.arguments?.length !== 1
+  ) {
+    return false;
+  }
+
+  const [argument] = field.arguments;
+  return (
+    argument.name.value === 'query' &&
+    argument.value.kind === Kind.VARIABLE &&
+    argument.value.name.value === 'candidate'
+  );
+}
+
 export const createSentryApolloLogPlugin = ({
   ignoredDomainErrorCodes = [],
 }: {
@@ -784,6 +808,16 @@ export const createSentryApolloLogPlugin = ({
         return typeof code !== 'string' || !ignoredDomainErrorCodes.includes(code);
       });
       if (!reportableErrors.length) return;
+
+      if (isKeyboardCorrectionLookup(ctx.operation)) {
+        Sentry.withScope(scope => {
+          scope.setTag('kind', 'query');
+          scope.setTag('operation', KEYBOARD_CORRECTION_OPERATION);
+          scope.setExtras({ query: null, variables: null });
+          Sentry.captureException(new Error('Keyboard correction search failed'));
+        });
+        return;
+      }
 
       // Use Apollo's parsed document, not variable names or field aliases supplied by clients.
       const identifierBudget = createIdentifierRedactionBudget();

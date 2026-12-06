@@ -7,7 +7,7 @@ import { ProductCard, getCategoryIcon } from '@darun/products-shell';
 import {
   CompactCategoriesForSearchProductListDocument,
   CompactTrendingPreviewForSearchProductListDocument,
-  SearchProductsOnSearchProductFieldDocument,
+  SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
 import { Button, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
@@ -56,6 +56,15 @@ gql`
         id
         name
       }
+    }
+  }
+`;
+
+gql`
+  query SearchProductNamesForKeyboardCorrection($candidate: String!) {
+    searchProducts(query: $candidate) {
+      id
+      name
     }
   }
 `;
@@ -269,9 +278,9 @@ function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
   const locale = useLocale();
   const t = useTranslations('Search');
   const normalizedCandidate = candidate.toLowerCase();
-  const { data, dataState, error, loading } = useQuery(SearchProductsOnSearchProductFieldDocument, {
+  const { data, dataState, error, loading } = useQuery(SearchProductNamesForKeyboardCorrectionDocument, {
     // The default locale returns the original names used by the search index.
-    variables: { query: normalizedCandidate },
+    variables: { candidate: normalizedCandidate },
     fetchPolicy: 'no-cache',
     context: { queryDeduplication: false },
   });

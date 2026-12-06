@@ -87,7 +87,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
           new Observable(observer => {
             requests.push({
               name: operation.operationName ?? '',
-              query: operation.variables.query,
+              query: operation.variables.query ?? operation.variables.candidate,
               resolve: data => {
                 observer.next({ data });
                 observer.complete();
