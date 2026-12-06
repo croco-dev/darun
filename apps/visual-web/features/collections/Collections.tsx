@@ -271,8 +271,9 @@ export function Collections() {
     const active = document.activeElement;
     if (active !== focus.owner && active !== document.body) return;
     const target = focus.findTarget();
-    (target?.isConnected ? target : inputRef.current)?.focus();
-  }, [announcement]);
+    const fallback = query.trim() ? (searchRef.current ?? inputRef.current) : inputRef.current;
+    (target?.isConnected ? target : fallback)?.focus();
+  }, [announcement, query]);
   const total = collections.reduce((n, c) => n + c.items.length, 0);
   const term = searchable(query.trim());
   const visible = collections

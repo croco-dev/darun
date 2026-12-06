@@ -425,7 +425,7 @@ export function useCollections(): StoreSnapshot {
 }
 
 function withCollectionMemo(item: SavedItem, memo: string): SavedItem {
-  const trimmed = memo.trim().slice(0, COLLECTION_MEMO_MAX_LENGTH);
+  const trimmed = memo.trim().slice(0, COLLECTION_MEMO_MAX_LENGTH).trimEnd();
   if (trimmed) return { ...item, memo: trimmed };
   const withoutMemo = { ...item };
   delete withoutMemo.memo;

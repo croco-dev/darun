@@ -400,9 +400,9 @@ it('직접 추가하는 메모도 공백과 길이를 정리해 중복 저장을
   if (!collection) throw new Error('Failed to seed a collection');
   expect(collection.items).toEqual([shot()]);
 
-  const text = '가'.repeat(300);
+  const text = '가'.repeat(299);
   const item = shot({ id: 's2', href: '/screenshots/s2' });
-  await expect(store.addToCollection(collection.id, { ...item, memo: '  ' + text + '나' })).resolves.toBe('saved');
+  await expect(store.addToCollection(collection.id, { ...item, memo: '  ' + text + ' 나' })).resolves.toBe('saved');
   await expect(store.addToCollection(collection.id, { ...item, memo: text })).resolves.toBe('saved');
   const reloaded = await freshStore();
   await expect(reloaded.savedIn('screenshot', item.id)).resolves.toEqual([

@@ -324,3 +324,28 @@ it('다른 탭이 항목을 다시 담으며 쓴 메모를 확인한 뒤에만 �
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(persisted()[0].items[0].memo).toBe('내가 입력한 문구');
 });
+
+it('마지막으로 일치한 항목을 제거하면 검색창으로 포커스를 돌린다', async () => {
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [
+        { id: 'first', name: '결제 사례', createdAt: 1, items: [{ ...item, memo: '오류 문구' }] },
+        { id: 'second', name: '다른 사례', createdAt: 2, items: [{ ...item, id: 'other', memo: '별도 문구' }] },
+      ],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<Collections />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  const search = screen.getByRole('searchbox', { name: '컬렉션 항목 검색' });
+  fireEvent.change(search, { target: { value: '오류 문구' } });
+  const remove = screen.getByRole('button', { name: '결제 확인 항목을 컬렉션에서 제거' });
+  remove.focus();
+  await act(async () => fireEvent.click(remove));
+  expect(document.activeElement).toBe(search);
+  expect(screen.getByText('검색 결과가 없습니다.')).toBeTruthy();
+});
