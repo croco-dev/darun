@@ -205,7 +205,7 @@ export class VisualGuidesResolver {
         throw badInput('화면 검색 페이지 주소가 올바르지 않습니다.');
       }
     }
-    const { screenshots, hasNextPage } = await this.screenshots.execute({
+    const { screenshots, hasNextPage } = await this.screenshots.executeLatestPage({
       query,
       first: 12,
       afterId,

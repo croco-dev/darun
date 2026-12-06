@@ -54,6 +54,45 @@ function resolveScreenTypeFilter(screenType: string | null | undefined): VisualS
   return screenType;
 }
 
+function validateFirst(first: number) {
+  if (!Number.isInteger(first) || first < 1 || first > VISUAL_SCREENSHOTS_MAX_FIRST) {
+    throw new Error('pagination/invalid-connection-args');
+  }
+}
+
+function resolveFilter({
+  query,
+  platform,
+  screenType,
+  uiElements,
+  productSlug,
+}: GetVisualScreenshotsArgs): VisualScreenshotFilter {
+  const normalizedQuery = normalizeVisualQuery(query);
+  const trimmedProductSlug =
+    typeof productSlug === 'string' && productSlug.trim().length > 0 ? productSlug.trim() : undefined;
+  const platformFilter = resolvePlatformFilter(platform);
+  const screenTypeFilter = resolveScreenTypeFilter(screenType);
+  const uiElementsFilter = resolveUiElementsFilter(uiElements);
+
+  return {
+    query: normalizedQuery,
+    ...(platformFilter ? { platform: platformFilter } : {}),
+    ...(screenTypeFilter ? { screenType: screenTypeFilter } : {}),
+    ...(uiElementsFilter !== undefined ? { uiElements: uiElementsFilter } : {}),
+    ...(trimmedProductSlug ? { productSlug: trimmedProductSlug } : {}),
+  };
+}
+
+type VisualScreenshotPage = {
+  screenshots: VisualScreenshotWithProduct[];
+  hasNextPage: boolean;
+};
+
+function toPage(screenshots: VisualScreenshotWithProduct[], first: number): VisualScreenshotPage {
+  const hasNextPage = screenshots.length > first;
+  return { screenshots: hasNextPage ? screenshots.slice(0, first) : screenshots, hasNextPage };
+}
+
 @Service()
 export class GetVisualScreenshots {
   constructor(
@@ -61,79 +100,48 @@ export class GetVisualScreenshots {
     private readonly productScreenshotRepository: ProductScreenshotRepository
   ) {}
 
-  async execute({
-    query,
-    platform,
-    screenType,
-    uiElements,
-    productSlug,
-    sort,
-    first,
-    afterId,
-    page,
-  }: GetVisualScreenshotsArgs): Promise<{
-    screenshots: VisualScreenshotWithProduct[];
-    totalCount: number;
-    hasNextPage: boolean;
-  }> {
-    if (!Number.isInteger(first) || first < 1 || first > VISUAL_SCREENSHOTS_MAX_FIRST) {
+  async execute(args: GetVisualScreenshotsArgs): Promise<VisualScreenshotPage & { totalCount: number }> {
+    const { first, afterId, page } = args;
+    validateFirst(first);
+    const sort = args.sort ?? 'LATEST';
+    if (sort !== 'LATEST' && sort !== 'POPULAR') {
       throw new Error('pagination/invalid-connection-args');
     }
+    const filter = resolveFilter(args);
 
-    const resolvedSort: VisualSort = sort ?? 'LATEST';
-    if (resolvedSort !== 'LATEST' && resolvedSort !== 'POPULAR') {
-      throw new Error('pagination/invalid-connection-args');
+    if (sort === 'POPULAR') {
+      const resolvedPage = page ?? 1;
+      if (!Number.isInteger(resolvedPage) || resolvedPage < 1) {
+        throw new Error('pagination/invalid-connection-args');
+      }
+      const rows = await this.productScreenshotRepository.findManyVisualPublishedByFilterAndPageAndLimit(
+        filter,
+        resolvedPage,
+        first + 1
+      );
+      const totalCount = await this.productScreenshotRepository.countVisualPublishedByFilter(filter);
+      return { ...toPage(rows, first), totalCount };
     }
 
-    const normalizedQuery = normalizeVisualQuery(query);
-    const trimmedProductSlug =
-      typeof productSlug === 'string' && productSlug.trim().length > 0 ? productSlug.trim() : undefined;
-    const platformFilter = resolvePlatformFilter(platform);
-    const screenTypeFilter = resolveScreenTypeFilter(screenType);
-    const uiElementsFilter = resolveUiElementsFilter(uiElements);
+    const [rows, totalCount] = await Promise.all([
+      this.readLatestRows(filter, first, afterId),
+      this.productScreenshotRepository.countVisualPublishedByFilter(filter),
+    ]);
+    return { ...toPage(rows, first), totalCount };
+  }
 
-    const filter: VisualScreenshotFilter = {
-      query: normalizedQuery,
-      ...(platformFilter ? { platform: platformFilter } : {}),
-      ...(screenTypeFilter ? { screenType: screenTypeFilter } : {}),
-      ...(uiElementsFilter !== undefined ? { uiElements: uiElementsFilter } : {}),
-      ...(trimmedProductSlug ? { productSlug: trimmedProductSlug } : {}),
-    };
+  async executeLatestPage(args: Omit<GetVisualScreenshotsArgs, 'sort' | 'page'>): Promise<VisualScreenshotPage> {
+    const { first, afterId } = args;
+    validateFirst(first);
+    const rows = await this.readLatestRows(resolveFilter(args), first, afterId);
+    return toPage(rows, first);
+  }
 
-    const [screenshots, totalCount] =
-      resolvedSort === 'POPULAR'
-        ? await (async () => {
-            // POPULAR는 오프셋(page) 방식. 1-based, 미지정 시 1페이지.
-            const resolvedPage = page ?? 1;
-            if (!Number.isInteger(resolvedPage) || resolvedPage < 1) {
-              throw new Error('pagination/invalid-connection-args');
-            }
-            const rows = await this.productScreenshotRepository.findManyVisualPublishedByFilterAndPageAndLimit(
-              filter,
-              resolvedPage,
-              first + 1
-            );
-            const count = await this.productScreenshotRepository.countVisualPublishedByFilter(filter);
-            return [rows, count] as const;
-          })()
-        : await (async () => {
-            const [rows, count] = await Promise.all([
-              this.productScreenshotRepository.findManyVisualPublishedByFilterAndAfterIdAndLimit(
-                filter,
-                first + 1,
-                afterId
-              ),
-              this.productScreenshotRepository.countVisualPublishedByFilter(filter),
-            ]);
-            return [rows, count] as const;
-          })();
-
-    const hasNextPage = screenshots.length > first;
-
-    return {
-      screenshots: hasNextPage ? screenshots.slice(0, first) : screenshots,
-      totalCount,
-      hasNextPage,
-    };
+  private readLatestRows(filter: VisualScreenshotFilter, first: number, afterId?: string) {
+    return this.productScreenshotRepository.findManyVisualPublishedByFilterAndAfterIdAndLimit(
+      filter,
+      first + 1,
+      afterId
+    );
   }
 }
