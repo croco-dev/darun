@@ -1,6 +1,88 @@
+/// <reference lib="es2022.intl" />
+
+import {
+  canonicalResearchRegion,
+  quotedResearchRegionLabels,
+  researchRegionsOverlap,
+} from './productResearchGeography';
+
+const billingQualifier =
+  /\s*(?:\/\s*|(?:per|a|each|every)\s+)(hour|day|week|month|quarter|year|user|seat|account|workspace|export|project|organi[sz]ation)s?\b/giu;
+const currencyCodes = Intl.supportedValuesOf('currency').join('|');
+export const researchMonetaryPrefix = String.raw`(?:\p{Sc}|\b(?:${currencyCodes})\b)\s*\d`;
+const unknownBillingBasis =
+  /^(?:\s*\/\s*|\s+(?:per|each|every)\s+)((?:(?!(?:on|in|for|with|under|and|or|but)\b)[\p{L}\d-]+(?:[ \t]+|\b)){1,5})/iu;
+const koreanBillingCadence = {
+  시간: 'hour',
+  일: 'day',
+  주: 'week',
+  월: 'month',
+  분기: 'quarter',
+  연: 'year',
+  년: 'year',
+} as const;
+const leadingKoreanBillingCadence = /(?:^|[^\p{L}\p{N}])(?:매\s*)?(시간|일|주|월|분기|연|년)(?:당|간|마다)?\s*$/u;
+
+export function quotedPriceTerms(text: string): string[] {
+  const amount = /\d+(?:,\d{3})*(?:\.\d+)?/u.source;
+  const monetaryAmount = new RegExp(
+    String.raw`(?:(\p{Sc}|\b(?:${currencyCodes})\b)\s*(${amount})|(\b${amount})\s*(\p{Sc}|\b(?:${currencyCodes})\b|원))((?:${billingQualifier.source})*)`,
+    'giu'
+  );
+  const cadence = /\b(hourly|daily|weekly|monthly|quarterly|annually|yearly)\b/iu.exec(text)?.[1]?.toLowerCase();
+  const intervals = {
+    hourly: 'hour',
+    daily: 'day',
+    weekly: 'week',
+    monthly: 'month',
+    quarterly: 'quarter',
+    annually: 'year',
+    yearly: 'year',
+  };
+  return Array.from(text.matchAll(monetaryAmount), match => {
+    const [, prefix, leadingAmount, trailingAmount, suffix, qualifiers] = match;
+    const [integer, fraction = ''] = (leadingAmount ?? trailingAmount)!.replace(/,/gu, '').split('.');
+    const decimals = fraction.replace(/0+$/u, '');
+    const value = integer!.replace(/^0+(?=\d)/u, '') + (decimals ? '.' + decimals : '');
+    const scope = Array.from(qualifiers!.matchAll(billingQualifier), match =>
+      match[1]!.toLowerCase().replace(/^organisation$/u, 'organization')
+    );
+    const basis = unknownBillingBasis.exec(text.slice(match.index + match[0].length))?.[1];
+    if (basis) scope.push(basis.trim().toLowerCase().replace(/\s+/gu, ' '));
+    const koreanCadence = leadingKoreanBillingCadence.exec(text.slice(0, match.index))?.[1];
+    if (koreanCadence) scope.push(koreanBillingCadence[koreanCadence as keyof typeof koreanBillingCadence]);
+    if (cadence) scope.push(intervals[cadence as keyof typeof intervals]);
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    if (/\b(?:up to|at most|no more than|maximum(?: of)?)\s*$/iu.test(before) || /^\s*(?:or less\b|이하)/iu.test(after))
+      scope.push('upper bound');
+    if (/\b(?:at least|from|starting at|minimum(?: of)?)\s*$/iu.test(before) || /^\s*(?:or more\b|이상)/iu.test(after))
+      scope.push('lower bound');
+    if (/\b(?:about|around|approximately)\s*$/iu.test(before) || /약\s*$/u.test(before)) scope.push('estimate');
+    return [(prefix ?? suffix)!.toUpperCase() + value, ...new Set(scope.sort((a, b) => a.localeCompare(b, 'en')))].join(
+      ' '
+    );
+  });
+}
+
+const paidPriceWording =
+  /\b(?:costs?|charges?|priced at|price (?:is|of)|fees?)\b|\b(?:is|was|starts? at)\s+(?=(?:\p{Sc}|\d|[a-z]{3}\s+\d))|요금|가격|비용/iu;
+export const explicitPaidResearchCondition =
+  /\b(?:(?:is|are|was|were) paid|requires? (?:an? )?(?:payment|additional fee)|(?:charges?|costs?) extra)\b|유료|비용을 부과|별도(?:의|로)?\s*결제/iu;
+export function hasResearchPriceCondition(text: string): boolean {
+  return (
+    /\b(?:(?:is|are|was|were) free(?! text\b)|no (?:(?:additional|extra) )?(?:charge|fee|cost)|(?:is|are) paid)\b|무료|무상|유료/iu.test(
+      text
+    ) ||
+    explicitPaidResearchCondition.test(text) ||
+    (paidPriceWording.test(text) && quotedPriceTerms(text).length > 0)
+  );
+}
+
 const planWord = String.raw`(?!(?:on|for|in|with|under|the|a|our|its|their|your|at|by|of|and|or|to)\b)[\p{L}\p{N}-]+`;
+export const namedResearchPlanLabel = String.raw`${planWord}(?:\s+${planWord}){0,3}?`;
 const englishPlan = new RegExp(
-  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|its|their|your|a)\s+)?|for\s+(?:the|our|its|their|your|a)\s+)(${planWord}(?:\s+${planWord}){0,3}?)\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
+  String.raw`\b(?:(?:on|under|in|with)\s+(?:(?:the|our|its|their|your|a)\s+)?|for\s+(?:the|our|its|their|your|a)\s+)(${namedResearchPlanLabel})\s+(?:plans?|tiers?)\b(?=$|[.,;:!?)]|\s+(?:only|on|in|for|at|before|after|from|until|to|and|or)\b)`,
   'giu'
 );
 const koreanPlan =
@@ -10,43 +92,16 @@ const quotedDate =
 const effectiveDate = /\beffective\s+\d{4}\b/iu;
 const leadingCondition =
   /^(?:(?:on|under|within|in|across|with|for|as of|effective|during|throughout)\b|[\p{L}\p{N}-]+(?:\s+[A-Z][A-Za-z0-9-]+)*\s+(?:플랜|요금제|지역)(?:에서는|에서|의|에)|[\p{Script=Hangul}]+에서|\d{4}년)/iu;
-const genericPlans = new Set([
-  'all',
-  'any',
-  'current',
-  'eligible',
-  'paid',
-  'selected',
-  'some',
-  '유료',
-  '해당',
-  '모든',
-  '일부',
-]);
-const regions = [
-  { label: 'European Union', aliases: ['European Union', 'EU', '유럽연합'] },
-  { label: 'France', aliases: ['France', '프랑스'], parent: 'European Union' },
-  { label: 'Germany', aliases: ['Germany', '독일'], parent: 'European Union' },
-  { label: 'North America', aliases: ['North America', '북미'] },
-  { label: 'South America', aliases: ['South America', '남미'] },
-  { label: 'United States', aliases: ['United States', 'US', 'USA', '미국'], parent: 'North America' },
-  { label: 'Canada', aliases: ['Canada', '캐나다'], parent: 'North America' },
-  { label: 'United Kingdom', aliases: ['United Kingdom', 'UK', '영국'] },
-  { label: 'South Korea', aliases: ['South Korea', 'Korea', '한국', '대한민국'] },
-  { label: 'Japan', aliases: ['Japan', '일본'] },
-  { label: 'Oceania', aliases: ['Oceania', '오세아니아'] },
-  { label: 'Australia', aliases: ['Australia', '호주'], parent: 'Oceania' },
-  { label: 'New Zealand', aliases: ['New Zealand', '뉴질랜드'], parent: 'Oceania' },
-];
-const regionByName = new Map(
-  regions.flatMap(region => region.aliases.map(name => [name.toLowerCase(), region] as const))
-);
-const regionNames = regions.flatMap(region => region.aliases).join('|');
+const genericPlans = new Set(['current', 'eligible', 'paid', 'selected', 'some', '유료', '해당', '일부']);
+const regionNames = quotedResearchRegionLabels.join('|');
 const quotedRegion = new RegExp(
   String.raw`(?:\b(?:in|within|across)\s+(?:the\s+)?(${regionNames})(?=$|[.,;:!?)]|\s+(?:region|market|on|from|only|and|or)\b)|(?<![\p{L}\p{N}])(${regionNames})(?:\s*(?:지역(?:에서는|에서만|에서|의|에)?|에서(?:는|만)?)|\s+(?:users?|customers?|residents?))(?=$|[\s.,;:!?)]))`,
   'giu'
 );
-const quotedPlatform = /\b(?:on|in|for)\s+(?:the\s+)?(desktop app|mobile app|ios app|android app|web app)\b/giu;
+export const researchApplicationPlatforms = 'desktop app|mobile app|ios app|android app|web app';
+export const researchFileFormats =
+  'csv|tsv|pdf|xlsx?|docx|jsonl?|ndjson|xml|yaml|parquet|avro|orc|ods|png|jpe?g|svg|zip';
+const quotedPlatform = new RegExp(String.raw`\b(?:on|in|for)\s+(?:the\s+)?(${researchApplicationPlatforms})\b`, 'giu');
 const scopePatterns = [englishPlan, koreanPlan, quotedRegion, quotedDate, quotedPlatform];
 const exclusiveScope = /\b(?:only|exclusively|exclusive to)\b|에서만|전용/iu;
 const otherPlaceOrDevice = /\b(?:in|within|across|on)\s+(?:the\s+)?\p{Lu}[\p{L}\p{N}-]*/u;
@@ -63,22 +118,41 @@ function normalizedLabel(label: string): string {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+export function quotedKoreanScope(excerpt: string) {
+  return {
+    plans: Array.from(excerpt.matchAll(koreanPlan), match => normalizedLabel(match[1]!)).filter(
+      name => !genericPlans.has(name)
+    ),
+    regions: Array.from(excerpt.matchAll(quotedRegion)).flatMap(match => {
+      const label = match[2];
+      if (!label || !/\p{Script=Hangul}/u.test(label)) return [];
+      const region = canonicalResearchRegion(label);
+      return region ? [region] : [];
+    }),
+  };
+}
+
 function oneValue<T>(values: T[]): T | undefined {
   const unique = new Set(values);
   if (unique.size === 1) return unique.values().next().value;
+}
+
+export function isUniversalResearchPlanLabel(label: string): boolean {
+  const name = normalizedLabel(label);
+  return /^(?:(?:all|any|every)(?: (?:supported|available))?|모든|전체)$/u.test(name);
 }
 
 function planName(excerpt: string): string | undefined {
   const all = [...excerpt.matchAll(englishPlan), ...excerpt.matchAll(koreanPlan)];
   if (all.some(match => /(?:[/／]|또는|혹은|및)\s*$/u.test(excerpt.slice(0, match.index)))) return undefined;
   const name = oneValue(all.map(match => normalizedLabel(match[1]!)));
-  return name && !genericPlans.has(name) && !/\b(?:and|or)\b|및|또는/u.test(name) ? name : undefined;
+  return name && !genericPlans.has(name) && !isUniversalResearchPlanLabel(name) && !/\b(?:and|or)\b|및|또는/u.test(name)
+    ? name
+    : undefined;
 }
 
 function regionName(excerpt: string) {
-  return oneValue(
-    [...excerpt.matchAll(quotedRegion)].map(match => regionByName.get(normalizedLabel(match[1] ?? match[2]!)))
-  );
+  return oneValue([...excerpt.matchAll(quotedRegion)].map(match => canonicalResearchRegion(match[1] ?? match[2]!)));
 }
 
 function dateValue(date: string): string {
@@ -133,13 +207,7 @@ export function quotesHaveDistinctConditions(first: string, second: string): boo
 
   const firstRegion = regionName(first);
   const secondRegion = regionName(second);
-  if (
-    firstRegion &&
-    secondRegion &&
-    firstRegion.label !== secondRegion.label &&
-    firstRegion.parent !== secondRegion.label &&
-    secondRegion.parent !== firstRegion.label
-  ) {
+  if (firstRegion && secondRegion && !researchRegionsOverlap(firstRegion, secondRegion)) {
     return true;
   }
 
@@ -157,7 +225,7 @@ export function quotesHaveSharedConditions(first: string, second: string): boole
     !hasUnverifiedScope(first) &&
     !hasUnverifiedScope(second) &&
     planName(first) === planName(second) &&
-    regionName(first)?.label === regionName(second)?.label &&
+    regionName(first) === regionName(second) &&
     conditionDate(first) === conditionDate(second) &&
     platformName(first) === platformName(second)
   );

@@ -16,6 +16,25 @@ const comparisonSubjectParticles = ['은', '는', '이', '가', '에서는', '�
 const paymentContinuation = /^(?:a )?(?:paid subscription|paid plan|payment|additional fee|extra fee) is required$/u;
 const productConnectives = [' and ', '와 ', '과 ', ' 및 '];
 const exclusivePrefixes = ['only ', 'only in ', 'only for ', 'exclusive to ', 'exclusively in ', 'but ', 'without '];
+const separateOffering = /\b(?:separate|sibling|companion)(?: \p{L}+){0,2} (?:product|application|app|service)\b/u;
+const identitySentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+const identityContinuation = /^(?:it|(?:this|the) (?:product|application|app|service))\b/u;
+const githubProductSections = new Set([
+  'about',
+  'customer-stories',
+  'enterprise',
+  'features',
+  'platform',
+  'pricing',
+  'resources',
+  'security',
+  'solutions',
+  'trust-center',
+]);
+
+export function maskCalendarAbbreviationStops(text: string): string {
+  return text.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d)/giu, '$1 ');
+}
 
 function sharesAttribution(words: string, names: string[]): boolean {
   if (names.length < 2) return true;
@@ -57,26 +76,65 @@ function mentionsName(words: string, name: string): boolean {
   );
 }
 
-function productPath(url: URL): { name: string; explicit: boolean } {
-  const segments = url.pathname.split('/').filter(Boolean);
-  const productIndex = segments.findIndex(segment => /^products?$/i.test(segment));
-  const explicit = productIndex >= 0;
-  const segment = explicit ? segments[productIndex + 1] : segments.length === 1 ? segments[0] : undefined;
+function decodePathSegment(segment: string): string {
   try {
-    return { name: segment ? productWords(decodeURIComponent(segment)) : '', explicit };
+    return decodeURIComponent(segment);
   } catch {
-    return { name: '', explicit };
+    return '';
   }
 }
 
+function githubPath(url: URL): string[] {
+  return url.pathname
+    .split('/')
+    .filter(Boolean)
+    .map(decodePathSegment)
+    .map(part => part.toLowerCase());
+}
+
+function isGitHubRepositoryPublication(url: URL): boolean {
+  const [, , page, ref, ...filePath] = githubPath(url);
+  if (page === undefined || page === 'releases') return true;
+  if (page !== 'blob' || !ref || filePath.length === 0) return false;
+  if (ref === 'refs') return filePath[0] === 'heads' && filePath.length >= 3;
+  // A named repository ref identifies published files without relying on a network-wide object ID.
+  return /^[a-z0-9_.-]+$/u.test(ref) && !/^[0-9a-f]{4,}$/u.test(ref);
+}
+
+function pathProductName(segment: string | undefined): string {
+  return segment ? productWords(decodePathSegment(segment)) : '';
+}
+
+function productPath(url: URL): { name: string; explicit: boolean } {
+  const segments = url.pathname.split('/').filter(Boolean);
+  const productIndex = segments.findIndex(segment => /^products?$/i.test(decodePathSegment(segment)));
+  const explicit = productIndex >= 0;
+  const segment = explicit ? segments[productIndex + 1] : segments.length === 1 ? segments[0] : undefined;
+  return { name: pathProductName(segment), explicit };
+}
+
+function publisherHost(url: URL): string {
+  return url.hostname.replace(/^www\./u, '');
+}
+
 function identifiesOtherProductPage(inputUrl: URL, inputName: string, sourceUrl: URL, citedName: string): boolean {
-  if (!inputName || inputUrl.hostname !== sourceUrl.hostname || containsName(citedName, inputName)) return false;
-  const sourceName = productPath(sourceUrl).name;
-  return sourceName !== inputName && containsName(citedName, sourceName);
+  if (!inputName || publisherHost(inputUrl) !== publisherHost(sourceUrl)) return false;
+  const { name: sourceName, explicit } = productPath(sourceUrl);
+  const rootedInput = inputUrl.pathname === '/';
+  const candidates =
+    sourceName || !rootedInput ? [sourceName] : sourceUrl.pathname.split('/').filter(Boolean).map(pathProductName);
+  return candidates.some(
+    candidate =>
+      candidate !== inputName &&
+      containsName(citedName, candidate) &&
+      (explicit ||
+        !containsName(citedName, inputName) ||
+        (rootedInput && (citedName === `${inputName} ${candidate}` || citedName === `${candidate} by ${inputName}`)))
+  );
 }
 
 function comparisonSourceScope(inputUrl: URL, targetNames: Set<string>, citedUrl: URL) {
-  const inputHost = inputUrl.hostname.replace(/^www\./, '');
+  const inputHost = publisherHost(inputUrl);
   if (!isSameHostOrSubdomain(citedUrl.hostname, inputHost)) return 'EXTERNAL';
   const path = productPath(citedUrl);
   if (path.explicit && path.name && !targetNames.has(path.name)) return 'SIBLING';
@@ -165,57 +223,207 @@ function needsTargetAttributionReview(
     comparison?.attributed === false ||
     contrastingAttribution.test(excerptWords) ||
     (negativeAttribution.test(excerptWords) && !comparison?.directlyAttributedDenial) ||
-    /\p{Sentence_Terminal}\s+\S/u.test(excerpt) ||
+    /\p{Sentence_Terminal}\s+\S/u.test(maskCalendarAbbreviationStops(excerpt)) ||
     limitedToAnotherProduct ||
     !sharesAttribution(excerptWords, uniqueNames)
   );
 }
 
-function classifyNamedTargetQuote(
-  quote: { excerpt: string; words: string; names: string[]; sourceUrl: URL },
-  target: { inputUrl: URL; pathName: string; names: Set<string> },
-  purpose: AttributionPurpose
-): FeatureProductScope | undefined {
-  const missingTarget = purpose === 'comparison' ? undefined : 'UNCONFIRMED';
-  const citedPath = productPath(quote.sourceUrl).name;
-  if (
-    identifiesOtherProductPage(target.inputUrl, target.pathName, quote.sourceUrl, citedPath) &&
-    mentionsFeatureProduct(quote.words, citedPath, purpose)
-  ) {
-    return missingTarget;
-  }
-  const competingNames = quote.names.filter(product => !target.names.has(product));
-  if (!needsTargetAttributionReview(quote.excerpt, quote.words, quote.names, competingNames, purpose)) return 'TARGET';
-  if (purpose === 'comparison') return 'UNCONFIRMED';
-  return competingNames.length ? missingTarget : 'UNCONFIRMED';
-}
-
-export function createFeatureProductScope(inputUrl: URL, name: string, identitySources: string[]) {
+export function createFeatureProductScope(
+  inputUrl: URL,
+  name: string,
+  identityAnchors: ReadonlyArray<{ url: string; title: string; excerpt: string; passages: readonly string[] }>
+) {
   const displayName = productWords(name);
   const { name: pathName, explicit } = productPath(inputUrl);
   const hostLabels = inputUrl.hostname.split('.').slice(0, -1);
+  const vendorLabels = hostLabels.filter(
+    label => !/^(?:www|docs|help|support|app|apps|product|products|co)$/u.test(label)
+  );
+  const brandedNames = vendorLabels.flatMap(label => {
+    const vendor = productWords(label);
+    return [`${vendor} ${pathName}`, `${pathName} by ${vendor}`];
+  });
+  const identitySources = identityAnchors.map(anchor => {
+    const words = productWords(anchor.excerpt);
+    const context = anchor.passages.flatMap(passage => {
+      const sentences = Array.from(identitySentences.segment(passage), item => productWords(item.segment));
+      return sentences.flatMap((sentence, index) => {
+        if (!containsName(sentence, words)) return [];
+        const next = sentences[index + 1];
+        return [next && identityContinuation.test(next) ? sentence + ' ' + next : sentence];
+      });
+    });
+    return { url: new URL(anchor.url), title: productWords(anchor.title), words, context };
+  });
+  const requestedPath = inputUrl.pathname.replace(/\/+$/u, '');
+  const publisherHostname = publisherHost(inputUrl);
+  const onPublisherOrigin = (url: URL) =>
+    publisherHost(url) === publisherHostname && url.protocol === inputUrl.protocol && url.port === inputUrl.port;
+  const isGitHub = publisherHostname === 'github.com';
+  const [repositoryOwner, repositoryName] = isGitHub ? githubPath(inputUrl) : [];
+  const isGitHubProduct = isGitHub && (!repositoryOwner || githubProductSections.has(repositoryOwner));
+  const isGitHubRepository = isGitHub && !isGitHubProduct && !!repositoryName;
+  const inRequestedRepository = (url: URL) => {
+    const [owner, name] = githubPath(url);
+    return owner === repositoryOwner && name === repositoryName;
+  };
+  const isDirectIdentity = (words: string) => words === displayName || startsWithSubject(words, displayName);
+  const hasProductIdentityExcerpt = (source: (typeof identitySources)[number]) =>
+    onPublisherOrigin(source.url) &&
+    isDirectIdentity(source.words) &&
+    !separateOffering.test(source.words) &&
+    !source.context.some(sentence => isDirectIdentity(sentence) && separateOffering.test(sentence));
+  const identifiesPublisher = (source: (typeof identitySources)[number]) =>
+    hasProductIdentityExcerpt(source) && isDirectIdentity(source.title);
+  const isRequestedPath = (url: URL) => url.pathname.replace(/\/+$/u, '') === requestedPath;
+  const isInRequestedPath = (url: URL) => isRequestedPath(url) || url.pathname.startsWith(`${requestedPath}/`);
+  const isBrandedAlias = brandedNames.some(alias => displayName === alias || displayName === `${alias} for business`);
+  const sourceNamedAlias =
+    !!pathName &&
+    identitySources.some(
+      source =>
+        hasProductIdentityExcerpt(source) &&
+        ((isBrandedAlias &&
+          (productPath(source.url).name === pathName || source.url.pathname.startsWith(`${requestedPath}/`))) ||
+          (explicit &&
+            containsName(displayName, pathName) &&
+            isRequestedPath(source.url) &&
+            identifiesPublisher(source)))
+    );
   const targetNames = new Set([displayName]);
-  if (containsName(displayName, pathName)) targetNames.add(pathName);
+  if (pathName && (displayName === pathName || sourceNamedAlias)) targetNames.add(pathName);
+  const hostProductName = productWords(vendorLabels[vendorLabels.length - 1] ?? '');
+  const rootProductName = !pathName ? (isGitHubRepository ? productWords(repositoryName) : hostProductName) : '';
+  const inputProductName = pathName || rootProductName;
   const firstHostLabel = productWords(hostLabels[0] ?? '');
+  const namesSubdomainProduct =
+    !pathName &&
+    hostLabels.length > 1 &&
+    vendorLabels.includes(firstHostLabel) &&
+    containsName(displayName, firstHostLabel);
+  const localizedRootName = inputUrl.pathname === '/' && /(?!\p{Script=Latin})\p{L}/u.test(displayName);
+  const compactDisplayName = displayName.replace(/ /gu, '');
+  const marketingHostname =
+    inputUrl.pathname === '/' &&
+    compactDisplayName.length >= 3 &&
+    ['use', 'get', 'try'].some(prefix => hostProductName.replace(/ /gu, '') === prefix + compactDisplayName);
+  const confirmedRootName = identitySources.some(
+    source =>
+      identifiesPublisher(source) &&
+      (isGitHubRepository
+        ? inRequestedRepository(source.url) && isGitHubRepositoryPublication(source.url)
+        : source.url.pathname === inputUrl.pathname ||
+          (localizedRootName && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?about\/?$/iu.test(source.url.pathname)) ||
+          (marketingHostname && /^\/(?:about|docs(?:\/(?:overview|introduction))?)\/?$/iu.test(source.url.pathname)))
+  );
+  const requiresRootBinding =
+    !pathName &&
+    displayName !== rootProductName &&
+    !(namesSubdomainProduct && firstHostLabel !== rootProductName) &&
+    !confirmedRootName;
   if (!pathName && hostLabels.length > 1 && firstHostLabel !== 'www' && containsName(displayName, firstHostLabel)) {
     targetNames.add(firstHostLabel);
   }
   if (displayName === pathName && pathName) {
-    for (const label of hostLabels.filter(label => label !== 'www')) {
-      targetNames.add(`${productWords(label)} ${pathName}`);
-    }
+    for (const branded of brandedNames) targetNames.add(branded);
   }
 
-  const identityUrls = identitySources.map(url => new URL(url));
   if (
     (explicit && pathName && !targetNames.has(pathName)) ||
-    identityUrls.some(url => identifiesOtherProductPage(inputUrl, pathName, url, displayName))
+    identitySources.some(source => identifiesOtherProductPage(inputUrl, inputProductName, source.url, displayName))
   ) {
     targetNames.clear();
   }
+  if (requiresRootBinding) {
+    targetNames.clear();
+    if (rootProductName) targetNames.add(rootProductName);
+  }
+  if (
+    pathName &&
+    !explicit &&
+    !confirmedRootName &&
+    targetNames.has(displayName) &&
+    !targetNames.has(pathName) &&
+    displayName !== hostProductName
+  ) {
+    targetNames.clear();
+    targetNames.add(pathName);
+  }
 
-  const target = { inputUrl, pathName, names: targetNames };
-  return (
+  const comparisonNames =
+    requiresRootBinding &&
+    identitySources.some(
+      source =>
+        comparisonSourceScope(inputUrl, targetNames, source.url) === 'TARGET_SITE' &&
+        isDirectIdentity(source.words) &&
+        !identifiesOtherProductPage(inputUrl, inputProductName, source.url, displayName)
+    )
+      ? new Set([...targetNames, displayName])
+      : targetNames;
+  const sourceProductNames = new Set([...targetNames, inputProductName].filter(Boolean));
+  const pathSegments = requestedPath.split('/').filter(Boolean).map(decodePathSegment);
+  const localizedHostPage =
+    displayName === hostProductName &&
+    /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/iu.test(pathSegments[0] ?? '');
+  const ownSiteIdentity =
+    !isGitHubRepository &&
+    displayName === hostProductName &&
+    identitySources.some(
+      source =>
+        (source.url.pathname === '/' && hasProductIdentityExcerpt(source)) ||
+        (pathSegments.length === 2 &&
+          pathSegments[0] === 'features' &&
+          isRequestedPath(source.url) &&
+          identifiesPublisher(source))
+    );
+  const sitePublisherIsNamed =
+    ownSiteIdentity || (explicit && (displayName === hostProductName || (isBrandedAlias && sourceNamedAlias)));
+  const needsPublisherPath =
+    !sitePublisherIsNamed &&
+    !localizedHostPage &&
+    (pathSegments.length > 1 ||
+      (!!pathName &&
+        pathName !== hostProductName &&
+        (displayName === pathName ||
+          identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
+  // An ordinary nested path can identify a tenant or repository on a shared host.
+  const inPublisherPath = (url: URL) =>
+    isGitHubRepository ? inRequestedRepository(url) : !needsPublisherPath || isInRequestedPath(url);
+  const isOtherTenant = (url: URL) => onPublisherOrigin(url) && !inPublisherPath(url);
+  const isGitHubUserContent = (url: URL) => {
+    if (!isGitHub || !onPublisherOrigin(url)) return false;
+    const [section, , page] = githubPath(url);
+    // Platform-wide claims require GitHub's own product pages or verified organization.
+    if (isGitHubProduct && section !== undefined && section !== 'github' && !githubProductSections.has(section))
+      return true;
+    const onVendorRepository = isGitHubProduct && section === 'github';
+    return (
+      (isGitHubRepository || onVendorRepository) &&
+      !!page &&
+      /^(?:compare|issues|discussions|pull|pulls|wiki)$/u.test(page)
+    );
+  };
+  const isSiblingSource = (sourceUrl: string) => {
+    const url = new URL(sourceUrl);
+    return (
+      isOtherTenant(url) ||
+      isGitHubUserContent(url) ||
+      comparisonSourceScope(inputUrl, sourceProductNames, url) === 'SIBLING'
+    );
+  };
+  const isRequestedPublisher = (sourceUrl: string) => {
+    const url = new URL(sourceUrl);
+    const onVendorRepository = isGitHubProduct && githubPath(url)[0] === 'github';
+    return (
+      onPublisherOrigin(url) &&
+      inPublisherPath(url) &&
+      !isGitHubUserContent(url) &&
+      (!(isGitHubRepository || onVendorRepository) || isGitHubRepositoryPublication(url))
+    );
+  };
+
+  const classify = (
     rawNames: unknown,
     excerpt: string,
     sourceUrl: string,
@@ -233,18 +441,34 @@ export function createFeatureProductScope(inputUrl: URL, name: string, identityS
     const citedUrl = new URL(sourceUrl);
     const namedTarget = names.some(product => targetNames.has(product));
     if (purpose === 'comparison') {
-      const sibling = comparisonSourceScope(inputUrl, targetNames, citedUrl) === 'SIBLING';
-      if (sibling || !namedTarget) {
-        const mentionedNames = [...names, ...[...targetNames].filter(mentioned)];
-        return containsTargetComparisonClaim(excerpt, mentionedNames, targetNames) ? 'UNCONFIRMED' : undefined;
+      const citedSite =
+        isOtherTenant(citedUrl) || isGitHubUserContent(citedUrl)
+          ? 'SIBLING'
+          : comparisonSourceScope(inputUrl, targetNames, citedUrl);
+      if (citedSite === 'SIBLING' || !namedTarget) {
+        const claimTargets = citedSite === 'TARGET_SITE' ? comparisonNames : targetNames;
+        const mentionedNames = [...names, ...[...claimTargets].filter(mentioned)];
+        return containsTargetComparisonClaim(excerpt, mentionedNames, claimTargets) ? 'UNCONFIRMED' : undefined;
       }
     }
     if (namedTarget) {
-      return classifyNamedTargetQuote({ excerpt, words: excerptWords, names, sourceUrl: citedUrl }, target, purpose);
+      if (purpose === 'support') {
+        if (
+          isSiblingSource(sourceUrl) ||
+          names.some(product => identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product))
+        )
+          return missingTarget;
+      }
+      const competingNames = names.filter(product => !targetNames.has(product));
+      return needsTargetAttributionReview(excerpt, excerptWords, names, competingNames, purpose)
+        ? 'UNCONFIRMED'
+        : 'TARGET';
     }
     if ([...targetNames].some(mentioned)) return missingTarget;
-    return names.some(product => identifiesOtherProductPage(inputUrl, pathName, citedUrl, product))
+    return names.some(product => identifiesOtherProductPage(inputUrl, inputProductName, citedUrl, product))
       ? 'OTHER'
       : missingTarget;
   };
+
+  return Object.assign(classify, { targetNames: [...targetNames], isSiblingSource, isRequestedPublisher });
 }

@@ -52,6 +52,14 @@ export type ResearchFeatureSourceComparison = {
   anchors: [ResearchAnchor, ResearchAnchor];
 };
 
+export type ResearchFeatureAvailabilityStage = 'PLANNED' | 'LIMITED_BETA' | 'RELEASED' | 'REVIEW_REQUIRED';
+
+export type ResearchFeatureAvailability = {
+  stage: ResearchFeatureAvailabilityStage;
+  anchor: ResearchAnchor;
+  historicalAnchors?: ResearchAnchor[];
+};
+
 export type ProductResearchSupplementResult = {
   answer: string | null;
   unresolvedReason: string | null;
@@ -74,6 +82,17 @@ export type ResearchText = {
   evidenceType: ResearchEvidenceType;
 };
 
+export type ProductResearchFeature = {
+  name: string;
+  summary: string;
+  emoji: string;
+  anchors: ResearchAnchor[];
+  scopeAnchors?: ResearchAnchor[];
+  sourceComparisons?: ResearchFeatureSourceComparison[];
+  availability?: ResearchFeatureAvailability;
+  evidenceType: ResearchEvidenceType;
+};
+
 export type ProductResearchDraftV1 = {
   version: 1;
   originalUrl: string;
@@ -86,15 +105,8 @@ export type ProductResearchDraftV1 = {
     categoryId: string;
     reason: string;
   }>;
-  features: Array<{
-    name: string;
-    summary: string;
-    emoji: string;
-    anchors: ResearchAnchor[];
-    scopeAnchors?: ResearchAnchor[];
-    sourceComparisons?: ResearchFeatureSourceComparison[];
-    evidenceType: ResearchEvidenceType;
-  }>;
+  features: ProductResearchFeature[];
+  heldFeatures?: ProductResearchFeature[];
   tags: string[];
   companyCandidate: { name: string; website?: string; anchors: ResearchAnchor[] } | null;
   alternativeCandidates: Array<{ name: string; website?: string; anchors: ResearchAnchor[] }>;

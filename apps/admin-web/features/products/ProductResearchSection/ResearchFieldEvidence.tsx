@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { needsFeatureProductReview } from './researchWorkspaceState';
 
 export type ResearchEvidence = {
@@ -7,6 +7,19 @@ export type ResearchEvidence = {
 };
 
 export type ResearchSourceComparison = { kind: string; anchors: { sourceId: string; excerpt: string }[] };
+
+export type ResearchFeatureAvailabilityEvidence = {
+  stage: string;
+  anchor: { sourceId: string; excerpt: string };
+  historicalAnchors?: { sourceId: string; excerpt: string }[] | null;
+};
+
+export type HeldResearchFeature = ResearchEvidence & {
+  name: string;
+  availability: ResearchFeatureAvailabilityEvidence | null;
+  scopeAnchors?: ResearchEvidence['anchors'] | null;
+  sourceComparisons?: ResearchSourceComparison[] | null;
+};
 
 export type ResearchSource = { id: string; title: string; url: string; hostname: string; relationToInput?: string };
 
@@ -109,14 +122,111 @@ export function ResearchFeatureSourceComparisons({
   );
 }
 
+const availabilityLabels: Record<string, string> = {
+  PLANNED: '출시 예정 · 출시 확인 필요',
+  LIMITED_BETA: '제한 베타 · 정식 출시 확인 필요',
+  RELEASED: '정식 출시 근거',
+};
+
+export function ResearchFeatureAvailability({
+  availability,
+  sources,
+}: {
+  availability?: ResearchFeatureAvailabilityEvidence | null;
+  sources: ReadonlyMap<string, ResearchSource>;
+}) {
+  if (!availability) return null;
+  const source = sources.get(availability.anchor.sourceId);
+  return (
+    <div className="min-w-0 rounded-md bg-white p-3 text-sm text-dark-800 [overflow-wrap:anywhere]">
+      <p className="font-semibold">{availabilityLabels[availability.stage] ?? '제공 상태 확인 필요'}</p>
+      <blockquote className="my-1 whitespace-pre-wrap">{availability.anchor.excerpt}</blockquote>
+      {source && <ResearchSourceLink source={source} />}
+      {availability.historicalAnchors?.length ? (
+        <details className="mt-2">
+          <summary className="cursor-pointer font-medium">이전 제공 상태 근거</summary>
+          <ul className="mt-2 space-y-2">
+            {availability.historicalAnchors.map(anchor => {
+              const archivedSource = sources.get(anchor.sourceId);
+              return (
+                <li key={`${anchor.sourceId}:${anchor.excerpt}`}>
+                  <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
+                  {archivedSource && <ResearchSourceLink source={archivedSource} />}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+export function HeldResearchFeatures({
+  features,
+  sources,
+}: {
+  features?: HeldResearchFeature[] | null;
+  sources: ReadonlyMap<string, ResearchSource>;
+}) {
+  const id = useId();
+  if (!features?.length) return null;
+  return (
+    <section aria-labelledby={id} className="grid min-w-0 gap-3">
+      <h3 id={id} className="font-semibold">
+        출시 확인이 필요한 기능
+      </h3>
+      <ul className="grid gap-3">
+        {features.map((feature, index) => {
+          const allAnchors = new Map(
+            [...(feature.anchors ?? []), ...(feature.scopeAnchors ?? [])].map(anchor => [
+              `${anchor.sourceId}:${anchor.excerpt}`,
+              anchor,
+            ])
+          );
+          return (
+            <li key={index} className="min-w-0 space-y-2 rounded-lg border border-dark-200 p-3">
+              <p className="break-words font-medium">{feature.name}</p>
+              <ResearchFeatureAvailability availability={feature.availability} sources={sources} />
+              {!!feature.sourceComparisons?.length && (
+                <ResearchFeatureSourceComparisons
+                  id={`${id}-feature-${index}-comparisons`}
+                  comparisons={feature.sourceComparisons}
+                  sources={sources}
+                  pending
+                >
+                  {null}
+                </ResearchFeatureSourceComparisons>
+              )}
+              <ResearchFieldEvidence
+                includeSourceIndexLink={false}
+                field={{
+                  targetId: `${id}-feature-${index}`,
+                  label: feature.name,
+                  evidence: { ...feature, anchors: [...allAnchors.values()] },
+                }}
+                sources={sources}
+              >
+                {null}
+              </ResearchFieldEvidence>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function ResearchFieldEvidence({
   field,
   sources,
   children,
+  includeSourceIndexLink = true,
 }: {
   field: ResearchFieldCitation;
-  sources: ReadonlyMap<string, ReviewSource>;
+  sources: ReadonlyMap<string, ResearchSource & { targetId?: string }>;
   children: ReactNode;
+  includeSourceIndexLink?: boolean;
 }) {
   const anchors = field.evidence?.anchors ?? [];
   const label = evidenceLabel(field.evidence?.evidenceType);
@@ -148,13 +258,15 @@ export function ResearchFieldEvidence({
                         <p>
                           {source.hostname} · {source.url}
                         </p>
-                        <a
-                          href={`#${encodeURIComponent(source.targetId)}`}
-                          aria-label={`${source.title || source.hostname}의 인용 필드 보기`}
-                          className="underline"
-                        >
-                          인용 필드 보기
-                        </a>
+                        {includeSourceIndexLink && source.targetId && (
+                          <a
+                            href={`#${encodeURIComponent(source.targetId)}`}
+                            aria-label={`${source.title || source.hostname}의 인용 필드 보기`}
+                            className="underline"
+                          >
+                            인용 필드 보기
+                          </a>
+                        )}
                       </div>
                     ) : (
                       <p className="mt-2 text-xs">연결된 출처를 찾을 수 없습니다.</p>

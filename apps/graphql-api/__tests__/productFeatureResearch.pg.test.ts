@@ -146,15 +146,27 @@ suite('feature research through Apollo and PostgreSQL', () => {
     { productId = 'product-a', expectedRevision = '9', admin = true } = {}
   ) => run(applyMutation, { input: { productId, jobId, expectedRevision, selections } }, admin);
 
-  async function complete(jobId: string, sourcePath = 'manual') {
-    const sources = excerpts.map((description, index) => ({
-      title: `Manual ${index + 1}`,
-      url: `${officialUrl}${sourcePath}-${index + 1}`,
-      description,
-    }));
+  async function complete(
+    jobId: string,
+    sourcePath = 'manual',
+    featureExcerpts = excerpts,
+    earlierExcerpts: string[] = [],
+    documentation?: { excerpt: string; summary: string }
+  ) {
+    const identity = 'Existing is an issue tracker.';
+    const featureSourceId = (index: number) => `s${earlierExcerpts.length + index + 2}`;
+    const extraExcerpts = documentation ? [documentation.excerpt] : [];
+    const sources = [
+      { title: 'Existing', url: officialUrl, description: identity },
+      ...[...earlierExcerpts, ...featureExcerpts, ...extraExcerpts].map((description, index) => ({
+        title: `Manual ${index + 1}`,
+        url: `${officialUrl}${sourcePath}-${index + 1}`,
+        description,
+      })),
+    ];
     const generated = {
       name: 'Existing',
-      nameAnchors: [{ sourceId: 's1', excerpt: excerpts[0] }],
+      nameAnchors: [{ sourceId: 's1', excerpt: identity }],
       summary: null,
       summaryAnchors: [],
       categoryCandidates: [],
@@ -165,18 +177,40 @@ suite('feature research through Apollo and PostgreSQL', () => {
       warnings: [],
       features: ['Pinned filters', 'CSV export', 'Reminder changes'].map((name, index) => ({
         name,
-        summary: excerpts[index],
+        summary: index === 0 && documentation ? documentation.summary : featureExcerpts[index],
         emoji: 'Unreviewed model marker',
-        anchors: [{ sourceId: `s${index + 1}`, excerpt: excerpts[index] }],
+        anchors: [
+          {
+            sourceId: featureSourceId(index),
+            excerpt: featureExcerpts[index],
+            productNames: ['Existing'],
+            availabilityHold: featureExcerpts[index]?.includes('private beta') ? 'LIMITED_BETA' : null,
+          },
+          ...(index === 0 && documentation
+            ? [
+                {
+                  sourceId: featureSourceId(featureExcerpts.length),
+                  excerpt: documentation.excerpt,
+                  productNames: ['Existing'],
+                  availabilityHold: null,
+                },
+              ]
+            : []),
+        ],
         scopeAnchors: [],
       })),
     };
+    const searchPages = [sources.filter((_, index) => index % 2 === 0), sources.filter((_, index) => index % 2 === 1)];
+    let searchIndex = 0;
     const completed = await research.executeResearch(jobId, {
       jobRepository: jobs,
-      searchClient: { search: async () => ({ ok: true, results: sources }) },
+      searchClient: { search: async () => ({ ok: true, results: searchPages[searchIndex++ % searchPages.length]! }) },
       llm: { getModel: async () => 'test-only', complete: async () => JSON.stringify(generated) },
     });
-    expect(completed).toMatchObject({ status: 'completed' });
+    expect({ status: completed.status, errorMessage: completed.errorMessage }).toEqual({
+      status: 'completed',
+      errorMessage: null,
+    });
   }
 
   async function newJob() {
@@ -194,9 +228,118 @@ suite('feature research through Apollo and PostgreSQL', () => {
     return jobId;
   }
 
+  it('keeps the held proposal visible after adoption and gives legacy callers only eligible proposals', async () => {
+    const jobId = await newJob();
+    const limited = 'CSV export is available in private beta to invited workspace admins.';
+    const released = 'On April 2, 2020, Existing released Pinned filters to all customers.';
+    const earlier = [
+      'On January 15, 2020, Existing Pinned filters entered private beta for invited administrators.',
+      'On February 1, 2020, Existing Pinned filters entered private beta for invited owners.',
+      'On February 15, 2020, Existing Pinned filters entered private beta for invited workspace administrators.',
+    ];
+    const documentation = {
+      excerpt: 'Existing Pinned filters lets you keep a filter at the top of a shared issue view.',
+      summary: 'Keep a filter at the top of a shared issue view.',
+    };
+    await complete(jobId, 'manual', [released, limited, excerpts[2]!], earlier, documentation);
+    const persisted = (await jobs.findById(jobId))?.result?.features[0];
+    expect(persisted?.anchors.map(anchor => anchor.excerpt)).toEqual([released, documentation.excerpt]);
+    expect(persisted?.availability?.historicalAnchors?.map(anchor => anchor.excerpt)).toEqual(
+      expect.arrayContaining(earlier)
+    );
+    const legacyQuery = `query($jobId: ID) {
+      adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
+        job { result { features { name } } }
+      }
+    }`;
+    const currentQuery = `query($jobId: ID) {
+      adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
+        job {
+          result {
+            features { name anchors { excerpt } availability { stage historicalAnchors { excerpt } } }
+            heldFeatures { name availability { stage anchor { excerpt } } }
+          }
+        }
+        latestApplied { changes { after { name summary } } sources { snippet } }
+      }
+    }`;
+    const legacy = await run(legacyQuery, { jobId });
+    expect(legacy.errors).toBeUndefined();
+    expect(legacy.data).toEqual({
+      adminProductFeatureResearch: {
+        job: { result: { features: [{ name: 'Pinned filters' }, { name: 'Reminder changes' }] } },
+      },
+    });
+    expect((await apply(jobId, [{ ...add, proposal: 2 }])).errors?.[0]?.extensions?.code).toBe('product/invalid-args');
+    expect((await apply(jobId, [update, add])).errors).toBeUndefined();
+    const current = await run(currentQuery, { jobId });
+    expect(current.errors).toBeUndefined();
+    expect(current.data).toEqual({
+      adminProductFeatureResearch: {
+        job: {
+          result: {
+            features: [
+              {
+                name: 'Pinned filters',
+                anchors: [released, documentation.excerpt].map(excerpt => ({ excerpt })),
+                availability: {
+                  stage: 'RELEASED',
+                  historicalAnchors: expect.arrayContaining(earlier.map(excerpt => ({ excerpt }))),
+                },
+              },
+              {
+                name: 'Reminder changes',
+                anchors: [{ excerpt: excerpts[2]! }],
+                availability: null,
+              },
+            ],
+            heldFeatures: [
+              {
+                name: 'CSV export',
+                availability: { stage: 'LIMITED_BETA', anchor: { excerpt: limited } },
+              },
+            ],
+          },
+        },
+        latestApplied: {
+          changes: [
+            { after: { name: 'Pinned filters', summary: documentation.summary } },
+            { after: { name: 'Reminder changes', summary: excerpts[2]! } },
+          ],
+          sources: [{ snippet: released }, { snippet: excerpts[2]! }, { snippet: documentation.excerpt }],
+        },
+      },
+    });
+    const evidence = await assembler.assemble('product-a');
+    expect(evidence.evidence.items.flatMap(item => (item.kind === 'research' ? [item.snippet] : []))).toEqual([
+      released,
+      excerpts[2]!,
+      documentation.excerpt,
+    ]);
+  });
+
   it('keeps research read-only, then changes exactly the selected features and carries adopted excerpts to evidence', async () => {
     const jobId = await newCompletedJob();
     const draft = (await jobs.findById(jobId))!.result!;
+    const legacyDraft = { ...draft, promptVersion: 'research-v4' };
+    expect(legacyDraft).not.toHaveProperty('heldFeatures');
+    expect(legacyDraft.features[0]).not.toHaveProperty('availability');
+    await sql`update product_research_jobs set prompt_version = 'research-v4',
+      result_json = ${JSON.stringify(legacyDraft)} where id = ${jobId}`;
+    const historical = await run(
+      `query($jobId: ID) {
+      adminProductFeatureResearch(slug: "product-a", jobId: $jobId) {
+        job { result { features { availability { stage } } heldFeatures { name } } }
+      }
+    }`,
+      { jobId }
+    );
+    expect(historical.errors).toBeUndefined();
+    expect(historical.data).toEqual({
+      adminProductFeatureResearch: {
+        job: { result: { features: Array.from({ length: 3 }, () => ({ availability: null })), heldFeatures: null } },
+      },
+    });
     const originalExcerpt = 'Original onboarding instructions.';
     draft.sources[0] = { ...draft.sources[0]!, url: `${officialUrl}onboarding`, snippet: originalExcerpt };
     await sql`insert into product_research_jobs (id, request_key, official_url, status, materialized_product_id, result_json)
@@ -302,6 +445,7 @@ suite('feature research through Apollo and PostgreSQL', () => {
         result: {
           sources: [
             { url: `${officialUrl}onboarding`, snippet: originalExcerpt },
+            { url: `${officialUrl}manual-1`, snippet: excerpts[0] },
             { url: `${officialUrl}manual-2` },
             { url: `${officialUrl}manual-3` },
           ],

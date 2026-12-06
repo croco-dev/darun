@@ -10,6 +10,8 @@ export function normalizeReviewedResearchText(value: string): string {
   return value.trim().replace(/\s+/g, ' ');
 }
 
+export const PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION = 'research-v6';
+
 export const PRODUCT_RESEARCH_FEATURE_CONDITIONS_PROMPT_VERSION = 'research-v4';
 export const PRODUCT_RESEARCH_SOURCE_COMPARISON_PROMPT_VERSION = 'research-v5';
 export const PRODUCT_RESEARCH_FEATURE_NAME_MAX_LENGTH = 100;

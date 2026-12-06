@@ -12,9 +12,12 @@ type Job = {
   id: string;
   result: {
     promptVersion: string;
+    heldFeatures?: null;
     features: {
       anchors: Array<typeof anchor & { productScope?: string | null }>;
       scopeAnchors?: (typeof anchor)[] | null;
+      sourceComparisons?: { kind: string; anchors: (typeof anchor)[] }[];
+      availability?: null;
     }[];
   };
 };
@@ -51,9 +54,11 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
       ...job,
       result: {
         ...job.result,
+        heldFeatures: null,
         features: [
           {
             anchors: [{ ...anchor, productScope: null }],
+            availability: null,
             ...(fixture.operation === 'ProductResearchJobWorkspace' ? { scopeAnchors: null } : {}),
           },
         ],
@@ -78,6 +83,14 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
                 message: 'Cannot query field "productScope" on type "ResearchAnchorGraph".',
                 extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
               },
+              {
+                message: 'Cannot query field "availability" on type "ResearchFeatureGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+              {
+                message: 'Cannot query field "heldFeatures" on type "ProductResearchDraftGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
               ...(fixture.operation === 'ProductResearchJobWorkspace'
                 ? [
                     {
@@ -93,6 +106,8 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
       }
       expect(query).toContain('excerpt');
       expect(query).not.toContain('scopeAnchors');
+      expect(query).not.toContain('availability');
+      expect(query).not.toContain('heldFeatures');
       expect(query).toContain('promptVersion');
       return Response.json({ data: fixture.response(job) });
     });
@@ -113,6 +128,84 @@ it.each(queries.flatMap(query => versions.map(promptVersion => ({ ...query, prom
       upgraded = true;
       expect((await read()).data).toEqual(fixture.response(upgradedJob));
       expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+);
+
+const availabilityVersions = ['research-v4', 'research-v5', 'research-v6'];
+it.each(queries.flatMap(query => availabilityVersions.map(promptVersion => ({ ...query, promptVersion }))))(
+  '$operation 조회는 이전 API에서 $promptVersion 제공 상태를 안전하게 처리한다',
+  async fixture => {
+    const job: Job = {
+      id: 'job-1',
+      result: {
+        promptVersion: fixture.promptVersion,
+        features: [
+          {
+            anchors: [{ ...anchor, productScope: 'TARGET' }],
+            ...(fixture.operation === 'ProductResearchJobWorkspace'
+              ? {
+                  scopeAnchors: [],
+                  ...(fixture.promptVersion === 'research-v5'
+                    ? {
+                        sourceComparisons: [
+                          { kind: 'CONFLICT', anchors: [anchor, { ...anchor, sourceId: 'source-2' }] },
+                        ],
+                      }
+                    : {}),
+                }
+              : {}),
+          },
+        ],
+      },
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+      if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+      const { query } = JSON.parse(init.body);
+      expect(query).toContain('productScope');
+      if (query.includes('availability') || query.includes('heldFeatures')) {
+        return Response.json(
+          {
+            errors: [
+              {
+                message: 'Cannot query field "availability" on type "ResearchFeatureGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+              {
+                message: 'Cannot query field "heldFeatures" on type "ProductResearchDraftGraph".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          },
+          { status: 400 }
+        );
+      }
+      return Response.json({ data: fixture.response(job) });
+    });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const read = container.apolloClient.query({
+        query: fixture.query,
+        variables: fixture.variables,
+        fetchPolicy: 'no-cache',
+      });
+      if (fixture.promptVersion === 'research-v6') {
+        await expect(read).rejects.toThrow(ResearchProductScopeUnavailableError);
+      } else {
+        expect((await read).data).toEqual(
+          fixture.response({
+            ...job,
+            result: {
+              ...job.result,
+              heldFeatures: null,
+              features: [{ ...job.result.features[0]!, availability: null }],
+            },
+          })
+        );
+      }
+      expect(fetch).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllGlobals();
     }

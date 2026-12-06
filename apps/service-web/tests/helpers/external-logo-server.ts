@@ -60,6 +60,7 @@ const job = {
     suggestedSlug: review.slug,
     summary: { value: review.summary, anchors: [], evidenceType: 'OFFICIAL' },
     features: [],
+    heldFeatures: null,
     tags: [],
     warnings: [],
     sources: [],
