@@ -244,6 +244,7 @@ export function Collections() {
   const [draft, setDraft] = useState('');
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [memoEditor, setMemoEditor] = useState<{
     collectionId: string;
     item: SavedItem;
@@ -379,7 +380,7 @@ export function Collections() {
           </button>
         </form>
       </div>
-      {total > 0 || query ? (
+      {total > 0 || query || searchFocused ? (
         <div role="search" aria-label="컬렉션 항목 검색">
           <label htmlFor={searchId} className="sr-only">
             컬렉션 항목 검색
@@ -389,7 +390,10 @@ export function Collections() {
             id={searchId}
             data-sentry-block
             type="search"
+            spellCheck={false}
             value={query}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
             onChange={event => setQuery(event.target.value)}
             placeholder="메모, 제목, 상품명 검색"
             className="min-h-11 w-full max-w-md rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 placeholder:text-dark-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
@@ -463,6 +467,7 @@ export function Collections() {
             <textarea
               id={memoInputId}
               data-sentry-block
+              spellCheck={false}
               value={memoEditor.draft}
               readOnly={savingMemo}
               onChange={event => setMemoEditor({ ...memoEditor, draft: event.target.value })}

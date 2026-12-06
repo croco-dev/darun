@@ -110,6 +110,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             <textarea
               id={memoId}
               data-sentry-block
+              spellCheck={false}
               value={memo}
               readOnly={writing}
               onChange={event => setMemo(event.target.value)}

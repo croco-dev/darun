@@ -325,15 +325,12 @@ it('다른 탭이 항목을 다시 담으며 쓴 메모를 확인한 뒤에만 �
   expect(persisted()[0].items[0].memo).toBe('내가 입력한 문구');
 });
 
-it('마지막으로 일치한 항목을 제거하면 검색창으로 포커스를 돌린다', async () => {
+it('마지막 항목을 제거하고 검색어를 지워도 검색창에 포커스를 유지한다', async () => {
   localStorage.setItem(
     RECORD_KEY,
     JSON.stringify({
       version: 1,
-      collections: [
-        { id: 'first', name: '결제 사례', createdAt: 1, items: [{ ...item, memo: '오류 문구' }] },
-        { id: 'second', name: '다른 사례', createdAt: 2, items: [{ ...item, id: 'other', memo: '별도 문구' }] },
-      ],
+      collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items: [{ ...item, memo: '오류 문구' }] }],
       legacyKeys: [],
     })
   );
@@ -348,4 +345,6 @@ it('마지막으로 일치한 항목을 제거하면 검색창으로 포커스�
   await act(async () => fireEvent.click(remove));
   expect(document.activeElement).toBe(search);
   expect(screen.getByText('검색 결과가 없습니다.')).toBeTruthy();
+  fireEvent.change(search, { target: { value: '' } });
+  expect(document.activeElement).toBe(search);
 });
