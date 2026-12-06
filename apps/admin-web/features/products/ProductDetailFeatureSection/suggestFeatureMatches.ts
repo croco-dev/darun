@@ -128,6 +128,17 @@ function commonWords(reference: string[], other: string[]) {
   return [...new Set(reference.filter(word => word.length >= 2 && otherWords.has(word)))];
 }
 
+function nameOverlap(proposalRoleWords: string[], roleWords: string[], nameMatches: string[]) {
+  const specificNameMatches = nameMatches.filter(word => !genericNameWords.has(word));
+  const shorterNameSize = Math.min(new Set(proposalRoleWords).size, new Set(roleWords).size);
+  const lastNameWord = roleWords.at(-1);
+  const sharedNameEnding =
+    lastNameWord === proposalRoleWords.at(-1) && specificNameMatches.includes(lastNameWord ?? '');
+  const closeNames =
+    (sharedNameEnding || specificNameMatches.length >= 2) && specificNameMatches.length * 2 >= shorterNameSize;
+  return { specificNameMatches, shorterNameSize, closeNames };
+}
+
 function nameSupportedBySummary(
   nameMatches: string[],
   summaryMatches: string[],
@@ -219,13 +230,11 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
         return [];
       }
 
-      const specificNameMatches = nameMatches.filter(word => !genericNameWords.has(word));
-      const shorterNameSize = Math.min(new Set(proposalRoleWords).size, new Set(roleWords).size);
-      const lastNameWord = roleWords.at(-1);
-      const sharedNameEnding =
-        lastNameWord === proposalRoleWords.at(-1) && specificNameMatches.includes(lastNameWord ?? '');
-      const closeNames =
-        (sharedNameEnding || specificNameMatches.length >= 2) && specificNameMatches.length * 2 >= shorterNameSize;
+      const { specificNameMatches, shorterNameSize, closeNames } = nameOverlap(
+        proposalRoleWords,
+        roleWords,
+        nameMatches
+      );
       const similarName = hasBothSummaries
         ? nameSupportedBySummary(specificNameMatches, summaryMatches, distinctSummaryMatches, closeNames)
         : closeNames;
