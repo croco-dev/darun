@@ -252,6 +252,8 @@
       "next": "Older articles"
     },
     "content": {
+      "contents": "Contents",
+      "backToContents": "Back to contents",
       "label": "‘{title}’ article",
       "empty": "This article has no body yet."
     },

@@ -65,6 +65,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         badge={t('info.badge')}
         contentLabel={t('content.label', { title })}
         emptyLabel={t('content.empty')}
+        sectionNavigation={{ label: t('content.contents'), back: t('content.backToContents') }}
         backgroundImageUrl={magazine.backgroundImageUrl}
         publication={{
           authorName: magazine.author?.name,

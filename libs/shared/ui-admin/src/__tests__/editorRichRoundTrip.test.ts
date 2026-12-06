@@ -1,7 +1,7 @@
 import { renderProductDescriptionDocument } from '@darun/products-datasource';
 import type { ProductDescriptionDocument } from '@darun/products-domain';
 import { Editor } from '@tiptap/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAdminEditorExtensions } from '../Editor/extensions';
 
 const richDoc: ProductDescriptionDocument = {
@@ -41,6 +41,74 @@ describe('admin editor rich schema round-trip', () => {
       );
       const anchor = doc.querySelector('a[href="https://example.com/guide"]');
       expect(anchor?.textContent).toBe('공식 안내');
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('fits an open nested-list clipboard slice before a linked heading without breaking the document', () => {
+    const source = new Editor({
+      extensions: createAdminEditorExtensions(),
+      content: '<ul><li><p>Outer</p><ul><li><p>Inside list</p></li></ul></li></ul><p>After list</p>',
+    });
+    const destination = new Editor({
+      extensions: createAdminEditorExtensions(undefined, false, html => html),
+      content: '<h2 data-section-id="saved-section">Original heading</h2><p>Original text</p>',
+    });
+    try {
+      let from = 0;
+      let to = 0;
+      source.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'paragraph') return;
+        if (node.textContent === 'Inside list') from = pos + 3;
+        if (node.textContent === 'After list') to = pos + 6;
+      });
+      const slice = source.state.doc.slice(from, to);
+      expect(slice.openStart).toBeGreaterThan(1);
+      const { dom } = source.view.serializeForClipboard(slice);
+
+      vi.spyOn(destination.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+      destination.commands.setTextSelection(1);
+      destination.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+
+      expect(() => destination.state.doc.check()).not.toThrow();
+      expect(destination.getText()).toContain('side list');
+      expect(destination.getHTML()).toContain('<h2 data-section-id="saved-section">Original heading</h2>');
+    } finally {
+      source.destroy();
+      destination.destroy();
+    }
+  });
+
+  it('keeps ordinary text drops inline in an editor with section IDs', () => {
+    const editor = new Editor({
+      extensions: createAdminEditorExtensions(undefined, false, html => html),
+      content: '<h2 data-section-id="saved-section">Title</h2><p>Move me</p><p>One two</p>',
+    });
+    try {
+      const from = editor.state.doc.child(0).nodeSize + 1;
+      const end = from + 'Move me'.length;
+      const destination = from + editor.state.doc.child(1).nodeSize + 'One '.length;
+      editor.commands.setTextSelection({ from, to: end });
+      vi.spyOn(editor.view, 'posAtCoords')
+        .mockReturnValueOnce({ pos: from, inside: from - 1 })
+        .mockReturnValue({ pos: destination, inside: destination - 1 });
+      vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+
+      const contents = new Map<string, string>();
+      const transfer = {
+        files: [],
+        clearData: () => contents.clear(),
+        getData: (type: string) => contents.get(type) ?? '',
+        setData: (type: string, value: string) => contents.set(type, value),
+      };
+      for (const type of ['dragstart', 'drop']) {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+        Object.defineProperty(event, 'dataTransfer', { value: transfer });
+        editor.view.dom.dispatchEvent(event);
+      }
+
+      expect(editor.getHTML()).toBe('<h2 data-section-id="saved-section">Title</h2><p></p><p>One Move metwo</p>');
     } finally {
       editor.destroy();
     }

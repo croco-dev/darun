@@ -244,6 +244,8 @@
       "next": "다음 글 보기"
     },
     "content": {
+      "contents": "목차",
+      "backToContents": "목차로 돌아가기",
       "label": "‘{title}’ 본문",
       "empty": "아직 본문이 없습니다."
     },

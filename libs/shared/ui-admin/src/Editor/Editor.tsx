@@ -15,6 +15,7 @@ type EditorProps = {
   editable?: boolean;
   disabled?: boolean;
   descriptionSections?: boolean;
+  prepareHeadingAnchors?: (html: string) => string;
 };
 
 function preventCaptionLinkNavigation(event: MouseEvent<HTMLDivElement>) {
@@ -31,6 +32,7 @@ export function Editor({
   editable = true,
   disabled = false,
   descriptionSections = false,
+  prepareHeadingAnchors,
 }: EditorProps) {
   const initialContent = value !== undefined ? value : (defaultValue ?? '');
   const [rejectedTable, setRejectedTable] = useState<{
@@ -51,7 +53,7 @@ export function Editor({
   const isEditable = editable && !disabled && !contentError;
   const editor = useEditor(
     {
-      extensions: createAdminEditorExtensions(reportTableError, descriptionSections),
+      extensions: createAdminEditorExtensions(reportTableError, descriptionSections, prepareHeadingAnchors),
       content: contentError ? '' : initialContent,
       editable: isEditable,
       editorProps: {
@@ -85,7 +87,7 @@ export function Editor({
       },
       immediatelyRender: false,
     },
-    [descriptionSections]
+    [descriptionSections, prepareHeadingAnchors]
   );
 
   useEffect(() => {
@@ -109,8 +111,10 @@ export function Editor({
       return;
     }
 
-    editor.chain().setMeta(imageInsertionKey, null).setContent(nextValue, false).run();
-  }, [value, defaultValue, editor, contentError]);
+    const nextContent = prepareHeadingAnchors?.(nextValue) ?? nextValue;
+    if (editor.getHTML() === nextContent) return;
+    editor.chain().setMeta(imageInsertionKey, null).setContent(nextContent, false).run();
+  }, [value, defaultValue, editor, contentError, prepareHeadingAnchors]);
 
   if (!editor) {
     return (

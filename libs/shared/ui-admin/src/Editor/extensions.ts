@@ -9,6 +9,7 @@ import { Extension } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { CaptionedImage } from './CaptionedImage';
 import { DescriptionDocument, DescriptionSection } from './descriptionSections';
+import { HeadingAnchors } from './headingAnchors';
 import { ImageInsertionTracking } from './imageInsertion';
 import { getEditorDocumentTableError, readTableRowSpan } from './tableLimits';
 
@@ -24,7 +25,11 @@ const tableSpanAttributes = {
   },
 };
 
-export function createAdminEditorExtensions(onTableRejected?: (message: string) => void, descriptionSections = false) {
+export function createAdminEditorExtensions(
+  onTableRejected?: (message: string) => void,
+  descriptionSections = false,
+  prepareHeadingAnchors?: (html: string) => string
+) {
   return [
     ImageInsertionTracking,
     Extension.create({
@@ -44,7 +49,11 @@ export function createAdminEditorExtensions(onTableRejected?: (message: string) 
         ];
       },
     }),
-    StarterKit.configure({ heading: { levels: [1, 2, 3] }, document: descriptionSections ? false : undefined }),
+    StarterKit.configure({
+      heading: { levels: prepareHeadingAnchors ? [1, 2, 3, 4, 5, 6] : [1, 2, 3] },
+      document: descriptionSections ? false : undefined,
+    }),
+    ...(prepareHeadingAnchors ? [HeadingAnchors.configure({ prepareContent: prepareHeadingAnchors })] : []),
     ...(descriptionSections ? [DescriptionDocument, DescriptionSection] : []),
     CaptionedImage,
     Typography,
