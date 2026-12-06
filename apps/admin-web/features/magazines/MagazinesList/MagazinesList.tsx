@@ -16,7 +16,7 @@ import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel } from 
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useState } from 'react';
-import { TranslationRecovery } from '../../llm-jobs/TranslationRecovery';
+import { MagazineTranslationRecovery } from '../../llm-jobs/TranslationRecovery';
 import { useMagazinesList } from './useMagazinesList';
 
 function MagazineThumbnail({ src, alt }: { src?: string | null; alt: string }) {
@@ -49,7 +49,20 @@ function MagazineThumbnail({ src, alt }: { src?: string | null; alt: string }) {
 
 export const MagazinesList = bind(
   useMagazinesList,
-  ({ magazines, page, setPage, totalCount, totalPages, loading, error, refetch }) => {
+  ({
+    magazines,
+    page,
+    setPage,
+    totalCount,
+    totalPages,
+    loading,
+    error,
+    refetch,
+    freshnessById,
+    freshnessLoading,
+    freshnessError,
+    batchFieldMissing,
+  }) => {
     if (loading) {
       return (
         <AdminPanel className="p-8">
@@ -98,6 +111,7 @@ export const MagazinesList = bind(
           {magazines.map(item => {
             const isPublished = Boolean(item.publishedAt);
             const displayDate = item.publishedAt ?? item.updatedAt;
+            const freshnessRows = freshnessById.get(item.id);
 
             return (
               <div
@@ -144,10 +158,18 @@ export const MagazinesList = bind(
                       {item.summary}
                     </p>
                   )}
-                  <TranslationRecovery
-                    entityType="Magazine"
+                  <MagazineTranslationRecovery
+                    key={page}
                     entityId={item.id}
-                    fields={['title', 'summary', 'content']}
+                    initial={
+                      batchFieldMissing
+                        ? undefined
+                        : {
+                            rows: freshnessRows,
+                            loading: freshnessLoading,
+                            error: freshnessError || (!freshnessLoading && !freshnessRows),
+                          }
+                    }
                   />
 
                   {/* Meta info & links */}

@@ -1,7 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
-import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { useApolloClient, useLazyQuery, useMutation, useQuery } from '@apollo/client/react';
 import {
   TranslationFreshnessOnAdminRecoveryDocument,
   RequestTranslationOnAdminRecoveryDocument,
@@ -11,7 +11,7 @@ import {
   ProductOnAdminTranslationRecoveryDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ProductTranslationReview } from './ProductTranslationReview';
 import { refreshFreshnessQuery, refreshProductTranslationReview } from './useRefreshTranslationFreshness';
 
@@ -56,15 +56,83 @@ gql`
   }
 `;
 
-export function TranslationRecovery({
-  entityType,
-  entityId,
-  fields,
-}: {
+type RecoveryTarget = {
   entityType: 'Product' | 'ProductFeature' | 'Magazine';
   entityId: string;
   fields: string[];
-}) {
+};
+
+type Freshness = {
+  rows?: ReadonlyArray<{ field: string; status: string }>;
+  loading: boolean;
+  error: boolean;
+};
+
+export function TranslationRecovery({ entityType, entityId, fields }: RecoveryTarget) {
+  const { data, loading, error, observable } = useQuery(TranslationFreshnessOnAdminRecoveryDocument, {
+    variables: { entityType, entityId, fields },
+    fetchPolicy: 'no-cache',
+    // A post-save refresh must not reuse a request started before the save.
+    context: { queryDeduplication: false },
+  });
+  const refresh = useCallback(() => refreshFreshnessQuery(observable), [observable]);
+  return (
+    <TranslationRecoveryControls
+      entityType={entityType}
+      entityId={entityId}
+      fields={fields}
+      freshness={{ rows: loading || error ? undefined : data?.translationFreshness, loading, error: Boolean(error) }}
+      refresh={refresh}
+    />
+  );
+}
+
+const magazineFields = ['title', 'summary', 'content'];
+
+export function MagazineTranslationRecovery({ entityId, initial }: { entityId: string; initial?: Freshness }) {
+  const [read, { called, data, previousData, loading, error }] = useLazyQuery(
+    TranslationFreshnessOnAdminRecoveryDocument,
+    { fetchPolicy: 'no-cache' }
+  );
+  const refresh = useCallback(async () => {
+    try {
+      await read({
+        variables: { entityType: 'Magazine', entityId, fields: magazineFields },
+        context: { queryDeduplication: false },
+      });
+    } catch {
+      // The query exposes the error in this card.
+    }
+  }, [entityId, read]);
+  const legacyApi = initial === undefined;
+  useEffect(() => {
+    if (legacyApi && !called) void refresh();
+  }, [called, legacyApi, refresh]);
+  const freshness = called
+    ? {
+        rows: data?.translationFreshness ?? previousData?.translationFreshness ?? initial?.rows,
+        loading,
+        error: Boolean(error),
+      }
+    : (initial ?? { loading: true, error: false });
+  return (
+    <TranslationRecoveryControls
+      entityType="Magazine"
+      entityId={entityId}
+      fields={magazineFields}
+      freshness={freshness}
+      refresh={refresh}
+    />
+  );
+}
+
+function TranslationRecoveryControls({
+  entityType,
+  entityId,
+  fields,
+  freshness,
+  refresh,
+}: RecoveryTarget & { freshness: Freshness; refresh: () => Promise<unknown> }) {
   const client = useApolloClient();
   const [request, setRequest] = useState<{ entityId: string; id: string }>();
   const [failure, setFailure] = useState<string>();
@@ -73,12 +141,6 @@ export function TranslationRecovery({
     RequestProductTranslationOnAdminRecoveryDocument
   );
   const [retryTranslation, { loading: retrying }] = useMutation(RetryTranslationOnAdminRecoveryDocument);
-  const freshness = useQuery(TranslationFreshnessOnAdminRecoveryDocument, {
-    variables: { entityType, entityId, fields },
-    fetchPolicy: 'no-cache',
-    // A post-save refresh must not reuse a request started before the save.
-    context: { queryDeduplication: false },
-  });
   const id = request?.entityId === entityId ? request.id : undefined;
   const {
     data: jobData,
@@ -98,10 +160,10 @@ export function TranslationRecovery({
     if (!currentJob || ['pending', 'in_progress'].includes(currentJob.status)) return;
     stopPolling();
     if (currentJob.status === 'completed') {
-      void refreshFreshnessQuery(freshness.observable);
+      void refresh();
       if (entityType === 'Product') refreshProductTranslationReview(client, entityId);
     }
-  }, [client, currentJob, entityId, entityType, stopPolling, freshness.observable]);
+  }, [client, currentJob, entityId, entityType, stopPolling, refresh]);
   const submit = async () => {
     setFailure(undefined);
     try {
@@ -122,9 +184,7 @@ export function TranslationRecovery({
     <div className="min-w-0 space-y-1 text-xs text-dark-600">
       <div className="break-words" aria-live="polite">
         {freshness.loading && '번역 최신 여부 확인 중...'}
-        {!freshness.loading &&
-          !freshness.error &&
-          freshness.data?.translationFreshness.map(row => `${row.field}: ${row.status}`).join(' / ')}
+        {!freshness.loading && freshness.rows?.map(row => `${row.field}: ${row.status}`).join(' / ')}
       </div>
       {freshness.error && <p role="alert">번역 상태를 확인하지 못했습니다.</p>}
       <div className="flex flex-wrap gap-1">
@@ -134,7 +194,7 @@ export function TranslationRecovery({
           variant="base"
           aria-disabled={freshness.loading}
           onClick={() => {
-            if (!freshness.loading) void refreshFreshnessQuery(freshness.observable);
+            if (!freshness.loading) void refresh();
           }}
         >
           번역 상태 새로고침

@@ -9,7 +9,9 @@ vi.mock('../features/magazines/MagazinesList/useMagazinesList', () => ({
   useMagazinesList: vi.fn(),
 }));
 
-vi.mock('../features/llm-jobs/TranslationRecovery', () => ({ TranslationRecovery: () => <div>번역 복구</div> }));
+vi.mock('../features/llm-jobs/TranslationRecovery', () => ({
+  MagazineTranslationRecovery: () => <div>번역 복구</div>,
+}));
 
 describe('MagazinesList', () => {
   afterEach(() => {
@@ -24,6 +26,10 @@ describe('MagazinesList', () => {
     vi.mocked(useMagazinesList).mockReturnValue({
       magazines: [],
       loading: false,
+      freshnessById: new Map(),
+      freshnessLoading: false,
+      freshnessError: false,
+      batchFieldMissing: false,
       error: undefined,
       refetch: vi.fn(),
       page: 1,
@@ -52,6 +58,10 @@ describe('MagazinesList', () => {
         },
       ],
       loading: false,
+      freshnessById: new Map(),
+      freshnessLoading: false,
+      freshnessError: false,
+      batchFieldMissing: false,
       error: undefined,
       refetch: vi.fn(),
       page: 1,
@@ -91,6 +101,10 @@ describe('MagazinesList', () => {
         },
       ],
       loading: false,
+      freshnessById: new Map(),
+      freshnessLoading: false,
+      freshnessError: false,
+      batchFieldMissing: false,
       error: undefined,
       refetch: vi.fn(),
       page: 1,

@@ -30,6 +30,7 @@ import { randomUUID } from 'node:crypto';
 import { AdminCategoryDictionaryResolver } from '../../../libs/products/feature/src/AdminCategoryDictionary.resolver';
 import { AdminProductCategoriesResolver } from '../../../libs/products/feature/src/AdminProductCategories.resolver';
 import { FeatureMutationResolver } from '../../../libs/products/feature/src/Feature.mutation.resolver';
+import { TranslationQueryResolver } from '../../../libs/translation/feature/src/Translation.query.resolver';
 import { PostgresqlCompanyCorrections } from '../src/adapters/PostgresqlCompanyCorrections';
 import type { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
 import type { PostgresqlTranslationSourceStore } from '../src/adapters/PostgresqlTranslationSourceStore';
@@ -176,6 +177,15 @@ beforeAll(async () => {
       throw Object.assign(new Error(`Synthetic translation storage failure: ${value?.trim()}`), { params: [value] });
     },
   } as PostgresqlTranslationSourceStore);
+  const magazineFreshness = new TranslationQueryResolver(
+    {} as never,
+    {} as never,
+    {
+      async readMagazineSources(ids: string[]) {
+        throw Object.assign(new Error(`Synthetic magazine freshness failure: ${ids.join(', ')}`), { params: ids });
+      },
+    } as never
+  );
   const synonymDictionary = { revision: 1, groups: [] };
   const synonyms = new AdminSearchSynonymsResolver(
     {
@@ -213,6 +223,7 @@ beforeAll(async () => {
     [AdminProductContentReviewsResolver, resolver],
     [AdminProductUsageConditionsResolver, conditions],
     [AdminProductTranslationsResolver, translation],
+    [TranslationQueryResolver, magazineFreshness],
     [AdminSearchSynonymsResolver, synonyms],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
@@ -250,6 +261,7 @@ beforeAll(async () => {
         AdminProductVisibilityResolver,
         AdminSearchSynonymsResolver,
         AdminProductTranslationsResolver,
+        TranslationQueryResolver,
         ExistingProductCandidatesResolver,
         ProductMutationResolver,
         ProductResearchMutationResolver,
@@ -764,6 +776,43 @@ it.each(['variables', 'inline', 'default'] as const)('공개 자료집 초안의
   for (const value of [slug, title, reason]) {
     expect(JSON.stringify(event)).not.toContain(value);
   }
+});
+
+it.each([
+  ['variables', true],
+  ['inline', false],
+  ['default', true],
+] as const)('매거진 번역 상태의 %s 오류 진단에서 배치 ID를 가린다', async (encoding, admin) => {
+  const entityIds = Array.from({ length: 50 }, () => randomUUID().replaceAll('-', '').slice(0, 26));
+  const literal = JSON.stringify(entityIds);
+  const declaration = encoding === 'inline' ? '' : `($ids: [String!]!${encoding === 'default' ? ` = ${literal}` : ''})`;
+  const query = `query MagazineFreshnessTelemetry${declaration} {
+    report: magazineTranslationFreshness(entityIds: ${encoding === 'inline' ? literal : '$ids'}) { status }
+  }`;
+  const body = { query, ...(encoding === 'variables' ? { variables: { ids: entityIds } } : {}) };
+
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const headers = new HeaderMap();
+    headers.set('content-type', 'application/json');
+    const response = await server.executeHTTPGraphQLRequest({
+      httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+      context: async () => ({ getRoles: async () => (admin ? [AuthRole.Admin] : []) }),
+    });
+    if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+    expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+      path: ['report'],
+      extensions: { code: admin ? 'INTERNAL_SERVER_ERROR' : 'UNAUTHORIZED' },
+    });
+    await Sentry.flush(2000);
+  });
+  expect(events).toHaveLength(1);
+  expect(events[0].extra?.query).toContain('MagazineFreshnessTelemetry');
+  expect(events[0].request?.data).toBeUndefined();
+  if (admin) expect(events[0].exception?.values?.[0].value).toContain('Synthetic magazine freshness failure');
+  const serialized = JSON.stringify(events[0]);
+  for (const id of entityIds) expect(serialized).not.toContain(id);
 });
 
 it.each([

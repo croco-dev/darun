@@ -87,6 +87,7 @@ describe('translation job completion reasons', () => {
       };
       const sourceStore: TranslationSourceStore = {
         read: vi.fn().mockResolvedValue(snapshot),
+        readMagazineSources: vi.fn(),
         commit: vi.fn().mockResolvedValue('completed'),
         createRetryJob: vi.fn(),
       };

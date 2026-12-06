@@ -1380,6 +1380,9 @@ type Query {
   llmSetting: LlmSetting!
   magazine(id: ID!): Magazine
   magazineBySlug(slug: String!): Magazine
+
+  """관리자 목록에 표시되는 최대 50개 매거진의 필드별 번역 상태. 삭제된 매거진의 행은 반환하지 않는다."""
+  magazineTranslationFreshness(entityIds: [String!]!): [TranslationFreshness!]!
   myVisualFlowSaves(first: Int, page: Int): [String!]!
   myVisualSavedFlows(after: String, first: Int, page: Int): VisualFlowConnection!
   myVisualSavedScreenshots(after: String, first: Int, page: Int): VisualScreenshotConnection!

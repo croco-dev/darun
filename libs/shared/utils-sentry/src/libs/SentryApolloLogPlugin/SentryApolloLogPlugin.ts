@@ -37,7 +37,8 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['requestProductResearchSupplement', ['question']],
   ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);
-const PRIVATE_MUTATION_IDENTIFIER_ARGUMENTS = new Map([
+const PRIVATE_IDENTIFIER_ARGUMENTS = new Map([
+  ['magazineTranslationFreshness', new Set(['entityIds'])],
   ['reorderProductScreenshots', new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId'])],
   ['updateProductCategories', new Set(['productId', 'categoryIds', 'expectedCategoryIds'])],
 ]);
@@ -333,12 +334,11 @@ function redactSensitiveArguments(
       const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
       const privateConditions = node.name.value === 'input' && fieldName === 'saveAdminProductUsageConditions';
       const lookupUrl = node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates';
-      const privateMutationIdentifier =
-        fieldName && PRIVATE_MUTATION_IDENTIFIER_ARGUMENTS.get(fieldName)?.has(node.name.value);
+      const privateIdentifier = fieldName && PRIVATE_IDENTIFIER_ARGUMENTS.get(fieldName)?.has(node.name.value);
       const privateGuideSlug =
         (fieldName === 'adminVisualGuide' && node.name.value === 'slug') ||
         (fieldName === 'adminVisualGuides' && node.name.value === 'after');
-      const privateIdentifiers = privateMutationIdentifier || privateGuideSlug;
+      const privateIdentifiers = privateIdentifier || privateGuideSlug;
       if (
         !privateJobCursor &&
         !privateFields &&
