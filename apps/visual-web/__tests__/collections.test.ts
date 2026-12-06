@@ -345,3 +345,48 @@ describe('legacy tabs during migration', () => {
     expect(backing[RECORD_KEY]).toBe('null');
   });
 });
+
+it('같은 항목을 담은 두 컬렉션의 동시 메모 변경을 각각 보존한다', async () => {
+  installWindow();
+  const firstTab = await freshStore();
+  const first = await firstTab.createCollection('오류 사례', shot());
+  const second = await firstTab.createCollection('결제 참고', shot());
+  if (!first || !second) throw new Error('Failed to seed two collections');
+  const secondTab = await freshStore();
+
+  await expect(
+    Promise.all([
+      firstTab.updateCollectionMemo(first.id, 'screenshot', 's1', '오류 안내 위치'),
+      secondTab.updateCollectionMemo(second.id, 'screenshot', 's1', '결제 버튼 문구'),
+    ])
+  ).resolves.toEqual([true, true]);
+  const reloaded = await freshStore();
+  await expect(reloaded.savedIn('screenshot', 's1')).resolves.toEqual([
+    { ...first, items: [shot({ memo: '오류 안내 위치' })] },
+    { ...second, items: [shot({ memo: '결제 버튼 문구' })] },
+  ]);
+});
+
+it('다른 탭에서 항목을 지운 뒤 메모를 저장해도 항목이 되살아나지 않는다', async () => {
+  installWindow();
+  const firstTab = await freshStore();
+  const first = await firstTab.createCollection('오류 사례', shot());
+  if (!first) throw new Error('Failed to seed a collection');
+  const secondTab = await freshStore();
+  await secondTab.savedIn('screenshot', 's1');
+
+  await expect(firstTab.removeFromCollection(first.id, 'screenshot', 's1')).resolves.toBe(true);
+  await expect(secondTab.updateCollectionMemo(first.id, 'screenshot', 's1', '지워진 항목')).resolves.toBe(false);
+  await expect(secondTab.savedIn('screenshot', 's1')).resolves.toEqual([]);
+});
+
+it('다른 탭에서 이미 저장한 항목의 메모를 중복 추가로 덮어쓰지 않는다', async () => {
+  installWindow();
+  const firstTab = await freshStore();
+  const first = await firstTab.createCollection('오류 사례', shot({ memo: '처음 쓴 메모' }));
+  if (!first) throw new Error('Failed to seed a collection');
+  const secondTab = await freshStore();
+
+  await expect(secondTab.addToCollection(first.id, shot({ memo: '다른 탭의 새 메모' }))).resolves.toBe(false);
+  await expect(secondTab.savedIn('screenshot', 's1')).resolves.toEqual([first]);
+});

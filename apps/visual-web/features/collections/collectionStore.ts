@@ -12,7 +12,10 @@ export interface SavedItem {
   imageUrl: string;
   href: string;
   productName: string;
+  memo?: string;
 }
+
+export const COLLECTION_MEMO_MAX_LENGTH = 300;
 
 export interface NamedCollection {
   id: string;
@@ -85,7 +88,8 @@ function isSavedItem(value: unknown): value is SavedItem {
     typeof title === 'string' &&
     typeof imageUrl === 'string' &&
     typeof href === 'string' &&
-    typeof productName === 'string'
+    typeof productName === 'string' &&
+    (!('memo' in value) || typeof value.memo === 'string')
   );
 }
 
@@ -420,6 +424,14 @@ export function useCollections(): StoreSnapshot {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
+export function withCollectionMemo(item: SavedItem, memo: string): SavedItem {
+  const trimmed = memo.trim().slice(0, COLLECTION_MEMO_MAX_LENGTH);
+  if (trimmed) return { ...item, memo: trimmed };
+  const withoutMemo = { ...item };
+  delete withoutMemo.memo;
+  return withoutMemo;
+}
+
 export async function createCollection(name: string, initialItem?: SavedItem): Promise<NamedCollection | null> {
   const trimmed = name.trim();
   if (trimmed === '') return null;
@@ -469,13 +481,38 @@ export async function addToCollection(collectionId: string, item: SavedItem): Pr
       });
       return false;
     }
-    if (collection.items.some(i => i.kind === item.kind && i.id === item.id)) {
+    const existing = collection.items.find(i => i.kind === item.kind && i.id === item.id);
+    if (existing) {
+      if (item.memo && item.memo !== existing.memo) {
+        setSnapshot({ ...current, storageError: '이미 저장된 항목입니다. 전체 보기에서 메모를 수정할 수 있습니다.' });
+        return false;
+      }
       setSnapshot(current);
       return true;
     }
     await persist(
       current,
       current.collections.map(c => (c === collection ? { ...c, items: [...c.items, item] } : c))
+    );
+    return true;
+  });
+}
+
+export function updateCollectionMemo(collectionId: string, kind: SavedItemKind, id: string, memo: string) {
+  return withCollectionWrite(false, async current => {
+    const collection = current.collections.find(c => c.id === collectionId);
+    const item = collection?.items.find(i => i.kind === kind && i.id === id);
+    if (!collection || !item) {
+      setSnapshot({ ...current, storageError: '항목이 삭제되어 메모를 저장하지 못했습니다.' });
+      return false;
+    }
+
+    const updated = withCollectionMemo(item, memo);
+    await persist(
+      current,
+      current.collections.map(c =>
+        c === collection ? { ...c, items: c.items.map(i => (i === item ? updated : i)) } : c
+      )
     );
     return true;
   });

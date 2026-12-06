@@ -1,14 +1,18 @@
 'use client';
 
+import { Dialog } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
 import {
+  COLLECTION_MEMO_MAX_LENGTH,
   NamedCollection,
+  SavedItem,
   SavedItemKind,
   createCollection,
   deleteCollection,
   removeFromCollection,
+  updateCollectionMemo,
   useCollections,
 } from './collectionStore';
 
@@ -20,6 +24,11 @@ const KIND_LABEL: Record<SavedItemKind, string> = {
 
 type RemovalFocus = { owner: Element; findTarget: () => HTMLElement | null };
 type OnRemoved = (message: string, focus: RemovalFocus | undefined) => void;
+type OnEditMemo = (collectionId: string, item: SavedItem, trigger: HTMLButtonElement) => void;
+
+function searchable(value: string) {
+  return value.normalize().toLowerCase();
+}
 
 function captureRemovalFocus(
   trigger: HTMLButtonElement,
@@ -55,17 +64,12 @@ function SavedCard({
   collectionId,
   item,
   onRemoved,
+  onEditMemo,
 }: Readonly<{
   collectionId: string;
   onRemoved: OnRemoved;
-  item: {
-    kind: SavedItemKind;
-    id: string;
-    title: string;
-    imageUrl: string;
-    href: string;
-    productName: string;
-  };
+  onEditMemo: OnEditMemo;
+  item: SavedItem;
 }>) {
   const [removing, setRemoving] = useState(false);
   const remove = async (trigger: HTMLButtonElement) => {
@@ -103,7 +107,18 @@ function SavedCard({
           </span>
         </div>
       </Link>
-      <div className="flex justify-end">
+      {item.memo ? (
+        <p className="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-dark-700">{item.memo}</p>
+      ) : null}
+      <div className="flex flex-wrap justify-end">
+        <button
+          type="button"
+          onClick={event => onEditMemo(collectionId, item, event.currentTarget)}
+          aria-label={item.memo ? `${item.title} 메모 수정` : `${item.title} 메모 쓰기`}
+          className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-dark-600 hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+        >
+          {item.memo ? '메모 수정' : '메모 쓰기'}
+        </button>
         <button
           type="button"
           data-remove-item
@@ -119,7 +134,17 @@ function SavedCard({
   );
 }
 
-function CollectionSection({ collection, onRemoved }: { collection: NamedCollection; onRemoved: OnRemoved }) {
+function CollectionSection({
+  collection,
+  visibleItems,
+  onRemoved,
+  onEditMemo,
+}: {
+  collection: NamedCollection;
+  visibleItems: SavedItem[];
+  onRemoved: OnRemoved;
+  onEditMemo: OnEditMemo;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const focusConfirmation = useRef(false);
@@ -197,8 +222,14 @@ function CollectionSection({ collection, onRemoved }: { collection: NamedCollect
         <p className="rounded-xl bg-surface-100 px-4 py-8 text-center text-sm text-dark-600">저장한 항목이 없습니다.</p>
       ) : (
         <ul className="grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {collection.items.map(item => (
-            <SavedCard key={`${item.kind}:${item.id}`} collectionId={collection.id} item={item} onRemoved={onRemoved} />
+          {visibleItems.map(item => (
+            <SavedCard
+              key={`${item.kind}:${item.id}`}
+              collectionId={collection.id}
+              item={item}
+              onRemoved={onRemoved}
+              onEditMemo={onEditMemo}
+            />
           ))}
         </ul>
       )}
@@ -210,6 +241,15 @@ export function Collections() {
   const { collections, storageError, loading } = useCollections();
   const [draft, setDraft] = useState('');
   const [creating, setCreating] = useState(false);
+  const [query, setQuery] = useState('');
+  const [memoEditor, setMemoEditor] = useState<{ collectionId: string; item: SavedItem; draft: string } | null>(null);
+  const [savingMemo, setSavingMemo] = useState(false);
+  const [memoSaveFailed, setMemoSaveFailed] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const memoTriggerRef = useRef<HTMLButtonElement>(null);
+  const memoTitleId = useId();
+  const memoInputId = useId();
+  const searchId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<RemovalFocus>(undefined);
   const [announcement, setAnnouncement] = useState({ message: '' });
@@ -227,6 +267,40 @@ export function Collections() {
     (target?.isConnected ? target : inputRef.current)?.focus();
   }, [announcement]);
   const total = collections.reduce((n, c) => n + c.items.length, 0);
+  const term = searchable(query.trim());
+  const visible = collections
+    .map(collection => ({
+      collection,
+      items: term
+        ? collection.items.filter(item =>
+            [item.title, item.productName, item.memo ?? ''].some(value => searchable(value).includes(term))
+          )
+        : collection.items,
+    }))
+    .filter(({ items }) => !term || items.length > 0);
+
+  const onEditMemo: OnEditMemo = (collectionId, item, trigger) => {
+    memoTriggerRef.current = trigger;
+    setMemoSaveFailed(false);
+    setMemoEditor({ collectionId, item, draft: item.memo ?? '' });
+  };
+
+  const saveMemo = async () => {
+    if (!memoEditor || savingMemo) return;
+    setSavingMemo(true);
+    setMemoSaveFailed(false);
+    try {
+      const { collectionId, item, draft: memo } = memoEditor;
+      if (await updateCollectionMemo(collectionId, item.kind, item.id, memo)) {
+        setMemoEditor(null);
+        setAnnouncement({ message: memo.trim() ? '메모를 저장했습니다.' : '메모를 지웠습니다.' });
+      } else {
+        setMemoSaveFailed(true);
+      }
+    } finally {
+      setSavingMemo(false);
+    }
+  };
 
   const create = async () => {
     if (loading || creating || draft.trim() === '') return;
@@ -282,7 +356,23 @@ export function Collections() {
           </button>
         </form>
       </div>
-      {storageError ? (
+      {total > 0 || query ? (
+        <div role="search" aria-label="컬렉션 항목 검색">
+          <label htmlFor={searchId} className="sr-only">
+            컬렉션 항목 검색
+          </label>
+          <input
+            ref={searchRef}
+            id={searchId}
+            type="search"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            placeholder="메모, 제목, 상품명 검색"
+            className="min-h-11 w-full max-w-md rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 placeholder:text-dark-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+          />
+        </div>
+      ) : null}
+      {storageError && !memoEditor ? (
         <p role="alert" className="rounded-xl bg-surface-100 px-4 py-3 text-sm text-dark-700">
           {storageError}
         </p>
@@ -291,6 +381,12 @@ export function Collections() {
         <p role="status" className="text-sm text-dark-600">
           컬렉션을 불러오는 중입니다.
         </p>
+      ) : term && visible.length === 0 ? (
+        storageError ? null : (
+          <p role="status" className="rounded-xl bg-surface-100 px-4 py-8 text-center text-sm text-dark-600">
+            검색 결과가 없습니다.
+          </p>
+        )
       ) : collections.length === 0 && !storageError ? (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-surface-100 px-6 py-16 text-center">
           <p className="text-base font-semibold text-dark-900">저장한 컬렉션이 없습니다.</p>
@@ -303,8 +399,77 @@ export function Collections() {
           </Link>
         </div>
       ) : (
-        collections.map(c => <CollectionSection key={c.id} collection={c} onRemoved={onRemoved} />)
+        visible.map(({ collection, items }) => (
+          <CollectionSection
+            key={collection.id}
+            collection={collection}
+            visibleItems={items}
+            onRemoved={onRemoved}
+            onEditMemo={onEditMemo}
+          />
+        ))
       )}
+      <Dialog
+        open={memoEditor !== null}
+        onClose={() => {
+          if (!savingMemo) setMemoEditor(null);
+        }}
+        labelledBy={memoTitleId}
+        getReturnFocus={() => {
+          const trigger = memoTriggerRef.current;
+          return trigger?.isConnected ? trigger : (searchRef.current ?? inputRef.current);
+        }}
+        className="w-[min(24rem,calc(100vw-2rem))] max-w-96"
+      >
+        {memoEditor ? (
+          <form
+            onSubmit={event => {
+              event.preventDefault();
+              void saveMemo();
+            }}
+            className="flex w-full flex-col gap-3 rounded-2xl bg-white p-5 sm:p-6"
+          >
+            <h2 id={memoTitleId} className="text-lg font-bold tracking-tight text-dark-900">
+              {memoEditor.item.memo ? '메모 수정' : '메모 쓰기'}
+            </h2>
+            <p className="text-sm break-words text-dark-600">{memoEditor.item.title}</p>
+            <label htmlFor={memoInputId} className="sr-only">
+              메모
+            </label>
+            <textarea
+              id={memoInputId}
+              value={memoEditor.draft}
+              readOnly={savingMemo}
+              onChange={event => setMemoEditor({ ...memoEditor, draft: event.target.value })}
+              maxLength={COLLECTION_MEMO_MAX_LENGTH}
+              rows={4}
+              className="w-full resize-y rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+            />
+            {memoSaveFailed ? (
+              <p role="alert" className="rounded-lg bg-surface-100 px-3 py-2 text-sm text-dark-700">
+                {storageError ?? '메모를 저장하지 못했습니다.'}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                disabled={savingMemo}
+                onClick={() => setMemoEditor(null)}
+                className="min-h-11 rounded-lg px-3 text-sm font-semibold text-dark-700 hover:bg-surface-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                aria-disabled={savingMemo}
+                className="min-h-11 rounded-lg bg-dark-900 px-3 text-sm font-semibold text-white aria-disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+              >
+                {savingMemo ? '저장 중' : '메모 저장'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </Dialog>
     </div>
   );
 }
