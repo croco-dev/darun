@@ -40,6 +40,14 @@ const mutation = `
     }
   }
 `;
+const olderCorrections = `
+  query($id: ID!, $beforeVersion: Int!) {
+    adminCompanyOlderCorrections(id: $id, beforeVersion: $beforeVersion) {
+      corrections { version memo referenceUrl }
+      hasMore
+    }
+  }
+`;
 const publicProducts = `
   query {
     a: productBySlug(slug: "example-a") { id summary description ownedCompany { id name address startAt } }
@@ -229,6 +237,58 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
       )
       .toBe(1);
   }
+
+  it.each([51, 103])('기록 %i건에서 새 정정이 추가되어도 같은 회사의 이전 기록을 모두 조회한다', async count => {
+    await sql`update companies set version = ${count} where id = ${id}`;
+    await sql`
+      insert into company_corrections (company_id, version, previous, current, actor_id, memo, reference_url)
+      select company_id, version, '{}', '{}', 'fixture-actor', company_id || ':' || version,
+        'https://example.com/' || company_id || '/' || version
+      from (values (${id}::text), ('company-empty')) as companies(company_id)
+      cross join generate_series(1, ${count}::int) as versions(version)
+    `;
+    const first = await run<{ adminCompanyDetail: { corrections: { version: number }[] } }>(
+      'query($id: ID!) { adminCompanyDetail(id: $id) { corrections { version } } }',
+      { id }
+    );
+    expect(first.errors).toBeUndefined();
+    const versions = first.data!.adminCompanyDetail.corrections.map(row => row.version);
+    expect(versions).toEqual(Array.from({ length: 50 }, (_, index) => count - index));
+    const saved = await run(mutation, { input: { ...input, expectedVersion: count } });
+    expect(saved.errors).toBeUndefined();
+    expect(saved.data).toMatchObject({ correctAdminCompany: { version: count + 1 } });
+
+    for (const remaining of count === 51 ? [1] : [53, 3]) {
+      const page = await run<{
+        adminCompanyOlderCorrections: {
+          corrections: { version: number; memo: string; referenceUrl: string }[];
+          hasMore: boolean;
+        };
+      }>(olderCorrections, { id, beforeVersion: versions.at(-1) });
+      expect(page.errors).toBeUndefined();
+      const older = page.data!.adminCompanyOlderCorrections;
+      expect(older.hasMore).toBe(remaining > 50);
+      expect(older.corrections).toHaveLength(Math.min(50, remaining));
+      for (const row of older.corrections) {
+        expect(row.memo).toBe(`${id}:${row.version}`);
+        expect(row.referenceUrl).toBe(`https://example.com/${id}/${row.version}`);
+        versions.push(row.version);
+      }
+    }
+    expect(versions).toEqual(Array.from({ length: count }, (_, index) => count - index));
+  });
+
+  it('이전 정정 조회는 관리자만 사용할 수 있고 잘못된 버전 경계를 거절한다', async () => {
+    expect((await run(olderCorrections, { id, beforeVersion: 2 }, false)).errors?.[0]?.extensions?.['code']).toBe(
+      'UNAUTHORIZED'
+    );
+    expect((await run(olderCorrections, { id, beforeVersion: 0 })).errors?.[0]?.extensions?.['code']).toBe(
+      'BAD_USER_INPUT'
+    );
+    expect((await run(olderCorrections, { id, beforeVersion: 1 })).data).toMatchObject({
+      adminCompanyOlderCorrections: { corrections: [], hasMore: false },
+    });
+  });
 
   it('관리자만 확인한 연결을 대표 회사로 옮기고 공개 조회와 이전 이름 검색을 갱신한다', async () => {
     const input = await prepareMerge();

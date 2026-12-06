@@ -94,6 +94,15 @@ class CompanyDetail {
   corrections: Correction[];
 }
 
+@ObjectType('AdminCompanyCorrectionPage')
+class CorrectionPage {
+  @Field(() => [Correction])
+  corrections: Correction[];
+
+  @Field(() => Boolean)
+  hasMore: boolean;
+}
+
 @ObjectType('AdminCompanyCorrectionPayload')
 class CorrectionPayload {
   @Field(() => Company)
@@ -155,6 +164,15 @@ export class AdminCompanyCorrectionsResolver {
   @Query(() => CompanyDetail, { name: 'adminCompanyDetail', nullable: true })
   async detail(@Arg('id', () => ID) id: string): Promise<CompanyDetail | null> {
     return this.correctCompanyUseCase.getDetail(id).catch(rethrow);
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => CorrectionPage, { name: 'adminCompanyOlderCorrections' })
+  async olderCorrections(
+    @Arg('id', () => ID) id: string,
+    @Arg('beforeVersion', () => Int) beforeVersion: number
+  ): Promise<CorrectionPage> {
+    return this.correctCompanyUseCase.getOlderCorrections(id, beforeVersion).catch(rethrow);
   }
 
   @Authorized([AuthRole.Admin])
