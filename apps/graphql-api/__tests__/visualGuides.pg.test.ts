@@ -1,11 +1,16 @@
 import 'reflect-metadata';
-import { PostgresqlProductScreenshotRepository, PostgresqlVisualGuides } from '@darun/products-datasource';
-import { GetVisualScreenshots } from '@darun/products-domain';
+import {
+  PostgresqlProductFlowRepository,
+  PostgresqlProductScreenshotRepository,
+  PostgresqlVisualGuides,
+} from '@darun/products-datasource';
+import { GetVisualScreenshotById, GetVisualScreenshotFlows, GetVisualScreenshots } from '@darun/products-domain';
+import { VisualScreenshotQueryResolver } from '@darun/products-feature/server';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { VisualGuidesResolver } from '../src/app/graphql/VisualGuides.resolver';
 
@@ -46,27 +51,48 @@ const saveGuide = `
     saveVisualGuide(draft: $draft, publish: $publish)
   }
 `;
+const searchScreenshots = `
+  query($query: String!, $after: String) {
+    adminVisualGuideScreenshots(query: $query, after: $after) { nodes { id } next }
+  }
+`;
 
 suite('공개 화면 자료집의 GraphQL 및 PostgreSQL 계약', () => {
   let sql: ReturnType<typeof postgres>;
   let server: ReturnType<typeof createServer>;
+  let screenshotCounts = 0;
+  let failScreenshotCount = false;
 
   beforeAll(async () => {
     const target = new URL(url!);
     if (target.hostname !== '127.0.0.1' || target.pathname !== '/darun_visual_guides') {
       throw new Error('Requires isolated local darun_visual_guides database');
     }
+    vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'visual-guide-fixture-secret');
     sql = postgres(url!, { connect_timeout: 5, max: 5 });
-    const db = drizzle(sql);
-    await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
-    const resolver = new VisualGuidesResolver(
-      new PostgresqlVisualGuides(db),
-      new GetVisualScreenshots(new PostgresqlProductScreenshotRepository(db))
+    await migrate(drizzle(sql), { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
+    const db = drizzle(sql, {
+      logger: {
+        logQuery(query) {
+          if (/^select count\(/i.test(query) && query.includes('from "product_screenshots"')) {
+            screenshotCounts++;
+            if (failScreenshotCount) throw new Error('화면 집계 실패');
+          }
+        },
+      },
+    });
+    const screenshotRepository = new PostgresqlProductScreenshotRepository(db);
+    const screenshots = new GetVisualScreenshots(screenshotRepository);
+    const guides = new VisualGuidesResolver(new PostgresqlVisualGuides(db), screenshots);
+    const publicScreenshots = new VisualScreenshotQueryResolver(
+      screenshots,
+      new GetVisualScreenshotById(screenshotRepository),
+      new GetVisualScreenshotFlows(new PostgresqlProductFlowRepository(db))
     );
     server = createServer({
       options: {
-        resolvers: [VisualGuidesResolver],
-        container: { get: () => resolver },
+        resolvers: [VisualGuidesResolver, VisualScreenshotQueryResolver],
+        container: { get: target => (target === VisualGuidesResolver ? guides : publicScreenshots) },
         authChecker: createAuthChecker(),
       },
       config: { playground: false },
@@ -75,6 +101,8 @@ suite('공개 화면 자료집의 GraphQL 및 PostgreSQL 계약', () => {
   }, 30_000);
 
   beforeEach(async () => {
+    screenshotCounts = 0;
+    failScreenshotCount = false;
     await sql`delete from visual_guides`;
     await sql`delete from product_screenshots`;
     await sql`delete from products`;
@@ -91,16 +119,17 @@ suite('공개 화면 자료집의 GraphQL 및 PostgreSQL 계약', () => {
   });
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await server?.stop();
     await sql?.end({ timeout: 5 });
   });
 
-  async function run(
+  async function run<Data extends Record<string, unknown> = Record<string, unknown>>(
     query: string,
     variables: Record<string, unknown>,
     role: 'admin' | 'user' | 'anonymous' = 'anonymous'
   ) {
-    const result = await server.executeOperation(
+    const result = await server.executeOperation<Data>(
       { query, variables },
       {
         contextValue: {
@@ -276,6 +305,56 @@ suite('공개 화면 자료집의 GraphQL 및 PostgreSQL 계약', () => {
     expect(await run(search, { query: '가'.repeat(101) }, 'admin')).toMatchObject({
       errors: [{ message: '화면 검색어는 100자 이하로 입력해 주세요.', extensions: { code: 'BAD_USER_INPUT' } }],
     });
+  });
+
+  it('검색과 더보기는 집계 없이 0건, 12건, 13건에서 목록과 다음 커서를 반환한다', async () => {
+    const query = '페이지 경계';
+    const id = (index: number) => String(index).padStart(26, '0');
+    const readPage = async (after?: string) => {
+      const result = await run<{ adminVisualGuideScreenshots: { nodes: { id: string }[]; next: string | null } }>(
+        searchScreenshots,
+        { query, after },
+        'admin'
+      );
+      expect(result.errors).toBeUndefined();
+      expect(screenshotCounts).toBe(0);
+      return result.data!.adminVisualGuideScreenshots;
+    };
+
+    expect(await readPage()).toEqual({ nodes: [], next: null });
+
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, title)
+      select lpad(n::text, 26, '0'), 'product-a', 'https://example.com/page.png', '', ${query}
+      from generate_series(1, 12) as n`;
+    const firstTwelve = Array.from({ length: 12 }, (_, index) => ({ id: id(12 - index) }));
+    expect(await readPage()).toEqual({ nodes: firstTwelve, next: null });
+
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, title)
+      values (${id(0)}, 'product-a', 'https://example.com/page.png', '', ${query})`;
+    const firstPage = await readPage();
+    expect(firstPage).toEqual({ nodes: firstTwelve, next: expect.any(String) });
+    expect(await readPage(firstPage.next!)).toEqual({ nodes: [{ id: id(0) }], next: null });
+  });
+
+  it('집계가 실패해도 선택기는 공개 화면을 반환하고 공개 탐색의 총건수 조회는 오류를 반환한다', async () => {
+    const query = '서비스';
+    const total = 'query($query: String!) { visualScreenshots(query: $query) { totalCount } }';
+    expect(await run(total, { query })).toMatchObject({ data: { visualScreenshots: { totalCount: 2 } } });
+    expect(screenshotCounts).toBe(1);
+
+    screenshotCounts = 0;
+    failScreenshotCount = true;
+    const picker = await run(searchScreenshots, { query }, 'admin');
+    expect(picker.errors).toBeUndefined();
+    expect(picker.data).toEqual({
+      adminVisualGuideScreenshots: { nodes: [{ id: secondId }, { id: firstId }], next: null },
+    });
+    expect(screenshotCounts).toBe(0);
+
+    expect((await run(total, { query })).errors).toMatchObject([
+      { path: ['visualScreenshots'], extensions: { code: 'INTERNAL_SERVER_ERROR' } },
+    ]);
+    expect(screenshotCounts).toBe(1);
   });
 
   it('화면 30개를 순서대로 저장하고 공개하며, 페이지는 공개 가능한 자료집만 순회한다', async () => {

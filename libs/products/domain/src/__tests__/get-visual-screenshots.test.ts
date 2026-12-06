@@ -106,6 +106,28 @@ describe('GetVisualScreenshots', () => {
     expect(result.hasNextPage).toBe(false);
   });
 
+  it.each(['LATEST', 'POPULAR'] as const)('%s 총건수 조회는 집계 오류를 그대로 전달한다', async sort => {
+    const mockRepository = createMockRepository();
+    mockRepository.findManyVisualPublishedByFilterAndAfterIdAndLimit.mockResolvedValue([]);
+    mockRepository.findManyVisualPublishedByFilterAndPageAndLimit.mockResolvedValue([]);
+    const countError = new Error('집계 실패');
+    mockRepository.countVisualPublishedByFilter.mockRejectedValue(countError);
+    const useCase = new GetVisualScreenshots(mockRepository as unknown as ProductScreenshotRepository);
+
+    await expect(useCase.execute({ sort, first: 24 })).rejects.toBe(countError);
+    expect(mockRepository.countVisualPublishedByFilter).toHaveBeenCalledExactlyOnceWith({ query: '' });
+  });
+
+  it('최신 목록과 집계가 동시에 실패하면 목록 조회의 오류를 전달한다', async () => {
+    const mockRepository = createMockRepository();
+    const rowsError = new Error('목록 조회 실패');
+    mockRepository.findManyVisualPublishedByFilterAndAfterIdAndLimit.mockRejectedValue(rowsError);
+    mockRepository.countVisualPublishedByFilter.mockRejectedValue(new Error('집계 실패'));
+    const useCase = new GetVisualScreenshots(mockRepository as unknown as ProductScreenshotRepository);
+
+    await expect(useCase.execute({ first: 24 })).rejects.toBe(rowsError);
+  });
+
   it('잘못된 platform/screenType 필터는 DB 접근 없이 invalid-args로 거절한다', async () => {
     const mockRepository = createMockRepository();
     const useCase = new GetVisualScreenshots(mockRepository as unknown as ProductScreenshotRepository);
