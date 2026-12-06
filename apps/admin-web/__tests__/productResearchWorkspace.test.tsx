@@ -834,6 +834,118 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
   expect(scenario.materializeVars).toEqual([]);
 });
 
+it('일치하는 외부 발췌를 한 번 표시하고 개별 기사와 별도 관찰을 열 수 있다', async () => {
+  const scenario = newScenario();
+  const excerpt =
+    'Linear connects project updates with their issue history so teams can review changes in assignments and due dates.';
+  const observation = 'After moving projects between teams, we could still see who was originally assigned.';
+  const sources = ['first', 'second', 'third'].map(id => ({
+    id,
+    title: `${id} 기사`,
+    url: `https://${id}.example/linear`,
+    hostname: `${id}.example`,
+    relationToInput: 'EXTERNAL',
+  }));
+  const anchors = sources.map(({ id }, index) => ({
+    sourceId: id,
+    excerpt: index === 1 ? excerpt.replaceAll(' ', '  ') : excerpt,
+  }));
+  scenario.jobResponses = [
+    {
+      ...completedJob,
+      result: {
+        ...completedJob.result,
+        name: { value: 'Linear', anchors, evidenceType: 'SINGLE_EXTERNAL' },
+        summary: {
+          value: '프로젝트 관리 도구',
+          anchors: [...anchors, { sourceId: 'second', excerpt: observation }],
+          evidenceType: 'MULTIPLE_EXTERNAL',
+        },
+        features: [
+          {
+            ...completedJob.result.features[0],
+            anchors: [
+              { sourceId: 'first', excerpt, productScope: 'TARGET' },
+              { sourceId: 'second', excerpt: observation, productScope: 'TARGET' },
+              { sourceId: 'same-host', excerpt, productScope: 'TARGET' },
+            ],
+            evidenceType: 'MULTIPLE_EXTERNAL',
+          },
+          {
+            ...completedJob.result.features[0],
+            name: '공식 사이트와 기사에 나온 이력',
+            anchors: [
+              { sourceId: 'input', excerpt, productScope: 'TARGET' },
+              { sourceId: 'first', excerpt, productScope: 'TARGET' },
+            ],
+            evidenceType: 'INPUT_HOST',
+          },
+        ],
+        sources: [
+          ...sources,
+          { ...sources[0]!, id: 'same-host', title: 'first 두 번째 기사', url: 'https://first.example/second' },
+          {
+            id: 'input',
+            title: 'Linear 공식 사이트',
+            url: 'https://linear.app/',
+            hostname: 'linear.app',
+            relationToInput: 'INPUT_HOST_MATCH',
+          },
+        ],
+      },
+    },
+  ];
+  testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+  await act(async () => {
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+  });
+
+  const nameToggle = screen.getByText('서비스 이름 근거', { selector: 'summary' });
+  fireEvent.click(nameToggle);
+  const name = within(nameToggle.closest('details')!);
+  expect(name.getByText('외부 검색 근거 한 건')).toBeTruthy();
+  expect(name.queryByText('여러 외부 호스트의 검색 근거')).toBeNull();
+  expect(name.getAllByText(excerpt, { selector: 'blockquote' })).toHaveLength(1);
+  const grouped = within(name.getByText(excerpt, { selector: 'blockquote' }).closest('li')!);
+  expect(grouped.getByText('같은 문구가 실린 여러 출처를 한 근거로 묶었습니다.')).toBeTruthy();
+  for (const source of sources) {
+    expect(grouped.getByRole('link', { name: source.title }).getAttribute('href')).toBe(source.url);
+  }
+
+  const summaryToggle = screen.getByText('요약 근거', { selector: 'summary' });
+  fireEvent.click(summaryToggle);
+  const summary = within(summaryToggle.closest('details')!);
+  expect(summary.getByText('여러 외부 호스트의 검색 근거')).toBeTruthy();
+  const separate = within(summary.getByText(observation, { selector: 'blockquote' }).closest('li')!);
+  expect(separate.getByRole('link', { name: 'second 기사' }).getAttribute('href')).toBe(sources[1]!.url);
+
+  const featureToggle = screen.getByText('기능 1 근거', { selector: 'summary' });
+  fireEvent.click(featureToggle);
+  const feature = within(featureToggle.closest('details')!);
+  expect(feature.getAllByText(excerpt, { selector: 'blockquote' })).toHaveLength(2);
+  expect(feature.getAllByRole('link', { name: / 기사$/ }).map(link => link.getAttribute('href'))).toEqual([
+    sources[0]!.url,
+    sources[1]!.url,
+    'https://first.example/second',
+  ]);
+
+  const inputToggle = screen.getByText('기능 2 근거', { selector: 'summary' });
+  fireEvent.click(inputToggle);
+  const input = within(inputToggle.closest('details')!);
+  expect(input.getByText('입력 사이트와 같은 호스트의 검색 근거')).toBeTruthy();
+  expect.soft(input.getAllByText(excerpt, { selector: 'blockquote' })).toHaveLength(1);
+  expect(input.getByRole('link', { name: 'Linear 공식 사이트' }).getAttribute('href')).toBe('https://linear.app/');
+  expect(input.getByRole('link', { name: 'first 기사' }).getAttribute('href')).toBe(sources[0]!.url);
+
+  const original = grouped.getByText('second 기사의 발췌 원문', { selector: 'summary' });
+  fireEvent.click(original);
+  expect(original.closest('details')?.querySelector('p')?.textContent).toBe(anchors[1]!.excerpt);
+});
+
 describe('research category query recovery with real Apollo', () => {
   const options = [{ id: 'cat-work', slug: 'work', labelKo: '업무 도구', labelEn: 'Work' }];
 

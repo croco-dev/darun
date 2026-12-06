@@ -7174,6 +7174,130 @@ describe('ProductResearchService.buildDraftValidator', () => {
       })
     ).toThrow();
   });
+  const repeatedExcerpt =
+    'Linear connects project updates with their issue history so teams can review changes to assignments and due dates in one place.';
+  const separateObservation =
+    'We used Linear for a week and could see the original assignment in the issue history after moving the project to another team.';
+
+  it.each([
+    ['하나로 세는 동일 발췌', [repeatedExcerpt, repeatedExcerpt, repeatedExcerpt], 'SINGLE_EXTERNAL'],
+    ['같은 제품명만 포함한 발췌', ['Linear', 'Linear'], 'MULTIPLE_EXTERNAL'],
+    ['별도 관찰을 함께 인용한 발췌', [repeatedExcerpt, repeatedExcerpt, separateObservation], 'MULTIPLE_EXTERNAL'],
+  ])('%s에서도 인용과 원문 링크를 유지한다', (_label, excerpts, evidenceType) => {
+    const sources = normalizeResearchSources(
+      excerpts.map((excerpt, index) => ({
+        title: `기사 ${index + 1}`,
+        url: `https://article-${index + 1}.example/linear`,
+        description: index === 1 ? excerpt.replace(/ /g, '  ') : excerpt,
+      })),
+      'linear.app'
+    );
+    const anchors = excerpts.map((excerpt, index) => ({ sourceId: sources[index]!.id, excerpt }));
+    const originalSources = structuredClone(sources);
+    const originalHash = hashSourceSnapshot(sources);
+
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        name: 'Linear',
+        nameAnchors: anchors,
+        summary: '프로젝트 관리 도구',
+        summaryAnchors: anchors,
+        features: [],
+      },
+      originalUrl: 'https://linear.app/',
+      sources,
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v1',
+    });
+
+    expect(draft.identity.name).toEqual({ value: 'Linear', anchors, evidenceType });
+    expect(draft.summary).toEqual({ value: '프로젝트 관리 도구', anchors, evidenceType });
+    expect(draft.sources).toEqual(originalSources);
+    expect(draft.sourceSnapshotHash).toBe(originalHash);
+  });
+
+  it('다른 관찰을 추가하지 않은 같은 기사의 부분 인용은 별도 근거로 세지 않는다', () => {
+    const sources = normalizeResearchSources(
+      ['first', 'second', 'third'].map(id => ({
+        title: 'Linear',
+        url: `https://${id}.example/linear`,
+        description: repeatedExcerpt,
+      })),
+      'linear.app'
+    );
+    const anchors = [
+      ...sources.map(({ id }) => ({ sourceId: id, excerpt: repeatedExcerpt })),
+      { sourceId: sources[0]!.id, excerpt: 'changes to assignments and due dates' },
+    ];
+
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: { name: 'Linear', nameAnchors: anchors, features: [] },
+      originalUrl: 'https://linear.app/',
+      sources,
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v1',
+    });
+
+    expect(draft.identity.name).toEqual({ value: 'Linear', anchors, evidenceType: 'SINGLE_EXTERNAL' });
+  });
+
+  it('보류 제안을 합칠 때 별도 외부 관찰을 최종 근거 분류에 포함한다', () => {
+    const copied =
+      'Linear issue history keeps changes to each assignment and project date together for workspace administrators to review.';
+    const unique =
+      'In Linear issue history, I could still see the original assignee after moving projects to a different team.';
+    const excerpts = [copied, copied, unique];
+    const sources = normalizeResearchSources(
+      excerpts.map((description, index) => ({
+        title: 'Linear issue history',
+        url: `https://article-${index + 1}.example/linear`,
+        description,
+      })),
+      'linear.app'
+    );
+    const anchors = excerpts.map((excerpt, index) => ({
+      sourceId: sources[index]!.id,
+      excerpt,
+      productNames: ['Linear'],
+    }));
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        name: 'Linear',
+        nameAnchors: [{ sourceId: anchors[0]!.sourceId, excerpt: 'Linear' }],
+        features: [
+          {
+            name: 'Issue history',
+            summary: 'Issue history is in private beta.',
+            anchors: anchors.slice(0, 2),
+            scopeAnchors: [],
+            sourceComparisons: [],
+          },
+          {
+            name: 'Issue history',
+            summary: 'Issue history preserves the original assignee.',
+            anchors: anchors.slice(2),
+            scopeAnchors: [],
+            sourceComparisons: [],
+          },
+        ],
+      },
+      originalUrl: 'https://linear.app/',
+      sources,
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v6',
+    });
+
+    expect(draft.features).toEqual([]);
+    expect(draft.heldFeatures).toHaveLength(1);
+    expect(draft.heldFeatures?.[0]).toMatchObject({
+      anchors: anchors.map(({ sourceId, excerpt }) => ({ sourceId, excerpt, productScope: 'TARGET' })),
+      evidenceType: 'MULTIPLE_EXTERNAL',
+    });
+  });
+
   it('같은 hostname의 다른 제품 경로는 서버 경고를 만들고 외부 근거를 독립 검증으로 승격하지 않는다', () => {
     const draft = ProductResearchService.buildDraftValidator({
       raw: {

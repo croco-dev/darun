@@ -1,3 +1,4 @@
+import { groupResearchEvidenceAnchors, hasOnlyRepublishedExternalEvidence } from '@darun/products-domain/research';
 import { useId, type ReactNode } from 'react';
 import { needsFeatureProductReview } from './researchWorkspaceState';
 
@@ -229,7 +230,13 @@ export function ResearchFieldEvidence({
   includeSourceIndexLink?: boolean;
 }) {
   const anchors = field.evidence?.anchors ?? [];
-  const label = evidenceLabel(field.evidence?.evidenceType);
+  const groups = groupResearchEvidenceAnchors(anchors, sources);
+  const hasRepeatedExcerpt = groups.some(group => group.length > 1);
+  let label = evidenceLabel(field.evidence?.evidenceType);
+  if (hasRepeatedExcerpt && field.evidence?.evidenceType === 'SINGLE_EXTERNAL') {
+    const confirmed = anchors.filter(anchor => anchor.productScope !== 'UNCONFIRMED');
+    label = hasOnlyRepublishedExternalEvidence(confirmed, sources) ? '외부 검색 근거 한 건' : '외부 검색 근거';
+  }
 
   return (
     <details className="min-w-0 rounded-lg border border-dark-200 bg-white px-3 py-2 text-sm [overflow-wrap:anywhere]">
@@ -246,31 +253,51 @@ export function ResearchFieldEvidence({
             <p className="text-xs font-semibold">조사 제안에 연결된 발췌</p>
             {label && <p className="text-xs">{label}</p>}
             <ul className="flex flex-col gap-2">
-              {anchors.map((anchor, index) => {
-                const source = sources.get(anchor.sourceId);
+              {groups.map(group => {
+                const first = group[0]!;
+                const repeated = group.length > 1;
                 return (
-                  <li key={index} className="rounded-md bg-surface-100 p-3">
-                    <ResearchAnchorProductScope productScope={anchor.productScope} />
-                    <blockquote className="whitespace-pre-wrap">{anchor.excerpt}</blockquote>
-                    {source ? (
-                      <div className="mt-2 flex flex-col items-start gap-1 text-xs">
-                        <ResearchSourceLink source={source} />
-                        <p>
-                          {source.hostname} · {source.url}
-                        </p>
-                        {includeSourceIndexLink && source.targetId && (
-                          <a
-                            href={`#${encodeURIComponent(source.targetId)}`}
-                            aria-label={`${source.title || source.hostname}의 인용 필드 보기`}
-                            className="underline"
-                          >
-                            인용 필드 보기
-                          </a>
-                        )}
-                      </div>
+                  <li key={JSON.stringify([first.sourceId, first.excerpt])} className="rounded-md bg-surface-100 p-3">
+                    {repeated ? (
+                      <p className="mb-1 text-xs font-medium">같은 문구가 실린 여러 출처를 한 근거로 묶었습니다.</p>
                     ) : (
-                      <p className="mt-2 text-xs">연결된 출처를 찾을 수 없습니다.</p>
+                      <ResearchAnchorProductScope productScope={first.productScope} />
                     )}
+                    <blockquote className="whitespace-pre-wrap">{first.excerpt}</blockquote>
+                    {group.map(anchor => {
+                      const source = sources.get(anchor.sourceId);
+                      const key = JSON.stringify([anchor.sourceId, anchor.excerpt]);
+                      return source ? (
+                        <div key={key} className="mt-2 flex flex-col items-start gap-1 text-xs">
+                          {repeated && <ResearchAnchorProductScope productScope={anchor.productScope} />}
+                          <ResearchSourceLink source={source} />
+                          {anchor.excerpt !== first.excerpt && (
+                            <details className="self-stretch">
+                              <summary className="cursor-pointer underline">
+                                {source.title || source.hostname}의 발췌 원문
+                              </summary>
+                              <p className="mt-1 whitespace-pre-wrap">{anchor.excerpt}</p>
+                            </details>
+                          )}
+                          <p>
+                            {source.hostname} · {source.url}
+                          </p>
+                          {includeSourceIndexLink && source.targetId && (
+                            <a
+                              href={`#${encodeURIComponent(source.targetId)}`}
+                              aria-label={`${source.title || source.hostname}의 인용 필드 보기`}
+                              className="underline"
+                            >
+                              인용 필드 보기
+                            </a>
+                          )}
+                        </div>
+                      ) : (
+                        <p key={key} className="mt-2 text-xs">
+                          연결된 출처를 찾을 수 없습니다.
+                        </p>
+                      );
+                    })}
                   </li>
                 );
               })}
