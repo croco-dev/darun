@@ -2583,9 +2583,11 @@ function hasOpenQuotation(text: string): boolean {
   let end: string | undefined;
   for (const match of text.matchAll(/[“”‘’"']/gu)) {
     const mark = match[0];
-    const afterWord = /[\p{L}\p{N}]$/u.test(text.slice(0, match.index));
-    // A mark after a word needs a clear punctuation boundary to close a single quotation.
-    if ((mark === '’' || mark === "'") && afterWord && !/^[.,!?;:)\]}]/u.test(text.slice(match.index + 1))) continue;
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + 1);
+    const afterWord = /[\p{L}\p{N}]$/u.test(before);
+    // A mark inside a word or after a possible plural possessive does not prove quotation closure.
+    if ((mark === '’' || mark === "'") && afterWord && (/^[\p{L}\p{N}]/u.test(after) || /s$/iu.test(before))) continue;
     if (end === mark) end = undefined;
     else if (!end && !(afterWord && (mark === '"' || mark === "'"))) end = closingQuote.get(mark);
   }
