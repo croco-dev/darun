@@ -31,6 +31,7 @@ import {
   PRODUCT_RESEARCH_FEATURE_AVAILABILITY_PROMPT_VERSION,
   PRODUCT_RESEARCH_EVIDENCE_SNIPPET_LIMIT,
   PRODUCT_RESEARCH_SUPPLEMENT_QUESTION_LIMIT,
+  hasOnlyRepublishedExternalEvidence,
   normalizeResearchRequestUrl,
 } from '@darun/products-domain/research';
 import type { WebSearchResult } from '@darun/utils-llm';
@@ -2037,7 +2038,7 @@ export class ProductResearchService {
   }
 
   private static evidenceOf(
-    anchors: Array<{ sourceId: string }>,
+    anchors: ResearchAnchor[],
     sourceById: Map<string, NormalizedResearchSource>,
     inputHostname: string
   ): ProductResearchDraftV1['identity']['name']['evidenceType'] {
@@ -2053,7 +2054,7 @@ export class ProductResearchService {
       cited.filter(source => source.relationToInput === 'EXTERNAL').map(source => source.hostname)
     );
     if (externalHostnames.size >= 2) {
-      return 'MULTIPLE_EXTERNAL';
+      return hasOnlyRepublishedExternalEvidence(anchors, sourceById) ? 'SINGLE_EXTERNAL' : 'MULTIPLE_EXTERNAL';
     }
     if (externalHostnames.size === 1) {
       return 'SINGLE_EXTERNAL';

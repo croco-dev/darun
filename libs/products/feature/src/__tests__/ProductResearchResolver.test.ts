@@ -347,6 +347,56 @@ describe('ProductResearchGraphSchema', () => {
     expect(ProductResearchQueryResolver).toBeTruthy();
   });
 
+  it('reads old research jobs with syndicated excerpts as one external evidence item', async () => {
+    const repeated =
+      'Linear connects project updates with their issue history so teams can review changes in assignments and due dates.';
+    const observation =
+      'After moving a project between teams, we could still see its original assignment in the issue history.';
+    const sources = ['first', 'second', 'third'].map(id => ({
+      id,
+      title: id,
+      url: `https://${id}.example/linear`,
+      hostname: `${id}.example`,
+      snippet: repeated,
+      extraSnippets: [observation],
+      relationToInput: 'EXTERNAL' as const,
+    }));
+    const anchors = sources.map(({ id }) => ({ sourceId: id, excerpt: repeated }));
+    const name = { value: 'Linear', anchors, evidenceType: 'MULTIPLE_EXTERNAL' as const };
+    const feature = {
+      name: '이력',
+      summary: '변경 이력',
+      emoji: '✨',
+      anchors: [...anchors, { sourceId: 'second', excerpt: observation }],
+      evidenceType: 'MULTIPLE_EXTERNAL' as const,
+    };
+    const job = jobEntity({
+      result: {
+        version: 1,
+        originalUrl: 'https://linear.app/',
+        identity: { name, suggestedSlug: 'linear' },
+        summary: null,
+        sources,
+        features: [feature],
+        tags: [],
+        warnings: [],
+        categoryCandidates: [],
+        companyCandidate: null,
+        sourceSnapshotHash: 'stored-hash',
+        promptVersion: 'research-v1',
+        model: 'test-model',
+      },
+    });
+
+    const resolver = new ProductResearchQueryResolver({ findById: vi.fn().mockResolvedValue(job) } as never);
+    const graph = await resolver.productResearchJob(job.id);
+    expect(graph?.result?.name).toMatchObject({ value: 'Linear', anchors, evidenceType: 'SINGLE_EXTERNAL' });
+    expect(graph?.result?.features[0]).toMatchObject(feature);
+    expect(graph?.result?.sources).toEqual(sources);
+    expect(graph?.result?.sourceSnapshotHash).toBe('stored-hash');
+    expect(job.result?.identity.name.evidenceType).toBe('MULTIPLE_EXTERNAL');
+  });
+
   it('maps reference-only candidates and reads scope evidence from new and legacy research results', () => {
     const feature = {
       name: 'CSV 내보내기',

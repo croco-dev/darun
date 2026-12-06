@@ -1,5 +1,7 @@
 import type { ReviewedResearchFeature } from '../repositories/ProductResearchMaterializationRepository';
 
+export { groupResearchEvidenceAnchors, hasOnlyRepublishedExternalEvidence } from './ProductResearchEvidence';
+
 export {
   normalizeResearchCandidateUrl,
   normalizeResearchRequestUrl,

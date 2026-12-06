@@ -7174,6 +7174,47 @@ describe('ProductResearchService.buildDraftValidator', () => {
       })
     ).toThrow();
   });
+  const repeatedExcerpt =
+    'Linear connects project updates with their issue history so teams can review changes to assignments and due dates in one place.';
+  const separateObservation =
+    'We used Linear for a week and could see the original assignment in the issue history after moving the project to another team.';
+
+  it.each([
+    ['하나로 세는 동일 발췌', [repeatedExcerpt, repeatedExcerpt, repeatedExcerpt], 'SINGLE_EXTERNAL'],
+    ['같은 제품명만 포함한 발췌', ['Linear', 'Linear'], 'MULTIPLE_EXTERNAL'],
+    ['별도 관찰을 함께 인용한 발췌', [repeatedExcerpt, repeatedExcerpt, separateObservation], 'MULTIPLE_EXTERNAL'],
+  ])('%s에서도 인용과 원문 링크를 유지한다', (_label, excerpts, evidenceType) => {
+    const sources = normalizeResearchSources(
+      excerpts.map((excerpt, index) => ({
+        title: `기사 ${index + 1}`,
+        url: `https://article-${index + 1}.example/linear`,
+        description: index === 1 ? excerpt.replaceAll(' ', '  ') : excerpt,
+      })),
+      'linear.app'
+    );
+    const anchors = excerpts.map((excerpt, index) => ({ sourceId: sources[index]!.id, excerpt }));
+
+    const draft = ProductResearchService.buildDraftValidator({
+      raw: {
+        name: 'Linear',
+        nameAnchors: anchors,
+        summary: '프로젝트 관리 도구',
+        summaryAnchors: anchors,
+        features: [],
+      },
+      originalUrl: 'https://linear.app/',
+      sources,
+      categories: [],
+      model: 'test',
+      promptVersion: 'research-v1',
+    });
+
+    expect(draft.identity.name).toEqual({ value: 'Linear', anchors, evidenceType });
+    expect(draft.summary).toEqual({ value: '프로젝트 관리 도구', anchors, evidenceType });
+    expect(draft.sources).toEqual(sources);
+    expect(draft.sourceSnapshotHash).toBe(hashSourceSnapshot(sources));
+  });
+
   it('같은 hostname의 다른 제품 경로는 서버 경고를 만들고 외부 근거를 독립 검증으로 승격하지 않는다', () => {
     const draft = ProductResearchService.buildDraftValidator({
       raw: {

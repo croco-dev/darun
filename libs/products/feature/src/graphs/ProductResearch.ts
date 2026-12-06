@@ -9,6 +9,7 @@ import {
   type ResearchSource,
   type ResearchText,
 } from '@darun/products-domain';
+import { hasOnlyRepublishedExternalEvidence } from '@darun/products-domain/research';
 import { Field, GraphQLISODateTime, ID, InputType, Int, ObjectType } from 'type-graphql';
 
 @ObjectType('ResearchAnchorGraph')
@@ -401,11 +402,26 @@ function toAnchorGraph(anchor: ResearchAnchor): ResearchAnchorGraph {
   return { sourceId: anchor.sourceId, excerpt: anchor.excerpt, productScope: anchor.productScope };
 }
 
-function toTextGraph(text: ResearchText): ResearchTextGraph {
+function readEvidenceType(
+  evidenceType: ResearchEvidenceType,
+  anchors: ResearchAnchor[],
+  sources: ReadonlyMap<string, ResearchSource>
+): ResearchEvidenceType {
+  // Older drafts classified matching excerpts by hostname alone.
+  return evidenceType === 'MULTIPLE_EXTERNAL' &&
+    hasOnlyRepublishedExternalEvidence(
+      anchors.filter(anchor => anchor.productScope !== 'UNCONFIRMED'),
+      sources
+    )
+    ? 'SINGLE_EXTERNAL'
+    : evidenceType;
+}
+
+function toTextGraph(text: ResearchText, sources: ReadonlyMap<string, ResearchSource>): ResearchTextGraph {
   return {
     value: text.value,
     anchors: text.anchors.map(toAnchorGraph),
-    evidenceType: text.evidenceType as ResearchEvidenceType as string,
+    evidenceType: readEvidenceType(text.evidenceType, text.anchors, sources),
   };
 }
 
@@ -438,7 +454,10 @@ function toCandidateGraph(
   };
 }
 
-function toResearchFeatureGraph(feature: ProductResearchFeature): ResearchFeatureGraph {
+function toResearchFeatureGraph(
+  feature: ProductResearchFeature,
+  sources: ReadonlyMap<string, ResearchSource>
+): ResearchFeatureGraph {
   return {
     name: feature.name,
     summary: feature.summary,
@@ -457,7 +476,7 @@ function toResearchFeatureGraph(feature: ProductResearchFeature): ResearchFeatur
           historicalAnchors: feature.availability.historicalAnchors?.map(toAnchorGraph) ?? null,
         }
       : null,
-    evidenceType: feature.evidenceType,
+    evidenceType: readEvidenceType(feature.evidenceType, feature.anchors, sources),
   };
 }
 
@@ -465,14 +484,15 @@ export function toProductResearchJobGraph(job: ProductResearchJobEntity): Produc
   let result: ProductResearchDraftGraph | null = null;
   const draft: ProductResearchDraftV1 | null = job.result;
   if (draft) {
+    const sources = new Map(draft.sources.map(source => [source.id, source]));
     result = {
       version: draft.version,
       originalUrl: draft.originalUrl,
-      name: toTextGraph(draft.identity.name),
+      name: toTextGraph(draft.identity.name, sources),
       suggestedSlug: draft.identity.suggestedSlug,
-      summary: draft.summary ? toTextGraph(draft.summary) : null,
-      features: draft.features.map(toResearchFeatureGraph),
-      heldFeatures: draft.heldFeatures?.map(toResearchFeatureGraph) ?? null,
+      summary: draft.summary ? toTextGraph(draft.summary, sources) : null,
+      features: draft.features.map(feature => toResearchFeatureGraph(feature, sources)),
+      heldFeatures: draft.heldFeatures?.map(feature => toResearchFeatureGraph(feature, sources)) ?? null,
       tags: draft.tags,
       warnings: draft.warnings,
       sources: draft.sources.map(toSourceGraph),
