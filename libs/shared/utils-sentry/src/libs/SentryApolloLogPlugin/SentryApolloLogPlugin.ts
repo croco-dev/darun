@@ -39,6 +39,7 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
 ]);
 const PRIVATE_IDENTIFIER_ARGUMENTS = new Map([
   ['magazineTranslationFreshness', new Set(['entityIds'])],
+  ['unpublishVisualGuide', new Set(['slug'])],
   ['reorderProductScreenshots', new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId'])],
   ['updateProductCategories', new Set(['productId', 'categoryIds', 'expectedCategoryIds'])],
 ]);

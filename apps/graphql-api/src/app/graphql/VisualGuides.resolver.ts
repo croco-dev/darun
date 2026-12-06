@@ -147,6 +147,13 @@ function badInput(message: string) {
   return new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
 }
 
+function throwGuideError(error: unknown): never {
+  if (error instanceof VisualGuideError) {
+    throw new GraphQLError(error.message, { extensions: { code: error.code } });
+  }
+  throw error;
+}
+
 function checkAfter(after: string | null) {
   if (after !== null && !isVisualGuideSlug(after)) throw badInput('자료집 페이지 주소가 올바르지 않습니다.');
 }
@@ -226,9 +233,20 @@ export class VisualGuidesResolver {
     try {
       return await this.guides.save(draft, publish);
     } catch (error) {
-      if (error instanceof VisualGuideError)
-        throw new GraphQLError(error.message, { extensions: { code: error.code } });
-      throw error;
+      throwGuideError(error);
+    }
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Mutation(() => Int, { name: 'unpublishVisualGuide' })
+  async unpublish(
+    @Arg('slug', () => String) slug: string,
+    @Arg('expectedRevision', () => Int) expectedRevision: number
+  ): Promise<number> {
+    try {
+      return await this.guides.unpublish(slug, expectedRevision);
+    } catch (error) {
+      throwGuideError(error);
     }
   }
 }

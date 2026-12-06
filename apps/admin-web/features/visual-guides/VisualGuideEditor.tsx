@@ -6,15 +6,16 @@ import {
   AdminVisualGuideEditorDocument,
   type AdminVisualGuideEditorQuery,
   SaveVisualGuideEditorDocument,
+  UnpublishVisualGuideEditorDocument,
   useFragment as readFragment,
   type VisualGuideEditorScreenshotFragment,
   VisualGuideEditorScreenshotFragmentDoc,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminLoadingState, AdminPanel } from '@darun/ui-admin';
+import { AdminLoadingState, AdminModal, AdminPanel } from '@darun/ui-admin';
 import { useRouter } from '@darun/utils-router';
 import { Textarea, TextInput } from '@mantine/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { VisualGuideScreenshotPicker } from './VisualGuideScreenshotPicker';
 
 type Guide = NonNullable<AdminVisualGuideEditorQuery['adminVisualGuide']>;
@@ -52,6 +53,9 @@ function SavedVisualGuide({ slug }: { slug: string }) {
 function GuideForm({ guide }: { guide?: Guide }) {
   const router = useRouter();
   const [save, { loading: saving }] = useMutation(SaveVisualGuideEditorDocument);
+  const [unpublish, { loading: unpublishing }] = useMutation(UnpublishVisualGuideEditorDocument);
+  const busy = saving || unpublishing;
+  const statusMessage = useRef<HTMLParagraphElement>(null);
   const [slug, setSlug] = useState(guide?.slug ?? '');
   const [title, setTitle] = useState(guide?.title ?? '');
   const [introduction, setIntroduction] = useState(guide?.introduction ?? '');
@@ -64,6 +68,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
     }))
   );
   const [preview, setPreview] = useState(false);
+  const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [conflict, setConflict] = useState(false);
@@ -98,10 +103,21 @@ function GuideForm({ guide }: { guide?: Guide }) {
     });
   }
 
-  async function submit(publish: boolean) {
+  function clearFeedback() {
     setError('');
     setNotice('');
     setConflict(false);
+  }
+
+  function reportWriteError(cause: unknown, fallback: string) {
+    const graphError = CombinedGraphQLErrors.is(cause) ? cause.errors[0] : null;
+    const code = graphError?.extensions?.['code'];
+    setConflict(code === 'CONFLICT' && !!guide);
+    setError(graphError && (code === 'CONFLICT' || code === 'BAD_USER_INPUT') ? graphError.message : fallback);
+  }
+
+  async function submit(publish: boolean) {
+    clearFeedback();
     try {
       const result = await save({
         variables: {
@@ -124,16 +140,32 @@ function GuideForm({ guide }: { guide?: Guide }) {
       setNotice(publish ? '자료집을 발행했습니다.' : '자료집을 저장했습니다.');
       if (!guide) router.replace(`/visual-guides/${slug}`);
     } catch (cause) {
-      const graphError = CombinedGraphQLErrors.is(cause) ? cause.errors[0] : null;
-      const code = graphError?.extensions?.['code'];
-      setConflict(code === 'CONFLICT' && !!guide);
-      setError(
-        graphError && (code === 'CONFLICT' || code === 'BAD_USER_INPUT')
-          ? graphError.message
-          : '자료집을 저장하지 못했습니다. 입력한 내용은 유지됩니다.'
-      );
+      reportWriteError(cause, '자료집을 저장하지 못했습니다. 입력한 내용은 유지됩니다.');
     }
   }
+
+  async function stopPublishing() {
+    clearFeedback();
+    try {
+      const result = await unpublish({ variables: { slug, expectedRevision: revision } });
+      if (!result.data) throw new Error('Missing guide revision');
+      setRevision(result.data.unpublishVisualGuide);
+      setPublished(false);
+      setPreview(false);
+      setConfirmingUnpublish(false);
+      setNotice('자료집 공개를 중지했습니다.');
+      requestAnimationFrame(() => statusMessage.current?.focus());
+    } catch (cause) {
+      reportWriteError(cause, '자료집 공개를 중지하지 못했습니다. 입력한 내용은 유지됩니다.');
+    }
+  }
+
+  const writeError = (
+    <>
+      {error && <p role="alert">{error}</p>}
+      {conflict && <Button onClick={() => window.location.reload()}>편집을 버리고 저장된 자료집 다시 열기</Button>}
+    </>
+  );
 
   return (
     <div className="space-y-4">
@@ -180,7 +212,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
               label="제목"
               value={title}
               maxLength={120}
-              readOnly={saving}
+              readOnly={busy}
               onChange={event => setTitle(event.currentTarget.value)}
             />
             <TextInput
@@ -189,7 +221,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
               placeholder="signup-examples"
               value={slug}
               maxLength={80}
-              readOnly={revision !== 0 || saving}
+              readOnly={revision !== 0 || busy}
               onChange={event => setSlug(event.currentTarget.value)}
             />
             <Textarea
@@ -197,39 +229,75 @@ function GuideForm({ guide }: { guide?: Guide }) {
               value={introduction}
               maxLength={2000}
               minRows={3}
-              readOnly={saving}
+              readOnly={busy}
               onChange={event => setIntroduction(event.currentTarget.value)}
             />
           </>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="contained"
-            color="secondary"
-            disabled={saving}
-            onClick={() => setPreview(current => !current)}
-          >
+          <Button variant="contained" color="secondary" disabled={busy} onClick={() => setPreview(current => !current)}>
             {preview ? '편집으로 돌아가기' : '미리보기'}
           </Button>
           {!preview && (
-            <Button variant="contained" disabled={saving || !canSave} onClick={() => void submit(false)}>
+            <Button variant="contained" disabled={busy || !canSave} onClick={() => void submit(false)}>
               {saving ? '저장 중' : published ? '변경 내용 저장' : '초안 저장'}
             </Button>
           )}
           {preview && !published && (
             <Button
               variant="contained"
-              disabled={saving || !canSave || !previewItems.length}
+              disabled={busy || !canSave || !previewItems.length}
               onClick={() => void submit(true)}
             >
               {saving ? '발행 중' : '자료집 발행'}
             </Button>
           )}
+          {published && (
+            <Button
+              variant="base"
+              color="secondary"
+              disabled={busy}
+              onClick={() => {
+                clearFeedback();
+                setConfirmingUnpublish(true);
+              }}
+            >
+              공개 중지
+            </Button>
+          )}
         </div>
-        {notice && <p role="status">{notice}</p>}
-        {error && <p role="alert">{error}</p>}
-        {conflict && <Button onClick={() => window.location.reload()}>편집을 버리고 저장된 자료집 다시 열기</Button>}
+        {notice && (
+          <p role="status" ref={statusMessage} tabIndex={-1}>
+            {notice}
+          </p>
+        )}
+        {!confirmingUnpublish && writeError}
       </AdminPanel>
+      <AdminModal
+        opened={confirmingUnpublish}
+        title="자료집 공개 중지"
+        onClose={() => {
+          if (!unpublishing) setConfirmingUnpublish(false);
+        }}
+      >
+        <div className="space-y-4">
+          <p>공개 목록과 상세에서 자료집을 숨깁니다. 저장된 내용은 유지되며 같은 주소로 다시 발행할 수 있습니다.</p>
+          {confirmingUnpublish && writeError}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="base"
+              color="secondary"
+              disabled={unpublishing}
+              onClick={() => setConfirmingUnpublish(false)}
+            >
+              취소
+            </Button>
+            <Button variant="contained" disabled={busy || conflict} onClick={() => void stopPublishing()}>
+              {unpublishing ? '공개 중지 중' : '공개 중지'}
+            </Button>
+          </div>
+        </div>
+      </AdminModal>
       {!preview && (
         <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
           <AdminPanel className="min-w-0 space-y-4 p-4 sm:p-6">
@@ -263,7 +331,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
                             이미지가 교체됐습니다. 최신 화면과 선정 이유를 확인할 때까지 공개 자료집에서 제외됩니다.
                           </p>
                           <Button
-                            disabled={saving}
+                            disabled={busy}
                             onClick={() => patchItem(item.screenshotId, { imageRevision: screenshot.imageRevision })}
                           >
                             최신 화면 확인
@@ -273,7 +341,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
                       <Textarea
                         label={`${index + 1}번 화면 선정 이유`}
                         maxLength={1000}
-                        readOnly={saving}
+                        readOnly={busy}
                         value={item.reason}
                         onChange={event => patchItem(item.screenshotId, { reason: event.currentTarget.value })}
                       />
@@ -283,7 +351,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
                           color="secondary"
                           size="sm"
                           aria-label={`${label} 위로 이동`}
-                          disabled={saving || index === 0}
+                          disabled={busy || index === 0}
                           onClick={() => move(index, -1)}
                         >
                           위로
@@ -293,7 +361,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
                           color="secondary"
                           size="sm"
                           aria-label={`${label} 아래로 이동`}
-                          disabled={saving || index === items.length - 1}
+                          disabled={busy || index === items.length - 1}
                           onClick={() => move(index, 1)}
                         >
                           아래로
@@ -302,7 +370,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
                           variant="text"
                           size="sm"
                           aria-label={`${label} 제외`}
-                          disabled={saving}
+                          disabled={busy}
                           onClick={() =>
                             setItems(current =>
                               current.filter(candidate => candidate.screenshotId !== item.screenshotId)
@@ -322,7 +390,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
             <VisualGuideScreenshotPicker
               selected={new Set(items.map(item => item.screenshotId))}
               full={items.length >= itemLimit}
-              disabled={saving}
+              disabled={busy}
               onSelect={add}
             />
           </AdminPanel>

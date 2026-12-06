@@ -60,3 +60,9 @@ gql`
     saveVisualGuide(draft: $draft, publish: $publish)
   }
 `;
+
+gql`
+  mutation UnpublishVisualGuideEditor($slug: String!, $expectedRevision: Int!) {
+    unpublishVisualGuide(slug: $slug, expectedRevision: $expectedRevision)
+  }
+`;

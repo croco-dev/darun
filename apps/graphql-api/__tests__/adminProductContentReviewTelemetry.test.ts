@@ -1,6 +1,11 @@
 import 'reflect-metadata';
 import { ApolloServer, HeaderMap } from '@apollo/server';
-import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
+import {
+  type PostgresqlProductContentReviews,
+  type PostgresqlProductUsageConditions,
+  type PostgresqlVisualGuides,
+  VisualGuideError,
+} from '@darun/products-datasource';
 import { productCategorySelectionConflict, productInvalidArgs } from '@darun/products-domain';
 import type {
   AddProductScreenshot,
@@ -41,6 +46,7 @@ import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminPro
 import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
 import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
+import { VisualGuidesResolver } from '../src/app/graphql/VisualGuides.resolver';
 import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
 
@@ -215,6 +221,14 @@ beforeAll(async () => {
     Object.create(ProductResearchMutationResolver.prototype) as ProductResearchMutationResolver,
     { researchService }
   );
+  const guides = new VisualGuidesResolver(
+    {
+      async unpublish() {
+        throw new VisualGuideError('자료집을 다시 열어 주세요.', 'CONFLICT');
+      },
+    } as PostgresqlVisualGuides,
+    undefined as never
+  );
   const resolvers = new Map<Function, object>([
     [ProductResearchMutationResolver, research],
     [AdminCategoryDictionaryResolver, dictionary],
@@ -232,6 +246,7 @@ beforeAll(async () => {
     [FeatureMutationResolver, feature],
     [ProductScreenshotOrderMutationResolver, order],
     [ScreenshotVisibleTextResolver, screenshotText],
+    [VisualGuidesResolver, guides],
   ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
@@ -269,6 +284,7 @@ beforeAll(async () => {
         FeatureMutationResolver,
         ProductScreenshotOrderMutationResolver,
         ScreenshotVisibleTextResolver,
+        VisualGuidesResolver,
       ],
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
@@ -836,6 +852,41 @@ it.each([
     expect(JSON.stringify(event)).not.toContain(slug);
   }
 });
+
+it.each(['variables', 'inline', 'default'] as const)(
+  '자료집 공개 중지 충돌의 %s 주소를 전송 전에 가린다',
+  async encoding => {
+    const slug = `unpublished-guide-${randomUUID()}`;
+    const field = 'stopped: unpublishVisualGuide';
+    const query =
+      encoding === 'inline'
+        ? `mutation GuideVisibility { ${field}(slug: ${JSON.stringify(slug)}, expectedRevision: 1) }`
+        : `mutation GuideVisibility($value: String!${encoding === 'default' ? ` = ${JSON.stringify(slug)}` : ''}) {
+          ${field}(slug: $value, expectedRevision: 1)
+        }`;
+    const body = { query, ...(encoding === 'variables' ? { variables: { value: slug } } : {}) };
+    events.length = 0;
+    await Sentry.withIsolationScope(async scope => {
+      scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+      const headers = new HeaderMap();
+      headers.set('content-type', 'application/json');
+      const response = await server.executeHTTPGraphQLRequest({
+        httpGraphQLRequest: { method: 'POST', headers, search: '', body },
+        context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+      });
+      if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
+      expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
+        path: ['stopped'],
+        extensions: { code: 'CONFLICT' },
+      });
+      await Sentry.flush(2000);
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0].extra?.query).toContain('GuideVisibility');
+    expect(events[0].extra?.query).toContain('expectedRevision: 1');
+    expect(JSON.stringify(events[0])).not.toContain(slug);
+  }
+);
 
 it.each([
   { title: '가'.repeat(4_001) },

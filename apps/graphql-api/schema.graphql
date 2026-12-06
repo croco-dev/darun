@@ -980,6 +980,7 @@ type Mutation {
   toggleVisualScreenshotSave(id: String!): ToggleVisualSavePayload!
   trackVisualFlowView(id: String!): TrackVisualViewPayload!
   trackVisualScreenshotView(id: String!): TrackVisualViewPayload!
+  unpublishVisualGuide(expectedRevision: Int!, slug: String!): Int!
   updateAlternativeProduct(input: UpdateAlternativeProductInput!, slug: String!): UpdateAlternativeProductPayload!
   updateLlmSetting(apiKey: String, braveApiKey: String, endpoint: String, model: String, thinkingLevel: String): LlmSetting!
   updateManualAlternativeDescription(input: UpdateManualAlternativeDescriptionInput!, slug: String!): Boolean!
