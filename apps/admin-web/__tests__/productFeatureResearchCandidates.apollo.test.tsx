@@ -267,6 +267,22 @@ it('같은 이름에서 한 개뿐인 요약 핵심어가 일치하면 어미가
   expect(within(proposal(0)).getByRole('button', { name: '통합 로그인 수정 대상으로 선택' })).toBeTruthy();
 });
 
+it('구체적인 요약이 같은 기존 기능이 여럿이면 각각 비교할 수 있다', async () => {
+  const summary = '회사 계정으로 한 번만 로그인합니다.';
+  const { proposal } = await mount(
+    [
+      { id: 'sso', name: '싱글 사인온', summary },
+      { id: 'saml', name: 'SAML 인증', summary },
+    ],
+    [{ name: '통합 로그인', summary }]
+  );
+  const group = within(proposal(0));
+
+  expect(group.getByRole('button', { name: '싱글 사인온 수정 대상으로 선택' })).toBeTruthy();
+  expect(group.getByRole('button', { name: 'SAML 인증 수정 대상으로 선택' })).toBeTruthy();
+  expect(group.getByRole<HTMLSelectElement>('combobox').value).toBe('');
+});
+
 it.each(['워크플로 자동화', '워크플로를 자동화합니다.'])(
   '요약 %s에 있는 원래 명사를 공통어로 표시한다',
   async summary => {

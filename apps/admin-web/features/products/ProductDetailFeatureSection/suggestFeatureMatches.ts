@@ -245,7 +245,9 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
           ? nameSupportedBySummary(specificNameMatches, summaryMatches, distinctSummaryMatches, closeNames)
           : closeNames;
 
-      if (!sameName && !similarName && !(hasDistinctSummary && (sameSummary || similarSummary))) return [];
+      const strongSharedSummary = allSummaryTermsMatch && summaryMatches.length >= 3;
+      const supportedBySummary = hasDistinctSummary ? sameSummary || similarSummary : strongSharedSummary;
+      if (!sameName && !similarName && !supportedBySummary) return [];
 
       const score =
         Number(sameName) * 2 +
