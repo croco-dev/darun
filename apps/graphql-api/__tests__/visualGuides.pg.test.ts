@@ -41,7 +41,7 @@ const readPublic = `
 const readAdmin = `
   query($slug: String!) {
     adminVisualGuide(slug: $slug) {
-      published revision title
+      slug published revision title introduction
       items { screenshotId imageRevision reason screenshot { id imageRevision imageUrl } }
     }
   }
@@ -49,6 +49,11 @@ const readAdmin = `
 const saveGuide = `
   mutation($draft: VisualGuideDraftInput!, $publish: Boolean!) {
     saveVisualGuide(draft: $draft, publish: $publish)
+  }
+`;
+const unpublishGuide = `
+  mutation($slug: String!, $expectedRevision: Int!) {
+    unpublishVisualGuide(slug: $slug, expectedRevision: $expectedRevision)
   }
 `;
 const searchScreenshots = `
@@ -178,6 +183,89 @@ suite('공개 화면 자료집의 GraphQL 및 PostgreSQL 계약', () => {
           ],
         },
       },
+    });
+  });
+
+  it('관리자만 공개를 중지하고 저장된 내용을 같은 주소에서 다시 발행할 수 있다', async () => {
+    const variables = { slug: draft.slug };
+    const hidden = { data: { visualGuide: null, visualGuides: { nodes: [], next: null } } };
+    expect(await save(draft, true)).toMatchObject({ data: { saveVisualGuide: 1 } });
+    for (const role of ['anonymous', 'user'] as const) {
+      expect(await run(unpublishGuide, { ...variables, expectedRevision: 1 }, role)).toMatchObject({
+        errors: [expect.objectContaining({ extensions: { code: 'UNAUTHORIZED' } })],
+      });
+    }
+    expect(await run(readPublic, variables)).toMatchObject({
+      data: { visualGuide: { title: draft.title }, visualGuides: { nodes: [variables] } },
+    });
+    expect(await run(unpublishGuide, { ...variables, expectedRevision: 1 }, 'admin')).toEqual({
+      data: { unpublishVisualGuide: 2 },
+    });
+    expect(await run(readPublic, variables)).toMatchObject(hidden);
+    expect(await run(readAdmin, variables, 'admin')).toMatchObject({
+      data: {
+        adminVisualGuide: {
+          ...variables,
+          title: draft.title,
+          introduction: draft.introduction,
+          published: false,
+          revision: 2,
+          items: [second, first],
+        },
+      },
+    });
+    expect(await save({ ...draft, expectedRevision: 2 }, false)).toMatchObject({ data: { saveVisualGuide: 3 } });
+    expect(await run(readPublic, variables)).toMatchObject(hidden);
+    expect(await save({ ...draft, expectedRevision: 3 }, true)).toMatchObject({ data: { saveVisualGuide: 4 } });
+    expect(await run(readPublic, variables)).toMatchObject({
+      data: {
+        visualGuide: {
+          title: draft.title,
+          items: [
+            { reason: second.reason, screenshot: { id: secondId } },
+            { reason: first.reason, screenshot: { id: firstId } },
+          ],
+        },
+        visualGuides: { nodes: [variables] },
+      },
+    });
+  });
+
+  it('오래된 편집과 공개할 수 있는 화면이 없는 재발행은 상태를 바꾸지 않는다', async () => {
+    const variables = { slug: draft.slug };
+    const conflict = { errors: [expect.objectContaining({ extensions: { code: 'CONFLICT' } })] };
+    const confirmed = { ...second, imageRevision: 2 };
+    await sql`update product_screenshots set image_revision = 2 where id = ${secondId}`;
+    const selected = { ...draft, items: [confirmed, first] };
+    expect(await save(selected, true)).toMatchObject({ data: { saveVisualGuide: 1 } });
+    const edited = { ...selected, expectedRevision: 1, title: '다른 편집자가 저장한 제목' };
+    expect(await save(edited, false)).toMatchObject({ data: { saveVisualGuide: 2 } });
+    expect(await run(unpublishGuide, { ...variables, expectedRevision: 1 }, 'admin')).toMatchObject(conflict);
+    expect(await run(readPublic, variables)).toMatchObject({ data: { visualGuide: { title: edited.title } } });
+
+    await sql`update product_screenshots set image_revision = 3 where id in (${firstId}, ${secondId})`;
+    expect(await run(unpublishGuide, { ...variables, expectedRevision: 2 }, 'admin')).toMatchObject({
+      data: { unpublishVisualGuide: 3 },
+    });
+    expect(await run(unpublishGuide, { ...variables, expectedRevision: 3 }, 'admin')).toMatchObject(conflict);
+    expect(await save({ ...edited, expectedRevision: 2 }, true)).toMatchObject(conflict);
+    expect(await save({ ...edited, expectedRevision: 3 }, true)).toMatchObject({
+      errors: [expect.objectContaining({ extensions: { code: 'BAD_USER_INPUT' } })],
+    });
+    expect(await run(readAdmin, variables, 'admin')).toMatchObject({
+      data: { adminVisualGuide: { title: edited.title, published: false, revision: 3, items: [confirmed, first] } },
+    });
+
+    await sql`update product_screenshots set image_revision = 2 where id = ${secondId}`;
+    expect(await save({ ...edited, expectedRevision: 3 }, true)).toMatchObject({ data: { saveVisualGuide: 4 } });
+    expect(await run(readPublic, variables)).toMatchObject({
+      data: {
+        visualGuide: { items: [{ reason: confirmed.reason, screenshot: { id: secondId } }] },
+        visualGuides: { nodes: [variables] },
+      },
+    });
+    expect(await run(readAdmin, variables, 'admin')).toMatchObject({
+      data: { adminVisualGuide: { published: true, revision: 4, items: [confirmed, first] } },
     });
   });
 

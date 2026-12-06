@@ -23,6 +23,7 @@ export class VisualGuideError extends Error {
   }
 }
 
+const editConflictMessage = '다른 편집 내용이 먼저 저장됐습니다. 자료집을 다시 열어 주세요.';
 const pageSize = 24;
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const screenshotIdPattern = /^[a-z0-9_-]{1,26}$/i;
@@ -163,6 +164,22 @@ export class PostgresqlVisualGuides {
     return { ...first.guide, items };
   }
 
+  async unpublish(slug: string, expectedRevision: number) {
+    if (!isVisualGuideSlug(slug) || expectedRevision < 1) {
+      throw new VisualGuideError('자료집 주소와 편집 버전을 확인해 주세요.', 'BAD_USER_INPUT');
+    }
+    const [guide] = await this.db
+      .update(visualGuides)
+      .set({ published: false, revision: sql`${visualGuides.revision} + 1` })
+      .where(
+        and(eq(visualGuides.slug, slug), eq(visualGuides.revision, expectedRevision), eq(visualGuides.published, true))
+      )
+      .returning({ revision: visualGuides.revision });
+
+    if (!guide) throw new VisualGuideError(editConflictMessage, 'CONFLICT');
+    return guide.revision;
+  }
+
   async save(input: VisualGuideDraft, publish: boolean) {
     const { slug, title, introduction, expectedRevision, items } = validateDraft(input);
     return this.db.transaction(async tx => {
@@ -184,10 +201,7 @@ export class PostgresqlVisualGuides {
       ).returning();
 
       if (!guide) {
-        const message =
-          expectedRevision === 0
-            ? '이미 사용 중인 자료집 주소입니다.'
-            : '다른 편집 내용이 먼저 저장됐습니다. 자료집을 다시 열어 주세요.';
+        const message = expectedRevision === 0 ? '이미 사용 중인 자료집 주소입니다.' : editConflictMessage;
         throw new VisualGuideError(message, 'CONFLICT');
       }
 

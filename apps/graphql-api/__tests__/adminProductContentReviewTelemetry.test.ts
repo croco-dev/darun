@@ -1,6 +1,11 @@
 import 'reflect-metadata';
 import { ApolloServer, HeaderMap } from '@apollo/server';
-import type { PostgresqlProductContentReviews, PostgresqlProductUsageConditions } from '@darun/products-datasource';
+import {
+  type PostgresqlProductContentReviews,
+  type PostgresqlProductUsageConditions,
+  type PostgresqlVisualGuides,
+  VisualGuideError,
+} from '@darun/products-datasource';
 import { productCategorySelectionConflict, productInvalidArgs } from '@darun/products-domain';
 import type {
   AddProductScreenshot,
@@ -41,6 +46,7 @@ import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminPro
 import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
 import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
+import { VisualGuidesResolver } from '../src/app/graphql/VisualGuides.resolver';
 import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
 
@@ -215,6 +221,14 @@ beforeAll(async () => {
     Object.create(ProductResearchMutationResolver.prototype) as ProductResearchMutationResolver,
     { researchService }
   );
+  const guides = new VisualGuidesResolver(
+    {
+      async unpublish() {
+        throw new VisualGuideError('자료집을 다시 열어 주세요.', 'CONFLICT');
+      },
+    } as PostgresqlVisualGuides,
+    undefined as never
+  );
   const resolvers = new Map<Function, object>([
     [ProductResearchMutationResolver, research],
     [AdminCategoryDictionaryResolver, dictionary],
@@ -232,6 +246,7 @@ beforeAll(async () => {
     [FeatureMutationResolver, feature],
     [ProductScreenshotOrderMutationResolver, order],
     [ScreenshotVisibleTextResolver, screenshotText],
+    [VisualGuidesResolver, guides],
   ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
@@ -269,6 +284,7 @@ beforeAll(async () => {
         FeatureMutationResolver,
         ProductScreenshotOrderMutationResolver,
         ScreenshotVisibleTextResolver,
+        VisualGuidesResolver,
       ],
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
@@ -837,6 +853,27 @@ it.each([
   }
 });
 
+it.each(['variables', 'inline', 'default'] as const)(
+  '자료집 공개 중지 충돌의 %s 주소를 전송 전에 가린다',
+  async encoding => {
+    const slug = `unpublished-guide-${randomUUID()}`;
+    const field = 'stopped: unpublishVisualGuide';
+    const query =
+      encoding === 'inline'
+        ? `mutation GuideVisibility { ${field}(slug: ${JSON.stringify(slug)}, expectedRevision: 1) }`
+        : `mutation GuideVisibility($value: String!${encoding === 'default' ? ` = ${JSON.stringify(slug)}` : ''}) {
+          ${field}(slug: $value, expectedRevision: 1)
+        }`;
+    const body = { query, ...(encoding === 'variables' ? { variables: { value: slug } } : {}) };
+    const serialized = await recordAdminMutationError(body, 'GuideVisibility', {
+      path: ['stopped'],
+      extensions: { code: 'CONFLICT' },
+    });
+    expect(events[0].extra?.query).toContain('expectedRevision: 1');
+    expect(serialized).not.toContain(slug);
+  }
+);
+
 it.each([
   { title: '가'.repeat(4_001) },
   { items: Array.from({ length: 25 }, () => ({ reason: '가'.repeat(3_000) })) },
@@ -1062,10 +1099,10 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
   }
 });
 
-async function recordScreenshotMutationError(
+async function recordAdminMutationError(
   body: { query: string; variables?: Record<string, unknown> },
   operationName: string,
-  expectedError: { message?: unknown; extensions?: { code: string } }
+  expectedError: { message?: unknown; path?: string[]; extensions?: { code: string } }
 ) {
   events.length = 0;
   await Sentry.withIsolationScope(async scope => {
@@ -1094,7 +1131,7 @@ it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소
     }`,
     variables: { input: { expectedImageUrl, ...capture } },
   };
-  const serialized = await recordScreenshotMutationError(body, 'ScreenshotMetadataTelemetry', {
+  const serialized = await recordAdminMutationError(body, 'ScreenshotMetadataTelemetry', {
     message: expect.stringContaining('"id"'),
   });
   for (const value of [expectedImageUrl, ...Object.values(capture)]) {
@@ -1115,7 +1152,7 @@ it.each(['variables', 'inline'])('스크린샷 저장 오류에서 등록할 캡
     }`,
     ...(variables ? { variables: { input } } : {}),
   };
-  const serialized = await recordScreenshotMutationError(body, 'ScreenshotCreateCaptureTelemetry', {
+  const serialized = await recordAdminMutationError(body, 'ScreenshotCreateCaptureTelemetry', {
     extensions: { code: 'INTERNAL_SERVER_ERROR' },
   });
   for (const value of Object.values(capture)) expect(serialized).not.toContain(value);
