@@ -2162,14 +2162,15 @@ export class ProductResearchService {
       throw productInvalidArgs(normalized.reason);
     }
     const requestKey = `${input.refreshProductId === undefined ? 'request' : 'refresh'}:${input.requestId.trim()}`;
+    const matchesRequest = (job: ProductResearchJobEntity) =>
+      job.retryOfJobId == null &&
+      job.officialUrl === normalized.url &&
+      (job.refreshProductId ?? undefined) === input.refreshProductId;
     const existing = await deps.jobRepository.findByRequestKey(requestKey);
     if (existing) {
-      if (
-        existing.officialUrl !== normalized.url ||
-        (existing.refreshProductId ?? undefined) !== input.refreshProductId
-      ) {
+      if (!matchesRequest(existing)) {
         throw productIdempotencyKeyConflict(
-          '요청 ID에 이미 다른 공식 URL이 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
+          '요청 ID에 이미 다른 조사가 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
         );
       }
       return { job: existing, queued: false };
@@ -2189,9 +2190,9 @@ export class ProductResearchService {
       if (!raced) {
         throw error;
       }
-      if (raced.officialUrl !== normalized.url || (raced.refreshProductId ?? undefined) !== input.refreshProductId) {
+      if (!matchesRequest(raced)) {
         throw productIdempotencyKeyConflict(
-          '요청 ID에 이미 다른 공식 URL이 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
+          '요청 ID에 이미 다른 조사가 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
         );
       }
       return { job: raced, queued: false };
@@ -2234,6 +2235,7 @@ export class ProductResearchService {
     if (!original) {
       throw productInvalidArgs(`존재하지 않는 조사 작업입니다: ${jobId}`);
     }
+    if (original.supplement) throw productInvalidArgs('기본 조사 작업을 선택해 주세요.');
     if (original.refreshProductId) throw productInvalidArgs('서비스 상세에서 기능 재조사를 다시 요청해 주세요.');
     if (original.status !== 'failed') {
       return { job: original, deduped: true };
@@ -2254,9 +2256,9 @@ export class ProductResearchService {
       if (!raced) {
         throw error;
       }
-      if (raced.officialUrl !== original.officialUrl) {
+      if (raced.officialUrl !== original.officialUrl || raced.retryOfJobId !== original.id) {
         throw productIdempotencyKeyConflict(
-          '요청 ID에 이미 다른 공식 URL이 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
+          '요청 ID에 이미 다른 조사가 연결되어 있습니다. 새 요청 ID로 다시 시도해 주세요.'
         );
       }
       return { job: raced, deduped: true };
@@ -2290,6 +2292,15 @@ export class ProductResearchService {
         });
       }
       const supplement = job.supplement;
+      const original =
+        !job.searchSnapshot && !supplement && !job.refreshProductId && job.retryOfJobId
+          ? await deps.jobRepository.findById(job.retryOfJobId)
+          : null;
+      const snapshot =
+        job.searchSnapshot ??
+        (original?.status === 'failed' && original.officialUrl === job.officialUrl
+          ? original.searchSnapshot
+          : undefined);
       const supplementalQueries = supplement
         ? ProductResearchService.supplementQueries(normalized.hostname, supplement.question)
         : null;
@@ -2300,9 +2311,9 @@ export class ProductResearchService {
       const commitBefore = options?.deadline ? new Date(options.deadline.getTime() - JOB_COMMIT_MARGIN_MS) : undefined;
       const saveSearches = () =>
         deps.jobRepository.saveSupplementSearches({ jobId, leaseToken, searches, commitBefore });
-      let hadSearchFailure = false;
+      let hadSearchFailure = snapshot?.partialSearchFailure ?? false;
       let consecutiveSearchFailures = 0;
-      for (const [index, plannedQuery] of queries.entries()) {
+      for (const [index, plannedQuery] of snapshot ? [] : queries.entries()) {
         throwIfAborted(options?.signal);
         if (supplement) {
           if (index < searches.length) {
@@ -2403,7 +2414,8 @@ export class ProductResearchService {
       }
       const collected = collectRankedSearchResults(queryResults);
       const supplemental = supplement ? ProductResearchService.supplementSources(collected, normalized.hostname) : null;
-      const sources = supplemental?.sources ?? normalizeResearchSources(collected, normalized.hostname);
+      const sources =
+        snapshot?.sources ?? supplemental?.sources ?? normalizeResearchSources(collected, normalized.hostname);
       // The same lease, commit margin and worker deadline fence both kinds of result.
       const canSettle = () =>
         !options?.signal?.aborted &&
@@ -2442,6 +2454,22 @@ export class ProductResearchService {
           errorCode: 'NO_USABLE_SOURCES',
           errorMessage: '사용 가능한 검색 근거를 찾지 못했습니다.',
         });
+      }
+
+      const sourceSnapshotHash = snapshot?.hash ?? hashSourceSnapshot(sources);
+      if (!supplement && !job.refreshProductId && !job.searchSnapshot) {
+        if (!canSettle()) return job;
+        const saved = await deps.jobRepository
+          .saveSearchSnapshot({
+            jobId,
+            leaseToken,
+            commitBefore,
+            snapshot: snapshot ?? { sources, hash: sourceSnapshotHash, partialSearchFailure: hadSearchFailure },
+          })
+          .catch(() => {
+            throw new Error('검색 근거를 저장하지 못했습니다.');
+          });
+        if (!saved || !canSettle()) return job;
       }
 
       const categories = !supplement && deps.categoryRepository ? await deps.categoryRepository.findAll() : [];
@@ -2546,7 +2574,7 @@ export class ProductResearchService {
             commitBefore,
             model,
             result: ProductResearchService.readSupplementResult(raw, sources),
-            sourceSnapshotHash: hashSourceSnapshot(sources),
+            sourceSnapshotHash,
             promptVersion: SUPPLEMENT_PROMPT_VERSION,
           });
         }
@@ -2589,8 +2617,8 @@ export class ProductResearchService {
         jobId,
         leaseToken,
         commitBefore,
-        result: draft,
-        sourceSnapshotHash: draft.sourceSnapshotHash,
+        result: { ...draft, sourceSnapshotHash },
+        sourceSnapshotHash,
         promptVersion: draft.promptVersion,
         model: draft.model,
       });

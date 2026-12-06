@@ -400,6 +400,13 @@
       "when": 1796359846311,
       "tag": "0056_company_correction_product_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1796563880968,
+      "tag": "0057_product_research_search_snapshot",
+      "breakpoints": true
     }
   ]
 }

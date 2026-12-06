@@ -46,7 +46,7 @@ describe('W4 job lease recovery: ProductResearchService', () => {
     await service.executeResearch(
       'job-w4',
       {
-        jobRepository: { claimJob, completeJob, failJob },
+        jobRepository: { claimJob, completeJob, failJob, saveSearchSnapshot: vi.fn().mockResolvedValue(true) },
         searchClient: { search },
         llm: { getModel: vi.fn().mockResolvedValue('fake-model'), complete },
       } as never,

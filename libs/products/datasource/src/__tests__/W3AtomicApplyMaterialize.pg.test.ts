@@ -2109,6 +2109,7 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
             supplement_accepted: false,
             supplement_result: null,
             supplement_searches: null,
+            search_snapshot_json: null,
           };
           const migrated = after.find(candidate => candidate.id === row.id);
           if (baseline === 'previous journal') expect(migrated).toEqual(expected);
@@ -2149,10 +2150,15 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
               request(requestId),
               request(requestId, 'https://example.com/other-tool'),
             ]);
-            expect(first.errors).toBeUndefined();
-            expect(duplicate.errors).toBeUndefined();
-            expect(first.data?.requestProductResearch).toMatchObject({ id: `${prefix}-legacy-${index}` });
-            expect(duplicate.data).toEqual(first.data);
+            if (baseline === 'previous journal' && index === 2) {
+              expect(first.errors?.[0]?.extensions?.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+              expect(duplicate.errors?.[0]?.extensions?.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+            } else {
+              expect(first.errors).toBeUndefined();
+              expect(duplicate.errors).toBeUndefined();
+              expect(first.data?.requestProductResearch).toMatchObject({ id: `${prefix}-legacy-${index}` });
+              expect(duplicate.data).toEqual(first.data);
+            }
             expect(conflict.errors?.[0]?.extensions?.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
           }
           const actionId = randomUUID();
@@ -2167,15 +2173,20 @@ suite('Product-first Apply and reviewed materialization (isolated PostgreSQL)', 
           expect(action.data?.requestProductResearch).toMatchObject({ id: actionRow?.id, status: 'pending' });
 
           const retryId = randomUUID();
-          const retry = async () => {
+          const retry = async (requestId: string = retryId) => {
             const response = await server.executeOperation({
               query:
                 'mutation($jobId: String!, $input: RetryProductResearchInput!) { retryProductResearch(jobId: $jobId, input: $input) { id status } }',
-              variables: { jobId: `${prefix}-legacy-1`, input: { requestId: retryId } },
+              variables: { jobId: `${prefix}-legacy-1`, input: { requestId } },
             });
             if (response.body.kind !== 'single') throw new Error('Expected single GraphQL response');
             return response.body.singleResult;
           };
+          if (baseline === 'previous journal') {
+            const historicalRetry = await retry(replayIds[2]);
+            expect(historicalRetry.errors).toBeUndefined();
+            expect(historicalRetry.data?.retryProductResearch).toMatchObject({ id: `${prefix}-legacy-2` });
+          }
           const [retried, duplicateRetry] = await Promise.all([retry(), retry()]);
           expect(retried.errors).toBeUndefined();
           expect(duplicateRetry.errors).toBeUndefined();

@@ -1,4 +1,4 @@
-import type { ProductResearchDraftV1 } from '@darun/products-domain';
+import type { ProductResearchDraftV1, ResearchSource } from '@darun/products-domain';
 import { JOB_COMMIT_MARGIN_MS, RetryableError } from '@darun/utils-llm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductResearchService } from '../ProductResearchService';
@@ -43,6 +43,7 @@ function fixture() {
   const deps = {
     jobRepository: {
       claimJob: vi.fn().mockResolvedValue({ claimed: true, job }),
+      saveSearchSnapshot: vi.fn().mockResolvedValue(true),
       completeJob: vi.fn(async (input: { result: ProductResearchDraftV1 }) => input.result),
       failJob: vi.fn().mockResolvedValue(null),
       retryJobLease: vi.fn().mockResolvedValue(null),
@@ -74,6 +75,60 @@ function fixture() {
 afterEach(() => vi.useRealTimers());
 
 describe('조사 인용문 교정', () => {
+  it('합성에 실패한 작업을 재시도하면 같은 출처와 검색 경고로 초안을 생성한다', async () => {
+    const { payload, job, deps, complete, run } = fixture();
+    type Snapshot = { sources: ResearchSource[]; hash: string; partialSearchFailure: boolean };
+    const failed = { ...job, status: 'failed', searchSnapshot: undefined as Snapshot | undefined };
+    const retryId = 'retry-job';
+    const repository = {
+      ...deps.jobRepository,
+      findById: vi.fn().mockResolvedValue(failed),
+      createPendingJob: vi.fn(async (input: { officialUrl: string; retryOfJobId: string }) => ({
+        ...input,
+        id: retryId,
+      })),
+    };
+    deps.jobRepository.saveSearchSnapshot.mockImplementation(async ({ snapshot }: { snapshot: Snapshot }) => {
+      failed.searchSnapshot = structuredClone(snapshot);
+      return true;
+    });
+    deps.searchClient.search.mockResolvedValueOnce({ ok: false, code: 'UPSTREAM_ERROR' });
+    complete.mockReset().mockResolvedValueOnce('{invalid');
+    await run();
+    expect(deps.jobRepository.failJob).toHaveBeenCalledTimes(1);
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
+
+    const service = new ProductResearchService();
+    const retryDeps = { ...deps, jobRepository: repository } as never;
+    const { job: retry } = await service.retryFailedResearch(job.id, retryDeps);
+    repository.claimJob.mockResolvedValue({ claimed: true, job: retry });
+    complete.mockResolvedValue(JSON.stringify(payload));
+    const result = await service.executeResearch(retryId, retryDeps);
+
+    expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(complete.mock.calls[1]?.[1]).toEqual(complete.mock.calls[0]?.[1]);
+    expect(result).toMatchObject({
+      sources: [{ id: 's1', url: 'https://linear.app/', snippet: 'Linear는 이슈 트래킹 도구입니다' }],
+      sourceSnapshotHash: failed.searchSnapshot?.hash,
+      warnings: expect.arrayContaining(['PARTIAL_SEARCH_FAILURE']),
+    });
+    expect(failed.searchSnapshot?.hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('검색 근거 저장이 실패하면 내부 오류를 작업에 저장하지 않고 합성을 시작하기 전에 재시도한다', async () => {
+    const { deps, complete, run } = fixture();
+    deps.jobRepository.saveSearchSnapshot.mockRejectedValue(new Error('UPDATE failed with snapshot and lease'));
+
+    await run();
+
+    expect(complete).not.toHaveBeenCalled();
+    expect(deps.jobRepository.completeJob).not.toHaveBeenCalled();
+    expect(deps.jobRepository.retryJobLease).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ errorCode: 'RETRY_EXHAUSTED', errorMessage: '검색 근거를 저장하지 못했습니다.' })
+    );
+  });
+
   it.each(['companyCandidate.anchors', 'features[4].anchors'])(
     '%s 불일치 뒤 같은 검색 근거와 실패 필드로 재생성하고 검증된 초안을 저장한다',
     async field => {
