@@ -9,7 +9,7 @@ import { LlmCompletionError, RetryableError } from '@darun/utils-llm';
 import { describe, expect, it, vi } from 'vitest';
 import { quotesHaveDistinctConditions, quotesHaveSharedConditions } from '../productResearchQuotedConditions';
 import { ProductResearchReviewService } from '../ProductResearchReviewService';
-import { ProductResearchService } from '../ProductResearchService';
+import { ProductResearchService, type ProductResearchWebSearch } from '../ProductResearchService';
 
 function source(overrides: Partial<NormalizedResearchSource> = {}): NormalizedResearchSource {
   return {
@@ -7610,7 +7610,7 @@ describe('ProductResearchService.executeResearch', () => {
       },
       categoryRepository: { findAll: vi.fn().mockResolvedValue([]) },
       searchClient: {
-        search: vi.fn().mockImplementation(async () => ({ ok: true, results: fixture.searchResults })),
+        search: vi.fn<ProductResearchWebSearch['search']>(async () => ({ ok: true, results: fixture.searchResults })),
       },
       llm: {
         getModel: vi.fn().mockResolvedValue('test-model'),
@@ -7619,6 +7619,138 @@ describe('ProductResearchService.executeResearch', () => {
       },
     };
   }
+
+  it.each([
+    {
+      companyExcerpt: 'Developed by Linear Orbit Inc.',
+      officialUrl: 'https://linear.app/',
+      unrelated: {
+        title: 'Privacy policy',
+        url: 'https://linear.app/docs/privacy',
+        description: 'We share personal information with service providers.',
+      },
+      expectedProduct: null,
+    },
+    {
+      companyExcerpt: 'Linear Orbit Inc.가 운영하는 이슈 추적 도구입니다.',
+      officialUrl: 'https://linear.app/',
+      unrelated: {
+        title: 'Privacy policy',
+        url: 'https://linear.app/docs/privacy',
+        description: 'You can contact our privacy team for help.',
+      },
+      expectedProduct: null,
+    },
+    {
+      companyExcerpt: 'Developed by Linear Orbit Inc.',
+      officialUrl: 'https://linear.app/products/issues',
+      unrelated: {
+        title: 'Calendar',
+        url: 'https://linear.app/products/calendar',
+        description: 'Calendar lets you schedule meetings.',
+      },
+      expectedProduct: 'issues',
+    },
+  ])(
+    '$unrelated.url 발췌가 기능 근거를 대신하지 않으며 나머지 검색에서 찾은 자료를 보존한다',
+    async ({ companyExcerpt, officialUrl, unrelated, expectedProduct }) => {
+      const homepage = {
+        title: 'Linear 공식',
+        url: officialUrl,
+        description: 'Linear는 이슈 트래킹 도구입니다',
+        extraSnippets: [companyExcerpt],
+      };
+      const docs = {
+        title: 'Linear 이슈 관리',
+        url: 'https://linear.app/docs/issues',
+        description: '빠르게 이슈를 관리합니다',
+      };
+      const deps = executeDeps(stableFixture({ payload: llmPayload('s2') }));
+      deps.jobRepository.claimJob.mockResolvedValue({
+        claimed: true,
+        job: { id: 'job-1', officialUrl },
+      });
+      const search = deps.searchClient.search
+        .mockReset()
+        .mockResolvedValueOnce({ ok: true, results: [homepage, unrelated] })
+        .mockResolvedValueOnce({ ok: false, code: 'TIMEOUT' })
+        .mockImplementation(async (query: string) => ({
+          ok: true,
+          results: query.startsWith('site:linear.app ') && /help|documentation/u.test(query) ? [docs] : [],
+        }));
+
+      // @ts-expect-error focused dependency shape
+      const result = await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+      expect(search).toHaveBeenCalledTimes(5);
+      expect(search.mock.calls.map(([, count]) => count)).toEqual([5, 5, 5, 5, 5]);
+      expect(search.mock.calls[4]?.[0]).toMatch(/^site:linear\.app .*(?:help|documentation)/u);
+      if (expectedProduct) expect(search.mock.calls[4]?.[0]).toContain(expectedProduct);
+      expect(result).toMatchObject({
+        sources: [
+          { id: 's1', url: homepage.url, snippet: homepage.description, extraSnippets: homepage.extraSnippets },
+          { id: 's2', url: docs.url, snippet: docs.description },
+          { id: 's3', url: unrelated.url, snippet: unrelated.description },
+        ],
+        features: [{ anchors: [{ sourceId: 's2', excerpt: docs.description }] }],
+        warnings: expect.arrayContaining(['PARTIAL_SEARCH_FAILURE']),
+      });
+    }
+  );
+
+  it.each([
+    ['회사 발췌 없음', [], [], null],
+    [
+      '회사 발췌가 외부 호스트에만 있음',
+      [],
+      [{ title: 'Linear review', url: 'https://example.net/', description: 'Developed by Linear Orbit Inc.' }],
+      null,
+    ],
+    [
+      '기능 발췌를 이미 확보함',
+      ['Developed by Linear Orbit Inc.'],
+      [{ title: 'Issue docs', url: 'https://linear.app/docs/issues', description: 'Create and assign issues.' }],
+      null,
+    ],
+    ['공식 홈페이지 설명에 기능 발췌가 있음', ['Developed by Linear Orbit Inc.', '빠르게 이슈를 관리합니다'], [], null],
+    [
+      '같은 상위 도메인의 외부 출처에만 회사 발췌가 있음',
+      [],
+      [{ title: 'Linear review', url: 'https://news.linear.app/', description: 'Developed by Linear Orbit Inc.' }],
+      null,
+      'https://www.linear.app/',
+    ],
+    ['기존 서비스 재조사', ['Developed by Linear Orbit Inc.'], [], 'product-1'],
+  ] as const)(
+    '%s이면 기존 회사 검색을 유지한다',
+    async (_case, extraSnippets, otherSources, refreshProductId, officialUrl: string = 'https://linear.app/') => {
+      const payload = { ...llmPayload(), summary: null, summaryAnchors: [], features: [] };
+      const deps = executeDeps(stableFixture({ payload }));
+      deps.jobRepository.claimJob.mockResolvedValue({
+        claimed: true,
+        job: { id: 'job-1', officialUrl, refreshProductId },
+      });
+      deps.searchClient.search.mockReset().mockResolvedValue({
+        ok: true,
+        results: [
+          {
+            title: 'Linear',
+            url: officialUrl,
+            description: 'Linear는 이슈 트래킹 도구입니다',
+            extraSnippets: [...extraSnippets],
+          },
+          ...otherSources,
+        ],
+      });
+
+      // @ts-expect-error focused dependency shape
+      await new ProductResearchService().executeResearch('job-1', deps, 'lease-1');
+
+      expect(deps.searchClient.search).toHaveBeenCalledTimes(5);
+      expect(deps.searchClient.search.mock.calls[4]?.[0]).toBe('linear.app 회사 소개');
+      expect(deps.jobRepository.completeJob).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('후속 검색의 같은 출처 발췌를 실제 프롬프트와 검증된 초안에 함께 보존한다', async () => {
     const fixture = stableFixture({ payload: llmPayload() });
