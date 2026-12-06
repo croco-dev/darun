@@ -22,10 +22,9 @@ import { GetAlternativeProducts } from '@darun/recommendation-domain';
 import { SearchProduct } from '@darun/search-domain';
 import { TranslationService } from '@darun/translation-domain';
 import { ConnectionArgs } from '@darun/utils-apollo-server';
-import { AuthRole, Connection, Cursor } from '@darun/utils-apollo-server';
+import { AuthRole, Connection, Cursor, selectsFieldPath } from '@darun/utils-apollo-server';
 import { GetVoteCount } from '@darun/voting-domain';
-import { getDirectiveValues, GraphQLIncludeDirective, GraphQLSkipDirective, Kind } from 'graphql';
-import type { GraphQLResolveInfo, SelectionSetNode } from 'graphql';
+import type { GraphQLResolveInfo } from 'graphql';
 import { Arg, Args, Authorized, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
 import { Inject, Service } from 'typedi';
 import { Feature } from './graphs/Feature';
@@ -61,36 +60,7 @@ function validateListLimit(first: number, max: number): number {
 }
 
 function selectsProductDescription(info?: GraphQLResolveInfo, containers: string[] = []): boolean {
-  if (!info) return true;
-  const path = [...containers, 'description'];
-  const visitedFragments = new Set<string>();
-  const selectsDescription = (selectionSet: SelectionSetNode | undefined, depth = 0): boolean =>
-    selectionSet?.selections.some(selection => {
-      if (
-        getDirectiveValues(GraphQLSkipDirective, selection, info.variableValues)?.if === true ||
-        getDirectiveValues(GraphQLIncludeDirective, selection, info.variableValues)?.if === false
-      ) {
-        return false;
-      }
-      if (selection.kind === Kind.FIELD) {
-        return (
-          selection.name.value === path[depth] &&
-          (depth === path.length - 1 || selectsDescription(selection.selectionSet, depth + 1))
-        );
-      }
-      if (selection.kind === Kind.INLINE_FRAGMENT) {
-        return selectsDescription(selection.selectionSet, depth);
-      }
-      const name = selection.name.value;
-      const fragment = `${depth}:${name}`;
-      if (visitedFragments.has(fragment)) {
-        return false;
-      }
-      visitedFragments.add(fragment);
-      return selectsDescription(info.fragments[name]?.selectionSet, depth);
-    }) ?? false;
-
-  return info.fieldNodes.some(node => selectsDescription(node.selectionSet));
+  return !info || selectsFieldPath(info, [...containers, 'description']);
 }
 
 @Resolver(() => Product)

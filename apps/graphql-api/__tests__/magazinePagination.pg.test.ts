@@ -16,12 +16,13 @@ import { PostgresqlProductRepository } from '@darun/products-datasource';
 import { AuthRole, createAuthChecker } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import type { GraphQLSchema } from 'graphql';
+import type { DocumentNode, GraphQLSchema } from 'graphql';
 import postgres, { type Sql } from 'postgres';
 import { buildSchema } from 'type-graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { TempAllMagazinesOnMagazinesListDocument } from '../../../libs/__generated__/graphql';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { postgresqlMagazineProductCatalog } from '../src/adapters/PostgresqlMagazineProductCatalog';
 import { MagazineProductsResolver } from '../src/app/graphql/MagazineProducts.resolver';
@@ -30,7 +31,7 @@ const { graphql } = createRequire(import.meta.url)('graphql') as typeof import('
 const { ApolloServer } = createRequire(import.meta.url)('@apollo/server') as typeof import('@apollo/server');
 const url = process.env.MAGAZINE_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
-suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
+suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
   let client: Sql;
   let schema: GraphQLSchema;
   let server: InstanceType<typeof ApolloServer>;
@@ -59,11 +60,12 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
     });
     await client`truncate magazine_product_references, magazines, profiles`;
     await client`insert into profiles (id,user_id,display_name) values ('author-a','user-a','작성자 A'), ('author-b','user-b','작성자 B')`;
-    await client`insert into magazines (id,slug,title,author_id,background_image_url,content,published_at)
+    await client`insert into magazines (id,slug,title,author_id,background_image_url,content,published_at,created_at)
       select 'm-' || lpad(i::text,4,'0'), 'article-' || i, 'Article ' || i,
         case when i % 3 = 0 then 'missing-user' when i % 3 = 1 then 'user-a' else 'user-b' end,
         '', repeat('body-' || i,1000), case when i <= 257 then
-          '2026-01-01 12:00:00'::timestamp + ((i % 5)::text || ' microseconds')::interval else null end
+          '2026-01-01 12:00:00'::timestamp + ((i % 5)::text || ' microseconds')::interval else null end,
+        case when i = 260 then '2026-01-03'::timestamp else '2026-01-02'::timestamp end
       from generate_series(1,263) i`;
     const repo = new PostgresqlMagazineRepository(db, postgresqlMagazineProductCatalog);
     const getMagazine = new GetMagazine(repo);
@@ -113,6 +115,77 @@ suite('공개 매거진 GraphQL 페이지와 선택 필드 SQL', () => {
     expect(queries).toHaveLength(1);
     expect(queries[0]).not.toContain('"content"');
   });
+  const executeListOperation = async (
+    query: string | DocumentNode,
+    variables?: Record<string, unknown>,
+    roles = [AuthRole.Admin]
+  ) => {
+    const result = await server.executeOperation(
+      { query, variables },
+      { contextValue: { getRoles: async () => roles } }
+    );
+    if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+    return result.body.singleResult;
+  };
+  const firstAdminPageIds = [
+    'm-0260',
+    ...Array.from({ length: 50 }, (_, i) => `m-${String(263 - i).padStart(4, '0')}`).filter(id => id !== 'm-0260'),
+  ];
+
+  it('관리자 카드 목록은 초안과 발행 글을 정렬해 반환하고 본문 열을 읽지 않는다', async () => {
+    queries = [];
+    const result = await executeListOperation(TempAllMagazinesOnMagazinesListDocument, { page: 1 });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.tempAllMagazines).toMatchObject({ totalCount: 263, totalPages: 6 });
+    const { magazines } = result.data!.tempAllMagazines as { magazines: { id: string; publishedAt: string | null }[] };
+    expect(magazines.map(({ id }) => id)).toEqual(firstAdminPageIds);
+    expect(magazines[0].publishedAt).toBeNull();
+    expect(magazines[6].publishedAt).not.toBeNull();
+    const magazineQueries = queries.filter(query => query.includes('from "magazines"'));
+    expect(magazineQueries).toHaveLength(2);
+    expect(magazineQueries.filter(query => query.includes('"content"'))).toEqual([]);
+  });
+
+  it('관리자가 본문을 선택하면 초안·발행 글의 버전과 본문을 같은 목록 SQL로 읽는다', async () => {
+    const source = `query($includeBody: Boolean!) {
+      admin: tempAllMagazines(page: 1) { ...AdminPage }
+      public: magazine(id: "m-0263") { id }
+    }
+    fragment AdminPage on MagazinePagination {
+      items: magazines { id revision ...MagazineBody @include(if: $includeBody) }
+    }
+    fragment MagazineBody on Magazine { body: content }`;
+    queries = [];
+    const result = await executeListOperation(source, { includeBody: true });
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      admin: {
+        items: firstAdminPageIds.map(id => ({ id, revision: 0, body: `body-${Number(id.slice(2))}`.repeat(1000) })),
+      },
+      public: null,
+    });
+    const magazineQueries = queries.filter(query => query.includes('from "magazines"'));
+    expect(magazineQueries).toHaveLength(3);
+    const pageQuery = magazineQueries.find(query => query.includes('order by'));
+    expect(pageQuery).toContain('"revision"');
+    expect(pageQuery).toContain('"content"');
+
+    queries = [];
+    const withoutBody = await executeListOperation(source, { includeBody: false });
+    expect(withoutBody.errors).toBeUndefined();
+    expect(withoutBody.data).toEqual({
+      admin: { items: firstAdminPageIds.map(id => ({ id, revision: 0 })) },
+      public: null,
+    });
+    expect(queries.find(query => query.includes('order by'))).not.toContain('"content"');
+
+    queries = [];
+    const denied = await executeListOperation('{ tempAllMagazines(page: 1) { magazines { content } } }', undefined, []);
+    expect(denied.data).toBeNull();
+    expect(denied.errors).toHaveLength(1);
+    expect(queries).toEqual([]);
+  });
+
   const pageQuery = `query Page($first: Int, $after: String) {
     publishedMagazines(first: $first, after: $after) {
       edges { node { id slug publishedAt } } pageInfo { hasNextPage endCursor }

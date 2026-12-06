@@ -19,6 +19,7 @@ vi.mock('type-graphql', () => {
     Authorized: methodDecorator,
     Ctx: () => () => vi.fn(),
     FieldResolver: methodDecorator,
+    Info: () => () => vi.fn(),
     Mutation: methodDecorator,
     ObjectType: () => () => {},
     Field: () => () => {},

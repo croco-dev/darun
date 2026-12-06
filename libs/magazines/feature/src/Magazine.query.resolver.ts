@@ -7,9 +7,10 @@ import {
   magazineInvalidArgs,
   type PublishedMagazineCursor,
 } from '@darun/magazines-domain';
-import { AuthRole, Cursor, type GraphQLContext } from '@darun/utils-apollo-server';
+import { AuthRole, Cursor, selectsFieldPath, type GraphQLContext } from '@darun/utils-apollo-server';
 import DataLoader from 'dataloader';
-import { Arg, Authorized, Ctx, FieldResolver, ID, Int, Query, Resolver, Root } from 'type-graphql';
+import type { GraphQLResolveInfo } from 'graphql';
+import { Arg, Authorized, Ctx, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
 import { Author } from './graphs/Author';
 import { Magazine } from './graphs/Magazine';
@@ -105,11 +106,15 @@ export class MagazineQueryResolver {
 
   @Authorized([AuthRole.Admin])
   @Query(() => MagazinePagination)
-  public async tempAllMagazines(@Arg('page', () => Int) page: number): Promise<MagazinePagination> {
+  public async tempAllMagazines(
+    @Arg('page', () => Int) page: number,
+    @Info() info: GraphQLResolveInfo
+  ): Promise<MagazinePagination> {
     const limit = 50;
     const { data, total } = await this.getMagazineListUseCase.execute({
       page,
       limit,
+      includeContent: selectsFieldPath(info, ['magazines', 'content']),
     });
 
     return {
