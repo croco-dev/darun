@@ -191,6 +191,34 @@ it('keeps published section IDs after inserting a pasted heading and deleting th
   expect(newId).toMatch(/^[a-f0-9-]{36}$/);
   expect(headingIds(editor)).toEqual([newId, firstId, secondId]);
 
+  const startOfHeading = (id: string | null) => {
+    let position = 0;
+    core.state.doc.forEach((node, pos) => {
+      if (node.attrs.sectionId === id) position = pos + 1;
+    });
+    expect(position).toBeGreaterThan(0);
+    return position;
+  };
+  const from = startOfHeading(firstId);
+  const to = startOfHeading(secondId);
+  const at = startOfHeading(newId);
+  act(() => void core.commands.setTextSelection({ from, to }));
+  const positions = vi
+    .spyOn(core.view, 'posAtCoords')
+    .mockReturnValueOnce({ pos: from, inside: from - 1 })
+    .mockReturnValue({ pos: at, inside: at - 1 });
+  const dragData = new Map<string, string>();
+  const dataTransfer = {
+    files: [],
+    clearData: () => dragData.clear(),
+    getData: (type: string) => dragData.get(type) ?? '',
+    setData: (type: string, value: string) => dragData.set(type, value),
+  };
+  fireEvent.dragStart(editor, { dataTransfer });
+  fireEvent.drop(editor, { dataTransfer });
+  positions.mockRestore();
+  expect(headingIds(editor)).toEqual([firstId, newId, secondId]);
+
   act(() => {
     core.state.doc.forEach((node, pos) => {
       if (node.attrs.sectionId === firstId) {

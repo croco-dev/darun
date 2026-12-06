@@ -1,7 +1,7 @@
 import { renderProductDescriptionDocument } from '@darun/products-datasource';
 import type { ProductDescriptionDocument } from '@darun/products-domain';
 import { Editor } from '@tiptap/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createAdminEditorExtensions } from '../Editor/extensions';
 
 const richDoc: ProductDescriptionDocument = {
@@ -43,6 +43,40 @@ describe('admin editor rich schema round-trip', () => {
       expect(anchor?.textContent).toBe('공식 안내');
     } finally {
       editor.destroy();
+    }
+  });
+
+  it('fits an open nested-list clipboard slice before a linked heading without breaking the document', () => {
+    const source = new Editor({
+      extensions: createAdminEditorExtensions(),
+      content: '<ul><li><p>Outer</p><ul><li><p>Inside list</p></li></ul></li></ul><p>After list</p>',
+    });
+    const destination = new Editor({
+      extensions: createAdminEditorExtensions(undefined, false, html => html),
+      content: '<h2 data-section-id="saved-section">Original heading</h2><p>Original text</p>',
+    });
+    try {
+      let from = 0;
+      let to = 0;
+      source.state.doc.descendants((node, pos) => {
+        if (node.type.name !== 'paragraph') return;
+        if (node.textContent === 'Inside list') from = pos + 3;
+        if (node.textContent === 'After list') to = pos + 6;
+      });
+      const slice = source.state.doc.slice(from, to);
+      expect(slice.openStart).toBeGreaterThan(1);
+      const { dom } = source.view.serializeForClipboard(slice);
+
+      vi.spyOn(destination.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+      destination.commands.setTextSelection(1);
+      destination.view.pasteHTML(dom.innerHTML, new Event('paste') as ClipboardEvent);
+
+      expect(() => destination.state.doc.check()).not.toThrow();
+      expect(destination.getText()).toContain('side list');
+      expect(destination.getHTML()).toContain('<h2 data-section-id="saved-section">Original heading</h2>');
+    } finally {
+      source.destroy();
+      destination.destroy();
     }
   });
 

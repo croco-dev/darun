@@ -1,6 +1,7 @@
-import { Fragment, type Node, Slice } from '@tiptap/pm/model';
+import { Fragment, type Node, type ResolvedPos, Slice } from '@tiptap/pm/model';
 import { Plugin, Selection, type Transaction } from '@tiptap/pm/state';
-import { Mapping } from '@tiptap/pm/transform';
+import { dropPoint, Mapping } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
 import { Extension } from '@tiptap/react';
 
 const attribute = 'data-section-id';
@@ -21,6 +22,48 @@ function stripPastedIds(fragment: Fragment): Fragment {
     );
   });
   return Fragment.fromArray(nodes);
+}
+
+function headingBoundary(position: ResolvedPos, slice: Slice) {
+  if (position.parent.type.name !== 'heading' || position.parentOffset !== 0) return null;
+  if (slice.content.childCount < 2 && slice.content.firstChild?.type.name !== 'heading') return null;
+  return position.before();
+}
+
+function withoutTrailingClipboardBoundary(slice: Slice) {
+  const last = slice.content.lastChild;
+  if (slice.openEnd !== 1 || slice.content.childCount < 2 || !last?.isTextblock || last.content.size) return slice;
+  return new Slice(slice.content.cut(0, slice.content.size - last.nodeSize), slice.openStart, 0);
+}
+
+function wholeBlocks(selection: Selection) {
+  const { $from, $to } = selection;
+  if ($from.depth < 1 || $from.depth !== $to.depth || $from.node(-1) !== $to.node(-1) || $from.parentOffset !== 0) {
+    return null;
+  }
+  const from = $from.before();
+  if ($to.parentOffset === 0) return { from, to: $to.before() };
+  if ($to.parentOffset === $to.parent.content.size) return { from, to: $to.after() };
+  return null;
+}
+
+function insertBeforeHeading(
+  view: EditorView,
+  tr: Transaction,
+  position: number,
+  slice: Slice,
+  event: 'paste' | 'drop'
+) {
+  const insertion = tr.mapping.maps.length;
+  tr.replaceRange(position, position, slice);
+  if (tr.mapping.maps.length === insertion) return false;
+
+  const end = tr.mapping.slice(insertion).map(position, 1);
+  tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
+  if (event === 'paste') tr.setMeta('paste', true);
+  view.dispatch(tr.setMeta('uiEvent', event).scrollIntoView());
+  if (event === 'drop') view.focus();
+  return true;
 }
 
 function previousHeadingPositions(oldDoc: Node, transactions: readonly Transaction[]) {
@@ -70,18 +113,34 @@ export const HeadingAnchors = Extension.create<{ prepareContent: (html: string) 
           },
           handlePaste(view, _event, slice) {
             const { selection } = view.state;
-            const { $from } = selection;
-            if (!selection.empty || $from.parent.type.name !== 'heading' || $from.parentOffset !== 0) return false;
-            if (slice.content.childCount < 2 && slice.content.firstChild?.type.name !== 'heading') return false;
+            if (!selection.empty) return false;
+            const position = headingBoundary(selection.$from, slice);
+            if (position === null) return false;
+            return insertBeforeHeading(view, view.state.tr, position, withoutTrailingClipboardBoundary(slice), 'paste');
+          },
+          handleDrop(view, event, slice, moved) {
+            const hit = view.posAtCoords({ left: event.clientX, top: event.clientY });
+            if (!hit) return false;
+            const { doc, selection } = view.state;
+            const headingStart = headingBoundary(doc.resolve(hit.pos), slice);
+            const tr = view.state.tr;
 
-            const index = $from.index(-1);
-            if (!$from.node(-1).canReplace(index, index, slice.content)) return false;
+            if (!moved) {
+              if (headingStart === null) return false;
+              const copy = view.dragging
+                ? new Slice(stripPastedIds(slice.content), slice.openStart, slice.openEnd)
+                : slice;
+              return insertBeforeHeading(view, tr, headingStart, withoutTrailingClipboardBoundary(copy), 'drop');
+            }
 
-            const position = $from.before();
-            const tr = view.state.tr.insert(position, slice.content);
-            tr.setSelection(Selection.near(tr.doc.resolve(position + slice.content.size), -1));
-            view.dispatch(tr.setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
-            return true;
+            const source = wholeBlocks(selection);
+            if (!source) return false;
+            const blocks = doc.slice(source.from, source.to);
+            const position = headingStart ?? dropPoint(doc, hit.pos, blocks);
+            if (position === null) return false;
+            if (position >= source.from && position <= source.to) return true;
+            tr.delete(source.from, source.to);
+            return insertBeforeHeading(view, tr, tr.mapping.map(position), blocks, 'drop');
           },
         },
         appendTransaction(transactions, oldState, state) {
