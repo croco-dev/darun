@@ -209,10 +209,14 @@ it('이름 표현과 요약의 어순이 달라도 같은 기존 기능을 비�
   expect(within(candidates).getByText('요약에 공통으로 쓰인 말 · 공동, 편집을, 실시간')).toBeTruthy();
 });
 
-it('이름과 요약의 같은 단어를 다른 순서로 써도 기존 기능을 비교할 수 있다', async () => {
+it.each([
+  ['문서 공동 편집', '여러 팀원이 원고를 동시에 수정합니다.'],
+  ['문서 공동 편집', '원고 수정은 여러 팀원이 동시에 할 수 있습니다.'],
+  ['공동 문서 편집', '여러 팀원이 원고를 동시에 수정합니다.'],
+])('이름 %s과 요약 %s의 단어 순서가 달라도 같은 기능을 비교할 수 있다', async (name, summary) => {
   const { proposal } = await mount(
     [{ id: 'document-edit', name: '공동 문서 편집', summary: '여러 팀원이 동시에 원고를 수정합니다.' }],
-    [{ name: '문서 공동 편집', summary: '여러 팀원이 원고를 동시에 수정합니다.' }]
+    [{ name, summary }]
   );
 
   expect(within(proposal(0)).getByRole('button', { name: '공동 문서 편집 수정 대상으로 선택' })).toBeTruthy();

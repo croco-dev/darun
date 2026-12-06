@@ -119,6 +119,10 @@ function nameSupportedBySummary(
   );
 }
 
+function summarySupportsRephrasing(sameNamePhrase: boolean, allTermsMatch: boolean, endingMatches: boolean) {
+  return sameNamePhrase ? allTermsMatch && endingMatches : allTermsMatch || endingMatches;
+}
+
 export function suggestFeatureMatches(proposal: FeatureText, features: ExistingFeature[]) {
   const proposalLabel = normalizedText(proposal.name);
   const proposalName = words(proposalLabel);
@@ -162,8 +166,11 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
       const rephrasedSummary =
         similarSummary &&
         distinctSummaryMatches.length >= 2 &&
-        [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1) &&
-        name.join(' ') !== proposalNamePhrase;
+        summarySupportsRephrasing(
+          name.join(' ') === proposalNamePhrase,
+          sameSummary,
+          [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1)
+        );
       if (
         sameNameWords &&
         proposalSummaryText &&
