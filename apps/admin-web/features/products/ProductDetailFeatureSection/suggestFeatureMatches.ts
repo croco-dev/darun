@@ -175,29 +175,33 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
   const proposalParticipants = explicitParticipantDirection(proposalSummaryTokens);
   const proposalSummary = summaryWords(proposalSummaryTokens);
   const proposalSummarySize = proposalSummary.size;
-  const preparedFeatures = features.map(feature => ({ feature, summaryText: normalizedSummary(feature.summary) }));
+  const preparedFeatures = features.flatMap(feature => {
+    const summaryText = normalizedSummary(feature.summary);
+    const summaryTokens = words(summaryText);
+    if (
+      hasReversedDirection(proposalDirection, explicitConversionDirection(summaryText)) ||
+      hasReversedDirection(proposalParticipants, explicitParticipantDirection(summaryTokens))
+    ) {
+      return [];
+    }
+
+    const summary = summaryWords(summaryTokens);
+    const summaryKey = [...new Set(summary.values())].sort().join(' ');
+    return [{ feature, summaryText, summary, summaryKey }];
+  });
   const summaryFrequency = new Map<string, number>();
-  for (const { summaryText } of preparedFeatures) {
-    summaryFrequency.set(summaryText, (summaryFrequency.get(summaryText) ?? 0) + 1);
+  for (const { summaryKey } of preparedFeatures) {
+    summaryFrequency.set(summaryKey, (summaryFrequency.get(summaryKey) ?? 0) + 1);
   }
 
   return preparedFeatures
-    .flatMap(({ feature, summaryText }) => {
+    .flatMap(({ feature, summaryText, summary, summaryKey }) => {
       const label = normalizedText(feature.name);
       const name = words(label);
-      const summaryTokens = words(summaryText);
-      if (
-        hasReversedDirection(proposalDirection, explicitConversionDirection(summaryText)) ||
-        hasReversedDirection(proposalParticipants, explicitParticipantDirection(summaryTokens))
-      ) {
-        return [];
-      }
-
       const sameName = label.length > 0 && label === proposalLabel;
       const roleWords = name.filter(word => !genericNameWords.has(word));
       const sameNameWords = sameName || sameTerms(proposalNameTerms, nameTermsForComparison(name));
 
-      const summary = summaryWords(summaryTokens);
       const nameMatches = commonWords(proposalName, name);
       const summaryMatches = commonSummaryWords(proposalSummary, summary);
       const summarySize = summary.size;
@@ -239,7 +243,7 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
         ? nameSupportedBySummary(specificNameMatches, summaryMatches, distinctSummaryMatches, closeNames)
         : closeNames;
 
-      const hasDistinctSummary = summaryFrequency.get(summaryText) === 1;
+      const hasDistinctSummary = summaryFrequency.get(summaryKey) === 1;
       if (!sameName && !similarName && !(hasDistinctSummary && (sameSummary || similarSummary))) return [];
 
       const score =

@@ -420,6 +420,23 @@ it.each([
   expect(within(candidates).getByRole('button', { name: '공동 편집 수정 대상으로 선택' })).toBeTruthy();
 });
 
+it('기능마다 표현만 다른 공통 안내도 후보 자리를 차지하지 않는다', async () => {
+  const summary = '작업 공간에서 바로 열 수 있습니다.';
+  const { proposal } = await mount(
+    [
+      { id: 'notifications', name: '알림 조정', summary },
+      { id: 'stats', name: '월별 통계', summary: '작업 공간에서 열 수 있습니다.' },
+      { id: 'logs', name: '보안 로그', summary: '작업 공간에서 바로 이용할 수 있습니다.' },
+      { id: 'collaboration', name: '공동 편집', summary: null },
+    ],
+    [{ name: '실시간 협업 편집', summary }]
+  );
+  const candidates = within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' });
+
+  expect(within(candidates).getAllByRole('listitem')).toHaveLength(1);
+  expect(within(candidates).getByRole('button', { name: '공동 편집 수정 대상으로 선택' })).toBeTruthy();
+});
+
 it.each(['PDF를 PNG로 변환합니다.', 'PDF를 PNG로 변환합니다'])(
   '동명 기능과 요약 %s이 일치하면 후보로 보여준다',
   async summary => {
