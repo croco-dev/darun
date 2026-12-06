@@ -774,21 +774,41 @@ function isKeyboardCorrectionLookup(operation: OperationDefinitionNode): boolean
   if (
     operation.operation !== 'query' ||
     operation.name?.value !== KEYBOARD_CORRECTION_OPERATION ||
+    operation.directives?.length ||
     selections.length !== 1 ||
     field?.kind !== Kind.FIELD ||
     field.name.value !== 'searchProducts' ||
     field.alias ||
+    field.directives?.length ||
     field.arguments?.length !== 1
   ) {
     return false;
   }
 
   const [argument] = field.arguments;
-  return (
-    argument.name.value === 'query' &&
-    argument.value.kind === Kind.VARIABLE &&
-    argument.value.name.value === 'candidate'
-  );
+  if (
+    argument.name.value !== 'query' ||
+    argument.value.kind !== Kind.VARIABLE ||
+    argument.value.name.value !== 'candidate'
+  ) {
+    return false;
+  }
+
+  const names = new Set<string>();
+  for (const child of field.selectionSet?.selections ?? []) {
+    if (
+      child.kind !== Kind.FIELD ||
+      child.alias ||
+      child.arguments?.length ||
+      child.directives?.length ||
+      child.selectionSet
+    ) {
+      return false;
+    }
+    if (!['id', 'name', '__typename'].includes(child.name.value)) return false;
+    names.add(child.name.value);
+  }
+  return names.has('id') && names.has('name');
 }
 
 export const createSentryApolloLogPlugin = ({
