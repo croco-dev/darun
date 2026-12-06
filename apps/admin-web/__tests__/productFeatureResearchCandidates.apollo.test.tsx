@@ -209,6 +209,41 @@ it('이름 표현과 요약의 어순이 달라도 같은 기존 기능을 비�
   expect(within(candidates).getByText('요약에 공통으로 쓰인 말 · 공동, 편집을, 실시간')).toBeTruthy();
 });
 
+it('이름과 요약의 같은 단어를 다른 순서로 써도 기존 기능을 비교할 수 있다', async () => {
+  const { proposal } = await mount(
+    [{ id: 'document-edit', name: '공동 문서 편집', summary: '여러 팀원이 동시에 원고를 수정합니다.' }],
+    [{ name: '문서 공동 편집', summary: '여러 팀원이 원고를 동시에 수정합니다.' }]
+  );
+
+  expect(within(proposal(0)).getByRole('button', { name: '공동 문서 편집 수정 대상으로 선택' })).toBeTruthy();
+});
+
+it('구체적인 요약이 일치하는 기존 기능을 이름과 요약 일부가 겹치는 후보보다 먼저 보여준다', async () => {
+  const summary = '팀원과 원고를 실시간으로 공동 수정합니다.';
+  const { proposal } = await mount(
+    [
+      ...(
+        [
+          ['이미지', '이미지를'],
+          ['영상', '영상을'],
+          ['오디오', '오디오를'],
+        ] as const
+      ).map(([subject, object]) => ({
+        id: subject,
+        name: `${subject} 편집`,
+        summary: `팀원과 ${object} 실시간으로 공동 수정합니다.`,
+      })),
+      { id: 'document-collaboration', name: '원고 협업', summary },
+    ],
+    [{ name: '문서 편집', summary }]
+  );
+  const candidates = within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' });
+  const rows = within(candidates).getAllByRole('listitem');
+
+  expect(rows).toHaveLength(3);
+  expect(within(rows[0]!).getByRole('button', { name: '원고 협업 수정 대상으로 선택' })).toBeTruthy();
+});
+
 it('공통 이름 단어 없이 짧은 요약만 일치해도 기존 기능을 추천한다', async () => {
   const summary = 'SSO를 지원합니다.';
   const { proposal } = await mount([{ id: 'sso', name: '싱글 사인온', summary }], [{ name: '통합 로그인', summary }]);

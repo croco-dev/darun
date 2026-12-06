@@ -122,6 +122,7 @@ function nameSupportedBySummary(
 export function suggestFeatureMatches(proposal: FeatureText, features: ExistingFeature[]) {
   const proposalLabel = normalizedText(proposal.name);
   const proposalName = words(proposalLabel);
+  const proposalNamePhrase = proposalName.join(' ');
   const proposalRoleWords = proposalName.filter(word => !genericNameWords.has(word));
   const proposalNameTerms = nameTermsForComparison(proposalName);
   const proposalSummaryText = normalizedSummary(proposal.summary);
@@ -162,7 +163,7 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
         similarSummary &&
         distinctSummaryMatches.length >= 2 &&
         [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1) &&
-        !sameTerms(new Set(proposalName), new Set(name));
+        name.join(' ') !== proposalNamePhrase;
       if (
         sameNameWords &&
         proposalSummaryText &&
@@ -188,6 +189,7 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
 
       const score =
         Number(sameName) * 2 +
+        Number(sameSummary) * 2 +
         specificNameMatches.length / Math.max(shorterNameSize, 1) +
         summaryMatches.length / Math.max(proposalSummarySize, summarySize, 3);
       return [{ feature, nameMatches, summaryMatches, sameName, score }];
