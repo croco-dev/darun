@@ -5,6 +5,12 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../libs/__generated__/gql';
 import { Link } from '../../../i18n/navigation';
+import {
+  MAGAZINE_FEED_PATH,
+  MAGAZINE_FEED_TITLE,
+  MAGAZINE_FEED_TYPE,
+  MAGAZINE_FEED_URL,
+} from '../../../lib/magazines/rss';
 import { NO_INDEX_ROBOTS } from '../../../lib/seo/indexability';
 import {
   absolutePublicUrl,
@@ -48,7 +54,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: t('title'),
     alternates: {
       canonical: absolutePublicUrl('ko', '/magazines'),
-      types: { 'text/markdown': markdownSiblingUrl(locale, '/magazines') },
+      types: {
+        'text/markdown': markdownSiblingUrl(locale, '/magazines'),
+        [MAGAZINE_FEED_TYPE]: [{ url: MAGAZINE_FEED_URL, title: MAGAZINE_FEED_TITLE }],
+      },
     },
     robots: locale === 'en' ? NO_INDEX_ROBOTS : undefined,
   };
@@ -71,7 +80,12 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
   return (
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:gap-8 sm:py-12">
-        <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">{t('title')}</h1>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">{t('title')}</h1>
+          <a href={MAGAZINE_FEED_PATH} className="text-sm font-semibold text-dark-700 underline underline-offset-4">
+            {t('subscribeRss')}
+          </a>
+        </div>
         {edges.length > 0 ? (
           <MagazineArticleGrid
             articles={edges.map(({ node: { slug, ...article } }) => ({

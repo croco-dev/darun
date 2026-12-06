@@ -22,7 +22,11 @@ import { buildSchema } from 'type-graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { TempAllMagazinesOnMagazinesListDocument } from '../../../libs/__generated__/graphql';
+import {
+  PublishedMagazinesForRssDocument,
+  TempAllMagazinesOnMagazinesListDocument,
+  type PublishedMagazinesForRssQuery,
+} from '../../../libs/__generated__/graphql';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { postgresqlMagazineProductCatalog } from '../src/adapters/PostgresqlMagazineProductCatalog';
 import { MagazineProductsResolver } from '../src/app/graphql/MagazineProducts.resolver';
@@ -538,6 +542,46 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       expect(read.data).toEqual({ magazineBySlug: { content: '검토한 본문' } });
     } finally {
       await client`delete from magazines where slug = ${slug}`;
+    }
+  });
+
+  it('RSS 공개 쿼리는 초안을 제외하고 발행 후에는 편집해도 같은 ID와 최초 발행일을 반환한다', async () => {
+    const id = 'mag-rss-fixture';
+    const slug = 'rss-fixture';
+    await client`insert into magazines (id, slug, title, content, background_image_url, author_id)
+      values (${id}, ${slug}, '공개할 글', '원래 본문', '', 'user-a')`;
+    const readFeed = async () => {
+      const result = await executeListOperation(PublishedMagazinesForRssDocument, { first: 24 }, []);
+      expect(result.errors).toBeUndefined();
+      const { publishedMagazines } = result.data as PublishedMagazinesForRssQuery;
+      expect(publishedMagazines.edges).toHaveLength(24);
+      return publishedMagazines.edges.map(({ node }) => node);
+    };
+    try {
+      expect((await readFeed()).map(node => node.id)).not.toContain(id);
+      const publish = await executeListOperation(
+        `mutation Publish($slug: String!) {
+          publishMagazine(input: { slug: $slug, expectedRevision: 0 }) { magazine { revision publishedAt } }
+        }`,
+        { slug }
+      );
+      expect(publish.errors).toBeUndefined();
+      const [published] = await readFeed();
+      expect(published).toMatchObject({ id, slug, title: '공개할 글', publishedAt: expect.any(String) });
+
+      const edit = await executeListOperation(
+        `mutation Edit($slug: String!) {
+          editMagazine(slug: $slug, input: { expectedRevision: 1, title: "편집한 제목", content: "바꾼 본문" }) {
+            magazine { revision }
+          }
+        }`,
+        { slug }
+      );
+      expect(edit.errors).toBeUndefined();
+      const [edited] = await readFeed();
+      expect(edited).toMatchObject({ id, slug, title: '편집한 제목', publishedAt: published.publishedAt });
+    } finally {
+      await client`delete from magazines where id = ${id}`;
     }
   });
 

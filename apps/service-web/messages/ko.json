@@ -227,6 +227,7 @@
   "Magazine": {
     "index": {
       "title": "매거진",
+      "subscribeRss": "RSS 구독",
       "empty": "아직 공개된 글이 없습니다.",
       "home": "홈으로 이동",
       "search": "서비스 검색",
