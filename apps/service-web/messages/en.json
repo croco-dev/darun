@@ -68,6 +68,7 @@
         "title": "No search results found.",
         "description": "Try a shorter query or another name for the service, or browse the categories below.",
         "noResults": "No results found for ‘{query}’.",
+        "keyboardCorrection": "Search for {query}",
         "popularQueries": "Search examples",
         "categories": "Categories",
         "trending": "Trending services",

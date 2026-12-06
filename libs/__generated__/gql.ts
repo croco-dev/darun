@@ -180,6 +180,7 @@ type Documents = {
     "\n  query TrendingProductsOnTrendingProductSection($locale: String!) {\n    rankedProducts(first: 8, locale: $locale) {\n      id\n      name\n      slug\n      logoUrl\n      summary\n      voteCount\n      tags {\n        id\n        name\n      }\n    }\n  }\n": typeof types.TrendingProductsOnTrendingProductSectionDocument,
     "\n  query CompactCategoriesForSearchProductList($first: Int!, $locale: String!) {\n    categories(first: $first, locale: $locale) {\n      id\n      slug\n      labelKo\n      labelEn\n    }\n  }\n": typeof types.CompactCategoriesForSearchProductListDocument,
     "\n  query CompactTrendingPreviewForSearchProductList($first: Int!, $locale: String!) {\n    rankedProducts(first: $first, locale: $locale) {\n      id\n      name\n      slug\n      logoUrl\n      summary\n      voteCount\n      tags {\n        id\n        name\n      }\n    }\n  }\n": typeof types.CompactTrendingPreviewForSearchProductListDocument,
+    "\n  query SearchProductNamesForKeyboardCorrection($candidate: String!) {\n    searchProducts(query: $candidate) {\n      id\n      name\n    }\n  }\n": typeof types.SearchProductNamesForKeyboardCorrectionDocument,
     "\n  query SearchProductsOnSearchProductList($query: String!, $locale: String!) {\n    searchProducts(query: $query, locale: $locale) {\n      id\n      slug\n      name\n      logoUrl\n      summary\n      tags {\n        id\n        name\n      }\n    }\n  }\n": typeof types.SearchProductsOnSearchProductListDocument,
     "\n  mutation SignImageUpload($input: SignImageUploadInput!) {\n    signImageUpload(input: $input) {\n      signature\n      folder\n      timestamp\n    }\n  }\n": typeof types.SignImageUploadDocument,
 };
@@ -350,6 +351,7 @@ const documents: Documents = {
     "\n  query TrendingProductsOnTrendingProductSection($locale: String!) {\n    rankedProducts(first: 8, locale: $locale) {\n      id\n      name\n      slug\n      logoUrl\n      summary\n      voteCount\n      tags {\n        id\n        name\n      }\n    }\n  }\n": types.TrendingProductsOnTrendingProductSectionDocument,
     "\n  query CompactCategoriesForSearchProductList($first: Int!, $locale: String!) {\n    categories(first: $first, locale: $locale) {\n      id\n      slug\n      labelKo\n      labelEn\n    }\n  }\n": types.CompactCategoriesForSearchProductListDocument,
     "\n  query CompactTrendingPreviewForSearchProductList($first: Int!, $locale: String!) {\n    rankedProducts(first: $first, locale: $locale) {\n      id\n      name\n      slug\n      logoUrl\n      summary\n      voteCount\n      tags {\n        id\n        name\n      }\n    }\n  }\n": types.CompactTrendingPreviewForSearchProductListDocument,
+    "\n  query SearchProductNamesForKeyboardCorrection($candidate: String!) {\n    searchProducts(query: $candidate) {\n      id\n      name\n    }\n  }\n": types.SearchProductNamesForKeyboardCorrectionDocument,
     "\n  query SearchProductsOnSearchProductList($query: String!, $locale: String!) {\n    searchProducts(query: $query, locale: $locale) {\n      id\n      slug\n      name\n      logoUrl\n      summary\n      tags {\n        id\n        name\n      }\n    }\n  }\n": types.SearchProductsOnSearchProductListDocument,
     "\n  mutation SignImageUpload($input: SignImageUploadInput!) {\n    signImageUpload(input: $input) {\n      signature\n      folder\n      timestamp\n    }\n  }\n": types.SignImageUploadDocument,
 };
@@ -1032,6 +1034,10 @@ export function graphql(source: "\n  query CompactCategoriesForSearchProductList
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query CompactTrendingPreviewForSearchProductList($first: Int!, $locale: String!) {\n    rankedProducts(first: $first, locale: $locale) {\n      id\n      name\n      slug\n      logoUrl\n      summary\n      voteCount\n      tags {\n        id\n        name\n      }\n    }\n  }\n"): (typeof documents)["\n  query CompactTrendingPreviewForSearchProductList($first: Int!, $locale: String!) {\n    rankedProducts(first: $first, locale: $locale) {\n      id\n      name\n      slug\n      logoUrl\n      summary\n      voteCount\n      tags {\n        id\n        name\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query SearchProductNamesForKeyboardCorrection($candidate: String!) {\n    searchProducts(query: $candidate) {\n      id\n      name\n    }\n  }\n"): (typeof documents)["\n  query SearchProductNamesForKeyboardCorrection($candidate: String!) {\n    searchProducts(query: $candidate) {\n      id\n      name\n    }\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

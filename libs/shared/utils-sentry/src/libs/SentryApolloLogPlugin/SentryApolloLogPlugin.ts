@@ -10,6 +10,7 @@ import {
   type DefinitionNode,
   type DocumentNode,
   type FragmentDefinitionNode,
+  type OperationDefinitionNode,
   type ValueNode,
 } from 'graphql';
 
@@ -765,6 +766,51 @@ export const sentryRequestRedaction = {
   beforeSendTransaction: redactSentryRequestCredentials,
 };
 
+const KEYBOARD_CORRECTION_OPERATION = 'SearchProductNamesForKeyboardCorrection';
+
+function isKeyboardCorrectionLookup(operation: OperationDefinitionNode): boolean {
+  const selections = operation.selectionSet.selections;
+  const [field] = selections;
+  if (
+    operation.operation !== 'query' ||
+    operation.name?.value !== KEYBOARD_CORRECTION_OPERATION ||
+    operation.directives?.length ||
+    selections.length !== 1 ||
+    field?.kind !== Kind.FIELD ||
+    field.name.value !== 'searchProducts' ||
+    field.alias ||
+    field.directives?.length ||
+    field.arguments?.length !== 1
+  ) {
+    return false;
+  }
+
+  const [argument] = field.arguments;
+  if (
+    argument.name.value !== 'query' ||
+    argument.value.kind !== Kind.VARIABLE ||
+    argument.value.name.value !== 'candidate'
+  ) {
+    return false;
+  }
+
+  const names = new Set<string>();
+  for (const child of field.selectionSet?.selections ?? []) {
+    if (
+      child.kind !== Kind.FIELD ||
+      child.alias ||
+      child.arguments?.length ||
+      child.directives?.length ||
+      child.selectionSet
+    ) {
+      return false;
+    }
+    if (!['id', 'name', '__typename'].includes(child.name.value)) return false;
+    names.add(child.name.value);
+  }
+  return names.has('id') && names.has('name');
+}
+
 export const createSentryApolloLogPlugin = ({
   ignoredDomainErrorCodes = [],
 }: {
@@ -782,6 +828,16 @@ export const createSentryApolloLogPlugin = ({
         return typeof code !== 'string' || !ignoredDomainErrorCodes.includes(code);
       });
       if (!reportableErrors.length) return;
+
+      if (isKeyboardCorrectionLookup(ctx.operation)) {
+        Sentry.withScope(scope => {
+          scope.setTag('kind', 'query');
+          scope.setTag('operation', KEYBOARD_CORRECTION_OPERATION);
+          scope.setExtras({ query: null, variables: null });
+          Sentry.captureException(new Error('Keyboard correction search failed'));
+        });
+        return;
+      }
 
       // Use Apollo's parsed document, not variable names or field aliases supplied by clients.
       const identifierBudget = createIdentifierRedactionBudget();
