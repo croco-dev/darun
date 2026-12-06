@@ -125,6 +125,44 @@ const LEASE_MS = JOB_LEASE_MS;
 const RESEARCH_STAGE_BUDGET_MS = 90_000;
 const SEARCH_STAGE_BUDGET_MS = 15_000;
 const MAX_ANCHOR_CORRECTIONS = 1;
+
+function collectRankedSearchResults(queryResults: WebSearchResult[][]): WebSearchResult[] {
+  const collected: WebSearchResult[] = [];
+  for (let rank = 0; rank < RESEARCH_LIMITS.resultsPerQuery; rank += 1) {
+    for (const results of queryResults) {
+      const result = results[rank];
+      if (result) collected.push(result);
+    }
+  }
+  return collected;
+}
+
+function needsFeatureDocumentation(queryResults: WebSearchResult[][], hostname: string): boolean {
+  const sources = normalizeResearchSources(collectRankedSearchResults(queryResults), hostname);
+  let hasCompanyEvidence = false;
+  for (const source of sources) {
+    if (source.relationToInput !== 'INPUT_HOST_MATCH') continue;
+    const excerpts = [source.snippet, ...source.extraSnippets].filter(Boolean);
+    if (excerpts.length === 0) continue;
+    const path = new URL(source.url).pathname;
+    const isDocumentationArticle =
+      /\/(?:docs?|help|support|features)\/[^/]/iu.test(path) ||
+      (/^(?:docs?|help|support)\./iu.test(source.hostname) && path !== '/');
+    if (
+      isDocumentationArticle ||
+      excerpts.some(excerpt => /\b(?:you can|lets you|allows you to|supports?)\s+[\p{L}\p{N}]|할 수 있/iu.test(excerpt))
+    ) {
+      return false;
+    }
+    hasCompanyEvidence ||= excerpts.some(excerpt =>
+      /(?:\b(?:developed|operated|published|built) by\s+|(?:개발사|운영사|제공사)\s*[:：]\s*)[\p{L}\p{N}]/iu.test(
+        excerpt
+      )
+    );
+  }
+  return hasCompanyEvidence;
+}
+
 const broadFeatureScopePatterns = [
   /무료|무상|유료/u,
   /(?:모든|전체)\s*(?:플랫폼|기기|요금제|플랜)/u,
@@ -2251,7 +2289,7 @@ export class ProductResearchService {
         deps.jobRepository.saveSupplementSearches({ jobId, leaseToken, searches, commitBefore });
       let hadSearchFailure = false;
       let consecutiveSearchFailures = 0;
-      for (const [index, query] of queries.entries()) {
+      for (const [index, plannedQuery] of queries.entries()) {
         throwIfAborted(options?.signal);
         if (supplement) {
           if (index < searches.length) {
@@ -2264,6 +2302,13 @@ export class ProductResearchService {
           searches.push(null);
           if (!(await saveSearches())) return job;
           throwIfAborted(options?.signal);
+        }
+        let query = plannedQuery;
+        if (!supplement && !job.refreshProductId && index === queries.length - 1) {
+          const searchHost = normalized.hostname.replace(/^www\./u, '');
+          if (needsFeatureDocumentation(queryResults, searchHost)) {
+            query = `site:${searchHost} help documentation features`;
+          }
         }
         const searchCount = supplement ? SUPPLEMENT_SEARCH_COUNTS[index]! : RESEARCH_LIMITS.resultsPerQuery;
         let outcome: Awaited<ReturnType<ProductResearchWebSearch['search']>>;
@@ -2346,14 +2391,7 @@ export class ProductResearchService {
           queryResults.push(results);
         }
       }
-      const collected: WebSearchResult[] = [];
-      for (let rank = 0; rank < RESEARCH_LIMITS.resultsPerQuery; rank += 1) {
-        for (const results of queryResults) {
-          const result = results[rank];
-          if (result) collected.push(result);
-        }
-      }
-
+      const collected = collectRankedSearchResults(queryResults);
       const supplemental = supplement ? ProductResearchService.supplementSources(collected, normalized.hostname) : null;
       const sources = supplemental?.sources ?? normalizeResearchSources(collected, normalized.hostname);
       // The same lease, commit margin and worker deadline fence both kinds of result.
@@ -2571,7 +2609,7 @@ export class ProductResearchService {
       `${officialUrl} 서비스 소개 기능`,
       `${host} pricing features`,
       `${host} 회사 소개`,
-    ].slice(0, 5);
+    ].slice(0, RESEARCH_LIMITS.maxSearchQueries);
   }
 
   private static supplementQueries(hostname: string, question: string) {
