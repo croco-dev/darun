@@ -3,7 +3,13 @@
 import { Check, Dialog, Plus } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useState } from 'react';
-import { SavedItem, addToCollection, createCollection, removeFromCollection, useCollections } from './collectionStore';
+import {
+  COLLECTION_MEMO_MAX_LENGTH,
+  addToCollection,
+  createCollection,
+  removeFromCollection,
+  useCollections,
+} from './collectionStore';
 
 export interface SaveItemInput {
   kind: 'screenshot' | 'flow' | 'app';
@@ -18,18 +24,26 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const { collections, storageError, loading } = useCollections();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const [memo, setMemo] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const titleId = useId();
-  const saved: SavedItem = item;
+  const memoId = useId();
 
-  const savedCount = collections.filter(c => c.items.some(i => i.kind === saved.kind && i.id === saved.id)).length;
+  const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
   const isSaved = savedCount > 0;
 
   const create = async () => {
     if (loading || writing || draft.trim() === '') return;
     setWriting(true);
     try {
-      if (await createCollection(draft, saved)) setDraft('');
+      setSaveError(null);
+      if (await createCollection(draft, { ...item, memo })) {
+        setDraft('');
+        setMemo('');
+      } else {
+        setSaveError('항목을 저장하지 못했습니다.');
+      }
     } finally {
       setWriting(false);
     }
@@ -39,8 +53,16 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
     if (writing) return;
     setWriting(true);
     try {
-      if (checked) await addToCollection(collectionId, saved);
-      else await removeFromCollection(collectionId, saved.kind, saved.id);
+      setSaveError(null);
+      if (checked) {
+        const result = await addToCollection(collectionId, { ...item, memo });
+        if (result === 'saved') setMemo('');
+        if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
+        if (result === 'collection-removed') setSaveError('컬렉션이 삭제되어 항목을 저장하지 못했습니다.');
+        if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');
+      } else {
+        await removeFromCollection(collectionId, item.kind, item.id);
+      }
     } finally {
       setWriting(false);
     }
@@ -76,11 +98,27 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
           <p className="mt-2 mb-5 text-xs leading-relaxed text-dark-600">
             이 브라우저에만 저장됩니다. 계정과 동기화되지 않습니다.
           </p>
-          {storageError ? (
+          {storageError || saveError ? (
             <p role="alert" className="rounded-lg bg-surface-100 px-2.5 py-2 text-xs text-dark-600">
-              {storageError}
+              {storageError ?? saveError}
             </p>
           ) : null}
+          <div className="mb-3">
+            <label htmlFor={memoId} className="text-xs font-medium text-dark-700">
+              메모 (선택)
+            </label>
+            <textarea
+              id={memoId}
+              data-sentry-block
+              spellCheck={false}
+              value={memo}
+              readOnly={writing}
+              onChange={event => setMemo(event.target.value)}
+              maxLength={COLLECTION_MEMO_MAX_LENGTH}
+              rows={2}
+              className="mt-1 block w-full resize-y rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+            />
+          </div>
           {loading ? (
             <p role="status" className="px-1 py-2 text-xs text-dark-600">
               컬렉션을 불러오는 중입니다.
@@ -90,7 +128,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
           ) : (
             <ul className="max-h-56 space-y-1 overflow-y-auto py-1">
               {collections.map(c => {
-                const checked = c.items.some(i => i.kind === saved.kind && i.id === saved.id);
+                const checked = c.items.some(i => i.kind === item.kind && i.id === item.id);
                 return (
                   <li key={c.id}>
                     <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-dark-800 hover:bg-surface-50 focus-within:ring-2 focus-within:ring-dark-900/60">

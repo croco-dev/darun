@@ -249,7 +249,7 @@ describe('overlapping collection edits without storage events', () => {
     async edit => {
       const first = shot();
       const second = shot({ id: 's2', href: '/screenshots/s2' });
-      let overlappingWrite: Promise<boolean> | undefined;
+      let overlappingWrite: ReturnType<typeof StoreModule.addToCollection> | undefined;
       let startSecondWrite: (() => void) | undefined;
       installWindow({
         seed: JSON.stringify([
@@ -275,7 +275,7 @@ describe('overlapping collection edits without storage events', () => {
 
       if (edit === 'add') await tabA.addToCollection('c1', first);
       else await tabA.removeFromCollection('c1', 'screenshot', 's1');
-      expect(await overlappingWrite).toBe(true);
+      expect(await overlappingWrite).toBe('saved');
 
       const reloaded = await freshStore();
       expect((await reloaded.savedIn('screenshot', 's1')).map(c => c.id)).toEqual(edit === 'add' ? ['c1'] : []);
@@ -298,7 +298,7 @@ it.each(['missing', 'rejected'] as const)('preserves readable v1 data when the l
   expect((await store.savedIn('screenshot', 's1')).map(c => c.id)).toEqual(['c1']);
   await expect(store.createCollection('New')).resolves.toBeNull();
   await expect(store.deleteCollection('c1')).resolves.toBe('failed');
-  await expect(store.addToCollection('c1', shot({ id: 's2' }))).resolves.toBe(false);
+  await expect(store.addToCollection('c1', shot({ id: 's2' }))).resolves.toBe('failed');
   await expect(store.removeFromCollection('c1', 'screenshot', 's1')).resolves.toBe(false);
   expect(backing[KEY]).toBe(seed);
   expect((await store.savedIn('screenshot', 's1')).map(c => c.id)).toEqual(['c1']);
@@ -312,7 +312,7 @@ describe('legacy tabs during migration', () => {
   it('imports an old tab save made after migration, without replaying a removed item', async () => {
     const backing = installWindow({ seed: JSON.stringify([original]) });
     const tab = await freshStore();
-    await expect(tab.addToCollection('c1', modern)).resolves.toBe(true);
+    await expect(tab.addToCollection('c1', modern)).resolves.toBe('saved');
     await tab.removeFromCollection('c1', 'screenshot', 's1');
     const oldWrite = JSON.stringify([{ ...original, items: [...original.items, late] }]);
     backing[KEY] = oldWrite;
@@ -344,4 +344,68 @@ describe('legacy tabs during migration', () => {
     await expect(tab.createCollection('New')).resolves.toBeNull();
     expect(backing[RECORD_KEY]).toBe('null');
   });
+});
+
+it('같은 항목을 담은 두 컬렉션의 동시 메모 변경을 각각 보존한다', async () => {
+  installWindow();
+  const firstTab = await freshStore();
+  const first = await firstTab.createCollection('오류 사례', shot());
+  const second = await firstTab.createCollection('결제 참고', shot());
+  if (!first || !second) throw new Error('Failed to seed two collections');
+  const secondTab = await freshStore();
+
+  await expect(
+    Promise.all([
+      firstTab.updateCollectionMemo(first.id, 'screenshot', 's1', { expectedMemo: '', memo: '오류 안내 위치' }),
+      secondTab.updateCollectionMemo(second.id, 'screenshot', 's1', { expectedMemo: '', memo: '결제 버튼 문구' }),
+    ])
+  ).resolves.toEqual([{ status: 'saved' }, { status: 'saved' }]);
+  const reloaded = await freshStore();
+  await expect(reloaded.savedIn('screenshot', 's1')).resolves.toEqual([
+    { ...first, items: [shot({ memo: '오류 안내 위치' })] },
+    { ...second, items: [shot({ memo: '결제 버튼 문구' })] },
+  ]);
+});
+
+it('다른 탭에서 항목을 지운 뒤 메모를 저장해도 항목이 되살아나지 않는다', async () => {
+  installWindow();
+  const firstTab = await freshStore();
+  const first = await firstTab.createCollection('오류 사례', shot());
+  if (!first) throw new Error('Failed to seed a collection');
+  const secondTab = await freshStore();
+  await secondTab.savedIn('screenshot', 's1');
+
+  await expect(firstTab.removeFromCollection(first.id, 'screenshot', 's1')).resolves.toBe(true);
+  await expect(
+    secondTab.updateCollectionMemo(first.id, 'screenshot', 's1', { expectedMemo: '', memo: '지워진 항목' })
+  ).resolves.toEqual({ status: 'item-removed' });
+  await expect(secondTab.savedIn('screenshot', 's1')).resolves.toEqual([]);
+});
+
+it('다른 탭에서 이미 저장한 항목의 메모를 중복 추가로 덮어쓰지 않는다', async () => {
+  installWindow();
+  const firstTab = await freshStore();
+  const first = await firstTab.createCollection('오류 사례', shot({ memo: '처음 쓴 메모' }));
+  if (!first) throw new Error('Failed to seed a collection');
+  const secondTab = await freshStore();
+
+  await expect(secondTab.addToCollection(first.id, shot({ memo: '다른 탭의 새 메모' }))).resolves.toBe('already-saved');
+  await expect(secondTab.savedIn('screenshot', 's1')).resolves.toEqual([first]);
+});
+
+it('직접 추가하는 메모도 공백과 길이를 정리해 중복 저장을 판단한다', async () => {
+  installWindow();
+  const store = await freshStore();
+  const collection = await store.createCollection('오류 사례', shot({ memo: '   ' }));
+  if (!collection) throw new Error('Failed to seed a collection');
+  expect(collection.items).toEqual([shot()]);
+
+  const text = '가'.repeat(299);
+  const item = shot({ id: 's2', href: '/screenshots/s2' });
+  await expect(store.addToCollection(collection.id, { ...item, memo: '  ' + text + ' 나' })).resolves.toBe('saved');
+  await expect(store.addToCollection(collection.id, { ...item, memo: text })).resolves.toBe('saved');
+  const reloaded = await freshStore();
+  await expect(reloaded.savedIn('screenshot', item.id)).resolves.toEqual([
+    { ...collection, items: [shot(), { ...item, memo: text }] },
+  ]);
 });

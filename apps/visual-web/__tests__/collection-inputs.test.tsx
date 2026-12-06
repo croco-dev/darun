@@ -145,14 +145,14 @@ for (const surface of ['Collections', 'SaveButton'] as const) {
   });
 }
 
-it('저장 dialog는 이름 입력에 포커스하고 닫기 후 trigger로 돌려준다', async () => {
+it('저장 dialog는 메모 입력에 포커스하고 닫기 후 trigger로 돌려준다', async () => {
   await act(async () => {
     render(<SaveButton item={item} />);
   });
   const trigger = screen.getByRole('button', { name: '컬렉션에 저장' });
   trigger.focus();
   fireEvent.click(trigger);
-  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '새 컬렉션 이름' }));
+  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '메모 (선택)' }));
   fireEvent.click(screen.getByRole('button', { name: '닫기 (Esc)' }));
   expect(document.querySelector('dialog')?.open).toBe(false);
   expect(document.activeElement).toBe(trigger);
@@ -225,4 +225,126 @@ it('쓰기 차단 시 기존 원문과 이름을 보존하고 재시도하면 �
     { name: '새 참고', items: [item] },
   ]);
   expect((await savedIn(item.kind, item.id)).map(collection => collection.name)).toEqual(['새 참고']);
+});
+
+it('첫 항목과 함께 쓴 메모를 컬렉션에서 검색해 원본을 찾는다', async () => {
+  await act(async () => {
+    render(<SaveButton item={item} />);
+  });
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 저장' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '새 컬렉션 이름' }), { target: { value: '결제 참고' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '메모 (선택)' }), {
+    target: { value: '  입력란 아래 오류 안내  ' },
+  });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '만들기' })));
+  expect(persisted()).toMatchObject([{ name: '결제 참고', items: [{ ...item, memo: '입력란 아래 오류 안내' }] }]);
+
+  cleanup();
+  render(<Collections />);
+  const search = screen.getByRole('searchbox', { name: '컬렉션 항목 검색' });
+  for (const query of ['아래 오류', '결제 확인', '합성 상점']) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(screen.getByRole('link', { name: /결제 확인/ }).getAttribute('href')).toBe(item.href);
+  }
+  fireEvent.change(search, { target: { value: '없는 문구' } });
+  expect(screen.queryByRole('link', { name: /결제 확인/ })).toBeNull();
+  expect(screen.getByText('검색 결과가 없습니다.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('메모 쓰기가 실패하면 입력을 남겨 두고, 다시 저장해 빈 메모를 지운다', async () => {
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items: [{ ...item, memo: '기존 메모' }] }],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<Collections />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '결제 확인 메모 수정' }));
+  const dialog = screen.getByRole('dialog');
+  const memo = screen.getByRole('textbox', { name: '메모' });
+  fireEvent.change(memo, { target: { value: '  ' } });
+
+  const writes = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+    throw new DOMException('synthetic quota', 'QuotaExceededError');
+  });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '메모 저장' })));
+  expect(dialog).toHaveProperty('open', true);
+  expect(memo).toHaveProperty('value', '  ');
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toContain('저장하지 못했습니다');
+  expect(persisted()[0].items[0].memo).toBe('기존 메모');
+
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
+  const search = screen.getByRole('searchbox', { name: '컬렉션 항목 검색' });
+  fireEvent.change(search, { target: { value: '없는 문구' } });
+  expect(screen.getByRole('alert').textContent).toContain('저장하지 못했습니다');
+  expect(screen.getByText('불러온 항목에 검색 결과가 없습니다.')).toBeTruthy();
+
+  writes.mockRestore();
+  fireEvent.change(search, { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '결제 확인 메모 수정' }));
+  fireEvent.change(screen.getByRole('textbox', { name: '메모' }), { target: { value: '' } });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '메모 저장' })));
+  expect(dialog).toHaveProperty('open', false);
+  expect(persisted()[0].items[0]).toEqual(item);
+});
+
+it('다른 탭이 항목을 다시 담으며 쓴 메모를 확인한 뒤에만 내 초안으로 바꿀 수 있다', async () => {
+  const saveTabMemo = (memo: string) =>
+    localStorage.setItem(
+      RECORD_KEY,
+      JSON.stringify({
+        version: 1,
+        collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items: [{ ...item, memo }] }],
+        legacyKeys: [],
+      })
+    );
+
+  saveTabMemo('기존 메모');
+  await act(async () => {
+    render(<Collections />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '결제 확인 메모 수정' }));
+  const memo = screen.getByRole('textbox', { name: '메모' });
+  fireEvent.change(memo, { target: { value: '내가 입력한 문구' } });
+  saveTabMemo('다른 탭의 새 메모');
+
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '메모 저장' })));
+  expect(memo).toHaveProperty('value', '내가 입력한 문구');
+  expect(screen.getByRole('alert').textContent).toContain('다른 탭의 새 메모');
+  expect(persisted()[0].items[0].memo).toBe('다른 탭의 새 메모');
+
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: '내 메모로 저장' })));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(persisted()[0].items[0].memo).toBe('내가 입력한 문구');
+});
+
+it('마지막 항목을 제거하고 검색어를 지워도 검색창에 포커스를 유지한다', async () => {
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items: [{ ...item, memo: '오류 문구' }] }],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<Collections />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  const search = screen.getByRole('searchbox', { name: '컬렉션 항목 검색' });
+  fireEvent.change(search, { target: { value: '오류 문구' } });
+  const remove = screen.getByRole('button', { name: '결제 확인 항목을 컬렉션에서 제거' });
+  remove.focus();
+  await act(async () => fireEvent.click(remove));
+  expect(document.activeElement).toBe(search);
+  expect(screen.getByText('검색 결과가 없습니다.')).toBeTruthy();
+  fireEvent.change(search, { target: { value: '' } });
+  expect(document.activeElement).toBe(search);
 });
