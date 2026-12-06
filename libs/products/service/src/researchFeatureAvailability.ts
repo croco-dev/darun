@@ -43,14 +43,19 @@ const reenteredFeature = new RegExp(
 );
 const generalAvailabilityTransition =
   /\b(?:moved|transitioned|graduated) from (?:(?:an?|the) )?(?:(?:private|public|limited) )?beta to general availability\b/iu;
-const followsEarlierStage =
-  /\b(?:after (?:the )?(?:(?:private|public|limited) )?(?:beta|announcement|preview)|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)/iu;
+const betaQualifier = '(?:(?:private|public|limited|closed|open|invite[- ]only|invitation[- ]only) )?';
+const betaProgram = `(?:an? |the |its )?${betaQualifier}beta`;
+const afterEarlierStage = `after (?:${betaProgram}|(?:the )?${betaQualifier}(?:preview|announcement))`;
+const followsEarlierStage = new RegExp(
+  String.raw`\b(?:${afterEarlierStage}|previously announced)\b|(?:베타|예고)\s*(?:이후|를\s*거쳐)`,
+  'iu'
+);
+const earlierStageLead = new RegExp(String.raw`^${afterEarlierStage}[,\s]+`, 'iu');
+const earlierStageTail = new RegExp(`^(?:out of beta|${afterEarlierStage})$`, 'u');
 const beta =
   /\b(?:(?:private|public|limited|closed|open|invitation[- ]only|invite[- ]only) beta|(?:in|as|into|entered|started|opened) (?:an? |the )?beta|beta (?:access|testing|program|available|open|for)|early access|(?:private|public|closed|limited|invitation[- ]only) preview|(?:closed|invitation[- ]only) (?:testing|trial|pilot) (?:cohort|group|program)|preview channel|as a preview)\b|\b(?:available|accessible|offered|open|exclusive|limited|restricted) (?:only )?(?:to|for) (?:the |invited )?beta (?:testers?|participants?|users?)\b|\(\s*beta\s*\)|\bbeta\b[.!?]?$|베타|얼리\s*액세스/iu;
 const betaCapabilityLabel =
   /\b(?:is|are|remains?|stays?) (?:an? )?beta(?:[- ]only)? (?:feature|function|capability)\b/iu;
-const betaProgram =
-  '(?:an? |the |its )?(?:(?:private|public|limited|closed|open|invite[- ]only|invitation[- ]only) )?beta';
 const betaCapabilityPhase = new RegExp(
   String.raw`\b(?:in|during|as part of) (?:${betaProgram}|early access)(?: only)?(?: for [^.!?]{1,65})?[.!?]?\s*$`,
   'iu'
@@ -1980,9 +1985,7 @@ function confirmsGeneralRelease(tail: string | undefined, knownPastRelease = fal
     remaining === '' ||
     releaseDateWords.test(remaining) ||
     (knownPastRelease && releasePeriodWords.test(remaining)) ||
-    /^(?:out of beta|after (?:the )?(?:(?:private|public|limited|closed) )?(?:beta|preview|announcement))$/u.test(
-      remaining
-    ) ||
+    earlierStageTail.test(remaining) ||
     releaseUsageQualifier.test(remaining) ||
     /^with support for (?!.*\b(?:only|workspaces|customers|users|admins|administrators|partners|participants)\b).+$/u.test(
       remaining
@@ -2034,9 +2037,7 @@ function findFeatureReleaseForProduct(excerpt: string, featureName: string, prod
       .replace(leadingDate, '')
       .replace(/(?<![\d.])\b100(?:\.0+)?\s*(?:%|percent|per cent)(?= of )/giu, '100 percent');
     const text = normalizeResearchFeatureName(
-      datedClause
-        .replace(generalAvailabilityLabel, '')
-        .replace(/^after (?:the )?(?:(?:private|public|limited) )?(?:beta|preview|announcement)[,\s]+/iu, '')
+      datedClause.replace(generalAvailabilityLabel, '').replace(earlierStageLead, '')
     );
     const productSubject = ['', '의', '은', '는', '이', '가']
       .map(suffix => `${product}${suffix} `)
@@ -2571,6 +2572,26 @@ const betaParticipationFeature = new RegExp(
   'iu'
 );
 
+const closingQuote = new Map([
+  ['“', '”'],
+  ['‘', '’'],
+  ['"', '"'],
+  ["'", "'"],
+]);
+
+function hasOpenQuotation(text: string): boolean {
+  let end: string | undefined;
+  for (const match of text.matchAll(/[“”‘’"']/gu)) {
+    const mark = match[0];
+    const afterWord = /[\p{L}\p{N}]$/u.test(text.slice(0, match.index));
+    const beforeWord = /^[\p{L}\p{N}]/u.test(text.slice(match.index + 1));
+    if ((mark === '’' || mark === "'") && afterWord && beforeWord) continue;
+    if (end === mark) end = undefined;
+    else if (!end && !(afterWord && (mark === '"' || mark === "'"))) end = closingQuote.get(mark);
+  }
+  return end !== undefined;
+}
+
 function sourceContexts(
   anchor: ResearchAvailabilityAnchor,
   source: NormalizedResearchSource,
@@ -2667,7 +2688,8 @@ function sourceContexts(
         unambiguousCitation &&
         index > 0 &&
         /^we\b/iu.test(normalizeDayFirstDate(part).replace(leadingDate, '')) &&
-        namesFeature(parts[index - 1]!, true)
+        namesFeature(parts[index - 1]!, true) &&
+        !hasOpenQuotation(text.slice(0, segment.index))
       );
     });
     const releaseProofs = parts.map((part, index) => {

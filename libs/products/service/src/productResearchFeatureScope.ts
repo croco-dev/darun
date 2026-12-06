@@ -93,8 +93,12 @@ function githubPath(url: URL): string[] {
 }
 
 function isGitHubRepositoryPublication(url: URL): boolean {
-  const page = githubPath(url)[2];
-  return page === undefined || page === 'releases';
+  const [, , page, ref, ...filePath] = githubPath(url);
+  if (page === undefined || page === 'releases') return true;
+  if (page !== 'blob' || !ref || filePath.length === 0) return false;
+  if (ref === 'refs') return filePath[0] === 'heads' && filePath.length >= 3;
+  // A named repository ref identifies published files without relying on a network-wide object ID.
+  return /^[a-z0-9_.-]+$/u.test(ref) && !/^[0-9a-f]{4,}$/u.test(ref);
 }
 
 function pathProductName(segment: string | undefined): string {

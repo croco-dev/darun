@@ -2881,13 +2881,24 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
-    it('recognizes a dated general release that explicitly follows a named beta stage', () => {
-      const original = 'On April 2, 2020, Linear released CSV export to all customers after the private beta.';
-      const result = draft([{ original: beta }, { original }]);
-      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
-      const stillRestricted = `${original} CSV export requires an invitation.`;
-      expect(draft([{ original: beta }, { original: stillRestricted, excerpt: original }]).features).toEqual([]);
+    it.each(['“”', '‘’', '""', "''"])('keeps first-person speech inside a continuing quotation held (%s)', marks => {
+      const earlierSpeech = 'Linear CSV export entered private beta on March 15, 2020.';
+      const releaseSpeech = 'On April 2, 2020, we released CSV export to all customers.';
+      const original = `${marks[0]}${earlierSpeech} ${releaseSpeech}${marks[1]}`;
+      const result = draft([{ original, excerpt: releaseSpeech, reportedProducts: [] }]);
+      expect(result.features).toEqual([]);
     });
+
+    it.each(['private', 'closed', 'invitation-only', 'invite-only'])(
+      'recognizes a dated general release that explicitly follows a named beta stage (%s)',
+      priorPhase => {
+        const original = `On April 2, 2020, Linear released CSV export to all customers after the ${priorPhase} beta.`;
+        const result = draft([{ original: beta }, { original }]);
+        expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: original } });
+        const stillRestricted = `${original} CSV export requires an invitation.`;
+        expect(draft([{ original: beta }, { original: stillRestricted, excerpt: original }]).features).toEqual([]);
+      }
+    );
 
     it('rejects a primary availability citation that contradicts the actual release scope', () => {
       const original = 'On April 2, 2020, Linear CSV export became generally available on iOS only.';
@@ -6306,6 +6317,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
       hasOtherBeta: false,
       eligible: false,
     },
+    ...['HEAD', 'main'].map(ref => ({
+      repositoryHost: 'https://github.com/',
+      path: 'target-owner/board',
+      releasePath: 'target-owner/board',
+      releaseSuffix: `/blob/${ref}/CHANGELOG.md`,
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: true,
+    })),
     {
       repositoryHost: 'https://github.com/',
       path: 'Target-Owner/Board/blob/main/README.md',
