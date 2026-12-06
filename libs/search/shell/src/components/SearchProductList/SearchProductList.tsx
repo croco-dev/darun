@@ -7,6 +7,7 @@ import { ProductCard, getCategoryIcon } from '@darun/products-shell';
 import {
   CompactCategoriesForSearchProductListDocument,
   CompactTrendingPreviewForSearchProductListDocument,
+  SearchProductsOnSearchProductListDocument,
 } from '@darun/provider-graphql';
 import { Button, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
@@ -14,6 +15,7 @@ import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense, useRef, type MouseEvent } from 'react';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
+import { convertKoreanKeyboard } from './convertKoreanKeyboard';
 import { SearchProduct, useSearchProductList, useSearchProductListQuery } from './useSearchProductList';
 
 const POPULAR_QUERIES: Record<string, string[]> = {
@@ -110,6 +112,7 @@ function EmptySearchResults({ query }: { query: string }) {
   const t = useTranslations('Search');
   const locale = useLocale();
   const popularQueries = POPULAR_QUERIES[locale] ?? POPULAR_QUERIES.ko;
+  const candidate = convertKoreanKeyboard(query);
   const categoriesQuery = useQuery(CompactCategoriesForSearchProductListDocument, {
     variables: { first: 4, locale },
   });
@@ -140,9 +143,12 @@ function EmptySearchResults({ query }: { query: string }) {
           <p className="text-xl font-bold leading-tight text-dark-900 break-words [word-break:keep-all] sm:text-2xl">
             {getNoResultsMessage()}
           </p>
-          <p className="text-sm text-dark-600 break-words [word-break:keep-all] sm:text-base">
-            {t('list.empty.description')}
-          </p>
+          <div>
+            <p className="text-sm text-dark-600 break-words [word-break:keep-all] sm:text-base">
+              {t('list.empty.description')}
+            </p>
+            {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
+          </div>
         </div>
       </div>
 
@@ -255,6 +261,38 @@ function EmptySearchResults({ query }: { query: string }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
+  const locale = useLocale();
+  const t = useTranslations('Search');
+  const { data, dataState, error, loading } = useQuery(SearchProductsOnSearchProductListDocument, {
+    // The Korean locale returns the original product names used by the search index.
+    variables: { query: candidate, locale: 'ko' },
+    fetchPolicy: 'no-cache',
+    context: { queryDeduplication: false },
+  });
+  const normalizedCandidate = candidate.toLowerCase();
+  const match =
+    dataState === 'complete' && !loading && !error
+      ? data.searchProducts.find(product => product.name.trim().normalize().toLowerCase() === normalizedCandidate)
+      : undefined;
+
+  return (
+    <div aria-live="polite">
+      {match && (
+        <Link
+          href={`/${locale}/search/product?query=${encodeURIComponent(match.name)}`}
+          prefetch={false}
+          className="mt-3 inline-flex min-h-11 max-w-full items-center justify-center rounded-xl border border-dark-150 bg-white px-4 py-2 text-sm font-semibold break-words text-dark-900 shadow-button transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+        >
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {t('list.empty.keyboardCorrection', { query: match.name })}
+          </span>
+        </Link>
+      )}
     </div>
   );
 }

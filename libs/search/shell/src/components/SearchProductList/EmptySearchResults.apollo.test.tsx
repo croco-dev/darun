@@ -13,7 +13,7 @@ vi.mock('@darun/analytics-client', () => ({
 }));
 vi.mock('next-intl', () => ({
   useLocale: () => 'ko',
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string, values?: { query: string }) => (values ? `${key} ${values.query}` : key),
 }));
 vi.mock('@darun/utils-router', () => ({
   Link: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
@@ -70,6 +70,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   let client: ApolloClient;
   const requests: {
     name: string;
+    query?: string;
     resolve: (data: Record<string, unknown>) => void;
     reject: (graphql: boolean) => void;
   }[] = [];
@@ -86,6 +87,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
           new Observable(observer => {
             requests.push({
               name: operation.operationName ?? '',
+              query: operation.variables.query,
               resolve: data => {
                 observer.next({ data });
                 observer.complete();
@@ -110,18 +112,22 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     container.remove();
   });
 
-  async function render(count = 0) {
+  async function start(query: string) {
     await act(async () =>
       root.render(
         <ApolloProvider client={client}>
           <RouteBoundary>
             <Suspense fallback={<p>main loading</p>}>
-              <SearchProductList query="missing" />
+              <SearchProductList query={query} />
             </Suspense>
           </RouteBoundary>
         </ApolloProvider>
       )
     );
+  }
+
+  async function render(count = 0, query = 'missing') {
+    await start(query);
     await act(async () => requests[0].resolve({ searchProducts: count ? [product] : [] }));
   }
 
@@ -183,9 +189,57 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   });
 
   it('does not request suggestions for a nonempty main result', async () => {
-    await render(1);
+    await render(1, 'shtus');
     expect(container.textContent).toContain('Orbit');
     expect(requests.map(request => request.name)).toEqual([search]);
+  });
+
+  function correctionLink() {
+    return [...container.querySelectorAll('a')].find(link =>
+      link.textContent?.includes('list.empty.keyboardCorrection')
+    );
+  }
+
+  it('offers a link to the exact public name only after the original search completes empty', async () => {
+    await start('shtus');
+    expect(requests.map(request => request.query)).toEqual(['shtus']);
+    await act(async () => requests[0].resolve({ searchProducts: [] }));
+    expect(container.textContent).toContain('list.empty.noResults shtus');
+    expect(correctionLink()).toBeUndefined();
+
+    const candidate = requests.find(request => request.query === '노션');
+    expect(candidate).toBeDefined();
+    await act(async () => candidate!.resolve({ searchProducts: [{ ...product, name: '노션' }] }));
+
+    expect(container.textContent).toContain('list.empty.noResults shtus');
+    expect(correctionLink()?.getAttribute('href')).toBe('/ko/search/product?query=%EB%85%B8%EC%85%98');
+  });
+
+  it.each(['no match', 'fuzzy match', 'lookup failure'])('keeps the original empty results after %s', async outcome => {
+    await render(0, 'shtus');
+    const candidate = requests.find(request => request.query === '노션');
+    expect(candidate).toBeDefined();
+
+    await act(async () => {
+      if (outcome === 'lookup failure') candidate!.reject(true);
+      else candidate!.resolve({ searchProducts: outcome === 'fuzzy match' ? [{ ...product, name: '노션 도구' }] : [] });
+    });
+
+    expectStaticResults();
+    expect(correctionLink()).toBeUndefined();
+  });
+
+  it('keeps a main search error on the route failure path without a correction lookup', async () => {
+    await start('shtus');
+    const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await act(async () => requests[0].reject(true));
+      expect(container.textContent).toContain('route failure');
+      expect(requests.map(request => request.query)).toEqual(['shtus']);
+      expect(correctionLink()).toBeUndefined();
+    } finally {
+      loggedError.mockRestore();
+    }
   });
 
   it('distinguishes successful empty suggestions from loading and failure', async () => {
