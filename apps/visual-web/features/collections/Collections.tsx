@@ -108,7 +108,9 @@ function SavedCard({
         </div>
       </Link>
       {item.memo ? (
-        <p className="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-dark-700">{item.memo}</p>
+        <p data-sentry-block className="mt-2 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap text-dark-700">
+          {item.memo}
+        </p>
       ) : null}
       <div className="flex flex-wrap justify-end">
         <button
@@ -242,9 +244,14 @@ export function Collections() {
   const [draft, setDraft] = useState('');
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
-  const [memoEditor, setMemoEditor] = useState<{ collectionId: string; item: SavedItem; draft: string } | null>(null);
+  const [memoEditor, setMemoEditor] = useState<{
+    collectionId: string;
+    item: SavedItem;
+    expectedMemo: string;
+    draft: string;
+  } | null>(null);
   const [savingMemo, setSavingMemo] = useState(false);
-  const [memoSaveFailed, setMemoSaveFailed] = useState(false);
+  const [memoSaveError, setMemoSaveError] = useState<{ message: string; currentMemo?: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const memoTriggerRef = useRef<HTMLButtonElement>(null);
   const memoTitleId = useId();
@@ -281,21 +288,36 @@ export function Collections() {
 
   const onEditMemo: OnEditMemo = (collectionId, item, trigger) => {
     memoTriggerRef.current = trigger;
-    setMemoSaveFailed(false);
-    setMemoEditor({ collectionId, item, draft: item.memo ?? '' });
+    setMemoSaveError(null);
+    const memo = item.memo ?? '';
+    setMemoEditor({ collectionId, item, expectedMemo: memo, draft: memo });
   };
 
   const saveMemo = async () => {
     if (!memoEditor || savingMemo) return;
     setSavingMemo(true);
-    setMemoSaveFailed(false);
+    setMemoSaveError(null);
     try {
-      const { collectionId, item, draft: memo } = memoEditor;
-      if (await updateCollectionMemo(collectionId, item.kind, item.id, memo)) {
-        setMemoEditor(null);
-        setAnnouncement({ message: memo.trim() ? '메모를 저장했습니다.' : '메모를 지웠습니다.' });
-      } else {
-        setMemoSaveFailed(true);
+      const { collectionId, item, expectedMemo, draft: memo } = memoEditor;
+      const result = await updateCollectionMemo(collectionId, item.kind, item.id, { expectedMemo, memo });
+      switch (result.status) {
+        case 'saved':
+          setMemoEditor(null);
+          setAnnouncement({ message: memo.trim() ? '메모를 저장했습니다.' : '메모를 지웠습니다.' });
+          break;
+        case 'changed':
+          setMemoEditor({ ...memoEditor, expectedMemo: result.currentMemo });
+          setMemoSaveError({
+            message: '다른 탭에서 메모가 바뀌었습니다. 현재 메모를 확인한 뒤 다시 저장할 수 있습니다.',
+            currentMemo: result.currentMemo,
+          });
+          break;
+        case 'item-removed':
+          setMemoSaveError({ message: '항목이 삭제되어 메모를 저장하지 못했습니다.' });
+          break;
+        case 'failed':
+          setMemoSaveError({ message: '메모를 저장하지 못했습니다.' });
+          break;
       }
     } finally {
       setSavingMemo(false);
@@ -364,6 +386,7 @@ export function Collections() {
           <input
             ref={searchRef}
             id={searchId}
+            data-sentry-block
             type="search"
             value={query}
             onChange={event => setQuery(event.target.value)}
@@ -382,11 +405,11 @@ export function Collections() {
           컬렉션을 불러오는 중입니다.
         </p>
       ) : term && visible.length === 0 ? (
-        storageError ? null : (
+        !storageError || total > 0 ? (
           <p role="status" className="rounded-xl bg-surface-100 px-4 py-8 text-center text-sm text-dark-600">
-            검색 결과가 없습니다.
+            {storageError ? '불러온 항목에 검색 결과가 없습니다.' : '검색 결과가 없습니다.'}
           </p>
-        )
+        ) : null
       ) : collections.length === 0 && !storageError ? (
         <div className="flex flex-col items-center gap-2 rounded-xl bg-surface-100 px-6 py-16 text-center">
           <p className="text-base font-semibold text-dark-900">저장한 컬렉션이 없습니다.</p>
@@ -438,6 +461,7 @@ export function Collections() {
             </label>
             <textarea
               id={memoInputId}
+              data-sentry-block
               value={memoEditor.draft}
               readOnly={savingMemo}
               onChange={event => setMemoEditor({ ...memoEditor, draft: event.target.value })}
@@ -445,10 +469,15 @@ export function Collections() {
               rows={4}
               className="w-full resize-y rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
             />
-            {memoSaveFailed ? (
-              <p role="alert" className="rounded-lg bg-surface-100 px-3 py-2 text-sm text-dark-700">
-                {storageError ?? '메모를 저장하지 못했습니다.'}
-              </p>
+            {memoSaveError ? (
+              <div role="alert" className="rounded-lg bg-surface-100 px-3 py-2 text-sm text-dark-700">
+                <p>{storageError ?? memoSaveError.message}</p>
+                {memoSaveError.currentMemo !== undefined ? (
+                  <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                    현재 메모 <span data-sentry-block>{memoSaveError.currentMemo || '없음'}</span>
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
               <button
@@ -464,7 +493,7 @@ export function Collections() {
                 aria-disabled={savingMemo}
                 className="min-h-11 rounded-lg bg-dark-900 px-3 text-sm font-semibold text-white aria-disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
               >
-                {savingMemo ? '저장 중' : '메모 저장'}
+                {savingMemo ? '저장 중' : memoSaveError?.currentMemo !== undefined ? '내 메모로 저장' : '메모 저장'}
               </button>
             </div>
           </form>

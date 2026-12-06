@@ -155,7 +155,7 @@ function decodeCollections(list: unknown[]): CollectionData {
       const items: SavedItem[] = [];
       for (const item of entry.items) {
         const key = `${item.kind}:${item.id}`;
-        if (seenItems.has(key) || !isSafeItem(item)) {
+        if (seenItems.has(key) || !isSafeItem(item) || (item.memo?.length ?? 0) > COLLECTION_MEMO_MAX_LENGTH) {
           dropped = true;
           continue;
         }
@@ -424,7 +424,7 @@ export function useCollections(): StoreSnapshot {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
-export function withCollectionMemo(item: SavedItem, memo: string): SavedItem {
+function withCollectionMemo(item: SavedItem, memo: string): SavedItem {
   const trimmed = memo.trim().slice(0, COLLECTION_MEMO_MAX_LENGTH);
   if (trimmed) return { ...item, memo: trimmed };
   const withoutMemo = { ...item };
@@ -449,7 +449,7 @@ export async function createCollection(name: string, initialItem?: SavedItem): P
       id,
       name: trimmed.slice(0, 60),
       createdAt: Date.now(),
-      items: initialItem === undefined ? [] : [initialItem],
+      items: initialItem === undefined ? [] : [withCollectionMemo(initialItem, initialItem.memo ?? '')],
     };
     await persist(current, [...current.collections, collection]);
     return collection;
@@ -470,41 +470,53 @@ export function deleteCollection(id: string, { onlyIfEmpty = false } = {}) {
   });
 }
 
-export async function addToCollection(collectionId: string, item: SavedItem): Promise<boolean> {
-  if (!isSavedItem(item) || !isSafeItem(item)) return false;
-  return withCollectionWrite(false, async current => {
+type AddToCollectionResult = 'saved' | 'already-saved' | 'collection-removed' | 'failed';
+
+export async function addToCollection(collectionId: string, item: SavedItem): Promise<AddToCollectionResult> {
+  if (!isSavedItem(item) || !isSafeItem(item)) return 'failed';
+  const toSave = withCollectionMemo(item, item.memo ?? '');
+  return withCollectionWrite<AddToCollectionResult>('failed', async current => {
     const collection = current.collections.find(c => c.id === collectionId);
     if (!collection) {
-      setSnapshot({
-        ...current,
-        storageError: '컬렉션이 삭제되어 항목을 저장하지 못했습니다.',
-      });
-      return false;
-    }
-    const existing = collection.items.find(i => i.kind === item.kind && i.id === item.id);
-    if (existing) {
-      if (item.memo && item.memo !== existing.memo) {
-        setSnapshot({ ...current, storageError: '이미 저장된 항목입니다. 전체 보기에서 메모를 수정할 수 있습니다.' });
-        return false;
-      }
       setSnapshot(current);
-      return true;
+      return 'collection-removed';
+    }
+    const existing = collection.items.find(i => i.kind === toSave.kind && i.id === toSave.id);
+    if (existing) {
+      setSnapshot(current);
+      return toSave.memo && toSave.memo !== existing.memo ? 'already-saved' : 'saved';
     }
     await persist(
       current,
-      current.collections.map(c => (c === collection ? { ...c, items: [...c.items, item] } : c))
+      current.collections.map(c => (c === collection ? { ...c, items: [...c.items, toSave] } : c))
     );
-    return true;
+    return 'saved';
   });
 }
 
-export function updateCollectionMemo(collectionId: string, kind: SavedItemKind, id: string, memo: string) {
-  return withCollectionWrite(false, async current => {
+type MemoUpdateResult =
+  | { status: 'saved' }
+  | { status: 'failed' }
+  | { status: 'item-removed' }
+  | { status: 'changed'; currentMemo: string };
+
+export function updateCollectionMemo(
+  collectionId: string,
+  kind: SavedItemKind,
+  id: string,
+  { expectedMemo, memo }: { expectedMemo: string; memo: string }
+) {
+  return withCollectionWrite<MemoUpdateResult>({ status: 'failed' }, async current => {
     const collection = current.collections.find(c => c.id === collectionId);
     const item = collection?.items.find(i => i.kind === kind && i.id === id);
     if (!collection || !item) {
-      setSnapshot({ ...current, storageError: '항목이 삭제되어 메모를 저장하지 못했습니다.' });
-      return false;
+      setSnapshot(current);
+      return { status: 'item-removed' };
+    }
+    const currentMemo = item.memo ?? '';
+    if (currentMemo !== expectedMemo) {
+      setSnapshot(current);
+      return { status: 'changed', currentMemo };
     }
 
     const updated = withCollectionMemo(item, memo);
@@ -514,7 +526,7 @@ export function updateCollectionMemo(collectionId: string, kind: SavedItemKind, 
         c === collection ? { ...c, items: c.items.map(i => (i === item ? updated : i)) } : c
       )
     );
-    return true;
+    return { status: 'saved' };
   });
 }
 

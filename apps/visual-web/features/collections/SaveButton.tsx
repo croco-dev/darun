@@ -9,7 +9,6 @@ import {
   createCollection,
   removeFromCollection,
   useCollections,
-  withCollectionMemo,
 } from './collectionStore';
 
 export interface SaveItemInput {
@@ -26,7 +25,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [memo, setMemo] = useState('');
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const titleId = useId();
   const memoId = useId();
@@ -38,12 +37,12 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
     if (loading || writing || draft.trim() === '') return;
     setWriting(true);
     try {
-      setSaveFailed(false);
-      if (await createCollection(draft, withCollectionMemo(item, memo))) {
+      setSaveError(null);
+      if (await createCollection(draft, { ...item, memo })) {
         setDraft('');
         setMemo('');
       } else {
-        setSaveFailed(true);
+        setSaveError('항목을 저장하지 못했습니다.');
       }
     } finally {
       setWriting(false);
@@ -54,10 +53,13 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
     if (writing) return;
     setWriting(true);
     try {
-      setSaveFailed(false);
+      setSaveError(null);
       if (checked) {
-        if (await addToCollection(collectionId, withCollectionMemo(item, memo))) setMemo('');
-        else setSaveFailed(true);
+        const result = await addToCollection(collectionId, { ...item, memo });
+        if (result === 'saved') setMemo('');
+        if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
+        if (result === 'collection-removed') setSaveError('컬렉션이 삭제되어 항목을 저장하지 못했습니다.');
+        if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');
       } else {
         await removeFromCollection(collectionId, item.kind, item.id);
       }
@@ -96,9 +98,9 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
           <p className="mt-2 mb-5 text-xs leading-relaxed text-dark-600">
             이 브라우저에만 저장됩니다. 계정과 동기화되지 않습니다.
           </p>
-          {storageError || saveFailed ? (
+          {storageError || saveError ? (
             <p role="alert" className="rounded-lg bg-surface-100 px-2.5 py-2 text-xs text-dark-600">
-              {storageError ?? '항목을 저장하지 못했습니다.'}
+              {storageError ?? saveError}
             </p>
           ) : null}
           <div className="mb-3">
@@ -107,6 +109,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             </label>
             <textarea
               id={memoId}
+              data-sentry-block
               value={memo}
               readOnly={writing}
               onChange={event => setMemo(event.target.value)}
