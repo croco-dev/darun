@@ -176,6 +176,28 @@ it('이름에 설명의 단어가 모두 들어 있어도 같은 요약을 가�
   expect(within(proposal(0)).getByRole('button', { name: '문서 편집 수정 대상으로 선택' })).toBeTruthy();
 });
 
+it('이름에 일반적인 수식어가 붙어도 요약이 구체적으로 겹치는 기능을 추천한다', async () => {
+  const { proposal } = await mount(
+    [
+      {
+        id: 'document-edit',
+        name: '실시간 문서 편집',
+        summary: '여러 사람이 같은 문서를 동시에 편집합니다.',
+      },
+      {
+        id: 'edit-settings',
+        name: '실시간 문서 편집 기능',
+        summary: '관리자가 편집 이력의 보존 기간과 권한을 구성합니다.',
+      },
+    ],
+    [{ name: '실시간 문서 편집 도구', summary: '팀원이 같은 문서를 동시에 편집할 수 있습니다.' }]
+  );
+  const candidates = within(proposal(0)).getByRole('list', { name: '비교할 기존 기능 후보' });
+
+  expect(within(candidates).getAllByRole('listitem')).toHaveLength(1);
+  expect(within(candidates).getByRole('button', { name: '실시간 문서 편집 수정 대상으로 선택' })).toBeTruthy();
+});
+
 it('이름 표현과 요약의 어순이 달라도 같은 기존 기능을 비교할 수 있다', async () => {
   const { proposal } = await mount(
     [{ id: 'collaboration', name: '공동 편집', summary: '실시간 공동 편집을 지원합니다.' }],
@@ -255,6 +277,15 @@ it.each([
   const { proposal } = await mount(
     [{ id: 'png-to-pdf', name: existingName, summary: 'PNG를 PDF로 변환합니다.' }],
     [{ name: proposalName, summary: 'PDF를 PNG로 변환합니다.' }]
+  );
+
+  expect(within(proposal(0)).queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();
+});
+
+it('이름에 일반적인 수식어가 붙어도 정반대 동작의 기능은 추천하지 않는다', async () => {
+  const { proposal } = await mount(
+    [{ id: 'allow', name: '외부 접근 제한 도구', summary: '외부 팀의 공유 문서 접근을 기본적으로 허용합니다.' }],
+    [{ name: '외부 접근 제한', summary: '외부 팀의 공유 문서 접근을 기본적으로 허용하지 않습니다.' }]
   );
 
   expect(within(proposal(0)).queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();

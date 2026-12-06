@@ -51,13 +51,7 @@ function explicitConversionDirection(summary: string) {
   return from && to && from !== to ? { from, to } : undefined;
 }
 
-function summariesConflict(
-  proposalSummary: string,
-  summary: string,
-  equivalentNames: boolean,
-  proposalDirection: ReturnType<typeof explicitConversionDirection>
-) {
-  if (equivalentNames && proposalSummary && summary && summary !== proposalSummary) return true;
+function hasReversedConversion(proposalDirection: ReturnType<typeof explicitConversionDirection>, summary: string) {
   if (!proposalDirection) return false;
   const direction = explicitConversionDirection(summary);
   return direction?.from === proposalDirection.to && direction.to === proposalDirection.from;
@@ -67,6 +61,10 @@ function nameTermsForComparison(name: string[]) {
   const terms = name.map(summaryStem);
   const specificTerms = terms.filter(word => !genericNameWords.has(word));
   return new Set(specificTerms.length ? specificTerms : terms);
+}
+
+function sameTerms(reference: Set<string>, candidate: Set<string>) {
+  return candidate.size > 0 && candidate.size === reference.size && [...candidate].every(word => reference.has(word));
 }
 
 function summaryWords(summary: string) {
@@ -107,6 +105,20 @@ function commonWords(reference: string[], other: string[]) {
   return [...new Set(reference.filter(word => word.length >= 2 && otherWords.has(word)))];
 }
 
+function nameSupportedBySummary(
+  nameMatches: string[],
+  summaryMatches: string[],
+  distinctSummaryMatches: string[],
+  closeNames: boolean
+) {
+  if (nameMatches.length > 0 && distinctSummaryMatches.length > 0) return true;
+  if (!closeNames) return false;
+  return (
+    nameMatches.length >= 2 ||
+    summaryMatches.some(word => nameMatches.includes(word) || nameMatches.includes(summaryStem(word)))
+  );
+}
+
 export function suggestFeatureMatches(proposal: FeatureText, features: ExistingFeature[]) {
   const proposalLabel = normalizedText(proposal.name);
   const proposalName = words(proposalLabel);
@@ -122,16 +134,11 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
       const label = normalizedText(feature.name);
       const name = words(label);
       const summaryText = normalizedSummary(feature.summary);
+      if (hasReversedConversion(proposalDirection, summaryText)) return [];
+
       const sameName = label.length > 0 && label === proposalLabel;
       const roleWords = name.filter(word => !genericNameWords.has(word));
-      const nameTerms = nameTermsForComparison(name);
-      const sameNameWords =
-        nameTerms.size > 0 &&
-        nameTerms.size === proposalNameTerms.size &&
-        [...nameTerms].every(word => proposalNameTerms.has(word));
-      if (summariesConflict(proposalSummaryText, summaryText, sameName || sameNameWords, proposalDirection)) {
-        return [];
-      }
+      const sameNameWords = sameName || sameTerms(proposalNameTerms, nameTermsForComparison(name));
 
       const summary = summaryWords(summaryText);
       const nameMatches = commonWords(proposalName, name);
@@ -151,6 +158,21 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
 
       const shorterSummarySize = Math.min(proposalSummarySize, summarySize);
       const similarSummary = summaryMatches.length >= 2 && summaryMatches.length * 2 >= shorterSummarySize;
+      const rephrasedSummary =
+        similarSummary &&
+        distinctSummaryMatches.length >= 2 &&
+        [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1) &&
+        !sameTerms(new Set(proposalName), new Set(name));
+      if (
+        sameNameWords &&
+        proposalSummaryText &&
+        summaryText &&
+        summaryText !== proposalSummaryText &&
+        !rephrasedSummary
+      ) {
+        return [];
+      }
+
       const specificNameMatches = nameMatches.filter(word => !genericNameWords.has(word));
       const shorterNameSize = Math.min(new Set(proposalRoleWords).size, new Set(roleWords).size);
       const lastNameWord = roleWords.at(-1);
@@ -158,12 +180,8 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
         lastNameWord === proposalRoleWords.at(-1) && specificNameMatches.includes(lastNameWord ?? '');
       const closeNames =
         (sharedNameEnding || specificNameMatches.length >= 2) && specificNameMatches.length * 2 >= shorterNameSize;
-      const sharedRole = summaryMatches.some(
-        word => specificNameMatches.includes(word) || specificNameMatches.includes(summaryStem(word))
-      );
       const similarName = hasBothSummaries
-        ? (specificNameMatches.length > 0 && distinctSummaryMatches.length > 0) ||
-          (closeNames && (sharedRole || specificNameMatches.length >= 2))
+        ? nameSupportedBySummary(specificNameMatches, summaryMatches, distinctSummaryMatches, closeNames)
         : closeNames;
 
       if (!sameName && !similarName && !sameSummary && !similarSummary) return [];
