@@ -7723,7 +7723,7 @@ describe('ProductResearchService.executeResearch', () => {
     ['기존 서비스 재조사', ['Developed by Linear Orbit Inc.'], [], 'product-1'],
   ] as const)(
     '%s이면 기존 회사 검색을 유지한다',
-    async (_case, extraSnippets, otherSources, refreshProductId, officialUrl = 'https://linear.app/') => {
+    async (_case, extraSnippets, otherSources, refreshProductId, officialUrl: string = 'https://linear.app/') => {
       const payload = { ...llmPayload(), summary: null, summaryAnchors: [], features: [] };
       const deps = executeDeps(stableFixture({ payload }));
       deps.jobRepository.claimJob.mockResolvedValue({
