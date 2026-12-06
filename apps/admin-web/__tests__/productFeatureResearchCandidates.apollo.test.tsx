@@ -334,6 +334,31 @@ it('이름에 일반적인 수식어가 붙어도 정반대 동작의 기능은 
 });
 
 it.each([
+  ['알림 전달', '알림 전달', '관리자가 팀원에게 알림을 보냅니다.', '팀원이 관리자에게 알림을 보냅니다.'],
+  ['알림 전달', '알림 전달 기능', '관리자가 팀원에게 알림을 보냅니다.', '팀원이 관리자에게 알림을 보냅니다.'],
+  ['사용자 차단', '사용자 차단', '관리자가 팀원을 차단합니다.', '팀원이 관리자를 차단합니다.'],
+])(
+  '이름 %s과 %s의 요약에서 주체와 대상이 바뀌면 서로 다른 기능으로 구분한다',
+  async (name, newName, oldSummary, newSummary) => {
+    const { proposal } = await mount(
+      [{ id: 'reverse', name, summary: oldSummary }],
+      [{ name: newName, summary: newSummary }]
+    );
+
+    expect(within(proposal(0)).queryByRole('list', { name: '비교할 기존 기능 후보' })).toBeNull();
+  }
+);
+
+it('발신자와 수신자의 역할이 같으면 요약의 어순이 달라도 후보로 표시한다', async () => {
+  const { proposal } = await mount(
+    [{ id: 'notification', name: '알림 전달', summary: '관리자가 팀원에게 알림을 보냅니다.' }],
+    [{ name: '알림 전달', summary: '팀원에게 관리자가 알림을 보냅니다.' }]
+  );
+
+  expect(within(proposal(0)).getByRole('button', { name: '알림 전달 수정 대상으로 선택' })).toBeTruthy();
+});
+
+it.each([
   ['PDF에서 PNG로 변환', 'PNG에서 PDF로 변환'],
   ['PNG 이미지 변환', 'PDF 형식 변환'],
 ])('제안 %s과 기존 기능 %s의 변환 방향을 요약에서 비교한다', async (name, reverseName) => {

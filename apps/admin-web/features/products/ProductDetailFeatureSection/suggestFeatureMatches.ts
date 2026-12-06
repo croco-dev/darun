@@ -1,6 +1,7 @@
 export type FeatureText = { name: string; summary: string | null };
 
 type ExistingFeature = FeatureText & { id: string };
+type Direction = { from: string; to: string };
 
 const trailingSummaryEnding =
   /^([\p{L}\p{N}]{2,}?)(?:합니다|하[는며고기]|해서|할|에서|으로|에게|부터|까지|[을를은는이가과와에로도])$/u;
@@ -51,7 +52,7 @@ function summaryStem(word: string) {
   return word.replace(trailingSummaryEnding, '$1');
 }
 
-function explicitConversionDirection(summary: string) {
+function explicitConversionDirection(summary: string): Direction | undefined {
   const sourceFirst = [...summary.matchAll(sourceFirstConversion)];
   const targetFirst = [...summary.matchAll(targetFirstConversion)];
   if (sourceFirst.length + targetFirst.length !== 1) return undefined;
@@ -60,10 +61,21 @@ function explicitConversionDirection(summary: string) {
   return from && to && from !== to ? { from, to } : undefined;
 }
 
-function hasReversedConversion(proposalDirection: ReturnType<typeof explicitConversionDirection>, summary: string) {
-  if (!proposalDirection) return false;
-  const direction = explicitConversionDirection(summary);
-  return direction?.from === proposalDirection.to && direction.to === proposalDirection.from;
+function markedParticipants(terms: string[], marker: RegExp) {
+  return terms.flatMap(word => word.match(marker)?.[1] ?? []);
+}
+
+function explicitParticipantDirection(terms: string[]): Direction | undefined {
+  const actors = markedParticipants(terms, /^([\p{L}\p{N}]{2,})[이가]$/u);
+  if (actors.length !== 1) return undefined;
+  const recipients = markedParticipants(terms, /^([\p{L}\p{N}]{2,}?)(?:에게|한테|께)$/u);
+  const targets = recipients.length ? recipients : markedParticipants(terms, /^([\p{L}\p{N}]{2,})[을를]$/u);
+  if (targets.length !== 1 || actors[0] === targets[0]) return undefined;
+  return { from: actors[0]!, to: targets[0]! };
+}
+
+function hasReversedDirection(proposal: Direction | undefined, candidate: Direction | undefined) {
+  return proposal !== undefined && candidate?.from === proposal.to && candidate.to === proposal.from;
 }
 
 function nameTermsForComparison(name: string[]) {
@@ -76,9 +88,9 @@ function sameTerms(reference: Set<string>, candidate: Set<string>) {
   return candidate.size > 0 && candidate.size === reference.size && [...candidate].every(word => reference.has(word));
 }
 
-function summaryWords(summary: string) {
+function summaryWords(words: string[]) {
   const terms = new Map<string, string>();
-  for (const word of words(summary)) {
+  for (const word of words) {
     const stem = summaryStem(word);
     if (word.length >= 2 && !genericSummaryWords.has(word) && !genericSummaryWords.has(stem)) {
       terms.set(word, stem);
@@ -146,7 +158,9 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
   const proposalNameTerms = nameTermsForComparison(proposalName);
   const proposalSummaryText = normalizedSummary(proposal.summary);
   const proposalDirection = explicitConversionDirection(proposalSummaryText);
-  const proposalSummary = summaryWords(proposalSummaryText);
+  const proposalSummaryTokens = words(proposalSummaryText);
+  const proposalParticipants = explicitParticipantDirection(proposalSummaryTokens);
+  const proposalSummary = summaryWords(proposalSummaryTokens);
   const proposalSummarySize = proposalSummary.size;
 
   return features
@@ -154,13 +168,19 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
       const label = normalizedText(feature.name);
       const name = words(label);
       const summaryText = normalizedSummary(feature.summary);
-      if (hasReversedConversion(proposalDirection, summaryText)) return [];
+      const summaryTokens = words(summaryText);
+      if (
+        hasReversedDirection(proposalDirection, explicitConversionDirection(summaryText)) ||
+        hasReversedDirection(proposalParticipants, explicitParticipantDirection(summaryTokens))
+      ) {
+        return [];
+      }
 
       const sameName = label.length > 0 && label === proposalLabel;
       const roleWords = name.filter(word => !genericNameWords.has(word));
       const sameNameWords = sameName || sameTerms(proposalNameTerms, nameTermsForComparison(name));
 
-      const summary = summaryWords(summaryText);
+      const summary = summaryWords(summaryTokens);
       const nameMatches = commonWords(proposalName, name);
       const summaryMatches = commonSummaryWords(proposalSummary, summary);
       const summarySize = summary.size;
