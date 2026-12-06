@@ -1,5 +1,7 @@
 import {
   computeSourceHash,
+  magazineTranslationIds,
+  type TranslationSourceSnapshot,
   translationJobListArgs,
   TranslationRepositoryToken,
   TranslationSourceStoreToken,
@@ -67,8 +69,25 @@ export class TranslationQueryResolver {
       entityId,
       fields,
     });
+    return this.compareFreshness(snapshot.values);
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => [TranslationFreshness], {
+    name: 'magazineTranslationFreshness',
+    description: '관리자 목록에 표시되는 최대 50개 매거진의 필드별 번역 상태. 삭제된 매거진의 행은 반환하지 않는다.',
+  })
+  async magazineTranslationFreshness(
+    @Arg('entityIds', () => [String]) entityIds: string[]
+  ): Promise<TranslationFreshness[]> {
+    const ids = magazineTranslationIds(entityIds);
+    if (!ids.length) return [];
+    return this.compareFreshness(await this.sources.readMagazineSources(ids));
+  }
+
+  private async compareFreshness(values: TranslationSourceSnapshot['values']): Promise<TranslationFreshness[]> {
     const groups = new Map<string, Array<{ entityId: string; field: string }>>();
-    for (const source of snapshot.values) {
+    for (const source of values) {
       if (!source.value.trim() && source.field !== 'name' && source.field !== 'title') continue;
       const entities = groups.get(source.entityType) ?? [];
       entities.push({ entityId: source.entityId, field: source.field });
@@ -78,7 +97,7 @@ export class TranslationQueryResolver {
       [...groups].map(([entityType, entities]) => this.translations.findMany({ entityType, locale: 'en', entities }))
     );
     const byKey = new Map(batches.flat().map(row => [translationKey(row), row]));
-    return snapshot.values.map(source => {
+    return values.map(source => {
       if (!source.value.trim() && source.field !== 'name' && source.field !== 'title')
         return {
           entityType: source.entityType,

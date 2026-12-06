@@ -39,6 +39,7 @@ export type {
   TranslationCommitResult,
 } from './ports/TranslationSourceStore';
 export { TranslationSourceStoreToken, TRANSLATION_FIELDS, translationFields } from './ports/TranslationSourceStore';
+export { magazineTranslationIds } from './validators/magazineTranslationIds';
 
 export { productTranslationFields, selectTranslation } from './services/productTranslationReview';
 export type { ProductTranslationField, ProductTranslationOverride } from './services/productTranslationReview';

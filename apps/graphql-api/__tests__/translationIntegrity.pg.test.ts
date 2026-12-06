@@ -60,6 +60,10 @@ suite('Translation integrity in isolated PostgreSQL', () => {
   let store: PostgresqlTranslationSourceStore;
   let jobs: PostgresqlTranslationJobRepository;
   let repository: PostgresqlTranslationRepository;
+  let productRepository: PostgresqlProductRepository;
+  let translationsService: TranslationService;
+  let translationResolver: TranslationQueryResolver;
+  let server: ReturnType<typeof createServer>;
   const applicationName = `translation-${randomUUID()}`;
   beforeAll(async () => {
     const url = new URL(databaseUrl!);
@@ -83,8 +87,48 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     Container.set(TranslationSourceStoreToken, store);
     Container.set(TranslationJobRepositoryToken, jobs);
     Container.set(ProductContentSyncRegistrarToken, { register: registerProductContentSync });
+    const adminResolver = new AdminProductTranslationsResolver(store);
+    productRepository = new PostgresqlProductRepository(db);
+    translationsService = new TranslationService(repository);
+    const publicResolver = new ProductQueryResolver(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      new GetPublishedProduct(productRepository),
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      translationsService,
+      {} as never,
+      productRepository
+    );
+    translationResolver = new TranslationQueryResolver({} as never, repository, store);
+    server = createServer({
+      options: {
+        resolvers: [AdminProductTranslationsResolver, ProductQueryResolver, TranslationQueryResolver],
+        container: {
+          get: target => {
+            if (target === AdminProductTranslationsResolver) return adminResolver;
+            if (target === ProductQueryResolver) return publicResolver;
+            return translationResolver;
+          },
+        },
+        authChecker: createAuthChecker(),
+      },
+      config: { playground: false },
+    });
+    await server.start();
   }, 20_000);
   afterAll(async () => {
+    await server?.stop();
     Container.reset();
     await writer?.end({ timeout: 5 });
     await connection?.end({ timeout: 5 });
@@ -284,53 +328,20 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     };
   }
 
+  async function runGraphQL(query: string, variables: Record<string, unknown>, admin = true) {
+    const response = await server.executeOperation(
+      { query, variables },
+      { contextValue: { getRoles: async () => (admin ? [AuthRole.Admin] : []) } }
+    );
+    if (response.body.kind !== 'single') throw new Error('Expected a single GraphQL result');
+    return response.body.singleResult;
+  }
+
   it('keeps a manual correction through worker commits and applies source and revision checks on the real GraphQL path', async () => {
     const { product } = await seedProduct();
     const source =
       '<p><a href="https://example.com/help">도움말</a></p>\n\n`버전`\n\n[참고](https://example.com/reference)';
     await db.update(products).set({ description: source }).where(eq(products.id, product.id));
-    const adminResolver = new AdminProductTranslationsResolver(store);
-    const productRepository = new PostgresqlProductRepository(db);
-    const translationsService = new TranslationService(repository);
-    const publicResolver = new ProductQueryResolver(
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      new GetPublishedProduct(productRepository),
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      translationsService,
-      {} as never,
-      productRepository
-    );
-    const server = createServer({
-      options: {
-        resolvers: [AdminProductTranslationsResolver, ProductQueryResolver],
-        container: { get: target => (target === AdminProductTranslationsResolver ? adminResolver : publicResolver) },
-        authChecker: createAuthChecker(),
-      },
-      config: { playground: false },
-    });
-    await server.start();
-
-    async function run(query: string, variables: Record<string, unknown>, admin = true) {
-      const response = await server.executeOperation(
-        { query, variables },
-        { contextValue: { getRoles: async () => (admin ? [AuthRole.Admin] : []) } }
-      );
-      if (response.body.kind !== 'single') throw new Error('Expected a single GraphQL result');
-      return response.body.singleResult;
-    }
-
     const queries = {
       review: `query ($productId: String!) { adminProductTranslationReview(productId: $productId) {
         field source sourceRevision machineStatus machineValue manualStatus manualValue revision publishedValue publishedOrigin fallbackReason
@@ -341,8 +352,8 @@ suite('Translation integrity in isolated PostgreSQL', () => {
       }`,
       remove: `mutation ($input: AdminProductTranslationOverrideInput!) { removeAdminProductTranslationOverride(input: $input) }`,
     };
-    const review = () => run(queries.review, { productId: product.id });
-    const publicProduct = () => run(queries.product, { slug: product.slug }, false);
+    const review = () => runGraphQL(queries.review, { productId: product.id });
+    const publicProduct = () => runGraphQL(queries.product, { slug: product.slug }, false);
     const input = {
       productId: product.id,
       field: 'description',
@@ -353,195 +364,189 @@ suite('Translation integrity in isolated PostgreSQL', () => {
     const machine = source.replace('도움말', 'Help');
     const revisedMachine = source.replace('도움말', 'Updated help');
     const save = (value: string, expectedRevision?: number, admin = true, sourceRevision = input.sourceRevision) =>
-      run(queries.save, { input: { ...input, sourceRevision, expectedRevision, value } }, admin);
+      runGraphQL(queries.save, { input: { ...input, sourceRevision, expectedRevision, value } }, admin);
 
-    try {
-      expect((await run(queries.review, { productId: product.id }, false)).errors).toHaveLength(1);
-      expect((await save(corrected, undefined, false)).errors).toHaveLength(1);
-      expect((await run(queries.remove, { input }, false)).errors).toHaveLength(1);
-      expect((await publicProduct()).data).toMatchObject({ productBySlug: null });
-      expect((await review()).data).toMatchObject({
-        adminProductTranslationReview: expect.arrayContaining([
-          expect.objectContaining({ field: 'description', source, publishedValue: null, publishedOrigin: null }),
-        ]),
-      });
-      await db.update(products).set({ publishedAt: new Date() }).where(eq(products.id, product.id));
-      expect((await review()).data).toMatchObject({
-        adminProductTranslationReview: expect.arrayContaining([
-          expect.objectContaining({
-            field: 'description',
-            machineStatus: 'missing',
-            publishedValue: source,
-            fallbackReason: 'missing_machine',
-          }),
-        ]),
-      });
-      expect((await save(corrected.replace('/help', '/other'))).errors?.[0]?.extensions?.['code']).toBe(
-        'BAD_USER_INPUT'
-      );
-
-      expect(
-        (await save(corrected.replace('`버전`', '`<strong>Version</strong>`'))).errors?.[0]?.extensions?.['code']
-      ).toBe('BAD_USER_INPUT');
-
-      expect((await save(corrected.replace('/reference', '/other'))).errors?.[0]?.extensions?.['code']).toBe(
-        'BAD_USER_INPUT'
-      );
-
-      const firstAttempt = await attempt('Product', product.id, ['description', 'summary']);
-      const firstCommit = {
-        ...firstAttempt,
-        rows: firstAttempt.rows.map(row => (row.field === 'description' ? { ...row, value: machine } : row)),
-      };
-      expect(await store.commit(firstCommit)).toBe('completed');
-      expect((await publicProduct()).data).toMatchObject({
-        productBySlug: { description: machine, summary: 'English summary' },
-      });
-      const saved = await Promise.all([save(corrected), save(corrected)]);
-      expect(saved.filter(result => result.data?.['saveAdminProductTranslationOverride'] === true)).toHaveLength(1);
-      expect(saved.flatMap(result => result.errors ?? []).map(error => error.extensions?.['code'])).toEqual([
-        'PRODUCT_TRANSLATION_OVERRIDE_STALE',
-      ]);
-
-      const retried = await attempt('Product', product.id, ['description', 'summary']);
-      expect(
-        await store.commit({
-          ...retried,
-          rows: retried.rows.map(row =>
-            row.field === 'description' ? { ...row, value: revisedMachine } : { ...row, value: 'New summary' }
-          ),
-        })
-      ).toBe('completed');
-      expect((await publicProduct()).data).toMatchObject({
-        productBySlug: { description: corrected, summary: 'New summary' },
-      });
-      expect(await repository.findProductOverrides([{ entityId: product.id, field: 'name' }])).toEqual([]);
-      expect(
-        await translationsService.getTranslation({
-          entityType: 'Product',
-          entityId: product.id,
+    expect((await runGraphQL(queries.review, { productId: product.id }, false)).errors).toHaveLength(1);
+    expect((await save(corrected, undefined, false)).errors).toHaveLength(1);
+    expect((await runGraphQL(queries.remove, { input }, false)).errors).toHaveLength(1);
+    expect((await publicProduct()).data).toMatchObject({ productBySlug: null });
+    expect((await review()).data).toMatchObject({
+      adminProductTranslationReview: expect.arrayContaining([
+        expect.objectContaining({ field: 'description', source, publishedValue: null, publishedOrigin: null }),
+      ]),
+    });
+    await db.update(products).set({ publishedAt: new Date() }).where(eq(products.id, product.id));
+    expect((await review()).data).toMatchObject({
+      adminProductTranslationReview: expect.arrayContaining([
+        expect.objectContaining({
           field: 'description',
-          locale: 'en',
-          koreanValue: source,
-        })
-      ).toBe(corrected);
-      expect((await review()).data).toMatchObject({
-        adminProductTranslationReview: expect.arrayContaining([
-          expect.objectContaining({
-            field: 'description',
-            manualValue: corrected,
-            machineValue: revisedMachine,
-            publishedOrigin: 'manual',
-            revision: 1,
-          }),
-        ]),
-      });
-      expect((await run(queries.remove, { input: { ...input, expectedRevision: 1 } })).errors).toBeUndefined();
-      expect((await publicProduct()).data).toMatchObject({ productBySlug: { description: revisedMachine } });
-      expect((await save(corrected)).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
-      expect((await save(corrected, 2)).errors).toBeUndefined();
+          machineStatus: 'missing',
+          publishedValue: source,
+          fallbackReason: 'missing_machine',
+        }),
+      ]),
+    });
+    expect((await save(corrected.replace('/help', '/other'))).errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
 
-      const summaryInput = { ...input, field: 'summary', sourceHash: computeSourceHash(product.summary, 'summary') };
-      const summaryCorrection = '🧪'.repeat(255);
-      const saveSummary = (value: string) => run(queries.save, { input: { ...summaryInput, value } });
-      expect((await saveSummary(`${summaryCorrection}x`)).errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
-      expect((await saveSummary(`  ${summaryCorrection}  `)).errors).toBeUndefined();
+    expect(
+      (await save(corrected.replace('`버전`', '`<strong>Version</strong>`'))).errors?.[0]?.extensions?.['code']
+    ).toBe('BAD_USER_INPUT');
 
-      const changed = source.replace('도움말', '새 도움말');
-      const editProduct = new EditProduct(productRepository);
-      const history = new PostgresqlProductContentHistory(db);
-      await editProduct.execute({ id: product.id, name: '바뀐 이름', description: changed });
-      const edited = await history.snapshot(product.id, undefined, false);
-      expect(edited?.description).toBe(changed);
-      expect(edited).not.toBeNull();
-      const restored = await history.restore({
-        productId: product.id,
-        editorId: 'fixture-editor',
-        expectedRevision: edited!.revision,
-        sourceRevision: edited!.revision,
-        restoreBefore: true,
-      });
-      expect(restored).toMatchObject({ status: 'saved', product: { description: source } });
-      const restoredRevision = (edited!.revision + 1n).toString();
-      expect((await publicProduct()).data).toMatchObject({
-        productBySlug: { description: revisedMachine, summary: summaryCorrection },
-      });
-      expect((await review()).data).toMatchObject({
-        adminProductTranslationReview: expect.arrayContaining([
-          expect.objectContaining({
-            field: 'description',
-            sourceRevision: restoredRevision,
-            manualValue: corrected,
-            manualStatus: 'stale',
-            publishedOrigin: 'machine',
-          }),
-          expect.objectContaining({ field: 'summary', sourceRevision: '0', manualStatus: 'current' }),
-        ]),
-      });
-      expect((await save(corrected, 3)).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
-      const staleName = {
-        ...input,
-        field: 'name',
-        sourceHash: computeSourceHash(product.name, 'name'),
-        value: 'Stale draft before a correction existed',
-      };
-      expect((await run(queries.save, { input: staleName })).errors?.[0]?.extensions?.['code']).toBe(
-        'PRODUCT_TRANSLATION_OVERRIDE_STALE'
-      );
-      expect((await save(corrected, 3, true, restoredRevision)).errors).toBeUndefined();
-      expect((await publicProduct()).data).toMatchObject({ productBySlug: { description: corrected } });
+    expect((await save(corrected.replace('/reference', '/other'))).errors?.[0]?.extensions?.['code']).toBe(
+      'BAD_USER_INPUT'
+    );
 
-      const locked = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
-      const write = writerDb.transaction(async tx => {
-        await lockProductSource(tx as never, product.id);
-        locked.resolve();
-        await release.promise;
-        await tx.update(products).set({ description: changed }).where(eq(products.id, product.id));
-      });
-      await locked.promise;
-      const pendingSave = save(corrected, 4, true, restoredRevision);
-      let waiting = false;
-      try {
-        waiting = await waitForReaderLock();
-      } finally {
-        release.resolve();
-      }
-      await write;
-      expect(waiting).toBe(true);
-      expect((await pendingSave).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
-      expect((await publicProduct()).data).toMatchObject({
-        productBySlug: { description: changed, summary: summaryCorrection },
-      });
-      expect((await review()).data).toMatchObject({
-        adminProductTranslationReview: expect.arrayContaining([
-          expect.objectContaining({
-            field: 'description',
-            manualValue: corrected,
-            manualStatus: 'stale',
-            machineStatus: 'stale',
-            publishedOrigin: 'source',
-            publishedValue: changed,
-            fallbackReason: 'stale_machine',
-          }),
-        ]),
-      });
-      await writerDb.update(products).set({ visibilityPaused: true }).where(eq(products.id, product.id));
-      expect(await repository.findProductOverrides([{ entityId: product.id, field: 'description' }])).toEqual([]);
-      expect((await publicProduct()).data).toMatchObject({ productBySlug: null });
-      expect((await review()).data).toMatchObject({
-        adminProductTranslationReview: expect.arrayContaining([
-          expect.objectContaining({
-            field: 'description',
-            manualValue: corrected,
-            publishedValue: null,
-            publishedOrigin: null,
-          }),
-        ]),
-      });
+    const firstAttempt = await attempt('Product', product.id, ['description', 'summary']);
+    const firstCommit = {
+      ...firstAttempt,
+      rows: firstAttempt.rows.map(row => (row.field === 'description' ? { ...row, value: machine } : row)),
+    };
+    expect(await store.commit(firstCommit)).toBe('completed');
+    expect((await publicProduct()).data).toMatchObject({
+      productBySlug: { description: machine, summary: 'English summary' },
+    });
+    const saved = await Promise.all([save(corrected), save(corrected)]);
+    expect(saved.filter(result => result.data?.['saveAdminProductTranslationOverride'] === true)).toHaveLength(1);
+    expect(saved.flatMap(result => result.errors ?? []).map(error => error.extensions?.['code'])).toEqual([
+      'PRODUCT_TRANSLATION_OVERRIDE_STALE',
+    ]);
+
+    const retried = await attempt('Product', product.id, ['description', 'summary']);
+    expect(
+      await store.commit({
+        ...retried,
+        rows: retried.rows.map(row =>
+          row.field === 'description' ? { ...row, value: revisedMachine } : { ...row, value: 'New summary' }
+        ),
+      })
+    ).toBe('completed');
+    expect((await publicProduct()).data).toMatchObject({
+      productBySlug: { description: corrected, summary: 'New summary' },
+    });
+    expect(await repository.findProductOverrides([{ entityId: product.id, field: 'name' }])).toEqual([]);
+    expect(
+      await translationsService.getTranslation({
+        entityType: 'Product',
+        entityId: product.id,
+        field: 'description',
+        locale: 'en',
+        koreanValue: source,
+      })
+    ).toBe(corrected);
+    expect((await review()).data).toMatchObject({
+      adminProductTranslationReview: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'description',
+          manualValue: corrected,
+          machineValue: revisedMachine,
+          publishedOrigin: 'manual',
+          revision: 1,
+        }),
+      ]),
+    });
+    expect((await runGraphQL(queries.remove, { input: { ...input, expectedRevision: 1 } })).errors).toBeUndefined();
+    expect((await publicProduct()).data).toMatchObject({ productBySlug: { description: revisedMachine } });
+    expect((await save(corrected)).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
+    expect((await save(corrected, 2)).errors).toBeUndefined();
+
+    const summaryInput = { ...input, field: 'summary', sourceHash: computeSourceHash(product.summary, 'summary') };
+    const summaryCorrection = '🧪'.repeat(255);
+    const saveSummary = (value: string) => runGraphQL(queries.save, { input: { ...summaryInput, value } });
+    expect((await saveSummary(`${summaryCorrection}x`)).errors?.[0]?.extensions?.['code']).toBe('BAD_USER_INPUT');
+    expect((await saveSummary(`  ${summaryCorrection}  `)).errors).toBeUndefined();
+
+    const changed = source.replace('도움말', '새 도움말');
+    const editProduct = new EditProduct(productRepository);
+    const history = new PostgresqlProductContentHistory(db);
+    await editProduct.execute({ id: product.id, name: '바뀐 이름', description: changed });
+    const edited = await history.snapshot(product.id, undefined, false);
+    expect(edited?.description).toBe(changed);
+    expect(edited).not.toBeNull();
+    const restored = await history.restore({
+      productId: product.id,
+      editorId: 'fixture-editor',
+      expectedRevision: edited!.revision,
+      sourceRevision: edited!.revision,
+      restoreBefore: true,
+    });
+    expect(restored).toMatchObject({ status: 'saved', product: { description: source } });
+    const restoredRevision = (edited!.revision + 1n).toString();
+    expect((await publicProduct()).data).toMatchObject({
+      productBySlug: { description: revisedMachine, summary: summaryCorrection },
+    });
+    expect((await review()).data).toMatchObject({
+      adminProductTranslationReview: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'description',
+          sourceRevision: restoredRevision,
+          manualValue: corrected,
+          manualStatus: 'stale',
+          publishedOrigin: 'machine',
+        }),
+        expect.objectContaining({ field: 'summary', sourceRevision: '0', manualStatus: 'current' }),
+      ]),
+    });
+    expect((await save(corrected, 3)).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
+    const staleName = {
+      ...input,
+      field: 'name',
+      sourceHash: computeSourceHash(product.name, 'name'),
+      value: 'Stale draft before a correction existed',
+    };
+    expect((await runGraphQL(queries.save, { input: staleName })).errors?.[0]?.extensions?.['code']).toBe(
+      'PRODUCT_TRANSLATION_OVERRIDE_STALE'
+    );
+    expect((await save(corrected, 3, true, restoredRevision)).errors).toBeUndefined();
+    expect((await publicProduct()).data).toMatchObject({ productBySlug: { description: corrected } });
+
+    const locked = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const write = writerDb.transaction(async tx => {
+      await lockProductSource(tx as never, product.id);
+      locked.resolve();
+      await release.promise;
+      await tx.update(products).set({ description: changed }).where(eq(products.id, product.id));
+    });
+    await locked.promise;
+    const pendingSave = save(corrected, 4, true, restoredRevision);
+    let waiting = false;
+    try {
+      waiting = await waitForReaderLock();
     } finally {
-      await server.stop();
+      release.resolve();
     }
+    await write;
+    expect(waiting).toBe(true);
+    expect((await pendingSave).errors?.[0]?.extensions?.['code']).toBe('PRODUCT_TRANSLATION_OVERRIDE_STALE');
+    expect((await publicProduct()).data).toMatchObject({
+      productBySlug: { description: changed, summary: summaryCorrection },
+    });
+    expect((await review()).data).toMatchObject({
+      adminProductTranslationReview: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'description',
+          manualValue: corrected,
+          manualStatus: 'stale',
+          machineStatus: 'stale',
+          publishedOrigin: 'source',
+          publishedValue: changed,
+          fallbackReason: 'stale_machine',
+        }),
+      ]),
+    });
+    await writerDb.update(products).set({ visibilityPaused: true }).where(eq(products.id, product.id));
+    expect(await repository.findProductOverrides([{ entityId: product.id, field: 'description' }])).toEqual([]);
+    expect((await publicProduct()).data).toMatchObject({ productBySlug: null });
+    expect((await review()).data).toMatchObject({
+      adminProductTranslationReview: expect.arrayContaining([
+        expect.objectContaining({
+          field: 'description',
+          manualValue: corrected,
+          publishedValue: null,
+          publishedOrigin: null,
+        }),
+      ]),
+    });
   });
 
   it.each(['product', 'generic', 'mixed'] as const)(
@@ -560,6 +565,7 @@ suite('Translation integrity in isolated PostgreSQL', () => {
             await bothRead.promise;
             return snapshot;
           },
+          readMagazineSources: ids => source.readMagazineSources(ids),
           commit: input => source.commit(input),
           createRetryJob: id => source.createRetryJob(id),
         };
@@ -797,6 +803,97 @@ suite('Translation integrity in isolated PostgreSQL', () => {
         })
       ).id
     ).toBe(narrow.id);
+  });
+
+  it('관리자 매거진 번역 상태 50건은 단건 판정과 같고 잘못된 입력과 접근을 차단한다', async () => {
+    const [first, second, ...rest] = await db
+      .insert(magazines)
+      .values(
+        Array.from({ length: 50 }, (_, index) => ({
+          title: `매거진 ${index}`,
+          summary: index === 1 ? '두 번째 요약' : null,
+          content: index === 1 ? '<p>두 번째 본문</p>' : null,
+          slug: randomUUID(),
+          publishedAt: index === 1 ? new Date('2026-12-01T00:00:00.000Z') : null,
+          backgroundImageUrl: 'https://example.com/background.png',
+          authorId: 'synthetic',
+        }))
+      )
+      .returning();
+    const ids = [first!, second!, ...rest].map(magazine => magazine.id);
+    const fields = ['title', 'summary', 'content'];
+    const run = (entityIds: string[], admin = true) =>
+      runGraphQL(
+        `query ($ids: [String!]!) {
+          magazineTranslationFreshness(entityIds: $ids) { entityType entityId field status }
+        }`,
+        { ids: entityIds },
+        admin
+      );
+
+    try {
+      await repository.upsertMany([
+        {
+          entityType: 'Magazine',
+          entityId: first!.id,
+          locale: 'en',
+          field: 'title',
+          value: 'Current English title',
+          model: 'fixture-model',
+          promptVersion: 'v2',
+          sourceHash: createHash('sha256').update(first!.title).digest('hex'),
+        },
+        {
+          entityType: 'Magazine',
+          entityId: second!.id,
+          locale: 'en',
+          field: 'title',
+          value: 'Stale English title',
+          model: 'fixture-model',
+          promptVersion: 'v2',
+          sourceHash: createHash('sha256').update('이전 제목').digest('hex'),
+        },
+      ]);
+      const result = await run(ids);
+      expect(result.errors).toBeUndefined();
+      const rows = result.data!.magazineTranslationFreshness as Awaited<
+        ReturnType<TranslationQueryResolver['magazineTranslationFreshness']>
+      >;
+      expect(rows).toHaveLength(150);
+      const single = await Promise.all(ids.map(id => translationResolver.translationFreshness('Magazine', id, fields)));
+      const forId = (id: string) => rows.filter(row => row.entityId === id);
+      for (const [index, id] of ids.entries()) {
+        expect(forId(id)).toEqual(single[index]);
+      }
+      expect(forId(first!.id).map(row => [row.field, row.status])).toEqual([
+        ['content', 'current'],
+        ['summary', 'current'],
+        ['title', 'current'],
+      ]);
+      expect(forId(second!.id).map(row => [row.field, row.status])).toEqual([
+        ['content', 'missing'],
+        ['summary', 'missing'],
+        ['title', 'stale'],
+      ]);
+
+      expect((await run([first!.id, 'deleted-magazine', first!.id])).data).toEqual({
+        magazineTranslationFreshness: forId(first!.id),
+      });
+      expect((await run([])).data).toEqual({ magazineTranslationFreshness: [] });
+
+      for (const invalid of [[...ids, first!.id], [' '], ['a'.repeat(27)]]) {
+        expect((await run(invalid)).errors?.[0]?.extensions?.code).toBe('translation/invalid-magazine-ids');
+      }
+      const denied = await run([first!.id], false);
+      expect(denied.errors?.[0]?.extensions?.code).toMatch(/UNAUTHENTICATED|UNAUTHORIZED/);
+      expect(denied.data).toBeNull();
+      expect(await db.select().from(translationJobs).where(inArray(translationJobs.entityId, ids))).toEqual([]);
+    } finally {
+      await db
+        .delete(translations)
+        .where(and(eq(translations.entityType, 'Magazine'), inArray(translations.entityId, ids)));
+      await db.delete(magazines).where(inArray(magazines.id, ids));
+    }
   });
 
   it.each(['Magazine', 'ProductFeature'] as const)('%s 범용 요청도 기존 활성 작업을 재사용한다', async entityType => {

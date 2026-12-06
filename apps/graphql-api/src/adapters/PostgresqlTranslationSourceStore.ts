@@ -46,6 +46,21 @@ export class PostgresqlTranslationSourceStore implements TranslationSourceStore 
     return this.db.transaction(tx => this.readLocked(tx, request));
   }
 
+  async readMagazineSources(ids: string[]): Promise<TranslationSourceSnapshot['values']> {
+    const rows = await this.db
+      .select({ id: magazines.id, content: magazines.content, summary: magazines.summary, title: magazines.title })
+      .from(magazines)
+      .where(inArray(magazines.id, ids));
+    return rows.flatMap(({ id, ...fields }) =>
+      Object.entries(fields).map(([field, value]) => ({
+        entityType: 'Magazine',
+        entityId: id,
+        field,
+        value: value ?? '',
+      }))
+    );
+  }
+
   readProductTranslationReview(productId: string) {
     return this.db.transaction(async tx => {
       const product = await lockProductSource(tx, productId);

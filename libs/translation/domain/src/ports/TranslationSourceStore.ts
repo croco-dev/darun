@@ -29,6 +29,7 @@ export type TranslationCommit = {
 export type TranslationCommitResult = 'completed' | 'superseded' | 'lease_lost';
 export interface TranslationSourceStore {
   read(request: TranslationSourceRequest): Promise<TranslationSourceSnapshot>;
+  readMagazineSources(ids: string[]): Promise<TranslationSourceSnapshot['values']>;
   commit(input: TranslationCommit): Promise<TranslationCommitResult>;
   /**
    * 실패한 job의 기존 후속 작업을 반환하거나 새 후속 작업을 등록한다. Product 발행 동기화와 연결된 job이면
