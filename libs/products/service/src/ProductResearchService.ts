@@ -142,22 +142,25 @@ function needsFeatureDocumentation(queryResults: WebSearchResult[][], hostname: 
   let hasCompanyEvidence = false;
   for (const source of sources) {
     if (source.relationToInput !== 'INPUT_HOST_MATCH') continue;
-    const excerpts = [source.snippet, ...source.extraSnippets].filter(Boolean);
-    if (excerpts.length === 0) continue;
-    const path = new URL(source.url).pathname;
-    const isDocumentationArticle =
-      /\/(?:docs?|help|support|features)\/[^/]/iu.test(path) ||
-      (/^(?:docs?|help|support)\./iu.test(source.hostname) && path !== '/');
+    const excerpts = [source.snippet, ...source.extraSnippets];
     if (
-      isDocumentationArticle ||
-      excerpts.some(excerpt => /\b(?:you can|lets you|allows you to|supports?)\s+[\p{L}\p{N}]|할 수 있/iu.test(excerpt))
+      excerpts.some(
+        excerpt =>
+          /\b(?:assign|automate|configure|create|customize|export|import|manage|schedule|share|sync|track|upload)s?\s+[\p{L}\p{N}]/iu.test(
+            excerpt
+          ) ||
+          /(?:관리|검색|공유|동기화|설정|예약|지정|추적|편집|업로드)\s*(?:합니다|할 수 있)|(?:내보낼|가져올) 수 있/u.test(
+            excerpt
+          )
+      )
     ) {
       return false;
     }
-    hasCompanyEvidence ||= excerpts.some(excerpt =>
-      /(?:\b(?:developed|operated|published|built) by\s+|(?:개발사|운영사|제공사)\s*[:：]\s*)[\p{L}\p{N}]/iu.test(
-        excerpt
-      )
+    hasCompanyEvidence ||= excerpts.some(
+      excerpt =>
+        /(?:\b(?:developed|operated|published|built) by\s+|(?:개발사|운영사|제공사)\s*[:：]\s*)[\p{L}\p{N}]/iu.test(
+          excerpt
+        ) || /[\p{L}\p{N}][.)]?\s*(?:이|가|에서)\s+(?:개발|운영|제공)(?:한|하는|합니다)/u.test(excerpt)
     );
   }
   return hasCompanyEvidence;
@@ -2304,11 +2307,14 @@ export class ProductResearchService {
           throwIfAborted(options?.signal);
         }
         let query = plannedQuery;
-        if (!supplement && !job.refreshProductId && index === queries.length - 1) {
+        if (
+          !supplement &&
+          !job.refreshProductId &&
+          index === queries.length - 1 &&
+          needsFeatureDocumentation(queryResults, normalized.hostname)
+        ) {
           const searchHost = normalized.hostname.replace(/^www\./u, '');
-          if (needsFeatureDocumentation(queryResults, searchHost)) {
-            query = `site:${searchHost} help documentation features`;
-          }
+          query = `site:${searchHost} help documentation features`;
         }
         const searchCount = supplement ? SUPPLEMENT_SEARCH_COUNTS[index]! : RESEARCH_LIMITS.resultsPerQuery;
         let outcome: Awaited<ReturnType<ProductResearchWebSearch['search']>>;
