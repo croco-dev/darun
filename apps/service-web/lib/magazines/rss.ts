@@ -26,13 +26,14 @@ export function serializeMagazineFeed(magazines: readonly MagazineFeedItem[]): s
     const published = new Date(publishedAt ?? '');
     if (Number.isNaN(published.getTime())) throw new Error('Invalid publication date in magazine feed');
 
+    const guid = `urn:darun:magazine:${id}`;
     // RSS readers may render descriptions as HTML. Encode the plain summary for both HTML and XML.
     const description = summary ? `<description>${escapeXmlText(escapeXmlText(summary))}</description>` : '';
     return (
       '<item>' +
       `<title>${escapeXmlText(title)}</title>` +
       `<link>${escapeXmlText(magazineCanonicalUrl(slug))}</link>` +
-      `<guid isPermaLink="false">${escapeXmlText(`urn:darun:magazine:${id}`)}</guid>` +
+      `<guid isPermaLink="false">${escapeXmlText(guid)}</guid>` +
       `<pubDate>${published.toUTCString()}</pubDate>` +
       description +
       '</item>'
