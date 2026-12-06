@@ -22,9 +22,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-for (const [locale, width, headline, keyword, category, searchHeading] of [
-  ['ko', 390, '다른 서비스를 발견하세요', '노션', '생산성 도구', '‘노션’ 검색 결과'],
-  ['en', 1280, 'Discover alternative services', 'Notion', 'Productivity tools', '‘Notion’ search results'],
+for (const [locale, width, headline, category] of [
+  ['ko', 390, '서비스의 기능과 대안을 비교합니다', '생산성 도구'],
+  ['en', 1280, 'Compare features and alternatives across services', 'Productivity tools'],
 ] as const) {
   test(`${locale} home offers discovery before and after the count request fails`, async ({ page, request }, info) => {
     expect((await request.post(`${scenarioURL}/count-delayed-error`)).status()).toBe(204);
@@ -35,11 +35,10 @@ for (const [locale, width, headline, keyword, category, searchHeading] of [
       if (message.type() === 'error') errors.push(message.text());
     });
     const home = page.getByTestId('home-page');
-    const search = page.getByTestId('home-hero').getByRole('link', { name: keyword, exact: true });
+    const search = home.getByRole('link', { name: category, exact: true });
     const heading = home.getByRole('heading', { name: headline, level: 1, exact: true });
     const links = [
-      [search, `/${locale}/search/product?query=${encodeURIComponent(keyword)}`, searchHeading],
-      [home.getByRole('link', { name: category, exact: true }), `/${locale}/categories/productivity`, category],
+      [search, `/${locale}/categories/productivity`, category],
       [home.getByRole('link', { name: /Figma E2E/ }), `/${locale}/products/figma-e2e?from=trending`, 'Figma E2E'],
       [
         home.getByRole('link', { name: /Recent Fixture/ }),
@@ -75,7 +74,7 @@ for (const [locale, width, headline, keyword, category, searchHeading] of [
     await page.screenshot({ path: info.outputPath('home-without-count.png') });
     await search.press('Enter');
     await expect(page).toHaveURL(links[0][1]);
-    await expect(page.getByRole('heading', { name: searchHeading, level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: category, level: 1, exact: true })).toBeVisible();
 
     for (const [link, href, destinationHeading] of links.slice(1)) {
       await page.goto(`/${locale}`);
@@ -88,8 +87,8 @@ for (const [locale, width, headline, keyword, category, searchHeading] of [
 }
 
 for (const [scenario, headline] of [
-  ['count-positive', 'Discover 42 alternative services'],
-  ['count-zero', 'Discover 0 alternative services'],
+  ['count-positive', 'Compare features and alternatives for 42 services'],
+  ['count-zero', 'Compare features and alternatives for 0 services'],
 ] as const) {
   test(`the ${scenario} response uses the actual count`, async ({ page, request }) => {
     expect((await request.post(`${scenarioURL}/${scenario}`)).status()).toBe(204);

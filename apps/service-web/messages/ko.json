@@ -232,12 +232,9 @@
   },
   "Main": {
     "hero": {
-      "badge": "소프트웨어 탐색과 비교",
-      "description": "서비스의 특징과 대안을 한곳에서 살펴보세요",
-      "subDescription": "등록된 서비스의 소개와 기능을 살펴보고, 두 서비스를 나란히 비교해보세요.",
-      "popularSearch": "검색 예시:",
-      "headline": "{count}개의 다른 서비스를 발견하세요",
-      "headlineWithoutCount": "다른 서비스를 발견하세요"
+      "subDescription": "서비스마다 하는 일, 주요 기능, 운영사, 대안을 정리하고 두 서비스를 나란히 비교합니다.",
+      "headline": "서비스 {count}개의 기능과 대안을 비교합니다",
+      "headlineWithoutCount": "서비스의 기능과 대안을 비교합니다"
     },
     "recentSection": {
       "title": "새롭게 추가된 서비스",
@@ -253,13 +250,11 @@
   "home": {
     "recent": {
       "title": "최근 등록 서비스",
-      "description": "최근 등록된 서비스의 특징과 대안을 살펴보세요.",
       "more": "더 보기",
       "empty": "최근 등록된 서비스가 없습니다"
     },
     "category": {
       "title": "카테고리",
-      "description": "다양한 분야별 소프트웨어와 웹 서비스를 둘러보세요.",
       "more": "더 보기",
       "empty": "카테고리 준비 중입니다"
     },
@@ -380,7 +375,6 @@
     "empty": "해당 카테고리의 서비스가 준비 중입니다",
     "emptyDescription": "현재 카테고리에 등록된 서비스가 없습니다.",
     "browseAll": "전체 서비스 둘러보기",
-    "subtitle": "{category} 분야의 추천 및 대안 소프트웨어를 탐색해보세요.",
     "discovery": {
       "heading": "서비스 한 장씩 둘러보기",
       "start": "첫 후보 보기",

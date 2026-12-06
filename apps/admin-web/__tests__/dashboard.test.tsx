@@ -10,6 +10,7 @@ vi.mock('@darun/utils-router', async importOriginal => ({
   ...(await importOriginal<object>()),
   useRouter: () => ({ refresh }),
 }));
+vi.mock('../features/dashboard/FailedJobsSummary', () => ({ FailedJobsSummary: () => null }));
 
 describe('Dashboard product count', () => {
   beforeEach(() => {
@@ -22,7 +23,7 @@ describe('Dashboard product count', () => {
     query.mockResolvedValue({ data: { productsCount: count } });
     render(await HomePage());
 
-    expect(screen.getByText(`GraphQL 정상 연동 (${count.toLocaleString()}개 서비스)`)).toBeDefined();
+    expect(screen.getByText(count.toLocaleString())).toBeDefined();
     expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
   });
 
@@ -31,17 +32,11 @@ describe('Dashboard product count', () => {
     else query.mockResolvedValue({ data: {} });
     render(await HomePage());
 
-    expect(screen.queryByText(/정상 연동/)).toBeNull();
     expect(screen.getByRole('status').textContent).toContain('상품 수를 확인하지 못했습니다');
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeDefined();
     expect(screen.queryByText(/private database diagnostic/)).toBeNull();
     expect(screen.getByRole('link', { name: '서비스 추가' }).getAttribute('href')).toBe('/products/new');
-    expect(screen.getAllByRole('link', { name: '관리 바로가기' }).map(link => link.getAttribute('href'))).toEqual([
-      '/products',
-      '/companies',
-      '/magazines',
-      '/settings/llm',
-    ]);
+    expect(screen.getByRole('link', { name: '서비스 목록' }).getAttribute('href')).toBe('/products');
   });
 
   it('refreshes the route after failure and renders the count from the new query', async () => {
@@ -52,7 +47,7 @@ describe('Dashboard product count', () => {
 
     view.rerender(await HomePage());
     expect(query).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('GraphQL 정상 연동 (12개 서비스)')).toBeDefined();
+    expect(screen.getByText('12')).toBeDefined();
     expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
   });
 });

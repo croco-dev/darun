@@ -30,6 +30,9 @@ type ProductItemProps = {
   footerRight?: React.ReactNode;
 };
 
+// A hairline ring keeps white logos visible without boxing every logo in a second card.
+const logoFrameClassName = 'relative shrink-0 overflow-hidden bg-background ring-1 ring-inset ring-black/[0.06]';
+
 const logoSizes = {
   small: { imageSize: 56 },
   medium: { imageSize: 72 },
@@ -69,18 +72,19 @@ export const ProductItem = ({
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             {rank !== undefined && <RankBadge rank={rank} size="md" />}
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dark-150/90 bg-white p-1 shadow-2xs ring-1 ring-black/5">
+            <div className={`h-11 w-11 rounded-xl ${logoFrameClassName}`}>
               <LogoImage
                 src={logoUrl}
                 fallbackSrc="/images/default-product-icon.svg"
+                fallbackLabel={name}
                 alt={effectiveT('productItem.logoAlt', { name })}
                 width={44}
                 height={44}
-                className="h-full w-full rounded-lg object-contain"
+                className="h-full w-full object-contain"
               />
             </div>
             <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-              <NameTag className="m-0 truncate text-base font-bold leading-snug tracking-tight text-dark-900 transition-colors duration-200 group-hover:text-dark-950">
+              <NameTag className="m-0 truncate text-base font-semibold leading-snug tracking-tight text-foreground">
                 {name}
               </NameTag>
               {tags && tags.length > 0 && (
@@ -100,7 +104,7 @@ export const ProductItem = ({
           {headerRight && <div className="shrink-0 pt-0.5">{headerRight}</div>}
         </div>
         {summary && (
-          <p className="line-clamp-2 text-xs leading-normal text-dark-600 break-words [word-break:keep-all] sm:text-sm sm:leading-relaxed">
+          <p className="line-clamp-2 text-xs leading-normal text-muted-foreground break-words [word-break:keep-all] sm:text-sm sm:leading-relaxed">
             {summary}
           </p>
         )}
@@ -117,21 +121,22 @@ export const ProductItem = ({
       }
     >
       <div
-        className={`flex shrink-0 items-center justify-center overflow-hidden border border-dark-150 bg-white ring-1 ring-black/5 ${
+        className={`${logoFrameClassName} ${
           isHero
-            ? 'h-20 w-20 rounded-2xl p-2 shadow-card sm:h-24 sm:w-24 sm:p-2.5'
+            ? 'h-20 w-20 rounded-2xl sm:h-24 sm:w-24'
             : effectiveLogoSize === 'small'
-              ? 'h-12 w-12 rounded-xl p-1.5 shadow-2xs'
-              : 'h-16 w-16 rounded-2xl p-2 shadow-xs'
+              ? 'h-11 w-11 rounded-xl'
+              : 'h-14 w-14 rounded-2xl'
         }`}
       >
         <LogoImage
           src={logoUrl}
           fallbackSrc="/images/default-product-icon.svg"
+          fallbackLabel={name}
           alt={effectiveT('productItem.logoAlt', { name })}
           width={logoSizes[effectiveLogoSize].imageSize}
           height={logoSizes[effectiveLogoSize].imageSize}
-          className={`h-full w-full object-contain ${isHero ? 'rounded-xl' : 'rounded-lg'}`}
+          className="h-full w-full object-contain"
         />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 overflow-hidden w-full">
@@ -139,27 +144,27 @@ export const ProductItem = ({
           <NameTag
             className={
               isHero
-                ? 'm-0 text-2xl font-extrabold leading-tight tracking-tight text-dark-900 break-words [word-break:keep-all] sm:text-3xl'
-                : `m-0 text-base font-bold leading-snug tracking-tight text-dark-900 transition-colors duration-200 group-hover:text-dark-950 break-words [word-break:keep-all] ${isStacked ? 'line-clamp-1' : 'md:text-lg'}`
+                ? 'm-0 text-2xl font-bold leading-tight tracking-tight text-foreground break-words [word-break:keep-all] sm:text-3xl'
+                : `m-0 text-base font-semibold leading-snug tracking-tight text-foreground break-words [word-break:keep-all] ${isStacked ? 'line-clamp-1' : 'md:text-lg'}`
             }
           >
             {name}
           </NameTag>
           {summary &&
             (isStacked ? (
-              <p className="line-clamp-2 text-xs leading-normal text-dark-600 break-words [word-break:keep-all] sm:text-sm sm:leading-relaxed">
+              <p className="line-clamp-2 text-xs leading-normal text-muted-foreground break-words [word-break:keep-all] sm:text-sm sm:leading-relaxed">
                 {summary}
               </p>
             ) : isSummaryNoWrap && !isHero ? (
-              <p className="w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm leading-relaxed text-dark-600 [word-break:keep-all]">
+              <p className="w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm leading-relaxed text-muted-foreground [word-break:keep-all]">
                 {summary}
               </p>
             ) : (
               <p
                 className={
                   isHero
-                    ? 'text-sm leading-relaxed text-dark-600 break-words [word-break:keep-all] sm:text-base md:text-lg'
-                    : 'line-clamp-2 text-sm leading-relaxed text-dark-600 break-words [word-break:keep-all]'
+                    ? 'text-sm leading-relaxed text-muted-foreground break-words [word-break:keep-all] sm:text-base md:text-lg'
+                    : 'line-clamp-2 text-sm leading-relaxed text-muted-foreground break-words [word-break:keep-all]'
                 }
               >
                 {summary}
@@ -189,7 +194,7 @@ export const ProductItem = ({
                 {specialTags && specialTags.length > 0 && (
                   <>
                     {tags && tags.length > 0 && (
-                      <span aria-hidden="true" className="select-none text-dark-400">
+                      <span aria-hidden="true" className="select-none text-muted-foreground">
                         •
                       </span>
                     )}

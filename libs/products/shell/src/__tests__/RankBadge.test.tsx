@@ -63,7 +63,7 @@ describe('RankBadge', () => {
     });
 
     const badge = container.querySelector('span');
-    expect(badge?.className).toContain('h-9');
-    expect(badge?.className).toContain('w-9');
+    expect(badge?.className).toContain('text-base');
+    expect(badge?.className).toContain('min-w-7');
   });
 });

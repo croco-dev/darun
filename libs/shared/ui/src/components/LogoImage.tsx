@@ -3,21 +3,43 @@
 import Image, { type ImageProps } from 'next/image';
 import { useState } from 'react';
 import { canOptimizeImage } from '../lib/image-optimization';
+import { cn } from '../lib/utils';
 
 type LogoImageProps = Pick<ImageProps, 'alt' | 'width' | 'height' | 'className' | 'aria-hidden'> & {
   src?: string | null;
   fallbackSrc: string;
+  /** When given, a missing or broken logo shows this name's first letter instead of the generic icon. */
+  fallbackLabel?: string;
 };
 
-export function LogoImage({ src, fallbackSrc, ...props }: LogoImageProps) {
+export function LogoImage({ src, fallbackSrc, fallbackLabel, ...props }: LogoImageProps) {
   const [previousSrc, setPreviousSrc] = useState(src);
   const [hasError, setHasError] = useState(false);
   if (previousSrc !== src) {
     setPreviousSrc(src);
     setHasError(false);
   }
-  const resolvedSrc = !src || hasError ? fallbackSrc : src;
+  const usesFallback = !src || hasError;
+  const monogram = fallbackLabel?.trim().charAt(0).toUpperCase();
 
+  if (usesFallback && monogram) {
+    return (
+      <span
+        role={props['aria-hidden'] ? undefined : 'img'}
+        aria-label={props['aria-hidden'] ? undefined : props.alt}
+        aria-hidden={props['aria-hidden']}
+        style={{ fontSize: Math.max(12, Math.round(Number(props.width ?? 48) * 0.42)) }}
+        className={cn(
+          'flex select-none items-center justify-center bg-muted font-semibold text-muted-foreground',
+          props.className
+        )}
+      >
+        {monogram}
+      </span>
+    );
+  }
+
+  const resolvedSrc = usesFallback ? fallbackSrc : src;
   return (
     <Image
       {...props}

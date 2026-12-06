@@ -1,6 +1,5 @@
 'use client';
 
-import { getCategoryIcon } from '@darun/products-shell';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -39,9 +38,8 @@ export function CategoryDirectory({ categories }: Readonly<{ categories: readonl
             <li key={category.id}>
               <Link
                 href={`/${locale}/categories/${encodeURIComponent(category.slug)}`}
-                className="flex h-full items-center gap-3 rounded-xl border border-dark-150 bg-white px-4 py-3 font-semibold text-dark-900 hover:bg-surface-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="flex h-full min-h-11 items-center rounded-xl border border-border bg-background px-4 py-3 font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
               >
-                <span aria-hidden="true">{getCategoryIcon(category.slug)}</span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">
                   {locale === 'ko' ? category.labelKo : category.labelEn}
                 </span>

@@ -49,7 +49,7 @@ export function PageHeading({
       >
         <h1
           className={cn(
-            'min-w-0 break-words [word-break:keep-all] font-extrabold leading-tight tracking-tight text-dark-900',
+            'min-w-0 break-words [word-break:keep-all] font-bold leading-tight tracking-tight text-foreground',
             isSmall ? 'text-2xl sm:text-3xl' : 'text-2xl sm:text-3xl md:text-4xl'
           )}
         >
@@ -62,7 +62,7 @@ export function PageHeading({
       {subtitle && (
         <p
           className={cn(
-            'max-w-2xl break-words [word-break:keep-all] text-sm leading-relaxed text-dark-600 sm:text-base',
+            'max-w-2xl break-words [word-break:keep-all] text-base leading-relaxed text-muted-foreground',
             isCentered && 'mx-auto'
           )}
         >

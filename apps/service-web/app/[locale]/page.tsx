@@ -8,7 +8,7 @@ import {
   TrendingProductSection,
   TrendingProductSkeleton,
 } from '@darun/products-shell';
-import { Compass, Layers, SectionHeader, SectionWrapper, ShieldCheck } from '@darun/ui';
+import { SectionHeader, SectionWrapper } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { captureException } from '@sentry/nextjs';
 
@@ -84,34 +84,28 @@ function getWebSiteJsonLd(locale: 'ko' | 'en') {
 
 const whatIsDarunFeatures = [
   {
-    icon: Compass,
-    iconColor: 'border-blue-200/80 bg-blue-50 text-blue-700',
     titleKo: '서비스 탐색과 나란한 비교',
-    titleEn: 'Discovery and Comparison',
+    titleEn: 'Discovery and comparison',
     descKo:
-      '다른(darun)은 업무와 프로젝트에 필요한 다양한 소프트웨어, 웹 서비스, 생산성 도구들을 탐색할 수 있는 공간입니다. 카테고리별로 분류된 서비스 목록과 커뮤니티 투표 기반 랭킹을 통해 검증된 인기 도구들을 한눈에 확인하세요.',
+      '업무와 프로젝트에 쓰는 소프트웨어, 웹 서비스, 생산성 도구를 카테고리별로 정리합니다. 랭킹은 사용자 추천 수와 등록 시점을 반영하고, 두 서비스를 골라 같은 항목으로 비교할 수 있습니다.',
     descEn:
-      'Darun is designed to help individuals and teams explore digital products across various categories. Browse verified tools and popular software ranked by real community feedback to find what fits your needs.',
+      'Software, web services, and productivity tools are organized by category. Rankings reflect user recommendations and listing date, and any two services can be compared on the same fields.',
   },
   {
-    icon: Layers,
-    iconColor: 'border-indigo-200/80 bg-indigo-50 text-indigo-700',
-    titleKo: '상세 정보와 대안 추천',
-    titleEn: 'In-Depth Details & Alternatives',
+    titleKo: '상세 정보와 대안',
+    titleEn: 'Details and alternatives',
     descKo:
-      '각 상품 상세 페이지에서는 서비스의 핵심 기능, 태그, 개발사 정보뿐 아니라 함께 고려할 수 있는 대안 서비스(Alternatives)를 엄선하여 제공합니다. 특정 도구의 아쉬운 점을 보완할 대체재를 쉽게 비교할 수 있습니다.',
+      '서비스마다 핵심 기능, 태그, 운영사 정보와 함께 고려할 대안 서비스를 보여 줍니다. 대안에는 추천 이유와 차이점을 함께 적습니다.',
     descEn:
-      'Each product page highlights key features, company background, and carefully curated alternatives. If a tool lacks a specific workflow feature, explore recommended alternatives side-by-side.',
+      'Each service lists its key features, tags, operating company, and alternatives worth considering, with the reason and the difference noted for each alternative.',
   },
   {
-    icon: ShieldCheck,
-    iconColor: 'border-emerald-200/80 bg-emerald-50 text-emerald-700',
-    titleKo: '공식 링크 및 최신성 확인',
-    titleEn: 'Verified Links & Freshness',
+    titleKo: '공식 링크와 최신성',
+    titleEn: 'Official links and freshness',
     descKo:
-      '소프트웨어 기능과 요금제는 수시로 업데이트되므로, 페이지 내에 제공되는 외부 공식 서비스 링크를 통해 최신 공식 출처를 함께 확인하시기 바랍니다. 다른(darun)은 광고성 조작 없이 객관적 탐색을 지원합니다.',
+      '기능과 요금제는 수시로 바뀌므로 각 페이지에 공식 서비스 링크를 둡니다. 결정 전에는 공식 출처에서 최신 정보를 확인하세요. 다른(darun)은 광고성 조작 없이 객관적인 탐색을 지원합니다.',
     descEn:
-      'Software specifications and pricing tiers evolve over time. We provide verified official external links on every product page so you can easily verify the latest details directly from primary sources.',
+      'Features and pricing change often, so every page links to the official service. Check the latest details at the source before deciding. Darun supports objective discovery without paid manipulation.',
   },
 ];
 
@@ -165,42 +159,24 @@ export default async function HomePage({ params }: HomePageProps) {
         <Suspense fallback={<RecentProductSkeleton />}>
           <RecentProductSection />
         </Suspense>
-        <SectionWrapper background="white" spacing="md" className="border-t border-dark-100/80">
+        <SectionWrapper background="white" spacing="md" className="border-t border-border">
           <div className="flex flex-col gap-6">
-            <SectionHeader
-              title={isKo ? '다른(darun)은 어떤 서비스인가요?' : 'What is Darun?'}
-              subtitle={
-                isKo
-                  ? '팀과 개인이 최고의 소프트웨어를 찾고, 나란히 비교하며, 직접 평가하는 플랫폼입니다'
-                  : 'A curated platform to discover, compare, and evaluate the right software for your workflow'
-              }
-            />
+            <SectionHeader title={isKo ? '다른(darun)은 어떤 서비스인가요?' : 'What is Darun?'} />
             <div
               role="region"
               aria-label={isKo ? '다른(darun) 주요 특징' : 'Darun key features'}
-              className="grid grid-cols-1 gap-5 text-sm leading-relaxed text-dark-700 sm:grid-cols-2 md:grid-cols-3 md:gap-6 sm:text-base"
+              className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-3"
             >
-              {whatIsDarunFeatures.map(item => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.titleEn}
-                    className="group flex flex-col gap-3 rounded-card-lg border border-dark-150 bg-white p-6 shadow-card transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-dark-300 hover:shadow-card-hover sm:last:col-span-2 md:last:col-span-1 motion-reduce:transform-none motion-reduce:transition-none"
-                  >
-                    <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-xl border shadow-2xs transition-transform duration-200 group-hover:scale-105 motion-reduce:transform-none ${item.iconColor}`}
-                    >
-                      <Icon size={22} className="shrink-0" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-base font-bold tracking-tight text-dark-900 break-words [word-break:keep-all] sm:text-lg">
-                      {isKo ? item.titleKo : item.titleEn}
-                    </h3>
-                    <p className="text-sm leading-relaxed text-dark-600 break-words [word-break:keep-all]">
-                      {isKo ? item.descKo : item.descEn}
-                    </p>
-                  </div>
-                );
-              })}
+              {whatIsDarunFeatures.map(item => (
+                <div key={item.titleEn} className="flex flex-col gap-2">
+                  <h3 className="text-base font-semibold tracking-tight text-foreground [word-break:keep-all]">
+                    {isKo ? item.titleKo : item.titleEn}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-muted-foreground [word-break:keep-all]">
+                    {isKo ? item.descKo : item.descEn}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
         </SectionWrapper>
