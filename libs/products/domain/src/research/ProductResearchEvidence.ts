@@ -15,7 +15,7 @@ export function groupResearchEvidenceAnchors<Anchor extends EvidenceAnchor>(
   const byExcerpt = new Map<string, { firstIndex: number; anchors: Anchor[]; hostnames: Set<string> }>();
   const matches = anchors.map((anchor, index) => {
     const source = sources.get(anchor.sourceId);
-    if (source?.relationToInput !== 'EXTERNAL') return;
+    if (!source?.hostname) return;
     const excerpt = normalizeExcerpt(anchor.excerpt);
     // Short phrases can match independently.
     if ((excerpt.match(evidenceCharacter)?.length ?? 0) < MIN_SUBSTANTIAL_EXCERPT_CHARACTERS) return;

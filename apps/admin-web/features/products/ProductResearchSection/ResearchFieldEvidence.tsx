@@ -271,6 +271,14 @@ export function ResearchFieldEvidence({
                         <div key={key} className="mt-2 flex flex-col items-start gap-1 text-xs">
                           {repeated && <ResearchAnchorProductScope productScope={anchor.productScope} />}
                           <ResearchSourceLink source={source} />
+                          {anchor.excerpt !== first.excerpt && (
+                            <details className="self-stretch">
+                              <summary className="cursor-pointer underline">
+                                {source.title || source.hostname}의 발췌 원문
+                              </summary>
+                              <p className="mt-1 whitespace-pre-wrap">{anchor.excerpt}</p>
+                            </details>
+                          )}
                           <p>
                             {source.hostname} · {source.url}
                           </p>
