@@ -68,6 +68,7 @@ export function translationJobFixture(overrides: Partial<TranslationJobEntity> =
   };
   const source = {
     read: vi.fn().mockResolvedValue(snapshot),
+    readMagazineSources: vi.fn(),
     commit: vi.fn().mockResolvedValue('completed'),
     createRetryJob: vi.fn(async (previousJobId: string) => ({
       ...job,
