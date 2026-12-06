@@ -13,8 +13,10 @@ const genericSummaryWords = new Set([
   '사용자',
   '여러',
   '함께',
+  '관리자',
   '설정',
   '메뉴',
+  '화면',
   '바로',
   '사용',
   '이용',
@@ -162,12 +164,16 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
   const proposalParticipants = explicitParticipantDirection(proposalSummaryTokens);
   const proposalSummary = summaryWords(proposalSummaryTokens);
   const proposalSummarySize = proposalSummary.size;
+  const preparedFeatures = features.map(feature => ({ feature, summaryText: normalizedSummary(feature.summary) }));
+  const summaryFrequency = new Map<string, number>();
+  for (const { summaryText } of preparedFeatures) {
+    summaryFrequency.set(summaryText, (summaryFrequency.get(summaryText) ?? 0) + 1);
+  }
 
-  return features
-    .flatMap(feature => {
+  return preparedFeatures
+    .flatMap(({ feature, summaryText }) => {
       const label = normalizedText(feature.name);
       const name = words(label);
-      const summaryText = normalizedSummary(feature.summary);
       const summaryTokens = words(summaryText);
       if (
         hasReversedDirection(proposalDirection, explicitConversionDirection(summaryText)) ||
@@ -185,12 +191,11 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
       const summaryMatches = commonSummaryWords(proposalSummary, summary);
       const summarySize = summary.size;
       const hasBothSummaries = proposalSummarySize > 0 && summarySize > 0;
+      const allSummaryTermsMatch =
+        hasBothSummaries && summaryMatches.length === proposalSummarySize && summaryMatches.length === summarySize;
       const sameSummary =
-        hasBothSummaries &&
-        (proposalSummaryText === summaryText ||
-          (summaryMatches.length >= 2 &&
-            summaryMatches.length === proposalSummarySize &&
-            summaryMatches.length === summarySize));
+        (hasBothSummaries && proposalSummaryText === summaryText) ||
+        (allSummaryTermsMatch && summaryMatches.length >= 2);
 
       const nameWords = new Set([...proposalName, ...name]);
       const isDistinctFromName = (word: string) => !nameWords.has(word) && !nameWords.has(summaryStem(word));
@@ -198,14 +203,12 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
 
       const shorterSummarySize = Math.min(proposalSummarySize, summarySize);
       const similarSummary = summaryMatches.length >= 2 && summaryMatches.length * 2 >= shorterSummarySize;
-      const rephrasedSummary =
-        similarSummary &&
-        summarySupportsRephrasing(
-          name.join(' ') === proposalNamePhrase,
-          sameSummary,
-          [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1),
-          distinctSummaryMatches.length
-        );
+      const rephrasedSummary = summarySupportsRephrasing(
+        name.join(' ') === proposalNamePhrase,
+        allSummaryTermsMatch,
+        [...proposalSummary.values()].at(-1) === [...summary.values()].at(-1),
+        similarSummary ? distinctSummaryMatches.length : 0
+      );
       if (
         sameNameWords &&
         proposalSummaryText &&
@@ -227,13 +230,14 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
         ? nameSupportedBySummary(specificNameMatches, summaryMatches, distinctSummaryMatches, closeNames)
         : closeNames;
 
-      if (!sameName && !similarName && !sameSummary && !similarSummary) return [];
+      const hasDistinctSummary = summaryFrequency.get(summaryText) === 1;
+      if (!sameName && !similarName && !(hasDistinctSummary && (sameSummary || similarSummary))) return [];
 
       const score =
         Number(sameName) * 2 +
-        Number(sameSummary) * 2 +
         specificNameMatches.length / Math.max(shorterNameSize, 1) +
-        summaryMatches.length / Math.max(proposalSummarySize, summarySize, 3);
+        Number(hasDistinctSummary) *
+          (Number(sameSummary) * 2 + summaryMatches.length / Math.max(proposalSummarySize, summarySize, 3));
       return [{ feature, nameMatches, summaryMatches, sameName, score }];
     })
     .sort((a, b) => b.score - a.score)

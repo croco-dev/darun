@@ -257,6 +257,16 @@ it('공통 이름 단어 없이 짧은 요약만 일치해도 기존 기능을 �
   expect(within(proposal(0)).getByRole('button', { name: '싱글 사인온 수정 대상으로 선택' })).toBeTruthy();
 });
 
+it('같은 이름에서 한 개뿐인 요약 핵심어가 일치하면 어미가 달라도 비교한다', async () => {
+  const name = '통합 로그인';
+  const { proposal } = await mount(
+    [{ id: 'sso', name, summary: 'SSO 지원' }],
+    [{ name, summary: 'SSO를 지원합니다.' }]
+  );
+
+  expect(within(proposal(0)).getByRole('button', { name: '통합 로그인 수정 대상으로 선택' })).toBeTruthy();
+});
+
 it.each(['워크플로 자동화', '워크플로를 자동화합니다.'])(
   '요약 %s에 있는 원래 명사를 공통어로 표시한다',
   async summary => {
@@ -394,8 +404,11 @@ it.each([
   expect(within(candidates).queryByText('PNG 문서의 PDF 변환')).toBeNull();
 });
 
-it('기능을 설명하지 않는 공통 요약이 이름이 비슷한 후보를 밀어내지 않는다', async () => {
-  const summary = '설정 메뉴에서 사용할 수 있습니다.';
+it.each([
+  '설정 메뉴에서 사용할 수 있습니다.',
+  '관리자 설정 화면에서 사용할 수 있습니다.',
+  '작업 공간에서 바로 열 수 있습니다.',
+])('기능을 설명하지 않는 공통 요약 %s이 이름이 비슷한 후보를 밀어내지 않는다', async summary => {
   const unrelated = ['알림 조정', '월별 통계', '보안 로그'].map(name => ({ id: name, name, summary }));
   const { proposal } = await mount(
     [...unrelated, { id: 'collaboration', name: '공동 편집', summary: null }],
