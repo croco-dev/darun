@@ -55,7 +55,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
   const [save, { loading: saving }] = useMutation(SaveVisualGuideEditorDocument);
   const [unpublish, { loading: unpublishing }] = useMutation(UnpublishVisualGuideEditorDocument);
   const busy = saving || unpublishing;
-  const statusMessage = useRef<HTMLParagraphElement>(null);
+  const statusMessage = useRef<HTMLOutputElement>(null);
   const [slug, setSlug] = useState(guide?.slug ?? '');
   const [title, setTitle] = useState(guide?.title ?? '');
   const [introduction, setIntroduction] = useState(guide?.introduction ?? '');
@@ -267,9 +267,9 @@ function GuideForm({ guide }: { guide?: Guide }) {
           )}
         </div>
         {notice && (
-          <p role="status" ref={statusMessage} tabIndex={-1}>
+          <output ref={statusMessage} className="block" tabIndex={-1}>
             {notice}
-          </p>
+          </output>
         )}
         {!confirmingUnpublish && writeError}
       </AdminPanel>

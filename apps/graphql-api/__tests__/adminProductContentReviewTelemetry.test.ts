@@ -865,26 +865,12 @@ it.each(['variables', 'inline', 'default'] as const)(
           ${field}(slug: $value, expectedRevision: 1)
         }`;
     const body = { query, ...(encoding === 'variables' ? { variables: { value: slug } } : {}) };
-    events.length = 0;
-    await Sentry.withIsolationScope(async scope => {
-      scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
-      const headers = new HeaderMap();
-      headers.set('content-type', 'application/json');
-      const response = await server.executeHTTPGraphQLRequest({
-        httpGraphQLRequest: { method: 'POST', headers, search: '', body },
-        context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
-      });
-      if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
-      expect(JSON.parse(response.body.string).errors[0]).toMatchObject({
-        path: ['stopped'],
-        extensions: { code: 'CONFLICT' },
-      });
-      await Sentry.flush(2000);
+    const serialized = await recordAdminMutationError(body, 'GuideVisibility', {
+      path: ['stopped'],
+      extensions: { code: 'CONFLICT' },
     });
-    expect(events).toHaveLength(1);
-    expect(events[0].extra?.query).toContain('GuideVisibility');
     expect(events[0].extra?.query).toContain('expectedRevision: 1');
-    expect(JSON.stringify(events[0])).not.toContain(slug);
+    expect(serialized).not.toContain(slug);
   }
 );
 
@@ -1113,10 +1099,10 @@ it.each(['variables', 'inline', 'default'] as const)('회사 정정의 %s 입력
   }
 });
 
-async function recordScreenshotMutationError(
+async function recordAdminMutationError(
   body: { query: string; variables?: Record<string, unknown> },
   operationName: string,
-  expectedError: { message?: unknown; extensions?: { code: string } }
+  expectedError: { message?: unknown; path?: string[]; extensions?: { code: string } }
 ) {
   events.length = 0;
   await Sentry.withIsolationScope(async scope => {
@@ -1145,7 +1131,7 @@ it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소
     }`,
     variables: { input: { expectedImageUrl, ...capture } },
   };
-  const serialized = await recordScreenshotMutationError(body, 'ScreenshotMetadataTelemetry', {
+  const serialized = await recordAdminMutationError(body, 'ScreenshotMetadataTelemetry', {
     message: expect.stringContaining('"id"'),
   });
   for (const value of [expectedImageUrl, ...Object.values(capture)]) {
@@ -1166,7 +1152,7 @@ it.each(['variables', 'inline'])('스크린샷 저장 오류에서 등록할 캡
     }`,
     ...(variables ? { variables: { input } } : {}),
   };
-  const serialized = await recordScreenshotMutationError(body, 'ScreenshotCreateCaptureTelemetry', {
+  const serialized = await recordAdminMutationError(body, 'ScreenshotCreateCaptureTelemetry', {
     extensions: { code: 'INTERNAL_SERVER_ERROR' },
   });
   for (const value of Object.values(capture)) expect(serialized).not.toContain(value);
