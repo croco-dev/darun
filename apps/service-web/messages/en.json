@@ -197,6 +197,12 @@
       "description": "Explore the features of newly registered services."
     }
   },
+  "recentArchive": {
+    "weekOf": "Week of {date}",
+    "loadMore": "Load older services",
+    "loadingMore": "Loading older services…",
+    "loadMoreFailed": "Could not load older services."
+  },
   "home": {
     "recent": {
       "title": "Recently Added",

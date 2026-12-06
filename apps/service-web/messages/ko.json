@@ -189,6 +189,12 @@
       "description": "새롭게 등록된 서비스의 특징을 살펴보세요."
     }
   },
+  "recentArchive": {
+    "weekOf": "{date} 주",
+    "loadMore": "이전 서비스 더 보기",
+    "loadingMore": "이전 서비스 불러오는 중…",
+    "loadMoreFailed": "이전 서비스를 불러오지 못했습니다."
+  },
   "home": {
     "recent": {
       "title": "최근 등록 서비스",

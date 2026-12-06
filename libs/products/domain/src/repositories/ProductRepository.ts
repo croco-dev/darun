@@ -2,6 +2,8 @@ import { Token } from 'typedi';
 import { Product } from '../entities/Product';
 import type { ProductScreenshot } from '../entities/ProductScreenshot';
 
+export type RecentProductPosition = { publishedAt: string; id: string };
+
 export interface ProductRepository {
   publishById(id: string, reviewToken?: string): Promise<Product>;
   /** Company association is not canonical content; preserve other fields without collecting evidence. */
@@ -16,6 +18,10 @@ export interface ProductRepository {
     range?: { lowerBoundId?: string; upperBoundId?: string }
   ): Promise<Product[]>;
   findTopNSortByPublishedAtDesc(n: number): Promise<Product[]>;
+  findRecentPublishedPage(
+    limit: number,
+    after?: RecentProductPosition
+  ): Promise<{ product: Product; position: RecentProductPosition }[]>;
   findPublishedByIds(ids: string[]): Promise<(Product | null)[]>;
   findPublishedOneById(id: string): Promise<Product | null>;
   findOneBySlug(slug: string): Promise<Product | null>;

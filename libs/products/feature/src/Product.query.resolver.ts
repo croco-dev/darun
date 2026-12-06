@@ -22,7 +22,14 @@ import { GetAlternativeProducts } from '@darun/recommendation-domain';
 import { SearchProduct } from '@darun/search-domain';
 import { TranslationService } from '@darun/translation-domain';
 import { ConnectionArgs } from '@darun/utils-apollo-server';
-import { AuthRole, Connection, Cursor, selectsFieldPath } from '@darun/utils-apollo-server';
+import {
+  AuthRole,
+  Connection,
+  Cursor,
+  decodeTimestampCursor,
+  encodeTimestampCursor,
+  selectsFieldPath,
+} from '@darun/utils-apollo-server';
 import { GetVoteCount } from '@darun/voting-domain';
 import type { GraphQLResolveInfo } from 'graphql';
 import { Arg, Args, Authorized, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
@@ -33,6 +40,7 @@ import { Product } from './graphs/Product';
 import { ManualAlternativeDescription, ProductAlternative } from './graphs/ProductAlternativeDescription';
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
 import { ProductConnection } from './graphs/ProductPagination';
+import { RecentProductPage } from './graphs/RecentProductPage';
 import { Screenshot, withAdminScreenshotScope } from './graphs/Screenshot';
 import { Tag } from './graphs/Tag';
 import { localizeProductFeatures } from './localizeProductFeatures';
@@ -47,6 +55,7 @@ type ProductRead = Product & {
 type PublishedProduct = DomainProduct;
 
 const MAX_LIST_LIMIT = 100;
+const RECENT_PRODUCT_CURSOR_SCOPE = 'recent-products';
 const MAX_SITEMAP_LIMIT = 200;
 const MAX_SEARCH_RESULTS = 100;
 const MAX_VISUAL_APP_SUGGESTIONS = 8;
@@ -184,6 +193,29 @@ export class ProductQueryResolver {
     });
     const translated = await this.translateProducts(products, locale, selectsProductDescription(info));
     return translated;
+  }
+
+  @Query(() => RecentProductPage, { name: 'recentProductsPage' })
+  public async recentProductsPage(
+    @Arg('first', () => Int) first: number,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Arg('after', () => String, { nullable: true }) after?: string,
+    @Info() info?: GraphQLResolveInfo
+  ): Promise<RecentProductPage> {
+    const cursor = after == null ? undefined : decodeTimestampCursor(RECENT_PRODUCT_CURSOR_SCOPE, after);
+    const { products, nextPosition } = await this.getRecentProductsUseCase.page(
+      validateListLimit(first, MAX_LIST_LIMIT),
+      cursor && { publishedAt: cursor.createdAt, id: cursor.id }
+    );
+    return {
+      products: await this.translateProducts(products, locale, selectsProductDescription(info, ['products'])),
+      nextCursor:
+        nextPosition &&
+        encodeTimestampCursor(RECENT_PRODUCT_CURSOR_SCOPE, {
+          createdAt: nextPosition.publishedAt,
+          id: nextPosition.id,
+        }),
+    };
   }
 
   @Query(() => [Product])

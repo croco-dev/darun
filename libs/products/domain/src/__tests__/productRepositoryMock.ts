@@ -11,6 +11,7 @@ export function createMockRepository(): ProductRepository {
     findAllByAfterIdAndLimit: vi.fn(),
     findPublishedByAfterIdAndLimit: vi.fn(),
     findTopNSortByPublishedAtDesc: vi.fn(),
+    findRecentPublishedPage: vi.fn(),
     findPublishedByIds: vi.fn(),
     findPublishedOneById: vi.fn(),
     findOneBySlug: vi.fn(),
