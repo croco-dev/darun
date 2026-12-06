@@ -45,7 +45,14 @@ const nativeTouchProduct = {
 };
 
 const companyRead = Promise.withResolvers<void>();
-const homeScenarios = ['count-delayed-error', 'count-zero', 'count-positive', 'category-error'] as const;
+const homeScenarios = [
+  'count-delayed-error',
+  'count-zero',
+  'count-positive',
+  'category-error',
+  'archive-legacy',
+  'archive-unavailable',
+] as const;
 let homeScenario: (typeof homeScenarios)[number] | 'count-error' = 'count-positive';
 const heldProductCounts = new Set<ServerResponse>();
 const countErrorResponse = JSON.stringify({ data: null, errors: [{ message: 'Fixture count unavailable' }] });
@@ -308,6 +315,51 @@ createServer((request, response) => {
       response.end(
         JSON.stringify({
           data: { productBySlug: { ...compareProduct, voteCount: 17 } },
+        })
+      );
+      return;
+    }
+    if (operationName === 'RecentProductsForArchive') {
+      if (homeScenario === 'archive-legacy') {
+        response.writeHead(400).end(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "recentProductsPage" on type "Query". Did you mean "recentProducts"?',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          })
+        );
+        return;
+      }
+      if (homeScenario === 'archive-unavailable') {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture archive unavailable' }] }));
+        return;
+      }
+      const offset = variables.after ? 16 : 0;
+      const products = Array.from({ length: offset ? 2 : 16 }, (_, index) => {
+        const number = String(offset + index + 1).padStart(2, '0');
+        return {
+          __typename: 'Product',
+          id: `archive-${number}`,
+          slug: `archive-${number}`,
+          name: `Archive service ${number}`,
+          logoUrl: null,
+          summary: '',
+          tags: [],
+          publishedAt: number === '18' ? '2026-12-06T14:59:59.999Z' : '2026-12-06T15:00:00.000Z',
+        };
+      });
+      response.end(
+        JSON.stringify({
+          data: {
+            recentProductsPage: {
+              __typename: 'RecentProductPage',
+              products,
+              nextCursor: offset ? null : 'archive-page-two',
+            },
+          },
         })
       );
       return;

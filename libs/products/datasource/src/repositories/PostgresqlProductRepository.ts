@@ -5,6 +5,7 @@ import {
   Product,
   ProductScreenshot,
   ProductRepositoryToken,
+  type RecentProductPosition,
   productCategoryNotFound,
   productCategorySelectionConflict,
   productInvalidArgs,
@@ -435,6 +436,32 @@ export class PostgresqlProductRepository implements ProductRepository {
       .orderBy(...newestProductsFirst)
       .limit(n)
       .then(rows => rows.map(row => this.mapper(row)));
+  }
+
+  async findRecentPublishedPage(limit: number, after?: RecentProductPosition) {
+    const rows = await this.db
+      .select({
+        ...getTableColumns(products),
+        cursorPublishedAt: sql<string>`to_char(${products.publishedAt}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
+      })
+      .from(products)
+      .where(
+        and(
+          publicProduct,
+          after
+            ? or(
+                sql`${products.publishedAt} < ${after.publishedAt}::timestamp`,
+                and(sql`${products.publishedAt} = ${after.publishedAt}::timestamp`, gt(products.id, after.id))
+              )
+            : undefined
+        )
+      )
+      .orderBy(...newestProductsFirst)
+      .limit(limit);
+    return rows.map(({ cursorPublishedAt, ...row }) => ({
+      product: this.mapper(row),
+      position: { publishedAt: cursorPublishedAt, id: row.id },
+    }));
   }
 
   async findPublishedByCategoryId(categoryId: string, limit: number, afterId?: string): Promise<Product[]> {

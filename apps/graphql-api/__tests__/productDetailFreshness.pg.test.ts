@@ -30,6 +30,7 @@ import {
   GetPublishedProduct,
   GetPublishedProductsForSitemap,
   GetRankedProducts,
+  GetRecentProducts,
   GetProductScreenshots,
   GetProductsByCategory,
   GetVisualScreenshots,
@@ -3183,6 +3184,80 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       expect(row.count).toBe(2);
     });
   });
+  it('최근 공개 상품을 같은 발행 시각과 삭제된 페이지 경계에서도 누락 없이 읽는다', async () => {
+    const repository = new PostgresqlProductRepository(db);
+    const resolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
+      getRecentProductsUseCase: new GetRecentProducts(repository),
+    });
+    const server = new ApolloServer({
+      schema: buildSchemaSync({
+        resolvers: [ProductQueryResolver],
+        authChecker: createAuthChecker(),
+        container: { get: () => resolver },
+      }),
+      formatError: (formatted, error) => formatServerError(formatted, error, false),
+    });
+    const ids = [2, 5, 8, 11, 14, 17, 18, 3, 15, 1, 4, 6, 9, 10, 12, 16, 7, 13].map(
+      id => `archive-${String(id).padStart(2, '0')}`
+    );
+    vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'recent-product-archive-fixture');
+    try {
+      await writer`truncate products cascade`;
+      await writer`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused)
+        select id, id, id, '', '', case
+          when position <= 7 then '2026-12-06 15:00:00.000003'::timestamp
+          when position <= 9 then '2026-12-06 15:00:00.000002'::timestamp
+          when position <= 16 then '2026-12-06 15:00:00.000001'::timestamp
+          else '2026-12-06 14:59:59.999999'::timestamp end, false
+        from unnest(${ids}::text[]) with ordinality as items(id, position)
+        order by position desc`;
+      await writer`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused) values
+        ('archive-paused', 'archive-paused', 'Paused', '', '', '2026-12-08', true),
+        ('archive-draft', 'archive-draft', 'Draft', '', '', null, false)`;
+      const makePage = async (after?: string) => {
+        const result = await server.executeOperation({
+          query: `query ($after: String) {
+            recentProducts(first: 8) { id }
+            recentProductsPage(first: 8, after: $after) {
+              products { id }
+              nextCursor
+            }
+          }`,
+          variables: { after },
+        });
+        if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
+        return result.body.singleResult;
+      };
+      const getPage = async (after?: string) => {
+        const result = await makePage(after);
+        expect(result.errors).toBeUndefined();
+        return result.data as {
+          recentProducts: { id: string }[];
+          recentProductsPage: { products: { id: string }[]; nextCursor: string | null };
+        };
+      };
+
+      const { recentProducts, recentProductsPage: first } = await getPage();
+      expect(first.products.map(({ id }) => id)).toEqual(ids.slice(0, 8));
+      expect(first.products).toEqual(recentProducts);
+      expect(first.nextCursor).toEqual(expect.any(String));
+
+      await writer`delete from products where id = ${ids[7]!}`;
+      const { recentProductsPage: second } = await getPage(first.nextCursor!);
+      expect(second.products.map(({ id }) => id)).toEqual(ids.slice(8, 16));
+      expect(second.nextCursor).toEqual(expect.any(String));
+
+      const { recentProductsPage: last } = await getPage(second.nextCursor!);
+      expect(last.products.map(({ id }) => id)).toEqual(ids.slice(16));
+      expect(last.nextCursor).toBeNull();
+      expect((await makePage('invalid')).errors?.[0]?.message).toBe('목록 커서가 올바르지 않습니다.');
+    } finally {
+      await server.stop();
+      await writer`truncate products cascade`;
+      vi.unstubAllEnvs();
+    }
+  });
+
   describe('사이트맵의 고정 ID 구간 조회', () => {
     beforeEach(async () => {
       await writer`truncate products cascade`;
