@@ -1,4 +1,4 @@
-import { groupResearchEvidenceAnchors } from '@darun/products-domain/research';
+import { groupResearchEvidenceAnchors, hasOnlyRepublishedExternalEvidence } from '@darun/products-domain/research';
 import { useId, type ReactNode } from 'react';
 import { needsFeatureProductReview } from './researchWorkspaceState';
 
@@ -232,10 +232,11 @@ export function ResearchFieldEvidence({
   const anchors = field.evidence?.anchors ?? [];
   const groups = groupResearchEvidenceAnchors(anchors, sources);
   const hasRepeatedExcerpt = groups.some(group => group.length > 1);
-  const label =
-    hasRepeatedExcerpt && field.evidence?.evidenceType === 'SINGLE_EXTERNAL'
-      ? '외부 검색 근거 한 건'
-      : evidenceLabel(field.evidence?.evidenceType);
+  let label = evidenceLabel(field.evidence?.evidenceType);
+  if (hasRepeatedExcerpt && field.evidence?.evidenceType === 'SINGLE_EXTERNAL') {
+    const confirmed = anchors.filter(anchor => anchor.productScope !== 'UNCONFIRMED');
+    label = hasOnlyRepublishedExternalEvidence(confirmed, sources) ? '외부 검색 근거 한 건' : '외부 검색 근거';
+  }
 
   return (
     <details className="min-w-0 rounded-lg border border-dark-200 bg-white px-3 py-2 text-sm [overflow-wrap:anywhere]">

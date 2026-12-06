@@ -1789,7 +1789,7 @@ export class ProductResearchService {
         }
       }
       const isReleased = releaseCopy !== undefined;
-      const releasedAnchors = isReleased ? currentAnchors : undefined;
+      const resolvedAnchors = (isReleased ? currentAnchors : undefined) ?? mergeAnchors('anchors');
       const stage = isReleased ? 'RELEASED' : release ? 'REVIEW_REQUIRED' : (availability?.stage ?? 'REVIEW_REQUIRED');
       const sourceComparisons = new Map<string, ResearchFeatureSourceComparison>();
       for (const candidate of candidates) {
@@ -1800,16 +1800,12 @@ export class ProductResearchService {
       const resolved = {
         ...(releaseCopy ?? selected),
         ...(input.compareFeatureSources !== false ? { sourceComparisons: [...sourceComparisons.values()] } : {}),
-        anchors: releasedAnchors ?? mergeAnchors('anchors'),
-        ...(releasedAnchors
-          ? {
-              evidenceType: ProductResearchService.evidenceOf(
-                releasedAnchors.filter(anchor => anchor.productScope === 'TARGET'),
-                sourceById,
-                inputHostname
-              ),
-            }
-          : {}),
+        anchors: resolvedAnchors,
+        evidenceType: ProductResearchService.evidenceOf(
+          resolvedAnchors.filter(anchor => anchor.productScope === 'TARGET'),
+          sourceById,
+          inputHostname
+        ),
         scopeAnchors: isReleased ? activeScope : ownedScope,
         availability: {
           stage,

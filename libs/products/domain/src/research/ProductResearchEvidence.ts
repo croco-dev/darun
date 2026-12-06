@@ -1,39 +1,36 @@
 type EvidenceAnchor = { sourceId: string; excerpt: string };
 type EvidenceSource = { hostname: string; relationToInput?: string };
+
+const MIN_SUBSTANTIAL_EXCERPT_CHARACTERS = 60;
 const evidenceCharacter = new RegExp('[\\p{L}\\p{N}]', 'gu');
 
-// Short phrases can match independently. Match only substantial text, without
-// changing punctuation, case, or the original excerpts kept for review.
-function substantialExcerptKey(excerpt: string): string | undefined {
-  const normalized = excerpt.normalize('NFC').replace(/\s+/g, ' ').trim();
-  return (normalized.match(evidenceCharacter)?.length ?? 0) >= 60 ? normalized : undefined;
+function normalizeExcerpt(excerpt: string): string {
+  return excerpt.normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 
 export function groupResearchEvidenceAnchors<Anchor extends EvidenceAnchor>(
   anchors: readonly Anchor[],
   sources: ReadonlyMap<string, EvidenceSource>
 ): Anchor[][] {
-  const groups: Anchor[][] = [];
-  const byExcerpt = new Map<string, Anchor[]>();
-
-  for (const anchor of anchors) {
+  const byExcerpt = new Map<string, { firstIndex: number; anchors: Anchor[]; hostnames: Set<string> }>();
+  const matches = anchors.map((anchor, index) => {
     const source = sources.get(anchor.sourceId);
-    const key = source?.relationToInput === 'EXTERNAL' ? substantialExcerptKey(anchor.excerpt) : undefined;
-    const existing = key === undefined ? undefined : byExcerpt.get(key);
-    if (existing) {
-      existing.push(anchor);
-    } else {
-      const group = [anchor];
-      groups.push(group);
-      if (key !== undefined) byExcerpt.set(key, group);
-    }
-  }
+    if (source?.relationToInput !== 'EXTERNAL') return;
+    const excerpt = normalizeExcerpt(anchor.excerpt);
+    // Short phrases can match independently.
+    if ((excerpt.match(evidenceCharacter)?.length ?? 0) < MIN_SUBSTANTIAL_EXCERPT_CHARACTERS) return;
 
-  return groups.flatMap(group => {
-    if (group.length === 1 || new Set(group.map(anchor => sources.get(anchor.sourceId)?.hostname)).size > 1) {
-      return [group];
-    }
-    return group.map(anchor => [anchor]);
+    const group = byExcerpt.get(excerpt) ?? { firstIndex: index, anchors: [], hostnames: new Set<string>() };
+    group.anchors.push(anchor);
+    group.hostnames.add(source.hostname);
+    byExcerpt.set(excerpt, group);
+    return group;
+  });
+
+  return anchors.flatMap((anchor, index) => {
+    const group = matches[index];
+    if (!group || group.hostnames.size < 2) return [[anchor]];
+    return index === group.firstIndex ? [group.anchors] : [];
   });
 }
 
@@ -42,6 +39,14 @@ export function hasOnlyRepublishedExternalEvidence(
   sources: ReadonlyMap<string, EvidenceSource>
 ): boolean {
   const external = anchors.filter(anchor => sources.get(anchor.sourceId)?.relationToInput === 'EXTERNAL');
-  const groups = groupResearchEvidenceAnchors(external, sources);
-  return groups.length === 1 && groups[0]!.length > 1;
+  const repeated = groupResearchEvidenceAnchors(external, sources).filter(group => group.length > 1);
+  // A shorter quote from an article already in the group cannot add evidence
+  // if the full shared quote contains it.
+  return repeated.some(group => {
+    const fullExcerpt = normalizeExcerpt(group[0]!.excerpt);
+    const groupedSourceIds = new Set(group.map(anchor => anchor.sourceId));
+    return external.every(
+      anchor => groupedSourceIds.has(anchor.sourceId) && fullExcerpt.includes(normalizeExcerpt(anchor.excerpt))
+    );
+  });
 }

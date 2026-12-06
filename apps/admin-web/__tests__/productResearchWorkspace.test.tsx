@@ -861,7 +861,21 @@ it('일치하는 외부 발췌를 한 번 표시하고 개별 기사와 별도 �
           anchors: [...anchors, { sourceId: 'second', excerpt: observation }],
           evidenceType: 'MULTIPLE_EXTERNAL',
         },
-        sources,
+        features: [
+          {
+            ...completedJob.result.features[0],
+            anchors: [
+              { sourceId: 'first', excerpt, productScope: 'TARGET' },
+              { sourceId: 'second', excerpt: observation, productScope: 'TARGET' },
+              { sourceId: 'same-host', excerpt, productScope: 'TARGET' },
+            ],
+            evidenceType: 'MULTIPLE_EXTERNAL',
+          },
+        ],
+        sources: [
+          ...sources,
+          { ...sources[0]!, id: 'same-host', title: 'first 두 번째 기사', url: 'https://first.example/second' },
+        ],
       },
     },
   ];
@@ -892,6 +906,16 @@ it('일치하는 외부 발췌를 한 번 표시하고 개별 기사와 별도 �
   expect(summary.getByText('여러 외부 호스트의 검색 근거')).toBeTruthy();
   const separate = within(summary.getByText(observation, { selector: 'blockquote' }).closest('li')!);
   expect(separate.getByRole('link', { name: 'second 기사' }).getAttribute('href')).toBe(sources[1]!.url);
+
+  const featureToggle = screen.getByText('기능 1 근거', { selector: 'summary' });
+  fireEvent.click(featureToggle);
+  const feature = within(featureToggle.closest('details')!);
+  expect(feature.getAllByText(excerpt, { selector: 'blockquote' })).toHaveLength(2);
+  expect(feature.getAllByRole('link', { name: / 기사$/ }).map(link => link.getAttribute('href'))).toEqual([
+    sources[0]!.url,
+    sources[1]!.url,
+    'https://first.example/second',
+  ]);
 });
 
 describe('research category query recovery with real Apollo', () => {

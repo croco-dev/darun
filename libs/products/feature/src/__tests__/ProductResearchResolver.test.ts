@@ -349,7 +349,7 @@ describe('ProductResearchGraphSchema', () => {
 
   it('reads old research jobs with syndicated excerpts as one external evidence item', async () => {
     const repeated =
-      'Linear connects project updates with their issue history so teams can review changes in assignments and due dates.';
+      'Linear connects project updates with their issue history so teams can review changes in assignments and due dates from a café.';
     const observation =
       'After moving a project between teams, we could still see its original assignment in the issue history.';
     const sources = ['first', 'second', 'third'].map(id => ({
@@ -361,7 +361,10 @@ describe('ProductResearchGraphSchema', () => {
       extraSnippets: [observation],
       relationToInput: 'EXTERNAL' as const,
     }));
-    const anchors = sources.map(({ id }) => ({ sourceId: id, excerpt: repeated }));
+    const anchors = sources.map(({ id }, index) => ({
+      sourceId: id,
+      excerpt: index === 1 ? repeated.normalize('NFD') : repeated,
+    }));
     const name = { value: 'Linear', anchors, evidenceType: 'MULTIPLE_EXTERNAL' as const };
     const feature = {
       name: '이력',
