@@ -395,7 +395,7 @@ const generalAvailabilityLabel = /\s*\((?:ga|general availability)\)/giu;
 const scopedAvailabilityPredicate =
   /^(?:on|for|only|exclusive|available|supports? only|does not support|(?:(?:is|are|has been|have been) )?(?:currently |now )?(?:(?:not (?:yet )?|no longer )?(?:generally available|available|offered|supported)|unavailable|unsupported))\b/u;
 const audienceSubject =
-  /^(?:the|this|that|it|its|another|some|any|all|on|in|free|pro|team|plus|premium|enterprise|mobile|desktop)\b|\b(?:users?|customers?|subscribers?|participants?|testers?|admins?|administrators?|owners?|teams?|members?|workspaces?|accounts?|organizations?|plans?|tiers?|regions?|cohorts?|developers?|employees?|contractors?|staff|partners?|guests?)\b/u;
+  /(?:^(?:the|this|that|it|its|another|some|any|all|on|in|free|pro|team|plus|premium|enterprise|mobile|desktop)\b|\b(?:users?|customers?|subscribers?|participants?|testers?|admins?|administrators?|owners?|teams?|members?|workspaces?|accounts?|organizations?|plans?|tiers?|regions?|cohorts?|developers?|employees?|contractors?|staff|partners?|guests?)\b)/u;
 
 function contrastingSubject(clause: string): string {
   const predicate = /\b(?:is|are|remains?|stays?|will|would|launches|ships|goes live)\b/iu.exec(clause);
@@ -1749,7 +1749,7 @@ export function assertsUnsupportedReleaseScope(
         const leading = Array.from((previous ? prefix.replace(trailingCadence, '') : prefix).matchAll(leadingCadence));
         const cadence = (trailingCadence.exec(suffix)?.[1] ?? leading[leading.length - 1]?.[1])?.toLowerCase();
         if (cadence) parts.push(usageCadence[cadence as keyof typeof usageCadence]);
-        const scope = [...new Set(parts)].sort().join(' ');
+        const scope = [...new Set(parts)].sort((a, b) => a.localeCompare(b, 'en')).join(' ');
         return [`${count!.replace(/,/gu, '')} ${unit!.toLowerCase().replace(/s$/u, '')} ${scope}`];
       }),
       ...koreanQuantities.flatMap((match, index) => {
@@ -2643,7 +2643,7 @@ function sourceContexts(
         )
     : undefined;
   const passages = [source.title, source.snippet, ...source.extraSnippets];
-  const normalizedPassages = passages.map(normalizeReviewedResearchText);
+  const normalizedPassages = passages.map(passage => normalizeReviewedResearchText(passage));
   const unambiguousCitation =
     !!anchor.excerpt &&
     new Set(normalizedPassages.slice(1).filter(passage => passage.includes(anchor.excerpt))).size <= 1;

@@ -59,7 +59,9 @@ export function quotedPriceTerms(text: string): string[] {
     if (/\b(?:at least|from|starting at|minimum(?: of)?)\s*$/iu.test(before) || /^\s*(?:or more\b|이상)/iu.test(after))
       scope.push('lower bound');
     if (/\b(?:about|around|approximately)\s*$/iu.test(before) || /약\s*$/u.test(before)) scope.push('estimate');
-    return [(prefix ?? suffix)!.toUpperCase() + value, ...new Set(scope.sort())].join(' ');
+    return [(prefix ?? suffix)!.toUpperCase() + value, ...new Set(scope.sort((a, b) => a.localeCompare(b, 'en')))].join(
+      ' '
+    );
   });
 }
 
