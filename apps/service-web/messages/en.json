@@ -235,6 +235,7 @@
   "Magazine": {
     "index": {
       "title": "Magazines",
+      "subscribeRss": "Subscribe via RSS",
       "empty": "No articles have been published yet.",
       "home": "Go to Home",
       "search": "Search services",

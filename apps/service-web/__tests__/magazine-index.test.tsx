@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import Page, { generateMetadata } from '../app/[locale]/magazines/page';
+import { GET as getMagazineFeed } from '../app/magazines/rss.xml/route';
 import en from '../messages/en.json';
 import ko from '../messages/ko.json';
 
@@ -63,6 +64,8 @@ describe('public magazine index', () => {
 
     const html = renderToStaticMarkup(await Page(props(locale)));
 
+    const feedLabel = locale === 'ko' ? 'RSS 구독' : 'Subscribe via RSS';
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/magazines/rss\\.xml"[^>]*>${feedLabel}</a>`));
     expect(html).toContain(`href="/${locale}/magazines/design%252Bnotes"`);
     expect(html).toContain(`href="/${locale}/magazines/%EB%B9%84%EA%B5%90"`);
     expect(html).toContain(`href="/${locale}/magazines/workflow%2Emd"`);
@@ -71,6 +74,10 @@ describe('public magazine index', () => {
     expect(html).toContain('Article summary');
     const metadata = await generateMetadata(props(locale));
     expect(metadata.alternates?.canonical).toBe('https://www.darun.io/ko/magazines');
+    expect(metadata.alternates?.types).toMatchObject({
+      'application/rss+xml': [{ url: 'https://www.darun.io/magazines/rss.xml', title: '다른 매거진' }],
+      'text/markdown': `https://www.darun.io/${locale}/magazines.md`,
+    });
     expect(metadata.robots).toEqual(locale === 'en' ? { index: false, follow: true } : undefined);
   });
 
@@ -146,5 +153,74 @@ describe('public magazine index', () => {
       { first: 24, after: null },
       { first: 24, after: 'opaque+/=&' },
     ]);
+  });
+});
+
+describe('public magazine RSS feed', () => {
+  it('syndicates the latest public page and keeps each item’s identity and date through edits', async () => {
+    const publishedAt = '2026-05-23T12:34:56.000Z';
+    const article = {
+      id: 'magazine-2',
+      slug: '비교.md',
+      title: '비교 & <도구> 📚',
+      summary: '문자 & <b>요약</b>',
+      publishedAt,
+    };
+    mockPublishedList(({ first }) => {
+      expect(first).toBe(24);
+      return [
+        article,
+        {
+          id: 'magazine-1',
+          slug: 'older',
+          title: '이전 글',
+          summary: null,
+          publishedAt: '2026-05-21T10:00:00.000Z',
+        },
+      ];
+    });
+
+    const response = await getMagazineFeed();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/rss+xml; charset=utf-8');
+    expect(getClient).toHaveBeenLastCalledWith({ static: true });
+    const xml = await response.text();
+    expect(xml).toContain('<language>ko</language>');
+    expect(xml).toContain('<title>비교 &amp; &lt;도구&gt; 📚</title>');
+    expect(xml).toContain('<description>문자 &amp;amp; &amp;lt;b&amp;gt;요약&amp;lt;/b&amp;gt;</description>');
+    expect(xml).toContain('<link>https://www.darun.io/ko/magazines/%EB%B9%84%EA%B5%90%2Emd</link>');
+    expect([...xml.matchAll(/<guid isPermaLink="false">([^<]+)<\/guid>/g)].map(([, guid]) => guid)).toEqual([
+      'urn:darun:magazine:magazine-2',
+      'urn:darun:magazine:magazine-1',
+    ]);
+
+    article.title = '다듬은 제목';
+    article.slug = 'revised';
+    const editedXml = await (await getMagazineFeed()).text();
+    expect(editedXml).toContain('<title>다듬은 제목</title>');
+    expect(editedXml).toContain('<link>https://www.darun.io/ko/magazines/revised</link>');
+    const identity =
+      '<guid isPermaLink="false">urn:darun:magazine:magazine-2</guid><pubDate>Sat, 23 May 2026 12:34:56 GMT</pubDate>';
+    expect(xml).toContain(identity);
+    expect(editedXml).toContain(identity);
+  });
+
+  it('returns a cache-safe error for a failed lookup and a feed for a genuinely empty list', async () => {
+    mockPublishedList(() => {
+      throw new Error('Private upstream failure');
+    });
+    const failed = await getMagazineFeed();
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get('cache-control')).toBe('no-store');
+    const failureBody = await failed.text();
+    expect(failureBody).not.toContain('<rss');
+    expect(failureBody).not.toContain('Private upstream failure');
+
+    mockPublishedList(() => []);
+    const empty = await getMagazineFeed();
+    expect(empty.status).toBe(200);
+    const emptyBody = await empty.text();
+    expect(emptyBody).toContain('<rss version="2.0"');
+    expect(emptyBody).not.toContain('<item>');
   });
 });
