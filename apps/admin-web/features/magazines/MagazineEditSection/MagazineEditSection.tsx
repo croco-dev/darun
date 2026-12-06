@@ -8,7 +8,7 @@ import {
   getMagazineBackgroundFileError,
   MAGAZINE_BACKGROUND_FILE_ACCEPT,
 } from '@darun/magazines-feature';
-import { MagazineArticle } from '@darun/magazines-shell';
+import { MagazineArticle, prepareMagazineEditorContent } from '@darun/magazines-shell';
 import {
   MagazineOnAdminEditorDocument,
   EditMagazineOnAdminEditorDocument,
@@ -384,6 +384,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         <h2 className="mb-2 text-sm font-medium text-dark-900">본문</h2>
         <Editor
           value={values.content}
+          prepareHeadingAnchors={prepareMagazineEditorContent}
           disabled={!!busy}
           editable={!busy}
           onChange={content => setValues(current => ({ ...current, content }))}
@@ -447,7 +448,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               ) : (
                 <p className="text-sm text-dark-600">최신 저장본에 배경 이미지가 없습니다.</p>
               )}
-              <Editor value={latest.content ?? ''} onChange={() => {}} disabled editable={false} />
+              <Editor
+                value={latest.content ?? ''}
+                prepareHeadingAnchors={prepareMagazineEditorContent}
+                disabled
+                editable={false}
+              />
               {textDirty && (
                 <p className="text-sm">
                   내 초안을 유지해 저장하면 최신 저장본의 제목·요약·본문이 내 입력으로 바뀝니다.

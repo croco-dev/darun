@@ -2,6 +2,7 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { Editor as CoreEditor } from '@tiptap/core';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
@@ -116,3 +117,85 @@ it.each(['success', 'reject', 'empty'] as const)(
     });
   }
 );
+
+it('keeps published section IDs after inserting a pasted heading and deleting the original', async () => {
+  let magazine = {
+    __typename: 'Magazine',
+    adminProductReferences: [],
+    id: 'published-sections',
+    revision: 3,
+    slug: 'published-sections',
+    title: '발행 기사',
+    summary: '',
+    content: '<p>도입</p><h2>반복 제목</h2><p>첫 절</p><h2>반복 제목</h2><p>둘째 절</p>',
+    backgroundImageUrl: '',
+    publishedAt: '2026-10-20T12:00:00.000Z',
+  };
+  const writes: string[] = [];
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === 'MagazineOnAdminEditor') {
+            observer.next({ data: { tempMagazineBySlug: magazine } });
+          } else {
+            const input = operation.variables.input as { expectedRevision: number; content: string };
+            expect(input.expectedRevision).toBe(magazine.revision);
+            writes.push(input.content);
+            magazine = { ...magazine, revision: magazine.revision + 1, content: input.content };
+            observer.next({ data: { editMagazine: { magazine } } });
+          }
+          observer.complete();
+        })
+    ),
+  });
+  clients.push(client);
+
+  const show = () =>
+    render(
+      <ApolloProvider client={client}>
+        <MagazineEditSection slug="published-sections" />
+      </ApolloProvider>
+    );
+  let view = show();
+  const headingIds = (root: ParentNode) =>
+    [...root.querySelectorAll('h2')].map(heading => heading.getAttribute('data-section-id'));
+  const editorOf = (container: HTMLElement) => {
+    const editor = container.querySelector<HTMLDivElement & { editor: CoreEditor }>('.ProseMirror');
+    if (!editor) throw new Error('Editor did not mount');
+    return editor;
+  };
+  await waitFor(() => expect(headingIds(editorOf(view.container))).toEqual(['legacy-1', 'legacy-2']));
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(true);
+  const editor = editorOf(view.container);
+  const core = editor.editor;
+  vi.spyOn(core.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+  act(() => void core.commands.setTextSelection(1));
+  fireEvent.paste(editor, {
+    clipboardData: {
+      getData: (type: string) =>
+        type === 'text/html' ? '<p>새 도입</p><h2 data-section-id="legacy-2">새 절</h2><p>새 본문</p>' : '',
+    },
+  });
+  const [newId] = headingIds(editor);
+  expect(newId).toMatch(/^[a-f0-9-]{36}$/);
+  expect(headingIds(editor)).toEqual([newId, 'legacy-1', 'legacy-2']);
+
+  act(() => {
+    core.state.doc.forEach((node, pos) => {
+      if (node.attrs.sectionId === 'legacy-1') {
+        core.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
+      }
+    });
+  });
+  expect(headingIds(editor)).toEqual([newId, 'legacy-2']);
+
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await screen.findByText('매거진을 저장했습니다.');
+  const saved = new DOMParser().parseFromString(writes[0], 'text/html');
+  expect(headingIds(saved)).toEqual(headingIds(editor));
+  view.unmount();
+  view = show();
+  await waitFor(() => expect(headingIds(editorOf(view.container))).toEqual(headingIds(saved)));
+});
