@@ -51,6 +51,18 @@ function explicitConversionDirection(summary: string) {
   return from && to && from !== to ? { from, to } : undefined;
 }
 
+function summariesConflict(
+  proposalSummary: string,
+  summary: string,
+  equivalentNames: boolean,
+  proposalDirection: ReturnType<typeof explicitConversionDirection>
+) {
+  if (equivalentNames && proposalSummary && summary && summary !== proposalSummary) return true;
+  if (!proposalDirection) return false;
+  const direction = explicitConversionDirection(summary);
+  return direction?.from === proposalDirection.to && direction.to === proposalDirection.from;
+}
+
 function nameTermsForComparison(name: string[]) {
   const terms = name.map(summaryStem);
   const specificTerms = terms.filter(word => !genericNameWords.has(word));
@@ -110,11 +122,6 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
       const label = normalizedText(feature.name);
       const name = words(label);
       const summaryText = normalizedSummary(feature.summary);
-      const direction = proposalDirection && explicitConversionDirection(summaryText);
-      if (proposalDirection && direction?.from === proposalDirection.to && direction.to === proposalDirection.from) {
-        return [];
-      }
-
       const sameName = label.length > 0 && label === proposalLabel;
       const roleWords = name.filter(word => !genericNameWords.has(word));
       const nameTerms = nameTermsForComparison(name);
@@ -122,7 +129,7 @@ export function suggestFeatureMatches(proposal: FeatureText, features: ExistingF
         nameTerms.size > 0 &&
         nameTerms.size === proposalNameTerms.size &&
         [...nameTerms].every(word => proposalNameTerms.has(word));
-      if ((sameName || sameNameWords) && proposalSummaryText && summaryText && summaryText !== proposalSummaryText) {
+      if (summariesConflict(proposalSummaryText, summaryText, sameName || sameNameWords, proposalDirection)) {
         return [];
       }
 
