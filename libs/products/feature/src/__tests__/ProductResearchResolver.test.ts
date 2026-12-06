@@ -385,6 +385,7 @@ describe('ProductResearchGraphSchema', () => {
         warnings: [],
         categoryCandidates: [],
         companyCandidate: null,
+        alternativeCandidates: [],
         sourceSnapshotHash: 'stored-hash',
         promptVersion: 'research-v1',
         model: 'test-model',
