@@ -2881,12 +2881,27 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result.heldFeatures?.[0]?.availability?.stage).toBe('LIMITED_BETA');
     });
 
-    it.each(['“”', '‘’', '""', "''"])('keeps first-person speech inside a continuing quotation held (%s)', marks => {
+    it.each([
+      ['“”', ''],
+      ['‘’', ''],
+      ['""', ''],
+      ["''", ''],
+      ['‘’', 'The workspace admins’ notes describe the change. '],
+      ["''", "The workspace admins' notes describe the change. "],
+    ])('keeps first-person speech inside a continuing quotation held (%s %s)', (marks, introduction) => {
       const earlierSpeech = 'Linear CSV export entered private beta on March 15, 2020.';
       const releaseSpeech = 'On April 2, 2020, we released CSV export to all customers.';
-      const original = `${marks[0]}${earlierSpeech} ${releaseSpeech}${marks[1]}`;
+      const original = `${marks[0]}${introduction}${earlierSpeech} ${releaseSpeech}${marks[1]}`;
       const result = draft([{ original, excerpt: releaseSpeech, reportedProducts: [] }]);
       expect(result.features).toEqual([]);
+    });
+
+    it('recognizes publisher speech after a clearly ended quotation', () => {
+      const releaseSpeech = 'On April 2, 2020, we released CSV export to all customers.';
+      const original = `‘This feature will save time.’ ${beta} ${releaseSpeech}`;
+      expect(
+        draft([{ original, excerpt: releaseSpeech, reportedProducts: [] }]).features[0]?.availability
+      ).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: releaseSpeech } });
     });
 
     it.each(['private', 'closed', 'invitation-only', 'invite-only'])(
