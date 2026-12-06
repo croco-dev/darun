@@ -792,7 +792,7 @@ function featurePredicate(clause: string, feature: string): string | undefined {
 }
 
 const leadingDate =
-  /^(?:(?:on |in |as of |(?:starting|beginning|effective)(?: on| as of)? )?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|Q[1-4] \d{4}|[a-z]+(?: \d{1,2},?)? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[:,\s]+)/iu;
+  /^(?:(?:on |in |from |as of |(?:starting|beginning|effective)(?: on| as of)? )?(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|Q[1-4] \d{4}|[a-z]+(?: \d{1,2},?)? \d{4}|\d{4}|\d{4}년\s*\d{1,2}월\s*\d{1,2}일)[:,\s]+)/iu;
 
 const supportedPlatforms = researchApplicationPlatforms + '|ios|ipados|android|macos|windows|linux|chrome ?os|the web';
 const featurePlatformLabel = new RegExp(
@@ -1958,7 +1958,7 @@ const releaseObject = new RegExp(
   String.raw`^(?:(?:has|have) )?(?:now )?(?:(?:officially )?(?:released|launched|shipped|rolled out|introduced)|announced the general availability of|${completedRollout.source}) (?:its |the |our )?(.+)$`,
   'u'
 );
-const releaseDateLead = 'on|as of|since|(?:starting|beginning|effective)(?: on| as of)?';
+const releaseDateLead = 'on|from|as of|since|(?:starting|beginning|effective)(?: on| as of)?';
 const releaseDateAtEnd = new RegExp(String.raw`\b(?:${releaseDateLead}) ([^.!?]+(?:\.\d{1,2}){0,2})[.!?]?$`, 'iu');
 const releaseDateWords = new RegExp(
   String.raw`^(?:${releaseDateLead}) (?:20\d{2} \d{1,2}(?: \d{1,2})?|[a-z]+(?: \d{1,2})? 20\d{2}|20\d{2}년 \d{1,2}월 \d{1,2}일)$`,
@@ -2650,16 +2650,31 @@ function sourceContexts(
     const scopeParts = featureParts.map((part, index) =>
       stages[index] === 'LIMITED_BETA' ? (betaInMixedAvailability(part, featureName) ?? part) : part
     );
-    const releaseProofs = parts.map((part, index) => {
-      if (stages[index] !== 'RELEASED') return;
-      const publisherSubject =
-        targetSource &&
+    const publisherSubjects = parts.map((part, index) => {
+      const segment = segments[index]!;
+      const directlyCited =
+        anchor.productScope === 'UNCONFIRMED' &&
+        !anchor.scopeOnly &&
+        passageIndex > 0 &&
+        firstQuote >= segment.index &&
+        firstQuote + anchor.excerpt.length <= segment.index + segment.segment.length &&
+        text.indexOf(anchor.excerpt, firstQuote + 1) < 0;
+      return (
+        (targetSource || (officialSource && directlyCited)) &&
         containsQuote &&
         unambiguousCitation &&
         index > 0 &&
         /^we\b/u.test(normalizeSentence(part)) &&
-        namesFeature(parts[index - 1]!, true);
-      return findFeatureRelease(part, featureName, publisherSubject ? [...productNames, 'we'] : productNames)?.trim();
+        namesFeature(parts[index - 1]!, true)
+      );
+    });
+    const releaseProofs = parts.map((part, index) => {
+      if (stages[index] !== 'RELEASED') return;
+      return findFeatureRelease(
+        part,
+        featureName,
+        publisherSubjects[index] ? [...productNames, 'we'] : productNames
+      )?.trim();
     });
     const related = featureParts.map(
       (part, index) =>
@@ -2921,6 +2936,7 @@ function sourceContexts(
 
       const proof =
         stage === 'RELEASED' ? (unambiguousCitation ? releaseProofs[index] : directReleaseProof) : undefined;
+      const publisherRelease = !!proof && publisherSubjects[index];
       const titleReleaseDate =
         proof && titledRelease && datedTitle && titleCorroboratesRelease(titledRelease, proof) ? datedTitle : undefined;
       const releaseChronology = proof ? { eventExcerpt: proof, titleReleaseDate } : undefined;
@@ -2975,7 +2991,11 @@ function sourceContexts(
             },
             {
               stage: previous,
-              anchor: { ...anchor, excerpt: eventExcerpt },
+              anchor: {
+                ...anchor,
+                productScope: publisherRelease && namesFeature(eventExcerpt, true) ? 'TARGET' : anchor.productScope,
+                excerpt: eventExcerpt,
+              },
               eventExcerpt,
               scopeExcerpt: excerptScope(betaDetailsStart(i), index, i),
             },
@@ -3048,6 +3068,7 @@ function sourceContexts(
           excerpt: quote(releaseStart, releaseEnd),
           eventExcerpt: sentence,
           releaseProof: proof,
+          targetEvidence: publisherRelease,
           scopeExcerpt: releaseScope,
           titleReleaseDate: proof ? titleReleaseDate : undefined,
           stage,
@@ -3176,7 +3197,7 @@ export function determineResearchFeatureAvailability(
     }
     const releaseContexts = states.filter(({ stage }) => stage === 'RELEASED');
     if (releaseContexts.length === 0 || anchor.holdOnly) continue;
-    if (anchor.productScope !== 'TARGET') {
+    if (productScope !== 'TARGET' && !releaseContexts.every(context => context.targetEvidence)) {
       const review = {
         stage: 'REVIEW_REQUIRED' as const,
         anchor: { sourceId, productScope, excerpt: releaseContexts[0]!.excerpt },
@@ -3196,7 +3217,7 @@ export function determineResearchFeatureAvailability(
         for (const { context, proof } of proofs) {
           releases.push({
             stage: 'RELEASED',
-            anchor: { sourceId, productScope, excerpt: context.excerpt },
+            anchor: { sourceId, productScope: 'TARGET', excerpt: context.excerpt },
             citedAnchor: anchor,
             eventExcerpt: proof,
             scopeExcerpt: context.scopeExcerpt,

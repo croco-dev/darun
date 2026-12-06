@@ -84,6 +84,14 @@ function decodePathSegment(segment: string): string {
   }
 }
 
+function githubPath(url: URL): string[] {
+  return url.pathname
+    .split('/')
+    .filter(Boolean)
+    .map(decodePathSegment)
+    .map(part => part.toLowerCase());
+}
+
 function pathProductName(segment: string | undefined): string {
   return segment ? productWords(decodePathSegment(segment)) : '';
 }
@@ -340,8 +348,9 @@ export function createFeatureProductScope(
     displayName === hostProductName &&
     /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?$/iu.test(pathSegments[0] ?? '');
   const isGitHub = publisherHostname === 'github.com';
-  const isGitHubProduct = isGitHub && (pathSegments.length === 0 || githubProductSections.has(pathSegments[0]!));
-  const isGitHubRepository = isGitHub && !isGitHubProduct && pathSegments.length >= 2;
+  const [repositoryOwner, repositoryName] = isGitHub ? githubPath(inputUrl) : [];
+  const isGitHubProduct = isGitHub && (!repositoryOwner || githubProductSections.has(repositoryOwner));
+  const isGitHubRepository = isGitHub && !isGitHubProduct && !!repositoryName;
   const ownSiteIdentity =
     !isGitHubRepository &&
     displayName === hostProductName &&
@@ -364,15 +373,17 @@ export function createFeatureProductScope(
         (displayName === pathName ||
           identitySources.some(source => isInRequestedPath(source.url) && hasProductIdentityExcerpt(source)))));
   // An ordinary nested path can identify a tenant or repository on a shared host.
-  const inPublisherPath = (url: URL) => !needsPublisherPath || isInRequestedPath(url);
+  const inPublisherPath = (url: URL) => {
+    if (isGitHubRepository) {
+      const [owner, name] = githubPath(url);
+      return owner === repositoryOwner && name === repositoryName;
+    }
+    return !needsPublisherPath || isInRequestedPath(url);
+  };
   const isOtherTenant = (url: URL) => onPublisherOrigin(url) && !inPublisherPath(url);
   const isGitHubUserContent = (url: URL) => {
     if (!isGitHub || !onPublisherOrigin(url)) return false;
-    const [section, , page] = url.pathname
-      .split('/')
-      .filter(Boolean)
-      .map(decodePathSegment)
-      .map(part => part.toLowerCase());
+    const [section, , page] = githubPath(url);
     // Platform-wide claims require GitHub's own product pages or verified organization.
     if (isGitHubProduct && section !== undefined && section !== 'github' && !githubProductSections.has(section))
       return true;

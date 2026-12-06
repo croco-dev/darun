@@ -2462,11 +2462,15 @@ describe('ProductResearchService.buildDraftValidator', () => {
       expect(result('Export up to 500 rows per export on iOS.').features[0]?.availability?.stage).toBe('RELEASED');
     });
 
-    it.each(['before', 'after', 'separate citation'])(
-      'does not apply a future invitation requirement to a current release (%s)',
-      placement => {
+    it.each(
+      ['before', 'after', 'separate citation'].flatMap(placement =>
+        ['starting', 'from'].map(lead => ({ placement, lead }))
+      )
+    )(
+      'does not apply a future invitation requirement to a current release ($placement, $lead)',
+      ({ placement, lead }) => {
         const result = (date: string) => {
-          const condition = `Linear CSV export requires an invitation starting ${date}.`;
+          const condition = `Linear CSV export requires an invitation ${lead} ${date}.`;
           const original = placement === 'before' ? `${condition} ${release}` : `${release} ${condition}`;
           return draft([
             { original, excerpt: release },
@@ -2838,9 +2842,34 @@ describe('ProductResearchService.buildDraftValidator', () => {
     it('uses first-person release copy when the cited publisher passage establishes its feature and product', () => {
       const prior = 'On March 1, 2020, Linear CSV export entered private beta.';
       const current = 'On April 2, 2020, we released CSV export to all customers.';
-      const result = draft([{ original: `${prior} ${current}`, excerpt: prior, summary: 'Export rows to CSV.' }]);
-      expect(result.features[0]?.availability).toMatchObject({ stage: 'RELEASED', anchor: { excerpt: current } });
+      for (const [excerpt, reportedProducts] of [
+        [prior, ['Linear']],
+        [current, []],
+      ] as const) {
+        const result = draft([
+          {
+            original: `${prior} ${current}`,
+            excerpt,
+            reportedProducts: [...reportedProducts],
+            summary: 'Export rows to CSV.',
+          },
+        ]);
+        expect(result.features[0]?.availability).toMatchObject({
+          stage: 'RELEASED',
+          anchor: { excerpt: current, productScope: 'TARGET' },
+          historicalAnchors: expect.arrayContaining([expect.objectContaining({ excerpt: prior })]),
+        });
+      }
       expect(draft([{ original: prior }, { original: current, external: true }]).features).toEqual([]);
+      expect(
+        draft([
+          { original: prior, extraSnippets: [current] },
+          { original: current, sourceIndex: 0, reportedProducts: [] },
+        ]).features
+      ).toEqual([]);
+      expect(
+        draft([{ original: `${prior} ${current}`, excerpt: current, reportedProducts: [], external: true }]).features
+      ).toEqual([]);
     });
 
     it('rejects a primary availability citation that contradicts the actual release scope', () => {
@@ -6221,6 +6250,24 @@ describe('ProductResearchService.buildDraftValidator', () => {
       hasForecast: true,
       hasOtherBeta: false,
       eligible: true,
+    },
+    {
+      repositoryHost: 'https://github.com/',
+      path: 'Target-Owner/Board/blob/main/README.md',
+      releasePath: 'target-owner/board',
+      releaseSuffix: '/releases/tag/v1',
+      hasForecast: true,
+      hasOtherBeta: true,
+      eligible: true,
+    },
+    {
+      repositoryHost: 'https://github.com/',
+      path: 'Target-Owner/Board/blob/main/README.md',
+      releasePath: 'target-owner/board-fork',
+      releaseSuffix: '/releases/tag/v1',
+      hasForecast: true,
+      hasOtherBeta: false,
+      eligible: false,
     },
   ])(
     '공용 호스트에서 요청한 소유 경로의 출시 근거를 사용한다 ($path, $releasePath, $hasForecast, $hasOtherBeta)',
