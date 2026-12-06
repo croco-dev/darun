@@ -1,0 +1,113 @@
+export type FeatureText = { name: string; summary: string | null };
+
+type ExistingFeature = FeatureText & { id: string };
+
+const trailingSummaryEnding =
+  /^([\p{L}\p{N}]{2,}?)(?:합니다|하[는며고기]|해서|할|에서|으로|에게|부터|까지|[을를은는이가과와에로도])$/u;
+const genericSummaryWords = new Set(['기능', '제공', '지원', '있습니다', '사용자', '여러', '함께']);
+const genericNameWords = new Set(['api', 'sdk', 'feature', 'tool', '기능', '도구', '지원']);
+
+function normalizedText(text: string) {
+  return text.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
+function words(text: string) {
+  return text.match(/[\p{L}\p{N}]+[+#]*/gu) ?? [];
+}
+
+function summaryStem(word: string) {
+  return word.replace(trailingSummaryEnding, '$1');
+}
+
+function summaryWords(summary: string | null) {
+  const terms = new Map<string, string>();
+  for (const word of words(normalizedText(summary ?? ''))) {
+    const stem = summaryStem(word);
+    if (word.length >= 2 && !genericSummaryWords.has(word) && !genericSummaryWords.has(stem)) {
+      terms.set(word, stem);
+    }
+  }
+  return terms;
+}
+
+function commonSummaryWords(reference: Map<string, string>, candidate: Map<string, string>) {
+  const unmatched = new Map(candidate);
+  const shared = new Set<string>();
+
+  for (const word of reference.keys()) {
+    if (unmatched.delete(word)) shared.add(word);
+  }
+
+  for (const [word, stem] of reference) {
+    if (candidate.has(word)) continue;
+    for (const [otherWord, otherStem] of unmatched) {
+      if (word === otherStem || stem === otherWord || stem === otherStem) {
+        shared.add(word === otherStem ? word : stem);
+        unmatched.delete(otherWord);
+        break;
+      }
+    }
+  }
+
+  return [...shared];
+}
+
+function commonWords(reference: string[], other: string[]) {
+  const otherWords = new Set(other);
+  return [...new Set(reference.filter(word => word.length >= 2 && otherWords.has(word)))];
+}
+
+export function suggestFeatureMatches(proposal: FeatureText, features: ExistingFeature[]) {
+  const proposalLabel = normalizedText(proposal.name);
+  const proposalName = words(proposalLabel);
+  const proposalRoleWords = proposalName.filter(word => !genericNameWords.has(word));
+  const proposalSummary = summaryWords(proposal.summary);
+  const proposalSummarySize = proposalSummary.size;
+
+  return features
+    .flatMap(feature => {
+      const label = normalizedText(feature.name);
+      const name = words(label);
+      const summary = summaryWords(feature.summary);
+      const sameName = label.length > 0 && label === proposalLabel;
+      const nameMatches = commonWords(proposalName, name);
+      const summaryMatches = commonSummaryWords(proposalSummary, summary);
+      const summarySize = summary.size;
+      const hasBothSummaries = proposalSummarySize > 0 && summarySize > 0;
+      const sameSummary =
+        hasBothSummaries && summaryMatches.length === proposalSummarySize && summaryMatches.length === summarySize;
+
+      const nameWords = new Set([...proposalName, ...name]);
+      const distinctSummaryMatches = summaryMatches.filter(
+        word => !nameWords.has(word) && !nameWords.has(summaryStem(word))
+      );
+      if (sameName && hasBothSummaries && !sameSummary && distinctSummaryMatches.length < 2) return [];
+
+      const shorterSummarySize = Math.min(proposalSummarySize, summarySize);
+      const similarSummary = summaryMatches.length >= 2 && summaryMatches.length * 2 >= shorterSummarySize;
+      const specificNameMatches = nameMatches.filter(word => !genericNameWords.has(word));
+      const roleWords = name.filter(word => !genericNameWords.has(word));
+      const shorterNameSize = Math.min(new Set(proposalRoleWords).size, new Set(roleWords).size);
+      const lastNameWord = roleWords.at(-1);
+      const sharedNameEnding =
+        lastNameWord === proposalRoleWords.at(-1) && specificNameMatches.includes(lastNameWord ?? '');
+      const closeNames =
+        (sharedNameEnding || specificNameMatches.length >= 2) && specificNameMatches.length * 2 >= shorterNameSize;
+      const sharedRole = summaryMatches.some(
+        word => specificNameMatches.includes(word) || specificNameMatches.includes(summaryStem(word))
+      );
+      const similarName = hasBothSummaries
+        ? (specificNameMatches.length > 0 && distinctSummaryMatches.length > 0) || (closeNames && sharedRole)
+        : closeNames;
+
+      if (!sameName && !similarName && !sameSummary && !similarSummary) return [];
+
+      const score =
+        Number(sameName) * 2 +
+        nameMatches.length / Math.max(proposalName.length, name.length, 1) +
+        summaryMatches.length / Math.max(proposalSummarySize, summarySize, 1);
+      return [{ feature, nameMatches, summaryMatches, sameName, score }];
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+}
