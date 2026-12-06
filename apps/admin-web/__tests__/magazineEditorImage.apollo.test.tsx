@@ -127,7 +127,9 @@ it('keeps published section IDs after inserting a pasted heading and deleting th
     slug: 'published-sections',
     title: '발행 기사',
     summary: '',
-    content: '<p>도입</p><h2>반복 제목</h2><p>첫 절</p><h2>반복 제목</h2><p>둘째 절</p>',
+    content:
+      '<p>도입</p><svg><foreignObject><h2>공개 본문에서 제외되는 제목</h2></foreignObject></svg>' +
+      '<h2>반복 제목</h2><p>첫 절</p><h2>반복 제목</h2><p>둘째 절</p>',
     backgroundImageUrl: '',
     publishedAt: '2026-10-20T12:00:00.000Z',
   };
@@ -166,7 +168,14 @@ it('keeps published section IDs after inserting a pasted heading and deleting th
     if (!editor) throw new Error('Editor did not mount');
     return editor;
   };
-  await waitFor(() => expect(headingIds(editorOf(view.container))).toEqual(['legacy-1', 'legacy-2']));
+  await waitFor(() =>
+    expect(headingIds(editorOf(view.container))).toEqual([
+      expect.stringMatching(/^legacy-[a-f0-9]{16}-1$/),
+      expect.stringMatching(/^legacy-[a-f0-9]{16}-2$/),
+    ])
+  );
+  const [firstId, secondId] = headingIds(editorOf(view.container));
+  expect(view.container.textContent).not.toContain('공개 본문에서 제외되는 제목');
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '저장' }).disabled).toBe(true);
   const editor = editorOf(view.container);
   const core = editor.editor;
@@ -175,21 +184,21 @@ it('keeps published section IDs after inserting a pasted heading and deleting th
   fireEvent.paste(editor, {
     clipboardData: {
       getData: (type: string) =>
-        type === 'text/html' ? '<p>새 도입</p><h2 data-section-id="legacy-2">새 절</h2><p>새 본문</p>' : '',
+        type === 'text/html' ? `<p>새 도입</p><h2 data-section-id="${secondId}">새 절</h2><p>새 본문</p>` : '',
     },
   });
   const [newId] = headingIds(editor);
   expect(newId).toMatch(/^[a-f0-9-]{36}$/);
-  expect(headingIds(editor)).toEqual([newId, 'legacy-1', 'legacy-2']);
+  expect(headingIds(editor)).toEqual([newId, firstId, secondId]);
 
   act(() => {
     core.state.doc.forEach((node, pos) => {
-      if (node.attrs.sectionId === 'legacy-1') {
+      if (node.attrs.sectionId === firstId) {
         core.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
       }
     });
   });
-  expect(headingIds(editor)).toEqual([newId, 'legacy-2']);
+  expect(headingIds(editor)).toEqual([newId, secondId]);
 
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await screen.findByText('매거진을 저장했습니다.');

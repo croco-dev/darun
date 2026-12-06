@@ -185,12 +185,11 @@ describe('published magazine reading', () => {
     const contents = screen.getByRole('navigation', { name: 'Contents' });
     const links = within(contents).getAllByRole('link', { name: 'Same title' });
     const headings = screen.getAllByRole('heading', { name: 'Same title' });
-    expect(links.map(link => link.getAttribute('href'))).toEqual([
-      '#magazine-section-legacy-1',
-      '#magazine-section-legacy-2',
-    ]);
-    expect(headings.map(heading => heading.id)).toEqual(['magazine-section-legacy-1', 'magazine-section-legacy-2']);
-    expect(document.getElementById('magazine-section-legacy-1')).toBe(headings[0]);
+    const fragments = links.map(link => link.getAttribute('href'));
+    expect(new Set(fragments).size).toBe(2);
+    expect(fragments).toEqual(headings.map(heading => `#${heading.id}`));
+    expect(headings[0].id).toMatch(/^magazine-section-legacy-[a-f0-9]{16}-1$/);
+    expect(document.getElementById('magazine-section-legacy-1')).toBeNull();
     expect(headings[1].getAttribute('tabindex')).toBe('-1');
     expect(screen.getAllByRole('link', { name: 'Back to contents' })[1].getAttribute('href')).toBe(
       '#magazine-contents'
@@ -200,21 +199,45 @@ describe('published magazine reading', () => {
   it('keeps a saved fragment after inserting a section and leaves deleted fragments unused', async () => {
     await show(
       '<h2 data-section-id="83bc019a-4931-4688-b6d9-03e8ac33c265">New section</h2>' +
-        '<h2 data-section-id="legacy-2">Remaining section</h2><p>Original second section</p>'
+        '<h2 data-section-id="legacy-0123456789abcdef-2">Remaining section</h2><p>Original second section</p>'
     );
     const link = screen.getByRole('link', { name: 'Remaining section' });
-    expect(link.getAttribute('href')).toBe('#magazine-section-legacy-2');
-    expect(document.getElementById('magazine-section-legacy-1')).toBeNull();
+    expect(link.getAttribute('href')).toBe('#magazine-section-legacy-0123456789abcdef-2');
+    expect(document.getElementById('magazine-section-legacy-0123456789abcdef-1')).toBeNull();
   });
 
   it('does not assign a saved fragment when stored headings claim it more than once', async () => {
     await show(
-      '<h2 data-section-id="legacy-1">First section</h2>' +
-        '<h2 data-section-id="legacy-1">Second section</h2><h2>Unassigned section</h2>'
+      '<h2 data-section-id="legacy-0123456789abcdef-1">First section</h2>' +
+        '<h2 data-section-id="legacy-0123456789abcdef-1">Second section</h2><h2>Unassigned section</h2>'
     );
-    expect(document.getElementById('magazine-section-legacy-1')).toBeNull();
+    expect(document.getElementById('magazine-section-legacy-0123456789abcdef-1')).toBeNull();
     expect(screen.queryByRole('navigation', { name: '목차' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Second section' })).toBeTruthy();
+  });
+
+  it('preserves a heading fragment already linked from the article', async () => {
+    await show('<p><a href="#setup">Jump to setup</a></p><h2 id="setup">Setup</h2>');
+    const legacyLink = screen.getByRole('link', { name: 'Jump to setup' });
+    const contentsLink = screen.getByRole('link', { name: 'Setup' });
+    const legacyTarget = document.getElementById(legacyLink.getAttribute('href')!.slice(1));
+    const contentsTarget = document.getElementById(contentsLink.getAttribute('href')!.slice(1));
+    expect(contentsTarget).toBe(screen.getByRole('heading', { name: 'Setup' }));
+    expect(legacyTarget).not.toBeNull();
+    expect(contentsTarget?.contains(legacyTarget)).toBe(true);
+  });
+
+  it('does not reuse fragments if an older editor saves changed HTML without IDs', async () => {
+    const legacy = '<h2>Original section</h2><p>Original text</p>';
+    const original = await show(legacy);
+    const fragment = screen.getByRole('link', { name: 'Original section' }).getAttribute('href')!;
+    original.unmount();
+    original.client.stop();
+
+    await show('<h2>Inserted section</h2><p>New text</p>' + legacy);
+    expect(document.getElementById(fragment.slice(1))).toBeNull();
+    const inserted = screen.getByRole('link', { name: 'Inserted section' });
+    expect(inserted.getAttribute('href')).not.toBe(fragment);
   });
 
   it('omits the contents for an article without any named sections', async () => {
