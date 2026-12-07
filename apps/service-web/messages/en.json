@@ -252,6 +252,14 @@
       "latest": "Back to latest articles",
       "next": "Older articles"
     },
+    "relatedToProduct": {
+      "title": "Articles featuring this service",
+      "failed": "Could not load articles about this service.",
+      "moreFailed": "Could not load older articles.",
+      "retry": "Retry",
+      "more": "Show older articles",
+      "loading": "Loading"
+    },
     "content": {
       "contents": "Contents",
       "backToContents": "Back to contents",

@@ -17,11 +17,13 @@ export class GetPublishedMagazineList {
   async execute({
     first = 24,
     after,
+    featuredProductId,
   }: {
     first?: number;
     after?: PublishedMagazineCursor;
+    featuredProductId?: string;
   } = {}): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
-    return this.magazineRepository.findPublishedPage(first, after);
+    return this.magazineRepository.findPublishedPage(first, after, featuredProductId);
   }
 }

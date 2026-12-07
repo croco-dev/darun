@@ -244,6 +244,14 @@
       "latest": "최신 글로 돌아가기",
       "next": "다음 글 보기"
     },
+    "relatedToProduct": {
+      "title": "이 서비스를 소개한 글",
+      "failed": "소개한 글을 불러오지 못했습니다.",
+      "moreFailed": "이전 글을 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "more": "이전 글 더 보기",
+      "loading": "불러오는 중"
+    },
     "content": {
       "contents": "목차",
       "backToContents": "목차로 돌아가기",

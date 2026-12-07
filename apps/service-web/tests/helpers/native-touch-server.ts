@@ -254,6 +254,43 @@ createServer((request, response) => {
   request.on('end', async () => {
     const { operationName, query, variables } = body ? JSON.parse(body) : {};
     response.setHeader('Content-Type', 'application/json');
+    if (operationName === 'ProductRelatedMagazines') {
+      response.end(
+        JSON.stringify({
+          data: {
+            publishedMagazines: {
+              edges: [],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        })
+      );
+      return;
+    }
+    if (
+      variables?.slug === 'service-magazine-fixture' &&
+      ['MagazineBySlugOnMagazinePageMetadata', 'MagazineBySlugOnInfoSection'].includes(operationName)
+    ) {
+      response.end(
+        JSON.stringify({
+          data: {
+            magazineBySlug: {
+              __typename: 'Magazine',
+              id: 'service-magazine-fixture',
+              title: '팀 협업 도구 사용기',
+              summary: '파일과 피드백을 정리한 방법을 소개합니다.',
+              backgroundImageUrl: null,
+              publishedAt: '2026-12-06T00:00:00.000Z',
+              updatedAt: null,
+              content: '<p>협업 도구를 써 본 기록입니다.</p>',
+              author: null,
+              featuredProducts: [nativeTouchProduct],
+            },
+          },
+        })
+      );
+      return;
+    }
     if (operationName === 'OtherCompanyProducts') {
       if (variables?.slug === 'company-retry') {
         response.end(JSON.stringify({ errors: [{ message: 'Fixture peer lookup unavailable' }] }));

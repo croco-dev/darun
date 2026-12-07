@@ -13,7 +13,7 @@ import {
 } from '@darun/magazines-domain';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
-import { and, count, desc, eq, getTableColumns, isNotNull, lt, or, sql, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, exists, getTableColumns, isNotNull, lt, or, sql, inArray } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazineProductReferences, magazines } from '../entities/MagazineSchema';
 import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
@@ -173,7 +173,11 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     };
   }
 
-  async findPublishedPage(first: number, after?: PublishedMagazineCursor): Promise<PublishedMagazinePage> {
+  async findPublishedPage(
+    first: number,
+    after?: PublishedMagazineCursor,
+    featuredProductId?: string
+  ): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
     const rows = await this.db
       .select({
@@ -193,6 +197,20 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       .where(
         and(
           isNotNull(magazines.publishedAt),
+          featuredProductId === undefined
+            ? undefined
+            : exists(
+                this.db
+                  .select({ id: magazineProductReferences.magazineId })
+                  .from(magazineProductReferences)
+                  .where(
+                    and(
+                      eq(magazineProductReferences.magazineId, magazines.id),
+                      eq(magazineProductReferences.productId, featuredProductId),
+                      this.productCatalog.isPublicProductId(magazineProductReferences.productId)
+                    )
+                  )
+              ),
           after
             ? or(
                 sql`${magazines.publishedAt} < ${after.publishedAt}::timestamp`,
