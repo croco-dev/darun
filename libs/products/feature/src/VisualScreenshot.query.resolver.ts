@@ -9,7 +9,7 @@ import { Cursor } from '@darun/utils-apollo-server';
 import { Arg, FieldResolver, Int, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
 import { VisualPlatformGraph } from './graphs/VisualPlatform';
-import { VisualScreenshot } from './graphs/VisualScreenshot';
+import { VisualScreenshot, VisualScreenshotPatternExamples } from './graphs/VisualScreenshot';
 import { VisualScreenshotConnection } from './graphs/VisualScreenshotConnection';
 import { VisualScreenshotFlowConnection } from './graphs/VisualScreenshotFlowConnection';
 import { VisualScreenTypeGraph } from './graphs/VisualScreenType';
@@ -144,6 +144,14 @@ export class VisualScreenshotQueryResolver {
         endCursor: edges[edges.length - 1]?.cursor,
       },
     };
+  }
+
+  @Query(() => VisualScreenshotPatternExamples, { name: 'visualScreenshotPatternExamples', nullable: true })
+  public async visualScreenshotPatternExamples(
+    @Arg('screenshotId', () => String) screenshotId: string
+  ): Promise<VisualScreenshotPatternExamples | null> {
+    const examples = await this.getVisualScreenshotByIdUseCase.findPatternExamples(screenshotId);
+    return examples ? { ...examples, screenshots: examples.screenshots.map(toGraphVisualScreenshot) } : null;
   }
 
   @Query(() => VisualScreenshot, { nullable: true })

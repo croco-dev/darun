@@ -2,6 +2,12 @@ import { Observable } from '@apollo/client';
 import { ErrorLink } from '@apollo/client/link/error';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 
+const patternExamplesField = new Set(['visualScreenshotPatternExamples']);
+
+export function isScreenshotPatternExamplesSchemaMissing(error: unknown): boolean {
+  return getMissingGraphQLFields(error, 'Query', patternExamplesField) !== null;
+}
+
 const detailFields = new Set(['visibleText', 'capturedOn', 'appVersion', 'screenLocale']);
 
 export const screenshotDetailSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {

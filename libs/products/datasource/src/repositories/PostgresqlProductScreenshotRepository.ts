@@ -22,7 +22,21 @@ import {
 import { ProductScreenshotRepositoryToken, productScreenshotInsertFailed } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, count, desc, DrizzleQueryError, eq, inArray, lt, or, sql, type SQLWrapper } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  DrizzleQueryError,
+  eq,
+  inArray,
+  lt,
+  max,
+  ne,
+  or,
+  sql,
+  type SQLWrapper,
+} from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { createHash } from 'node:crypto';
@@ -678,6 +692,38 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       .limit(1);
 
     return rows[0] ? toVisualWithProduct(rows[0]) : null;
+  }
+
+  async findVisualPublishedPatternExamples(
+    source: Parameters<ProductScreenshotRepository['findVisualPublishedPatternExamples']>[0],
+    limit: number
+  ): Promise<VisualScreenshotWithProduct[]> {
+    const latestId = max(productScreenshots.id);
+    const examples = this.db
+      .select({ id: latestId.as('screenshot_id') })
+      .from(productScreenshots)
+      .innerJoin(products, eq(products.id, productScreenshots.productId))
+      .where(
+        and(
+          publicProduct,
+          ne(productScreenshots.productId, source.productId),
+          eq(productScreenshots.platform, source.platform),
+          eq(productScreenshots.screenType, source.screenType)
+        )
+      )
+      .groupBy(productScreenshots.productId)
+      .orderBy(desc(latestId))
+      .limit(limit)
+      .as('pattern_examples');
+
+    const rows = await this.db
+      .select(visualScreenshotColumns)
+      .from(productScreenshots)
+      .innerJoin(examples, eq(productScreenshots.id, examples.id))
+      .innerJoin(products, eq(products.id, productScreenshots.productId))
+      .orderBy(desc(productScreenshots.id));
+
+    return rows.map(toVisualWithProduct);
   }
 
   async countVisualPublishedByFilter(filter: VisualScreenshotFilter): Promise<number> {

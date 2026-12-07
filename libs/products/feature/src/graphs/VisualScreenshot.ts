@@ -39,3 +39,15 @@ export class VisualScreenshot {
   @Field(() => Product)
   product: Product;
 }
+
+@ObjectType('VisualScreenshotPatternExamples')
+export class VisualScreenshotPatternExamples {
+  @Field(() => VisualPlatformGraph)
+  platform: VisualPlatform;
+
+  @Field(() => VisualScreenTypeGraph)
+  screenType: VisualScreenType;
+
+  @Field(() => [VisualScreenshot])
+  screenshots: VisualScreenshot[];
+}

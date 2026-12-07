@@ -50,7 +50,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture(primaryState: 'success' | 'missing' | 'error' = 'success') {
+function fixture(
+  primaryState: 'success' | 'missing' | 'error' = 'success',
+  patternState: 'empty' | 'examples' | 'old-schema' | 'error' = 'empty'
+) {
   const calls: string[] = [];
   const pending: Array<{
     variables: Record<string, unknown>;
@@ -93,6 +96,40 @@ function fixture(primaryState: 'success' | 'missing' | 'error' = 'success') {
               break;
             case 'VisualScreenshotComparisons':
               send({ visualScreenshotComparisons: [] });
+              break;
+            case 'VisualScreenshotPatternExamples':
+              if (patternState === 'error') {
+                observer.error(new Error('합성 사례 조회 실패'));
+              } else if (patternState === 'old-schema') {
+                observer.next({
+                  errors: [
+                    {
+                      message: 'Cannot query field "visualScreenshotPatternExamples" on type "Query".',
+                      extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+                    },
+                  ],
+                });
+                observer.complete();
+              } else {
+                send({
+                  visualScreenshotPatternExamples: {
+                    platform: 'IOS',
+                    screenType: 'CHECKOUT',
+                    screenshots:
+                      patternState === 'examples'
+                        ? [
+                            {
+                              id: 'example-b',
+                              imageUrl: '/payment.svg',
+                              imageAlt: '상품 B 결제 화면',
+                              title: '카드 결제',
+                              product: { name: '상품 B' },
+                            },
+                          ]
+                        : [],
+                  },
+                });
+              }
               break;
             case 'TrackVisualScreenshotView':
               send({ trackVisualScreenshotView: { tracked: true } });
@@ -284,4 +321,38 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
   expect(region.queryByRole('button')).toBeNull();
   expect(region.queryByRole('alert')).toBeNull();
   expect(f.calls).not.toContain('VisualScreenshotOnDetail');
+});
+
+it('다른 앱 화면에 조회 기준을 표시하고 각 화면의 상세로 연결한다', async () => {
+  const f = fixture('success', 'examples');
+  render(<ScreenshotDetail id="shot" initialDetail={{ ...screenshot, platform: 'IOS', screenType: 'CHECKOUT' }} />, {
+    wrapper: f.wrapper,
+  });
+  const region = await screen.findByRole('region', { name: '같은 유형의 다른 앱 화면' });
+  expect(within(region).getByText('iOS · 결제 화면')).toBeDefined();
+  expect(
+    within(region)
+      .getByRole('link', { name: /상품 B/ })
+      .getAttribute('href')
+  ).toBe('/screenshots/example-b');
+});
+
+it.each(['old-schema', 'error'] as const)('사례 쿼리 %s 응답이 화면 상세를 막지 않는다', async state => {
+  const f = fixture('success', state);
+  render(<ScreenshotDetail id="shot" initialDetail={screenshot} />, { wrapper: f.wrapper });
+  await waitFor(() => expect(f.calls).toContain('VisualScreenshotPatternExamples'));
+  await act(async () => f.pending[0].succeed());
+  expect(screen.getByRole('heading', { name: '검색 화면', level: 1 })).toBeDefined();
+  if (state === 'error') {
+    expect((await screen.findByRole('alert')).textContent).toBe('다른 앱 화면을 불러오지 못했어요.');
+  } else {
+    expect(screen.queryByRole('region', { name: '같은 유형의 다른 앱 화면' })).toBeNull();
+  }
+});
+
+it('화면 유형이 없는 상세에서는 다른 앱 사례를 조회하지 않는다', async () => {
+  const f = fixture('success', 'examples');
+  render(<ScreenshotDetail id="shot" initialDetail={{ ...screenshot, screenType: null }} />, { wrapper: f.wrapper });
+  await waitFor(() => expect(f.calls).toContain('VisualSiblingScreenshotsOnDetail'));
+  expect(f.calls).not.toContain('VisualScreenshotPatternExamples');
 });

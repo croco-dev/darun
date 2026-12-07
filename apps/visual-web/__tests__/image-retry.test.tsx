@@ -149,7 +149,9 @@ it('recovers the real screenshot detail without repeating GraphQL reads, view tr
                 }
               : operation.operationName === 'VisualScreenshotComparisons'
                 ? { visualScreenshotComparisons: [] }
-                : { trackVisualScreenshotView: { tracked: true } };
+                : operation.operationName === 'VisualScreenshotPatternExamples'
+                  ? { visualScreenshotPatternExamples: null }
+                  : { trackVisualScreenshotView: { tracked: true } };
         observer.next({ data });
         observer.complete();
       });
@@ -166,6 +168,7 @@ it('recovers the real screenshot detail without repeating GraphQL reads, view tr
       'VisualScreenshotOnDetail',
       'VisualSiblingScreenshotsOnDetail',
       'VisualScreenshotComparisons',
+      'VisualScreenshotPatternExamples',
       'TrackVisualScreenshotView',
     ];
     expect(operations).toEqual(initialOperations);

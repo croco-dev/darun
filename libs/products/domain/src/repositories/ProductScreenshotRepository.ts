@@ -120,6 +120,10 @@ export interface ProductScreenshotRepository {
     limit: number
   ): Promise<VisualScreenshotWithProduct[]>;
   findVisualPublishedById(id: string): Promise<VisualScreenshotWithProduct | null>;
+  findVisualPublishedPatternExamples(
+    source: { productId: string; platform: VisualPlatform; screenType: VisualScreenType },
+    limit: number
+  ): Promise<VisualScreenshotWithProduct[]>;
   countVisualPublishedByFilter(filter: VisualScreenshotFilter): Promise<number>;
   /**
    * M2 조회 기록. 같은 viewerHash+target의 24시간 내 중복은 무시한다.
