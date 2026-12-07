@@ -1,9 +1,9 @@
 'use client';
 
 import { AppCard } from '@/components/AppCard';
-import { cardClassName, inputClassName } from '@/components/styles';
+import { inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
-import { Button, EmptyState, Loader2, PageHeading, Search } from '@darun/ui';
+import { Button, Loader2, PageHeading, Search } from '@darun/ui';
 import { useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
@@ -250,50 +250,47 @@ export default function AppsClient({
 
   return (
     <div className="space-y-6 md:space-y-8">
-      <section className="space-y-5 border-b border-border pb-6 md:pb-8">
-        <PageHeading title="모든 앱 보기" subtitle="앱 이름이나 설명으로 바로 찾을 수 있습니다." />
+      <section className="space-y-4 border-b border-border pb-6 md:pb-8">
+        <PageHeading title="모든 앱 보기" />
 
-        <div className={`${cardClassName} space-y-2 p-4`}>
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="앱 이름 또는 설명 검색"
-              placeholder="앱 이름 또는 설명 검색"
-              value={searchTerm}
-              onChange={e => {
-                if (composition === 'cancelled') {
-                  const input = e.nativeEvent;
-                  if (
-                    input instanceof InputEvent &&
-                    (input.isComposing ||
-                      input.inputType === 'insertCompositionText' ||
-                      input.inputType === 'insertFromComposition')
-                  ) {
-                    return;
-                  }
-                  setComposition('idle');
+        <div className="relative max-w-xl">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="앱 이름 또는 설명 검색"
+            placeholder="앱 이름 또는 설명 검색"
+            value={searchTerm}
+            onChange={e => {
+              if (composition === 'cancelled') {
+                const input = e.nativeEvent;
+                if (
+                  input instanceof InputEvent &&
+                  (input.isComposing ||
+                    input.inputType === 'insertCompositionText' ||
+                    input.inputType === 'insertFromComposition')
+                ) {
+                  return;
                 }
-                setDraft({ value: e.target.value, urlTerm: readLocationSearchTerm() });
-              }}
-              onCompositionStart={() => setComposition('active')}
-              onCompositionEnd={e => {
-                if (composition !== 'active') return;
-                setDraft({ value: e.currentTarget.value, urlTerm: readLocationSearchTerm() });
                 setComposition('idle');
-              }}
-              className={`${inputClassName} pl-9`}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">총 {totalCount}개 결과</p>
+              }
+              setDraft({ value: e.target.value, urlTerm: readLocationSearchTerm() });
+            }}
+            onCompositionStart={() => setComposition('active')}
+            onCompositionEnd={e => {
+              if (composition !== 'active') return;
+              setDraft({ value: e.currentTarget.value, urlTerm: readLocationSearchTerm() });
+              setComposition('idle');
+            }}
+            className={`${inputClassName} pl-9`}
+          />
         </div>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold text-foreground">결과</h2>
+        {!queryError && <p className="text-sm text-muted-foreground">총 {totalCount}개 결과 · 이름순</p>}
         <div className="grid gap-3 md:grid-cols-2">
           {apps.map(app => (
             <AppCard
@@ -305,32 +302,29 @@ export default function AppsClient({
               tier={app.tier}
             />
           ))}
-          {(queryError || (!isRefreshing && apps.length === 0)) && (
-            <EmptyState
-              className={`col-span-full ${cardClassName}`}
-              titleAs="p"
-              title={queryError ?? '검색 결과가 없습니다.'}
-              action={
-                queryError && (
-                  <Button
-                    variant="contained"
-                    color="secondary"
-                    size="sm"
-                    className="min-h-10"
-                    disabled={isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm}
-                    onClick={() => {
-                      if (isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm) return;
-                      setIsRefreshing(true);
-                      setSearchRetry(value => value + 1);
-                    }}
-                  >
-                    다시 시도
-                  </Button>
-                )
-              }
-            />
-          )}
         </div>
+        {queryError && (
+          <div role="alert" className="flex flex-col items-start gap-3">
+            <p className="text-sm text-foreground">{queryError}</p>
+            <Button
+              variant="contained"
+              color="secondary"
+              size="sm"
+              className="min-h-10"
+              disabled={isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm}
+              onClick={() => {
+                if (isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm) return;
+                setIsRefreshing(true);
+                setSearchRetry(value => value + 1);
+              }}
+            >
+              다시 시도
+            </Button>
+          </div>
+        )}
+        {!queryError && !isRefreshing && apps.length === 0 && (
+          <p className="text-sm text-muted-foreground">검색 결과가 없습니다.</p>
+        )}
 
         {isRefreshing && (
           <div role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">

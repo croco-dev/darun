@@ -2,12 +2,11 @@
 
 import { AppIcon } from '@/components/AppIcon';
 import { MemoCard } from '@/components/MemoCard';
-import { cardClassName } from '@/components/styles';
 import { supabase } from '@/lib/supabase';
 import { getAppStoreUrl } from '@/utils/app-store';
 import { getHighResImage } from '@/utils/image';
-import { getTierChipColor, getTierLabel, TIER_CRITERIA_URL } from '@/utils/tier';
-import { Button, ChevronLeft, Chip, ContentArea, ExternalLink, focusRingClassName } from '@darun/ui';
+import { getTierLabel, TIER_CRITERIA_URL } from '@/utils/tier';
+import { Button, ChevronLeft, ContentArea, ExternalLink, focusRingClassName } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
@@ -135,6 +134,7 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
 
   const tierLabel = getTierLabel(app.tier);
   const secondaryLinkClassName = `inline-flex min-h-10 items-center gap-1 rounded-lg text-sm text-muted-foreground hover:text-foreground ${focusRingClassName}`;
+  const metaLinkClassName = `inline-flex min-h-10 items-center gap-1 rounded-md underline-offset-4 hover:text-foreground hover:underline ${focusRingClassName}`;
 
   return (
     <>
@@ -145,66 +145,51 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
         }}
       />
       <ContentArea as="div" className="py-6 md:py-10">
-        <div className="space-y-4">
+        <div className="space-y-6">
           <Link href="/apps" className={secondaryLinkClassName}>
             <ChevronLeft className="size-4" aria-hidden="true" />앱 목록으로
           </Link>
 
-          <article className={`${cardClassName} space-y-5 p-5 md:p-6`}>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-              <AppIcon
-                src={app.iconUrl ? getHighResImage(app.iconUrl) : null}
-                alt={app.name}
-                className="size-20 rounded-card p-2 sm:size-24"
-              />
+          <article className="flex flex-col gap-5 border-b border-border pb-8 sm:flex-row sm:items-start">
+            <AppIcon src={app.iconUrl ? getHighResImage(app.iconUrl) : null} name={app.name} alt={app.name} size="lg" />
 
-              <div className="min-w-0 flex-1 space-y-3">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {app.tier ? (
-                    <Link
-                      href={`/?tier=${app.tier}`}
-                      aria-label={`${tierLabel} 앱 목록 보기`}
-                      className={`inline-flex min-h-10 items-center rounded-md ${focusRingClassName}`}
-                    >
-                      <Chip color={getTierChipColor(app.tier)}>{tierLabel}</Chip>
-                    </Link>
-                  ) : (
-                    <Chip color={getTierChipColor(app.tier)}>{tierLabel}</Chip>
-                  )}
-                  <a
-                    href={TIER_CRITERIA_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={secondaryLinkClassName}
+            <div className="min-w-0 flex-1">
+              <h1 className="break-words text-2xl font-bold leading-tight tracking-tight text-foreground [word-break:keep-all] sm:text-3xl">
+                {app.name}
+              </h1>
+              <p className="mt-2 max-w-2xl text-base leading-relaxed text-muted-foreground [word-break:keep-all]">
+                {app.description || '설명이 아직 등록되지 않았습니다.'}
+              </p>
+
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+                {app.tier ? (
+                  <Link
+                    href={`/?tier=${app.tier}`}
+                    aria-label={`${tierLabel} 앱 목록 보기`}
+                    className={`${metaLinkClassName} font-semibold text-foreground`}
                   >
-                    티어는 어떻게 정하나요?
-                    <ExternalLink className="size-3.5" aria-hidden="true" />
-                  </a>
-                </div>
-
-                <div>
-                  <h1 className="break-words text-2xl font-extrabold leading-tight tracking-tight text-foreground [word-break:keep-all] sm:text-3xl">
-                    {app.name}
-                  </h1>
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground sm:text-base">
-                    {app.description || '설명이 아직 등록되지 않았습니다.'}
-                  </p>
-                </div>
-
-                <p className="inline-flex rounded-lg bg-muted px-2 py-1 text-xs text-muted-foreground">
-                  App Store ID {app.appStoreId}
-                </p>
+                    {tierLabel}
+                  </Link>
+                ) : (
+                  <span className="font-semibold text-foreground">{tierLabel}</span>
+                )}
+                <a href={TIER_CRITERIA_URL} target="_blank" rel="noopener noreferrer" className={metaLinkClassName}>
+                  티어는 어떻게 정하나요?
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
+                </a>
+                <span>App Store ID {app.appStoreId}</span>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-              <Button as="a" href={appStoreUrl} target="_blank" rel="noopener noreferrer" className="min-h-10 gap-1.5">
+              <Button
+                as="a"
+                href={appStoreUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 min-h-10 gap-1.5"
+              >
                 App Store에서 보기
                 <ExternalLink className="size-4" aria-hidden="true" />
               </Button>
-              <Link href="/" className={secondaryLinkClassName}>
-                랭킹으로 돌아가기
-              </Link>
             </div>
           </article>
 

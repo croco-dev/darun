@@ -1,9 +1,8 @@
 'use client';
 
 import { AppCard } from '@/components/AppCard';
-import { cardClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
-import { Button, EmptyState, Loader2 } from '@darun/ui';
+import { Button, Loader2 } from '@darun/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage } from './apps/app-list';
 
@@ -146,10 +145,9 @@ export default function HomeAppsClient({
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="text-lg font-bold text-foreground">목록</h2>
-        {!readFailed && <p className="text-sm text-muted-foreground">총 {totalCount}개</p>}
-      </div>
+      {!readFailed && apps.length > 0 && (
+        <p className="mb-3 text-sm text-muted-foreground">총 {totalCount}개 · 이름순</p>
+      )}
 
       <div className="grid gap-3 md:grid-cols-2">
         {apps.map(app => (
@@ -160,28 +158,22 @@ export default function HomeAppsClient({
             description={app.description}
             iconUrl={app.iconUrl}
             tier={app.tier}
+            showTier={false}
           />
         ))}
-        {!readFailed && apps.length === 0 && (
-          <EmptyState
-            className={`col-span-full ${cardClassName}`}
-            titleAs="p"
-            title="이 티어에 배치된 앱이 아직 없습니다."
-          />
-        )}
       </div>
+      {!readFailed && apps.length === 0 && (
+        <p className="text-sm text-muted-foreground">이 티어에 배치된 앱이 아직 없습니다.</p>
+      )}
       {readFailed && (
-        <div role="alert" className={cardClassName}>
-          <EmptyState
-            titleAs="p"
-            title="앱 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
-            description={loadMoreError ?? undefined}
-            action={
-              <Button className="min-h-10" disabled={isLoadingMore} onClick={() => void loadMore()}>
-                {isLoadingMore ? '불러오는 중…' : '다시 시도'}
-              </Button>
-            }
-          />
+        <div role="alert" className="flex flex-col items-start gap-3">
+          <div className="space-y-1 text-sm">
+            <p className="text-foreground">앱 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+            {loadMoreError && <p className="text-muted-foreground">다시 시도했지만 불러오지 못했습니다.</p>}
+          </div>
+          <Button className="min-h-10" disabled={isLoadingMore} onClick={() => void loadMore()}>
+            {isLoadingMore ? '불러오는 중…' : '다시 시도'}
+          </Button>
         </div>
       )}
 

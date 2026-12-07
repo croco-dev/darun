@@ -126,7 +126,7 @@ test.each(['success', 'failure'] as const)(
       });
       expect(fetchPage).toHaveBeenCalledOnce();
       if (outcome === 'failure') {
-        expect(container.querySelectorAll('h3')).toHaveLength(24);
+        expect(container.querySelectorAll('h2')).toHaveLength(24);
         expect(container.textContent).toContain(LOAD_MORE_FAILED);
         expect(container.textContent).not.toContain('next page failed');
         fetchPage.mockResolvedValueOnce(nextPage);
@@ -138,7 +138,7 @@ test.each(['success', 'failure'] as const)(
         });
         expect(container.textContent).not.toContain(LOAD_MORE_FAILED);
       }
-      expect(container.querySelectorAll('h3')).toHaveLength(48);
+      expect(container.querySelectorAll('h2')).toHaveLength(48);
       expect(container.textContent).toContain('App 25');
       expect(container.textContent).toContain('총 49개 결과');
       expect(moreButton()).toBeDefined();
@@ -152,7 +152,7 @@ test.each(['success', 'failure'] as const)(
         after: secondCursor,
         searchTerm: '',
       });
-      expect(container.querySelectorAll('h3')).toHaveLength(49);
+      expect(container.querySelectorAll('h2')).toHaveLength(49);
       expect(moreButton()).toBeUndefined();
       expect(container.textContent).toContain('모든 앱을 불러왔습니다.');
     } finally {
@@ -211,7 +211,7 @@ test('clearing a pending search restores the catalog and ignores its late respon
         nextCursor: null,
       });
     });
-    expect(container.querySelector('h3')?.textContent).toBe('Catalog app');
+    expect(container.querySelector('h2')?.textContent).toBe('Catalog app');
     expect(container.textContent).not.toContain('Late search app');
   } finally {
     await act(async () => {
@@ -301,7 +301,7 @@ test.each([
     });
 
     if (outcome.startsWith('change') || outcome.startsWith('clear')) {
-      expect(container.querySelector('h3')?.textContent).toBe(
+      expect(container.querySelector('h2')?.textContent).toBe(
         outcome.startsWith('change') ? 'new result' : 'Catalog app'
       );
       expect(container.textContent).not.toContain('retry result');
@@ -314,7 +314,7 @@ test.each([
       expect(container.textContent).toContain('검색 결과가 없습니다.');
       expect(container.querySelector('button')).toBeNull();
     } else {
-      expect(container.querySelector('h3')?.textContent).toBe('retry result');
+      expect(container.querySelector('h2')?.textContent).toBe('retry result');
       expect(container.textContent).not.toContain(SEARCH_FAILED);
       expect(container.querySelector('button')).toBeNull();
     }
@@ -401,7 +401,7 @@ test.each(['resolve', 'reject'] as const)(
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
       await act(async () => vi.advanceTimersByTimeAsync(250));
-      expect(container.querySelector('h3')?.textContent).toBe('search-first');
+      expect(container.querySelector('h2')?.textContent).toBe('search-first');
       expect(container.textContent).not.toContain('다음 앱 목록을 불러오는 중입니다.');
       await act(async () => {
         window.dispatchEvent(new Event('scroll'));
@@ -427,7 +427,7 @@ test.each(['resolve', 'reject'] as const)(
       });
       expect(fetchPage).toHaveBeenCalledTimes(3);
       await act(async () => current.resolve(page('search-second')));
-      expect([...container.querySelectorAll('h3')].map(node => node.textContent)).toEqual([
+      expect([...container.querySelectorAll('h2')].map(node => node.textContent)).toEqual([
         'search-first',
         'search-second',
       ]);
@@ -436,7 +436,7 @@ test.each(['resolve', 'reject'] as const)(
         after: cursor('search-second'),
         searchTerm: 'search',
       });
-      expect([...container.querySelectorAll('h3')].map(node => node.textContent)).toEqual([
+      expect([...container.querySelectorAll('h2')].map(node => node.textContent)).toEqual([
         'search-first',
         'search-second',
         'search-last',
@@ -539,7 +539,7 @@ test.each(['clear', 'props'] as const)('%s 뒤 새 목록의 더보기 오류를
       [client, { after, searchTerm: '' }],
       [client, { after, searchTerm: '' }],
     ]);
-    expect([...container.querySelectorAll('h3')].map(node => node.textContent)).toEqual([
+    expect([...container.querySelectorAll('h2')].map(node => node.textContent)).toEqual([
       transition === 'clear' ? 'catalog' : 'replacement',
       'last',
     ]);
@@ -579,7 +579,7 @@ test('restores a shared search from history and discards an uncommitted edit and
     );
     const input = container.querySelector('input')!;
     expect(input.value).toBe(initialTerm);
-    expect(container.querySelector('h3')?.textContent).toBe('Shared result');
+    expect(container.querySelector('h2')?.textContent).toBe('Shared result');
     expect(fetchPage).not.toHaveBeenCalled();
 
     const edit = async (value: string) =>
@@ -603,7 +603,7 @@ test('restores a shared search from history and discards an uncommitted edit and
     });
     expect(window.location.pathname + window.location.search).toBe(sharedUrl);
     expect(input.value).toBe(initialTerm);
-    expect(container.querySelector('h3')?.textContent).toBe('Shared result');
+    expect(container.querySelector('h2')?.textContent).toBe('Shared result');
     expect(fetchPage).toHaveBeenCalledOnce();
   } finally {
     await act(async () => root.unmount());
@@ -757,7 +757,7 @@ test('검색어를 지운 뒤 전체 목록 조회가 실패하면 다시 시도
       [client, { searchTerm: '' }],
       [client, { searchTerm: '' }],
     ]);
-    expect(container.querySelector('h3')?.textContent).toBe('Catalog app');
+    expect(container.querySelector('h2')?.textContent).toBe('Catalog app');
   } finally {
     await act(async () => root.unmount());
     container.remove();

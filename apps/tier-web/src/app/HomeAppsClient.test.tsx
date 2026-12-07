@@ -111,7 +111,7 @@ it.each(['resolve', 'reject'] as const)(
       ]);
 
       await act(async () => current.resolve({ ...page('current-second'), totalCount: null }));
-      expect([...container.querySelectorAll('h3')].map(node => node.textContent)).toEqual([
+      expect([...container.querySelectorAll('h2')].map(node => node.textContent)).toEqual([
         'current-first',
         'current-second',
       ]);
@@ -122,7 +122,7 @@ it.each(['resolve', 'reject'] as const)(
         {},
         { after: { id: 'current-second', name: 'current-second' }, tier: 1 }
       );
-      expect([...container.querySelectorAll('h3')].map(node => node.textContent)).toEqual([
+      expect([...container.querySelectorAll('h2')].map(node => node.textContent)).toEqual([
         'current-first',
         'current-second',
         'third',

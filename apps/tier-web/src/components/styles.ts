@@ -1,6 +1,6 @@
 import { focusRingClassName } from '@darun/ui';
 
-export const cardClassName = 'rounded-card border border-border bg-background shadow-card';
+export const cardClassName = 'rounded-card border border-border bg-background';
 
 const fieldClassName = `w-full rounded-xl border border-input bg-background text-base text-foreground transition-colors placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm ${focusRingClassName}`;
 
