@@ -171,6 +171,8 @@
       "description": "These are accurate alternative services hand-picked by the Darun team."
     },
     "list": {
+      "openComparison": "Compare with {name}",
+      "comparisonUnavailable": "Comparison links are unavailable.",
       "browseMore": "Explore more services",
       "reason": "Why we recommend it",
       "difference": "How it differs",
@@ -284,6 +286,10 @@
     "breadcrumb": {
       "home": "Home",
       "compare": "Compare"
+    },
+    "alternatives": {
+      "heading": "Other alternatives to {name}",
+      "unavailable": "Other comparison options are unavailable."
     },
     "table": {
       "name": "Service Name",

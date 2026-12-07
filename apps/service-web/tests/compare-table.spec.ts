@@ -161,3 +161,88 @@ for (const badSide of ['legacy-compare', 'unavailable-compare', 'stalled-compare
     expect(text).not.toContain('Unconfirmed');
   });
 }
+
+test.describe('Pinned comparison partner', () => {
+  test.beforeAll(async ({ request }) => {
+    // Compile the Next.js routes before timing the keyboard-driven navigation in dev mode.
+    const result = await request.get('/ko/compare/linked-editor/linked-workspace');
+    expect(result.ok()).toBe(true);
+  });
+
+  for (const [locale, width, compareLink, otherCompareLink, heading] of [
+    ['ko', 390, 'Linked Workspace 비교표 보기', 'Recent Fixture 비교표 보기', 'Linked Editor의 다른 비교 상대'],
+    ['en', 1280, 'Compare with Linked Workspace', 'Compare with Recent Fixture', 'Other alternatives to Linked Editor'],
+  ] as const) {
+    test(`changes only the comparison partner in ${locale} at ${width}px`, async ({ page, context }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await context.route('**/*', route => {
+        const url = new URL(route.request().url());
+        return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+      });
+      const errors: string[] = [];
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message => {
+        if (message.type() === 'error') errors.push(message.text());
+      });
+      await page.goto(`/${locale}/products/linked-editor`);
+      const startComparison = page.getByRole('link', { name: compareLink, exact: true });
+      await expect(startComparison).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByText(locale === 'ko' ? '편집자 추천' : 'Editor pick', { exact: true })).toBeVisible();
+      await expect(
+        page.getByText(locale === 'ko' ? '매일 스냅샷을 저장합니다' : 'Keeps daily snapshots', { exact: true })
+      ).toBeVisible();
+      const undescribed = page.getByRole('link', { name: otherCompareLink, exact: true });
+      await expect(undescribed).toBeVisible();
+      const card = undescribed.locator('../..');
+      await expect(card.locator('dt')).toHaveCount(0);
+      const candidateName = card.getByRole('heading', { name: 'Recent Fixture', exact: true });
+      expect((await candidateName.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+      await expect(page.locator('a[href$="/compare/linked-editor/compare-fixture"]')).toHaveCount(0);
+      await startComparison.scrollIntoViewIfNeeded();
+      const screenshotStyle = 'nextjs-portal, .firebase-emulator-warning { visibility: hidden }';
+      await page.screenshot({ path: info.outputPath('alternative-link.png'), style: screenshotStyle });
+      await startComparison.press('Enter');
+
+      const firstPair = `/${locale}/compare/linked-editor/linked-workspace`;
+      const nextPair = `/${locale}/compare/linked-editor/recent-fixture`;
+      await expect(page).toHaveURL(new RegExp(`${firstPair}$`));
+      const choices = page.getByRole('region', { name: heading, exact: true });
+      const next = choices.getByRole('link', { name: 'Recent Fixture', exact: true });
+      await expect(choices.getByRole('link')).toHaveCount(1);
+      await expect(next).toHaveAttribute('href', nextPair);
+      await next.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath('comparison-options.png'), style: screenshotStyle });
+      await next.press('Enter');
+      await expect(page).toHaveURL(new RegExp(`${nextPair}$`));
+      await expect(page.getByRole('columnheader')).toHaveText(['Linked Editor', 'Recent Fixture']);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      const shared = await context.newPage();
+      await shared.goto(page.url());
+      await expect(shared.getByRole('columnheader')).toHaveText(['Linked Editor', 'Recent Fixture']);
+      await shared.close();
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${firstPair}$`));
+      await expect(page.getByRole('columnheader')).toHaveText(['Linked Editor', 'Linked Workspace']);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
+test('retains the current comparison while candidate lookup is pending and unavailable', async ({ page, request }) => {
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
+  });
+  await page.goto('/en/compare/legacy-compare/linked-editor', { waitUntil: 'commit' });
+  const unavailable = page.getByText('Other comparison options are unavailable.', { exact: true });
+  const columns = page.getByRole('columnheader');
+  await expect(columns).toHaveCount(2);
+  await expect(columns.nth(0)).toHaveAccessibleName(productNames[1]);
+  await expect(columns.nth(1)).toHaveAccessibleName('Linked Editor');
+  await expect(unavailable).toHaveCount(0);
+  const release = await request.post('http://127.0.0.1:16470/release-comparison-options');
+  expect(release.status()).toBe(204);
+  await expect(unavailable).toBeVisible();
+  await expect(columns).toHaveCount(2);
+});

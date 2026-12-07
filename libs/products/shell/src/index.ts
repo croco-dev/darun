@@ -5,3 +5,4 @@ export * from './shells';
 export * from './uis';
 export * from './utils/localization';
 export { serializeAlternativeDetails } from './utils/alternativeSnapshot';
+export { compareProductHref } from './utils/compareProductHref';

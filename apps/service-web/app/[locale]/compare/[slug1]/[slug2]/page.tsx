@@ -1,12 +1,13 @@
 import { gql } from '@apollo/client';
-import { ProductCard, ProductVoteCount, getLocalizedTag } from '@darun/products-shell';
+import { ProductCard, ProductVoteCount, compareProductHref, getLocalizedTag } from '@darun/products-shell';
 import { Breadcrumb, Chip, ContentArea, LogoImage, PageHeading } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
-import { notFound } from '@darun/utils-router';
+import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { cache } from 'react';
+import { cache, Suspense } from 'react';
 import { comparisonFeatureRows, type FeatureComparison } from '../../../../../lib/compare/featureRows';
+import { readComparisonAlternatives } from '../../../../../lib/compare/readComparisonAlternatives';
 import { readComparisonFeatures } from '../../../../../lib/compare/readComparisonFeatures';
 import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
 import { getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
@@ -127,11 +128,14 @@ export default async function ComparePage({ params }: Props) {
   }
 
   const { product1, product2 } = data;
+  const locale = normalizeLocale(resolvedParams.locale);
+  const client = getClient({ static: true });
+  const alternatives = readComparisonAlternatives(client, product1.slug, locale);
   const [firstFeatures, secondFeatures] = await readComparisonFeatures(
-    getClient({ static: true }),
+    client,
     resolvedParams.slug1,
     resolvedParams.slug2,
-    normalizeLocale(resolvedParams.locale)
+    locale
   );
   const featureRows = comparisonFeatureRows(firstFeatures, secondFeatures);
   const productColumns = [
@@ -198,6 +202,15 @@ export default async function ComparePage({ params }: Props) {
               />
             </div>
           </div>
+
+          <Suspense fallback={null}>
+            <ComparisonAlternatives
+              pending={alternatives}
+              first={product1}
+              currentPartnerId={product2.id}
+              locale={locale}
+            />
+          </Suspense>
 
           <table
             role="table"
@@ -302,6 +315,55 @@ export default async function ComparePage({ params }: Props) {
         </ContentArea>
       </main>
     </Layout>
+  );
+}
+
+async function ComparisonAlternatives({
+  pending,
+  first,
+  currentPartnerId,
+  locale,
+}: {
+  pending: ReturnType<typeof readComparisonAlternatives>;
+  first: Pick<ProductData, 'id' | 'name' | 'slug'>;
+  currentPartnerId: string;
+  locale: string;
+}) {
+  const alternatives = await pending;
+  const choices = alternatives?.filter(({ id }) => id !== first.id && id !== currentPartnerId);
+  if (choices?.length === 0) return null;
+
+  const t = await getTranslations({ locale, namespace: 'Compare.alternatives' });
+  if (!choices) {
+    return (
+      <p role="status" className="text-sm text-dark-600">
+        {t('unavailable')}
+      </p>
+    );
+  }
+
+  return (
+    <section
+      aria-labelledby="compare-alternatives"
+      className="rounded-card-lg border border-dark-150 bg-surface-100/70 px-4 py-3 sm:px-5"
+    >
+      <h2 id="compare-alternatives" className="text-sm font-semibold text-dark-900">
+        {t('heading', { name: first.name })}
+      </h2>
+      <ul className="mt-1 flex flex-wrap gap-x-4">
+        {choices.map(alternative => (
+          <li key={alternative.id} className="max-w-full">
+            <Link
+              href={compareProductHref(locale, first.slug, alternative.slug)}
+              prefetch={false}
+              className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-dark-900 underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              {alternative.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

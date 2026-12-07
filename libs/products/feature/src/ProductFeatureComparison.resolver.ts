@@ -4,6 +4,7 @@ import {
   ProductFeatureComparisonStoreToken,
   type ProductFeatureComparisonStore,
 } from '@darun/products-domain';
+import { GetAlternativeProducts } from '@darun/recommendation-domain';
 import { TranslationService } from '@darun/translation-domain';
 import { AuthRole } from '@darun/utils-apollo-server';
 import {
@@ -123,7 +124,8 @@ export class ProductFeatureComparisonResolver {
   constructor(
     @Inject(ProductFeatureComparisonStoreToken) private readonly store: ProductFeatureComparisonStore,
     private readonly dictionary: ManageComparisonCriteria,
-    private readonly translationService: TranslationService
+    private readonly translationService: TranslationService,
+    private readonly alternatives: GetAlternativeProducts
   ) {}
 
   @Authorized([AuthRole.Admin])
@@ -173,6 +175,15 @@ export class ProductFeatureComparisonResolver {
       criterionId: input.criterionId,
       expectedCriterionVersion: input.expectedCriterionVersion ?? null,
     });
+  }
+
+  @FieldResolver(() => [ID], { name: 'comparableAlternativeIds' })
+  async comparableAlternativeIds(@Root() product: Product): Promise<string[]> {
+    const alternatives = await this.alternatives.executePublicManual(product.id);
+    return this.store.listPublicProductsWithSharedCriteria(
+      product.id,
+      alternatives.map(row => row.alternativeProductId)
+    );
   }
 
   @FieldResolver(() => [ProductFeatureComparisonGraph], { name: 'featureComparison', nullable: true })

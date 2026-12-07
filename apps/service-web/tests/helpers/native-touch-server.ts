@@ -16,6 +16,7 @@ const nativeTouchProduct = {
   description: '<h2>Overview</h2><p>Native scrolling with product photos and features.</p>',
   logoUrl: '/images/default-product-icon.svg',
   featureComparison: [],
+  comparableAlternativeIds: [],
   tags: Array.from({ length: 8 }, (_, index) => ({
     __typename: 'Tag',
     id: `touch-tag-${index}`,
@@ -45,6 +46,7 @@ const nativeTouchProduct = {
 };
 
 const companyRead = Promise.withResolvers<void>();
+const comparisonOptionsRead = Promise.withResolvers<void>();
 const homeScenarios = [
   'count-delayed-error',
   'count-zero',
@@ -247,6 +249,11 @@ createServer((request, response) => {
   }
   if (request.url === '/release-company' && request.method === 'POST') {
     companyRead.resolve();
+    response.writeHead(204).end();
+    return;
+  }
+  if (request.url === '/release-comparison-options' && request.method === 'POST') {
+    comparisonOptionsRead.resolve();
     response.writeHead(204).end();
     return;
   }
@@ -484,6 +491,63 @@ createServer((request, response) => {
     }
     const companyDelayed = variables?.slug === 'delayed-company' && readsCompany;
     if (companyDelayed) await companyRead.promise;
+    if (operationName === 'ComparableProductAlternatives' && variables?.slug === 'legacy-compare') {
+      await comparisonOptionsRead.promise;
+      response.writeHead(400).end(
+        JSON.stringify({
+          errors: [
+            {
+              message: 'Cannot query field "comparableAlternativeIds" on type "Product".',
+              extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+            },
+          ],
+        })
+      );
+      return;
+    }
+    if (variables?.slug === 'linked-editor') {
+      if (operationName === 'ComparableProductAlternativeIds') {
+        response.end(
+          JSON.stringify({
+            data: { productBySlug: { comparableAlternativeIds: ['linked-workspace', 'home-recent'] } },
+          })
+        );
+        return;
+      }
+      if (
+        operationName === 'ComparableProductAlternatives' &&
+        !/alternativeDetails\s*\(\s*manualOnly:\s*true\s*\)/.test(query ?? '')
+      ) {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture automatic recommendations unavailable' }] }));
+        return;
+      }
+      const project = (slug: string, reason: string | null, difference: string | null) => ({
+        __typename: 'ProductAlternative',
+        product: linkedCompareProduct(slug, variables.locale),
+        reason,
+        difference,
+      });
+      response.end(
+        JSON.stringify({
+          data: {
+            productBySlug: {
+              ...linkedCompareProduct(variables.slug, variables.locale),
+              comparableAlternativeIds: ['linked-workspace', 'home-recent'],
+              alternativeDetails: [
+                project(
+                  'linked-workspace',
+                  variables.locale === 'ko' ? '편집자 추천' : 'Editor pick',
+                  variables.locale === 'ko' ? '매일 스냅샷을 저장합니다' : 'Keeps daily snapshots'
+                ),
+                project('recent-fixture', null, null),
+                project('compare-fixture', 'Different approach', null),
+              ],
+            },
+          },
+        })
+      );
+      return;
+    }
     const selectedProduct = getFixtureProduct(variables?.slug);
     const product =
       selectedProduct.slug === alternativeFixture.slug

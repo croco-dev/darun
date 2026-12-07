@@ -1009,9 +1009,10 @@ type PageInfo {
 """서비스 정보와 관련 콘텐츠를 조회하는 Product."""
 type Product {
   adminFeatures: [Feature!]!
-  alternativeDetails: [ProductAlternative!]!
+  alternativeDetails(manualOnly: Boolean! = false): [ProductAlternative!]!
   alternativeManagement: ProductAlternativeManagement!
   alternatives: [Product!]!
+  comparableAlternativeIds: [ID!]!
   coverScreenshot: Screenshot
   description: String
   featureComparison: [ProductFeatureComparison!]

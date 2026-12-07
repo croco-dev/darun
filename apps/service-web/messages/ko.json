@@ -163,6 +163,8 @@
       "description": "‘다른’ 팀이 직접 엄선한 정확한 대안 서비스들입니다."
     },
     "list": {
+      "openComparison": "{name} 비교표 보기",
+      "comparisonUnavailable": "비교 링크를 불러오지 못했습니다.",
       "browseMore": "더 많은 서비스 탐색하기",
       "reason": "추천 이유",
       "difference": "차이점",
@@ -276,6 +278,10 @@
     "breadcrumb": {
       "home": "홈",
       "compare": "서비스 비교"
+    },
+    "alternatives": {
+      "heading": "{name}의 다른 비교 상대",
+      "unavailable": "다른 비교 상대를 불러오지 못했습니다."
     },
     "table": {
       "name": "서비스명",

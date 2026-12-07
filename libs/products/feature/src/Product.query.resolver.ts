@@ -471,23 +471,24 @@ export class ProductQueryResolver {
   @FieldResolver(() => [ProductAlternative], { name: 'alternativeDetails' })
   public async alternativeDetails(
     @Root() product: ProductRead,
-    @Info() info?: GraphQLResolveInfo
+    @Info() info?: GraphQLResolveInfo,
+    @Arg('manualOnly', () => Boolean, { defaultValue: false }) manualOnly = false
   ): Promise<ProductAlternative[]> {
     if (!(await this.getPublishedProductUseCase.execute({ id: product.id }))) return [];
     const locale = this.normalizeLocale(product.locale ?? 'ko');
-    return (await this.readPublicAlternativeProducts(product, selectsProductDescription(info, ['product']))).map(
-      ({ product, description }) => ({
-        product,
-        reason: (locale === 'en' ? description?.reasonEn : description?.reasonKo) ?? null,
-        difference: (locale === 'en' ? description?.differenceEn : description?.differenceKo) ?? null,
-      })
-    );
+    return (
+      await this.readPublicAlternativeProducts(product, selectsProductDescription(info, ['product']), manualOnly)
+    ).map(({ product, description }) => ({
+      product,
+      reason: (locale === 'en' ? description?.reasonEn : description?.reasonKo) ?? null,
+      difference: (locale === 'en' ? description?.differenceEn : description?.differenceKo) ?? null,
+    }));
   }
 
-  private async readPublicAlternativeProducts(product: ProductRead, includeDescription: boolean) {
-    const alternativeProducts = await this.getAlternativeProductsUseCase.execute({
-      productId: product.id,
-    });
+  private async readPublicAlternativeProducts(product: ProductRead, includeDescription: boolean, manualOnly = false) {
+    const alternativeProducts = manualOnly
+      ? await this.getAlternativeProductsUseCase.executePublicManual(product.id)
+      : await this.getAlternativeProductsUseCase.execute({ productId: product.id });
     const results = await this.getPublishedProductUseCase.execute({
       ids: alternativeProducts.map(alternative => alternative.alternativeProductId),
     });

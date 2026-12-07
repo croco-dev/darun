@@ -1,7 +1,11 @@
 'use client';
 
-import { useSuspenseQuery } from '@apollo/client/react';
-import { ProductBySlugOnAlternativeProductListDocument } from '@darun/provider-graphql';
+import { gql } from '@apollo/client';
+import { useQuery, useSuspenseQuery } from '@apollo/client/react';
+import {
+  ComparableProductAlternativeIdsDocument,
+  ProductBySlugOnAlternativeProductListDocument,
+} from '@darun/provider-graphql';
 import { Button, Layers, SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
@@ -12,6 +16,14 @@ import {
   ProductSectionLoading,
   productSectionQueryOptions,
 } from '../../components/ProductSectionContent';
+
+gql`
+  query ComparableProductAlternativeIds($slug: String!, $locale: String!) {
+    productBySlug(slug: $slug, locale: $locale) {
+      comparableAlternativeIds
+    }
+  }
+`;
 
 type ProductAlternativeSectionProps = {
   slug: string;
@@ -57,6 +69,12 @@ function ProductAlternativesContent({
   alternatives,
 }: ComponentProps<typeof AlternativeProductList.ViewComponent>) {
   const t = useTranslations('Alternative');
+  const { data, error } = useQuery(ComparableProductAlternativeIdsDocument, {
+    variables: { slug, locale: locale ?? 'ko' },
+    skip: alternatives.length === 0,
+    fetchPolicy: 'no-cache',
+    context: { timeout: 3000 },
+  });
 
   if (alternatives.length === 0) {
     return (
@@ -91,7 +109,17 @@ function ProductAlternativesContent({
 
   return (
     <>
-      <AlternativeProductList.ViewComponent slug={slug} alternatives={alternatives} locale={locale} />
+      <AlternativeProductList.ViewComponent
+        slug={slug}
+        alternatives={alternatives}
+        locale={locale}
+        comparableIds={data?.productBySlug?.comparableAlternativeIds}
+      />
+      {error && (
+        <p role="status" className="text-sm text-dark-600">
+          {t('list.comparisonUnavailable')}
+        </p>
+      )}
       <div className="flex justify-center pt-2">
         <Link
           href={`/${locale}/products/${encodeURIComponent(slug)}/alternatives`}
