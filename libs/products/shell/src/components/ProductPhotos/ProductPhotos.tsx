@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, cn, EmptyState, ImageOff, Maximize2, Sparkles } from '@darun/ui';
+import { Button, cn, EmptyState, ImageOff, Maximize2 } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';

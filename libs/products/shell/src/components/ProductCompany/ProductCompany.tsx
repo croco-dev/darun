@@ -17,7 +17,7 @@ export const ProductCompany = bind(useProductCompany, ({ slug, company, error, r
   <ProductSectionContent error={error} refetch={refetch}>
     <ProductCompanyContent company={company} />
     {company && (
-      <Suspense key={`${slug}/${company.id}`} fallback={<ProductSectionLoading />}>
+      <Suspense key={`${slug}/${company.id}`} fallback={<ProductSectionLoading kind="company" />}>
         <OtherCompanyProducts slug={slug} companyId={company.id} />
       </Suspense>
     )}

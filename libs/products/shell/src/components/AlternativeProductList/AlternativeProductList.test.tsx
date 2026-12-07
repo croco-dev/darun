@@ -45,7 +45,7 @@ describe('AlternativeProductList', () => {
     document.body.replaceChildren();
   });
 
-  it('links each alternative to a comparison with the current product outside the card link', () => {
+  it('links a comparable alternative to a comparison with the current product outside the card link', () => {
     const mockAlternatives = [
       {
         id: 'alt-1',
@@ -63,6 +63,7 @@ describe('AlternativeProductList', () => {
           slug="base-slug"
           alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
           locale="ko"
+          comparableIds={['alt-1']}
         />
       );
     });
@@ -70,5 +71,17 @@ describe('AlternativeProductList', () => {
     const compareLink = container.querySelector('a[href="/ko/compare/base-slug/alt-1-slug"]');
     expect(compareLink).not.toBeNull();
     expect(compareLink?.parentElement?.closest('a')).toBeNull();
+
+    act(() => {
+      root?.render(
+        <AlternativeProductList.ViewComponent
+          slug="base-slug"
+          alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
+          locale="ko"
+          comparableIds={[]}
+        />
+      );
+    });
+    expect(container.querySelector('a[href="/ko/compare/base-slug/alt-1-slug"]')).toBeNull();
   });
 });
