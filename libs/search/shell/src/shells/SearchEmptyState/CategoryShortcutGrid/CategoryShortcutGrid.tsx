@@ -3,7 +3,6 @@
 import { useSuspenseQuery } from '@apollo/client/react';
 import { ProductSectionContent } from '@darun/products-shell';
 import { CompactCategoriesForSearchProductListDocument } from '@darun/provider-graphql';
-import { Compass, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense, useId, type ReactNode } from 'react';
@@ -32,14 +31,7 @@ function CategoryShortcuts({ requestId }: { requestId: string }) {
     <div data-testid="category-shortcut-grid">
       <ProductSectionContent error={error} refetch={refetch}>
         {categories.length === 0 ? (
-          <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
-            <EmptyState
-              size="sm"
-              titleAs="p"
-              icon={<Compass size={18} aria-hidden="true" />}
-              title={t('categoriesEmpty')}
-            />
-          </div>
+          <p className="text-sm text-muted-foreground">{t('categoriesEmpty')}</p>
         ) : (
           <div
             className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:gap-3"

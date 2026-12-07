@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, Calendar, EmptyState, Compass, ShieldCheck, formatCalendarDate } from '@darun/ui';
+import { Building2, Calendar, Compass, ShieldCheck, formatCalendarDate } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
@@ -30,16 +30,7 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
   const hasAnyInfo = Boolean(company?.name || company?.type || company?.address || company?.startAt);
 
   if (!hasAnyInfo) {
-    return (
-      <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
-        <EmptyState
-          size="sm"
-          titleAs="p"
-          icon={<Building2 size={18} aria-hidden="true" />}
-          title={t('company.empty')}
-        />
-      </div>
-    );
+    return <p className="text-sm text-muted-foreground">{t('company.empty')}</p>;
   }
 
   return (

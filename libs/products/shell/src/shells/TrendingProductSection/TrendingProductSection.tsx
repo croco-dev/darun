@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { ChevronRight, EmptyState, SectionHeader, SectionWrapper, TrendingUp } from '@darun/ui';
+import { ChevronRight, SectionHeader, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -113,9 +113,7 @@ const TrendingProductsView = ({
         />
         <ProductSectionContent error={error} refetch={refetch}>
           {products.length === 0 ? (
-            <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
-              <EmptyState size="sm" titleAs="p" icon={<TrendingUp size={18} aria-hidden="true" />} title={emptyLabel} />
-            </div>
+            <p className="text-sm text-muted-foreground">{emptyLabel}</p>
           ) : (
             <div
               role="group"

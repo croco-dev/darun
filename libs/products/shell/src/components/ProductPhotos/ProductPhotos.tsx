@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, cn, EmptyState, ImageOff, Maximize2 } from '@darun/ui';
+import { Button, cn, Maximize2 } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
@@ -59,11 +59,11 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
         </div>
       )}
       {showPlaceholder && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-dark-200 bg-surface-100 p-4 text-center">
-          <span id={descriptionId} className="line-clamp-3 text-xs text-dark-500 wrap-anywhere">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-xl bg-muted p-4 text-center">
+          <span id={descriptionId} className="line-clamp-3 text-xs text-muted-foreground wrap-anywhere">
             {photo.imageAlt}
           </span>
-          <output className="text-sm text-dark-700">{t(isRetrying ? 'retrying' : 'loadError')}</output>
+          <output className="text-sm text-foreground">{t(isRetrying ? 'retrying' : 'loadError')}</output>
           <Button
             type="button"
             size="sm"
@@ -98,12 +98,9 @@ function ProductPhotosContent({ photos }: ProductPhotosViewProps) {
 
   if (photos.length === 0) {
     return (
-      <div
-        data-testid="product-photos-empty"
-        className="rounded-card-lg border border-dashed border-border bg-muted/50"
-      >
-        <EmptyState size="sm" titleAs="p" icon={<ImageOff size={18} aria-hidden="true" />} title={t('photo.empty')} />
-      </div>
+      <p data-testid="product-photos-empty" className="text-sm text-muted-foreground">
+        {t('photo.empty')}
+      </p>
     );
   }
   return (

@@ -72,9 +72,7 @@ export function RecentlyVotedProductList() {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-dark-600">{t('period', { period })}</p>
       {ranking.entries.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-dark-200 bg-surface-50 px-6 py-12 text-center text-dark-700">
-          {t('empty')}
-        </p>
+        <p className="text-sm text-muted-foreground">{t('empty')}</p>
       ) : (
         <ol className="grid min-w-0 list-decimal grid-cols-1 gap-4 marker:text-transparent md:grid-cols-2">
           {ranking.entries.map(({ product, voteCount }, index) => (

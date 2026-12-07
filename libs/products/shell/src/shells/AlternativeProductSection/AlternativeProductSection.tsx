@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, EmptyState, Layers, SectionHeader } from '@darun/ui';
+import { Button, EmptyState, SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
 import { ProductAlternativeList } from '../../components/ProductAlternativeList';
@@ -22,9 +22,8 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
     return (
       <section className="flex flex-col gap-4 md:gap-5">
         <SectionHeader title={t('more.title')} subtitle={t('more.description')} />
-        <div data-testid="alt-empty" className="rounded-card-lg border border-dashed border-border bg-muted/50">
+        <div data-testid="alt-empty">
           <EmptyState
-            icon={<Layers size={20} aria-hidden="true" />}
             title={t('empty.title')}
             titleAs="p"
             description={t('empty.description')}
