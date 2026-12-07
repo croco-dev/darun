@@ -5,7 +5,7 @@ import { useSuspenseQuery } from '@apollo/client/react';
 import { Breadcrumb, Button, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ProductCard } from '../../components';
 import { getCategoryIcon } from '../CategoryNavigationSection/CategoryNavigationSection';
 
@@ -70,12 +70,12 @@ type ProductsByCategoryQueryData = {
   categoryBySlug?: Category | null;
 };
 
-export function CategoryProductSection({ slug }: { slug: string }) {
+export function CategoryProductSection({ slug, discovery }: { slug: string; discovery?: ReactNode }) {
   const locale = useLocale();
-  return <CategoryProducts key={`${locale}:${slug}`} slug={slug} locale={locale} />;
+  return <CategoryProducts key={`${locale}:${slug}`} slug={slug} locale={locale} discovery={discovery} />;
 }
 
-function CategoryProducts({ slug, locale }: { slug: string; locale: string }) {
+function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: string; discovery?: ReactNode }) {
   const t = useTranslations('category');
   const [loadingMore, setLoadingMore] = useState(false);
   const [pageError, setPageError] = useState(false);
@@ -187,6 +187,7 @@ function CategoryProducts({ slug, locale }: { slug: string; locale: string }) {
           </div>
         </div>
 
+        {products.length > 0 && discovery}
         {products.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-14 text-center sm:py-16">
             <div

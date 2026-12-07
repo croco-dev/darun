@@ -5,6 +5,7 @@ import { JsonLd } from '../../../../lib/seo/json-ld';
 import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { requireCategory } from '../../../getCategory';
+import { CategoryDiscovery } from './CategoryDiscovery';
 
 type Props = {
   params: Promise<{ slug: string; locale: string }>;
@@ -92,7 +93,7 @@ export default async function CategoryPage({ params }: Props) {
       <JsonLd data={breadcrumbList} />
       <JsonLd data={collectionPageJsonLd} />
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
-        <CategoryProductSection slug={slug} />
+        <CategoryProductSection slug={slug} discovery={<CategoryDiscovery slug={slug} />} />
       </main>
     </Layout>
   );
