@@ -259,8 +259,8 @@ export function ModelSelectModal({
               새로고침
             </button>
           </div>
-          <div className="flex items-start gap-1.5 text-xs text-yellow-800 bg-yellow-50 p-2 rounded-lg border border-yellow-200">
-            <Zap className="w-4 h-4 text-yellow-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-1.5 text-xs text-warning bg-warning-subtle p-2 rounded-lg border border-warning-border">
+            <Zap className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               <strong>30초 타임아웃 방지 팁:</strong> 거대 무료 모델(`:free`)이나 추론 모델은 대기열 및 생각 시간으로
               인해 번역 요청 시 20~30초 제한을 초과하기 쉽습니다. 빠른 속도(2~5초)를 지원하는{' '}
@@ -346,15 +346,15 @@ export function ModelSelectModal({
 
         {/* Error View */}
         {error && (
-          <div className="p-4 bg-cherry-50 border border-cherry-200 rounded-xl text-cherry-800 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-cherry-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="p-4 bg-destructive-subtle border border-destructive-border rounded-xl text-destructive flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" aria-hidden="true" />
             <div className="flex-1">
               <div className="text-sm font-semibold">모델 목록 조회 실패</div>
-              <div className="text-xs text-cherry-700 mt-0.5">{error}</div>
+              <div className="text-xs text-destructive mt-0.5">{error}</div>
               <button
                 type="button"
                 onClick={() => void fetchModels()}
-                className="mt-2 text-xs font-medium text-cherry-900 bg-cherry-100 hover:bg-cherry-200 px-2.5 py-1 rounded transition motion-reduce:transform-none"
+                className="mt-2 text-xs font-medium text-destructive bg-background hover:bg-destructive-subtle border border-destructive-border px-2.5 py-1 rounded transition motion-reduce:transform-none"
               >
                 다시 시도
               </button>
@@ -411,9 +411,9 @@ export function ModelSelectModal({
                         <span
                           className={`text-xs font-medium px-1.5 py-0.5 rounded border select-none whitespace-nowrap ${
                             structuredOutputSupport === 'supported'
-                              ? 'bg-leaf-50 text-leaf-700 border-leaf-200'
+                              ? 'bg-success-subtle text-success border-success-border'
                               : structuredOutputSupport === 'unsupported'
-                                ? 'bg-cherry-50 text-cherry-800 border-cherry-200'
+                                ? 'bg-destructive-subtle text-destructive border-destructive-border'
                                 : 'bg-dark-100 text-dark-600 border-dark-200'
                           }`}
                         >
@@ -430,7 +430,7 @@ export function ModelSelectModal({
                           </span>
                         )}
                         {isFree && (
-                          <span className="text-2xs font-medium px-1.5 py-0.5 rounded bg-leaf-50 text-leaf-700 border border-leaf-200 select-none whitespace-nowrap">
+                          <span className="text-2xs font-medium px-1.5 py-0.5 rounded bg-success-subtle text-success border border-success-border select-none whitespace-nowrap">
                             FREE
                           </span>
                         )}
@@ -441,7 +441,7 @@ export function ModelSelectModal({
                         )}
                       </div>
                       {isCurrent && (
-                        <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-leaf-600 select-none whitespace-nowrap">
+                        <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-success select-none whitespace-nowrap">
                           <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                           선택됨
                         </span>
@@ -449,7 +449,7 @@ export function ModelSelectModal({
                     </div>
 
                     {structuredOutputSupport !== 'supported' && (
-                      <div className="text-sm text-cherry-800 leading-relaxed">
+                      <div className="text-sm text-destructive leading-relaxed">
                         {structuredOutputSupport === 'unsupported'
                           ? '서비스 소개 자동 작성·검수에 필요한 구조화 응답을 지원하지 않습니다.'
                           : '지원 정보가 없어 서비스 소개 자동 작성·검수에 사용할 수 있는지 확인이 필요합니다.'}

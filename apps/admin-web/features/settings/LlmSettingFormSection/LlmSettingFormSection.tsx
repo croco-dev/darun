@@ -277,7 +277,7 @@ function LlmSettingForm({
           )}
         </div>
         {clearApiKey ? (
-          <div className="rounded-lg border border-cherry-200 bg-cherry-50 p-2.5 text-xs text-cherry-700">
+          <div className="rounded-lg border border-destructive-border bg-destructive-subtle p-2.5 text-xs text-destructive">
             DB에 등록된 API 키가 저장 시 삭제됩니다.
           </div>
         ) : (
@@ -331,7 +331,7 @@ function LlmSettingForm({
           )}
         </div>
         {clearBraveApiKey ? (
-          <div className="rounded-lg border border-cherry-200 bg-cherry-50 p-2.5 text-xs text-cherry-700">
+          <div className="rounded-lg border border-destructive-border bg-destructive-subtle p-2.5 text-xs text-destructive">
             DB에 등록된 Brave 키가 저장 시 삭제됩니다. (기본 환경변수 BRAVE_API_KEY 로 복원됨)
           </div>
         ) : (

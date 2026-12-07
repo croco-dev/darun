@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  Sparkles,
   User,
   formatDate,
 } from '@darun/ui';
@@ -29,11 +28,7 @@ function MagazineThumbnail({ src, alt }: { src?: string | null; alt: string }) {
   }
 
   if (!src || hasError) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-100 to-surface-200 text-dark-400">
-        <Sparkles size={28} className="shrink-0 text-dark-300" aria-hidden="true" />
-      </div>
-    );
+    return <div aria-hidden="true" className="h-full w-full bg-muted" />;
   }
 
   return (
