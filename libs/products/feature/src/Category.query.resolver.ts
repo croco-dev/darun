@@ -17,6 +17,11 @@ export class CategoryQueryResolver {
   }
 
   @Query(() => [Category])
+  public publicProductCategories() {
+    return this.getCategoriesUseCase.execute({ withPublishedProducts: true });
+  }
+
+  @Query(() => [Category])
   public categories(
     @Arg('first', () => Int) first: number,
     @Arg('locale', () => String, { defaultValue: 'ko' }) _locale: string

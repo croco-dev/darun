@@ -558,6 +558,127 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
     }
   });
 
+  it('공개 디렉터리와 대표 태그 목록에서 중지·미발행 상품을 제외하고 페이지 경계를 유지한다', async () => {
+    const categoryRepository = new PostgresqlCategoryRepository(db);
+    const categoryResolver = new CategoryQueryResolver(
+      new GetCategories(categoryRepository),
+      new GetCategoryBySlug(categoryRepository)
+    );
+    const productRepository = new PostgresqlProductRepository(db);
+    const productResolver = Object.assign(Object.create(ProductQueryResolver.prototype), { productRepository });
+    const server = new ApolloServer({
+      schema: buildSchemaSync({
+        resolvers: [CategoryQueryResolver, ProductQueryResolver],
+        authChecker: createAuthChecker(),
+        container: { get: resolver => (resolver === CategoryQueryResolver ? categoryResolver : productResolver) },
+      }),
+      formatError: (formatted, error) => formatServerError(formatted, error, false),
+    });
+    const run = async (query: string, variables: Record<string, unknown> = {}) => {
+      const result = await server.executeOperation(
+        { query, variables },
+        { contextValue: { getRoles: async () => [] } }
+      );
+      if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
+      expect(result.body.singleResult.errors).toBeUndefined();
+      return result.body.singleResult.data;
+    };
+    const tagQuery = `query($tagId: ID!, $after: String) {
+      publicProductTag(id: $tagId) { id name }
+      productsByTag(tagId: $tagId, first: 1, after: $after) {
+        totalCount
+        pageInfo { endCursor hasNextPage }
+        edges { node { id } }
+      }
+    }`;
+    const categoryIds = Array.from({ length: 12 }, (_, index) => `1123-cat-${String(index + 1).padStart(2, '0')}`);
+    const publishedCategories = categoryIds.slice(0, 10);
+    await server.start();
+    vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'public-tag-pagination-fixture-secret');
+    try {
+      await writer.begin(async tx => {
+        await tx`insert into categories ${tx(
+          categoryIds.map((id, index) => ({
+            id,
+            slug: id,
+            label_ko: `분류 ${index + 1}`,
+            label_en: `Category ${index + 1}`,
+          }))
+        )}`;
+        await tx`insert into products (id, slug, name, summary, logo_url, category_ids, published_at, visibility_paused) values
+          ('1123-product-2', '1123-public-2', 'Second', '', '', ${JSON.stringify(publishedCategories)}::json, now(), false),
+          ('1123-product-1', '1123-public-1', 'First', '', '', '["1123-cat-01"]', now(), false),
+          ('1123-product-draft', '1123-draft', 'Draft', '', '', '["1123-cat-11"]', null, false),
+          ('1123-product-paused', '1123-paused', 'Paused', '', '', '["1123-cat-11"]', now(), true)`;
+        await tx`insert into tags (id, name, type) values
+          ('1123-representative', '1123 Representative', 'Simple'), ('1123-private', '1123 Private', 'Simple')`;
+        await tx`insert into tags (id, name, type, canonical_tag_id) values
+          ('1123-alias', '1123 Alias', 'Simple', '1123-representative')`;
+        await tx`insert into product_tags (id, product_id, tag_id) values
+          ('1123-link-2', '1123-product-2', '1123-representative'),
+          ('1123-link-1', '1123-product-1', '1123-representative'),
+          ('1123-link-draft', '1123-product-draft', '1123-representative'),
+          ('1123-link-paused', '1123-product-paused', '1123-representative'),
+          ('1123-link-private', '1123-product-draft', '1123-private')`;
+      });
+      const directory = await run(`{
+        publicProductCategories { id labelKo labelEn }
+        categoryBySlug(slug: "1123-cat-12") { id }
+      }`);
+      expect(directory?.publicProductCategories).toHaveLength(10);
+      expect(directory?.publicProductCategories).toContainEqual({
+        id: '1123-cat-10',
+        labelKo: '분류 10',
+        labelEn: 'Category 10',
+      });
+      expect(directory?.publicProductCategories).not.toContainEqual(expect.objectContaining({ id: '1123-cat-11' }));
+      expect(directory?.categoryBySlug).toEqual({ id: '1123-cat-12' });
+
+      const first = await run(tagQuery, { tagId: '1123-alias' });
+      const firstPage = first?.productsByTag as { pageInfo: { endCursor: string } };
+      expect(first).toMatchObject({
+        publicProductTag: { id: '1123-representative', name: '1123 Representative' },
+        productsByTag: {
+          totalCount: 2,
+          pageInfo: { hasNextPage: true },
+          edges: [{ node: { id: '1123-product-2' } }],
+        },
+      });
+      expect(firstPage.pageInfo.endCursor).toEqual(expect.any(String));
+      expect(await run(tagQuery, { tagId: '1123-representative', after: firstPage.pageInfo.endCursor })).toMatchObject({
+        publicProductTag: { id: '1123-representative', name: '1123 Representative' },
+        productsByTag: {
+          totalCount: 2,
+          pageInfo: { hasNextPage: false },
+          edges: [{ node: { id: '1123-product-1' } }],
+        },
+      });
+      for (const tagId of ['1123-private', '1123-missing']) {
+        expect(await run(tagQuery, { tagId })).toMatchObject({
+          publicProductTag: null,
+          productsByTag: { totalCount: 0, edges: [] },
+        });
+      }
+
+      await writer`update products set visibility_paused = true where id = '1123-product-2'`;
+      expect((await run('{ publicProductCategories { id } }'))?.publicProductCategories).toEqual([
+        { id: '1123-cat-01' },
+      ]);
+      expect((await run(tagQuery, { tagId: '1123-alias' }))?.productsByTag).toMatchObject({
+        totalCount: 1,
+        edges: [{ node: { id: '1123-product-1' } }],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await server.stop();
+      await writer`delete from product_tags where id like '1123-link-%'`;
+      await writer`delete from tags where id = '1123-alias'`;
+      await writer`delete from tags where id in ('1123-private', '1123-representative')`;
+      await writer`delete from products where id like '1123-product-%'`;
+      await writer`delete from categories where id like '1123-cat-%'`;
+    }
+  });
+
   describe('카테고리 사전', () => {
     let server: ApolloServer<{ getRoles: () => Promise<string[]> }>;
     const create =

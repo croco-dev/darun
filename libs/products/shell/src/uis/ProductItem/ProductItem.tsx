@@ -1,6 +1,7 @@
 'use client';
 
 import { Chip, LogoImage } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import React from 'react';
 import { getLocalizedTag } from '../../utils/localization';
@@ -14,6 +15,7 @@ type ProductItemProps = {
   summary?: string;
   tagVariant?: 'square' | 'circle';
   tags?: string[];
+  tagLinks?: { id: string; name: string; href: string }[];
   specialTags?: string[];
   maxTagItems?: number;
   isAlignCenter?: boolean;
@@ -41,6 +43,7 @@ export const ProductItem = ({
   summary,
   tagVariant = 'square',
   tags,
+  tagLinks,
   specialTags,
   maxTagItems,
   isAlignCenter,
@@ -162,6 +165,21 @@ export const ProductItem = ({
               </p>
             ))}
         </div>
+        {tagLinks && tagLinks.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-hide sm:gap-2">
+            {tagLinks.map(tag => (
+              <Link
+                key={tag.id}
+                href={tag.href}
+                className="shrink-0 rounded-md hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"
+              >
+                <Chip variant="square" color="filledGray">
+                  {getLocalizedTag(tag.name, locale)}
+                </Chip>
+              </Link>
+            ))}
+          </div>
+        )}
         {((tags && tags.length > 0) || (specialTags && specialTags.length > 0) || footerRight) && (
           <div className="flex items-center justify-between gap-2 pt-1 mt-auto w-full">
             {(tags && tags.length > 0) || (specialTags && specialTags.length > 0) ? (

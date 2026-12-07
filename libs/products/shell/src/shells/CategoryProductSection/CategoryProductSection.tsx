@@ -41,6 +41,32 @@ const PRODUCTS_BY_CATEGORY_QUERY = gql`
   }
 `;
 
+const PRODUCTS_BY_TAG_QUERY = gql`
+  query ProductsByTagOnSection($tagId: ID!, $locale: String!, $after: String) {
+    productsByTag(tagId: $tagId, locale: $locale, first: 24, after: $after) {
+      totalCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      edges {
+        node {
+          id
+          name
+          slug
+          logoUrl
+          summary
+          voteCount
+          tags {
+            id
+            name
+          }
+        }
+      }
+    }
+  }
+`;
+
 type Product = {
   id: string;
   name: string;
@@ -61,22 +87,40 @@ type Category = {
   labelEn: string;
 };
 
-type ProductsByCategoryQueryData = {
-  productsByCategory: {
-    totalCount: number;
-    edges: Array<{ node: Product }>;
-    pageInfo: { hasNextPage: boolean; endCursor?: string | null };
-  };
-  categoryBySlug?: Category | null;
+type ProductPage = {
+  totalCount: number;
+  edges: Array<{ node: Product }>;
+  pageInfo: { hasNextPage: boolean; endCursor?: string | null };
 };
+
+type CollectionQueryData = {
+  productsByCategory?: ProductPage;
+  categoryBySlug?: Category | null;
+  productsByTag?: ProductPage;
+};
+
+type Collection =
+  | { kind: 'category'; slug: string; discovery?: ReactNode }
+  | { kind: 'tag'; id: string; label: string };
 
 export function CategoryProductSection({ slug, discovery }: { slug: string; discovery?: ReactNode }) {
   const locale = useLocale();
-  return <CategoryProducts key={`${locale}:${slug}`} slug={slug} locale={locale} discovery={discovery} />;
+  return (
+    <CollectionProducts key={`${locale}:${slug}`} locale={locale} collection={{ kind: 'category', slug, discovery }} />
+  );
 }
 
-function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: string; discovery?: ReactNode }) {
+export function TagProductSection({ id, label }: { id: string; label: string }) {
+  const locale = useLocale();
+  return <CollectionProducts key={`${locale}:${id}`} locale={locale} collection={{ kind: 'tag', id, label }} />;
+}
+
+function CollectionProducts({ locale, collection }: { locale: string; collection: Collection }) {
   const t = useTranslations('category');
+  const isCategory = collection.kind === 'category';
+  const query = isCategory ? PRODUCTS_BY_CATEGORY_QUERY : PRODUCTS_BY_TAG_QUERY;
+  const variables = isCategory ? { slug: collection.slug, locale } : { tagId: collection.id, locale };
+  const pageKey = isCategory ? 'productsByCategory' : 'productsByTag';
   const [loadingMore, setLoadingMore] = useState(false);
   const [pageError, setPageError] = useState(false);
   const pendingRequest = useRef<symbol | null>(null);
@@ -86,53 +130,44 @@ function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: s
     },
     []
   );
-  const { data, client } = useSuspenseQuery<ProductsByCategoryQueryData>(PRODUCTS_BY_CATEGORY_QUERY, {
-    // Admin category changes do not invalidate this client's cached listing.
+  const { data, client } = useSuspenseQuery<CollectionQueryData>(query, {
     fetchPolicy: 'network-only',
-    variables: {
-      slug,
-      locale,
-    },
+    variables,
   });
 
-  const products = data.productsByCategory.edges.map(edge => edge.node);
-  const totalCount = data.productsByCategory.totalCount;
+  const page = data[pageKey];
+  if (!page) throw new Error('Missing product collection');
+  const products = page.edges.map(edge => edge.node);
+  const { totalCount } = page;
   const loadMore = async () => {
-    const after = data.productsByCategory.pageInfo.endCursor;
-    if (pendingRequest.current || !data.productsByCategory.pageInfo.hasNextPage || !after) return;
+    const after = page.pageInfo.endCursor;
+    if (pendingRequest.current || !page.pageInfo.hasNextPage || !after) return;
     const request = Symbol();
     pendingRequest.current = request;
     setLoadingMore(true);
     setPageError(false);
     try {
-      const { data: nextPage } = await client.query<ProductsByCategoryQueryData>({
-        query: PRODUCTS_BY_CATEGORY_QUERY,
-        variables: { slug, locale, after },
+      const { data: next } = await client.query<CollectionQueryData>({
+        query,
+        variables: { ...variables, after },
         fetchPolicy: 'no-cache',
         errorPolicy: 'none',
       });
       if (pendingRequest.current !== request) return;
-      if (!nextPage) throw new Error('Missing category page');
-      client.cache.updateQuery<ProductsByCategoryQueryData>(
-        {
-          query: PRODUCTS_BY_CATEGORY_QUERY,
-          variables: { slug, locale },
-        },
-        previous => {
-          if (!previous || previous.productsByCategory.pageInfo.endCursor !== after) return previous;
-          const existingIds = new Set(previous.productsByCategory.edges.map(edge => edge.node.id));
-          return {
+      const nextPage = next?.[pageKey];
+      if (!nextPage) throw new Error('Missing product collection page');
+      client.cache.updateQuery<CollectionQueryData>({ query, variables }, previous => {
+        const previousPage = previous?.[pageKey];
+        if (previousPage?.pageInfo.endCursor !== after) return previous;
+        const existingIds = new Set(previousPage.edges.map(edge => edge.node.id));
+        return {
+          ...next,
+          [pageKey]: {
             ...nextPage,
-            productsByCategory: {
-              ...nextPage.productsByCategory,
-              edges: [
-                ...previous.productsByCategory.edges,
-                ...nextPage.productsByCategory.edges.filter(edge => !existingIds.has(edge.node.id)),
-              ],
-            },
-          };
-        }
-      );
+            edges: [...previousPage.edges, ...nextPage.edges.filter(edge => !existingIds.has(edge.node.id))],
+          },
+        };
+      });
     } catch {
       if (pendingRequest.current === request) setPageError(true);
     } finally {
@@ -143,9 +178,10 @@ function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: s
     }
   };
   const category = data.categoryBySlug;
-  const categoryLabel = category ? (locale === 'ko' ? category.labelKo : category.labelEn) : '';
-  const emptyLabel = t('empty');
-  const categoryIcon = getCategoryIcon(slug);
+  const label = isCategory ? ((locale === 'ko' ? category?.labelKo : category?.labelEn) ?? '') : collection.label;
+  const emptyLabel = t(isCategory ? 'empty' : 'tagEmpty');
+  const icon = isCategory ? getCategoryIcon(collection.slug) : '#';
+  const source = isCategory ? 'category' : 'tag';
 
   return (
     <SectionWrapper background="transparent" spacing="md">
@@ -154,20 +190,20 @@ function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: s
           ariaLabel={locale === 'ko' ? '탐색 경로' : 'Breadcrumb'}
           items={[
             { label: locale === 'ko' ? '홈' : 'Home', href: `/${locale}` },
-            { label: categoryLabel, ariaCurrent: 'page' },
+            { label, ariaCurrent: 'page' },
           ]}
         />
 
         <div className="flex items-start gap-4 sm:gap-5">
           <div className="flex h-12 w-12 shrink-0 select-none items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 shadow-2xs sm:h-14 sm:w-14">
             <span aria-hidden="true" className="text-2xl leading-none sm:text-3xl">
-              {categoryIcon}
+              {icon}
             </span>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 [overflow-wrap:anywhere] [word-break:keep-all] sm:text-3xl">
-                {categoryLabel}
+                {label}
               </h1>
               {products.length > 0 && (
                 <span
@@ -182,25 +218,25 @@ function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: s
               )}
             </div>
             <p className="text-sm text-dark-600 [overflow-wrap:anywhere] [word-break:keep-all] sm:text-base">
-              {t('subtitle', { category: categoryLabel })}
+              {isCategory ? t('subtitle', { category: label }) : t('tagSubtitle', { tag: label })}
             </p>
           </div>
         </div>
 
-        {products.length > 0 && discovery}
+        {products.length > 0 && isCategory && collection.discovery}
         {products.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-14 text-center sm:py-16">
             <div
               aria-hidden="true"
               className="mb-3.5 flex h-14 w-14 shrink-0 select-none items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-2xl leading-none shadow-2xs"
             >
-              {categoryIcon}
+              {icon}
             </div>
             <p className="text-base font-extrabold text-dark-900 break-words [word-break:keep-all] sm:text-lg">
               {emptyLabel}
             </p>
             <p className="mt-1 max-w-sm text-sm text-dark-600 break-words [word-break:keep-all]">
-              {t('emptyDescription')}
+              {t(isCategory ? 'emptyDescription' : 'tagEmptyDescription')}
             </p>
             <div className="mt-5">
               <Link
@@ -222,15 +258,15 @@ function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: s
         ) : (
           <div
             role="group"
-            aria-label={categoryLabel}
+            aria-label={label}
             className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5"
           >
             {products.map(product => (
               <ProductCard
                 key={product.id}
                 product={product}
-                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=category`}
-                source="category"
+                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=${source}`}
+                source={source}
               />
             ))}
           </div>
@@ -245,7 +281,7 @@ function CategoryProducts({ slug, locale, discovery }: { slug: string; locale: s
               : 'Could not load more tools. Please try again.'}
           </p>
         )}
-        {data.productsByCategory.pageInfo.hasNextPage && (
+        {page.pageInfo.hasNextPage && (
           <button
             type="button"
             onClick={loadMore}

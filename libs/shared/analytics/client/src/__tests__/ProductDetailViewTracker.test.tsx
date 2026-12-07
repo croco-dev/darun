@@ -26,14 +26,14 @@ describe('ProductDetailViewTracker', () => {
     mockUseSearchParams.mockReset();
   });
 
-  it('emits PRODUCT_DETAIL_VIEWED with source=search when from=search', () => {
-    mockUseSearchParams.mockReturnValue(createMockSearchParams({ from: 'search' }));
+  it.each(['search', 'tag'])('emits PRODUCT_DETAIL_VIEWED with source=%s for the matching from value', source => {
+    mockUseSearchParams.mockReturnValue(createMockSearchParams({ from: source }));
     render(<ProductDetailViewTracker productSlug="test-product" />);
 
     expect(mockTrack).toHaveBeenCalledTimes(1);
     expect(mockTrack).toHaveBeenCalledWith('product_detail_viewed', {
       productSlug: 'test-product',
-      source: 'search',
+      source,
     });
   });
 

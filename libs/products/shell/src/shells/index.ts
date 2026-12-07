@@ -1,7 +1,7 @@
 export { AlternativeProductSection } from './AlternativeProductSection';
 export { CategoryNavigationSection, getCategoryIcon } from './CategoryNavigationSection';
 export { CategoryNavigationSkeleton } from './CategoryNavigationSection/CategoryNavigationSkeleton';
-export { CategoryProductSection } from './CategoryProductSection';
+export { CategoryProductSection, TagProductSection } from './CategoryProductSection';
 export { MainHeroBanner } from './MainHeroBanner';
 export { ProductAlternativeSection } from './ProductAlternativeSection';
 export { ProductDescriptionSection } from './ProductDescriptionSection';

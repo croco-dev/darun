@@ -19,13 +19,34 @@ import { ProductLinkRole } from '@darun/products-domain/link';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, or, getTableColumns, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  lt,
+  lte,
+  ne,
+  or,
+  getTableColumns,
+  sql,
+  type SQLWrapper,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { keyBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { categories } from '../entities/CategorySchema';
 import { productLinks } from '../entities/ProductLinksSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
+import { productTags } from '../entities/ProductTagsSchema';
+import { tags } from '../entities/TagSchema';
 
 import { beginProductContentWrite } from './productContentSync';
 import { productFromRow } from './productFromRow';
@@ -512,6 +533,55 @@ export class PostgresqlProductRepository implements ProductRepository {
       .from(products)
       .where(and(publicProduct, sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`));
     return Number(rows[0]?.value ?? 0);
+  }
+
+  async findPublicProductTag(id: string) {
+    const representative = alias(tags, 'representative_product_tag');
+    const [tag] = await this.db
+      .select({ id: representative.id, name: representative.name })
+      .from(tags)
+      .innerJoin(representative, eq(representative.id, sql`coalesce(${tags.canonicalTagId}, ${tags.id})`))
+      .where(
+        and(
+          eq(tags.id, id),
+          exists(
+            this.db
+              .select({ id: products.id })
+              .from(products)
+              .where(this.publishedProductTagFilter(representative.id))
+              .limit(1)
+          )
+        )
+      );
+    return tag ?? null;
+  }
+
+  async findPublishedByTagId(tagId: string, limit: number, afterId?: string) {
+    const requested = alias(tags, 'requested_product_tag');
+    const representativeId = this.db
+      .select({ id: sql`coalesce(${requested.canonicalTagId}, ${requested.id})` })
+      .from(requested)
+      .where(eq(requested.id, tagId));
+    const filter = this.publishedProductTagFilter(sql`(${representativeId})`);
+    const page = await this.db
+      .select()
+      .from(products)
+      .where(and(filter, afterId ? lt(products.id, afterId) : undefined))
+      .orderBy(desc(products.id))
+      .limit(limit);
+    let totalCount: Promise<number> | undefined;
+    return {
+      products: page.map(productFromRow),
+      getTotalCount: () => (totalCount ??= this.db.$count(products, filter)),
+    };
+  }
+
+  private publishedProductTagFilter(representativeId: SQLWrapper) {
+    const taggedProducts = this.db
+      .select({ id: productTags.productId })
+      .from(productTags)
+      .where(eq(productTags.tagId, representativeId));
+    return and(publicProduct, inArray(products.id, taggedProducts));
   }
 
   async findVisualApps({

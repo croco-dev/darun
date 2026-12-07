@@ -59,10 +59,7 @@ export const COMPANY_ADDRESS_TRANSLATIONS: Record<string, string> = {
 };
 
 export function getLocalizedTag(tag: string, locale = 'ko'): string {
-  if (locale === 'en') {
-    return TAG_TRANSLATIONS[tag] ?? tag;
-  }
-  return tag;
+  return locale === 'en' && Object.hasOwn(TAG_TRANSLATIONS, tag) ? TAG_TRANSLATIONS[tag] : tag;
 }
 
 export function getLocalizedCompanyType(type?: string | null, locale = 'ko'): string | undefined {

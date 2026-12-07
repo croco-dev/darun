@@ -10,7 +10,7 @@ export const AnalyticsEvents = {
 
 export type ProductDetailViewedPayload = {
   productSlug: string;
-  source: 'trending' | 'search' | 'related' | 'category' | 'empty-stripe' | 'recent';
+  source: ProductDiscoverySource;
 };
 
 export type SearchPerformedPayload = {
@@ -38,7 +38,7 @@ export type RankedProductClickedPayload = {
   source: 'ranking' | 'trending' | 'search-empty-trending';
 };
 
-export type ProductDiscoverySource = 'trending' | 'search' | 'related' | 'category' | 'empty-stripe' | 'recent';
+export type ProductDiscoverySource = 'trending' | 'search' | 'related' | 'category' | 'tag' | 'empty-stripe' | 'recent';
 
 export type ProductAttributionSource = ProductDiscoverySource | 'direct';
 
@@ -48,6 +48,7 @@ export function normalizeProductAttributionSource(rawFrom: string | null | undef
     rawFrom === 'search' ||
     rawFrom === 'related' ||
     rawFrom === 'category' ||
+    rawFrom === 'tag' ||
     rawFrom === 'empty-stripe' ||
     rawFrom === 'recent'
   ) {
