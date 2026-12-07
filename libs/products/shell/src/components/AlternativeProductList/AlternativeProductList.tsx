@@ -3,7 +3,9 @@
 import type { ProductBySlugOnAlternativeProductListQuery } from '@darun/provider-graphql';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
+import { useTranslations } from 'next-intl';
 import { ProductItem } from '../../uis';
+import { compareProductHref } from '../../utils/compareProductHref';
 import { AlternativeDescription } from '../AlternativeDescription';
 import { CompareButton } from '../CompareButton';
 import { useAlternativeProductList } from './useAlternativeProductList';
@@ -16,11 +18,15 @@ type AlternativeProductListReturn = {
   slug: string;
   alternatives: AlternativeProduct[];
   locale?: string;
+  comparableIds?: readonly string[];
 };
 
-export const AlternativeProductList = bind(
+type AlternativeProductListProps = Parameters<typeof useAlternativeProductList>[0];
+
+export const AlternativeProductList = bind<AlternativeProductListProps, AlternativeProductListReturn>(
   useAlternativeProductList,
-  ({ alternatives, locale = 'ko' }: AlternativeProductListReturn) => {
+  ({ slug, alternatives, locale = 'ko', comparableIds }: AlternativeProductListReturn) => {
+    const t = useTranslations('Alternative.list');
     if (alternatives.length === 0) {
       return null;
     }
@@ -54,6 +60,17 @@ export const AlternativeProductList = bind(
               <CompareButton slug={alternative.slug} source="related" />
             </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
+            {comparableIds?.includes(alternative.id) && (
+              <div className="w-full min-w-0">
+                <Link
+                  href={compareProductHref(locale, slug, alternative.slug)}
+                  prefetch={false}
+                  className="inline-flex min-h-11 items-center max-w-full rounded-md px-1 text-sm font-semibold text-dark-900 underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  {t('openComparison', { name: alternative.name })}
+                </Link>
+              </div>
+            )}
           </div>
         ))}
       </div>

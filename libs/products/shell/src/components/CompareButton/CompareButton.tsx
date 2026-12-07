@@ -5,6 +5,7 @@ import { Button, Check, Plus } from '@darun/ui';
 import { Link, useRouter } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState, useSyncExternalStore } from 'react';
+import { compareProductHref } from '../../utils/compareProductHref';
 
 const STORAGE_KEY = 'compare-products';
 const MAX_COMPARE_ITEMS = 2;
@@ -121,7 +122,7 @@ export const CompareButton = ({ slug, source }: CompareButtonProps) => {
     }
 
     if (newList.length === 2) {
-      router.push(`/${locale}/compare/${encodeURIComponent(newList[0])}/${encodeURIComponent(newList[1])}`);
+      router.push(compareProductHref(locale, newList[0], newList[1]));
     }
   };
 
@@ -161,10 +162,7 @@ export const CompareButton = ({ slug, source }: CompareButtonProps) => {
         <p role="status" className="max-w-xs text-sm text-dark-700">
           {t(notice === 'storage' ? 'storageError' : notice)}{' '}
           {notice === 'limit' && compareList.length === 2 && (
-            <Link
-              className="underline"
-              href={`/${locale}/compare/${encodeURIComponent(compareList[0])}/${encodeURIComponent(compareList[1])}`}
-            >
+            <Link className="underline" href={compareProductHref(locale, compareList[0], compareList[1])}>
               {t('viewCompare')}
             </Link>
           )}

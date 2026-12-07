@@ -177,6 +177,7 @@ beforeAll(async () => {
         });
       },
     } as ManageComparisonCriteria,
+    undefined as never,
     undefined as never
   );
   const translation = new AdminProductTranslationsResolver({

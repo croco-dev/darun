@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { PostgresqlProductFeatureComparison, PostgresqlProductRepository } from '@darun/products-datasource';
 import { GetProduct, GetPublishedProduct, ManageComparisonCriteria } from '@darun/products-domain';
 import { ProductFeatureComparisonResolver, ProductQueryResolver } from '@darun/products-feature/server';
+import { PostgresqlAlternativeProductRepository } from '@darun/recommendation-datasource';
+import { GetAlternativeProducts } from '@darun/recommendation-domain';
 import type { TranslationService } from '@darun/translation-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -9,6 +11,7 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
+import { AutoRecommender } from '../../../libs/recommendation/domain/src/services/AutoRecommender';
 import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 
 const url = process.env['FEATURE_COMPARISON_TEST_DATABASE_URL'];
@@ -70,10 +73,22 @@ suite('admin feature comparison through Apollo and PostgreSQL', () => {
       },
     } satisfies Pick<TranslationService, 'getTranslations'>;
     const translator = translations as TranslationService;
+    const recommender = new AutoRecommender(repository, {
+      findOneByProductId: async () => {
+        throw new Error('Fixture automatic tag lookup failed');
+      },
+      findByProductIds: async () => [],
+    });
+    const alternatives = new GetAlternativeProducts(
+      new PostgresqlAlternativeProductRepository(db),
+      repository,
+      recommender
+    );
     const comparisonResolver = new ProductFeatureComparisonResolver(
       store,
       new ManageComparisonCriteria(store),
-      translator
+      translator,
+      alternatives
     );
     const unused = undefined as never;
     const product = new ProductQueryResolver(
@@ -89,7 +104,7 @@ suite('admin feature comparison through Apollo and PostgreSQL', () => {
       unused,
       unused,
       unused,
-      unused,
+      alternatives,
       unused,
       unused,
       translator,
@@ -116,7 +131,7 @@ suite('admin feature comparison through Apollo and PostgreSQL', () => {
   beforeEach(async () => {
     await client.begin(async fixture => {
       await fixture`truncate product_comparison_criteria, product_feature_comparison_links, product_feature_screenshots,
-        product_features, products, product_content_sync_intents, translation_jobs cascade`;
+        product_features, products, alternative_products, product_content_sync_intents, translation_jobs cascade`;
       await fixture`insert into products (id, slug, name, summary, logo_url, published_at, description)
         values ('product-a', 'product-a', 'Editor', '', '', now(), 'Original introduction'),
         ('product-b', 'product-b', 'Workspace', '', '', now(), null)`;
@@ -137,6 +152,69 @@ suite('admin feature comparison through Apollo and PostgreSQL', () => {
     if (result.body.kind !== 'single') throw new Error('Expected one GraphQL response');
     return result.body.singleResult;
   }
+
+  it('returns only public manual alternatives with an active shared criterion', async () => {
+    await client`insert into products (id, slug, name, summary, logo_url, published_at)
+      values ('unrelated', 'unrelated', 'Different', '', '', now()),
+      ('unpublished', 'unpublished', 'Unpublished', '', '', null),
+      ('removed-feature', 'removed-feature', 'Retired feature', '', '', now()),
+      ('unlisted', 'unlisted', 'Not a manual alternative', '', '', now())`;
+    await client`insert into product_features (id, product_id, name, emoji) values
+      ('unrelated-feature', 'unrelated', 'Export', 'E'),
+      ('hidden-feature', 'unpublished', 'History', 'H'),
+      ('removed-feature', 'removed-feature', 'History', 'H'),
+      ('unlisted-feature', 'unlisted', 'History', 'H')`;
+    await client`update product_features set archived_at = now() where id = 'removed-feature'`;
+    await client`insert into alternative_products (id, product_id, alternative_product_id) values
+      ('self', 'product-a', 'product-a'), ('valid', 'product-a', 'product-b'),
+      ('other', 'product-a', 'unrelated'), ('hidden', 'product-a', 'unpublished'),
+      ('removed', 'product-a', 'removed-feature')`;
+
+    const shared = await addCriterion();
+    const different = await addCriterion({
+      labelKo: '내보내기',
+      labelEn: 'Export',
+      definitionKo: '파일 다운로드',
+      definitionEn: 'Download a file',
+    });
+    await client`insert into product_feature_comparison_links (feature_id, criterion_id, version) values
+      ('feature-a', ${shared}, 1), ('feature-aa', ${shared}, 1), ('feature-b', ${shared}, 1),
+      ('unrelated-feature', ${different}, 1), ('hidden-feature', ${shared}, 1),
+      ('removed-feature', ${shared}, 1), ('unlisted-feature', ${shared}, 1)`;
+
+    const query = `{
+      productBySlug(slug: "product-a") {
+        comparableAlternativeIds
+        alternativeDetails(manualOnly: true) { product { id slug name } }
+      }
+    }`;
+    const mixed = await run(
+      '{ productBySlug(slug: "product-a") { alternativeDetails { product { id } } } }',
+      {},
+      false
+    );
+    expect(mixed.errors?.[0]?.path).toEqual(['productBySlug', 'alternativeDetails']);
+    const initial = await run(query, {}, false);
+    expect(initial.errors).toBeUndefined();
+    expect(initial.data).toMatchObject({
+      productBySlug: {
+        comparableAlternativeIds: ['product-b'],
+        alternativeDetails: expect.arrayContaining([
+          { product: { id: 'product-b', slug: 'product-b', name: 'Workspace' } },
+        ]),
+      },
+    });
+
+    await client`update products set visibility_paused = true where id = 'product-b'`;
+    const refreshed = await run(query, {}, false);
+    expect(refreshed.errors).toBeUndefined();
+    expect(refreshed.data?.productBySlug).toMatchObject({ comparableAlternativeIds: [] });
+    expect(refreshed.data?.productBySlug).not.toMatchObject({
+      alternativeDetails: expect.arrayContaining([
+        expect.objectContaining({ product: expect.objectContaining({ id: 'product-b' }) }),
+      ]),
+    });
+  });
 
   async function addCriterion(input = criterionText) {
     const result = await run(createCriterion, { input });

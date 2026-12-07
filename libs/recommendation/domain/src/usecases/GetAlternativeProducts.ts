@@ -35,17 +35,14 @@ export class GetAlternativeProducts {
     return { exclusions, automatic };
   }
 
-  private async recommendations(
-    productId: string,
-    management?: { exclusions: AlternativeProductExclusion[]; source: Product | null }
-  ) {
+  async executePublicManual(productId: string) {
     const manualRows = (await this.executeManual({ productId })).filter(row => row.alternativeProductId !== productId);
     const publishedProducts = await this.productRepository.findPublishedByIds(
       manualRows.map(alternative => alternative.alternativeProductId)
     );
     const publishedIds = new Set(publishedProducts.flatMap(product => (product ? [product.id] : [])));
     const seenIds = new Set<string>();
-    const manualAlternatives = manualRows
+    return manualRows
       .filter(alternative => {
         const id = alternative.alternativeProductId;
         if (!publishedIds.has(id) || seenIds.has(id)) return false;
@@ -53,6 +50,13 @@ export class GetAlternativeProducts {
         return true;
       })
       .slice(0, DEFAULT_ALTERNATIVE_LIMIT);
+  }
+
+  private async recommendations(
+    productId: string,
+    management?: { exclusions: AlternativeProductExclusion[]; source: Product | null }
+  ) {
+    const manualAlternatives = await this.executePublicManual(productId);
     if (manualAlternatives.length >= DEFAULT_ALTERNATIVE_LIMIT || !this.autoRecommender) {
       return { manual: manualAlternatives, automatic: [] };
     }

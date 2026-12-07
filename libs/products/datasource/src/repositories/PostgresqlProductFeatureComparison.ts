@@ -8,7 +8,7 @@ import {
   type SetComparisonLink,
 } from '@darun/products-domain';
 import { DrizzleToken, type Drizzle } from '@darun/provider-database';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import {
   productComparisonCriteria as criteria,
@@ -94,6 +94,21 @@ export class PostgresqlProductFeatureComparison implements ProductFeatureCompari
         .onConflictDoUpdate({ target: links.featureId, set: next });
       return next;
     });
+  }
+
+  async listPublicProductsWithSharedCriteria(productId: string, candidateIds: string[]) {
+    if (!candidateIds.length) return [];
+
+    const rows = await this.db
+      .selectDistinct({ productId: features.productId, criterionId: criteria.id })
+      .from(features)
+      .innerJoin(products, eq(products.id, features.productId))
+      .innerJoin(links, eq(links.featureId, features.id))
+      .innerJoin(criteria, eq(criteria.id, links.criterionId))
+      .where(and(inArray(products.id, [productId, ...candidateIds]), publicProduct, activeProductFeature));
+    const sourceCriteria = new Set(rows.filter(row => row.productId === productId).map(row => row.criterionId));
+    const comparable = new Set(rows.filter(row => sourceCriteria.has(row.criterionId)).map(row => row.productId));
+    return candidateIds.filter(id => id !== productId && comparable.has(id));
   }
 
   async listPublicFeatures(productId: string) {

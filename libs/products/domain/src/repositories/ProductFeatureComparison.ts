@@ -32,6 +32,7 @@ export interface ProductFeatureComparisonStore {
   updateCriterion(id: string, version: number, text: ComparisonCriterionText): Promise<ComparisonCriterion>;
   getLink(productId: string, featureId: string): Promise<ComparisonLink>;
   setLink(input: SetComparisonLink): Promise<ComparisonLink>;
+  listPublicProductsWithSharedCriteria(productId: string, candidateIds: string[]): Promise<string[]>;
   listPublicFeatures(productId: string): Promise<Array<{ criterion: ComparisonCriterion; feature: ComparedFeature }>>;
 }
 
