@@ -599,6 +599,54 @@ suite('feature research through Apollo and PostgreSQL', () => {
     });
   });
 
+  it('reads the newest adopted excerpts for the selected active feature of the selected product', async () => {
+    const first = await newCompletedJob('first');
+    expect((await apply(first)).errors).toBeUndefined();
+    const second = await newCompletedJob('second');
+    expect((await apply(second, [update], { expectedRevision: '10' })).errors).toBeUndefined();
+    const otherFeature = await newCompletedJob('other-feature');
+    expect(
+      (await apply(otherFeature, [{ proposal: 2, featureId: 'feature-keep' }], { expectedRevision: '11' })).errors
+    ).toBeUndefined();
+    const jobId = await newCompletedJob('not-adopted');
+
+    const query = `query($slug: String!, $jobId: ID!, $featureId: ID!) {
+      adminProductFeatureAdoptedEvidence(slug: $slug, jobId: $jobId, featureId: $featureId) {
+        anchors { excerpt }
+        sources { url snippet }
+      }
+    }`;
+    const variables = { slug: 'product-a', jobId, featureId: 'feature-a' };
+    const selected = await run(query, variables);
+    expect(selected.errors).toBeUndefined();
+    expect(selected.data).toEqual({
+      adminProductFeatureAdoptedEvidence: {
+        anchors: [{ excerpt: excerpts[0] }],
+        sources: [{ url: `${officialUrl}second-1`, snippet: excerpts[0] }],
+      },
+    });
+    expect((await run(query, { ...variables, jobId: second })).data).toEqual({
+      adminProductFeatureAdoptedEvidence: {
+        anchors: [{ excerpt: excerpts[0] }],
+        sources: [{ url: `${officialUrl}first-1`, snippet: excerpts[0] }],
+      },
+    });
+    const otherProduct = await run(query, { ...variables, slug: 'product-b' });
+    expect(otherProduct.errors).toBeUndefined();
+    expect(otherProduct.data).toEqual({ adminProductFeatureAdoptedEvidence: null });
+    await sql`update products set content_revision = 20 where id = 'product-b'`;
+    const foreignResearch = await start(randomUUID(), 'product-b');
+    expect(foreignResearch.errors).toBeUndefined();
+    const foreignJob = foreignResearch.data?.['requestProductFeatureResearch'] as { id: string };
+    const mismatchedJob = await run(query, { ...variables, jobId: foreignJob.id });
+    expect(mismatchedJob.errors).toBeUndefined();
+    expect(mismatchedJob.data).toEqual({ adminProductFeatureAdoptedEvidence: null });
+    const unadopted = await run(query, { ...variables, jobId: first });
+    expect(unadopted.errors).toBeUndefined();
+    expect(unadopted.data).toEqual({ adminProductFeatureAdoptedEvidence: null });
+    expect((await run(query, variables, false)).errors).toHaveLength(1);
+  });
+
   it('scopes job requests, reads and writes to the chosen service and administrator role', async () => {
     const requestId = randomUUID();
     expect((await start(requestId, 'product-a', false)).errors).toHaveLength(1);

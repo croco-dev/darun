@@ -1202,6 +1202,11 @@ type ProductFeatureComparison {
   label: String!
 }
 
+type ProductFeatureResearchAdoptedEvidence {
+  anchors: [ResearchAnchorGraph!]!
+  sources: [ResearchSourceGraph!]!
+}
+
 type ProductFeatureResearchApplication {
   appliedAt: DateTimeISO!
   changes: [ProductFeatureResearchChange!]!
@@ -1357,6 +1362,7 @@ type Query {
   adminProductContentReviewHistory(before: String, productId: ID!): AdminProductContentReviewHistory!
   adminProductContentReviewPage(after: String, filter: AdminProductContentReviewFilter!): AdminProductContentReviewPage!
   adminProductContentSnapshot(before: Boolean! = false, productId: ID!, sourceRevision: String): AdminProductContentSnapshot
+  adminProductFeatureAdoptedEvidence(featureId: ID!, jobId: ID!, slug: String!): ProductFeatureResearchAdoptedEvidence
   adminProductFeatureResearch(jobId: ID, slug: String!): ProductFeatureResearchWorkspace
   adminProductFlow(id: String!): VisualFlow
   adminProductFlowSummaries(after: String, first: Int! = 24, productSlug: String!): AdminProductFlowConnection!

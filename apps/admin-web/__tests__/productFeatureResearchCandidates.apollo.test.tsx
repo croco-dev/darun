@@ -33,7 +33,17 @@ afterEach(() => {
   client.stop();
 });
 
-async function mount(existing = features, suggestions = proposals) {
+type EvidenceFixture = { anchors: { sourceId: string; excerpt: string }[]; sources: ReturnType<typeof source>[] };
+
+async function mount(
+  existing = features,
+  suggestions: ((typeof proposals)[number] & { anchors?: { sourceId: string; excerpt: string }[] })[] = proposals,
+  research: {
+    sources: ReturnType<typeof source>[];
+    adopted: (featureId: string) => EvidenceFixture | null;
+    latestApplied?: EvidenceFixture & { jobId: string };
+  } = { sources: [], adopted: () => null }
+) {
   const apply = vi.fn();
   client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -57,16 +67,33 @@ async function mount(existing = features, suggestions = proposals) {
                       features: suggestions.map(proposal => ({
                         ...proposal,
                         evidenceType: null,
-                        anchors: [],
+                        anchors: proposal.anchors ?? [],
                         availability: null,
                       })),
                       heldFeatures: [],
-                      sources: [],
+                      sources: research.sources,
                     },
                   },
-                  latestApplied: null,
+                  latestApplied: research.latestApplied
+                    ? {
+                        jobId: research.latestApplied.jobId,
+                        changes: [
+                          {
+                            featureId: 'collaboration',
+                            before: null,
+                            after: features[0],
+                            anchors: research.latestApplied.anchors,
+                          },
+                        ],
+                        sources: research.latestApplied.sources,
+                      }
+                    : null,
                 },
               },
+            });
+          } else if (operation.operationName === 'AdminProductFeatureAdoptedEvidence') {
+            observer.next({
+              data: { adminProductFeatureAdoptedEvidence: research.adopted(operation.variables['featureId']) },
             });
           } else if (operation.operationName === 'ApplyAdminProductFeatureResearch') {
             apply(operation.variables);
@@ -515,6 +542,74 @@ it('후보를 골라도 저장은 반영 버튼에서만 일어나며 수정 ID,
         { proposal: 0, featureId: 'collaboration' },
         { proposal: 2, featureId: null },
       ],
+    },
+  });
+});
+
+function source(id: string, path: string, title: string) {
+  return { __typename: 'ResearchSourceGraph', id, url: `https://example.com/${path}`, title, hostname: 'example.com' };
+}
+
+it('compares excerpts by source URL after an explicit choice, and still offers a normal apply without history', async () => {
+  const { form, proposal, apply } = await mount(
+    features,
+    [
+      {
+        ...proposals[0]!,
+        anchors: [
+          { sourceId: 's3', excerpt: 'Android에서도 사용할 수 있습니다.' },
+          { sourceId: 's1', excerpt: '새 앱에서 문서를 함께 편집할 수 있습니다.' },
+        ],
+      },
+    ],
+    {
+      sources: [source('s3', 'support', '지원 범위 안내'), source('s1', 'android', 'Android 앱 안내')],
+      latestApplied: {
+        jobId: 'previous-job',
+        anchors: [{ sourceId: 's1', excerpt: 'iOS에서만 사용할 수 있습니다.' }],
+        sources: [source('s1', 'support', '이전 조사에서 채택한 안내')],
+      },
+      adopted: featureId =>
+        featureId === 'collaboration'
+          ? {
+              anchors: [
+                { sourceId: 's1', excerpt: 'iOS에서만 사용할 수 있습니다.' },
+                { sourceId: 's2', excerpt: '이전 앱 설치 안내입니다.' },
+              ],
+              sources: [source('s1', 'support', '기존 지원 범위 안내'), source('s2', 'legacy', '이전 앱 안내')],
+            }
+          : null,
+    }
+  );
+  const select = within(proposal(0)).getByRole('combobox');
+  expect(screen.queryByRole('region', { name: '채택 발췌와 이번 제안 비교' })).toBeNull();
+  fireEvent.change(select, { target: { value: 'collaboration' } });
+  const panel = within(await screen.findByRole('region', { name: '채택 발췌와 이번 제안 비교' }));
+  const changed = within(panel.getByText('발췌 문구 변경').closest('li')!);
+  expect(changed.getByText('iOS에서만 사용할 수 있습니다.')).toBeTruthy();
+  expect(changed.getByText('Android에서도 사용할 수 있습니다.')).toBeTruthy();
+  expect(changed.getByRole('link', { name: '기존 지원 범위 안내' }).getAttribute('href')).toBe(
+    'https://example.com/support'
+  );
+  expect(changed.getByRole('link', { name: '지원 범위 안내' }).getAttribute('href')).toBe(
+    'https://example.com/support'
+  );
+  expect(within(panel.getByText('새 근거').closest('li')!).getByRole('link', { name: 'Android 앱 안내' })).toBeTruthy();
+  expect(
+    within(panel.getByText('이번 검색에서 찾지 못한 근거').closest('li')!).getByRole('link', { name: '이전 앱 안내' })
+  ).toBeTruthy();
+  expect(apply).not.toHaveBeenCalled();
+
+  fireEvent.change(select, { target: { value: 'backup' } });
+  expect(screen.queryByRole('region', { name: '채택 발췌와 이번 제안 비교' })).toBeNull();
+  expect(await screen.findByText('이 기능에 이전에 채택한 발췌가 없습니다.')).toBeTruthy();
+  fireEvent.click(within(form).getByRole('button', { name: '선택한 기능 1개 반영' }));
+  expect(apply).toHaveBeenCalledWith({
+    input: {
+      productId: 'product',
+      jobId: 'job-1',
+      expectedRevision: 'rev-1',
+      selections: [{ proposal: 0, featureId: 'backup' }],
     },
   });
 });

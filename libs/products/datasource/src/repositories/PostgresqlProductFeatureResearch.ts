@@ -6,7 +6,8 @@ import {
 } from '@darun/products-domain';
 import { inspectReviewedResearchFeature } from '@darun/products-domain/research';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, lte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { Inject, Service } from 'typedi';
 import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
 import { productResearchJobs, type ProductResearchJobRow } from '../entities/ProductResearchJobSchema';
@@ -84,6 +85,34 @@ export class PostgresqlProductFeatureResearch {
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' }
     );
+  }
+
+  async readAdoptedEvidence(slug: string, jobId: string, featureId: string) {
+    const comparisonJob = alias(productResearchJobs, 'comparison_job');
+    const [previous] = await this.db
+      .select({ resultJson: productResearchJobs.resultJson, refreshChanges: productResearchJobs.refreshChanges })
+      .from(products)
+      .innerJoin(productFeatures, and(eq(productFeatures.productId, products.id), activeProductFeature))
+      .innerJoin(comparisonJob, and(eq(comparisonJob.refreshProductId, products.id), eq(comparisonJob.id, jobId)))
+      .innerJoin(productResearchJobs, eq(productResearchJobs.refreshProductId, products.id))
+      .where(
+        and(
+          eq(products.slug, slug),
+          eq(productFeatures.id, featureId),
+          isNotNull(productResearchJobs.refreshAppliedRevision),
+          lte(productResearchJobs.refreshAppliedRevision, comparisonJob.refreshContentRevision),
+          sql`${productResearchJobs.refreshChanges} @> ${JSON.stringify([{ featureId }])}::jsonb`
+        )
+      )
+      .orderBy(desc(productResearchJobs.refreshAppliedRevision))
+      .limit(1);
+
+    const change = previous?.refreshChanges?.find(item => item.featureId === featureId);
+    if (!previous || !change) return null;
+    return {
+      anchors: change.anchors,
+      sources: readAdoptedFeatureResearchSources({ resultJson: previous.resultJson, refreshChanges: [change] }),
+    };
   }
 
   async apply({ productId, jobId, expectedRevision, selections }: ApplyInput) {
