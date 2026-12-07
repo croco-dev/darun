@@ -21,11 +21,28 @@ import { type ScreenshotExplorerState, type ScreenshotCard, useScreenshotExplore
 import {
   VISUAL_PLATFORM_OPTIONS,
   VISUAL_SCREEN_TYPE_OPTIONS,
+  VISUAL_UI_ELEMENT_LABELS,
   VISUAL_UI_ELEMENT_OPTIONS,
   isVisualPlatformValue,
   isVisualScreenTypeValue,
   isVisualUiElementValue,
+  type VisualUiElementValue,
 } from './visualClassifications';
+
+const UI_ELEMENT_GLOSSARY: Partial<Record<VisualUiElementValue, { definition: string; distinction: string }>> = {
+  BOTTOM_SHEET: {
+    definition: '화면 아래쪽에 붙어 선택지나 보충 정보를 보여주는 패널이에요.',
+    distinction: '바텀시트는 패널이 놓이는 위치를 말해요. 뒤 화면의 조작을 막는 모달 방식으로도 열 수 있어요.',
+  },
+  MODAL: {
+    definition: '닫기 전까지 뒤 화면을 조작할 수 없게 해, 확인이나 입력에 집중하게 하는 창이에요.',
+    distinction: '모달은 뒤 화면을 조작할 수 있는지로 구분해요. 바텀시트처럼 화면 아래쪽에 나타나는 형태도 있어요.',
+  },
+  STEPPER: {
+    definition: '가입이나 결제처럼 여러 단계가 있는 작업에서 지금 어느 단계에 있는지 보여줘요.',
+    distinction: '진행률 표시가 완료한 정도를 보여준다면, 스테퍼는 각 단계와 순서를 보여줘요.',
+  },
+};
 
 function ScreenshotPreview({ card, showIdentity = false }: { card: ScreenshotCard; showIdentity?: boolean }) {
   const title = card.title || card.imageAlt || `${card.product.name} 스크린샷`;
@@ -80,6 +97,7 @@ function View(props: ScreenshotExplorerState & { catalogMode?: boolean }) {
   const { cards, searchInput, platform, screenType, element, product, catalogMode } = props;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const groups = catalogMode ? groupScreenshotCatalog(cards) : [];
+  const glossaryEntry = element ? UI_ELEMENT_GLOSSARY[element] : undefined;
   const hasSuggestions = props.suggestions.length > 0;
   const hasFilters = !!(searchInput.trim() || platform || screenType || element || product);
   return (
@@ -185,6 +203,21 @@ function View(props: ScreenshotExplorerState & { catalogMode?: boolean }) {
             </button>
           )}
         </form>
+      }
+      filterDescription={
+        element &&
+        glossaryEntry && (
+          <section
+            aria-labelledby="screenshot-element-heading"
+            className="space-y-1 rounded-xl border border-dark-150 bg-surface-50 px-4 py-3 text-sm leading-6"
+          >
+            <h2 id="screenshot-element-heading" className="font-semibold text-dark-900">
+              {VISUAL_UI_ELEMENT_LABELS[element]}
+            </h2>
+            <p className="text-dark-900">{glossaryEntry.definition}</p>
+            <p className="text-dark-600">{glossaryEntry.distinction}</p>
+          </section>
+        )
       }
       skeleton={
         <div aria-hidden="true" className="grid grid-cols-1 gap-10 md:grid-cols-2">
