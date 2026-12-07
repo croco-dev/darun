@@ -2,19 +2,35 @@
 
 import type { ApolloClient } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
-import { VisualScreenshotsOnExplorerDocument } from '@darun/provider-graphql';
+import {
+  VisualScreenshotsBeforeOnDetailDocument,
+  VisualScreenshotsOnExplorerDocument,
+  type VisualScreenshotsOnExplorerQuery,
+} from '@darun/provider-graphql';
 import { Link, useSearchParams } from '@darun/utils-router';
 import { useEffect, useMemo, useState } from 'react';
-import { VISUAL_SCREENSHOTS_PAGE_SIZE } from './documents';
+import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
 import {
   readScreenshotResultPage,
   screenshotResultDetailHref,
   screenshotResultListHref,
   type ResultPage,
 } from './screenshotResultContext';
-import { mapEdgeToCard, readScreenshotFilters, screenshotFilterVariables } from './useScreenshotExplorer';
+import {
+  mapEdgeToCard,
+  readScreenshotFilters,
+  readScreenshotLookahead,
+  screenshotFilterVariables,
+} from './useScreenshotExplorer';
 
 type ResultLinks = { previous?: string; next?: string };
+
+function resultIds(edges: VisualScreenshotsOnExplorerQuery['visualScreenshots']['edges']) {
+  return edges.flatMap(edge => {
+    const card = edge?.node && mapEdgeToCard(edge.node);
+    return card ? [card.id] : [];
+  });
+}
 
 async function getResultLinks(
   client: ApolloClient,
@@ -24,43 +40,45 @@ async function getResultLinks(
 ): Promise<ResultLinks> {
   const params = new URLSearchParams(current.search);
   const after = params.get('after');
-  const previousHint = params.get('previous');
-  const variables = screenshotFilterVariables(readScreenshotFilters(params));
+  const variables = {
+    ...screenshotFilterVariables(readScreenshotFilters(params)),
+    first: VISUAL_SCREENSHOTS_WITH_LOOKAHEAD,
+  };
+  const queryOptions = { fetchPolicy: 'no-cache', context: { queryDeduplication: false } } as const;
 
   async function fetchPage(cursor: string | null) {
-    if (signal.aborted) return null;
     const { data } = await client.query({
+      ...queryOptions,
       query: VisualScreenshotsOnExplorerDocument,
-      variables: { ...variables, first: VISUAL_SCREENSHOTS_PAGE_SIZE, after: cursor },
-      fetchPolicy: 'no-cache',
-      context: { queryDeduplication: false },
+      variables: { ...variables, after: cursor },
     });
     const connection = data?.visualScreenshots;
     if (!connection || signal.aborted || connection.totalCount !== current.totalCount) return null;
-    const ids = connection.edges.flatMap(edge => {
-      const card = edge?.node && mapEdgeToCard(edge.node);
-      return card ? [card.id] : [];
-    });
+    const edges = connection.edges.slice(0, VISUAL_SCREENSHOTS_PAGE_SIZE);
+    const ids = resultIds(edges);
     if (new Set(ids).size !== ids.length) return null;
     return {
       ids,
-      nextCursor: connection.pageInfo.hasNextPage ? (connection.pageInfo.endCursor ?? null) : null,
+      startCursor: edges[0]?.cursor,
+      endCursor: edges.at(-1)?.cursor,
+      nextId: readScreenshotLookahead(connection.edges),
     };
   }
 
-  function otherPageHref(ids: string[], cursor: string | null, priorCursor: string | null | undefined, target: string) {
+  function otherPageHref(ids: string[], cursor: string | null, nextId: string | null, target: string) {
     const destination = new URLSearchParams(current.search);
-    destination.delete('after');
-    destination.delete('previous');
-    if (cursor !== null) {
-      destination.set('after', cursor);
-      if (priorCursor !== undefined) destination.set('previous', priorCursor ?? '');
-    }
-    return screenshotResultDetailHref(target, { ...current, search: destination.toString(), ids });
+    if (cursor === null) destination.delete('after');
+    else destination.set('after', cursor);
+    return screenshotResultDetailHref(target, { ...current, search: destination.toString(), ids, nextId });
   }
 
   const page = await fetchPage(after);
-  if (!page || page.ids.length !== current.ids.length || page.ids.some((entry, i) => entry !== current.ids[i])) {
+  if (
+    !page ||
+    page.nextId !== current.nextId ||
+    page.ids.length !== current.ids.length ||
+    page.ids.some((entry, i) => entry !== current.ids[i])
+  ) {
     return {};
   }
 
@@ -68,46 +86,35 @@ async function getResultLinks(
   const previousId = page.ids[index - 1];
   const nextId = page.ids[index + 1];
   const activeIds = new Set(page.ids);
-  const isAdjacentPage = (ids: string[]) => ids.length > 0 && ids.every(entry => !activeIds.has(entry));
+  const isAdjacentPage = (ids: string[]) =>
+    ids.length > 0 && new Set(ids).size === ids.length && ids.every(entry => !activeIds.has(entry));
 
   async function findPrevious() {
     if (previousId) return screenshotResultDetailHref(previousId, current);
-    if (after === null) return;
-    if (previousHint !== null && previousHint !== after) {
-      const prior = await fetchPage(previousHint || null);
-      if (prior?.nextCursor === after && isAdjacentPage(prior.ids)) {
-        return otherPageHref(prior.ids, previousHint || null, undefined, prior.ids[prior.ids.length - 1]);
-      }
-      return;
-    }
+    if (!page?.startCursor || !after) return;
+    const { data } = await client.query({
+      ...queryOptions,
+      query: VisualScreenshotsBeforeOnDetailDocument,
+      variables: { ...variables, before: page.startCursor },
+    });
+    const prior = data?.visualScreenshots;
+    if (signal.aborted || prior?.totalCount !== current.totalCount || prior.edges.at(-1)?.cursor !== after) return;
 
-    // A shared result-page URL may have an after cursor but no earlier page hint.
-    let cursor: string | null = null;
-    let priorCursor: string | null = null;
-    const seen = new Set<string | null>([cursor]);
-    let remaining = current.totalCount;
-    while (!signal.aborted && remaining > 0) {
-      const prior = await fetchPage(cursor);
-      if (!prior?.nextCursor || seen.has(prior.nextCursor)) return;
-      remaining -= Math.max(1, prior.ids.length);
-      if (prior.nextCursor === after) {
-        if (isAdjacentPage(prior.ids)) {
-          return otherPageHref(prior.ids, cursor, priorCursor, prior.ids[prior.ids.length - 1]);
-        }
-        return;
-      }
-      seen.add(prior.nextCursor);
-      priorCursor = cursor;
-      cursor = prior.nextCursor;
-    }
+    const target = prior.edges.at(-1)?.node?.id;
+    if (!target || target === id) return;
+    const priorAfter = prior.edges.length > VISUAL_SCREENSHOTS_PAGE_SIZE ? (prior.edges[0]?.cursor ?? null) : null;
+    const precedingPage = await fetchPage(priorAfter);
+    const position = precedingPage?.ids.indexOf(target) ?? -1;
+    if (!precedingPage || position < 0 || (precedingPage.ids[position + 1] ?? precedingPage.nextId) !== id) return;
+    return otherPageHref(precedingPage.ids, priorAfter, precedingPage.nextId, target);
   }
 
   async function findNext() {
     if (nextId) return screenshotResultDetailHref(nextId, current);
-    if (!page?.nextCursor || page.nextCursor === after || page.nextCursor === previousHint) return;
-    const next = await fetchPage(page.nextCursor);
-    if (next && isAdjacentPage(next.ids)) {
-      return otherPageHref(next.ids, page.nextCursor, after, next.ids[0]);
+    if (!page?.nextId || !page.endCursor || page.endCursor === after) return;
+    const next = await fetchPage(page.endCursor);
+    if (next && next.ids[0] === page.nextId && isAdjacentPage(next.ids)) {
+      return otherPageHref(next.ids, page.endCursor, next.nextId, next.ids[0]);
     }
   }
 

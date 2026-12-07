@@ -418,25 +418,22 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
 function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) {
   const state = useScreenshotExplorer(searchDraft);
   const source = useSearchParams();
-  const params = screenshotResultParams(source);
-  const resultPage = { search: params.toString(), ids: state.cards.map(card => card.id), totalCount: state.totalCount };
-
+  const resultPage = {
+    search: screenshotResultParams(source).toString(),
+    ids: state.cards.map(card => card.id),
+    totalCount: state.totalCount,
+    nextId: state.nextId,
+  };
   const nextHref = state.pagination?.nextHref;
-  if (nextHref) {
-    const after = new URLSearchParams(nextHref.slice(2)).get('after');
-    if (after) {
-      params.set('previous', params.get('after') ?? '');
-      params.set('after', after);
-    }
-  }
-
   return (
     <View
       {...state}
       pagination={
         state.pagination && {
           ...state.pagination,
-          nextHref: nextHref ? screenshotResultListHref(screenshotResultParams(params).toString()) : null,
+          nextHref: nextHref
+            ? screenshotResultListHref(screenshotResultParams(new URLSearchParams(nextHref.slice(2))).toString())
+            : null,
         }
       }
       resultPage={resultPage}

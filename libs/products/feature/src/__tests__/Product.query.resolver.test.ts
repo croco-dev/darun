@@ -167,6 +167,7 @@ const createProductScreenshotRepository = (): ProductScreenshotRepository => ({
   deleteById: vi.fn<ProductScreenshotRepository['deleteById']>(),
   deleteWithLock: vi.fn<ProductScreenshotRepository['deleteWithLock']>(),
   updateById: vi.fn<ProductScreenshotRepository['updateById']>(),
+  findNearestVisualPublishedBeforeId: vi.fn().mockResolvedValue([]),
   findManyVisualPublishedByFilterAndAfterIdAndLimit: vi
     .fn<ProductScreenshotRepository['findManyVisualPublishedByFilterAndAfterIdAndLimit']>()
     .mockResolvedValue([]),

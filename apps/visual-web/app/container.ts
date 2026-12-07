@@ -20,6 +20,16 @@ const httpErrorLink = new ErrorLink(({ error, operation }) => {
   if (operation.operationName === 'VisualScreenshotPatternExamples' && isScreenshotPatternExamplesSchemaMissing(error))
     return;
 
+  if (
+    operation.operationName === 'VisualScreenshotsBeforeOnDetail' &&
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.length === 1 &&
+    error.errors[0]?.extensions?.['code'] === 'GRAPHQL_VALIDATION_FAILED' &&
+    error.errors[0]?.message === 'Unknown argument "before" on field "Query.visualScreenshots".'
+  ) {
+    return;
+  }
+
   if (CombinedGraphQLErrors.is(error)) {
     error.errors.forEach(({ message, locations, path }) => {
       const locationText = locations?.map(location => `${location.line}:${location.column}`).join(', ') ?? '-';

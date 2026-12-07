@@ -48,4 +48,35 @@ gql`
   }
 `;
 
+gql`
+  query VisualScreenshotsBeforeOnDetail(
+    $query: String
+    $platform: VisualPlatform
+    $screenType: VisualScreenType
+    $uiElements: [VisualUiElement!]
+    $productSlug: String
+    $first: Int!
+    $before: String!
+  ) {
+    visualScreenshots(
+      query: $query
+      platform: $platform
+      screenType: $screenType
+      uiElements: $uiElements
+      productSlug: $productSlug
+      first: $first
+      before: $before
+    ) {
+      totalCount
+      edges {
+        cursor
+        node {
+          id
+        }
+      }
+    }
+  }
+`;
+
 export const VISUAL_SCREENSHOTS_PAGE_SIZE = 24;
+export const VISUAL_SCREENSHOTS_WITH_LOOKAHEAD = VISUAL_SCREENSHOTS_PAGE_SIZE + 1;

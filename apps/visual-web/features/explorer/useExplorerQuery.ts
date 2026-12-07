@@ -355,6 +355,7 @@ export function useExplorerQuery<TNode, TCard>(
   const loading = (result?.loading ?? false) && cards.length === 0;
 
   return {
+    data,
     loading,
     error: queryError,
     queryLengthError: showQueryLengthError,

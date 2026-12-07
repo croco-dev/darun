@@ -6,17 +6,14 @@ export type ResultPage = {
   search: string;
   ids: string[];
   totalCount: number;
+  nextId: string | null;
 };
 
 export function screenshotResultParams(source: URLSearchParams) {
   const filters = readScreenshotFilters(source);
   const params = new URLSearchParams(buildExplorerUrl('/', filters, 'screenType', {}).slice(2));
   const after = source.get('after');
-  const previous = source.get('previous');
-  if (after) {
-    params.set('after', after);
-    if (previous !== null) params.set('previous', previous);
-  }
+  if (after) params.set('after', after);
   return params;
 }
 
@@ -40,12 +37,13 @@ export function readScreenshotResultPage(raw: string, id: string): ResultPage | 
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const { search, ids, totalCount } = value as Partial<ResultPage>;
+  const { search, ids, totalCount, nextId } = value as Partial<ResultPage>;
   if (
     typeof search !== 'string' ||
     !Array.isArray(ids) ||
     ids.length > VISUAL_SCREENSHOTS_PAGE_SIZE ||
-    !ids.every(entry => typeof entry === 'string' && /^[\w-]{1,64}$/.test(entry)) ||
+    !ids.every(isScreenshotId) ||
+    !(nextId === null || (isScreenshotId(nextId) && !ids.includes(nextId))) ||
     new Set(ids).size !== ids.length ||
     !ids.includes(id) ||
     typeof totalCount !== 'number' ||
@@ -63,7 +61,11 @@ export function readScreenshotResultPage(raw: string, id: string): ResultPage | 
   ) {
     return null;
   }
-  return { search, ids, totalCount };
+  return { search, ids, totalCount, nextId };
+}
+
+function isScreenshotId(value: unknown): value is string {
+  return typeof value === 'string' && /^[\w-]{1,64}$/.test(value);
 }
 
 export function screenshotResultCardId(id: string) {

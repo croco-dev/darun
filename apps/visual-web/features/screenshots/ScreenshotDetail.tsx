@@ -22,7 +22,7 @@ import {
   isVisualScreenTypeValue,
 } from './visualClassifications';
 
-function CopyLinkButton() {
+function CopyLinkButton({ id }: { id: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   return (
@@ -53,7 +53,12 @@ function CopyLinkButton() {
           {status === 'copied' ? (
             <span className="text-dark-500">링크를 복사했어요.</span>
           ) : (
-            <span className="text-cherry-600">링크 복사에 실패했어요. 주소창에서 직접 복사해 주세요.</span>
+            <span className="text-cherry-600">
+              링크 복사에 실패했어요.{' '}
+              <Link href={`/screenshots/${encodeURIComponent(id)}`} className="underline underline-offset-4">
+                공유용 주소 열기
+              </Link>
+            </span>
           )}
         </p>
       )}
@@ -210,7 +215,7 @@ const View = ({
                   productName: product.name,
                 }}
               />
-              <CopyLinkButton />
+              <CopyLinkButton id={id} />
             </span>
           </div>
         </div>

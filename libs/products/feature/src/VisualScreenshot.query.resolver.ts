@@ -94,16 +94,11 @@ export class VisualScreenshotQueryResolver {
     @Arg('sort', () => VisualSortGraph, { nullable: true }) sort?: VisualSortGraph | null,
     @Arg('first', () => Int, { defaultValue: 24 }) first?: number,
     @Arg('after', () => String, { nullable: true }) after?: string | null,
-    @Arg('page', () => Int, { nullable: true }) page?: number | null
+    @Arg('page', () => Int, { nullable: true }) page?: number | null,
+    @Arg('before', () => String, { nullable: true }) before?: string | null
   ): Promise<VisualScreenshotConnection> {
-    let afterId: string | undefined;
-    if (after !== undefined && after !== null && after !== '') {
-      const decoded = Cursor.decode(after, ['id'] as const);
-      if (!decoded.id || !ULID_PATTERN.test(decoded.id)) {
-        throw new Error('pagination/invalid-cursor');
-      }
-      afterId = decoded.id;
-    }
+    const afterId = after ? decodeVisualScreenshotCursor(after) : undefined;
+    const beforeId = before != null ? decodeVisualScreenshotCursor(before) : undefined;
 
     const resolvedSort = sort ?? VisualSortGraph.LATEST;
     // POPULAR는 오프셋(page) 방식, LATEST는 기존 keyset 유지.
@@ -114,7 +109,7 @@ export class VisualScreenshotQueryResolver {
       throw new Error('pagination/invalid-connection-args');
     }
 
-    const { screenshots, totalCount, hasNextPage } = await this.getVisualScreenshotsUseCase.execute({
+    const { screenshots, totalCount, hasNextPage, hasPreviousPage } = await this.getVisualScreenshotsUseCase.execute({
       query: query ?? null,
       platform: platform ?? null,
       screenType: screenType ?? null,
@@ -123,6 +118,7 @@ export class VisualScreenshotQueryResolver {
       sort: resolvedSort,
       first: first ?? 24,
       afterId,
+      beforeId,
       page: page ?? undefined,
     });
 
@@ -139,7 +135,7 @@ export class VisualScreenshotQueryResolver {
       edges,
       pageInfo: {
         hasNextPage,
-        hasPreviousPage: resolvedSort === VisualSortGraph.POPULAR ? (page ?? 1) > 1 : afterId !== undefined,
+        hasPreviousPage,
         startCursor: edges[0]?.cursor,
         endCursor: edges[edges.length - 1]?.cursor,
       },
@@ -174,4 +170,11 @@ function decodeScreenshotFlowCursor(after: string, screenshotId: string): string
   }
   if (decoded.screenshotId !== screenshotId || !decoded.flowId || decoded.flowId.length > 26) throw invalidCursor();
   return decoded.flowId;
+}
+
+function decodeVisualScreenshotCursor(cursor: string): string {
+  if (cursor.length > 512) throw new Error('pagination/invalid-cursor');
+  const { id } = Cursor.decode(cursor, ['id'] as const);
+  if (!id || !ULID_PATTERN.test(id)) throw new Error('pagination/invalid-cursor');
+  return id;
 }
