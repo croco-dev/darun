@@ -207,7 +207,8 @@ function TranslationRecoveryControls({
     }
   };
 
-  const rows = freshness.loading || freshness.error ? [] : (freshness.rows ?? []);
+  // A failed refresh keeps the last statuses this card already showed.
+  const rows = freshness.loading ? [] : (freshness.rows ?? []);
   const outdated = rows.some(row => row.status !== 'current');
   const summary = freshness.loading ? (
     <Chip color="filledGray">번역 확인 중</Chip>

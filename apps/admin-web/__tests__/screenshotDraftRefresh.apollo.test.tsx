@@ -774,13 +774,17 @@ it.each(['change product', 'unmount'] as const)('ignores the old deletion check 
   const { queries, pendingDeleteChecks, section, view, screenshots } = mountSection(['A'], false, false, true);
   await finishQuery(queries);
   fireEvent.click(within(card('A')).getByRole('button', { name: '스크린샷 삭제' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).getByRole('button', {
+      name: '스크린샷 삭제',
+    })
+  );
   await waitFor(() => expect(pendingDeleteChecks).toHaveLength(1));
 
   if (transition === 'change product') view.rerender(section('other-product'));
   else view.unmount();
   await act(async () => pendingDeleteChecks.shift()?.());
 
-  expect(window.confirm).not.toHaveBeenCalled();
   expect(screenshots.map(row => row.id)).toEqual(['A']);
 });
 
