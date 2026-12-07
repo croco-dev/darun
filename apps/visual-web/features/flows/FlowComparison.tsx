@@ -36,7 +36,7 @@ function usePublicFlow(id: string | undefined) {
   };
 }
 
-function FlowChoices({ flow, after }: { flow: InitialFlowDetail; after?: string }) {
+function FlowChoices({ flow, after }: Readonly<{ flow: InitialFlowDetail; after?: string }>) {
   const { data, loading, error, refetch } = useQuery(VisualFlowsOnExplorerDocument, {
     variables: { flowType: flow.flowType, first: VISUAL_FLOWS_PAGE_SIZE, after },
     fetchPolicy: 'no-cache',
@@ -119,16 +119,16 @@ function FlowReadStatus({
   retry,
   restartHref,
   restartLabel = '후보 처음으로',
-}: {
+}: Readonly<{
   label: string;
   loading?: boolean;
   retry?: () => void;
   restartHref?: string;
   restartLabel?: string;
-}) {
+}>) {
   return (
     <div className="rounded-xl border border-dark-150 p-4 text-sm text-dark-600">
-      <p role={loading ? 'status' : undefined}>{label}</p>
+      {loading ? <output className="block">{label}</output> : <p>{label}</p>}
       {retry && (
         <Button type="button" variant="shadow" color="secondary" size="sm" onClick={retry} className="mt-2 min-h-11">
           다시 시도
@@ -143,68 +143,50 @@ function FlowReadStatus({
   );
 }
 
-export function FlowComparison({ left, right, after }: { left?: string; right?: string; after?: string }) {
-  const leftResult = usePublicFlow(left);
-  const rightResult = usePublicFlow(right);
-  const primary = leftResult.flow;
-  const selected = rightResult.flow;
-  const incompatible =
-    primary && selected && (primary.flowType !== selected.flowType || primary.product.id === selected.product.id);
-  const comparison = incompatible || leftResult.loading ? null : selected;
+function ReadyFlowPanel({ flow }: Readonly<{ flow: InitialFlowDetail }>) {
+  return (
+    <FlowComparisonPanel key={flow.id} id={flow.id} title={flow.title} steps={flow.steps} appName={flow.product.name} />
+  );
+}
 
+function PrimaryFlowPanel({ id, result }: Readonly<{ id?: string; result: ReturnType<typeof usePublicFlow> }>) {
+  if (result.loading) return <FlowReadStatus loading label="기준 플로를 불러오는 중입니다." />;
+  if (result.error) return <FlowReadStatus label="기준 플로를 불러오지 못했습니다." retry={result.retry} />;
+  if (result.flow) return <ReadyFlowPanel flow={result.flow} />;
+  return <FlowReadStatus label={id ? '기준 플로를 볼 수 없습니다.' : '플로 상세에서 비교를 시작해 주세요.'} />;
+}
+
+function SelectedFlowPanel({
+  base,
+  result,
+}: Readonly<{ base: ReturnType<typeof usePublicFlow>; result: ReturnType<typeof usePublicFlow> }>) {
+  if (base.loading || result.loading) return <FlowReadStatus loading label="선택한 플로를 불러오는 중입니다." />;
+  if (result.error) return <FlowReadStatus label="선택한 플로를 불러오지 못했습니다." retry={result.retry} />;
+
+  const primary = base.flow;
+  const selected = result.flow;
+  const sameTaskAndDifferentApp =
+    selected && primary && selected.flowType === primary.flowType && selected.product.id !== primary.product.id;
+  if (selected && (!primary || sameTaskAndDifferentApp)) return <ReadyFlowPanel flow={selected} />;
+  return (
+    <FlowReadStatus
+      label={selected ? '같은 유형의 다른 앱 플로를 선택해 주세요.' : '선택한 플로를 볼 수 없습니다.'}
+      restartHref={primary ? flowComparisonHref(primary.id) : undefined}
+      restartLabel="다른 플로 선택"
+    />
+  );
+}
+
+export function FlowComparison({ left, right, after }: Readonly<{ left?: string; right?: string; after?: string }>) {
+  const primary = usePublicFlow(left);
+  const selected = usePublicFlow(right);
   return (
     <div className="grid items-start gap-4 md:grid-cols-2 md:gap-6">
-      {primary ? (
-        <FlowComparisonPanel
-          key={primary.id}
-          id={primary.id}
-          title={primary.title}
-          steps={primary.steps}
-          appName={primary.product.name}
-        />
+      <PrimaryFlowPanel id={left} result={primary} />
+      {right === undefined ? (
+        primary.flow && <FlowChoices flow={primary.flow} after={after} />
       ) : (
-        <FlowReadStatus
-          loading={leftResult.loading}
-          label={
-            leftResult.loading
-              ? '기준 플로를 불러오는 중입니다.'
-              : leftResult.error
-                ? '기준 플로를 불러오지 못했습니다.'
-                : left
-                  ? '기준 플로를 볼 수 없습니다.'
-                  : '플로 상세에서 비교를 시작해 주세요.'
-          }
-          retry={leftResult.error ? leftResult.retry : undefined}
-        />
-      )}
-
-      {comparison ? (
-        <FlowComparisonPanel
-          key={comparison.id}
-          id={comparison.id}
-          title={comparison.title}
-          steps={comparison.steps}
-          appName={comparison.product.name}
-        />
-      ) : right !== undefined ? (
-        rightResult.loading || leftResult.loading ? (
-          <FlowReadStatus loading label="선택한 플로를 불러오는 중입니다." />
-        ) : (
-          <FlowReadStatus
-            label={
-              rightResult.error
-                ? '선택한 플로를 불러오지 못했습니다.'
-                : incompatible
-                  ? '같은 유형의 다른 앱 플로를 선택해 주세요.'
-                  : '선택한 플로를 볼 수 없습니다.'
-            }
-            retry={rightResult.error ? rightResult.retry : undefined}
-            restartHref={primary && !rightResult.error ? flowComparisonHref(primary.id) : undefined}
-            restartLabel="다른 플로 선택"
-          />
-        )
-      ) : (
-        primary && <FlowChoices flow={primary} after={after} />
+        <SelectedFlowPanel base={primary} result={selected} />
       )}
     </div>
   );

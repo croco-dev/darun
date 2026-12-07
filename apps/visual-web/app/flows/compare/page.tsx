@@ -2,9 +2,9 @@ import { Link } from '@darun/utils-router';
 import { FlowComparison } from '../../../features/flows/FlowComparison';
 import { VisualLayout } from '../../VisualLayout';
 
-type Props = {
+type Props = Readonly<{
   searchParams: Promise<{ left?: string | string[]; right?: string | string[]; after?: string | string[] }>;
-};
+}>;
 
 export const metadata = {
   title: 'UX 플로 비교 — 다른 Visual',
