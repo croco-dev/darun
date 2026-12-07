@@ -26,7 +26,14 @@ const categoryDiscoveryCandidate = graphql(`
 type Candidate = CategoryDiscoveryCandidateQuery['productsByCategory']['edges'][number];
 type DiscoveryResult = { state: 'idle' | 'empty' | 'complete' } | { state: 'candidate'; candidate: Candidate };
 
-export function CategoryDiscovery({ slug }: { slug: string }) {
+const readyAction = {
+  idle: 'start',
+  candidate: 'next',
+  empty: 'restart',
+  complete: 'restart',
+} as const;
+
+export function CategoryDiscovery({ slug }: Readonly<{ slug: string }>) {
   const t = useTranslations('category.discovery');
   const locale = useLocale();
   const client = useApolloClient();
@@ -60,17 +67,20 @@ export function CategoryDiscovery({ slug }: { slug: string }) {
     }
   }
 
-  const action = failed ? 'retry' : candidate ? 'next' : result.state === 'idle' ? 'start' : 'restart';
-  const message = result.state === 'empty' ? t('empty') : result.state === 'complete' ? t('complete') : '';
+  const reachedEnd = result.state === 'empty' || result.state === 'complete';
+  const resultMessage = reachedEnd ? t(result.state) : candidate?.node.name;
+  const loadingLabel = t('loading');
+  const statusMessage = { idle: resultMessage, loading: loadingLabel, error: undefined }[requestState];
+  const actionLabel = { idle: t(readyAction[result.state]), loading: loadingLabel, error: t('retry') }[requestState];
 
   return (
     <section aria-labelledby={headingId} className="rounded-2xl border border-dark-150 bg-surface-50/50 p-4 sm:p-6">
       <h2 id={headingId} className="text-base font-bold text-dark-900">
         {t('heading')}
       </h2>
-      <p role="status" className={message && requestState === 'idle' ? 'mt-2 text-sm text-dark-700' : 'sr-only'}>
-        {loading ? t('loading') : failed ? '' : message || candidate?.node.name}
-      </p>
+      <output className={reachedEnd && requestState === 'idle' ? 'mt-2 block text-sm text-dark-700' : 'sr-only'}>
+        {statusMessage}
+      </output>
       {candidate && (
         <div className="mt-3 space-y-1 rounded-xl border border-dark-150 bg-white p-4 [overflow-wrap:anywhere]">
           <h3 className="font-semibold text-dark-900">
@@ -97,7 +107,7 @@ export function CategoryDiscovery({ slug }: { slug: string }) {
           className={buttonVariants({ variant: 'shadow', color: 'secondary' })}
           onClick={advance}
         >
-          {loading ? t('loading') : t(action)}
+          {actionLabel}
         </button>
         {candidate && !failed && (
           <Button
