@@ -25,6 +25,7 @@ export function LogoImage({ src, fallbackSrc, fallbackLabel, ...props }: LogoIma
   if (usesFallback && monogram) {
     return (
       <span
+        data-logo-fallback=""
         role={props['aria-hidden'] ? undefined : 'img'}
         aria-label={props['aria-hidden'] ? undefined : props.alt}
         aria-hidden={props['aria-hidden']}
