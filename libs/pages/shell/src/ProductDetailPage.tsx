@@ -14,13 +14,16 @@ import {
 import { Breadcrumb, ContentArea } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale } from 'next-intl';
+import type { ReactNode } from 'react';
 
 export const ProductDetailPage = ({
   params: { slug },
   productName,
+  relatedMagazines,
 }: {
   params: { slug: string; locale?: string };
   productName?: string;
+  relatedMagazines?: ReactNode;
 }) => {
   const locale = useLocale();
   const isKo = locale === 'ko';
@@ -52,6 +55,7 @@ export const ProductDetailPage = ({
           <ProductPhotoSection slug={slug} />
           <ProductDetailFeatureSection slug={slug} />
           <ProductAlternativeSection slug={slug} />
+          {relatedMagazines}
           <ProductDetailCompanySection slug={slug} />
         </ContentArea>
       </main>

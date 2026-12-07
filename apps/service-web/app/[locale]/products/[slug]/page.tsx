@@ -8,10 +8,12 @@ import { JsonLd } from '../../../../lib/seo/json-ld';
 import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { ProductMagazineSection } from './ProductMagazineSection';
 
 const productQuery = gql`
   query ProductBySlugOnProductDetailPageMetadata($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
+      id
       name
       summary
       logoUrl
@@ -39,6 +41,7 @@ type Props = {
 
 type ProductBySlugData = {
   productBySlug?: {
+    id: string;
     name: string;
     summary?: string;
     logoUrl?: string;
@@ -204,7 +207,11 @@ async function ProductDetailPageWithJsonLd({ params }: Props) {
   return (
     <>
       <JsonLd data={breadcrumbList} />
-      <ProductDetailPage params={resolvedParams} productName={product.name} />
+      <ProductDetailPage
+        params={resolvedParams}
+        productName={product.name}
+        relatedMagazines={<ProductMagazineSection key={product.id} productId={product.id} locale={currentLocale} />}
+      />
       <Suspense fallback={null}>
         <ProductStructuredData product={product} slug={slug} locale={currentLocale} canonicalUrl={canonicalUrl} />
       </Suspense>

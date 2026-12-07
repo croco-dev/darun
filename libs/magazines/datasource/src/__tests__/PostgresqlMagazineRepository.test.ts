@@ -5,6 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { PostgresqlMagazineRepository } from '../repositories/PostgresqlMagazineRepository';
 
 const unusedCatalog = {
+  isPublicProductId: () => {
+    throw new Error('Unexpected catalog read');
+  },
   allExist: async () => {
     throw new Error('Unexpected catalog read');
   },

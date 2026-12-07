@@ -13,7 +13,11 @@ export interface MagazineRepository {
     limit: number,
     includeContent?: boolean
   ): Promise<{ data: Magazine[]; total: number }>;
-  findPublishedPage(first: number, after?: PublishedMagazineCursor): Promise<PublishedMagazinePage>;
+  findPublishedPage(
+    first: number,
+    after?: PublishedMagazineCursor,
+    featuredProductId?: string
+  ): Promise<PublishedMagazinePage>;
   findPublishedContentsByIds(ids: readonly string[]): Promise<(string | null)[]>;
   insert(values: Magazine): Promise<Magazine | null>;
   updateById(

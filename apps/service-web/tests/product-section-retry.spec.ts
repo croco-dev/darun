@@ -596,3 +596,162 @@ test('a peer lookup failure leaves company details readable and can be retried',
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test.describe('published articles on product detail', () => {
+  test.beforeAll(async ({ request }) => {
+    // The dev server compiles this route on first access, independently of the link being tested.
+    const article = await request.get('/ko/magazines/service-magazine-fixture');
+    expect(article.ok()).toBe(true);
+  });
+
+  for (const [locale, width, heading, moreLabel, retryLabel, failureCopy] of [
+    ['ko', 390, '이 서비스를 소개한 글', '이전 글 더 보기', '다시 시도', '소개한 글을 불러오지 못했습니다.'],
+    [
+      'en',
+      1280,
+      'Articles featuring this service',
+      'Show older articles',
+      'Retry',
+      'Could not load articles about this service.',
+    ],
+  ] as const) {
+    test(`${locale} opens published articles from the product detail and isolates lookup failures`, async ({
+      page,
+    }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      const errors: string[] = [];
+      const failed = 'Fixture related magazine unavailable';
+      page.on('pageerror', error => errors.push(error.message));
+      page.on('console', message => {
+        if (message.type() === 'error' && !message.text().startsWith(`[GraphQL error] ${failed}`)) {
+          errors.push(message.text());
+        }
+      });
+
+      const firstArticle = {
+        id: 'service-magazine-fixture',
+        slug: 'service-magazine-fixture',
+        title: '팀 협업 도구 사용기',
+        summary: '파일과 피드백을 정리한 방법을 소개합니다.',
+      };
+      const firstPage = [
+        firstArticle,
+        ...Array.from({ length: 5 }, (_, index) => ({
+          id: `article-${index + 2}`,
+          slug: `article-${index + 2}`,
+          title: `업무 사례 ${index + 2}`,
+          summary: null,
+        })),
+      ];
+      const olderArticle = { id: 'older', slug: 'older', title: '이전 협업 기록', summary: null };
+      let failInitial = locale === 'ko';
+      let failOlder = locale === 'ko';
+      let empty = false;
+      await page.route('**/graphql', async route => {
+        const request = route.request();
+        if (request.method() !== 'POST' || request.postDataJSON().operationName !== 'ProductRelatedMagazines') {
+          return route.fallback();
+        }
+        const { productId, first, after } = request.postDataJSON().variables;
+        expect({ productId, first }).toEqual({ productId: 'touch-product', first: 6 });
+        if (failInitial || (after && failOlder)) {
+          return route.fulfill({ json: { errors: [{ message: failed }] } });
+        }
+        if (after) expect(after).toBe('related-page-2');
+        const articles = empty ? [] : after ? [olderArticle] : firstPage;
+        return route.fulfill({
+          json: {
+            data: {
+              publishedMagazines: {
+                __typename: 'PublishedMagazineConnection',
+                edges: articles.map(node => ({
+                  __typename: 'PublishedMagazineEdge',
+                  node: { __typename: 'Magazine', ...node },
+                })),
+                pageInfo: {
+                  __typename: 'PageInfo',
+                  hasNextPage: !after && !empty,
+                  endCursor: empty ? null : after ? 'end-of-related' : 'related-page-2',
+                },
+              },
+            },
+          },
+        });
+      });
+
+      const productPath = `/${locale}/products/figma-e2e`;
+      await page.goto(productPath);
+      await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+      const section = page.getByRole('region', { name: heading });
+      const product = page.getByRole('heading', { name: 'Figma E2E', level: 1 });
+      await expect(product).toBeVisible();
+      if (failInitial) {
+        await expect(section.getByRole('status')).toHaveText(failureCopy);
+        await expect(page.getByText('Native scrolling with product photos and features.')).toBeVisible();
+        await section.screenshot({ path: info.outputPath('related-magazine-error.png'), scale: 'css' });
+        failInitial = false;
+        const retry = section.getByRole('button', { name: retryLabel });
+        await retry.focus();
+        await retry.press('Enter');
+      }
+
+      const links = section.getByRole('link');
+      await expect(links).toHaveText(
+        firstPage.map(({ title, summary }) => new RegExp(title + (summary ? '.*' + summary : '')))
+      );
+      const firstLink = links.first();
+      if (locale === 'ko') await expect(firstLink).toBeFocused();
+      await expect(firstLink).toHaveAttribute('href', `/${locale}/magazines/service-magazine-fixture`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      const articleBoxes = await Promise.all([links.nth(0).boundingBox(), links.nth(1).boundingBox()]);
+      expect(articleBoxes.every(Boolean)).toBe(true);
+      if (locale === 'ko') {
+        expect(articleBoxes[1]!.x).toBe(articleBoxes[0]!.x);
+        expect(articleBoxes[1]!.y).toBeGreaterThan(articleBoxes[0]!.y);
+      } else {
+        expect(articleBoxes[1]!.x).toBeGreaterThan(articleBoxes[0]!.x);
+        expect(articleBoxes[1]!.y).toBe(articleBoxes[0]!.y);
+      }
+      await section.screenshot({ path: info.outputPath('related-magazines.png'), scale: 'css' });
+
+      const more = section.getByRole('button', { name: moreLabel });
+      await more.focus();
+      await more.press('Enter');
+      if (failOlder) {
+        await expect(section.getByRole('status')).toHaveText('이전 글을 불러오지 못했습니다.');
+        await expect(links).toHaveCount(6);
+        failOlder = false;
+        await more.press('Enter');
+      }
+      await expect(links).toHaveCount(7);
+      await expect(links.last()).toHaveText(olderArticle.title);
+      await expect(links.last()).toBeFocused();
+      await expect(more).toHaveCount(0);
+
+      if (locale === 'ko') {
+        await firstLink.click();
+      } else {
+        await firstLink.focus();
+        await firstLink.press('Enter');
+      }
+      await expect(page).toHaveURL(`/${locale}/magazines/service-magazine-fixture`);
+      await expect(page.getByRole('heading', { name: firstArticle.title, level: 1 })).toBeVisible();
+      const featuredProduct = page.getByRole('link', { name: /Figma E2E/ });
+      await expect(featuredProduct).toHaveAttribute('href', productPath);
+      empty = true;
+      const refreshed = page.waitForResponse(response => {
+        const request = response.request();
+        return (
+          request.method() === 'POST' &&
+          request.url().endsWith('/graphql') &&
+          request.postDataJSON().operationName === 'ProductRelatedMagazines'
+        );
+      });
+      await featuredProduct.click();
+      await expect(product).toBeVisible();
+      await refreshed;
+      await expect(section).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  }
+});

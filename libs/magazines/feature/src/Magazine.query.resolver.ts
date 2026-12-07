@@ -51,13 +51,15 @@ export class MagazineQueryResolver {
   @Query(() => PublishedMagazineConnection)
   public async publishedMagazines(
     @Arg('first', () => Int, { nullable: true }) first?: number,
-    @Arg('after', () => String, { nullable: true }) after?: string
+    @Arg('after', () => String, { nullable: true }) after?: string,
+    @Arg('featuredProductId', () => ID, { nullable: true }) featuredProductId?: string | null
   ): Promise<PublishedMagazineConnection> {
+    const kind = featuredProductId == null ? 'published-magazines' : `published-magazines:${featuredProductId}`;
     let position: PublishedMagazineCursor | undefined;
     if (after != null) {
       try {
         const decoded = Cursor.decode(after, ['kind', 'publishedAt', 'id'] as const);
-        if (decoded.kind !== 'published-magazines') throw magazineInvalidArgs();
+        if (decoded.kind !== kind) throw magazineInvalidArgs();
         position = { publishedAt: decoded.publishedAt, id: decoded.id };
       } catch {
         throw magazineInvalidArgs('Invalid magazine cursor');
@@ -66,10 +68,11 @@ export class MagazineQueryResolver {
     const page = await this.getPublishedMagazineListUseCase.execute({
       first: first ?? 24,
       after: position,
+      featuredProductId: featuredProductId ?? undefined,
     });
     const edges = page.items.map(({ magazine, position }) => ({
       node: magazine,
-      cursor: Cursor.encode({ kind: 'published-magazines', ...position }, ['kind', 'publishedAt', 'id']),
+      cursor: Cursor.encode({ kind, ...position }, ['kind', 'publishedAt', 'id']),
     }));
     return {
       edges,

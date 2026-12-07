@@ -286,6 +286,83 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     expect(productReads[0]).toMatch(/"products"\."id" in \(\$1\)/);
   });
 
+  it('공개 상품을 소개한 발행 글을 최신순으로 읽고 연결 해제를 반영한다', async () => {
+    await client`delete from products where id in ('mag-reverse-a', 'mag-reverse-b', 'mag-reverse-paused')`;
+    await client`insert into products (id,slug,name,summary,logo_url,published_at,visibility_paused) values
+      ('mag-reverse-a','reverse-a','서비스 A','요약','/a.svg',now(),false),
+      ('mag-reverse-b','reverse-b','서비스 B','요약','/b.svg',now(),false),
+      ('mag-reverse-paused','reverse-paused','중지 서비스','요약','/paused.svg',now(),true)`;
+    await client`insert into magazine_product_references (magazine_id,product_id,position) values
+      ('m-0209','mag-reverse-a',0), ('m-0204','mag-reverse-a',0), ('m-0213','mag-reverse-a',0),
+      ('m-0261','mag-reverse-a',0), ('m-0224','mag-reverse-b',0), ('m-0224','mag-reverse-paused',1)`;
+    await client`update magazines set summary = '추천 이유' where id = 'm-0209'`;
+
+    const query = `query($productId: ID!, $first: Int!, $after: String) {
+      publishedMagazines(first: $first, after: $after, featuredProductId: $productId) {
+        edges { node { slug title summary } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`;
+    const read = (productId: string, first: number, after?: string) =>
+      executeListOperation(query, { productId, first, after }, []);
+
+    const first = await read('mag-reverse-a', 1);
+    expect(first.errors).toBeUndefined();
+    expect(first.data?.publishedMagazines).toMatchObject({
+      edges: [{ node: { slug: 'article-209', title: 'Article 209', summary: '추천 이유' } }],
+      pageInfo: { hasNextPage: true },
+    });
+    const { endCursor } = (first.data?.publishedMagazines as { pageInfo: { endCursor: string } }).pageInfo;
+
+    const next = await read('mag-reverse-a', 2, endCursor);
+    expect(next.errors).toBeUndefined();
+    expect(next.data?.publishedMagazines).toMatchObject({
+      edges: [{ node: { slug: 'article-204' } }, { node: { slug: 'article-213' } }],
+      pageInfo: { hasNextPage: false },
+    });
+
+    const other = await read('mag-reverse-b', 10);
+    expect(other.errors).toBeUndefined();
+    expect(other.data?.publishedMagazines).toMatchObject({ edges: [{ node: { slug: 'article-224' } }] });
+    expect((await read('mag-reverse-b', 10, endCursor)).errors).toHaveLength(1);
+
+    for (const id of ['mag-reverse-paused', 'mag-reverse-missing']) {
+      const unavailable = await read(id, 10);
+      expect(unavailable.errors).toBeUndefined();
+      expect(unavailable.data?.publishedMagazines).toMatchObject({ edges: [] });
+    }
+
+    const featured = await executeListOperation(
+      '{ magazineBySlug(slug: "article-209") { featuredProducts { id slug } } }',
+      undefined,
+      []
+    );
+    expect(featured.errors).toBeUndefined();
+    expect(featured.data?.magazineBySlug).toEqual({ featuredProducts: [{ id: 'mag-reverse-a', slug: 'reverse-a' }] });
+
+    const edited = await graphql({
+      schema,
+      source: `mutation {
+        editMagazine(slug: "article-209", input: {expectedRevision: 0, productIds: []}) {
+          magazine { featuredProducts { id } }
+        }
+      }`,
+      contextValue: {
+        getRoles: async () => [AuthRole.Admin],
+        getUserId: async () => 'fixture-admin',
+        getUserIdOrThrow: async () => 'fixture-admin',
+      },
+    });
+    expect(edited.errors).toBeUndefined();
+    expect(edited.data?.editMagazine).toEqual({ magazine: { featuredProducts: [] } });
+
+    const refreshed = await read('mag-reverse-a', 10);
+    expect(refreshed.errors).toBeUndefined();
+    expect(refreshed.data?.publishedMagazines).toMatchObject({
+      edges: [{ node: { slug: 'article-204' } }, { node: { slug: 'article-213' } }],
+    });
+  });
+
   it('같은 mutation에서 연속 수정한 각 응답은 그 수정의 소개 서비스를 읽는다', async () => {
     await client`insert into products (id,slug,name,summary,logo_url,published_at) values
       ('mag-p-serial','serial','수정 확인 서비스','요약','/serial.svg',now()) on conflict (id) do nothing`;
