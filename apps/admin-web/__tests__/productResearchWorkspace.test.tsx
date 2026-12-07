@@ -3143,7 +3143,7 @@ describe('admin research workspace flow', () => {
     expect(navigated()).toEqual([]);
     expect(screen.queryByRole('button', { name: '자동 확인 중...' })).toBeNull();
     await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 4000));
+      await vi.advanceTimersByTimeAsync(4000);
     });
     expect(lookups).toEqual(['job-1', 'job-retry']);
 
