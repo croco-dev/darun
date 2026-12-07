@@ -4,6 +4,7 @@ import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import type { ReactNode } from 'react';
 import {
+  ResearchAnchorProductScope,
   ResearchSourceLink,
   type ResearchEvidence,
   type ResearchSource,
@@ -15,6 +16,7 @@ const ADOPTED_EVIDENCE = gql`
       anchors {
         sourceId
         excerpt
+        productScope
       }
       sources {
         id
@@ -28,7 +30,7 @@ const ADOPTED_EVIDENCE = gql`
 
 type Citation = {
   source: ResearchSource | undefined;
-  excerpts: Set<string>;
+  excerpts: Map<string, string | null | undefined>;
 };
 
 function citationsBySource(
@@ -38,11 +40,12 @@ function citationsBySource(
 ) {
   const citations = new Map<string, Citation>();
 
-  for (const { sourceId, excerpt } of anchors ?? []) {
+  for (const { sourceId, excerpt, productScope } of anchors ?? []) {
     const source = sources.get(sourceId);
     const key = source?.url ? `url:${source.url}` : `${round}:${sourceId}`;
-    const citation = citations.get(key) ?? { source, excerpts: new Set<string>() };
-    citation.excerpts.add(excerpt);
+    const citation = citations.get(key) ?? { source, excerpts: new Map<string, string | null | undefined>() };
+    const knownScope = citation.excerpts.get(excerpt);
+    if (knownScope !== 'UNCONFIRMED') citation.excerpts.set(excerpt, productScope ?? knownScope);
     citations.set(key, citation);
   }
 
@@ -52,11 +55,11 @@ function citationsBySource(
 function comparisonLabel(previous: Citation, current: Citation) {
   const sameExcerpts =
     previous.excerpts.size === current.excerpts.size &&
-    [...previous.excerpts].every(excerpt => current.excerpts.has(excerpt));
+    [...previous.excerpts.keys()].every(excerpt => current.excerpts.has(excerpt));
   return sameExcerpts ? '같은 발췌' : '발췌 문구 변경';
 }
 
-function EvidenceCard({ label, children }: { label: string; children: ReactNode }) {
+function EvidenceCard({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <li className="space-y-2 rounded-md border border-dark-200 p-2">
       <p className="font-medium">{label}</p>
@@ -65,15 +68,16 @@ function EvidenceCard({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-function EvidenceColumn({ label, citation }: { label: string; citation: Citation }) {
+function EvidenceColumn({ label, citation }: { readonly label: string; readonly citation: Citation }) {
   return (
     <div className="min-w-0">
       <p className="mb-1 text-xs font-medium">{label}</p>
       {citation.source && <ResearchSourceLink source={citation.source} />}
-      {[...citation.excerpts].map(excerpt => (
-        <blockquote key={excerpt} className="mt-1 whitespace-pre-wrap">
-          {excerpt}
-        </blockquote>
+      {[...citation.excerpts].map(([excerpt, productScope]) => (
+        <div key={excerpt} className="mt-1">
+          <ResearchAnchorProductScope productScope={productScope} />
+          <blockquote className="whitespace-pre-wrap">{excerpt}</blockquote>
+        </div>
       ))}
     </div>
   );
@@ -91,29 +95,19 @@ export function AdoptedFeatureEvidenceComparison({
   proposal,
   sources,
 }: {
-  slug: string;
-  jobId: string;
-  featureId: string;
-  proposal: ResearchEvidence;
-  sources: ReadonlyMap<string, ResearchSource>;
+  readonly slug: string;
+  readonly jobId: string;
+  readonly featureId: string;
+  readonly proposal: ResearchEvidence;
+  readonly sources: ReadonlyMap<string, ResearchSource>;
 }) {
   const { data, error, loading } = useQuery<
     { adminProductFeatureAdoptedEvidence: Evidence | null },
     { slug: string; jobId: string; featureId: string }
   >(ADOPTED_EVIDENCE, { variables: { slug, jobId, featureId }, fetchPolicy: 'no-cache' });
   const adopted = data?.adminProductFeatureAdoptedEvidence;
-  if (loading)
-    return (
-      <p role="status" className="text-sm">
-        이전에 채택한 발췌를 불러오는 중입니다.
-      </p>
-    );
-  if (error)
-    return (
-      <p role="status" className="text-sm">
-        이전에 채택한 발췌를 불러오지 못했습니다.
-      </p>
-    );
+  if (loading) return <output className="block text-sm">이전에 채택한 발췌를 불러오는 중입니다.</output>;
+  if (error) return <output className="block text-sm">이전에 채택한 발췌를 불러오지 못했습니다.</output>;
   if (!adopted?.anchors.length) return <p className="text-sm">이 기능에 이전에 채택한 발췌가 없습니다.</p>;
 
   const previous = citationsBySource(

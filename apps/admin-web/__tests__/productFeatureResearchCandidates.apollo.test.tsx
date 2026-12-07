@@ -33,11 +33,12 @@ afterEach(() => {
   client.stop();
 });
 
-type EvidenceFixture = { anchors: { sourceId: string; excerpt: string }[]; sources: ReturnType<typeof source>[] };
+type AnchorFixture = { sourceId: string; excerpt: string; productScope?: string };
+type EvidenceFixture = { anchors: AnchorFixture[]; sources: ReturnType<typeof source>[] };
 
 async function mount(
   existing = features,
-  suggestions: ((typeof proposals)[number] & { anchors?: { sourceId: string; excerpt: string }[] })[] = proposals,
+  suggestions: ((typeof proposals)[number] & { anchors?: AnchorFixture[] })[] = proposals,
   research: {
     sources: ReturnType<typeof source>[];
     adopted: (featureId: string) => EvidenceFixture | null;
@@ -557,7 +558,7 @@ it('compares excerpts by source URL after an explicit choice, and still offers a
       {
         ...proposals[0]!,
         anchors: [
-          { sourceId: 's3', excerpt: 'Android에서도 사용할 수 있습니다.' },
+          { sourceId: 's3', excerpt: 'Android에서도 사용할 수 있습니다.', productScope: 'UNCONFIRMED' },
           { sourceId: 's1', excerpt: '새 앱에서 문서를 함께 편집할 수 있습니다.' },
         ],
       },
@@ -573,7 +574,7 @@ it('compares excerpts by source URL after an explicit choice, and still offers a
         featureId === 'collaboration'
           ? {
               anchors: [
-                { sourceId: 's1', excerpt: 'iOS에서만 사용할 수 있습니다.' },
+                { sourceId: 's1', excerpt: 'iOS에서만 사용할 수 있습니다.', productScope: 'UNCONFIRMED' },
                 { sourceId: 's2', excerpt: '이전 앱 설치 안내입니다.' },
               ],
               sources: [source('s1', 'support', '기존 지원 범위 안내'), source('s2', 'legacy', '이전 앱 안내')],
@@ -588,6 +589,7 @@ it('compares excerpts by source URL after an explicit choice, and still offers a
   const changed = within(panel.getByText('발췌 문구 변경').closest('li')!);
   expect(changed.getByText('iOS에서만 사용할 수 있습니다.')).toBeTruthy();
   expect(changed.getByText('Android에서도 사용할 수 있습니다.')).toBeTruthy();
+  expect(changed.getAllByText('어느 제품인지 확인이 필요한 발췌')).toHaveLength(2);
   expect(changed.getByRole('link', { name: '기존 지원 범위 안내' }).getAttribute('href')).toBe(
     'https://example.com/support'
   );
