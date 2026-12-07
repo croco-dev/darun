@@ -451,6 +451,12 @@ createServer((request, response) => {
             ],
           }
         : selectedProduct;
+    const searchResults =
+      variables?.query === 'company-retry-fixture'
+        ? [getFixtureProduct('company-retry')]
+        : variables?.query === 'section-retry-fixture'
+          ? [nativeTouchProduct]
+          : [];
     response.end(
       JSON.stringify({
         data: {
@@ -460,7 +466,7 @@ createServer((request, response) => {
               : companyDelayed
                 ? { ...product, ownedCompany: delayedCompany }
                 : product,
-          searchProducts: variables?.query === 'section-retry-fixture' ? [nativeTouchProduct] : [],
+          searchProducts: searchResults,
           categories: [],
           categoryBySlug: variables?.slug === homeCategory.slug ? homeCategory : null,
           productsByCategory: homeCategoryProducts,

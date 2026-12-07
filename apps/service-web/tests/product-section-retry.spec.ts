@@ -526,6 +526,7 @@ for (const [locale, width, heading, peerName] of [
       if (message.type() === 'error') errors.push(message.text());
     });
     await page.goto(`/${locale}/products/company-anchor`);
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
     const company = page.locator('#company-info');
     const title = company.getByRole('heading', { name: heading });
     const peer = company.getByRole('link', { name: new RegExp(peerName) });
@@ -535,7 +536,7 @@ for (const [locale, width, heading, peerName] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await peer.focus();
     await expect(peer).toBeFocused();
-    await company.screenshot({ path: info.outputPath('company-peer-link.png'), scale: 'css' });
+    await company.screenshot({ path: info.outputPath('company-peer-link.png'), scale: 'css', caret: 'initial' });
     await peer.press('Enter');
     await expect(page).toHaveURL(new RegExp(`/${locale}/products/company-peer$`));
     await expect(page.getByRole('heading', { name: 'Company Peer', level: 1 })).toBeVisible();
@@ -543,7 +544,7 @@ for (const [locale, width, heading, peerName] of [
     await expect(company.getByRole('status')).toHaveCount(0);
     await expect(title).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await company.screenshot({ path: info.outputPath('company-without-peers.png'), scale: 'css' });
+    await company.screenshot({ path: info.outputPath('company-without-peers.png'), scale: 'css', caret: 'initial' });
     expect(errors).toEqual([]);
   });
 }
@@ -557,14 +558,17 @@ test('a peer lookup failure leaves company details readable and can be retried',
       errors.push(message.text());
     }
   });
-  await page.goto('/en/products/company-retry');
+  await page.goto('/en/search/product?query=company-retry-fixture');
+  await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+  await page.getByRole('link', { name: /Company Anchor/ }).click();
+  await expect(page).toHaveURL(/\/products\/company-retry(?:\?.*)?$/);
   const company = page.locator('#company-info');
   await expect(page.getByRole('heading', { name: 'Company Anchor', level: 1 })).toBeVisible();
   await expect(company.getByText('Fixture Studio')).toBeVisible();
   await expect(company.getByRole('alert')).toHaveText(english.error);
   const retry = company.getByRole('button', { name: english.retry });
   await expect(retry).toBeEnabled();
-  await company.screenshot({ path: info.outputPath('company-peer-error.png'), scale: 'css' });
+  await company.screenshot({ path: info.outputPath('company-peer-error.png'), scale: 'css', caret: 'initial' });
 
   await page.route('**/graphql', async route => {
     if (
