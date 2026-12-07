@@ -32,5 +32,5 @@ export function useProductCompany({ slug }: ProductCompanyProps) {
       locale,
     },
   });
-  return { company: data?.productBySlug?.ownedCompany, error, refetch };
+  return { slug, company: data?.productBySlug?.ownedCompany, error, refetch };
 }

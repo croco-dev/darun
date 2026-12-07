@@ -54,6 +54,12 @@ const publicProducts = `
     b: productBySlug(slug: "example-b") { id summary description ownedCompany { id name address startAt } }
   }
 `;
+const otherCompanyProducts = `
+  query($slug: String!, $companyId: ID!) {
+    productBySlug(slug: $slug) { ownedCompany { id name } }
+    otherCompanyProducts(slug: $slug, companyId: $companyId) { slug }
+  }
+`;
 const mergePreview = `
   query($sourceId: ID!, $targetId: ID!) {
     adminCompanyMergePreview(sourceId: $sourceId, targetId: $targetId) {
@@ -105,6 +111,7 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     const publicResolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
       getPublishedProductUseCase: new GetPublishedProduct(products),
       getCompanyUseCase,
+      productRepository: products,
     });
     const registerResolver = Object.assign(
       Object.create(ProductMutationResolver.prototype) as ProductMutationResolver,
@@ -287,6 +294,66 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     );
     expect((await run(olderCorrections, { id, beforeVersion: 1 })).data).toMatchObject({
       adminCompanyOlderCorrections: { corrections: [], hasMore: false },
+    });
+  });
+
+  it('공개 상세의 동일 회사 상품만 최근 발행순으로 최대 네 개 반환한다', async () => {
+    await sql`insert into companies (id, name, address, type)
+      values ('namesake', '기존 회사 이름', '', '')`;
+    await sql`insert into products (id, slug, name, summary, logo_url, owned_company_id, published_at, visibility_paused)
+      values ('c1', 'peer-1', 'Peer 1', '', '', ${id}, '2025-02-01', false),
+        ('c2', 'peer-2', 'Peer 2', '', '', ${id}, '2025-03-01', false),
+        ('c3', 'peer-3', 'Peer 3', '', '', ${id}, '2025-03-01', false),
+        ('c4', 'peer-4', 'Peer 4', '', '', ${id}, '2025-04-01', false),
+        ('draft', 'peer-draft', 'Draft peer', '', '', ${id}, null, false),
+        ('paused', 'peer-paused', 'Paused peer', '', '', ${id}, '2025-06-01', true),
+        ('unrelated', 'namesake-peer', 'Unrelated peer', '', '', 'namesake', '2025-06-01', false)`;
+    await sql`update products set published_at = '2025-07-01' where id = 'product-a'`;
+
+    const result = await run(otherCompanyProducts, { slug: 'example-a', companyId: id }, false);
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      productBySlug: { ownedCompany: { id, name: '기존 회사 이름' } },
+      otherCompanyProducts: [{ slug: 'peer-4' }, { slug: 'peer-2' }, { slug: 'peer-3' }, { slug: 'peer-1' }],
+    });
+
+    const namesake = await run(otherCompanyProducts, { slug: 'namesake-peer', companyId: id }, false);
+    expect(namesake.errors).toBeUndefined();
+    expect(namesake.data).toEqual({
+      productBySlug: { ownedCompany: { id: 'namesake', name: '기존 회사 이름' } },
+      otherCompanyProducts: [],
+    });
+
+    for (const slug of ['peer-draft', 'peer-paused', 'unknown']) {
+      const hidden = await run(otherCompanyProducts, { slug, companyId: id }, false);
+      expect(hidden.errors).toBeUndefined();
+      expect(hidden.data).toEqual({ productBySlug: null, otherCompanyProducts: [] });
+    }
+  });
+
+  it('회사를 병합하면 현재 연결에서 공개 상품을 읽고 이전 회사 ID를 거절한다', async () => {
+    const input = await prepareMerge();
+    const before = await run(otherCompanyProducts, { slug: 'example-a', companyId: id }, false);
+    expect(before.errors).toBeUndefined();
+    expect(before.data?.['otherCompanyProducts']).toEqual([{ slug: 'example-b' }]);
+    expect((await run(mergeCompanies, { input })).errors).toBeUndefined();
+    const stale = await run(otherCompanyProducts, { slug: 'example-a', companyId: id }, false);
+    expect(stale.errors).toBeUndefined();
+    expect(stale.data).toEqual({
+      productBySlug: { ownedCompany: { id: input.targetId, name: '대표 회사' } },
+      otherCompanyProducts: [],
+    });
+    await sql`update products set visibility_paused = false where id = 'product-target'`;
+    const merged = await run(otherCompanyProducts, { slug: 'example-a', companyId: input.targetId }, false);
+    expect(merged.errors).toBeUndefined();
+    expect(merged.data?.['otherCompanyProducts']).toEqual([{ slug: 'example-b' }, { slug: 'example-target' }]);
+
+    await sql`update products set visibility_paused = true where id in ('product-b', 'product-target')`;
+    const companyOnly = await run(otherCompanyProducts, { slug: 'example-a', companyId: input.targetId }, false);
+    expect(companyOnly.errors).toBeUndefined();
+    expect(companyOnly.data).toEqual({
+      productBySlug: { ownedCompany: { id: input.targetId, name: '대표 회사' } },
+      otherCompanyProducts: [],
     });
   });
 

@@ -20,8 +20,13 @@ describe.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])('%s 회사 개업일
       const client = new ApolloClient({
         cache: new InMemoryCache(),
         link: new ApolloLink(
-          () =>
+          operation =>
             new Observable(observer => {
+              if (operation.operationName === 'OtherCompanyProducts') {
+                observer.next({ data: { otherCompanyProducts: [] } });
+                observer.complete();
+                return;
+              }
               observer.next({
                 data: {
                   productBySlug: {

@@ -513,3 +513,82 @@ test('healthy related content remains in the server response', async ({ request 
   expect(html).toMatch(/<img[^>]+alt="Touch preview 1"/);
   expect(html).toMatch(/<h3[^>]*>Touch feature<\/h3>/);
 });
+
+for (const [locale, width, heading, peerName] of [
+  ['ko', 390, '같은 운영사의 다른 서비스', '같은 운영사 서비스'],
+  ['en', 1280, 'Other services from this company', 'Company Peer'],
+] as const) {
+  test(`${locale} product detail links to peers below the company and omits an empty list`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.goto(`/${locale}/products/company-anchor`);
+    const company = page.locator('#company-info');
+    const title = company.getByRole('heading', { name: heading });
+    const peer = company.getByRole('link', { name: new RegExp(peerName) });
+    await expect(company.getByText('Fixture Studio')).toBeVisible();
+    await expect(title).toBeVisible();
+    await expect(peer).toHaveAttribute('href', `/${locale}/products/company-peer`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await peer.focus();
+    await expect(peer).toBeFocused();
+    await company.screenshot({ path: info.outputPath('company-peer-link.png'), scale: 'css' });
+    await peer.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/${locale}/products/company-peer$`));
+    await expect(page.getByRole('heading', { name: 'Company Peer', level: 1 })).toBeVisible();
+    await expect(company.getByText('Fixture Studio')).toBeVisible();
+    await expect(company.getByRole('status')).toHaveCount(0);
+    await expect(title).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await company.screenshot({ path: info.outputPath('company-without-peers.png'), scale: 'css' });
+    expect(errors).toEqual([]);
+  });
+}
+
+test('a peer lookup failure leaves company details readable and can be retried', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error' && !message.text().startsWith('[GraphQL error] Fixture peer lookup unavailable')) {
+      errors.push(message.text());
+    }
+  });
+  await page.goto('/en/products/company-retry');
+  const company = page.locator('#company-info');
+  await expect(page.getByRole('heading', { name: 'Company Anchor', level: 1 })).toBeVisible();
+  await expect(company.getByText('Fixture Studio')).toBeVisible();
+  await expect(company.getByRole('alert')).toHaveText(english.error);
+  const retry = company.getByRole('button', { name: english.retry });
+  await expect(retry).toBeEnabled();
+  await company.screenshot({ path: info.outputPath('company-peer-error.png'), scale: 'css' });
+
+  await page.route('**/graphql', async route => {
+    if (
+      route.request().method() !== 'POST' ||
+      route.request().postDataJSON().operationName !== 'OtherCompanyProducts'
+    ) {
+      return route.fallback();
+    }
+    const { variables } = route.request().postDataJSON();
+    expect(variables).toEqual({ slug: 'company-retry', companyId: 'related-company', locale: 'en' });
+    const fixture = await route.fetch({
+      postData: {
+        query: '',
+        operationName: 'OtherCompanyProducts',
+        variables: { ...variables, slug: 'company-anchor' },
+      },
+    });
+    return route.fulfill({ response: fixture });
+  });
+  await retry.focus();
+  await retry.press('Enter');
+  await expect(company.getByRole('link', { name: /Company Peer/ })).toBeVisible();
+  await expect(company.getByRole('alert')).toHaveCount(0);
+  await expect(company.getByText('Fixture Studio')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});

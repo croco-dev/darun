@@ -19,7 +19,7 @@ import { ProductLinkRole } from '@darun/products-domain/link';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lt, lte, or, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, or, getTableColumns, sql } from 'drizzle-orm';
 import { keyBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { categories } from '../entities/CategorySchema';
@@ -426,6 +426,27 @@ export class PostgresqlProductRepository implements ProductRepository {
 
   async findPublishedOneById(id: string): Promise<Product | null> {
     return this.findPublishedByIds([id]).then(results => results[0] ?? null);
+  }
+
+  async findOtherPublishedByCompany(slug: string, companyId: string, limit: number): Promise<Product[]> {
+    const currentProduct = this.db
+      .select({ id: products.id, companyId: products.ownedCompanyId })
+      .from(products)
+      .where(and(eq(products.slug, slug), eq(products.ownedCompanyId, companyId), publicProduct))
+      .as('company_product');
+
+    const rows = await this.db
+      .select(getTableColumns(products))
+      .from(products)
+      .innerJoin(
+        currentProduct,
+        and(eq(products.ownedCompanyId, currentProduct.companyId), ne(products.id, currentProduct.id))
+      )
+      .where(publicProduct)
+      .orderBy(...newestProductsFirst)
+      .limit(limit);
+
+    return rows.map(row => this.mapper(row));
   }
 
   async findTopNSortByPublishedAtDesc(n: number): Promise<Product[]> {

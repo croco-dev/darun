@@ -1395,6 +1395,7 @@ type Query {
   myVisualSavedFlows(after: String, first: Int, page: Int): VisualFlowConnection!
   myVisualSavedScreenshots(after: String, first: Int, page: Int): VisualScreenshotConnection!
   myVisualScreenshotSaves(first: Int, page: Int): [String!]!
+  otherCompanyProducts(companyId: ID!, locale: String! = "ko", slug: String!): [Product!]!
   product(id: ID!, locale: String! = "ko"): Product
   productBySlug(locale: String! = "ko", slug: String!): Product
 

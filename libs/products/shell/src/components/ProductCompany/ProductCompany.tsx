@@ -3,17 +3,24 @@
 import { Building2, Calendar, Compass, ShieldCheck, formatCalendarDate } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Suspense } from 'react';
 import { getLocalizedCompanyAddress, getLocalizedCompanyType } from '../../utils/localization';
-import { ProductSectionContent } from '../ProductSectionContent';
+import { ProductSectionContent, ProductSectionLoading } from '../ProductSectionContent';
+import { OtherCompanyProducts } from './OtherCompanyProducts';
 import { useProductCompany } from './useProductCompany';
 
 type ProductCompanyViewProps = {
   company: ReturnType<typeof useProductCompany>['company'];
 };
 
-export const ProductCompany = bind(useProductCompany, ({ company, error, refetch }) => (
+export const ProductCompany = bind(useProductCompany, ({ slug, company, error, refetch }) => (
   <ProductSectionContent error={error} refetch={refetch}>
     <ProductCompanyContent company={company} />
+    {company && (
+      <Suspense key={`${slug}/${company.id}`} fallback={<ProductSectionLoading />}>
+        <OtherCompanyProducts slug={slug} companyId={company.id} />
+      </Suspense>
+    )}
   </ProductSectionContent>
 ));
 
