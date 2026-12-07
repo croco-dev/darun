@@ -18,7 +18,7 @@ export default async function NotFound() {
 
   return (
     <Layout>
-      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col justify-center bg-gradient-to-b from-surface-50/60 via-white to-white">
+      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col justify-center">
         <ContentArea className="flex items-center justify-center py-20 md:py-28">
           <div className="flex w-full max-w-lg flex-col items-center gap-6 rounded-card-xl border border-dark-150/80 bg-white/95 p-8 text-center shadow-card backdrop-blur-xs md:p-12">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-700 shadow-2xs">
@@ -49,7 +49,7 @@ export default async function NotFound() {
                   variant="shadow"
                   color="primary"
                   size="md"
-                  className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+                  className="motion-reduce:transform-none motion-reduce:transition-none"
                 >
                   {isKo ? '홈으로 이동' : 'Go to Home'}
                 </Button>
@@ -63,7 +63,7 @@ export default async function NotFound() {
                   variant="shadow"
                   color="secondary"
                   size="md"
-                  className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+                  className="motion-reduce:transform-none motion-reduce:transition-none"
                 >
                   {isKo ? '인기 랭킹 보기' : 'Explore Ranking'}
                 </Button>

@@ -20,7 +20,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
 
   return (
     <Layout>
-      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col justify-center bg-gradient-to-b from-surface-50/60 via-white to-white">
+      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col justify-center">
         <ContentArea className="flex items-center justify-center py-16 md:py-24">
           <div className="flex w-full max-w-lg flex-col items-center gap-6 rounded-card-xl border border-dark-150/80 bg-white/95 p-8 text-center shadow-card backdrop-blur-xs md:p-10">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-cherry-200 bg-cherry-50 text-cherry-600 shadow-2xs">
@@ -46,7 +46,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
                 variant="shadow"
                 color="primary"
                 size="md"
-                className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+                className="motion-reduce:transform-none motion-reduce:transition-none"
               >
                 <span className="whitespace-nowrap">{isKo ? '다시 시도' : 'Try again'}</span>
               </Button>
@@ -59,7 +59,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
                   variant="shadow"
                   color="secondary"
                   size="md"
-                  className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+                  className="motion-reduce:transform-none motion-reduce:transition-none"
                 >
                   <span className="whitespace-nowrap">{isKo ? '홈으로 이동' : 'Go to Home'}</span>
                 </Button>

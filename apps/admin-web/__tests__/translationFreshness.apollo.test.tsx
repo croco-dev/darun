@@ -292,7 +292,7 @@ it('상품 소개 초안을 공개 형식으로 보고 편집 창으로 돌아�
     fireEvent.change(editor, { target: { value: draft } });
 
     const { body } = openDraftPreview();
-    const highlight = body.getByRole('heading', { name: '추천한다면' }).closest('[class*="border-leaf"]');
+    const highlight = body.getByRole('heading', { name: '추천한다면' }).closest('[data-highlight="recommend"]');
     expect(highlight?.querySelector('strong')?.textContent).toBe('미저장 소개');
     expect(highlight?.querySelector('ul > li > ol > li')?.textContent).toBe('하위 항목');
     fireEvent.keyDown(body.getByRole('heading', { name: '추천한다면' }), { key: 'Escape' });

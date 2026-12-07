@@ -20,10 +20,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
 
   return (
     <Layout>
-      <main
-        className="flex min-h-[70vh] flex-col items-center justify-center bg-gradient-to-b from-surface-50/60 via-white to-white p-6"
-        data-testid="error-search"
-      >
+      <main className="flex min-h-[70vh] flex-col items-center justify-center p-6" data-testid="error-search">
         <div className="flex w-full max-w-lg flex-col items-center gap-6 rounded-card-xl border border-border/80 bg-background/95 p-8 text-center shadow-card backdrop-blur-xs md:p-10">
           <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
             <Search size={26} className="shrink-0 stroke-[2]" aria-hidden="true" />
@@ -51,7 +48,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
               variant="shadow"
               color="primary"
               size="md"
-              className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+              className="motion-reduce:transform-none motion-reduce:transition-none"
             >
               <span className="whitespace-nowrap">{isKo ? '다시 시도' : 'Try again'}</span>
             </Button>
@@ -64,7 +61,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
                 variant="shadow"
                 color="secondary"
                 size="md"
-                className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
+                className="motion-reduce:transform-none motion-reduce:transition-none"
               >
                 <span className="whitespace-nowrap">{isKo ? '홈으로 이동' : 'Go to Home'}</span>
               </Button>

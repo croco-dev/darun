@@ -46,18 +46,14 @@ function ProductLinkButtons({ links }: Pick<ProductLinkQuery, 'links'>) {
             rel="noopener noreferrer"
             title={tooltipTitle}
             aria-label={`${tooltipTitle} (${locale === 'ko' ? '새 창에서 열림' : 'opens in a new tab'})`}
-            className="group inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+            className="group inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
           >
             <Button
               as="span"
               variant="shadow"
               color={isPrimary ? 'primary' : 'secondary'}
               size="md"
-              className={`h-10 sm:h-11 px-3.5 sm:px-4 transition-all duration-200 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none ${
-                isPrimary
-                  ? 'border-dark-800 bg-dark-900 text-white shadow-button hover:border-dark-700 hover:bg-dark-800 hover:shadow-button-hover'
-                  : 'border-dark-150 bg-white text-dark-800 shadow-button hover:border-dark-300 hover:bg-surface-100 hover:text-dark-950 hover:shadow-button-hover'
-              }`}
+              className="h-10 sm:h-11 px-3.5 sm:px-4"
             >
               <div className="flex items-center justify-center gap-2">
                 <ProductLinkIcon key={iconSrc} link={link} iconSrc={iconSrc} />
@@ -67,9 +63,7 @@ function ProductLinkButtons({ links }: Pick<ProductLinkQuery, 'links'>) {
                 <ExternalLink
                   size={14}
                   aria-hidden="true"
-                  className={`shrink-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none motion-reduce:transition-none ${
-                    isPrimary ? 'text-dark-400 group-hover:text-white' : 'text-dark-400 group-hover:text-dark-900'
-                  }`}
+                  className={`shrink-0 ${isPrimary ? 'text-white/70' : 'text-muted-foreground'}`}
                 />
               </div>
             </Button>

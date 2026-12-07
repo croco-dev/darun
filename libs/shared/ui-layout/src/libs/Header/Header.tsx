@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, ContentArea, Logo } from '@darun/ui';
+import { Button, ContentArea, Logo, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -15,7 +15,7 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
 
   return (
     // Below md the two-row header scrolls away so page-level sticky bars (such as the product table of contents) keep the reading area.
-    <header className="relative z-40 w-full border-b border-border bg-background/85 shadow-2xs backdrop-blur-md md:sticky md:top-0">
+    <header className="relative z-40 w-full border-b border-border bg-background md:sticky md:top-0">
       <ContentArea>
         <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-3 py-3 sm:gap-x-3 md:flex-nowrap md:gap-6">
           <div className="flex shrink-0 items-center gap-2 sm:gap-4 md:gap-6">
@@ -29,10 +29,8 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
               <Link
                 href={rankingUrl}
                 aria-current={isRanking ? 'page' : undefined}
-                className={`inline-flex items-center min-h-10 pointer-fine:min-h-0 rounded-xl px-2 sm:px-3 py-1.5 text-sm font-semibold select-none whitespace-nowrap active:scale-95 motion-reduce:transform-none transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
-                  isRanking
-                    ? 'border border-border/80 bg-muted/90 font-bold text-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+                className={`inline-flex items-center min-h-10 pointer-fine:min-h-0 rounded-lg px-2 sm:px-3 py-1.5 text-sm font-medium select-none whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
+                  isRanking ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
                 {t('ranking')}
@@ -40,10 +38,8 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
               <Link
                 href={browseUrl}
                 aria-current={isBrowse ? 'page' : undefined}
-                className={`inline-flex items-center min-h-10 pointer-fine:min-h-0 rounded-xl px-2 sm:px-3 py-1.5 text-sm font-semibold select-none whitespace-nowrap active:scale-95 motion-reduce:transform-none transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
-                  isBrowse
-                    ? 'border border-border/80 bg-muted/90 font-bold text-foreground shadow-2xs'
-                    : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground'
+                className={`inline-flex items-center min-h-10 pointer-fine:min-h-0 rounded-lg px-2 sm:px-3 py-1.5 text-sm font-medium select-none whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
+                  isBrowse ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                 }`}
               >
                 {t('browse')}
@@ -54,10 +50,10 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
             fallback={
               <div
                 aria-hidden="true"
-                className="order-last basis-full flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-dark-150 bg-white px-3.5 py-2 shadow-button md:order-none md:basis-auto"
+                className="order-last basis-full flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-xl border border-input bg-background px-3.5 py-2 md:order-none md:basis-auto"
               >
-                <div className="h-4 w-4 animate-pulse rounded-full bg-gradient-to-r from-surface-100 via-surface-200 to-surface-100 motion-reduce:animate-none" />
-                <div className="h-4 w-32 animate-pulse rounded bg-gradient-to-r from-surface-100 via-surface-200 to-surface-100 motion-reduce:animate-none" />
+                <Skeleton className="h-4 w-4 rounded-full" />
+                <Skeleton className="h-4 w-32 rounded" />
               </div>
             }
           >
@@ -71,10 +67,10 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
               target="_blank"
               rel="noopener noreferrer"
               variant="shadow"
-              color="primary"
+              color="secondary"
               size="sm"
               aria-label={locale === 'ko' ? `${t('submit')} (새 창에서 열림)` : `${t('submit')} (opens in a new tab)`}
-              className="min-h-10 select-none whitespace-nowrap active:scale-[0.98] pointer-fine:min-h-0 motion-reduce:transform-none motion-reduce:transition-none"
+              className="min-h-10 select-none whitespace-nowrap shadow-none hover:shadow-none pointer-fine:min-h-0"
             >
               <span className="sm:hidden">{t('submitShort')}</span>
               <span className="hidden sm:inline">{t('submit')}</span>

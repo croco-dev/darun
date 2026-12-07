@@ -154,7 +154,7 @@ export const CompareButton = ({ slug, source }: CompareButtonProps) => {
         aria-label={buttonLabel}
         aria-pressed={isAdded}
         title={buttonLabel}
-        className={`group h-10 sm:h-11 px-3.5 sm:px-4 transition-all duration-150 active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none ${
+        className={`group h-10 sm:h-11 px-3.5 sm:px-4 transition-all duration-150 motion-reduce:transform-none motion-reduce:transition-none ${
           isAdded
             ? 'border-dark-900 bg-dark-900 text-white shadow-button hover:border-dark-800 hover:bg-dark-800'
             : 'border-dark-150 bg-white text-dark-800 shadow-button hover:border-dark-300 hover:bg-surface-100 hover:text-dark-950 hover:shadow-button-hover'

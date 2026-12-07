@@ -1,6 +1,5 @@
 'use client';
 
-import { EmptyState, FileText } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import DOMPurify from 'isomorphic-dompurify';
 import { useTranslations } from 'next-intl';
@@ -95,11 +94,7 @@ export function ProductDescriptionContent({
   emptyLabel: string;
 }) {
   if (!description) {
-    return (
-      <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
-        <EmptyState size="sm" titleAs="p" icon={<FileText size={18} aria-hidden="true" />} title={emptyLabel} />
-      </div>
-    );
+    return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
   }
 
   const sanitizedDescription = DOMPurify.sanitize(description, {
@@ -110,13 +105,13 @@ export function ProductDescriptionContent({
   const cardStyles: Record<Section['type'], string> = {
     default: '',
     recommend:
-      'my-5 rounded-xl border border-leaf-200/90 bg-leaf-50/40 p-4 sm:p-5 shadow-2xs first:mt-0 last:mb-0 [&_h2]:mt-0 [&_h2]:mb-2.5 [&_h2]:text-leaf-950 [&_h2]:text-base sm:[&_h2]:text-lg [&_h2]:font-bold [&_h3]:mt-0 [&_h3]:mb-2 [&_h3]:text-leaf-950 [&_h3]:text-base sm:[&_h3]:text-lg [&_h3]:font-bold [&_p]:text-leaf-900/90 [&_p:last-child]:mb-0 [&_ul]:text-leaf-900/90 [&_li]:my-1.5',
+      'my-5 border-l-2 border-success-border pl-4 first:mt-0 last:mb-0 [&_h2]:mt-0 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-0 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-semibold [&_p:last-child]:mb-0 [&_li]:my-1',
     regret:
-      'my-5 rounded-xl border border-yellow-200/90 bg-yellow-50/40 p-4 sm:p-5 shadow-2xs first:mt-0 last:mb-0 [&_h2]:mt-0 [&_h2]:mb-2.5 [&_h2]:text-yellow-900 [&_h2]:text-base sm:[&_h2]:text-lg [&_h2]:font-bold [&_h3]:mt-0 [&_h3]:mb-2 [&_h3]:text-yellow-900 [&_h3]:text-base sm:[&_h3]:text-lg [&_h3]:font-bold [&_p]:text-yellow-900/90 [&_p:last-child]:mb-0 [&_ul]:text-yellow-900/90 [&_li]:my-1.5',
+      'my-5 border-l-2 border-warning-border pl-4 first:mt-0 last:mb-0 [&_h2]:mt-0 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-0 [&_h3]:mb-2 [&_h3]:text-base [&_h3]:font-semibold [&_p:last-child]:mb-0 [&_li]:my-1',
   };
 
   return (
-    <div className="rounded-card-lg border border-dark-150 bg-white p-5 shadow-card sm:p-6 md:p-8">
+    <div className="max-w-3xl">
       <div className={DESCRIPTION_STYLES}>
         {sections.map((section, i) => {
           const sectionKey = `desc-section-${section.type}-${i}`;
@@ -124,7 +119,7 @@ export function ProductDescriptionContent({
             return <div key={sectionKey} dangerouslySetInnerHTML={{ __html: section.html }} />;
           }
           return (
-            <div key={sectionKey} className={cardStyles[section.type]}>
+            <div key={sectionKey} data-highlight={section.type} className={cardStyles[section.type]}>
               <div dangerouslySetInnerHTML={{ __html: section.html }} />
             </div>
           );

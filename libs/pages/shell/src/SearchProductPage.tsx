@@ -23,7 +23,7 @@ export function SearchProductPage({ searchParams }: Props) {
   if (!query) {
     return (
       <Layout>
-        <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
+        <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
           <ContentArea className="flex flex-col gap-8 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-10 md:pt-8 md:pb-20">
             <Breadcrumb
               touchTarget
@@ -74,7 +74,7 @@ export function SearchProductPage({ searchParams }: Props) {
 
   return (
     <Layout>
-      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
+      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
         <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
           <Breadcrumb
             touchTarget

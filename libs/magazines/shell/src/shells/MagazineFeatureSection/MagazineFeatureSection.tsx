@@ -46,12 +46,7 @@ export const MagazineFeatureSection = ({ articles = [] }: MagazineFeatureSection
               href={`/${locale}/ranking`}
               className="mt-5 inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
             >
-              <Button
-                as="span"
-                variant="shadow"
-                color="primary"
-                className="active:scale-[0.98] motion-reduce:transform-none"
-              >
+              <Button as="span" variant="shadow" color="primary" className="motion-reduce:transform-none">
                 {t('Magazine.empty.cta')}
               </Button>
             </Link>

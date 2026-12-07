@@ -17,7 +17,7 @@
       "logoutPending": "Signing out…",
       "loginError": "Could not sign in. Please try again.",
       "logoutError": "Could not sign out. Please try again.",
-      "searchPlaceholder": "Find the service you’re currently using!",
+      "searchPlaceholder": "Search by service name or category",
       "searchAriaLabel": "Search query",
       "mainMenuAriaLabel": "Main menu",
       "clearSearch": "Clear search query",
@@ -31,7 +31,7 @@
       "privacyPolicy": "Privacy Policy",
       "termsOfService": "Terms of Service",
       "contact": "Contact",
-      "disclaimer": "‘Darun’ service provides simple information and does not hold copyright or ownership of individual content. ‘Darun’ service is not an authoritative source. Do not blindly trust the content on the site."
+      "disclaimer": "Darun organizes information about services and does not own the copyright of individual content. It is not an authoritative source, so check the official site before making important decisions."
     },
     "metadata": {
       "title": "Darun - Compare Services in One Place",

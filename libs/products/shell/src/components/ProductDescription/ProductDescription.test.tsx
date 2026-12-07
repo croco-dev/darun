@@ -42,11 +42,11 @@ describe('ProductDescription', () => {
       root?.render(<ProductDescription.ViewComponent description={description} />);
     });
 
-    const recommendation = container.querySelector('.border-leaf-200\\/90');
+    const recommendation = container.querySelector('[data-highlight="recommend"]');
     expect(recommendation?.textContent).toBe('이럴 때 편리해요FirstTeamGuestSecond');
     expect(recommendation?.querySelector('ul')?.outerHTML).toBe(list);
-    expect(container.querySelectorAll('.border-leaf-200\\/90')).toHaveLength(1);
-    expect(container.querySelector('.border-yellow-200\\/90')?.textContent).toBe('확인해 주세요Check permissions');
+    expect(container.querySelectorAll('[data-highlight="recommend"]')).toHaveLength(1);
+    expect(container.querySelector('[data-highlight="regret"]')?.textContent).toBe('확인해 주세요Check permissions');
     expect(container.textContent).toContain('Outside장점이라는 제목Plain text');
   });
 
@@ -58,7 +58,7 @@ describe('ProductDescription', () => {
       );
     });
 
-    const card = container.querySelector('.border-leaf-200\\/90');
+    const card = container.querySelector('[data-highlight="recommend"]');
     expect(card?.querySelector(listTag)?.outerHTML).toBe(list);
     expect(container.querySelectorAll('li')).toHaveLength(5);
     expect(container.querySelectorAll('li:not(ul > li):not(ol > li)')).toHaveLength(0);
@@ -73,17 +73,17 @@ describe('ProductDescription', () => {
       root?.render(<ProductDescription.ViewComponent description={`<h2>Limitations</h2>${quote}<p>Outside</p>`} />);
     });
 
-    const card = container.querySelector('.border-yellow-200\\/90');
+    const card = container.querySelector('[data-highlight="regret"]');
     expect(card?.querySelector('blockquote')?.outerHTML).toBe(quote);
     expect(card?.textContent).toBe('LimitationsContextBeforeFirstSecondAfter');
     expect(container.textContent).toBe('LimitationsContextBeforeFirstSecondAfterOutside');
   });
 
   it.each([
-    ['<h2>추천한다면</h2>', 'leaf'],
-    ['<h3>아쉽다면</h3>', 'yellow'],
-    ['<h2><strong>Recommended\nif</strong></h2>', 'leaf'],
-    ['<h3>Things to<br>consider</h3>', 'yellow'],
+    ['<h2>추천한다면</h2>', 'recommend'],
+    ['<h3>아쉽다면</h3>', 'regret'],
+    ['<h2><strong>Recommended\nif</strong></h2>', 'recommend'],
+    ['<h3>Things to<br>consider</h3>', 'regret'],
   ])('recognizes a top-level heading %s without losing content', (heading, color) => {
     act(() => {
       root?.render(
@@ -93,7 +93,7 @@ describe('ProductDescription', () => {
       );
     });
 
-    const card = container.querySelector(`.border-${color}-200\\/90`);
+    const card = container.querySelector(`[data-highlight="${color}"]`);
     expect(card?.querySelector('h2,h3')?.outerHTML).toBe(heading);
     expect(card?.textContent).toContain('DetailsItem');
     expect(card?.textContent).not.toContain('Outside');
@@ -108,8 +108,8 @@ describe('ProductDescription', () => {
       );
     });
 
-    expect(container.querySelector('.border-leaf-200\\/90')?.textContent).toBe('ProsBenefit');
-    expect(container.querySelector('.border-yellow-200\\/90')?.textContent).toBe('ConsTradeoff');
+    expect(container.querySelector('[data-highlight="recommend"]')?.textContent).toBe('ProsBenefit');
+    expect(container.querySelector('[data-highlight="regret"]')?.textContent).toBe('ConsTradeoff');
     expect(container.textContent).toBe('ProsBenefitOutsideConsTradeoffSummaryEnd');
     expect(container.querySelectorAll('hr')).toHaveLength(1);
   });
@@ -128,7 +128,7 @@ describe('ProductDescription', () => {
     expect(container.textContent).toBe('Plain & safeText linkProsQuoted');
     expect(container.querySelector('script,[onclick],a[href]')).toBeNull();
     expect(container.querySelector('blockquote h2')?.textContent).toBe('Pros');
-    expect(container.querySelector('.border-leaf-200\\/90')).toBeNull();
+    expect(container.querySelector('[data-highlight="recommend"]')).toBeNull();
   });
 
   it('renders an editor-authored link in a section with its label and full destination', () => {
@@ -138,7 +138,7 @@ describe('ProductDescription', () => {
       );
     });
 
-    const link = container.querySelector('.border-leaf-200\\/90 a');
+    const link = container.querySelector('[data-highlight="recommend"] a');
     expect(link?.getAttribute('href')).toBe('https://example.org/help?os=ios&from=guide');
     expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link?.textContent).toBe('설치 가이드');
@@ -166,7 +166,7 @@ describe('ProductDescription', () => {
       root?.render(<ProductDescription.ViewComponent description={htmlWithByline} />);
     });
 
-    const regretCard = container.querySelector('.border-yellow-200\\/90');
+    const regretCard = container.querySelector('[data-highlight="regret"]');
     expect(regretCard).not.toBeNull();
     expect(regretCard?.textContent).toContain('무료 플랜 용량 제한');
     expect(regretCard?.textContent).not.toContain('총평: 그럼에도 불구하고 도입 가치가 충분합니다.');

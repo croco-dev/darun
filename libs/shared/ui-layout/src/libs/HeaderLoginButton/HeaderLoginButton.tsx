@@ -25,10 +25,7 @@ export const HeaderLoginButton = bind(
 
     if (isLoading) {
       return (
-        <div
-          className="h-8 w-14 animate-pulse rounded-xl bg-surface-200 motion-reduce:animate-none"
-          aria-hidden="true"
-        />
+        <div className="h-8 w-14 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" aria-hidden="true" />
       );
     }
 
@@ -41,7 +38,7 @@ export const HeaderLoginButton = bind(
           type="button"
           kind="text"
           size="sm"
-          className="min-h-10 pointer-fine:min-h-0 select-none whitespace-nowrap active:scale-[0.98] motion-reduce:transform-none"
+          className="min-h-10 pointer-fine:min-h-0 select-none whitespace-nowrap"
           onClick={isLoggedIn ? logout : login}
           disabled={pendingAction !== null}
           aria-busy={pendingAction !== null}

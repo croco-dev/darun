@@ -51,7 +51,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
               variant="shadow"
               color="primary"
               size="md"
-              className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+              className="motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
             >
               <span className="whitespace-nowrap">다시 시도 / Try again</span>
             </Button>
