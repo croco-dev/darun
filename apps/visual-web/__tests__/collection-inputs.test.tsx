@@ -234,7 +234,7 @@ it('첫 항목과 함께 쓴 메모를 컬렉션에서 검색해 원본을 찾�
   await act(async () => {
     render(<SaveButton item={item} />);
   });
-  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 저장' }));
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
   fireEvent.change(screen.getByRole('textbox', { name: '새 컬렉션 이름' }), { target: { value: '결제 참고' } });
   fireEvent.change(screen.getByRole('textbox', { name: '메모 (선택)' }), {
     target: { value: '  입력란 아래 오류 안내  ' },
@@ -243,7 +243,11 @@ it('첫 항목과 함께 쓴 메모를 컬렉션에서 검색해 원본을 찾�
   expect(persisted()).toMatchObject([{ name: '결제 참고', items: [{ ...item, memo: '입력란 아래 오류 안내' }] }]);
 
   cleanup();
-  render(<Collections />);
+  render(
+    <ToastProvider>
+      <Collections />
+    </ToastProvider>
+  );
   const search = screen.getByRole('searchbox', { name: '컬렉션 항목 검색' });
   for (const query of ['아래 오류', '결제 확인', '합성 상점']) {
     fireEvent.change(search, { target: { value: query } });
@@ -265,7 +269,11 @@ it('메모 쓰기가 실패하면 입력을 남겨 두고, 다시 저장해 빈 
     })
   );
   await act(async () => {
-    render(<Collections />);
+    render(
+      <ToastProvider>
+        <Collections />
+      </ToastProvider>
+    );
     window.dispatchEvent(new Event('focus'));
   });
   fireEvent.click(screen.getByRole('button', { name: '결제 확인 메모 수정' }));
@@ -310,7 +318,11 @@ it('다른 탭이 항목을 다시 담으며 쓴 메모를 확인한 뒤에만 �
 
   saveTabMemo('기존 메모');
   await act(async () => {
-    render(<Collections />);
+    render(
+      <ToastProvider>
+        <Collections />
+      </ToastProvider>
+    );
     window.dispatchEvent(new Event('focus'));
   });
   fireEvent.click(screen.getByRole('button', { name: '결제 확인 메모 수정' }));
@@ -338,7 +350,11 @@ it('마지막 항목을 제거하고 검색어를 지워도 검색창에 포커�
     })
   );
   await act(async () => {
-    render(<Collections />);
+    render(
+      <ToastProvider>
+        <Collections />
+      </ToastProvider>
+    );
     window.dispatchEvent(new Event('focus'));
   });
   const search = screen.getByRole('searchbox', { name: '컬렉션 항목 검색' });

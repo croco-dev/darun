@@ -497,14 +497,14 @@ it.each(filterCases)('$label changes retain the applied query without submitting
 
 it('keeps the selected UI term explanation when there are no matching screenshots', async () => {
   const requests = mount('/?platform=IOS');
-  await screen.findByText(EMPTY_RESULTS);
+  await screen.findByText('조건에 맞는 결과가 없어요.');
   const element = screen.getByRole('combobox', { name: 'UI 요소' });
 
   fireEvent.change(element, { target: { value: 'BOTTOM_SHEET' } });
   await screen.findByRole('heading', { name: '바텀시트' });
   expect(screen.getByText(/화면 아래쪽에 붙어/)).toBeTruthy();
   expect(screen.getByText(/모달 방식으로도 열 수/)).toBeTruthy();
-  await screen.findByText(EMPTY_RESULTS);
+  await screen.findByText('조건에 맞는 결과가 없어요.');
   expect(requests.at(-1)?.variables).toEqual({ ...variables, platform: 'IOS', uiElements: ['BOTTOM_SHEET'] });
 
   for (const [value, label] of [
