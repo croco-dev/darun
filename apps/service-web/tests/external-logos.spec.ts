@@ -56,7 +56,8 @@ for (const width of [390, 1280]) {
         await expect(cloudinary.first()).toBeVisible();
         await expect(cloudinary.first()).toHaveAttribute('srcset', /_next\/image/);
       }
-      if (path.includes('/compare/')) await expect(logos).toHaveCount(2);
+      // The comparison shows each product's logo once, in the table header.
+      if (path.includes('/compare/')) await expect(logos).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({
         path: test.info().outputPath(`${path.split('/')[2]}-${width}.png`),
