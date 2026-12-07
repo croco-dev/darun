@@ -953,11 +953,15 @@ function resultClient(readIds = () => screenshotResultIds, requests: Array<Recor
         const { after, before, first } = operation.variables;
         requests.push({ after, before });
         const ids = readIds();
-        const start = after ? ids.indexOf(String(after)) + 1 : 0;
+        const position = (id: string) => {
+          const [kind, order] = id.split('-');
+          return Number(order) / (kind === 'between' ? 10 : 1);
+        };
+        const following = after ? ids.filter(id => position(id) > position(String(after))) : ids;
         const selected =
           operation.operationName === 'VisualScreenshotsBeforeOnDetail'
-            ? ids.slice(0, ids.indexOf(String(before))).slice(-Number(first))
-            : ids.slice(start, start + Number(first));
+            ? ids.filter(id => position(id) < position(String(before))).slice(-Number(first))
+            : following.slice(0, Number(first));
         observer.next({
           data: {
             visualScreenshots: {
@@ -965,8 +969,8 @@ function resultClient(readIds = () => screenshotResultIds, requests: Array<Recor
               pageInfo: {
                 endCursor: selected.at(-1),
                 startCursor: selected[0],
-                hasNextPage: start + selected.length < ids.length,
-                hasPreviousPage: start > 0,
+                hasNextPage: selected.length < following.length,
+                hasPreviousPage: Boolean(after),
               },
               edges: selected.map(id => ({
                 cursor: id,
@@ -1109,4 +1113,19 @@ it('페이지 경계를 건너는 동안 이미 확인한 페이지가 바뀌면
   await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
   expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
   expect(await resultLink('결과로 돌아가기')).toBeTruthy();
+});
+
+it('페이지 커서가 달라져도 이전에 본 카드의 원래 페이지를 확인한다', async () => {
+  const initial = Array.from({ length: 50 }, (_, index) => `pay-${index + 1}`);
+  let keys = initial;
+  mountScreenshotResults(resultClient(() => keys));
+  fireEvent.click(await resultLink('결제 화면 pay-24'));
+  const nextPage = await resultLink('다음 화면');
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
+
+  // Insert ahead of pay-24 and retire an unseen result. The count and second page stay the same.
+  keys = [...initial.slice(0, 23), 'between-235', ...initial.slice(23, -1)];
+  fireEvent.click(nextPage);
+  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-26');
+  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
 });

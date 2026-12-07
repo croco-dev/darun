@@ -11,7 +11,7 @@ import { Link } from '@darun/utils-router';
 import { useEffect, useState } from 'react';
 import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
 import {
-  matchesWitnessedResultPage,
+  readWitnessedResultPage,
   screenshotResultListHref,
   useScreenshotResultLink,
   useScreenshotResultPage,
@@ -68,23 +68,36 @@ async function getResultLinks(
     };
   }
 
+  function matchesSnapshot(page: Pick<ResultPage, 'ids' | 'nextId'> | null, expected: ResultPage) {
+    return (
+      page !== null &&
+      page.nextId === expected.nextId &&
+      page.ids.length === expected.ids.length &&
+      page.ids.every((entry, index) => entry === expected.ids[index])
+    );
+  }
+
+  async function resultTarget(target: string, fallback: ResultPage): Promise<ScreenshotResultTarget | undefined> {
+    const witnessed = readWitnessedResultPage(scope, target);
+    if (!witnessed) return { id: target, page: fallback };
+
+    // A reverse lookup can place the same screen in a different window if its old cursor moved.
+    const witnessedAfter = new URLSearchParams(witnessed.search).get('after');
+    const observed = witnessed.search === fallback.search ? fallback : await fetchPage(witnessedAfter);
+    if (matchesSnapshot(observed, witnessed)) {
+      return { id: target, page: witnessed };
+    }
+  }
+
   function otherPageTarget(ids: string[], cursor: string | null, nextId: string | null, target: string) {
     const destination = new URLSearchParams(current.search);
     if (cursor === null) destination.delete('after');
     else destination.set('after', cursor);
-    const page = { ...current, search: destination.toString(), ids, nextId };
-    return matchesWitnessedResultPage(scope, page) ? { id: target, page } : undefined;
+    return resultTarget(target, { ...current, search: destination.toString(), ids, nextId });
   }
 
   const page = await fetchPage(after);
-  if (
-    !page ||
-    page.nextId !== current.nextId ||
-    page.ids.length !== current.ids.length ||
-    page.ids.some((entry, i) => entry !== current.ids[i])
-  ) {
-    return {};
-  }
+  if (!page || !matchesSnapshot(page, current)) return {};
 
   const index = page.ids.indexOf(id);
   const previousId = page.ids[index - 1];
@@ -94,7 +107,7 @@ async function getResultLinks(
     ids.length > 0 && new Set(ids).size === ids.length && ids.every(entry => !activeIds.has(entry));
 
   async function findPrevious() {
-    if (previousId) return { id: previousId, page: current };
+    if (previousId) return resultTarget(previousId, current);
     if (!page?.startCursor || !after) return;
     const { data } = await client.query({
       ...queryOptions,
@@ -114,7 +127,7 @@ async function getResultLinks(
   }
 
   async function findNext() {
-    if (nextId) return { id: nextId, page: current };
+    if (nextId) return resultTarget(nextId, current);
     if (!page?.nextId || !page.endCursor || page.endCursor === after) return;
     const next = await fetchPage(page.endCursor);
     if (next && next.ids[0] === page.nextId && isAdjacentPage(next.ids)) {
@@ -157,7 +170,13 @@ function Navigation({ page, id, scope }: { page: ResultPage; id: string; scope: 
 
   return (
     <nav aria-label="검색 결과 탐색" className="flex flex-wrap items-center gap-2" aria-busy={links === null}>
-      <Link href={screenshotResultListHref(page.search, id)} className={linkClassName} prefetch={false} scroll={false}>
+      <Link
+        href={screenshotResultListHref(page.search, id)}
+        className={linkClassName}
+        prefetch={false}
+        scroll={false}
+        data-sentry-block=""
+      >
         결과로 돌아가기
       </Link>
       {links?.previous && <ResultLink target={links.previous} label="이전 화면" scope={scope} />}

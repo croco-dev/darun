@@ -34,16 +34,18 @@ const RESULT_KEY_PATTERN = /^[0-9a-f-]{36}$/i;
 const noServerResult = () => null;
 const subscribeToResult = () => () => undefined;
 
-function witnessedPageKey(scope: string, page: ResultPage) {
-  return `${RESULT_CONTEXT_KEY}${scope}:${page.search}`;
+function witnessedScreenKey(scope: string, id: string) {
+  return `${RESULT_CONTEXT_KEY}${scope}:screen:${id}`;
 }
 
-export function matchesWitnessedResultPage(scope: string, page: ResultPage): boolean {
+export function readWitnessedResultPage(scope: string, id: string): ResultPage | null {
   try {
-    const expected = window.sessionStorage.getItem(witnessedPageKey(scope, page));
-    return expected === null || expected === JSON.stringify(page);
+    const key = window.sessionStorage.getItem(witnessedScreenKey(scope, id));
+    const raw = key && window.sessionStorage.getItem(RESULT_CONTEXT_KEY + key);
+    const context = raw ? readScreenshotResultContext(raw, id) : null;
+    return context?.scope === scope ? context.page : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -51,9 +53,13 @@ function rememberScreenshotResult(page: ResultPage, existingScope?: string): str
   try {
     const key = crypto.randomUUID();
     const scope = existingScope ?? key;
-    if (!matchesWitnessedResultPage(scope, page)) return null;
-    window.sessionStorage.setItem(witnessedPageKey(scope, page), JSON.stringify(page));
     window.sessionStorage.setItem(RESULT_CONTEXT_KEY + key, JSON.stringify({ scope, page }));
+    for (const id of page.ids) {
+      const witness = witnessedScreenKey(scope, id);
+      if (window.sessionStorage.getItem(witness) === null) {
+        window.sessionStorage.setItem(witness, key);
+      }
+    }
     return key;
   } catch {
     return null;
