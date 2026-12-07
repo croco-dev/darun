@@ -22,6 +22,7 @@ export function ExplorerShell({
   state,
   hero,
   searchForm,
+  filterDescription,
   skeleton,
   grid,
   resourceName,
@@ -32,6 +33,7 @@ export function ExplorerShell({
   state: ExplorerShellState;
   hero?: ReactNode;
   searchForm: ReactNode;
+  filterDescription?: ReactNode;
   skeleton: ReactNode;
   grid: ReactNode;
   resourceName: string;
@@ -43,6 +45,7 @@ export function ExplorerShell({
     <div className="flex w-full min-w-0 flex-col gap-4">
       {hero}
       {searchForm}
+      {filterDescription}
       {state.queryLengthError ? (
         <div role="alert" className="rounded-xl bg-surface-50 px-6 py-12 text-center">
           <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">
