@@ -19,6 +19,7 @@ import {
   type ResearchEvidence,
   type ResearchSource,
 } from '../ProductResearchSection/ResearchFieldEvidence';
+import { AdoptedFeatureEvidenceComparison } from './AdoptedFeatureEvidenceComparison';
 import { suggestFeatureMatches, type FeatureText } from './suggestFeatureMatches';
 
 const WORKSPACE = gql`
@@ -222,12 +223,14 @@ function AppliedEvidence({ applied }: { applied: Applied }) {
 }
 
 function FeatureComparison({
+  slug,
   job,
   features,
   canApply,
   busy,
   onApply,
 }: {
+  slug: string;
   job: NonNullable<Workspace['job']>;
   features: Workspace['features'];
   canApply: boolean;
@@ -354,6 +357,16 @@ function FeatureComparison({
                 ))}
               </select>
             </label>
+            {current && (
+              <AdoptedFeatureEvidenceComparison
+                key={current.id}
+                slug={slug}
+                jobId={job.id}
+                featureId={current.id}
+                proposal={feature}
+                sources={sources}
+              />
+            )}
           </fieldset>
         );
       })}
@@ -387,7 +400,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
   const { data, error, loading, refetch, startPolling, stopPolling } = useQuery<
     { adminProductFeatureResearch: Workspace | null },
     { slug: string; jobId?: string }
-  >(WORKSPACE, { variables: { slug, jobId }, fetchPolicy: 'network-only' });
+  >(WORKSPACE, { variables: { slug, jobId }, fetchPolicy: 'no-cache' });
   const [start, startState] = useMutation<
     { requestProductFeatureResearch: { id: string } },
     { input: { productId: string; requestId: string; officialUrl: string } }
@@ -550,6 +563,7 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
             {job?.status === 'completed' && !applied && (
               <FeatureComparison
                 key={job.id}
+                slug={slug}
                 job={job}
                 features={workspace.features}
                 canApply={workspace.canApply && !error}

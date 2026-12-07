@@ -15,7 +15,7 @@ export async function readLatestAppliedFeatureResearch(tx: ProductSourceTransact
   return row;
 }
 
-export function readAdoptedFeatureResearchSources(row: ProductResearchJobRow) {
+export function readAdoptedFeatureResearchSources(row: Pick<ProductResearchJobRow, 'resultJson' | 'refreshChanges'>) {
   const draft = parseProductResearchResult(row.resultJson);
   if (!draft || !Array.isArray(draft.sources) || !row.refreshChanges) {
     throw new Error('Invalid persisted feature research evidence');

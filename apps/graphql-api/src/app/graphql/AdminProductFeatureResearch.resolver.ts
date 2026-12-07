@@ -73,6 +73,15 @@ class ProductFeatureResearchApplication {
   sources: ResearchSourceGraph[];
 }
 
+@ObjectType('ProductFeatureResearchAdoptedEvidence')
+class ProductFeatureResearchAdoptedEvidence {
+  @Field(() => [ResearchAnchorGraph])
+  anchors: ResearchAnchorGraph[];
+
+  @Field(() => [ResearchSourceGraph])
+  sources: ResearchSourceGraph[];
+}
+
 @ObjectType('ProductFeatureResearchWorkspace')
 class ProductFeatureResearchWorkspace {
   @Field(() => ID)
@@ -138,6 +147,25 @@ export class AdminProductFeatureResearchResolver {
       ...workspace,
       job: workspace.job ? toProductResearchJobGraph(workspace.job) : null,
     };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => ProductFeatureResearchAdoptedEvidence, { name: 'adminProductFeatureAdoptedEvidence', nullable: true })
+  adoptedEvidence(
+    @Arg('slug', () => String) slug: string,
+    @Arg('jobId', () => ID) jobId: string,
+    @Arg('featureId', () => ID) featureId: string
+  ): Promise<ProductFeatureResearchAdoptedEvidence | null> {
+    if (
+      !slug ||
+      slug.length > 100 ||
+      slug.includes('\0') ||
+      !/^[\w-]{1,64}$/.test(jobId) ||
+      !/^[\w-]{1,26}$/.test(featureId)
+    ) {
+      throw productInvalidArgs('서비스와 조사 작업을 다시 확인해 주세요.');
+    }
+    return this.research.readAdoptedEvidence(slug, jobId, featureId);
   }
 
   @Authorized([AuthRole.Admin])
