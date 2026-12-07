@@ -11,6 +11,7 @@ import { Link } from '@darun/utils-router';
 import { useEffect, useState } from 'react';
 import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
 import {
+  matchesWitnessedResultPage,
   screenshotResultListHref,
   useScreenshotResultLink,
   useScreenshotResultPage,
@@ -37,6 +38,7 @@ async function getResultLinks(
   client: ApolloClient,
   current: ResultPage,
   id: string,
+  scope: string,
   signal: AbortSignal
 ): Promise<ResultLinks> {
   const params = new URLSearchParams(current.search);
@@ -70,7 +72,8 @@ async function getResultLinks(
     const destination = new URLSearchParams(current.search);
     if (cursor === null) destination.delete('after');
     else destination.set('after', cursor);
-    return { id: target, page: { ...current, search: destination.toString(), ids, nextId } };
+    const page = { ...current, search: destination.toString(), ids, nextId };
+    return matchesWitnessedResultPage(scope, page) ? { id: target, page } : undefined;
   }
 
   const page = await fetchPage(after);
@@ -129,8 +132,8 @@ async function getResultLinks(
 const linkClassName =
   'inline-flex min-h-11 items-center rounded-md border border-dark-150 bg-white px-3 text-sm font-medium text-dark-900 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60';
 
-function ResultLink({ target, label }: { target: ScreenshotResultTarget; label: string }) {
-  const link = useScreenshotResultLink(`/screenshots/${encodeURIComponent(target.id)}`, target.page);
+function ResultLink({ target, label, scope }: { target: ScreenshotResultTarget; label: string; scope: string }) {
+  const link = useScreenshotResultLink(`/screenshots/${encodeURIComponent(target.id)}`, target.page, { scope });
   return (
     <Link {...link} className={linkClassName}>
       {label}
@@ -138,32 +141,32 @@ function ResultLink({ target, label }: { target: ScreenshotResultTarget; label: 
   );
 }
 
-function Navigation({ page, id }: { page: ResultPage; id: string }) {
+function Navigation({ page, id, scope }: { page: ResultPage; id: string; scope: string }) {
   const client = useApolloClient();
   const [links, setLinks] = useState<ResultLinks | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    void getResultLinks(client, page, id, controller.signal)
+    void getResultLinks(client, page, id, scope, controller.signal)
       .catch(() => ({}))
       .then(result => {
         if (!controller.signal.aborted) setLinks(result);
       });
     return () => controller.abort();
-  }, [client, page, id]);
+  }, [client, page, id, scope]);
 
   return (
     <nav aria-label="검색 결과 탐색" className="flex flex-wrap items-center gap-2" aria-busy={links === null}>
       <Link href={screenshotResultListHref(page.search, id)} className={linkClassName} prefetch={false} scroll={false}>
         결과로 돌아가기
       </Link>
-      {links?.previous && <ResultLink target={links.previous} label="이전 화면" />}
-      {links?.next && <ResultLink target={links.next} label="다음 화면" />}
+      {links?.previous && <ResultLink target={links.previous} label="이전 화면" scope={scope} />}
+      {links?.next && <ResultLink target={links.next} label="다음 화면" scope={scope} />}
     </nav>
   );
 }
 
 export function ScreenshotResultNavigation({ id }: { id: string }) {
-  const { key, page } = useScreenshotResultPage(id);
-  return page ? <Navigation key={key} page={page} id={id} /> : null;
+  const { key, context } = useScreenshotResultPage(id);
+  return context ? <Navigation key={key} id={id} {...context} /> : null;
 }

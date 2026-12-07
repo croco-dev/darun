@@ -34,17 +34,37 @@ const RESULT_KEY_PATTERN = /^[0-9a-f-]{36}$/i;
 const noServerResult = () => null;
 const subscribeToResult = () => () => undefined;
 
-function rememberScreenshotResult(page: ResultPage): string | null {
+function witnessedPageKey(scope: string, page: ResultPage) {
+  return `${RESULT_CONTEXT_KEY}${scope}:${page.search}`;
+}
+
+export function matchesWitnessedResultPage(scope: string, page: ResultPage): boolean {
+  try {
+    const expected = window.sessionStorage.getItem(witnessedPageKey(scope, page));
+    return expected === null || expected === JSON.stringify(page);
+  } catch {
+    return false;
+  }
+}
+
+function rememberScreenshotResult(page: ResultPage, existingScope?: string): string | null {
   try {
     const key = crypto.randomUUID();
-    window.sessionStorage.setItem(RESULT_CONTEXT_KEY + key, JSON.stringify(page));
+    const scope = existingScope ?? key;
+    if (!matchesWitnessedResultPage(scope, page)) return null;
+    window.sessionStorage.setItem(witnessedPageKey(scope, page), JSON.stringify(page));
+    window.sessionStorage.setItem(RESULT_CONTEXT_KEY + key, JSON.stringify({ scope, page }));
     return key;
   } catch {
     return null;
   }
 }
 
-export function useScreenshotResultLink(detailHref: string, page: ResultPage | undefined, onOpen?: () => void) {
+export function useScreenshotResultLink(
+  detailHref: string,
+  page: ResultPage | undefined,
+  { scope, onOpen }: { scope?: string; onOpen?: () => void } = {}
+) {
   const navigate = useNavigate();
   return {
     href: detailHref,
@@ -62,7 +82,7 @@ export function useScreenshotResultLink(detailHref: string, page: ResultPage | u
             return;
           }
           onOpen?.();
-          const key = rememberScreenshotResult(page);
+          const key = rememberScreenshotResult(page, scope);
           if (!key) return;
           event.preventDefault();
           navigate(`${detailHref}?results=${key}`);
@@ -82,11 +102,11 @@ export function useScreenshotResultPage(id: string) {
     }
   }, [key]);
   const raw = useSyncExternalStore(subscribeToResult, readStoredResult, noServerResult);
-  const page = useMemo(() => (raw ? readScreenshotResultPage(raw, id) : null), [raw, id]);
-  return { key, page };
+  const context = useMemo(() => (raw ? readScreenshotResultContext(raw, id) : null), [raw, id]);
+  return { key, context };
 }
 
-function readScreenshotResultPage(raw: string, id: string): ResultPage | null {
+function readScreenshotResultContext(raw: string, id: string): { scope: string; page: ResultPage } | null {
   if (raw.length > 4000) return null;
   let value: unknown;
   try {
@@ -95,7 +115,11 @@ function readScreenshotResultPage(raw: string, id: string): ResultPage | null {
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const { search, ids, totalCount, nextId } = value as Partial<ResultPage>;
+  const { scope, page } = value as { scope?: unknown; page?: unknown };
+  if (typeof scope !== 'string' || !RESULT_KEY_PATTERN.test(scope) || typeof page !== 'object' || page === null) {
+    return null;
+  }
+  const { search, ids, totalCount, nextId } = page as Partial<ResultPage>;
   if (
     typeof search !== 'string' ||
     !Array.isArray(ids) ||
@@ -119,7 +143,7 @@ function readScreenshotResultPage(raw: string, id: string): ResultPage | null {
   ) {
     return null;
   }
-  return { search, ids, totalCount, nextId };
+  return { scope, page: { search, ids, totalCount, nextId } };
 }
 
 function isScreenshotId(value: unknown): value is string {

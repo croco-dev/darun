@@ -1090,3 +1090,23 @@ it('결과 수와 현재 페이지가 그대로여도 다음 페이지 첫 화�
   await go('/screenshots/pay-24');
   expect(screen.queryByRole('navigation', { name: '검색 결과 탐색' })).toBeNull();
 });
+
+it('페이지 경계를 건너는 동안 이미 확인한 페이지가 바뀌면 이전 링크로 새 순서를 받아들이지 않는다', async () => {
+  let keys = screenshotResultIds;
+  const go = mountScreenshotResults(resultClient(() => keys));
+  fireEvent.click(await resultLink('결제 화면 pay-24'));
+  const nextPage = await resultLink('다음 화면');
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
+  const originalDetail = window.location.pathname + window.location.search;
+
+  keys = [...screenshotResultIds.slice(0, 22), 'new-23', ...screenshotResultIds.slice(23)];
+  fireEvent.click(nextPage);
+  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-26');
+  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+
+  await go(originalDetail);
+  const navigation = await screen.findByRole('navigation', { name: '검색 결과 탐색' });
+  await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
+  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+  expect(await resultLink('결과로 돌아가기')).toBeTruthy();
+});

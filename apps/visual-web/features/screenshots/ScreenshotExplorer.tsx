@@ -62,10 +62,12 @@ function ScreenshotPreview({
 }) {
   const title = card.title || card.imageAlt || `${card.product.name} 스크린샷`;
   const detailHref = `/screenshots/${encodeURIComponent(card.id)}`;
-  const detailLink = useScreenshotResultLink(detailHref, resultPage, () => {
-    if (!resultPage) return;
-    const listHref = screenshotResultListHref(resultPage.search, card.id);
-    window.history.replaceState(window.history.state, '', listHref);
+  const detailLink = useScreenshotResultLink(detailHref, resultPage, {
+    onOpen: () => {
+      if (!resultPage) return;
+      const listHref = screenshotResultListHref(resultPage.search, card.id);
+      window.history.replaceState(window.history.state, '', listHref);
+    },
   });
   return (
     <div className="min-w-0">
