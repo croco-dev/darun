@@ -454,7 +454,7 @@ export function LlmJobListSection() {
                   key={typeFilter.value}
                   type="button"
                   onClick={() => setJobTypeFilter(typeFilter.value)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer select-none active:scale-95 motion-reduce:transform-none ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer select-none motion-reduce:transform-none ${
                     isActive ? 'bg-white text-dark-900 shadow-xs' : 'text-dark-500 hover:text-dark-800'
                   }`}
                 >
@@ -475,7 +475,7 @@ export function LlmJobListSection() {
                   key={filter.value}
                   type="button"
                   onClick={() => setStatusFilter(filter.value)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer select-none active:scale-95 motion-reduce:transform-none ${
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer select-none motion-reduce:transform-none ${
                     isActive
                       ? 'bg-dark-900 text-white font-semibold shadow-xs'
                       : 'text-dark-600 hover:bg-surface-100 hover:text-dark-900'
@@ -500,7 +500,7 @@ export function LlmJobListSection() {
             variant="base"
             color="secondary"
             onClick={() => void refetchAll()}
-            className="flex items-center gap-1.5 py-1.5 px-3 text-xs active:scale-[0.98] motion-reduce:transform-none"
+            className="flex items-center gap-1.5 py-1.5 px-3 text-xs motion-reduce:transform-none"
           >
             <RefreshCw
               size={13}
@@ -728,7 +728,7 @@ export function LlmJobListSection() {
                             color="secondary"
                             onClick={() => void handleRetry(job)}
                             disabled={isRetrying}
-                            className="inline-flex items-center gap-1 py-1 px-2.5 text-xs text-cherry-700 border-cherry-200 hover:bg-cherry-50 hover:border-cherry-300 font-semibold active:scale-[0.98] motion-reduce:transform-none"
+                            className="inline-flex items-center gap-1 py-1 px-2.5 text-xs text-cherry-700 border-cherry-200 hover:bg-cherry-50 hover:border-cherry-300 font-semibold motion-reduce:transform-none"
                           >
                             <RotateCw
                               size={11}
@@ -764,7 +764,6 @@ export function LlmJobListSection() {
               size="sm"
               onClick={() => void loadMore()}
               disabled={translationLoading || descriptionLoading}
-              className="active:scale-[0.98] motion-reduce:transform-none"
             >
               <span className="whitespace-nowrap">더 보기 (+100건)</span>
             </Button>
@@ -830,7 +829,7 @@ export function LlmJobListSection() {
                 color="secondary"
                 size="sm"
                 onClick={() => copyToClipboard(selectedErrorJob.error || '', '에러 내용이')}
-                className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+                className="flex items-center gap-1.5 motion-reduce:transform-none"
               >
                 <Copy size={13} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">에러 복사</span>
@@ -843,7 +842,6 @@ export function LlmJobListSection() {
                   color="secondary"
                   size="sm"
                   onClick={() => setSelectedErrorJob(null)}
-                  className="active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">닫기</span>
                 </Button>
@@ -859,7 +857,7 @@ export function LlmJobListSection() {
                       setSelectedErrorJob(null);
                       void handleRetry(job);
                     }}
-                    className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+                    className="flex items-center gap-1.5 motion-reduce:transform-none"
                   >
                     <RotateCw size={13} className="shrink-0" aria-hidden="true" />
                     <span className="whitespace-nowrap">지금 재시도</span>

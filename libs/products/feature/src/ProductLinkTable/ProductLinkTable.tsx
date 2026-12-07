@@ -170,13 +170,7 @@ function ProductLinkRows({
       <AdminErrorState
         error={error}
         action={
-          <Button
-            type="button"
-            onClick={refreshLinks}
-            variant="contained"
-            color="primary"
-            className="active:scale-[0.98] motion-reduce:transform-none"
-          >
+          <Button type="button" onClick={refreshLinks} variant="contained" color="primary">
             다시 시도
           </Button>
         }

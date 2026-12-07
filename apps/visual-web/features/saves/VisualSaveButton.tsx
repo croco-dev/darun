@@ -127,7 +127,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
         disabled={disabled}
         aria-pressed={pressed}
         aria-busy={busy}
-        className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
+        className="min-h-11 motion-reduce:transform-none"
       >
         <Bookmark size={16} className={cn('shrink-0', pressed && 'fill-current')} aria-hidden="true" />
         <span className="whitespace-nowrap">{label}</span>

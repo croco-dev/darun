@@ -239,7 +239,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                               aria-label={`단계 ${stepNumber}로 이동`}
                               aria-current={isActive ? 'step' : undefined}
                               className={cn(
-                                'flex w-16 flex-col items-center gap-1 rounded-xl border-2 bg-background p-1 transition active:scale-95 motion-reduce:transform-none motion-reduce:transition-none sm:w-20',
+                                'flex w-16 flex-col items-center gap-1 rounded-xl border-2 bg-background p-1 transition motion-reduce:transform-none motion-reduce:transition-none sm:w-20',
                                 focusRingClassName,
                                 isActive ? 'border-foreground' : 'border-transparent hover:border-border-strong'
                               )}
@@ -336,7 +336,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                   size="sm"
                   onClick={() => goToPreviousStep?.()}
                   disabled={!goToPreviousStep}
-                  className="min-h-11 flex-1 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-11 flex-1 motion-reduce:transform-none"
                 >
                   <ChevronLeft size={16} className="shrink-0" aria-hidden="true" />
                   <span className="whitespace-nowrap">이전</span>
@@ -349,7 +349,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                   size="sm"
                   onClick={() => goToNextStep?.()}
                   disabled={!goToNextStep}
-                  className="min-h-11 flex-1 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-11 flex-1 motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">다음</span>
                   <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
@@ -379,7 +379,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
             variant="contained"
             color="primary"
             size="md"
-            className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
+            className="min-h-11 motion-reduce:transform-none"
           >
             <span className="whitespace-nowrap">이 서비스의 플로우</span>
           </Button>

@@ -147,7 +147,6 @@ const EditProductDescriptionForm = bind(
             type="button"
             variant="contained"
             color="secondary"
-            className="active:scale-[0.98] motion-reduce:transform-none"
             onClick={onCancel}
             disabled={loading || imageUploading}
           >
@@ -158,7 +157,6 @@ const EditProductDescriptionForm = bind(
           type="submit"
           variant="contained"
           color="primary"
-          className="active:scale-[0.98] motion-reduce:transform-none"
           disabled={
             !descriptionReady ||
             loading ||

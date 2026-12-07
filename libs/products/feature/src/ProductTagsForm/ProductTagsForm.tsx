@@ -82,7 +82,7 @@ export const ProductTagsForm = bind(
               type="button"
               onClick={() => removeTag(index)}
               disabled={isBusy}
-              className="text-dark-400 hover:text-dark-700 rounded-md p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center transition-colors active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-dark-900/40 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="text-dark-400 hover:text-dark-700 rounded-md p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center transition-colors motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-dark-900/40 disabled:opacity-50 disabled:cursor-not-allowed"
               title={`${tag || `태그 ${index + 1}`} 제거`}
               aria-label={`${tag || `태그 ${index + 1}`} 제거`}
             >
@@ -105,13 +105,7 @@ export const ProductTagsForm = bind(
           <Button variant="contained" color="secondary" type="button" onClick={addTag} disabled={isBusy}>
             태그 추가
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            disabled={isBusy}
-            className="active:scale-[0.98] motion-reduce:transform-none"
-          >
+          <Button type="submit" variant="contained" color="primary" disabled={isBusy}>
             {isSaving ? '저장 중...' : '저장'}
           </Button>
         </div>

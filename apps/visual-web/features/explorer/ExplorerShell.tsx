@@ -97,7 +97,7 @@ export function ExplorerShell({
                 color="primary"
                 size="sm"
                 onClick={() => state.retry()}
-                className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
+                className="min-h-11 motion-reduce:transform-none"
               >
                 <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">다시 시도</span>
@@ -127,7 +127,7 @@ export function ExplorerShell({
                   color="secondary"
                   size="sm"
                   onClick={() => state.onClearFilters()}
-                  className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
+                  className="min-h-11 motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">검색·필터 초기화</span>
                 </Button>

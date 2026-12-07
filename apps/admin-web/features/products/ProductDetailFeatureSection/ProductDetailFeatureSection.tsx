@@ -59,7 +59,6 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
                 variant="contained"
                 color="secondary"
                 size="sm"
-                className="active:scale-[0.98] motion-reduce:transform-none"
               >
                 <span className="whitespace-nowrap">새 기능 추가</span>
               </Button>

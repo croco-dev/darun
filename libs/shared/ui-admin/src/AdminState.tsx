@@ -335,7 +335,7 @@ export function AdminErrorState({
                     type="button"
                     onClick={handleCopy}
                     aria-disabled={copy.status === 'pending'}
-                    className="text-2xs px-2 py-0.5 rounded border border-dark-200 bg-white hover:bg-surface-200 text-dark-700 transition active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40"
+                    className="text-2xs px-2 py-0.5 rounded border border-dark-200 bg-white hover:bg-surface-200 text-dark-700 transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40"
                   >
                     {copy.status === 'copied' ? '복사 완료!' : '오류 내용 복사'}
                   </button>

@@ -23,22 +23,10 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           error={error}
           action={
             <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="contained"
-                color="primary"
-                onClick={() => reset()}
-                className="active:scale-[0.98] motion-reduce:transform-none"
-              >
+              <Button type="button" variant="contained" color="primary" onClick={() => reset()}>
                 다시 시도
               </Button>
-              <Button
-                as={Link}
-                href="/"
-                variant="contained"
-                color="secondary"
-                className="active:scale-[0.98] motion-reduce:transform-none"
-              >
+              <Button as={Link} href="/" variant="contained" color="secondary">
                 대시보드로 이동
               </Button>
             </div>

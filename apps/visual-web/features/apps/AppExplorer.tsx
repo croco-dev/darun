@@ -86,7 +86,7 @@ const View = (props: AppExplorerState) => {
               variant="contained"
               color="primary"
               size="md"
-              className="min-h-12 shrink-0 rounded-2xl active:scale-[0.98] motion-reduce:transform-none"
+              className="min-h-12 shrink-0 rounded-2xl motion-reduce:transform-none"
             >
               <span className="whitespace-nowrap">검색</span>
             </Button>

@@ -24,7 +24,7 @@ export function CopyLinkButton({ getUrl }: { getUrl?: () => string }) {
       onClick={copy}
       aria-label="링크 복사"
       title="링크 복사"
-      className="min-h-11 min-w-11 px-0 sm:px-0 active:scale-[0.98] motion-reduce:transform-none"
+      className="min-h-11 min-w-11 px-0 sm:px-0 motion-reduce:transform-none"
     >
       <Link2 size={18} className="shrink-0" aria-hidden="true" />
     </Button>

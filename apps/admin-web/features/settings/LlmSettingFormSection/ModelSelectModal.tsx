@@ -250,7 +250,7 @@ export function ModelSelectModal({
               type="button"
               onClick={() => void fetchModels()}
               disabled={isLoading}
-              className="flex items-center gap-1 text-dark-700 hover:text-dark-900 font-medium px-2 py-0.5 rounded hover:bg-dark-200 transition disabled:opacity-50 select-none active:scale-95 motion-reduce:transform-none"
+              className="flex items-center gap-1 text-dark-700 hover:text-dark-900 font-medium px-2 py-0.5 rounded hover:bg-dark-200 transition disabled:opacity-50 select-none motion-reduce:transform-none"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
@@ -305,7 +305,7 @@ export function ModelSelectModal({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`min-h-[32px] inline-flex items-center text-xs px-2.5 py-1 rounded-full border transition font-medium select-none active:scale-95 motion-reduce:transform-none ${
+                className={`min-h-[32px] inline-flex items-center text-xs px-2.5 py-1 rounded-full border transition font-medium select-none motion-reduce:transform-none ${
                   isSelected
                     ? 'bg-dark-900 text-white border-dark-900'
                     : 'bg-white hover:bg-surface-100 text-dark-700 border-dark-200'
@@ -354,7 +354,7 @@ export function ModelSelectModal({
               <button
                 type="button"
                 onClick={() => void fetchModels()}
-                className="mt-2 text-xs font-medium text-cherry-900 bg-cherry-100 hover:bg-cherry-200 px-2.5 py-1 rounded transition active:scale-95 motion-reduce:transform-none"
+                className="mt-2 text-xs font-medium text-cherry-900 bg-cherry-100 hover:bg-cherry-200 px-2.5 py-1 rounded transition motion-reduce:transform-none"
               >
                 다시 시도
               </button>
@@ -397,7 +397,7 @@ export function ModelSelectModal({
                     key={model.id}
                     type="button"
                     onClick={() => handleSelect(model.id)}
-                    className={`w-full text-left p-3 rounded-xl border transition flex flex-col gap-1.5 group active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 ${
+                    className={`w-full text-left p-3 rounded-xl border transition flex flex-col gap-1.5 group motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 ${
                       isCurrent
                         ? 'border-dark-900 bg-surface-50/70 ring-2 ring-dark-900/10'
                         : 'border-dark-200 bg-white hover:border-dark-400 hover:bg-surface-100/40'

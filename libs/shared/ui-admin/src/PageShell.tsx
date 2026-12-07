@@ -26,7 +26,7 @@ export function PageShell({ title, description, rightSide, children, onBack, bac
   );
 
   const backButtonClasses =
-    'inline-flex shrink-0 min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-2 text-dark-600 hover:bg-dark-100 hover:text-dark-900 transition active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40';
+    'inline-flex shrink-0 min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-2 text-dark-600 hover:bg-dark-100 hover:text-dark-900 transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40';
 
   return (
     <div className="w-full p-5">

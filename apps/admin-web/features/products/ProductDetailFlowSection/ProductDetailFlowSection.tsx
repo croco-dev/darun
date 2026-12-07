@@ -102,7 +102,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
             variant="contained"
             color="secondary"
             size="sm"
-            className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+            className="flex items-center gap-1.5 motion-reduce:transform-none"
           >
             <Plus size={16} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">플로 추가</span>
@@ -116,13 +116,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
           <AdminErrorState
             error={error}
             action={
-              <Button
-                type="button"
-                onClick={() => refetch()}
-                variant="contained"
-                color="secondary"
-                className="active:scale-[0.98] motion-reduce:transform-none"
-              >
+              <Button type="button" onClick={() => refetch()} variant="contained" color="secondary">
                 다시 시도
               </Button>
             }
@@ -138,7 +132,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
                 variant="contained"
                 color="secondary"
                 size="sm"
-                className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+                className="flex items-center gap-1.5 motion-reduce:transform-none"
               >
                 <Plus size={16} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">플로 추가</span>
@@ -248,7 +242,7 @@ function FlowCard({
       <div className="mt-2 flex items-center justify-end gap-1 px-1">
         <Link
           href={`/products/${encodeURIComponent(slug)}/flows/${encodeURIComponent(flow.id)}/edit`}
-          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           title="플로 수정"
           aria-label={`${flow.title} 플로 수정`}
         >
@@ -258,7 +252,7 @@ function FlowCard({
           type="button"
           onClick={() => onDelete(flow.title)}
           disabled={deleteDisabled}
-          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
+          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
           title={deleting ? '삭제 중...' : '플로 삭제'}
           aria-label={deleting ? `${flow.title} 삭제 중` : `${flow.title} 플로 삭제`}
         >

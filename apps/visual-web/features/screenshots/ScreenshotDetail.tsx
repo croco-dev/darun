@@ -138,7 +138,7 @@ const View = ({
             variant="contained"
             color="primary"
             size="md"
-            className="min-h-11 w-full active:scale-[0.98] motion-reduce:transform-none"
+            className="min-h-11 w-full motion-reduce:transform-none"
           >
             <span className="whitespace-nowrap">이 서비스의 화면 모두 보기</span>
           </Button>

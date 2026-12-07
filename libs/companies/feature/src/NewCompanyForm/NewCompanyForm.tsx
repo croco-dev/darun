@@ -58,25 +58,10 @@ export const NewCompanyForm = bind(
       </div>
 
       <AdminActions>
-        <Button
-          as={Link}
-          href="/companies"
-          variant="contained"
-          color="secondary"
-          size="md"
-          disabled={loading}
-          className="active:scale-[0.98] motion-reduce:transform-none"
-        >
+        <Button as={Link} href="/companies" variant="contained" color="secondary" size="md" disabled={loading}>
           <span className="select-none whitespace-nowrap">취소</span>
         </Button>
-        <Button
-          type="submit"
-          variant="contained"
-          color="primary"
-          size="md"
-          disabled={loading}
-          className="active:scale-[0.98] motion-reduce:transform-none"
-        >
+        <Button type="submit" variant="contained" color="primary" size="md" disabled={loading}>
           <span className="select-none whitespace-nowrap">{loading ? '저장 중...' : '저장'}</span>
         </Button>
       </AdminActions>
