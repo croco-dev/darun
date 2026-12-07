@@ -2,10 +2,10 @@
 
 import { gql, NetworkStatus } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
-import { ProductRelatedMagazinesDocument } from '@darun/provider-graphql';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { ProductRelatedMagazinesDocument } from '../../../../../../libs/__generated__/graphql';
 import { magazineArticlePath, publicPath, type PublicLocale } from '../../../../lib/seo/url';
 
 gql`
@@ -31,7 +31,7 @@ const pageSize = 6;
 const buttonClass =
   'self-start rounded-lg border border-dark-200 px-4 py-2 text-sm font-semibold focus-visible:outline-2';
 
-export function ProductMagazineSection({ productId, locale }: { productId: string; locale: PublicLocale }) {
+export function ProductMagazineSection({ productId, locale }: Readonly<{ productId: string; locale: PublicLocale }>) {
   const t = useTranslations('Magazine.relatedToProduct');
   const { data, error, fetchMore, refetch, networkStatus } = useQuery(ProductRelatedMagazinesDocument, {
     variables: { productId, first: pageSize },
@@ -109,11 +109,7 @@ export function ProductMagazineSection({ productId, locale }: { productId: strin
       )}
       {(error && !edges.length) || retrying ? (
         <>
-          {error && (
-            <p role="status" className="text-sm text-dark-700">
-              {t('failed')}
-            </p>
-          )}
+          {error && <output className="text-sm text-dark-700">{t('failed')}</output>}
           <button
             type="button"
             aria-disabled={retrying}
@@ -133,11 +129,7 @@ export function ProductMagazineSection({ productId, locale }: { productId: strin
         </>
       ) : (
         <>
-          {moreFailed && (
-            <p role="status" className="text-sm text-dark-700">
-              {t('moreFailed')}
-            </p>
-          )}
+          {moreFailed && <output className="text-sm text-dark-700">{t('moreFailed')}</output>}
           {cursor && (
             <button
               type="button"
