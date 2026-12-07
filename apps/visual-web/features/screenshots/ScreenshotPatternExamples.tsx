@@ -8,7 +8,7 @@ import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
 import { isScreenshotPatternExamplesSchemaMissing } from './screenshotDetailSchemaCompatibility';
 import { VISUAL_PLATFORM_LABELS, VISUAL_SCREEN_TYPE_LABELS } from './visualClassifications';
 
-export function ScreenshotPatternExamples({ screenshotId }: { screenshotId: string }) {
+export function ScreenshotPatternExamples({ screenshotId }: Readonly<{ screenshotId: string }>) {
   const { data, error } = useQuery(VisualScreenshotPatternExamplesDocument, {
     variables: { screenshotId },
     fetchPolicy: 'no-cache',
