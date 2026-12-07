@@ -37,7 +37,7 @@ export function RecentlyVotedProductList() {
   });
   const ranking = data?.recentlyVotedProducts;
 
-  if (loading) return <p role="status">{t('loading')}</p>;
+  if (loading) return <output className="block">{t('loading')}</output>;
 
   if (error || !ranking) {
     return (
@@ -76,7 +76,7 @@ export function RecentlyVotedProductList() {
           {t('empty')}
         </p>
       ) : (
-        <ol className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2" role="list">
+        <ol className="grid min-w-0 list-decimal grid-cols-1 gap-4 marker:text-transparent md:grid-cols-2">
           {ranking.entries.map(({ product, voteCount }, index) => (
             <li key={product.id} className="min-w-0">
               <Link

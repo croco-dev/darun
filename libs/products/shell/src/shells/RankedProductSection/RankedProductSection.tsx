@@ -40,9 +40,9 @@ export const RankedProductSection = ({ recent = false }: { recent?: boolean }) =
           {recent ? t('recent.back') : t('recent.link')}
         </Link>
         {recent ? (
-          <div role="region" aria-label={t('recent.title')} tabIndex={-1}>
+          <section aria-label={t('recent.title')} tabIndex={-1}>
             <RecentlyVotedProductList />
-          </div>
+          </section>
         ) : (
           <RankedProductList />
         )}

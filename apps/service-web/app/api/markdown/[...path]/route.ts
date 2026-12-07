@@ -1,9 +1,9 @@
 import { ApolloLink, Observable } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
-import { RecentlyVotedProductsOnRankingDocument } from '@darun/provider-graphql';
 import { getTranslations } from 'next-intl/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
+import { RecentlyVotedProductsOnRankingDocument } from '../../../../../../libs/__generated__/graphql';
 import { getClient } from '../../../../app/getServerClient';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
 import { collectMagazinePages } from '../../../../lib/magazines/collect-pages';

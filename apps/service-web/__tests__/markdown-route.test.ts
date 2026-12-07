@@ -301,6 +301,12 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       })
     );
   });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    getClient.mockReset();
+  });
 
   it('최근 추천 순위의 Markdown 형식에서 집계 기간과 기간 내 추천 수를 제공한다', async () => {
     const publicUrl = 'http://localhost/en/ranking/recent.md';
@@ -328,13 +334,6 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(response.status).toBe(status);
     expect(await response.text()).toContain(message);
   });
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
-    getClient.mockReset();
-  });
-
   it('상품 Markdown은 회사 이름을 다시 읽고 이전 응답을 공유 캐시에 보관하지 않는다', async () => {
     const before = await GET(...request(['ko', 'products', 'alpha']));
     expect(await before.text()).toContain('Alpha Labs');
