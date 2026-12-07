@@ -22,7 +22,7 @@ import { ProductRepositoryToken } from '@darun/products-domain';
 import { GetAlternativeProducts } from '@darun/recommendation-domain';
 import { SearchProduct } from '@darun/search-domain';
 import { TranslationService } from '@darun/translation-domain';
-import { ConnectionArgs } from '@darun/utils-apollo-server';
+import { ConnectionArgs, type GraphQLContext } from '@darun/utils-apollo-server';
 import {
   AuthRole,
   Connection,
@@ -33,7 +33,7 @@ import {
 } from '@darun/utils-apollo-server';
 import { GetVoteCount } from '@darun/voting-domain';
 import type { GraphQLResolveInfo } from 'graphql';
-import { Arg, Args, Authorized, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
+import { Arg, Args, Authorized, Ctx, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
 import { Inject, Service } from 'typedi';
 import { Feature } from './graphs/Feature';
 import { Link } from './graphs/Link';
@@ -241,9 +241,13 @@ export class ProductQueryResolver {
   public async recentlyVotedProducts(
     @Arg('first', () => Int) first: number,
     @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Ctx() context?: GraphQLContext,
     @Info() info?: GraphQLResolveInfo
   ): Promise<RecentlyVotedProducts> {
-    const { startsAt, endsAt, entries } = await this.getRecentlyVotedProductsUseCase.execute(first);
+    const { startsAt, endsAt, entries } = await this.getRecentlyVotedProductsUseCase.execute(
+      first,
+      context?.requestScope
+    );
     const products = await this.translateProducts(
       entries.map(entry => entry.product),
       locale,

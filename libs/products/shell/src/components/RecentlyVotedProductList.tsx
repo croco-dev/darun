@@ -43,7 +43,15 @@ export function RecentlyVotedProductList() {
     return (
       <div className="flex flex-col items-start gap-3">
         <p role="alert">{t('error')}</p>
-        <Button variant="contained" color="secondary" size="sm" onClick={() => void refetch().catch(() => {})}>
+        <Button
+          variant="contained"
+          color="secondary"
+          size="sm"
+          onClick={event => {
+            event.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+            void refetch().catch(() => {});
+          }}
+        >
           {t('retry')}
         </Button>
       </div>

@@ -25,7 +25,7 @@ export function registerRepositoryAliases(): void {
   });
   Container.set({
     id: RecentProductVotesToken,
-    factory: container => new PostgresqlRecentProductVotes(container.get(DrizzleToken)),
+    factory: (container: ContainerInstance) => new PostgresqlRecentProductVotes(container.get(DrizzleToken)),
   });
   Container.set({
     id: SearchProductVoteRepositoryToken,

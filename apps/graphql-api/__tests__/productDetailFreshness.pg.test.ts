@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ApolloServer } from '@apollo/server';
+import { ApolloServer, HeaderMap } from '@apollo/server';
 import {
   PostgresqlCategoryRepository,
   PostgresqlProductContentDraft,
@@ -97,6 +97,7 @@ import { AdminProductContentHistoryResolver } from '../src/app/graphql/AdminProd
 import { AdminProductPublishReviewFieldResolver } from '../src/app/graphql/AdminProductPublishReview.field.resolver';
 import { AdminProductPublishReviewQueryResolver } from '../src/app/graphql/AdminProductPublishReview.query.resolver';
 import { createGraphQLDescriptionPrecondition } from '../src/app/graphqlDescriptionPrecondition';
+import { createGraphQLContext } from '../src/functions/context';
 
 const { execute, graphql, print } = createRequire(`${process.cwd()}/package.json`)('graphql') as typeof GraphQL;
 const { ProductContentSyncRegistrarToken } = productContentSync;
@@ -2883,6 +2884,7 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
           container: { get: () => resolver },
         }),
         formatError: (formatted, error) => formatServerError(formatted, error, false),
+        allowBatchedHttpRequests: true,
       });
       const query = `query ($first: Int!) {
         recentlyVotedProducts(first: $first) {
@@ -2894,6 +2896,33 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
         expect(result.body.singleResult.errors).toBeUndefined();
         return result.body.singleResult.data?.recentlyVotedProducts;
+      };
+      const readBatch = async (): Promise<unknown> => {
+        const result = await server.executeHTTPGraphQLRequest({
+          context: async () =>
+            createGraphQLContext({
+              requestId: 'fixture',
+              authToken: undefined,
+              getAccountUseCase: { execute: vi.fn() } as never,
+            }),
+          httpGraphQLRequest: {
+            method: 'POST',
+            headers: new HeaderMap([['content-type', 'application/json']]),
+            search: '',
+            body: [
+              {
+                query: `{
+                  top: recentlyVotedProducts(first: 1) { entries { voteCount } }
+                  topTwo: recentlyVotedProducts(first: 2) { entries { voteCount } }
+                }`,
+              },
+              { query: '{ recentlyVotedProducts(first: 3) { entries { voteCount } } }' },
+            ],
+          },
+        });
+        if (result.body.kind !== 'complete') throw new Error('Expected a complete HTTP batch response');
+        expect(result.status ?? 200).toBe(200);
+        return JSON.parse(result.body.string);
       };
       try {
         await writer`set time zone 'Asia/Seoul'`;
@@ -2934,8 +2963,19 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         expect(invalidLimit.body).toMatchObject({
           singleResult: { errors: [{ message: '최근 추천 순위는 한 번에 1~100개까지 조회할 수 있습니다.' }] },
         });
+        const aggregation = vi.spyOn(ranking, 'findTop');
+        expect(await readBatch()).toEqual([
+          { data: { top: { entries: [{ voteCount: 3 }] }, topTwo: { entries: [{ voteCount: 3 }, { voteCount: 1 }] } } },
+          { data: { recentlyVotedProducts: { entries: [{ voteCount: 3 }, { voteCount: 1 }, { voteCount: 1 }] } } },
+        ]);
+        expect(aggregation).toHaveBeenCalledTimes(1);
+
         await writer`update products set visibility_paused = true where id in ('week-top', 'week-a', 'week-b')`;
-        expect(await read()).toMatchObject({ entries: [] });
+        expect(await readBatch()).toEqual([
+          { data: { top: { entries: [] }, topTwo: { entries: [] } } },
+          { data: { recentlyVotedProducts: { entries: [] } } },
+        ]);
+        expect(aggregation).toHaveBeenCalledTimes(2);
       } finally {
         await server.stop();
         await reader`reset time zone`;
