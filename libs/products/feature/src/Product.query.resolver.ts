@@ -59,6 +59,7 @@ const RECENT_PRODUCT_CURSOR_SCOPE = 'recent-products';
 const MAX_SITEMAP_LIMIT = 200;
 const MAX_SEARCH_RESULTS = 100;
 const MAX_VISUAL_APP_SUGGESTIONS = 8;
+const OTHER_COMPANY_PRODUCT_LIMIT = 4;
 
 function validateListLimit(first: number, max: number): number {
   const limit = first;
@@ -264,6 +265,21 @@ export class ProductQueryResolver {
   @Query(() => Int)
   public productsCount() {
     return this.getProductsCountUseCase.execute();
+  }
+
+  @Query(() => [Product], { name: 'otherCompanyProducts' })
+  public async otherCompanyProducts(
+    @Arg('slug', () => String) slug: string,
+    @Arg('companyId', () => ID) companyId: string,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Info() info?: GraphQLResolveInfo
+  ) {
+    const products = await this.productRepository.findOtherPublishedByCompany(
+      slug,
+      companyId,
+      OTHER_COMPANY_PRODUCT_LIMIT
+    );
+    return this.translateProducts(products, locale, selectsProductDescription(info));
   }
 
   @Query(() => [Product])

@@ -214,6 +214,15 @@ function getFixtureProduct(slug?: string) {
   if (slug === alternativeFixture.slug) return alternativeFixture;
   if (slug === legacyAlternativeFixture.slug) return legacyAlternativeFixture;
   if (slug === productWithDesignatedLink.slug) return productWithDesignatedLink;
+  if (slug === 'company-peer' || slug === 'company-anchor' || slug === 'company-retry') {
+    return {
+      ...nativeTouchProduct,
+      slug,
+      id: slug,
+      name: slug === 'company-peer' ? 'Company Peer' : 'Company Anchor',
+      ownedCompany: { __typename: 'Company', id: 'related-company', name: 'Fixture Studio' },
+    };
+  }
   return nativeTouchProduct;
 }
 
@@ -245,6 +254,28 @@ createServer((request, response) => {
   request.on('end', async () => {
     const { operationName, query, variables } = body ? JSON.parse(body) : {};
     response.setHeader('Content-Type', 'application/json');
+    if (operationName === 'OtherCompanyProducts') {
+      if (variables?.slug === 'company-retry') {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture peer lookup unavailable' }] }));
+        return;
+      }
+      const products =
+        variables?.slug === 'company-anchor' && variables?.companyId === 'related-company'
+          ? [
+              {
+                __typename: 'Product',
+                id: 'company-peer',
+                slug: 'company-peer',
+                name: variables.locale === 'ko' ? '같은 운영사 서비스' : 'Company Peer',
+                summary: variables.locale === 'ko' ? '같은 회사에서 만든 서비스입니다.' : 'Built by the same company.',
+                logoUrl: '/images/default-product-icon.svg',
+                tags: [],
+              },
+            ]
+          : [];
+      response.end(JSON.stringify({ data: { otherCompanyProducts: products } }));
+      return;
+    }
     if (variables?.slug === legacyAlternativeFixture.slug) {
       if (/\balternativeDetails\s*\{/.test(query ?? '')) {
         response.writeHead(400).end(
@@ -420,6 +451,12 @@ createServer((request, response) => {
             ],
           }
         : selectedProduct;
+    const searchResults =
+      variables?.query === 'company-retry-fixture'
+        ? [getFixtureProduct('company-retry')]
+        : variables?.query === 'section-retry-fixture'
+          ? [nativeTouchProduct]
+          : [];
     response.end(
       JSON.stringify({
         data: {
@@ -429,7 +466,7 @@ createServer((request, response) => {
               : companyDelayed
                 ? { ...product, ownedCompany: delayedCompany }
                 : product,
-          searchProducts: variables?.query === 'section-retry-fixture' ? [nativeTouchProduct] : [],
+          searchProducts: searchResults,
           categories: [],
           categoryBySlug: variables?.slug === homeCategory.slug ? homeCategory : null,
           productsByCategory: homeCategoryProducts,

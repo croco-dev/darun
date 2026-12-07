@@ -117,6 +117,7 @@
       "description": "We provide information about the company operating this service. Since it may differ from actual information, please use it for reference only.",
       "empty": "Company information is not registered yet.",
       "basicInfo": "Basic Information",
+      "otherProducts": "Other services from this company",
       "field": {
         "name": "Name",
         "status": "Status",

@@ -2,18 +2,22 @@ import 'reflect-metadata';
 import { PostgresqlCompanyRepository } from '@darun/companies-datasource';
 import { GetAllCompanies, GetCompany, SearchCompany } from '@darun/companies-domain';
 import { CompanyQueryResolver } from '@darun/companies-feature/server';
-import { PostgresqlProductRepository } from '@darun/products-datasource';
-import { GetProduct, GetPublishedProduct, RegisterProductCompany } from '@darun/products-domain';
+import { PostgresqlProductRepository, PostgresqlProductTagRepository } from '@darun/products-datasource';
+import { GetProduct, GetProductTags, GetPublishedProduct, RegisterProductCompany } from '@darun/products-domain';
 import { ProductMutationResolver, ProductQueryResolver } from '@darun/products-feature/server';
 import { DrizzleToken } from '@darun/provider-database';
+import { PostgresqlTranslationRepository } from '@darun/translation-datasource';
+import { TranslationService, computeSourceHash } from '@darun/translation-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import { print } from 'graphql';
 import postgres from 'postgres';
 import { Container } from 'typedi';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { OtherCompanyProductsDocument } from '../../../libs/__generated__/graphql';
 import { PostgresqlCompanyMerges } from '../src/adapters/PostgresqlCompanyMerges';
 import { AdminCompanyCorrectionsResolver } from '../src/app/graphql/AdminCompanyCorrections.resolver';
 import { AdminCompanyMergesResolver } from '../src/app/graphql/AdminCompanyMerges.resolver';
@@ -52,6 +56,12 @@ const publicProducts = `
   query {
     a: productBySlug(slug: "example-a") { id summary description ownedCompany { id name address startAt } }
     b: productBySlug(slug: "example-b") { id summary description ownedCompany { id name address startAt } }
+  }
+`;
+const otherCompanyProducts = `
+  query($slug: String!, $companyId: ID!) {
+    productBySlug(slug: $slug) { ownedCompany { id name } }
+    otherCompanyProducts(slug: $slug, companyId: $companyId) { slug }
   }
 `;
 const mergePreview = `
@@ -105,6 +115,9 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     const publicResolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
       getPublishedProductUseCase: new GetPublishedProduct(products),
       getCompanyUseCase,
+      getProductTagsUseCase: new GetProductTags(new PostgresqlProductTagRepository(db)),
+      productRepository: products,
+      translationService: new TranslationService(new PostgresqlTranslationRepository(db)),
     });
     const registerResolver = Object.assign(
       Object.create(ProductMutationResolver.prototype) as ProductMutationResolver,
@@ -163,6 +176,9 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     rawMergeErrors = [];
     await sql`delete from company_merges`;
     await sql`delete from company_corrections`;
+    await sql`delete from product_tags`;
+    await sql`delete from tags`;
+    await sql`delete from translations`;
     await sql`delete from products`;
     await sql`delete from companies`;
     await sql`insert into companies (id, name, address, type, start_at)
@@ -287,6 +303,100 @@ suite('회사 정정의 GraphQL 및 PostgreSQL 계약', () => {
     );
     expect((await run(olderCorrections, { id, beforeVersion: 1 })).data).toMatchObject({
       adminCompanyOlderCorrections: { corrections: [], hasMore: false },
+    });
+  });
+
+  it('공개 상세의 동일 회사 상품만 최근 발행순으로 최대 네 개 반환한다', async () => {
+    await sql`insert into companies (id, name, address, type)
+      values ('namesake', '기존 회사 이름', '', '')`;
+    await sql`insert into products (id, slug, name, summary, logo_url, owned_company_id, published_at, visibility_paused)
+      values ('c1', 'peer-1', 'Peer 1', '', '', ${id}, '2025-02-01', false),
+        ('c2', 'peer-2', 'Peer 2', '', '', ${id}, '2025-03-01', false),
+        ('c3', 'peer-3', 'Peer 3', '', '', ${id}, '2025-03-01', false),
+        ('c4', 'peer-4', 'Peer 4', '', '', ${id}, '2025-04-01', false),
+        ('draft', 'peer-draft', 'Draft peer', '', '', ${id}, null, false),
+        ('paused', 'peer-paused', 'Paused peer', '', '', ${id}, '2025-06-01', true),
+        ('unrelated', 'namesake-peer', 'Unrelated peer', '', '', 'namesake', '2025-06-01', false)`;
+    await sql`update products set published_at = '2025-07-01' where id = 'product-a'`;
+
+    const result = await run(otherCompanyProducts, { slug: 'example-a', companyId: id }, false);
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      productBySlug: { ownedCompany: { id, name: '기존 회사 이름' } },
+      otherCompanyProducts: [{ slug: 'peer-4' }, { slug: 'peer-2' }, { slug: 'peer-3' }, { slug: 'peer-1' }],
+    });
+
+    const namesake = await run(otherCompanyProducts, { slug: 'namesake-peer', companyId: id }, false);
+    expect(namesake.errors).toBeUndefined();
+    expect(namesake.data).toEqual({
+      productBySlug: { ownedCompany: { id: 'namesake', name: '기존 회사 이름' } },
+      otherCompanyProducts: [],
+    });
+
+    for (const slug of ['peer-draft', 'peer-paused', 'unknown']) {
+      const hidden = await run(otherCompanyProducts, { slug, companyId: id }, false);
+      expect(hidden.errors).toBeUndefined();
+      expect(hidden.data).toEqual({ productBySlug: null, otherCompanyProducts: [] });
+    }
+  });
+
+  it('회사를 병합하면 현재 연결에서 공개 상품을 읽고 이전 회사 ID를 거절한다', async () => {
+    const input = await prepareMerge();
+    const before = await run(otherCompanyProducts, { slug: 'example-a', companyId: id }, false);
+    expect(before.errors).toBeUndefined();
+    expect(before.data?.['otherCompanyProducts']).toEqual([{ slug: 'example-b' }]);
+    expect((await run(mergeCompanies, { input })).errors).toBeUndefined();
+    const stale = await run(otherCompanyProducts, { slug: 'example-a', companyId: id }, false);
+    expect(stale.errors).toBeUndefined();
+    expect(stale.data).toEqual({
+      productBySlug: { ownedCompany: { id: input.targetId, name: '대표 회사' } },
+      otherCompanyProducts: [],
+    });
+    await sql`update products set visibility_paused = false where id = 'product-target'`;
+    const merged = await run(otherCompanyProducts, { slug: 'example-a', companyId: input.targetId }, false);
+    expect(merged.errors).toBeUndefined();
+    expect(merged.data?.['otherCompanyProducts']).toEqual([{ slug: 'example-b' }, { slug: 'example-target' }]);
+
+    await sql`update products set visibility_paused = true where id in ('product-b', 'product-target')`;
+    const companyOnly = await run(otherCompanyProducts, { slug: 'example-a', companyId: input.targetId }, false);
+    expect(companyOnly.errors).toBeUndefined();
+    expect(companyOnly.data).toEqual({
+      productBySlug: { ownedCompany: { id: input.targetId, name: '대표 회사' } },
+      otherCompanyProducts: [],
+    });
+  });
+
+  it('웹의 실제 영어 카드 조회에서 번역 이름과 연결된 태그를 읽는다', async () => {
+    await sql`insert into tags (id, name, type) values ('peer-tag', '생산성', 'Simple')`;
+    await sql`insert into product_tags (id, product_id, tag_id) values ('peer-tag-link', 'product-b', 'peer-tag')`;
+    await new PostgresqlTranslationRepository(drizzle(sql)).upsert({
+      entityType: 'Product',
+      entityId: 'product-b',
+      locale: 'en',
+      field: 'name',
+      value: 'English Peer',
+      sourceHash: computeSourceHash('B'),
+      model: 'fixture',
+      promptVersion: 'fixture',
+    });
+
+    const result = await run(
+      print(OtherCompanyProductsDocument),
+      { slug: 'example-a', companyId: id, locale: 'en' },
+      false
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      otherCompanyProducts: [
+        {
+          id: 'product-b',
+          slug: 'example-b',
+          name: 'English Peer',
+          summary: 'B 요약',
+          logoUrl: '',
+          tags: [{ id: 'peer-tag', name: '생산성' }],
+        },
+      ],
     });
   });
 

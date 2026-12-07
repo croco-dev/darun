@@ -23,7 +23,7 @@ type ProductCardProps = {
   product: ProductFragment;
   rank?: number;
   href: string;
-  source: 'trending' | 'search-empty' | 'related' | 'recent' | 'search' | 'category' | 'compare';
+  source: 'trending' | 'search-empty' | 'related' | 'recent' | 'search' | 'category' | 'compare' | 'company';
   layoutId?: string;
   onClick?: () => void;
   onAuxClick?: MouseEventHandler<HTMLAnchorElement>;

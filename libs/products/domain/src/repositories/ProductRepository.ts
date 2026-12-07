@@ -28,6 +28,7 @@ export interface ProductRepository {
   findOneById(id: string): Promise<Product | null>;
   findOneFreshById(id: string): Promise<Product | null>;
   findPublishedOneBySlug(slug: string): Promise<Product | null>;
+  findOtherPublishedByCompany(slug: string, companyId: string, limit: number): Promise<Product[]>;
   findPublishedByCategoryId(categoryId: string, limit: number, afterId?: string): Promise<Product[]>;
   countPublishedByCategoryId(categoryId: string): Promise<number>;
   findVisualApps(params: {
