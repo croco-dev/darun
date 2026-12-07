@@ -1,6 +1,6 @@
 'use client';
 
-import { Breadcrumb, EmptyState } from '@darun/ui';
+import { Breadcrumb, EmptyState, LogoImage } from '@darun/ui';
 import { notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { SaveButton } from '../collections/SaveButton';
@@ -62,10 +62,14 @@ const View = (props: AppDetailState & { slug: string }) => {
     <div className="flex w-full min-w-0 flex-col gap-4 md:gap-6">
       <Breadcrumb ariaLabel="이동 경로" items={[{ label: '앱', href: '/apps' }, { label: detail.name }]} />
       <header className="flex min-w-0 items-center gap-3">
-        <img
-          src={detail.logoUrl || DEFAULT_ICON}
+        <LogoImage
+          src={detail.logoUrl}
+          fallbackSrc={DEFAULT_ICON}
+          fallbackLabel={detail.name}
           alt={`${detail.name} 로고`}
-          className="h-11 w-11 shrink-0 rounded-xl border border-border bg-muted object-cover"
+          width={44}
+          height={44}
+          className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-black/[0.06]"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-foreground [overflow-wrap:anywhere] [word-break:keep-all] md:text-2xl">
