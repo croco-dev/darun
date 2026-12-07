@@ -11,6 +11,7 @@ import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
 import { ScreenshotComparisons } from './ScreenshotComparisons';
 import { ScreenshotImage } from './ScreenshotImage';
+import { ScreenshotPatternExamples } from './ScreenshotPatternExamples';
 import { ScreenshotDetailState, InitialScreenshotDetail, useScreenshotDetail } from './useScreenshotDetail';
 import {
   UNCLASSIFIED_LABEL,
@@ -286,6 +287,10 @@ const View = ({
         </div>
 
         <ScreenshotComparisons key={id} screenshotId={id} />
+
+        {isVisualPlatformValue(platform) && isVisualScreenTypeValue(screenType) && (
+          <ScreenshotPatternExamples key={`pattern-examples-${id}`} screenshotId={id} />
+        )}
 
         <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
         {relatedScreenshots.length > 0 && (

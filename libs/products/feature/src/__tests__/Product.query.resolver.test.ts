@@ -173,6 +173,9 @@ const createProductScreenshotRepository = (): ProductScreenshotRepository => ({
     .fn<ProductScreenshotRepository['findManyVisualPublishedByFilterAndPageAndLimit']>()
     .mockResolvedValue([]),
   findVisualPublishedById: vi.fn<ProductScreenshotRepository['findVisualPublishedById']>().mockResolvedValue(null),
+  findVisualPublishedPatternExamples: vi
+    .fn<ProductScreenshotRepository['findVisualPublishedPatternExamples']>()
+    .mockResolvedValue([]),
   countVisualPublishedByFilter: vi
     .fn<ProductScreenshotRepository['countVisualPublishedByFilter']>()
     .mockResolvedValue(0),

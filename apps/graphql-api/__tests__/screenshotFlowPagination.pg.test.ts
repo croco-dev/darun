@@ -30,7 +30,7 @@ type RelatedFlowPage = {
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
 };
 
-suite('공개 화면의 연관 플로 쿼리', () => {
+suite('공개 화면 상세의 연관 조회', () => {
   let client: Sql;
   let server: ReturnType<typeof createServer>;
   const queries: { sql: string; params: unknown[] }[] = [];
@@ -174,5 +174,61 @@ suite('공개 화면의 연관 플로 쿼리', () => {
     }
     expect(queries).toHaveLength(5);
     expect(queries.every(query => !query.sql.includes('"product_flow_steps"'))).toBe(true);
+  });
+  it('공개 화면의 플랫폼과 유형이 같은 다른 앱 예시를 앱당 한 장만 반환한다', async () => {
+    await client`delete from product_screenshots where id like 'pattern-%'`;
+    await client`delete from products where id like 'pattern-%'`;
+    await client`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused) values
+      ('pattern-b', 'pattern-b', 'App B', '', '', now(), false),
+      ('pattern-c', 'pattern-c', 'App C', '', '', now(), false),
+      ('pattern-draft', 'pattern-draft', 'Draft app', '', '', null, false),
+      ('pattern-paused', 'pattern-paused', 'Paused app', '', '', now(), true)`;
+    await client`update product_screenshots set platform = 'IOS', screen_type = 'CHECKOUT' where id = ${screenshotId}`;
+    await client`insert into product_screenshots (id, product_id, image_url, image_alt, platform, screen_type) values
+      ('pattern-source-1', 'related-public', '/same.png', 'Same app', 'IOS', 'CHECKOUT'),
+      ('pattern-source-2', 'related-public', '/same.png', 'Same app', 'IOS', 'CHECKOUT'),
+      ('pattern-c-1', 'pattern-c', '/c.png', 'App C', 'IOS', 'CHECKOUT'),
+      ('pattern-c-2', 'pattern-c', '/android.png', 'Other platform', 'ANDROID', 'CHECKOUT'),
+      ('pattern-c-3', 'pattern-c', '/search.png', 'Other type', 'IOS', 'SEARCH'),
+      ('pattern-c-4', 'pattern-c', '/unknown.png', 'No type', 'IOS', null),
+      ('pattern-draft-1', 'pattern-draft', '/draft.png', 'Draft', 'IOS', 'CHECKOUT'),
+      ('pattern-paused-1', 'pattern-paused', '/paused.png', 'Paused', 'IOS', 'CHECKOUT')`;
+    await client`insert into product_screenshots (id, product_id, image_url, image_alt, platform, screen_type)
+      select 'pattern-z-' || lpad(i::text, 2, '0'), 'pattern-b', '/b.png', 'App B', 'IOS', 'CHECKOUT'
+      from generate_series(1, 9) i`;
+
+    async function readExamples(id: string) {
+      const result = await server.executeOperation({
+        query: `query($id: String!) {
+          visualScreenshotPatternExamples(screenshotId: $id) {
+            platform
+            screenType
+            screenshots { id product { name } }
+          }
+        }`,
+        variables: { id },
+      });
+      if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      const { errors, data } = result.body.singleResult;
+      expect(errors).toBeUndefined();
+      return data?.['visualScreenshotPatternExamples'];
+    }
+
+    expect(await readExamples(screenshotId)).toEqual({
+      platform: 'IOS',
+      screenType: 'CHECKOUT',
+      screenshots: [
+        { id: 'pattern-z-09', product: { name: 'App B' } },
+        { id: 'pattern-c-1', product: { name: 'App C' } },
+      ],
+    });
+    expect(await readExamples(emptyScreenshotId)).toBeNull();
+    expect(await readExamples('pattern-draft-1')).toBeNull();
+    expect(await readExamples('pattern-paused-1')).toBeNull();
+
+    await client`update products set visibility_paused = true where id = 'pattern-c'`;
+    expect(await readExamples(screenshotId)).toMatchObject({
+      screenshots: [{ id: 'pattern-z-09', product: { name: 'App B' } }],
+    });
   });
 });

@@ -67,6 +67,24 @@ gql`
   }
 `;
 
+gql`
+  query VisualScreenshotPatternExamples($screenshotId: String!) {
+    visualScreenshotPatternExamples(screenshotId: $screenshotId) {
+      platform
+      screenType
+      screenshots {
+        id
+        imageUrl
+        imageAlt
+        title
+        product {
+          name
+        }
+      }
+    }
+  }
+`;
+
 export const VISUAL_SCREENSHOT_DETAIL_RELATED_SIZE = 8;
 export const VISUAL_SCREENSHOT_DETAIL_RELATED_FETCH_SIZE = 9;
 

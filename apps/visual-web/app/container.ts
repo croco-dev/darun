@@ -5,13 +5,19 @@ import { HttpLink } from '@apollo/client/link/http';
 import { RetryLink } from '@apollo/client/link/retry';
 import { createTimeoutLink, getMissingGraphQLFields, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
-import { screenshotDetailSchemaCompatibility } from '../features/screenshots/screenshotDetailSchemaCompatibility';
+import {
+  isScreenshotPatternExamplesSchemaMissing,
+  screenshotDetailSchemaCompatibility,
+} from '../features/screenshots/screenshotDetailSchemaCompatibility';
 
 const httpErrorLink = new ErrorLink(({ error, operation }) => {
   if (
     operation.operationName === 'VisualScreenshotComparisons' &&
     getMissingGraphQLFields(error, 'Query', new Set(['visualScreenshotComparisons']))
   )
+    return;
+
+  if (operation.operationName === 'VisualScreenshotPatternExamples' && isScreenshotPatternExamplesSchemaMissing(error))
     return;
 
   if (CombinedGraphQLErrors.is(error)) {
