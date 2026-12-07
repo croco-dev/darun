@@ -269,6 +269,8 @@ export { GetProductsCount } from './usecases/GetProductsCount';
 export { GetProductTags } from './usecases/GetProductTags';
 export { GetPublishedProduct } from './usecases/GetPublishedProduct';
 export { GetRankedProducts } from './usecases/GetRankedProducts';
+export { GetRecentlyVotedProducts, RecentProductVotesToken } from './usecases/GetRecentlyVotedProducts';
+export type { RecentProductVotes } from './usecases/GetRecentlyVotedProducts';
 export { GetRecentProducts } from './usecases/GetRecentProducts';
 export { GetPublishedProductsForSitemap } from './usecases/GetPublishedProductsForSitemap';
 export { GetProductsByCategory } from './usecases/GetProductsByCategory';

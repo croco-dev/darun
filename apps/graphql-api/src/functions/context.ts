@@ -4,6 +4,7 @@ import { GraphQLError } from 'graphql';
 
 export type GraphQLContext = {
   requestId: string;
+  requestScope: object;
   authToken: string | undefined;
   clientIp?: string;
   getUserId: () => Promise<string | undefined>;
@@ -48,6 +49,8 @@ export function createGraphQLContext({
 
   return {
     requestId,
+    // Apollo shallow-copies context per operation, so batched operations share this scope.
+    requestScope: {},
     authToken,
     clientIp,
     getUserId: async () => {

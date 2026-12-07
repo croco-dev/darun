@@ -12,6 +12,7 @@ import {
   GetPublishedProduct,
   GetPublishedProductsForSitemap,
   GetRankedProducts,
+  GetRecentlyVotedProducts,
   GetRecentProducts,
   GetProductsByCategory,
   Product as DomainProduct,
@@ -21,7 +22,7 @@ import { ProductRepositoryToken } from '@darun/products-domain';
 import { GetAlternativeProducts } from '@darun/recommendation-domain';
 import { SearchProduct } from '@darun/search-domain';
 import { TranslationService } from '@darun/translation-domain';
-import { ConnectionArgs } from '@darun/utils-apollo-server';
+import { ConnectionArgs, type GraphQLContext } from '@darun/utils-apollo-server';
 import {
   AuthRole,
   Connection,
@@ -32,7 +33,7 @@ import {
 } from '@darun/utils-apollo-server';
 import { GetVoteCount } from '@darun/voting-domain';
 import type { GraphQLResolveInfo } from 'graphql';
-import { Arg, Args, Authorized, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
+import { Arg, Args, Authorized, Ctx, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
 import { Inject, Service } from 'typedi';
 import { Feature } from './graphs/Feature';
 import { Link } from './graphs/Link';
@@ -40,6 +41,7 @@ import { Product } from './graphs/Product';
 import { ManualAlternativeDescription, ProductAlternative } from './graphs/ProductAlternativeDescription';
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
 import { ProductConnection } from './graphs/ProductPagination';
+import { RecentlyVotedProducts } from './graphs/RecentlyVotedProducts';
 import { RecentProductPage } from './graphs/RecentProductPage';
 import { Screenshot, withAdminScreenshotScope } from './graphs/Screenshot';
 import { Tag } from './graphs/Tag';
@@ -76,6 +78,9 @@ function selectsProductDescription(info?: GraphQLResolveInfo, containers: string
 @Resolver(() => Product)
 @Service()
 export class ProductQueryResolver {
+  @Inject(() => GetRecentlyVotedProducts)
+  private readonly getRecentlyVotedProductsUseCase!: GetRecentlyVotedProducts;
+
   constructor(
     private readonly getRecentProductsUseCase: GetRecentProducts,
     private readonly getRankedProductsUseCase: GetRankedProducts,
@@ -230,6 +235,29 @@ export class ProductQueryResolver {
     });
     const translated = await this.translateProducts(products, locale, selectsProductDescription(info));
     return translated;
+  }
+
+  @Query(() => RecentlyVotedProducts, { name: 'recentlyVotedProducts' })
+  public async recentlyVotedProducts(
+    @Arg('first', () => Int) first: number,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Ctx() context?: GraphQLContext,
+    @Info() info?: GraphQLResolveInfo
+  ): Promise<RecentlyVotedProducts> {
+    const { startsAt, endsAt, entries } = await this.getRecentlyVotedProductsUseCase.execute(
+      first,
+      context?.requestScope
+    );
+    const products = await this.translateProducts(
+      entries.map(entry => entry.product),
+      locale,
+      selectsProductDescription(info, ['entries', 'product'])
+    );
+    return {
+      startsAt,
+      endsAt,
+      entries: products.map((product, index) => ({ product, voteCount: entries[index].voteCount })),
+    };
   }
 
   @Query(() => Product, { nullable: true })

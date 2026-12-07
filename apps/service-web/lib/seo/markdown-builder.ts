@@ -705,6 +705,8 @@ export function buildRankingMarkdown(params: {
     '',
     isKo ? '다른(darun)에서 집계한 인기 서비스 순위입니다.' : 'Rankings of popular software services on Darun.',
     '',
+    `[${isKo ? '최근 7일 추천 순위 보기' : 'View the last 7 days'}](${absolutePublicUrl(locale, '/ranking/recent')})`,
+    '',
   ];
 
   products.forEach((prod, index) => {
@@ -714,6 +716,44 @@ export function buildRankingMarkdown(params: {
     lines.push(`${rank}. [${markdownText(prod.name)}](${url})${summaryText}`);
   });
 
+  return lines.join('\n');
+}
+
+export function buildRecentRankingMarkdown({
+  locale,
+  title,
+  period,
+  entries,
+  empty,
+  back,
+  formatVotes,
+}: {
+  locale: PublicLocale;
+  title: string;
+  period: string;
+  entries: { product: { name: string; slug: string; summary?: string | null }; voteCount: number }[];
+  empty: string;
+  back: string;
+  formatVotes: (count: number) => string;
+}): string {
+  const lines = [
+    `# ${markdownText(title)}`,
+    '',
+    `Canonical URL: ${absolutePublicUrl(locale, '/ranking/recent')}`,
+    '',
+    escapeMarkdown(period),
+    '',
+    `[${markdownText(back)}](${absolutePublicUrl(locale, '/ranking')})`,
+    '',
+  ];
+  if (entries.length === 0) lines.push(markdownText(empty));
+  entries.forEach(({ product, voteCount }, index) => {
+    const destination = markdownDestination(absolutePublicUrl(locale, `/products/${encodeURIComponent(product.slug)}`));
+    const name = markdownText(product.name);
+    const link = destination ? `[${name}](${destination})` : name;
+    const summary = product.summary ? ` — ${markdownText(product.summary)}` : '';
+    lines.push(`${index + 1}. ${link} — ${markdownText(formatVotes(voteCount))}${summary}`);
+  });
   return lines.join('\n');
 }
 

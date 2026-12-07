@@ -1424,6 +1424,7 @@ type Query {
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentProductsPage(after: String, first: Int!, locale: String! = "ko"): RecentProductPage!
+  recentlyVotedProducts(first: Int!, locale: String! = "ko"): RecentlyVotedProducts!
   screenshotImageReplacementReview(id: ID!, productId: ID!): ScreenshotImageReplacementReview!
   searchCompanies(first: Int, query: String!): [Company!]!
   searchProducts(locale: String! = "ko", query: String!): [Product!]!
@@ -1455,6 +1456,17 @@ type Query {
 type RecentProductPage {
   nextCursor: String
   products: [Product!]!
+}
+
+type RecentlyVotedProduct {
+  product: Product!
+  voteCount: Int!
+}
+
+type RecentlyVotedProducts {
+  endsAt: DateTimeISO!
+  entries: [RecentlyVotedProduct!]!
+  startsAt: DateTimeISO!
 }
 
 input RecordAdminProductContentReviewInput {

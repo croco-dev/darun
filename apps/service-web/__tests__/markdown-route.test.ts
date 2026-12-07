@@ -1,6 +1,7 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
 import MarkdownIt from 'markdown-it';
+import { createTranslator } from 'next-intl';
 import { getRouteMatcher } from 'next/dist/shared/lib/router/utils/route-matcher';
 import { getRouteRegex } from 'next/dist/shared/lib/router/utils/route-regex';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
@@ -33,7 +34,16 @@ const matchMarkdownRoute = getRouteMatcher(getRouteRegex('/api/markdown/[...path
 const getClient = vi.mocked(serverGetClient);
 const realGetClient = getClient.getMockImplementation();
 vi.mock('next-intl/server', () => ({
-  getTranslations: async ({ locale, namespace }: { locale: string; namespace: 'Magazine.info' | 'Magazine.index' }) => {
+  getTranslations: async ({
+    locale,
+    namespace,
+  }: {
+    locale: string;
+    namespace: 'Magazine.info' | 'Magazine.index' | 'Ranking.recent';
+  }) => {
+    if (namespace === 'Ranking.recent') {
+      return createTranslator({ locale, messages: locale === 'en' ? en : ko, namespace });
+    }
     const messages = (locale === 'en' ? en : ko).Magazine;
     const copy = namespace === 'Magazine.info' ? messages.info : messages.index;
     return (key: keyof typeof copy) => copy[key];
@@ -202,8 +212,10 @@ describe('상품 문서 미들웨어', () => {
 
 describe('공개 Markdown route의 실행 스키마 계약', () => {
   let magazineListState: 'ready' | 'empty' | 'error' | 'many' | 'middle-error';
+  let rankingState: 'ready' | 'empty' | 'error';
   beforeEach(() => {
     magazineListState = 'ready';
+    rankingState = 'ready';
     failRelations = false;
     companyName = 'Alpha Labs';
     fieldReads.length = 0;
@@ -216,6 +228,15 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
           schema,
           validate: true,
           rootValue: {
+            recentlyVotedProducts: () => {
+              if (rankingState === 'error') throw new Error('fixture ranking query failure');
+              return {
+                startsAt: '2026-11-01T08:30:00.000Z',
+                endsAt: '2026-11-08T08:30:00.000Z',
+                entries:
+                  rankingState === 'empty' ? [] : [{ voteCount: 3, product: { ...product('alpha'), logoUrl: '' } }],
+              };
+            },
             productBySlug: ({ slug }: { slug: string }) => {
               if (slug === 'outage') throw new Error('fixture query failure');
               return slug === 'missing' ? null : product(slug);
@@ -287,6 +308,32 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     getClient.mockReset();
   });
 
+  it('최근 추천 순위의 Markdown 형식에서 집계 기간과 기간 내 추천 수를 제공한다', async () => {
+    const publicUrl = 'http://localhost/en/ranking/recent.md';
+    const rewrite = middleware(new NextRequest(publicUrl));
+    expect(rewrite.headers.get('x-middleware-rewrite')).toBe('http://localhost/api/markdown/en/ranking/recent');
+    expect(rewrite.headers.get('x-middleware-request-x-darun-sibling-md')).toBe('1');
+    const response = await GET(...request(['en', 'ranking', 'recent'], true));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/markdown');
+    expect(response.headers.get('link')).toBe('<https://www.darun.io/en/ranking/recent>; rel="canonical"');
+    const body = await response.text();
+    expect(body).toContain('2026-11-01T08:30:00.000Z – 2026-11-08T08:30:00.000Z');
+    expect(body).toContain('[Alpha 도구](https://www.darun.io/en/products/alpha) — 3 recommendations');
+  });
+
+  it.each([
+    ['empty', 200, '이 기간에 추천을 받은 공개 서비스가 없습니다.'],
+    ['error', 500, '일시적인 오류가 발생했습니다'],
+  ] as const)('최근 추천이 %s이면 해당 Markdown 응답을 반환한다', async (state, status, message) => {
+    rankingState = state;
+    const publicUrl = 'http://localhost/ko/ranking/recent';
+    const rewrite = middleware(new NextRequest(publicUrl, { headers: { Accept: 'text/markdown' } }));
+    expect(rewrite.headers.get('x-middleware-rewrite')).toBe('http://localhost/api/markdown/ko/ranking/recent');
+    const response = await GET(...request(['ko', 'ranking', 'recent']));
+    expect(response.status).toBe(status);
+    expect(await response.text()).toContain(message);
+  });
   it('상품 Markdown은 회사 이름을 다시 읽고 이전 응답을 공유 캐시에 보관하지 않는다', async () => {
     const before = await GET(...request(['ko', 'products', 'alpha']));
     expect(await before.text()).toContain('Alpha Labs');

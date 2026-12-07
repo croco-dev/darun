@@ -240,6 +240,18 @@
       "title": "No ranked services yet",
       "description": "There are no services to display right now. Browse services to discover more.",
       "button": "Explore Services"
+    },
+    "recent": {
+      "title": "Most Recommended in the Last 7 Days",
+      "description": "Public services ranked by recommendations received in the past seven days.",
+      "link": "View the last 7 days",
+      "back": "View overall ranking",
+      "period": "Period {period}",
+      "votes": "{count, plural, one {# recommendation} other {# recommendations}}",
+      "empty": "No public services received recommendations during this period.",
+      "loading": "Loading recent rankings.",
+      "error": "Could not load recent rankings.",
+      "retry": "Retry"
     }
   },
   "Magazine": {
