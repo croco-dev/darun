@@ -1,4 +1,4 @@
-import { Chip, formatDate, Sparkles } from '@darun/ui';
+import { Chip, formatDate } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useState } from 'react';
 
@@ -41,14 +41,10 @@ export const ArticleCard = ({
             width={640}
             height={360}
             onError={() => setFailedUri(thumbnailImageUri)}
-            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none"
+            className="h-full w-full object-cover"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center bg-surface-100 text-dark-400">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-150/80 bg-white/90 text-dark-400 shadow-2xs">
-              <Sparkles size={20} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
-            </div>
-          </div>
+          <div aria-hidden="true" className="h-full w-full bg-muted" />
         )}
       </div>
       <div className="flex flex-1 flex-col gap-2.5 p-4 md:p-5">
