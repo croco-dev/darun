@@ -11,6 +11,7 @@ import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotImage';
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
 import { VISUAL_PLATFORM_LABELS, VISUAL_FLOW_TYPE_LABELS } from './flowClassifications';
+import { flowComparisonHref } from './flowComparisonHref';
 import { stepSearch } from './stepSearch';
 import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDetail';
 
@@ -254,6 +255,13 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               <Link2 size={16} className="shrink-0" aria-hidden="true" />
               <span className="whitespace-nowrap">링크 복사</span>
             </Button>
+            <Link
+              href={flowComparisonHref(detail.id)}
+              prefetch={false}
+              className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-dark-700 underline underline-offset-4 focus-visible:outline-2"
+            >
+              같은 유형의 플로 비교
+            </Link>
             <span aria-live="polite" className="text-xs text-dark-600">
               {copyState === 'copied'
                 ? '링크를 복사했어요.'
