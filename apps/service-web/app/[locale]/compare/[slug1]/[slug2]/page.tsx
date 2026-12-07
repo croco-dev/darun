@@ -323,23 +323,19 @@ async function ComparisonAlternatives({
   first,
   currentPartnerId,
   locale,
-}: {
+}: Readonly<{
   pending: ReturnType<typeof readComparisonAlternatives>;
   first: Pick<ProductData, 'id' | 'name' | 'slug'>;
   currentPartnerId: string;
   locale: string;
-}) {
+}>) {
   const alternatives = await pending;
   const choices = alternatives?.filter(({ id }) => id !== first.id && id !== currentPartnerId);
   if (choices?.length === 0) return null;
 
   const t = await getTranslations({ locale, namespace: 'Compare.alternatives' });
   if (!choices) {
-    return (
-      <p role="status" className="text-sm text-dark-600">
-        {t('unavailable')}
-      </p>
-    );
+    return <output className="block text-sm text-dark-600">{t('unavailable')}</output>;
   }
 
   return (

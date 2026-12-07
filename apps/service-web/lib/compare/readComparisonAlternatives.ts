@@ -1,7 +1,6 @@
 import { gql, type ApolloClient } from '@apollo/client';
-import { ComparableProductAlternativesDocument } from '@darun/provider-graphql';
 
-gql`
+const comparableProductAlternatives = gql`
   query ComparableProductAlternatives($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
       comparableAlternativeIds
@@ -16,10 +15,17 @@ gql`
   }
 `;
 
+type ComparableProductAlternativesData = {
+  productBySlug: {
+    comparableAlternativeIds: string[];
+    alternativeDetails: { product: { id: string; name: string; slug: string } }[];
+  } | null;
+};
+
 export async function readComparisonAlternatives(client: ApolloClient, slug: string, locale: string) {
   try {
-    const { data } = await client.query({
-      query: ComparableProductAlternativesDocument,
+    const { data } = await client.query<ComparableProductAlternativesData>({
+      query: comparableProductAlternatives,
       variables: { slug, locale },
       fetchPolicy: 'no-cache',
       context: { timeout: 3000 },

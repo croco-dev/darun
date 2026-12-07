@@ -115,11 +115,7 @@ function ProductAlternativesContent({
         locale={locale}
         comparableIds={data?.productBySlug?.comparableAlternativeIds}
       />
-      {error && (
-        <p role="status" className="text-sm text-dark-600">
-          {t('list.comparisonUnavailable')}
-        </p>
-      )}
+      {error && <output className="block text-sm text-dark-600">{t('list.comparisonUnavailable')}</output>}
       <div className="flex justify-center pt-2">
         <Link
           href={`/${locale}/products/${encodeURIComponent(slug)}/alternatives`}

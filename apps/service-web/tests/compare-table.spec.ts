@@ -235,7 +235,7 @@ test('retains the current comparison while candidate lookup is pending and unava
     return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
   });
   await page.goto('/en/compare/legacy-compare/linked-editor', { waitUntil: 'commit' });
-  const unavailable = page.getByText('Other comparison options are unavailable.', { exact: true });
+  const unavailable = page.getByRole('status').filter({ hasText: 'Other comparison options are unavailable.' });
   const columns = page.getByRole('columnheader');
   await expect(columns).toHaveCount(2);
   await expect(columns.nth(0)).toHaveAccessibleName(productNames[1]);
