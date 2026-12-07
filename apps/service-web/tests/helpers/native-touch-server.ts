@@ -79,6 +79,18 @@ const homeCategory = {
   labelKo: '생산성 도구',
   labelEn: 'Productivity tools',
 };
+const designCategory = {
+  __typename: 'Category',
+  id: 'design',
+  slug: 'design-tools',
+  labelKo: '디자인 도구',
+  labelEn: 'Design tools',
+};
+const discoveryCategories = [
+  homeCategory,
+  designCategory,
+  { __typename: 'Category', id: 'empty', slug: 'empty-tools', labelKo: '빈 카테고리', labelEn: 'Empty category' },
+];
 const homeRecentProduct = { ...nativeTouchProduct, id: 'home-recent', slug: 'recent-fixture', name: 'Recent Fixture' };
 const compareProduct = {
   ...nativeTouchProduct,
@@ -448,7 +460,7 @@ createServer((request, response) => {
         JSON.stringify(
           homeScenario === 'category-error'
             ? { data: null, errors: [{ message: 'Fixture categories unavailable' }] }
-            : { data: { categories: [homeCategory] } }
+            : { data: { categories: [homeCategory, designCategory] } }
         )
       );
       return;
@@ -505,8 +517,11 @@ createServer((request, response) => {
                 : product,
           searchProducts: searchResults,
           categories: [],
-          categoryBySlug: variables?.slug === homeCategory.slug ? homeCategory : null,
-          productsByCategory: homeCategoryProducts,
+          categoryBySlug: discoveryCategories.find(category => category.slug === variables?.slug) ?? null,
+          productsByCategory:
+            variables?.slug === 'empty-tools'
+              ? { ...homeCategoryProducts, totalCount: 0, edges: [] }
+              : homeCategoryProducts,
           rankedProducts: operationName === 'TrendingProductsOnTrendingProductSection' ? [nativeTouchProduct] : [],
           recentProducts: [homeRecentProduct],
         },
