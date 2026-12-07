@@ -61,9 +61,9 @@ function ProductContentReviewView({
           </p>
           {error && (
             <Button
+              type="button"
               variant="contained"
               color="secondary"
-              type="button"
               size="sm"
               disabled={loading}
               onClick={retryDetail}
@@ -104,11 +104,16 @@ function ProductContentReviewView({
           {historyLoading ? (
             <p role="status">검토 이력 확인 중…</p>
           ) : historyError ? (
-            <Button variant="contained" color="secondary" type="button" size="sm" onClick={retryHistory}>
-              검토 이력 다시 조회
-            </Button>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <p role="alert" className="text-sm text-destructive">
+                검토 이력을 불러오지 못했습니다.
+              </p>
+              <Button type="button" variant="contained" color="secondary" size="sm" onClick={retryHistory}>
+                검토 이력 다시 조회
+              </Button>
+            </div>
           ) : records?.records.length ? (
-            <ul className="divide-y divide-dark-200">
+            <ul className="divide-y divide-border">
               {records.records.map(record => (
                 <li key={record.id} className="space-y-1 py-3 text-sm [overflow-wrap:anywhere]">
                   <p>
