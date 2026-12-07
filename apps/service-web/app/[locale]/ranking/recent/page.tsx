@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: t('title'),
     description: t('description'),
-    alternates: buildAlternates({ locale, pathname: '/ranking/recent' }),
+    alternates: buildAlternates({ locale, pathname: '/ranking/recent', includeMarkdownAlternate: true }),
   };
 }
 

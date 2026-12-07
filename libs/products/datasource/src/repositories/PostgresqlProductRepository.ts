@@ -2,7 +2,7 @@ import { companies, companyMerges } from '@darun/companies-datasource';
 import {
   PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS,
   type ProductRepository,
-  Product,
+  type Product,
   ProductScreenshot,
   ProductRepositoryToken,
   type RecentProductPosition,
@@ -28,6 +28,7 @@ import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 
 import { beginProductContentWrite } from './productContentSync';
+import { productFromRow } from './productFromRow';
 import { nextProductPresentationRevision } from './productPublicRevision';
 import { productPublishReviewToken } from './productPublishReviewToken';
 import { isProductSlugConflict } from './productSlugConflict';
@@ -200,12 +201,12 @@ export class PostgresqlProductRepository implements ProductRepository {
     return this.db.transaction(async tx => {
       const row = await lockProductSource(tx, id);
       if (reviewToken !== undefined && !reviewToken.startsWith(`${row.id}.`)) throw productPublishReviewChanged();
-      if (row.publishedAt) return this.mapper(row);
+      if (row.publishedAt) return productFromRow(row);
       if (reviewToken !== undefined && reviewToken !== productPublishReviewToken(row))
         throw productPublishReviewChanged();
 
       const finishContentWrite = await beginProductContentWrite(tx, id);
-      const product = this.mapper(row);
+      const product = productFromRow(row);
       product.publish();
       const [updated] = await tx
         .update(products)
@@ -214,7 +215,7 @@ export class PostgresqlProductRepository implements ProductRepository {
         .returning();
       if (!updated) throw productUpdateFailed();
       const checkpoint = await finishContentWrite();
-      return this.mapper({ ...updated, ...checkpoint });
+      return productFromRow({ ...updated, ...checkpoint });
     });
   }
 
@@ -241,7 +242,7 @@ export class PostgresqlProductRepository implements ProductRepository {
         .where(eq(products.id, id))
         .returning();
       if (!updated) throw productUpdateFailed();
-      return this.mapper(updated);
+      return productFromRow(updated);
     });
   }
 
@@ -253,7 +254,7 @@ export class PostgresqlProductRepository implements ProductRepository {
         .from(products)
         .where(eq(products.id, id))
         .limit(1)
-        .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
+        .then(rows => (rows[0] ? productFromRow(rows[0]) : null));
 
       if (!prevProduct) {
         throw productNotFound();
@@ -276,7 +277,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       }
 
       const checkpoint = await finishContentWrite();
-      return this.mapper({ ...updated[0], ...checkpoint });
+      return productFromRow({ ...updated[0], ...checkpoint });
     });
   }
 
@@ -316,7 +317,7 @@ export class PostgresqlProductRepository implements ProductRepository {
         .where(and(id ? gt(products.id, id) : undefined, pausedOnly ? eq(products.visibilityPaused, true) : undefined))
         .limit(limit)
         .orderBy(asc(products.id))
-        .then(rows => rows.map(row => this.mapper(row)))
+        .then(rows => rows.map(productFromRow))
     ).reverse();
   }
 
@@ -327,7 +328,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .where(and(id ? lt(products.id, id) : undefined, pausedOnly ? eq(products.visibilityPaused, true) : undefined))
       .limit(limit)
       .orderBy(desc(products.id))
-      .then(rows => rows.map(row => this.mapper(row)));
+      .then(rows => rows.map(productFromRow));
   }
 
   async findPublishedByAfterIdAndLimit(
@@ -348,7 +349,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       )
       .limit(limit)
       .orderBy(desc(products.id))
-      .then(rows => rows.map(row => this.mapper(row)));
+      .then(rows => rows.map(productFromRow));
   }
 
   async countAll(pausedOnly?: boolean): Promise<number> {
@@ -380,7 +381,7 @@ export class PostgresqlProductRepository implements ProductRepository {
             role: ProductLinkRole.official,
           });
         }
-        return this.mapper(product);
+        return productFromRow(product);
       });
     } catch (error) {
       if (isProductSlugConflict(error)) throw productSlugAlreadyExists();
@@ -402,7 +403,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .from(products)
       .where(eq(products.slug, slug))
       .limit(1)
-      .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
+      .then(rows => (rows[0] ? productFromRow(rows[0]) : null));
   }
 
   async findOneById(id: string): Promise<Product | null> {
@@ -421,7 +422,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .from(products)
       .where(and(eq(products.slug, slug), publicProduct))
       .limit(1)
-      .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
+      .then(rows => (rows[0] ? productFromRow(rows[0]) : null));
   }
 
   async findPublishedOneById(id: string): Promise<Product | null> {
@@ -446,7 +447,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .orderBy(...newestProductsFirst)
       .limit(limit);
 
-    return rows.map(row => this.mapper(row));
+    return rows.map(productFromRow);
   }
 
   async findTopNSortByPublishedAtDesc(n: number): Promise<Product[]> {
@@ -456,7 +457,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .where(publicProduct)
       .orderBy(...newestProductsFirst)
       .limit(n)
-      .then(rows => rows.map(row => this.mapper(row)));
+      .then(rows => rows.map(productFromRow));
   }
 
   async findRecentPublishedPage(limit: number, after?: RecentProductPosition) {
@@ -480,7 +481,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .orderBy(...newestProductsFirst)
       .limit(limit);
     return rows.map(({ cursorPublishedAt, ...row }) => ({
-      product: this.mapper(row),
+      product: productFromRow(row),
       position: { publishedAt: cursorPublishedAt, id: row.id },
     }));
   }
@@ -498,7 +499,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       )
       .orderBy(desc(products.id))
       .limit(limit)
-      .then(rows => rows.map(row => this.mapper(row)));
+      .then(rows => rows.map(productFromRow));
   }
 
   hasPublishedAlternatives(productId: string): Promise<boolean> {
@@ -540,7 +541,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       this.db.select({ value: count() }).from(products).where(filter),
     ]);
     return {
-      products: rows.map(row => this.mapper(row)),
+      products: rows.map(productFromRow),
       total: Number(totals[0]?.value ?? 0),
     };
   }
@@ -555,7 +556,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .select()
       .from(products)
       .where(and(visualAppEligibility, inArray(products.id, ids)));
-    return rows.map(row => this.mapper(row));
+    return rows.map(productFromRow);
   }
 
   async findVisualAppPreviews(productId: string): Promise<ProductScreenshot[]> {
@@ -577,7 +578,7 @@ export class PostgresqlProductRepository implements ProductRepository {
       .where(and(publicProduct, sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`))
       .orderBy(...newestProductsFirst)
       .limit(limit)
-      .then(rows => rows.map(row => this.mapper(row)));
+      .then(rows => rows.map(productFromRow));
   }
 
   private async findPublishedByIdsInternal(ids: readonly string[]): Promise<(Product | null)[]> {
@@ -592,7 +593,7 @@ export class PostgresqlProductRepository implements ProductRepository {
 
     const groupByDocs = keyBy(docs, doc => doc.id);
 
-    return ids.map(id => (groupByDocs[id] ? this.mapper(groupByDocs[id]) : null));
+    return ids.map(id => (groupByDocs[id] ? productFromRow(groupByDocs[id]) : null));
   }
 
   private async findByIdsInternal(ids: readonly string[]): Promise<(Product | null)[]> {
@@ -607,19 +608,6 @@ export class PostgresqlProductRepository implements ProductRepository {
 
     const groupByDocs = keyBy(docs, doc => doc.id);
 
-    return ids.map(id => (groupByDocs[id] ? this.mapper(groupByDocs[id]) : null));
-  }
-
-  private mapper<ProductType extends typeof products.$inferSelect | typeof products.$inferInsert>(
-    schema: ProductType
-  ): Product {
-    return new Product({
-      ...schema,
-      ownedCompanyId: schema.ownedCompanyId ?? undefined,
-      description: schema.description ?? undefined,
-      publishedAt: schema.publishedAt ?? undefined,
-      updatedAt: schema.updatedAt ?? undefined,
-      categoryIds: schema.categoryIds ?? [],
-    });
+    return ids.map(id => (groupByDocs[id] ? productFromRow(groupByDocs[id]) : null));
   }
 }

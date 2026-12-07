@@ -16,6 +16,8 @@ describe('buildSitemapEntries', () => {
     expect(urls).toContain(`${CANONICAL_ORIGIN}/en`);
     expect(urls).toContain(`${CANONICAL_ORIGIN}/ko/ranking`);
     expect(urls).toContain(`${CANONICAL_ORIGIN}/en/ranking`);
+    expect(urls).toContain(`${CANONICAL_ORIGIN}/ko/ranking/recent`);
+    expect(urls).toContain(`${CANONICAL_ORIGIN}/en/ranking/recent`);
     expect(urls).toContain(`${CANONICAL_ORIGIN}/ko/about`);
     expect(urls).toContain(`${CANONICAL_ORIGIN}/en/about`);
   });

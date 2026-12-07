@@ -68,6 +68,8 @@ export async function buildSitemapEntries(deps: SitemapDeps): Promise<MetadataRo
     addEntry('en', '', { changeFrequency: 'daily', priority: 1.0 });
     addEntry('ko', '/ranking', { changeFrequency: 'daily', priority: 0.9 });
     addEntry('en', '/ranking', { changeFrequency: 'daily', priority: 0.9 });
+    addEntry('ko', '/ranking/recent', { changeFrequency: 'daily', priority: 0.8 });
+    addEntry('en', '/ranking/recent', { changeFrequency: 'daily', priority: 0.8 });
     addEntry('ko', '/about', { changeFrequency: 'monthly', priority: 0.5 });
     addEntry('en', '/about', { changeFrequency: 'monthly', priority: 0.5 });
   }

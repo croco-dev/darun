@@ -1,14 +1,13 @@
 import { Inject, Service, Token } from 'typedi';
+import type { Product } from '../entities/Product';
 import { productInvalidArgs } from '../errors/productError';
-import type { ProductRepository } from '../repositories/ProductRepository';
-import { ProductRepositoryToken } from '../repositories/ProductRepository';
 import { SystemClock } from '../services/SystemClock';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_RECENT_RANKING_LIMIT = 100;
 
 export interface RecentProductVotes {
-  findTop(startsAt: Date, endsAt: Date, limit: number): Promise<{ productId: string; voteCount: number }[]>;
+  findTop(startsAt: Date, endsAt: Date, limit: number): Promise<{ product: Product; voteCount: number }[]>;
 }
 
 export const RecentProductVotesToken = new Token<RecentProductVotes>('RecentProductVotes');
@@ -20,8 +19,6 @@ export class GetRecentlyVotedProducts {
   constructor(
     @Inject(RecentProductVotesToken)
     private readonly votes: RecentProductVotes,
-    @Inject(ProductRepositoryToken)
-    private readonly products: ProductRepository,
     private readonly clock: SystemClock
   ) {}
 
@@ -32,13 +29,7 @@ export class GetRecentlyVotedProducts {
     const { startsAt, endsAt, candidates } = await (requestScope
       ? this.readPerRequest(requestScope)
       : this.readCandidates(limit));
-    const votes = candidates.slice(0, limit);
-    const products = await this.products.findPublishedByIds(votes.map(vote => vote.productId));
-    const entries = votes.flatMap(({ voteCount }, index) => {
-      const product = products[index];
-      return product ? [{ product, voteCount }] : [];
-    });
-    return { startsAt, endsAt, entries };
+    return { startsAt, endsAt, entries: candidates.slice(0, limit) };
   }
 
   private readPerRequest(scope: object) {

@@ -2874,7 +2874,7 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         nowMilliseconds: () => Date.parse('2026-11-08T08:30:00.000Z'),
       };
       const resolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
-        getRecentlyVotedProductsUseCase: new GetRecentlyVotedProducts(ranking, repository, clock),
+        getRecentlyVotedProductsUseCase: new GetRecentlyVotedProducts(ranking, clock),
         getRankedProductsUseCase: new GetRankedProducts(new PostgresqlVoteRepository(db), repository, clock),
       });
       const server = new ApolloServer({
@@ -2963,6 +2963,17 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         expect(invalidLimit.body).toMatchObject({
           singleResult: { errors: [{ message: '최근 추천 순위는 한 번에 1~100개까지 조회할 수 있습니다.' }] },
         });
+        const findTop = ranking.findTop.bind(ranking);
+        const publicationChange = vi.spyOn(ranking, 'findTop').mockImplementationOnce(async (...args) => {
+          const entries = await findTop(...args);
+          await writer`update products set visibility_paused = true where id = 'week-top'`;
+          return entries;
+        });
+        expect(await read(1)).toMatchObject({ entries: [{ voteCount: 3, product: { id: 'week-top' } }] });
+        expect(await read(1)).toMatchObject({ entries: [{ voteCount: 1, product: { id: 'week-a' } }] });
+        await writer`update products set visibility_paused = false where id = 'week-top'`;
+        publicationChange.mockRestore();
+
         const aggregation = vi.spyOn(ranking, 'findTop');
         expect(await readBatch()).toEqual([
           { data: { top: { entries: [{ voteCount: 3 }] }, topTwo: { entries: [{ voteCount: 3 }, { voteCount: 1 }] } } },

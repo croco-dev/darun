@@ -1,5 +1,6 @@
 import { ApolloLink, Observable } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { RecentlyVotedProductsOnRankingDocument } from '@darun/provider-graphql';
 import { getTranslations } from 'next-intl/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
@@ -17,6 +18,7 @@ import {
   buildProductAlternativesMarkdown,
   buildProductMarkdown,
   buildRankingMarkdown,
+  buildRecentRankingMarkdown,
 } from '../../../../lib/seo/markdown-builder';
 import {
   absolutePublicUrl,
@@ -341,6 +343,24 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         products: result.data?.rankedProducts ?? [],
       });
       return createResponse(body);
+    }
+
+    if (subPath.length === 2 && subPath[0] === 'ranking' && subPath[1] === 'recent') {
+      const { data } = await client.query({ query: RecentlyVotedProductsOnRankingDocument, variables: { locale } });
+      const ranking = data?.recentlyVotedProducts;
+      if (!ranking) throw new Error('Missing recent ranking');
+      const t = await getTranslations({ locale, namespace: 'Ranking.recent' });
+      return createResponse(
+        buildRecentRankingMarkdown({
+          locale,
+          title: t('title'),
+          period: t('period', { period: `${ranking.startsAt} – ${ranking.endsAt}` }),
+          entries: ranking.entries,
+          empty: t('empty'),
+          back: t('back'),
+          formatVotes: count => t('votes', { count }),
+        })
+      );
     }
 
     // 3. About route
