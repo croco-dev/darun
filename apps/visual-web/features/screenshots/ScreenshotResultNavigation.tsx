@@ -7,14 +7,15 @@ import {
   VisualScreenshotsOnExplorerDocument,
   type VisualScreenshotsOnExplorerQuery,
 } from '@darun/provider-graphql';
-import { Link, useSearchParams } from '@darun/utils-router';
-import { useEffect, useMemo, useState } from 'react';
+import { Link } from '@darun/utils-router';
+import { useEffect, useState } from 'react';
 import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
 import {
-  readScreenshotResultPage,
-  screenshotResultDetailHref,
   screenshotResultListHref,
+  useScreenshotResultLink,
+  useScreenshotResultPage,
   type ResultPage,
+  type ScreenshotResultTarget,
 } from './screenshotResultContext';
 import {
   mapEdgeToCard,
@@ -23,7 +24,7 @@ import {
   screenshotFilterVariables,
 } from './useScreenshotExplorer';
 
-type ResultLinks = { previous?: string; next?: string };
+type ResultLinks = { previous?: ScreenshotResultTarget; next?: ScreenshotResultTarget };
 
 function resultIds(edges: VisualScreenshotsOnExplorerQuery['visualScreenshots']['edges']) {
   return edges.flatMap(edge => {
@@ -65,11 +66,11 @@ async function getResultLinks(
     };
   }
 
-  function otherPageHref(ids: string[], cursor: string | null, nextId: string | null, target: string) {
+  function otherPageTarget(ids: string[], cursor: string | null, nextId: string | null, target: string) {
     const destination = new URLSearchParams(current.search);
     if (cursor === null) destination.delete('after');
     else destination.set('after', cursor);
-    return screenshotResultDetailHref(target, { ...current, search: destination.toString(), ids, nextId });
+    return { id: target, page: { ...current, search: destination.toString(), ids, nextId } };
   }
 
   const page = await fetchPage(after);
@@ -90,7 +91,7 @@ async function getResultLinks(
     ids.length > 0 && new Set(ids).size === ids.length && ids.every(entry => !activeIds.has(entry));
 
   async function findPrevious() {
-    if (previousId) return screenshotResultDetailHref(previousId, current);
+    if (previousId) return { id: previousId, page: current };
     if (!page?.startCursor || !after) return;
     const { data } = await client.query({
       ...queryOptions,
@@ -106,15 +107,15 @@ async function getResultLinks(
     const precedingPage = await fetchPage(priorAfter);
     const position = precedingPage?.ids.indexOf(target) ?? -1;
     if (!precedingPage || position < 0 || (precedingPage.ids[position + 1] ?? precedingPage.nextId) !== id) return;
-    return otherPageHref(precedingPage.ids, priorAfter, precedingPage.nextId, target);
+    return otherPageTarget(precedingPage.ids, priorAfter, precedingPage.nextId, target);
   }
 
   async function findNext() {
-    if (nextId) return screenshotResultDetailHref(nextId, current);
+    if (nextId) return { id: nextId, page: current };
     if (!page?.nextId || !page.endCursor || page.endCursor === after) return;
     const next = await fetchPage(page.endCursor);
     if (next && next.ids[0] === page.nextId && isAdjacentPage(next.ids)) {
-      return otherPageHref(next.ids, page.endCursor, next.nextId, next.ids[0]);
+      return otherPageTarget(next.ids, page.endCursor, next.nextId, next.ids[0]);
     }
   }
 
@@ -123,6 +124,18 @@ async function getResultLinks(
     findNext().catch(() => undefined),
   ]);
   return { previous, next };
+}
+
+const linkClassName =
+  'inline-flex min-h-11 items-center rounded-md border border-dark-150 bg-white px-3 text-sm font-medium text-dark-900 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60';
+
+function ResultLink({ target, label }: { target: ScreenshotResultTarget; label: string }) {
+  const link = useScreenshotResultLink(`/screenshots/${encodeURIComponent(target.id)}`, target.page);
+  return (
+    <Link {...link} className={linkClassName}>
+      {label}
+    </Link>
+  );
 }
 
 function Navigation({ page, id }: { page: ResultPage; id: string }) {
@@ -139,29 +152,18 @@ function Navigation({ page, id }: { page: ResultPage; id: string }) {
     return () => controller.abort();
   }, [client, page, id]);
 
-  const linkClassName =
-    'inline-flex min-h-11 items-center rounded-md border border-dark-150 bg-white px-3 text-sm font-medium text-dark-900 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60';
   return (
     <nav aria-label="검색 결과 탐색" className="flex flex-wrap items-center gap-2" aria-busy={links === null}>
       <Link href={screenshotResultListHref(page.search, id)} className={linkClassName} prefetch={false} scroll={false}>
         결과로 돌아가기
       </Link>
-      {links?.previous && (
-        <Link href={links.previous} className={linkClassName} prefetch={false}>
-          이전 화면
-        </Link>
-      )}
-      {links?.next && (
-        <Link href={links.next} className={linkClassName} prefetch={false}>
-          다음 화면
-        </Link>
-      )}
+      {links?.previous && <ResultLink target={links.previous} label="이전 화면" />}
+      {links?.next && <ResultLink target={links.next} label="다음 화면" />}
     </nav>
   );
 }
 
 export function ScreenshotResultNavigation({ id }: { id: string }) {
-  const raw = useSearchParams()?.get('results');
-  const page = useMemo(() => (raw ? readScreenshotResultPage(raw, id) : null), [raw, id]);
-  return page ? <Navigation key={raw} page={page} id={id} /> : null;
+  const { key, page } = useScreenshotResultPage(id);
+  return page ? <Navigation key={key} page={page} id={id} /> : null;
 }

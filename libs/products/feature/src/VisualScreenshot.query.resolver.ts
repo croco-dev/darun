@@ -95,7 +95,8 @@ export class VisualScreenshotQueryResolver {
     @Arg('first', () => Int, { defaultValue: 24 }) first?: number,
     @Arg('after', () => String, { nullable: true }) after?: string | null,
     @Arg('page', () => Int, { nullable: true }) page?: number | null,
-    @Arg('before', () => String, { nullable: true }) before?: string | null
+    @Arg('before', () => String, { nullable: true }) before?: string | null,
+    @Arg('displayableOnly', () => Boolean, { nullable: true }) displayableOnly?: boolean | null
   ): Promise<VisualScreenshotConnection> {
     const afterId = after ? decodeVisualScreenshotCursor(after) : undefined;
     const beforeId = before != null ? decodeVisualScreenshotCursor(before) : undefined;
@@ -115,6 +116,7 @@ export class VisualScreenshotQueryResolver {
       screenType: screenType ?? null,
       uiElements: uiElements ?? null,
       productSlug: productSlug ?? null,
+      displayableOnly,
       sort: resolvedSort,
       first: first ?? 24,
       afterId,

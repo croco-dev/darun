@@ -7,6 +7,8 @@ import { createTimeoutLink, getMissingGraphQLFields, shouldRetryOperation } from
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
 import {
   isScreenshotPatternExamplesSchemaMissing,
+  isLegacyScreenshotSearch,
+  screenshotSearchSchemaCompatibility,
   screenshotDetailSchemaCompatibility,
 } from '../features/screenshots/screenshotDetailSchemaCompatibility';
 
@@ -20,15 +22,7 @@ const httpErrorLink = new ErrorLink(({ error, operation }) => {
   if (operation.operationName === 'VisualScreenshotPatternExamples' && isScreenshotPatternExamplesSchemaMissing(error))
     return;
 
-  if (
-    operation.operationName === 'VisualScreenshotsBeforeOnDetail' &&
-    CombinedGraphQLErrors.is(error) &&
-    error.errors.length === 1 &&
-    error.errors[0]?.extensions?.['code'] === 'GRAPHQL_VALIDATION_FAILED' &&
-    error.errors[0]?.message === 'Unknown argument "before" on field "Query.visualScreenshots".'
-  ) {
-    return;
-  }
+  if (isLegacyScreenshotSearch(operation.operationName, error)) return;
 
   if (CombinedGraphQLErrors.is(error)) {
     error.errors.forEach(({ message, locations, path }) => {
@@ -65,6 +59,7 @@ const apolloClient = new ApolloClient({
     httpErrorLink,
     createTimeoutLink(),
     screenshotDetailSchemaCompatibility,
+    screenshotSearchSchemaCompatibility,
     httpLink,
   ]),
 });

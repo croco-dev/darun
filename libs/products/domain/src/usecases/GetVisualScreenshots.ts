@@ -21,6 +21,7 @@ type GetVisualScreenshotsArgs = {
   screenType?: string | null;
   uiElements?: readonly string[] | null;
   productSlug?: string | null;
+  displayableOnly?: boolean | null;
   sort?: VisualSort | null;
   first: number;
   afterId?: string;
@@ -67,6 +68,7 @@ function resolveFilter({
   screenType,
   uiElements,
   productSlug,
+  displayableOnly,
 }: GetVisualScreenshotsArgs): VisualScreenshotFilter {
   const normalizedQuery = normalizeVisualQuery(query);
   const trimmedProductSlug =
@@ -80,6 +82,7 @@ function resolveFilter({
     ...(platformFilter ? { platform: platformFilter } : {}),
     ...(screenTypeFilter ? { screenType: screenTypeFilter } : {}),
     ...(uiElementsFilter !== undefined ? { uiElements: uiElementsFilter } : {}),
+    ...(displayableOnly ? { displayableOnly: true } : {}),
     ...(trimmedProductSlug ? { productSlug: trimmedProductSlug } : {}),
   };
 }
@@ -134,9 +137,17 @@ export class GetVisualScreenshots {
         this.productScreenshotRepository.findNearestVisualPublishedBeforeId(filter, beforeId, first + 1),
         this.productScreenshotRepository.countVisualPublishedByFilter(filter),
       ]);
+      const nearest = rows[0];
+      const following = nearest
+        ? await this.productScreenshotRepository.findManyVisualPublishedByFilterAndAfterIdAndLimit(
+            filter,
+            1,
+            nearest.id
+          )
+        : [];
       return {
         screenshots: rows.slice(0, first).reverse(),
-        hasNextPage: true,
+        hasNextPage: following.length > 0,
         hasPreviousPage: rows.length > first,
         totalCount,
       };

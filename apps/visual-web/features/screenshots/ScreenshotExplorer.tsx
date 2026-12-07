@@ -18,9 +18,9 @@ import { useProductSearchSuggest, type ProductSuggestion } from '../product-sear
 import { ScreenshotImage } from './ScreenshotImage';
 import {
   screenshotResultCardId,
-  screenshotResultDetailHref,
   screenshotResultListHref,
   screenshotResultParams,
+  useScreenshotResultLink,
   type ResultPage,
 } from './screenshotResultContext';
 import { groupScreenshotCatalog, useScreenshotCatalog } from './useScreenshotCatalog';
@@ -62,21 +62,18 @@ function ScreenshotPreview({
 }) {
   const title = card.title || card.imageAlt || `${card.product.name} 스크린샷`;
   const detailHref = `/screenshots/${encodeURIComponent(card.id)}`;
-  const href = resultPage ? screenshotResultDetailHref(card.id, resultPage) : detailHref;
-  const onNavigate = resultPage
-    ? () => {
-        const listHref = screenshotResultListHref(resultPage.search, card.id);
-        window.history.replaceState(window.history.state, '', listHref);
-      }
-    : undefined;
+  const detailLink = useScreenshotResultLink(detailHref, resultPage, () => {
+    if (!resultPage) return;
+    const listHref = screenshotResultListHref(resultPage.search, card.id);
+    window.history.replaceState(window.history.state, '', listHref);
+  });
   return (
     <div className="min-w-0">
       <div className="min-w-0">
         <ScreenshotImage
           src={card.imageUrl}
           alt={card.imageAlt || title}
-          href={href}
-          onNavigate={onNavigate}
+          {...detailLink}
           linkLabel={`${title} 화면 보기`}
           cardSizes={
             showIdentity
@@ -106,10 +103,8 @@ function ScreenshotPreview({
             {card.product.name}
           </Link>
           <Link
-            href={href}
+            {...detailLink}
             id={resultPage ? screenshotResultCardId(card.id) : undefined}
-            onNavigate={onNavigate}
-            prefetch={resultPage ? false : undefined}
             className="mt-0.5 block truncate rounded-sm text-sm font-medium text-dark-900 focus-visible:outline-2 focus-visible:outline-dark-900"
           >
             {title}

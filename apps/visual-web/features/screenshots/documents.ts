@@ -16,6 +16,7 @@ gql`
       screenType: $screenType
       uiElements: $uiElements
       productSlug: $productSlug
+      displayableOnly: true
       first: $first
       after: $after
     ) {
@@ -64,6 +65,7 @@ gql`
       screenType: $screenType
       uiElements: $uiElements
       productSlug: $productSlug
+      displayableOnly: true
       first: $first
       before: $before
     ) {

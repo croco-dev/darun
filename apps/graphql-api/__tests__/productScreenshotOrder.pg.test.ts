@@ -243,7 +243,7 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
 
   it('returns the nearest earlier published search rows in latest-first order', async () => {
     const screenshotId = (n: number) => `01ARZ3NDEKTSV4RRFFQ69G${String(n).padStart(4, '0')}`;
-    const ids = Array.from({ length: 6 }, (_, index) => screenshotId(index + 1));
+    const ids = Array.from({ length: 6 }, (_, index) => screenshotId((index + 1) * 2));
     await sql`insert into products (id, slug, name, summary, description, logo_url, published_at)
       values ('draft-order', 'draft-order', 'Draft', '', '', '', null)`;
     for (const [index, id] of ids.entries()) {
@@ -252,9 +252,14 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
       await sql`insert into product_screenshots (id, product_id, image_url, image_alt, title, platform, priority)
         values (${id}, ${product}, '/fixture.png', 'checkout', 'Return fixture', ${platform}, 0)`;
     }
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, title, platform, priority)
+      values (${screenshotId(5)}, 'gallery', '', 'checkout', 'Return fixture', 'IOS', 0)`;
     const search = `
-      query Search($after: String, $before: String, $sort: VisualSort) {
-        visualScreenshots(query: "Return fixture", platform: IOS, first: 2, after: $after, before: $before, sort: $sort) {
+      query Search($after: String, $before: String, $sort: VisualSort, $productSlug: String, $displayable: Boolean = true) {
+        visualScreenshots(
+          query: "Return fixture", platform: IOS, first: 2, after: $after, before: $before,
+          sort: $sort, productSlug: $productSlug, displayableOnly: $displayable
+        ) {
           totalCount
           edges { node { id } cursor }
           pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
@@ -291,6 +296,19 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(boundary.data?.visualScreenshots).toMatchObject({
       edges: [{ node: { id: ids[5] } }, { node: { id: ids[2] } }],
       pageInfo: { hasNextPage: true, hasPreviousPage: false },
+    });
+    const noFollowing = await execute(search, { before, productSlug: 'other' }, false);
+    expect(noFollowing.errors).toBeUndefined();
+    expect(noFollowing.data?.visualScreenshots).toMatchObject({
+      totalCount: 2,
+      edges: [{ node: { id: ids[5] } }, { node: { id: ids[1] } }],
+      pageInfo: { hasNextPage: false, hasPreviousPage: false },
+    });
+    const legacy = await execute(search, { displayable: false, after: forward.pageInfo.endCursor }, false);
+    expect(legacy.errors).toBeUndefined();
+    expect(legacy.data?.visualScreenshots).toMatchObject({
+      totalCount: 5,
+      edges: [{ node: { id: screenshotId(5) } }, { node: { id: ids[1] } }],
     });
     for (const variables of [{ before, after: before }, { before, sort: 'POPULAR' }, { before: 'malformed' }]) {
       expect((await execute(search, variables, false)).errors).toHaveLength(1);

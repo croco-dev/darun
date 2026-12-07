@@ -112,6 +112,15 @@ END`;
 function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
   const conditions = [publicProduct];
 
+  if (filter.displayableOnly) {
+    conditions.push(
+      ne(productScreenshots.id, ''),
+      ne(productScreenshots.imageUrl, ''),
+      ne(products.id, ''),
+      ne(products.slug, '')
+    );
+  }
+
   if (filter.platform) {
     conditions.push(eq(productScreenshots.platform, filter.platform));
   }

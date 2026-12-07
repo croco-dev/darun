@@ -18,6 +18,7 @@ export type VisualScreenshotFilter = {
   screenType?: VisualScreenType;
   productSlug?: string;
   uiElements?: readonly VisualUiElement[];
+  displayableOnly?: boolean;
 };
 
 export type VisualSort = 'LATEST' | 'POPULAR';

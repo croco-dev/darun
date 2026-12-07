@@ -1,3 +1,7 @@
+'use client';
+
+import { useNavigate, useSearchParams } from '@darun/utils-router';
+import { type MouseEvent, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { buildExplorerUrl, isOverlongExplorerQuery } from '../explorer/useExplorerQuery';
 import { VISUAL_SCREENSHOTS_PAGE_SIZE } from './documents';
 import { readScreenshotFilters } from './useScreenshotExplorer';
@@ -23,12 +27,66 @@ export function screenshotResultListHref(search: string, focus?: string) {
   return `/?${params}`;
 }
 
-export function screenshotResultDetailHref(id: string, page: ResultPage) {
-  const params = new URLSearchParams({ results: JSON.stringify(page) });
-  return `/screenshots/${encodeURIComponent(id)}?${params}`;
+export type ScreenshotResultTarget = { id: string; page: ResultPage };
+
+const RESULT_CONTEXT_KEY = 'visual-screenshot-results:';
+const RESULT_KEY_PATTERN = /^[0-9a-f-]{36}$/i;
+const noServerResult = () => null;
+const subscribeToResult = () => () => undefined;
+
+function rememberScreenshotResult(page: ResultPage): string | null {
+  try {
+    const key = crypto.randomUUID();
+    window.sessionStorage.setItem(RESULT_CONTEXT_KEY + key, JSON.stringify(page));
+    return key;
+  } catch {
+    return null;
+  }
 }
 
-export function readScreenshotResultPage(raw: string, id: string): ResultPage | null {
+export function useScreenshotResultLink(detailHref: string, page: ResultPage | undefined, onOpen?: () => void) {
+  const navigate = useNavigate();
+  return {
+    href: detailHref,
+    prefetch: page ? false : undefined,
+    onClick: page
+      ? (event: MouseEvent<HTMLAnchorElement>) => {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
+            return;
+          }
+          onOpen?.();
+          const key = rememberScreenshotResult(page);
+          if (!key) return;
+          event.preventDefault();
+          navigate(`${detailHref}?results=${key}`);
+        }
+      : undefined,
+  };
+}
+
+export function useScreenshotResultPage(id: string) {
+  const key = useSearchParams()?.get('results');
+  const readStoredResult = useCallback(() => {
+    if (!key || !RESULT_KEY_PATTERN.test(key)) return null;
+    try {
+      return window.sessionStorage.getItem(RESULT_CONTEXT_KEY + key);
+    } catch {
+      return null;
+    }
+  }, [key]);
+  const raw = useSyncExternalStore(subscribeToResult, readStoredResult, noServerResult);
+  const page = useMemo(() => (raw ? readScreenshotResultPage(raw, id) : null), [raw, id]);
+  return { key, page };
+}
+
+function readScreenshotResultPage(raw: string, id: string): ResultPage | null {
   if (raw.length > 4000) return null;
   let value: unknown;
   try {
