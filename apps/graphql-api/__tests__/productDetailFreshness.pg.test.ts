@@ -30,6 +30,7 @@ import {
   GetPublishedProduct,
   GetPublishedProductsForSitemap,
   GetRankedProducts,
+  GetRecentlyVotedProducts,
   GetRecentProducts,
   GetProductScreenshots,
   GetProductsByCategory,
@@ -90,6 +91,7 @@ import { SearchRanker } from '../../../libs/search/domain/src/services/SearchRan
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { PostgresqlProductTranslationObservation } from '../../../libs/translation/datasource/src/repositories/PostgresqlProductTranslationObservation';
 import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
+import { PostgresqlRecentProductVotes } from '../src/adapters/PostgresqlRecentProductVotes';
 import { AdminProductContentDraftResolver } from '../src/app/graphql/AdminProductContentDraft.resolver';
 import { AdminProductContentHistoryResolver } from '../src/app/graphql/AdminProductContentHistory.resolver';
 import { AdminProductPublishReviewFieldResolver } from '../src/app/graphql/AdminProductPublishReview.field.resolver';
@@ -2862,6 +2864,88 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
   });
 
   describe('랭킹 후보의 실제 투표 수', () => {
+    it('최근 7일 공개 랭킹은 투표 시각과 공개 상태로 집계하고 동률을 안정적으로 정렬한다', async () => {
+      const ids = ['week-a', 'week-b', 'week-top', 'week-old', 'week-paused', 'week-draft'];
+      const ranking = new PostgresqlRecentProductVotes(db);
+      const repository = new PostgresqlProductRepository(db);
+      const clock = {
+        now: () => new Date('2026-11-08T08:30:00.000Z'),
+        nowMilliseconds: () => Date.parse('2026-11-08T08:30:00.000Z'),
+      };
+      const resolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
+        getRecentlyVotedProductsUseCase: new GetRecentlyVotedProducts(ranking, repository, clock),
+        getRankedProductsUseCase: new GetRankedProducts(new PostgresqlVoteRepository(db), repository, clock),
+      });
+      const server = new ApolloServer({
+        schema: buildSchemaSync({
+          resolvers: [ProductQueryResolver],
+          authChecker: createAuthChecker(),
+          container: { get: () => resolver },
+        }),
+        formatError: (formatted, error) => formatServerError(formatted, error, false),
+      });
+      const query = `query ($first: Int!) {
+        recentlyVotedProducts(first: $first) {
+          startsAt endsAt entries { voteCount product { id } }
+        }
+      }`;
+      const read = async (first = 30) => {
+        const result = await server.executeOperation({ query, variables: { first } });
+        if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
+        expect(result.body.singleResult.errors).toBeUndefined();
+        return result.body.singleResult.data?.recentlyVotedProducts;
+      };
+      try {
+        await writer`set time zone 'Asia/Seoul'`;
+        await reader`set time zone 'Asia/Seoul'`;
+        await writer`insert into products (id, name, slug, summary, logo_url, published_at, visibility_paused)
+          select id, id, id, '', '', case when id = 'week-draft' then null else '2025-01-01'::timestamp end,
+            id = 'week-paused' from unnest(${ids}::text[]) as items(id)`;
+        await writer`insert into votes (id, target_id, count) values ('week-total-old', 'week-old', 100)`;
+        await writer`insert into vote_records (id, target_id, voter_ip_hash, created_at) values
+          ('week-vote-1', 'week-top', '1', '2026-11-01 08:30:00.000000'),
+          ('week-vote-2', 'week-top', '2', '2026-11-08 08:29:59.999999'),
+          ('week-vote-3', 'week-top', '3', '2026-11-04 00:00:00'),
+          ('week-vote-4', 'week-old', '1', '2026-11-01 08:29:59.999999'),
+          ('week-vote-5', 'week-old', '2', '2026-11-08 08:30:00.000000'),
+          ('week-vote-6', 'week-b', '1', '2026-11-05 00:00:00'),
+          ('week-vote-7', 'week-a', '1', '2026-11-05 00:00:00'),
+          ('week-vote-8', 'week-draft', '1', '2026-11-05 00:00:00'),
+          ('week-vote-9', 'week-missing', '1', '2026-11-05 00:00:00')`;
+        await writer`insert into vote_records (id, target_id, voter_ip_hash, created_at)
+          select 'week-vote-paused-' || n, 'week-paused', n::text, '2026-11-05 00:00:00'
+          from generate_series(1, 4) as n`;
+        await writer`update vote_records set created_at = (created_at at time zone 'UTC')::timestamp
+          where id like 'week-vote-%'`;
+
+        const baselineRanks = await server.executeOperation({ query: '{ rankedProducts(first: 1) { id } }' });
+        expect(baselineRanks.body).toMatchObject({ singleResult: { data: { rankedProducts: [{ id: 'week-old' }] } } });
+        expect(await read()).toEqual({
+          startsAt: '2026-11-01T08:30:00.000Z',
+          endsAt: '2026-11-08T08:30:00.000Z',
+          entries: [
+            { voteCount: 3, product: { id: 'week-top' } },
+            { voteCount: 1, product: { id: 'week-a' } },
+            { voteCount: 1, product: { id: 'week-b' } },
+          ],
+        });
+        expect(await read(1)).toMatchObject({ entries: [{ voteCount: 3, product: { id: 'week-top' } }] });
+        const invalidLimit = await server.executeOperation({ query, variables: { first: 101 } });
+        expect(invalidLimit.body).toMatchObject({
+          singleResult: { errors: [{ message: '최근 추천 순위는 한 번에 1~100개까지 조회할 수 있습니다.' }] },
+        });
+        await writer`update products set visibility_paused = true where id in ('week-top', 'week-a', 'week-b')`;
+        expect(await read()).toMatchObject({ entries: [] });
+      } finally {
+        await server.stop();
+        await reader`reset time zone`;
+        await writer`reset time zone`;
+        await writer`delete from vote_records where id like 'week-vote-%'`;
+        await writer`delete from votes where id = 'week-total-old'`;
+        await writer`delete from products where id = any(${ids}::text[])`;
+      }
+    });
+
     it('검색 색인을 바꾸지 않아도 다음 재정렬은 별도 연결의 투표 변경·삭제를 한 SQL로 읽는다', async () => {
       await writer`delete from votes`;
       await writer`insert into votes (id, target_id, count) values

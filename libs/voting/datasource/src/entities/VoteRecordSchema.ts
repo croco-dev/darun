@@ -12,5 +12,6 @@ export const voteRecords = pgTable(
   table => ({
     targetIpUnique: unique('vote_records_target_ip_unique').on(table.targetId, table.voterIpHash),
     ipTimeIdx: index('vote_records_ip_time_idx').on(table.voterIpHash, table.createdAt),
+    createdAtIdx: index('vote_records_created_at_idx').on(table.createdAt, table.targetId),
   })
 );
