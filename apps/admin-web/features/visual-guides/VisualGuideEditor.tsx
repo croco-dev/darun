@@ -12,9 +12,16 @@ import {
   VisualGuideEditorScreenshotFragmentDoc,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminLoadingState, AdminModal, AdminPanel } from '@darun/ui-admin';
+import {
+  AdminConfirmDialog,
+  AdminField,
+  AdminInput,
+  AdminLoadingState,
+  AdminModal,
+  AdminPanel,
+  AdminTextarea,
+} from '@darun/ui-admin';
 import { useRouter } from '@darun/utils-router';
-import { Textarea, TextInput } from '@mantine/core';
 import { useRef, useState } from 'react';
 import { VisualGuideScreenshotPicker } from './VisualGuideScreenshotPicker';
 
@@ -68,6 +75,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
     }))
   );
   const [preview, setPreview] = useState(false);
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
   const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -162,7 +170,11 @@ function GuideForm({ guide }: { guide?: Guide }) {
 
   const writeError = (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {conflict && <Button onClick={() => window.location.reload()}>편집을 버리고 저장된 자료집 다시 열기</Button>}
     </>
   );
@@ -170,7 +182,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
   return (
     <div className="space-y-4">
       <AdminPanel className="space-y-4 p-4 sm:p-6">
-        <p className="text-sm text-dark-700">
+        <p className="text-sm text-muted-foreground">
           {published
             ? '발행됨. 변경 내용을 저장하면 공개 자료집에 바로 반영됩니다.'
             : '초안. 미리보기에서 발행할 수 있습니다.'}
@@ -185,11 +197,11 @@ function GuideForm({ guide }: { guide?: Guide }) {
             <h2 className="break-words text-2xl font-bold">{title || '제목 없음'}</h2>
             <p className="break-words whitespace-pre-wrap">{introduction}</p>
             {previewItems.length ? (
-              <ol className="divide-y divide-surface-200">
+              <ol className="divide-y divide-border">
                 {previewItems.map(({ screenshot, reason }) => (
                   <li key={screenshot.id} className="grid min-w-0 gap-3 py-4 sm:grid-cols-2">
                     <div className="min-w-0 break-words">
-                      <p className="text-sm text-dark-700">{screenshot.productName}</p>
+                      <p className="text-sm text-muted-foreground">{screenshot.productName}</p>
                       <h3 className="text-lg font-semibold">{screenshot.title || screenshot.imageAlt}</h3>
                       <p className="mt-2 whitespace-pre-wrap">{reason}</p>
                     </div>
@@ -208,30 +220,32 @@ function GuideForm({ guide }: { guide?: Guide }) {
           </section>
         ) : (
           <>
-            <TextInput
-              label="제목"
-              value={title}
-              maxLength={120}
-              readOnly={busy}
-              onChange={event => setTitle(event.currentTarget.value)}
-            />
-            <TextInput
-              label="주소"
-              description="영문 소문자, 숫자, 하이픈. 처음 저장한 뒤에는 주소를 바꿀 수 없습니다."
-              placeholder="signup-examples"
-              value={slug}
-              maxLength={80}
-              readOnly={revision !== 0 || busy}
-              onChange={event => setSlug(event.currentTarget.value)}
-            />
-            <Textarea
-              label="소개"
-              value={introduction}
-              maxLength={2000}
-              minRows={3}
-              readOnly={busy}
-              onChange={event => setIntroduction(event.currentTarget.value)}
-            />
+            <AdminField label="제목">
+              <AdminInput
+                value={title}
+                maxLength={120}
+                readOnly={busy}
+                onChange={event => setTitle(event.currentTarget.value)}
+              />
+            </AdminField>
+            <AdminField label="주소" help="영문 소문자, 숫자, 하이픈. 처음 저장한 뒤에는 주소를 바꿀 수 없습니다.">
+              <AdminInput
+                placeholder="signup-examples"
+                value={slug}
+                maxLength={80}
+                readOnly={revision !== 0 || busy}
+                onChange={event => setSlug(event.currentTarget.value)}
+              />
+            </AdminField>
+            <AdminField label="소개">
+              <AdminTextarea
+                value={introduction}
+                maxLength={2000}
+                rows={3}
+                readOnly={busy}
+                onChange={event => setIntroduction(event.currentTarget.value)}
+              />
+            </AdminField>
           </>
         )}
         <div className="flex flex-wrap gap-2">
@@ -247,7 +261,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
             <Button
               variant="contained"
               disabled={busy || !canSave || !previewItems.length}
-              onClick={() => void submit(true)}
+              onClick={() => setConfirmingPublish(true)}
             >
               {saving ? '발행 중' : '자료집 발행'}
             </Button>
@@ -267,12 +281,29 @@ function GuideForm({ guide }: { guide?: Guide }) {
           )}
         </div>
         {notice && (
-          <output ref={statusMessage} className="block" tabIndex={-1}>
+          <output ref={statusMessage} className="block text-sm text-success" tabIndex={-1}>
             {notice}
           </output>
         )}
         {!confirmingUnpublish && writeError}
       </AdminPanel>
+      <AdminConfirmDialog
+        opened={confirmingPublish}
+        title="자료집을 발행할까요?"
+        confirmLabel="자료집 발행"
+        tone="primary"
+        pending={saving}
+        onCancel={() => setConfirmingPublish(false)}
+        onConfirm={() => {
+          setConfirmingPublish(false);
+          void submit(true);
+        }}
+      >
+        <p>
+          발행하면 공개 자료집 목록과 <code>/guides/{slug}</code> 주소에 바로 공개됩니다. 공개를 중지하면 다시 숨길 수
+          있습니다.
+        </p>
+      </AdminConfirmDialog>
       <AdminModal
         opened={confirmingUnpublish}
         title="자료집 공개 중지"
@@ -305,7 +336,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
               선택한 화면 ({items.length}/{itemLimit})
             </h2>
             {!items.length && <p>공개 화면을 검색해 자료집에 추가하세요.</p>}
-            <ol className="divide-y divide-surface-200">
+            <ol className="divide-y divide-border">
               {items.map((item, index) => {
                 const { screenshot } = item;
                 const label = screenshot?.title || screenshot?.imageAlt || item.screenshotId;
@@ -323,7 +354,9 @@ function GuideForm({ guide }: { guide?: Guide }) {
                       <p className="break-words font-semibold">
                         {index + 1}. {label}
                       </p>
-                      {screenshot && <p className="break-words text-sm text-dark-700">{screenshot.productName}</p>}
+                      {screenshot && (
+                        <p className="break-words text-sm text-muted-foreground">{screenshot.productName}</p>
+                      )}
                       {!screenshot && <p>삭제됐거나 비공개 상태입니다. 공개 자료집에서 제외됩니다.</p>}
                       {screenshot && screenshot.imageRevision !== item.imageRevision && (
                         <div className="space-y-2">
@@ -338,13 +371,15 @@ function GuideForm({ guide }: { guide?: Guide }) {
                           </Button>
                         </div>
                       )}
-                      <Textarea
-                        label={`${index + 1}번 화면 선정 이유`}
-                        maxLength={1000}
-                        readOnly={busy}
-                        value={item.reason}
-                        onChange={event => patchItem(item.screenshotId, { reason: event.currentTarget.value })}
-                      />
+                      <AdminField label={`${index + 1}번 화면 선정 이유`}>
+                        <AdminTextarea
+                          maxLength={1000}
+                          rows={3}
+                          readOnly={busy}
+                          value={item.reason}
+                          onChange={event => patchItem(item.screenshotId, { reason: event.currentTarget.value })}
+                        />
+                      </AdminField>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           variant="contained"
