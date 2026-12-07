@@ -4,6 +4,7 @@ import {
   VisualScreenshotsOnExplorerDocument,
   type VisualScreenshotsOnExplorerQuery,
   type VisualUiElement,
+  type VisualScreenshotsOnExplorerQueryVariables,
 } from '@darun/provider-graphql';
 import type { VisualPlatform, VisualScreenType } from '@darun/provider-graphql';
 import {
@@ -45,12 +46,13 @@ type ScreenshotNode = NonNullable<
   NonNullable<VisualScreenshotsOnExplorerQuery['visualScreenshots']['edges'][number]['node']>
 >;
 
-function readFilterParams(searchParams: URLSearchParams): ExplorerFilters {
+export function readScreenshotFilters(searchParams: URLSearchParams): ExplorerFilters {
+  const platformParam = searchParams.get('platform');
   const screenTypeParam = searchParams.get('screenType');
   const elementParam = searchParams.get('element');
   return {
     query: readExplorerQueryParam(searchParams),
-    platform: isVisualPlatformValue(searchParams.get('platform')) ? (searchParams.get('platform') as string) : null,
+    platform: isVisualPlatformValue(platformParam) ? platformParam : null,
     secondary: isVisualScreenTypeValue(screenTypeParam) ? screenTypeParam : null,
     product: readExplorerProductParam(searchParams),
     element: isVisualUiElementValue(elementParam) ? elementParam : null,
@@ -79,6 +81,19 @@ export function mapEdgeToCard(node: ScreenshotNode): ScreenshotCard | null {
   };
 }
 
+export function screenshotFilterVariables(
+  filters: ExplorerFilters
+): Omit<VisualScreenshotsOnExplorerQueryVariables, 'first' | 'after'> {
+  const element = filters.element ?? null;
+  return {
+    query: filters.query,
+    platform: isVisualPlatformValue(filters.platform) ? filters.platform : null,
+    screenType: isVisualScreenTypeValue(filters.secondary) ? filters.secondary : null,
+    uiElements: isVisualUiElementValue(element) ? [element] : null,
+    productSlug: filters.product,
+  };
+}
+
 const SCREENSHOT_OPTIONS = {
   document: VisualScreenshotsOnExplorerDocument,
   connectionKey: 'visualScreenshots',
@@ -87,14 +102,8 @@ const SCREENSHOT_OPTIONS = {
   basePath: '/',
   secondaryParamKey: 'screenType',
   clearFiltersTo: '/',
-  readFilters: readFilterParams,
-  buildVariables: (filters: ExplorerFilters) => ({
-    query: filters.query,
-    platform: filters.platform,
-    screenType: filters.secondary,
-    uiElements: filters.element != null ? [filters.element] : null,
-    productSlug: filters.product,
-  }),
+  readFilters: readScreenshotFilters,
+  buildVariables: screenshotFilterVariables,
   mapEdgeToCard,
   getEdges: (data: unknown) => (data as VisualScreenshotsOnExplorerQuery | undefined)?.visualScreenshots?.edges,
   getConnection: (data: unknown) => (data as VisualScreenshotsOnExplorerQuery | undefined)?.visualScreenshots,

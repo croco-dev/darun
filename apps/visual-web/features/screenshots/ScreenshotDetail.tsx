@@ -3,7 +3,7 @@
 import { Button, Dialog, ExternalLink, RefreshCw } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
 import { VISUAL_CARD_IMAGE_LOADING } from '../perf/imageLoading';
@@ -12,6 +12,7 @@ import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
 import { ScreenshotComparisons } from './ScreenshotComparisons';
 import { ScreenshotImage } from './ScreenshotImage';
 import { ScreenshotPatternExamples } from './ScreenshotPatternExamples';
+import { ScreenshotResultNavigation } from './ScreenshotResultNavigation';
 import { ScreenshotDetailState, InitialScreenshotDetail, useScreenshotDetail } from './useScreenshotDetail';
 import {
   UNCLASSIFIED_LABEL,
@@ -36,8 +37,10 @@ function CopyLinkButton() {
             setStatus('failed');
             return;
           }
+          const url = new URL(window.location.href);
+          url.searchParams.delete('results');
           window.navigator.clipboard
-            .writeText(window.location.href)
+            .writeText(url.href)
             .then(() => setStatus('copied'))
             .catch(() => setStatus('failed'));
         }}
@@ -211,6 +214,10 @@ const View = ({
             </span>
           </div>
         </div>
+
+        <Suspense>
+          <ScreenshotResultNavigation id={id} />
+        </Suspense>
 
         <div className="grid w-full grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_220px]">
           <div className="grid min-w-0 gap-4">

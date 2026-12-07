@@ -11,6 +11,7 @@ type ScreenshotImageProps = Readonly<{
   alt: string;
   variant?: 'card' | 'detail' | 'step';
   href?: string;
+  onNavigate?: () => void;
   linkLabel?: string;
   cardSizes?: string;
   showAltOnError?: boolean;
@@ -27,6 +28,7 @@ function ImageRequest({
   alt,
   variant = 'card',
   href,
+  onNavigate,
   linkLabel,
   onZoom,
   cardSizes = '50vw',
@@ -102,6 +104,8 @@ function ImageRequest({
       {href ? (
         <Link
           href={href}
+          onNavigate={onNavigate}
+          prefetch={onNavigate ? false : undefined}
           aria-label={linkLabel}
           className="block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900"
         >
