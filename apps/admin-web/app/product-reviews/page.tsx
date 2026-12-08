@@ -1,10 +1,13 @@
 import { ProductContentReviewList } from '@darun/products-feature';
-import { PageShell } from '@darun/ui-admin';
+import { AdminLoadingState, PageShell } from '@darun/ui-admin';
+import { Suspense } from 'react';
 
 export default function ProductReviewsPage() {
   return (
-    <PageShell title="서비스 검토 목록" backHref="/products">
-      <ProductContentReviewList />
+    <PageShell title="서비스 검토 목록">
+      <Suspense fallback={<AdminLoadingState />}>
+        <ProductContentReviewList />
+      </Suspense>
     </PageShell>
   );
 }

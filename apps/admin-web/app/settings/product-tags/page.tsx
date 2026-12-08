@@ -3,7 +3,7 @@ import { ProductTagDictionary } from '../../../features/settings/ProductTagDicti
 
 export default function ProductTagDictionaryPage() {
   return (
-    <PageShell title="상품 태그 사전" backHref="/products">
+    <PageShell title="상품 태그 사전">
       <ProductTagDictionary />
     </PageShell>
   );

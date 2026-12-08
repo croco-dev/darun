@@ -11,8 +11,17 @@ import {
   type VisualFlowType,
   type VisualPlatform,
 } from '@darun/provider-graphql';
-import { ArrowDown, ArrowUp, Button, Check, ImageOff, Loader2, Plus, X } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminSelect } from '@darun/ui-admin';
+import { ArrowDown, ArrowUp, Button, Check, ImageOff, Loader2, Plus, X, cn, focusRingClassName } from '@darun/ui';
+import {
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminErrorState,
+  AdminField,
+  AdminInput,
+  AdminLoadingState,
+  AdminSelect,
+  AdminTextarea,
+} from '@darun/ui-admin';
 import { notifications } from '@mantine/notifications';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -129,7 +138,7 @@ function StepImage({ src, alt }: { src: string; alt: string }) {
 
   if (failed) {
     return (
-      <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-md bg-dark-100 text-dark-500">
+      <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
         <ImageOff size={18} aria-hidden />
       </div>
     );
@@ -156,6 +165,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const createRequestId = useRef<string | null>(null);
   const legacyCreateSent = useRef(false);
   const createFailureNotification = useRef<string | undefined>(undefined);
+  const [pendingPlatform, setPendingPlatform] = useState<VisualPlatform | null>(null);
 
   const screenshotsResult = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
   const flowResult = useQuery(GetProductFlowOnEditorDocument, {
@@ -246,6 +256,23 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
         : [...current, { screenshotId, caption: '' }]
     );
     setPickMode(false);
+  };
+
+  const stepsOnPlatform = (nextPlatform: VisualPlatform) =>
+    steps.filter(step => screenshotById.get(step.screenshotId)?.platform === nextPlatform);
+
+  const applyPlatformChange = (nextPlatform: VisualPlatform) => {
+    setPlatform(nextPlatform);
+    setSteps(stepsOnPlatform(nextPlatform));
+    setPendingPlatform(null);
+  };
+
+  const requestPlatformChange = (nextPlatform: VisualPlatform) => {
+    if (stepsOnPlatform(nextPlatform).length < steps.length) {
+      setPendingPlatform(nextPlatform);
+      return;
+    }
+    applyPlatformChange(nextPlatform);
   };
 
   const updateCaption = (index: number, caption: string) => {
@@ -342,11 +369,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   };
 
   if (isEdit && flowResult.loading) {
-    return (
-      <div className="flex items-center justify-center py-16 text-dark-500">
-        <Loader2 size={24} className="animate-spin motion-reduce:animate-none" aria-label="플로 불러오는 중" />
-      </div>
-    );
+    return <AdminLoadingState title="플로를 불러오는 중입니다." description="" />;
   }
 
   if (isEdit && flowResult.error && !serverFlow) {
@@ -404,7 +427,9 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
 
   let screenshotListStatus: ReactNode = null;
   if (screenshotsResult.loading) {
-    screenshotListStatus = <output className="block text-sm text-dark-500">스크린샷을 불러오는 중입니다.</output>;
+    screenshotListStatus = (
+      <output className="block text-sm text-muted-foreground">스크린샷을 불러오는 중입니다.</output>
+    );
   } else if (screenshotsResult.error) {
     screenshotListStatus = (
       <AdminErrorState
@@ -425,225 +450,225 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     );
   } else if (usableScreenshots.length === 0) {
     screenshotListStatus = (
-      <output className="block text-sm text-dark-500">이 플랫폼에 등록된 스크린샷이 없습니다.</output>
+      <output className="block text-sm text-muted-foreground">이 플랫폼에 등록된 스크린샷이 없습니다.</output>
     );
   }
 
-  return (
-    <fieldset disabled={saving} aria-busy={saving} className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-col gap-4 rounded-lg border border-dark-200 bg-surface-100/30 p-4">
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-dark-900">
-          제목
-          <input
-            type="text"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            maxLength={100}
-            placeholder="예: 회원가입"
-            className="rounded-md border border-dark-300 bg-surface-50 px-3 py-2 text-sm font-normal text-dark-900 placeholder:text-dark-400 focus:border-primary-500 focus:outline-none"
-          />
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-dark-900">
-          설명
-          <textarea
-            value={description}
-            onChange={e => setDescription(e.target.value)}
-            maxLength={2000}
-            rows={3}
-            placeholder="플로가 보여주는 흐름을 설명해 주세요."
-            className="rounded-md border border-dark-300 bg-surface-50 px-3 py-2 text-sm font-normal text-dark-900 placeholder:text-dark-400 focus:border-primary-500 focus:outline-none"
-          />
-        </label>
-        <div className="flex flex-wrap gap-4">
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-dark-900">
-            플랫폼
-            <AdminSelect
-              value={platform}
-              onChange={e => {
-                const nextPlatform = e.target.value as VisualPlatform;
-                const remainingSteps = steps.filter(
-                  step => screenshotById.get(step.screenshotId)?.platform === nextPlatform
-                );
-                const removedCount = steps.length - remainingSteps.length;
-                if (
-                  removedCount > 0 &&
-                  !window.confirm(
-                    `${PLATFORM_OPTIONS.find(option => option.value === nextPlatform)?.label} 플랫폼으로 변경하면 맞지 않는 ${removedCount}개 단계와 입력한 단계 설명이 제거됩니다. 변경하시겠습니까?`
-                  )
-                ) {
-                  return;
-                }
-                setPlatform(nextPlatform);
-                setSteps(remainingSteps);
-              }}
-            >
-              {PLATFORM_OPTIONS.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </AdminSelect>
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium text-dark-900">
-            플로 유형
-            <AdminSelect value={flowType} onChange={e => setFlowType(e.target.value as VisualFlowType)}>
-              {FLOW_TYPE_OPTIONS.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </AdminSelect>
-          </label>
-        </div>
-      </div>
+  const pendingPlatformLabel = PLATFORM_OPTIONS.find(option => option.value === pendingPlatform)?.label;
+  const pendingRemovedCount = pendingPlatform ? steps.length - stepsOnPlatform(pendingPlatform).length : 0;
 
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-dark-900">
-            단계{' '}
-            <span className="font-normal text-dark-500">
-              ({steps.length}/{MAX_STEPS})
-            </span>
-          </h2>
-          <Button
-            type="button"
-            variant="base"
-            color="primary"
-            size="sm"
-            onClick={() => setPickMode(current => !current)}
-            className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
-            disabled={
-              screenshotsResult.loading ||
-              Boolean(screenshotsResult.error) ||
-              steps.length >= MAX_STEPS ||
-              selectableScreenshots.length === 0
-            }
-          >
-            <Plus size={16} className="shrink-0" aria-hidden="true" />
-            단계 추가
-          </Button>
+  return (
+    <>
+      <fieldset disabled={saving} aria-busy={saving} className="flex min-w-0 flex-col gap-6">
+        <div className="flex flex-col gap-4 rounded-lg border border-border bg-muted/40 p-4">
+          <AdminField label="제목">
+            <AdminInput
+              type="text"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              maxLength={100}
+              placeholder="예: 회원가입"
+              className="bg-background"
+            />
+          </AdminField>
+          <AdminField label="설명">
+            <AdminTextarea
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              maxLength={2000}
+              rows={3}
+              placeholder="플로가 보여주는 흐름을 설명해 주세요."
+              className="bg-background"
+            />
+          </AdminField>
+          <div className="flex flex-wrap gap-4">
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
+              플랫폼
+              <AdminSelect value={platform} onChange={e => requestPlatformChange(e.target.value as VisualPlatform)}>
+                {PLATFORM_OPTIONS.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </AdminSelect>
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
+              플로 유형
+              <AdminSelect value={flowType} onChange={e => setFlowType(e.target.value as VisualFlowType)}>
+                {FLOW_TYPE_OPTIONS.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </AdminSelect>
+            </label>
+          </div>
         </div>
-        {steps.length < MIN_STEPS && (
-          <p className="text-sm text-dark-500 break-words [word-break:keep-all]" role="status">
-            플로는 {MIN_STEPS}단계 이상으로 구성해 주세요.
+
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-foreground">
+              단계{' '}
+              <span className="font-normal text-muted-foreground">
+                ({steps.length}/{MAX_STEPS})
+              </span>
+            </h2>
+            <Button
+              type="button"
+              variant="base"
+              color="primary"
+              size="sm"
+              onClick={() => setPickMode(current => !current)}
+              className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+              disabled={
+                screenshotsResult.loading ||
+                Boolean(screenshotsResult.error) ||
+                steps.length >= MAX_STEPS ||
+                selectableScreenshots.length === 0
+              }
+            >
+              <Plus size={16} className="shrink-0" aria-hidden="true" />
+              단계 추가
+            </Button>
+          </div>
+          {steps.length < MIN_STEPS && (
+            <p className="text-sm text-muted-foreground break-words [word-break:keep-all]" role="status">
+              플로는 {MIN_STEPS}단계 이상으로 구성해 주세요.
+            </p>
+          )}
+          {screenshotListStatus}
+          {pickMode && !screenshotsResult.loading && !screenshotsResult.error && (
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted p-3 sm:grid-cols-3 md:grid-cols-4">
+              {selectableScreenshots.map(shot => (
+                <button
+                  key={shot.id}
+                  type="button"
+                  onClick={() => addStep(shot.id)}
+                  className={cn(
+                    'group flex flex-col gap-1 rounded-md border border-border bg-background p-1.5 text-left transition hover:border-foreground motion-reduce:transition-none',
+                    focusRingClassName
+                  )}
+                >
+                  <StepImage src={shot.imageUrl} alt={shot.imageAlt || '스크린샷'} />
+                  <span className="truncate text-xs font-medium text-foreground">{shot.title ?? shot.imageAlt}</span>
+                </button>
+              ))}
+              {selectableScreenshots.length === 0 && (
+                <p className="col-span-full py-2 text-center text-sm text-muted-foreground break-words [word-break:keep-all]">
+                  이 플랫폼에서 추가로 사용할 수 있는 스크린샷이 없습니다.
+                </p>
+              )}
+            </div>
+          )}
+          <ol className="flex flex-col gap-2">
+            {steps.map((step, index) => {
+              const shot = screenshotById.get(step.screenshotId);
+              return (
+                <li
+                  key={step.screenshotId}
+                  className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-center gap-3 sm:w-48 sm:shrink-0">
+                    {shot ? <StepImage src={shot.imageUrl} alt={shot.imageAlt || '단계 스크린샷'} /> : null}
+                    <div className="flex min-w-0 flex-col">
+                      <span className="text-xs font-semibold text-muted-foreground tabular-nums">단계 {index + 1}</span>
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {shot?.title ?? shot?.imageAlt ?? '스크린샷'}
+                      </span>
+                    </div>
+                  </div>
+                  <AdminInput
+                    type="text"
+                    value={step.caption}
+                    onChange={e => updateCaption(index, e.target.value)}
+                    maxLength={300}
+                    placeholder="이 단계에서 일어나는 일 (최대 300자)"
+                    aria-label={`단계 ${index + 1} 설명`}
+                    className="flex-1 bg-background"
+                  />
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => moveStep(index, -1)}
+                      disabled={index === 0}
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
+                      title="위로 이동"
+                      aria-label={`단계 ${index + 1} 위로 이동`}
+                    >
+                      <ArrowUp size={16} className="shrink-0" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveStep(index, 1)}
+                      disabled={index === steps.length - 1}
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
+                      title="아래로 이동"
+                      aria-label={`단계 ${index + 1} 아래로 이동`}
+                    >
+                      <ArrowDown size={16} className="shrink-0" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeStep(index)}
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
+                      title="단계 제거"
+                      aria-label={`단계 ${index + 1} 제거`}
+                    >
+                      <X size={16} className="shrink-0" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        {legacyCreateUnconfirmed && (
+          <p role="alert" className="text-sm text-destructive">
+            플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
           </p>
         )}
-        {screenshotListStatus}
-        {pickMode && !screenshotsResult.loading && !screenshotsResult.error && (
-          <div className="grid grid-cols-2 gap-2 rounded-lg border border-dark-200 bg-surface-100/50 p-3 sm:grid-cols-3 md:grid-cols-4">
-            {selectableScreenshots.map(shot => (
-              <button
-                key={shot.id}
-                type="button"
-                onClick={() => addStep(shot.id)}
-                className="group flex flex-col gap-1 rounded-md border border-dark-200 bg-surface-50 p-1.5 text-left transition hover:border-primary-400"
-              >
-                <StepImage src={shot.imageUrl} alt={shot.imageAlt || '스크린샷'} />
-                <span className="truncate text-xs font-medium text-dark-700">{shot.title ?? shot.imageAlt}</span>
-              </button>
-            ))}
-            {selectableScreenshots.length === 0 && (
-              <p className="col-span-full py-2 text-center text-sm text-dark-500 break-words [word-break:keep-all]">
-                이 플랫폼에서 추가로 사용할 수 있는 스크린샷이 없습니다.
-              </p>
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="text"
+            color="secondary"
+            className="active:scale-[0.98] motion-reduce:transform-none"
+            onClick={onCancel}
+            disabled={saving}
+          >
+            취소
+          </Button>
+          <Button
+            type="button"
+            variant="contained"
+            color="primary"
+            onClick={handleSave}
+            disabled={!canSave}
+            className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+          >
+            {saving ? (
+              <Loader2 size={16} className="animate-spin motion-reduce:animate-none shrink-0" aria-label="저장 중" />
+            ) : (
+              <Check size={16} className="shrink-0" aria-hidden="true" />
             )}
-          </div>
-        )}
-        <ol className="flex flex-col gap-2">
-          {steps.map((step, index) => {
-            const shot = screenshotById.get(step.screenshotId);
-            return (
-              <li
-                key={step.screenshotId}
-                className="flex flex-col gap-3 rounded-lg border border-dark-200 bg-surface-100/30 p-3 sm:flex-row sm:items-center"
-              >
-                <div className="flex items-center gap-3 sm:w-48 sm:shrink-0">
-                  {shot ? <StepImage src={shot.imageUrl} alt={shot.imageAlt || '단계 스크린샷'} /> : null}
-                  <div className="flex min-w-0 flex-col">
-                    <span className="text-xs font-semibold text-dark-400 tabular-nums">단계 {index + 1}</span>
-                    <span className="truncate text-sm font-medium text-dark-900">
-                      {shot?.title ?? shot?.imageAlt ?? '스크린샷'}
-                    </span>
-                  </div>
-                </div>
-                <input
-                  type="text"
-                  value={step.caption}
-                  onChange={e => updateCaption(index, e.target.value)}
-                  maxLength={300}
-                  placeholder="이 단계에서 일어나는 일 (최대 300자)"
-                  aria-label={`단계 ${index + 1} 설명`}
-                  className="flex-1 rounded-md border border-dark-300 bg-surface-50 px-3 py-2 text-sm text-dark-900 placeholder:text-dark-400 focus:border-primary-500 focus:outline-none"
-                />
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => moveStep(index, -1)}
-                    disabled={index === 0}
-                    className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1.5 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 disabled:opacity-40 disabled:pointer-events-none"
-                    title="위로 이동"
-                    aria-label={`단계 ${index + 1} 위로 이동`}
-                  >
-                    <ArrowUp size={16} className="shrink-0" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveStep(index, 1)}
-                    disabled={index === steps.length - 1}
-                    className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1.5 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 disabled:opacity-40 disabled:pointer-events-none"
-                    title="아래로 이동"
-                    aria-label={`단계 ${index + 1} 아래로 이동`}
-                  >
-                    <ArrowDown size={16} className="shrink-0" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeStep(index)}
-                    className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1.5 text-dark-400 transition hover:bg-cherry-50 hover:text-cherry-600 active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cherry-600/60"
-                    title="단계 제거"
-                    aria-label={`단계 ${index + 1} 제거`}
-                  >
-                    <X size={16} className="shrink-0" aria-hidden="true" />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-
-      {legacyCreateUnconfirmed && (
-        <p role="alert" className="text-sm text-red-700">
-          플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
+            {isEdit ? '플로 수정' : '플로 등록'}
+          </Button>
+        </div>
+      </fieldset>
+      <AdminConfirmDialog
+        opened={pendingPlatform !== null}
+        title={`${pendingPlatformLabel ?? ''} 플랫폼으로 바꿀까요?`}
+        confirmLabel={`단계 ${pendingRemovedCount}개 빼고 변경`}
+        cancelLabel="변경 취소"
+        onConfirm={() => pendingPlatform && applyPlatformChange(pendingPlatform)}
+        onCancel={() => setPendingPlatform(null)}
+      >
+        <p>
+          {pendingPlatformLabel} 화면이 아닌 단계 {pendingRemovedCount}개가 플로에서 빠지고, 그 단계에 쓴 설명도 함께
+          지워집니다.
         </p>
-      )}
-      <div className="flex items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="text"
-          color="secondary"
-          className="active:scale-[0.98] motion-reduce:transform-none"
-          onClick={onCancel}
-          disabled={saving}
-        >
-          취소
-        </Button>
-        <Button
-          type="button"
-          variant="contained"
-          color="primary"
-          onClick={handleSave}
-          disabled={!canSave}
-          className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
-        >
-          {saving ? (
-            <Loader2 size={16} className="animate-spin motion-reduce:animate-none shrink-0" aria-label="저장 중" />
-          ) : (
-            <Check size={16} className="shrink-0" aria-hidden="true" />
-          )}
-          {isEdit ? '플로 수정' : '플로 등록'}
-        </Button>
-      </div>
-    </fieldset>
+      </AdminConfirmDialog>
+    </>
   );
 };

@@ -3,7 +3,7 @@ import { SearchSynonymDictionary } from '../../../features/settings/SearchSynony
 
 export default function SearchSynonymsPage() {
   return (
-    <PageShell title="검색 동의어" backHref="/products">
+    <PageShell title="검색 동의어">
       <SearchSynonymDictionary />
     </PageShell>
   );

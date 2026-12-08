@@ -2,10 +2,14 @@
 
 import { ProductListTable } from '@darun/products-feature';
 import { AdminLoadingState } from '@darun/ui-admin';
-import { Suspense, useState } from 'react';
+import { useReplaceSearchParams, useSearchParams } from '@darun/utils-router';
+import { Suspense } from 'react';
 
 export function ProductListSection() {
-  const [pausedOnly, setPausedOnly] = useState(false);
+  const pausedOnly = useSearchParams().get('paused') === '1';
+  const replaceParams = useReplaceSearchParams();
+  const setPausedOnly = (checked: boolean) =>
+    replaceParams(search => (checked ? search.set('paused', '1') : search.delete('paused')));
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <label className="flex w-fit items-center gap-2 text-sm">

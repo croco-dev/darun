@@ -13,6 +13,7 @@ import {
   TempProductBySlugOnProductInfoDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
+import { AdminEmptyState } from '@darun/ui-admin';
 import { useId, useMemo, useState } from 'react';
 import { compareDescriptionBlocksWithinBudget } from './GenerateProductDescriptionButton/compareDescriptionBlocks';
 import { ComparisonBlock } from './GenerateProductDescriptionButton/ProductDescriptionCandidateComparison';
@@ -374,10 +375,17 @@ export function ProductContentHistory({ slug, onSaved }: { slug: string; onSaved
 
   return (
     <div className="space-y-4">
-      {notice && <p role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
+      {notice && (
+        <p
+          role={notice.error ? 'alert' : 'status'}
+          className={notice.error ? 'text-sm text-destructive' : 'text-sm text-success'}
+        >
+          {notice.text}
+        </p>
+      )}
       {infoRefresh === 'failed' && (
         <div className="space-y-2" role="alert">
-          <p>복원한 상품 정보를 상세 화면에 불러오지 못했습니다.</p>
+          <p className="text-sm text-destructive">복원한 상품 정보를 상세 화면에 불러오지 못했습니다.</p>
           <Button type="button" onClick={() => void refreshProductInfo()}>
             상품 정보 다시 불러오기
           </Button>
@@ -386,13 +394,15 @@ export function ProductContentHistory({ slug, onSaved }: { slug: string; onSaved
       {loading && <p role="status">상품 소개 이력을 불러오는 중입니다.</p>}
       {error && (
         <div className="space-y-2" role="alert">
-          <p>상품 소개 이력을 불러오지 못했습니다.</p>
+          <p className="text-sm text-destructive">상품 소개 이력을 불러오지 못했습니다.</p>
           <Button type="button" onClick={() => void refreshHistory().catch(() => {})}>
             다시 불러오기
           </Button>
         </div>
       )}
-      {!loading && !error && (!page || !entries.length) && <p>아직 기록된 변경 이력이 없습니다.</p>}
+      {!loading && !error && (!page || !entries.length) && (
+        <AdminEmptyState size="sm" title="아직 기록된 변경 이력이 없습니다." />
+      )}
       {!error && page && previous && next && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -426,10 +436,12 @@ export function ProductContentHistory({ slug, onSaved }: { slug: string; onSaved
           {snapshotsLoading ? (
             <p role="status">선택한 버전의 본문을 불러오는 중입니다.</p>
           ) : previewUnrestorable ? (
-            <p role="alert">{unrestorableMessage}</p>
+            <p role="alert" className="text-sm text-warning">
+              {unrestorableMessage}
+            </p>
           ) : snapshotsError || !first || !second || previewChanged ? (
             <div className="space-y-2" role="alert">
-              <p>
+              <p className="text-sm text-destructive">
                 {previewChanged && first && second
                   ? '상품 소개가 변경되었습니다. 최신 내용을 다시 불러와 주세요.'
                   : '선택한 버전의 내용을 불러오지 못했습니다.'}

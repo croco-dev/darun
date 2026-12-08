@@ -126,14 +126,14 @@ it.each([1, 50])('reads the initial translation statuses in one HTTP request for
   const { mount, reads, card, pageIds } = fixture(size);
   mount();
   expect(await cardAfterLoad('first-0')).toBeTruthy();
-  if (size === 50) expect(await card('first-49').findByText('title: missing')).toBeTruthy();
+  if (size === 50) expect(await card('first-49').findByText('제목 없음')).toBeTruthy();
 
   expect(reads().map(({ variables }) => variables)).toEqual([{ entityIds: pageIds[0] }]);
 });
 
 async function cardAfterLoad(id: string) {
   const heading = await screen.findByRole('heading', { name: id });
-  return within(heading.parentElement!).findByText('title: stale');
+  return within(heading.parentElement!).findByText('제목 이전 원문');
 }
 
 it('loads the new page while ignoring a late response from the previous page', async () => {
@@ -145,10 +145,10 @@ it('loads the new page while ignoring a late response from the previous page', a
   await waitFor(() => expect(replies.has('first-0')).toBe(true));
   fireEvent.click(screen.getByRole('button', { name: '다음' }));
   await screen.findByRole('heading', { name: 'second-0' });
-  expect(await card('second-0').findByText('title: missing')).toBeTruthy();
+  expect(await card('second-0').findByText('제목 없음')).toBeTruthy();
 
   await act(async () => replies.get('first-0')!());
-  expect(card('second-0').getByText('title: missing')).toBeTruthy();
+  expect(card('second-0').getByText('제목 없음')).toBeTruthy();
   expect(card('second-0').queryByRole('alert')).toBeNull();
   expect(reads().map(({ variables }) => variables.entityIds)).toEqual([['first-0', 'first-1'], ['second-0']]);
 });
@@ -160,15 +160,15 @@ it('keeps other statuses when a card refresh fails and only refreshes the comple
   failed.add('first-0');
   fireEvent.click(card('first-0').getByRole('button', { name: '번역 상태 새로고침' }));
   expect(await card('first-0').findByRole('alert')).toBeTruthy();
-  expect(card('first-0').getByText('title: stale')).toBeTruthy();
-  expect(card('first-1').getByText('title: missing')).toBeTruthy();
+  expect(card('first-0').getByText('제목 이전 원문')).toBeTruthy();
+  expect(card('first-1').getByText('제목 없음')).toBeTruthy();
   expect(card('first-1').queryByRole('alert')).toBeNull();
 
   failed.delete('first-0');
-  fireEvent.click(card('first-0').getByRole('button', { name: '영어 번역 재시도' }));
-  expect(await card('first-0').findByText('title: current')).toBeTruthy();
+  fireEvent.click(card('first-0').getByRole('button', { name: '영어 번역 요청' }));
+  expect(await card('first-0').findByText('제목 최신')).toBeTruthy();
   expect(completeJobs.has('first-0')).toBe(true);
-  expect(card('first-1').getByText('title: missing')).toBeTruthy();
+  expect(card('first-1').getByText('제목 없음')).toBeTruthy();
   expect(reads().map(({ variables }) => variables.entityIds ?? variables.entityId)).toEqual([
     ['first-0', 'first-1'],
     'first-0',
@@ -184,7 +184,7 @@ it('allows one card to recover from a batch failure without clearing other cards
   expect(await card('first-1').findByRole('alert')).toBeTruthy();
   failed.delete('first-0');
   fireEvent.click(card('first-0').getByRole('button', { name: '번역 상태 새로고침' }));
-  expect(await card('first-0').findByText('title: stale')).toBeTruthy();
+  expect(await card('first-0').findByText('제목 이전 원문')).toBeTruthy();
   expect(card('first-0').queryByRole('alert')).toBeNull();
   expect(card('first-1').getByRole('alert')).toBeTruthy();
   expect(reads().map(({ variables }) => variables.entityIds ?? variables.entityId)).toEqual([
@@ -202,7 +202,7 @@ it('requests fresh status when a translation finishes during a pending card refr
   deferred.add(key);
   fireEvent.click(card('first-0').getByRole('button', { name: '번역 상태 새로고침' }));
   await waitFor(() => expect(replies.has(key)).toBe(true));
-  fireEvent.click(card('first-0').getByRole('button', { name: '영어 번역 재시도' }));
+  fireEvent.click(card('first-0').getByRole('button', { name: '영어 번역 요청' }));
   await waitFor(() =>
     expect(reads().map(({ variables }) => variables.entityIds ?? variables.entityId)).toEqual([
       ['first-0', 'first-1'],
@@ -210,11 +210,11 @@ it('requests fresh status when a translation finishes during a pending card refr
       'first-0',
     ])
   );
-  expect(await card('first-0').findByText('title: current')).toBeTruthy();
+  expect(await card('first-0').findByText('제목 최신')).toBeTruthy();
 
   await act(async () => replies.get(key)!());
-  expect(card('first-0').getByText('title: current')).toBeTruthy();
-  expect(card('first-1').getByText('title: missing')).toBeTruthy();
+  expect(card('first-0').getByText('제목 최신')).toBeTruthy();
+  expect(card('first-1').getByText('제목 없음')).toBeTruthy();
 });
 
 it('keeps initial statuses with the older API and uses one request when the batch field is available', async () => {
@@ -223,7 +223,7 @@ it('keeps initial statuses with the older API and uses one request when the batc
   mount();
 
   await cardAfterLoad('first-0');
-  expect(await card('first-1').findByText('title: missing')).toBeTruthy();
+  expect(await card('first-1').findByText('제목 없음')).toBeTruthy();
   expect(card('first-0').queryByRole('alert')).toBeNull();
   expect(reads().map(({ variables }) => variables.entityIds ?? variables.entityId)).toEqual([
     ['first-0', 'first-1'],
@@ -233,7 +233,7 @@ it('keeps initial statuses with the older API and uses one request when the batc
 
   fireEvent.click(screen.getByRole('button', { name: '다음' }));
   await screen.findByRole('heading', { name: 'second-0' });
-  expect(await card('second-0').findByText('title: missing')).toBeTruthy();
+  expect(await card('second-0').findByText('제목 없음')).toBeTruthy();
   expect(reads().map(({ variables }) => variables.entityIds ?? variables.entityId)).toEqual([
     ['first-0', 'first-1'],
     'first-0',

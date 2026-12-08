@@ -222,7 +222,9 @@ export function ProductVisibilityControl({
             )}
             {error && (
               <div className="grid justify-items-start gap-2">
-                <p role="alert">{error}</p>
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
                 <Button type="button" variant="base" color="secondary" size="sm" onClick={() => void refreshDraft()}>
                   최신 상태 확인
                 </Button>

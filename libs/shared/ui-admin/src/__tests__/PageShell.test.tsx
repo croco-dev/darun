@@ -19,6 +19,17 @@ describe('PageShell', () => {
     expect(screen.queryByLabelText('뒤로가기')).toBeNull();
   });
 
+  it('shows the description under the title', () => {
+    render(
+      <PageShell title="스크린샷 추가" description="토스 · toss">
+        <div>콘텐츠</div>
+      </PageShell>
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: '스크린샷 추가' })).not.toBeNull();
+    expect(screen.getByText('토스 · toss')).not.toBeNull();
+  });
+
   it('renders button and calls onBack callback when onBack is provided', () => {
     const handleBack = vi.fn();
     render(

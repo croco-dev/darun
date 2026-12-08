@@ -210,7 +210,9 @@ export function CompanyDetail({ id }: { id: string }) {
           {mergeState.data && !mergeState.error && <CompanyMergePanel sourceId={id} onMerged={setMerged} />}
           {mergeStateError && (
             <AdminPanel className="space-y-2 p-4">
-              <p role="alert">회사 통합 정보를 불러오지 못했습니다.</p>
+              <p role="alert" className="text-sm text-destructive">
+                회사 통합 정보를 불러오지 못했습니다.
+              </p>
               <Button
                 type="button"
                 disabled={mergeState.loading}
@@ -441,7 +443,7 @@ function CompanyCorrectionForm({
             <CompanyChanges before={before} after={after} />
           </section>
           {error && (
-            <p role="alert" className="text-red-700">
+            <p role="alert" className="text-destructive">
               {error}
             </p>
           )}

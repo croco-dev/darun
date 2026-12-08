@@ -9,6 +9,9 @@ import MagazineCreatePage from '../app/magazines/create/page';
 import MagazineEditPage from '../app/magazines/edit/page';
 import HomePage from '../app/page';
 import ProductDetailPage, { generateMetadata } from '../app/products/[slug]/page';
+import NewProductScreenshotPage, {
+  generateMetadata as generateScreenshotMetadata,
+} from '../app/products/[slug]/screenshots/new/page';
 import NewProductPage from '../app/products/new/page';
 import ProductListPage from '../app/products/page';
 
@@ -62,6 +65,15 @@ describe('Admin RSC Pages', () => {
     expect(React.isValidElement(element)).toBe(true);
     expect(element.props.title).toBe('테스트 서비스 상세');
     expect(element.props.backHref).toBe('/products');
+  });
+
+  it('names the target service on a product sub page and in its document title', async () => {
+    const params = Promise.resolve({ slug: 'test-product' });
+    expect((await generateScreenshotMetadata({ params })).title).toBe('스크린샷 추가 · 테스트 서비스 | 다른 관리자');
+    const element = await NewProductScreenshotPage({ params });
+    expect(element.props.title).toBe('스크린샷 추가');
+    expect(element.props.description).toBe('테스트 서비스 · test-product');
+    expect(element.props.backHref).toBe('/products/test-product');
   });
 
   it('NewProductPage renders PageShell with backHref=/products without client hooks', () => {

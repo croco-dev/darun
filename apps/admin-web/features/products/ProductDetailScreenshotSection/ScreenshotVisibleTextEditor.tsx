@@ -161,14 +161,14 @@ export function ScreenshotVisibleTextEditor({
         {loading ? '이미지와 문구를 불러오는 중입니다.' : feedback?.kind === 'success' && feedback.message}
       </output>
       {feedback && feedback.kind !== 'success' && (
-        <p role="alert" className="text-sm">
+        <p role="alert" className="text-sm text-destructive">
           {feedback.message}
         </p>
       )}
       {(queryError || conflicted) && (
         <div className="grid justify-items-start gap-2">
           {queryError && !feedback && (
-            <p role="alert" className="text-sm">
+            <p role="alert" className="text-sm text-destructive">
               이미지와 문구를 불러오지 못했습니다.
             </p>
           )}

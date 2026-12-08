@@ -23,6 +23,7 @@ import {
 } from '@darun/provider-graphql';
 import { ArrowDown, ArrowUp, Button, ImageOff, Loader2, Pencil, Plus, Trash2 } from '@darun/ui';
 import {
+  AdminConfirmDialog,
   AdminEmptyState,
   AdminErrorState,
   AdminInput,
@@ -588,6 +589,9 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const deletionScope = useRef<AbortController | null>(null);
   const [pendingDeletion, setPendingDeletion] = useState<{ id: string; slug: string } | null>(null);
   const deletingId = pendingDeletion?.slug === slug ? pendingDeletion.id : null;
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; slug: string } | null>(null);
+  if (pendingDelete && pendingDelete.slug !== slug) setPendingDelete(null);
+  const pendingDeleteId = pendingDelete?.id ?? null;
   const [editing, setEditing] = useState<ScreenshotEdit | null>(null);
   const activeEdit = editing?.slug === slug ? editing : null;
   const editingId = activeEdit?.id;
@@ -681,6 +685,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   }, [slug]);
 
   const handleDelete = async (id: string) => {
+    setPendingDelete(null);
     const signal = deletionScope.current?.signal;
     if (!signal || signal.aborted || deletingId !== null) return;
     const pending = { id, slug };
@@ -716,7 +721,6 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         });
         return;
       }
-      if (!window.confirm('이 스크린샷을 삭제하시겠습니까?')) return;
       const result = await deleteScreenshot({ variables: { id } });
       if (result.data?.deleteProductScreenshot?.success) {
         setEditing(current => (current?.id === id && current.slug === slug ? null : current));
@@ -749,6 +753,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           screenshots.some(({ id }, index) => id !== draft.expectedOrderIds[index]))))
   );
   const currentRows = new Map(screenshots.map(screenshot => [screenshot.id, screenshot]));
+  const pendingDeleteAlt = pendingDeleteId ? currentRows.get(pendingDeleteId)?.imageAlt : undefined;
   const activeReplacement = replacement?.slug === slug ? replacement : null;
   const replacingId = activeReplacement?.id ?? null;
   const replacementTargetMissing = Boolean(
@@ -968,7 +973,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                       type="button"
                       onClick={() => void toggleMetadataEditor(screenshot)}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
                       title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
                       aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
                       aria-expanded={editingId === screenshot.id}
@@ -977,14 +982,14 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(screenshot.id)}
+                      onClick={() => setPendingDelete({ id: screenshot.id, slug })}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-cherry-50 hover:text-cherry-600 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cherry-600/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
                       title={deletingId === screenshot.id ? '삭제 중...' : '스크린샷 삭제'}
                       aria-label={deletingId === screenshot.id ? '삭제 중' : '스크린샷 삭제'}
                     >
                       {deletingId === screenshot.id ? (
-                        <Loader2 size={16} className="animate-spin text-cherry-600 motion-reduce:animate-none" />
+                        <Loader2 size={16} className="animate-spin text-destructive motion-reduce:animate-none" />
                       ) : (
                         <Trash2 size={16} className="shrink-0" aria-hidden="true" />
                       )}
@@ -1103,6 +1108,19 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           />
         )}
       </AdminSectionBody>
+      <AdminConfirmDialog
+        opened={pendingDeleteId !== null}
+        title="스크린샷을 삭제할까요?"
+        confirmLabel="스크린샷 삭제"
+        onConfirm={() => pendingDeleteId && void handleDelete(pendingDeleteId)}
+        onCancel={() => setPendingDelete(null)}
+      >
+        {pendingDeleteAlt && <p className="font-medium text-foreground [overflow-wrap:anywhere]">{pendingDeleteAlt}</p>}
+        <p>
+          삭제한 스크린샷은 되돌릴 수 없고 공개 화면에서도 사라집니다. 플로에 쓰인 스크린샷은 플로에서 먼저 빼고, 비교
+          묶음에 연결된 스크린샷은 묶음에서 먼저 해제해야 삭제할 수 있습니다.
+        </p>
+      </AdminConfirmDialog>
     </AdminPanel>
   );
 };

@@ -484,7 +484,7 @@ import Link from 'next/link';  // 직접 import 금지
 ```
 
 **사용 가능한 기능:**
-- **Hooks**: `useRouter`, `usePathname`, `useSearchParams`, `useParams`
+- **Hooks**: `useRouter`, `usePathname`, `useSearchParams`, `useParams`, `useReplaceSearchParams`(목록 필터·페이지를 쿼리 문자열에 제자리로 갱신)
 - **Server Actions**: `redirect`, `permanentRedirect`, `notFound`
 - **Components**: `Link`
 - **Types**: `LinkProps`, `ReadonlyURLSearchParams`

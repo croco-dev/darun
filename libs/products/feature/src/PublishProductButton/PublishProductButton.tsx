@@ -21,7 +21,7 @@ function ProductPublishControl({ slug, onPublished }: PublishProductButtonProps)
       <Button
         type="button"
         variant="contained"
-        color="secondary"
+        color={publish.isPublished ? 'secondary' : 'primary'}
         size="sm"
         disabled={publish.isPublished || publish.loading}
         aria-expanded={showReview}
@@ -134,19 +134,21 @@ function ProductPublishReviewView({
     <section
       id={id}
       aria-labelledby={`${id}-heading`}
-      className="basis-full min-w-0 rounded-lg border border-dark-200 bg-white p-4"
+      className="basis-full min-w-0 rounded-lg border border-border bg-background p-4"
     >
       <h2 id={`${id}-heading`} className="text-sm font-semibold">
         발행 준비 상태
       </h2>
-      <p className="mt-1 text-sm text-dark-600">저장된 항목을 확인합니다. 선택 항목은 비워 둔 채 발행할 수 있습니다.</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        저장된 항목을 확인합니다. 선택 항목은 비워 둔 채 발행할 수 있습니다.
+      </p>
       {loading && (
         <p role="status" className="mt-3 text-sm">
           준비 상태 확인 중…
         </p>
       )}
       {!loading && !review && (
-        <p role="alert" className="mt-3 text-sm">
+        <p role="alert" className="mt-3 text-sm text-destructive">
           {legacyApi
             ? '현재 API에서는 준비 상태를 확인할 수 없습니다. 기존 방식으로 서비스를 발행할 수 있습니다.'
             : error
@@ -156,7 +158,7 @@ function ProductPublishReviewView({
       )}
       {!loading && review && (
         <>
-          <dl className="my-3 divide-y divide-dark-200 text-sm">
+          <dl className="my-3 divide-y divide-border text-sm">
             {rows.map(({ label, status, edit }) => (
               <ReviewRow key={label} label={label} edit={edit}>
                 {status}
@@ -173,7 +175,7 @@ function ProductPublishReviewView({
                     ))}
                   </ul>
                   {translation.latestJobFailed && <p>최근 영어 번역 작업 실패</p>}
-                  <p className="mt-1 text-xs text-dark-600">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {observationTime.format(new Date(translation.observedAt))} 기준
                   </p>
                   <details className="mt-1 text-xs">
@@ -200,19 +202,26 @@ function ProductPublishReviewView({
         </>
       )}
       {reviewChanged && (
-        <p role="alert" className="mb-3 text-sm">
+        <p role="alert" className="mb-3 text-sm text-warning">
           검토 이후 서비스 정보가 바뀌었습니다. 다시 확인해 주세요.
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button type="button" size="sm" variant="base" disabled={loading || publishing} onClick={() => void refresh()}>
+        <Button
+          type="button"
+          size="sm"
+          variant="contained"
+          color="secondary"
+          disabled={loading || publishing}
+          onClick={() => void refresh()}
+        >
           다시 확인
         </Button>
         <Button
           type="button"
           size="sm"
           variant="contained"
-          color="secondary"
+          color="primary"
           disabled={!canPublish}
           onClick={() => void publish()}
         >

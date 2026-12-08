@@ -228,7 +228,7 @@ it.each(['local', 'remote', 'after-save'] as const)(
           <ProductDetailInfoSection slug="fixture" />
         </ApolloProvider>
       );
-      await screen.findByText(/검색: completed/);
+      await screen.findByText('검색 반영됨');
       const translationDisclosure = await screen.findByText('영어 번역 확인 및 교정');
       fireEvent.click(translationDisclosure);
       await screen.findByText('영어 페이지 적용값 · 자동 번역');
@@ -248,8 +248,8 @@ it.each(['local', 'remote', 'after-save'] as const)(
       fireEvent.click(dialog.getByRole('button', { name: '공개 중지' }));
       if (origin === 'remote') fireEvent.click(await dialog.findByRole('button', { name: '최신 상태 확인' }));
       await screen.findByRole('button', { name: '실패한 동기화 재시도' });
-      expect(screen.getByText(/검색: failed/)).toBeTruthy();
-      expect(screen.queryByText(/검색: completed/)).toBeNull();
+      expect(screen.getByText('검색 반영 실패')).toBeTruthy();
+      expect(screen.queryByText('검색 반영됨')).toBeNull();
       await screen.findByText('현재 공개된 영어 페이지가 없습니다.');
       await act(async () => releaseReview?.());
       expect(screen.queryByText('영어 페이지 적용값 · 자동 번역')).toBeNull();

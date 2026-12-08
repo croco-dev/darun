@@ -43,7 +43,7 @@ const EditProductDescriptionForm = bind(
     overwriteWithDraft,
     renderPreview,
   }) => (
-    <form onSubmit={form.onSubmit(submit)} className="max-h-[75vh] overflow-y-auto">
+    <form onSubmit={form.onSubmit(submit)}>
       <div className="flex flex-col gap-2">
         {descriptionReady ? (
           <Editor
@@ -85,7 +85,10 @@ const EditProductDescriptionForm = bind(
         </p>
       )}
       {(hasServerChange || conflictRefresh) && (
-        <div role="alert" className="mt-3 rounded-lg border border-dark-200 p-3 text-sm text-dark-800">
+        <div
+          role="alert"
+          className="mt-3 rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm text-warning"
+        >
           <p>저장된 소개가 변경되었습니다. 작성 중인 초안은 보관했습니다.</p>
           {conflictRefresh === 'loading' && <p>최신 본문을 불러오는 중입니다.</p>}
           {conflictRefresh === 'failed' && (

@@ -179,7 +179,6 @@ function mountSection(ids = ['A', 'B'], deferSave = false, deferOrder = false, d
     </ApolloProvider>
   );
   const view = render(section());
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   return {
     cache,
     client,
@@ -447,6 +446,11 @@ it('preserves a confirmed alt edit when an older gallery read precedes a queued 
   const { cache, pendingSaves, queries, screenshots, writes } = mountSection(['A', 'B'], true);
   await finishQuery(queries);
   fireEvent.click(within(card('B')).getByRole('button', { name: '스크린샷 삭제' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).getByRole('button', {
+      name: '스크린샷 삭제',
+    })
+  );
   await waitFor(() => expect(queries).toHaveLength(1));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
   fireEvent.change(screen.getByLabelText('이미지 alt'), { target: { value: 'Corrected alt' } });
@@ -483,6 +487,11 @@ it('keeps a confirmed capture clear when an older full gallery read precedes a f
   });
   await finishQuery(queries);
   fireEvent.click(within(card('B')).getByRole('button', { name: '스크린샷 삭제' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).getByRole('button', {
+      name: '스크린샷 삭제',
+    })
+  );
   await waitFor(() => expect(queries).toHaveLength(1));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
   fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: '' } });
@@ -725,6 +734,11 @@ it.each([false, true])('preserves draft A while deletion B refreshes, including 
   const { queries, writes } = mountSection();
   await editA(queries);
   fireEvent.click(within(card('B')).getByRole('button', { name: '스크린샷 삭제' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).getByRole('button', {
+      name: '스크린샷 삭제',
+    })
+  );
   await waitFor(() => expect(queries).toHaveLength(1));
   expectDraft();
   expect(writes).toEqual([]);
@@ -760,20 +774,42 @@ it.each(['change product', 'unmount'] as const)('ignores the old deletion check 
   const { queries, pendingDeleteChecks, section, view, screenshots } = mountSection(['A'], false, false, true);
   await finishQuery(queries);
   fireEvent.click(within(card('A')).getByRole('button', { name: '스크린샷 삭제' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).getByRole('button', {
+      name: '스크린샷 삭제',
+    })
+  );
   await waitFor(() => expect(pendingDeleteChecks).toHaveLength(1));
 
   if (transition === 'change product') view.rerender(section('other-product'));
   else view.unmount();
   await act(async () => pendingDeleteChecks.shift()?.());
 
-  expect(window.confirm).not.toHaveBeenCalled();
   expect(screenshots.map(row => row.id)).toEqual(['A']);
+});
+
+it('does not carry an open deletion check over to another product', async () => {
+  const { queries, section, view } = mountSection(['A'], false, false, true);
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '스크린샷 삭제' }));
+  expect(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeTruthy();
+
+  view.rerender(section('other-product'));
+  expect(screen.queryByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeNull();
+
+  view.rerender(section());
+  expect(screen.queryByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeNull();
 });
 
 it('closes the deleted screenshot editor and announces deletion even when refresh fails', async () => {
   const { queries, writes } = mountSection();
   await editA(queries);
   fireEvent.click(within(card('A')).getByRole('button', { name: '스크린샷 삭제' }));
+  fireEvent.click(
+    within(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).getByRole('button', {
+      name: '스크린샷 삭제',
+    })
+  );
   await waitFor(() => expect(queries).toHaveLength(1));
   expect(screen.queryByLabelText('제목')).toBeNull();
   expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: '스크린샷이 삭제되었습니다.' }));

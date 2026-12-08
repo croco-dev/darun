@@ -83,11 +83,11 @@ export const ProductFeatureTable = bind(
                   <th className="w-[60px] border-b border-r border-dark-200 px-2 sm:w-[70px] sm:px-4 py-3 font-medium text-center">
                     이모지
                   </th>
-                  <th className="w-[88px] border-b border-r border-dark-200 px-2 sm:w-[180px] sm:px-4 py-3 font-medium">
+                  <th className="w-[120px] border-b border-r border-border px-2 sm:w-[200px] sm:px-4 py-3 font-medium">
                     이름
                   </th>
                   <th className="border-b border-r border-dark-200 px-2 py-3 font-medium sm:px-4">설명</th>
-                  <th className="w-[108px] border-b border-dark-200 px-2 sm:w-[230px] sm:px-4 py-3 last:border-r-0">
+                  <th className="w-[112px] border-b border-border px-2 sm:w-[150px] sm:px-4 py-3 last:border-r-0">
                     <span className="sr-only">작업</span>
                   </th>
                 </tr>
@@ -98,20 +98,23 @@ export const ProductFeatureTable = bind(
                     key={feature.id}
                     className="border-b border-dark-200 transition hover:bg-surface-100 last:border-b-0"
                   >
-                    <td className="border-r border-dark-200 px-2 py-3 sm:px-4 text-center">
-                      <span className="p-1 text-base font-medium text-dark-900 select-none">{feature.emoji}</span>
+                    <td className="align-top border-r border-border px-2 py-3 sm:px-4 text-center">
+                      <span className="p-1 text-base font-medium text-foreground select-none">{feature.emoji}</span>
                     </td>
-                    <td className="border-r border-dark-200 px-2 py-3 sm:px-4">
-                      <div className="truncate text-sm font-medium text-dark-900" title={feature.name ?? undefined}>
+                    <td className="align-top border-r border-border px-2 py-3 sm:px-4">
+                      <div className="truncate text-sm font-medium text-foreground" title={feature.name ?? undefined}>
                         {feature.name}
                       </div>
+                      {!showArchived && translationAction && (
+                        <div className="mt-2">{translationAction(feature.id)}</div>
+                      )}
                     </td>
-                    <td className="border-r border-dark-200 px-2 py-3 sm:px-4">
-                      <div className="truncate text-sm text-dark-500" title={feature.summary ?? undefined}>
+                    <td className="align-top border-r border-border px-2 py-3 sm:px-4">
+                      <div className="line-clamp-2 text-sm text-muted-foreground" title={feature.summary ?? undefined}>
                         {feature.summary}
                       </div>
                       {showArchived && feature.archivedAt && (
-                        <div className="mt-1 whitespace-normal break-words text-xs text-dark-500">
+                        <div className="mt-1 whitespace-normal break-words text-xs text-muted-foreground">
                           <time dateTime={feature.archivedAt}>
                             {new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' }).format(
                               new Date(feature.archivedAt)
@@ -122,71 +125,102 @@ export const ProductFeatureTable = bind(
                         </div>
                       )}
                     </td>
-                    <td className="px-2 py-3 sm:px-4">
-                      <div className="flex flex-col items-end gap-2">
+                    <td className="px-2 py-3 sm:px-4 align-top">
+                      <div className="flex flex-col items-end gap-1">
                         {!showArchived && productId && (
                           <Button
                             onClick={() => editFeature(feature.id, productId)}
                             variant="contained"
                             color="secondary"
                             size="sm"
-                            className="gap-2 shrink-0 active:scale-[0.98] motion-reduce:transform-none"
+                            className="gap-2 shrink-0"
                           >
                             <Pencil size={16} className="shrink-0" aria-hidden="true" />
                             정보 수정
                           </Button>
                         )}
-                        {editScreenshots && (
+                        {showArchived && changeArchive && productId && (
                           <Button
                             type="button"
                             variant="contained"
                             color="secondary"
                             size="sm"
-                            onClick={() => editScreenshots(feature.id)}
-                            aria-label={feature.name ? `${feature.name} 화면 연결` : '화면 연결'}
-                          >
-                            화면 연결
-                          </Button>
-                        )}
-                        {!showArchived && editComparison && productId && (
-                          <Button
-                            type="button"
-                            variant="contained"
-                            color="secondary"
-                            size="sm"
-                            aria-label={`${feature.name} 비교 기준 연결`}
-                            onClick={() =>
-                              editComparison({
-                                id: feature.id,
-                                name: feature.name,
-                                productId,
-                                revision: feature.revision,
-                              })
-                            }
-                          >
-                            비교 기준 연결
-                          </Button>
-                        )}
-                        {!showArchived && translationAction?.(feature.id)}
-                        {changeArchive && productId && (
-                          <Button
-                            type="button"
-                            variant="contained"
-                            color="secondary"
-                            size="sm"
-                            aria-label={`${feature.name} ${showArchived ? '복원' : '보관'}`}
+                            aria-label={`${feature.name} 복원`}
                             onClick={() =>
                               changeArchive({
                                 id: feature.id,
                                 productId,
                                 name: feature.name,
                                 revision: feature.revision,
-                                archived: showArchived,
+                                archived: true,
                               })
                             }
                           >
-                            {showArchived ? '복원' : '보관'}
+                            복원
                           </Button>
+                        )}
+                        {(editScreenshots || (!showArchived && (editComparison || changeArchive))) && (
+                          <details className="flex flex-col items-end text-right">
+                            <summary
+                              aria-label={`${feature.name} 작업 더보기`}
+                              className="inline-flex min-h-10 cursor-pointer items-center rounded-xl px-3 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                              더보기
+                            </summary>
+                            <div className="mt-1 flex flex-col items-end gap-1">
+                              {editScreenshots && (
+                                <Button
+                                  type="button"
+                                  variant="text"
+                                  color="secondary"
+                                  size="sm"
+                                  onClick={() => editScreenshots(feature.id)}
+                                  aria-label={feature.name ? `${feature.name} 화면 연결` : '화면 연결'}
+                                >
+                                  화면 연결
+                                </Button>
+                              )}
+                              {!showArchived && editComparison && productId && (
+                                <Button
+                                  type="button"
+                                  variant="text"
+                                  color="secondary"
+                                  size="sm"
+                                  aria-label={`${feature.name} 비교 기준 연결`}
+                                  onClick={() =>
+                                    editComparison({
+                                      id: feature.id,
+                                      name: feature.name,
+                                      productId,
+                                      revision: feature.revision,
+                                    })
+                                  }
+                                >
+                                  비교 기준 연결
+                                </Button>
+                              )}
+                              {!showArchived && changeArchive && productId && (
+                                <Button
+                                  type="button"
+                                  variant="text"
+                                  color="danger"
+                                  size="sm"
+                                  aria-label={`${feature.name} 보관`}
+                                  onClick={() =>
+                                    changeArchive({
+                                      id: feature.id,
+                                      productId,
+                                      name: feature.name,
+                                      revision: feature.revision,
+                                      archived: false,
+                                    })
+                                  }
+                                >
+                                  보관
+                                </Button>
+                              )}
+                            </div>
+                          </details>
                         )}
                       </div>
                     </td>

@@ -123,7 +123,7 @@ export function ProductFeatureArchiveDialog({
             </p>
             {loading && <p role="status">연결된 화면을 확인하는 중입니다.</p>}
             {error && (
-              <p role="alert">
+              <p role="alert" className="text-destructive">
                 연결된 화면을 확인하지 못했습니다.{' '}
                 <Button type="button" size="sm" onClick={() => void refetch().catch(() => undefined)}>
                   다시 확인
@@ -150,7 +150,7 @@ export function ProductFeatureArchiveDialog({
           <p>기존 내용과 화면 연결을 복원합니다. 공개 중인 상품에서는 이 기능이 다시 표시됩니다.</p>
         )}
         {failure && (
-          <p role="alert" className="text-cherry-600">
+          <p role="alert" className="text-destructive">
             {failure}
           </p>
         )}

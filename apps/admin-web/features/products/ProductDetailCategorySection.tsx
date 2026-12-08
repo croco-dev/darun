@@ -302,7 +302,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                 <output className="block text-sm">선택할 수 없는 카테고리를 해제해 주세요.</output>
               )}
               {saveError && (
-                <p className="text-sm" role="alert">
+                <p className="text-sm text-destructive" role="alert">
                   {saveError}
                 </p>
               )}

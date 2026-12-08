@@ -45,7 +45,7 @@ function EditProductInfoForm({
         )}
         {readState === 'error' && (
           <div className="flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-sm text-cherry-700">
+            <p role="alert" className="text-sm text-destructive">
               기본 정보를 불러오지 못했습니다.
             </p>
             <Button

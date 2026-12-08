@@ -85,7 +85,7 @@ export function ProductLinkCheckButton({
         {checking ? '점검 중' : '링크 점검'}
       </Button>
       {failed && (
-        <div role="alert" className="px-1 text-xs break-keep text-dark-600">
+        <div role="alert" className="px-1 text-xs break-keep text-destructive">
           점검 요청을 확인하지 못했습니다.
         </div>
       )}

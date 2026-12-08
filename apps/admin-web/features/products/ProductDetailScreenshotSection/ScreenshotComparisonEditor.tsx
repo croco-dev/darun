@@ -10,7 +10,7 @@ import {
   type AdminScreenshotComparisonEditorQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminInput, AdminSelect, AdminTextarea } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminInput, AdminSelect, AdminTextarea } from '@darun/ui-admin';
 import { useId, useRef, useState } from 'react';
 
 gql`
@@ -86,6 +86,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmingUnlink, setConfirmingUnlink] = useState(false);
   const writing = useRef(false);
   const query = useQuery(AdminScreenshotComparisonEditorDocument, {
     variables: { productId },
@@ -99,6 +100,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
   const selected = new Set(draft.items.map(item => item.screenshotId));
   const choices = (data?.screenshots ?? []).filter(screen => !selected.has(screen.id));
   const selectedSource = choices.find(screen => screen.id === candidate);
+  const savedGroup = draft.id ? data?.groups.find(group => group.id === draft.id) : undefined;
   const canSave =
     data &&
     draft.items.length >= 2 &&
@@ -131,7 +133,6 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
 
   async function saveDraft(unlink: boolean) {
     if (writing.current || (unlink ? draft.expectedRevision === 0 : !canSave)) return;
-    if (unlink && !window.confirm('이 비교 묶음을 해제하시겠습니까? 원본 스크린샷은 보존됩니다.')) return;
     writing.current = true;
     setBusy(true);
     setFailure('');
@@ -184,7 +185,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
       <div id={sectionId} hidden={!active} className="mt-4 space-y-4">
         {query.loading && <p role="status">비교 묶음을 불러오는 중입니다.</p>}
         {query.error && (
-          <p role="alert" className="text-cherry-700">
+          <p role="alert" className="text-destructive">
             비교 묶음을 불러오지 못했습니다.
           </p>
         )}
@@ -200,7 +201,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
         )}
         {failure && (
           <div className="space-y-2">
-            <p role="alert" className="break-words text-cherry-700">
+            <p role="alert" className="break-words text-destructive">
               {failure}
             </p>
             {draft.id && (
@@ -389,7 +390,13 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                   {busy ? '저장 중…' : '비교 묶음 저장'}
                 </Button>
                 {draft.expectedRevision > 0 && (
-                  <Button type="button" variant="text" color="danger" size="sm" onClick={() => void saveDraft(true)}>
+                  <Button
+                    type="button"
+                    variant="text"
+                    color="danger"
+                    size="sm"
+                    onClick={() => setConfirmingUnlink(true)}
+                  >
                     묶음 전체 해제
                   </Button>
                 )}
@@ -398,6 +405,22 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
           </form>
         )}
       </div>
+      <AdminConfirmDialog
+        opened={confirmingUnlink}
+        title="비교 묶음을 해제할까요?"
+        confirmLabel="묶음 해제"
+        onConfirm={() => {
+          setConfirmingUnlink(false);
+          void saveDraft(true);
+        }}
+        onCancel={() => setConfirmingUnlink(false)}
+      >
+        {savedGroup && <p className="font-medium text-foreground [overflow-wrap:anywhere]">{savedGroup.title}</p>}
+        <p>
+          저장된 묶음의 제목·목적과 화면별 라벨이 지워지고 되돌릴 수 없습니다. 아직 저장하지 않은 편집도 함께
+          버려집니다. 원본 스크린샷{savedGroup ? ` ${savedGroup.items.length}개` : ''}는 그대로 남습니다.
+        </p>
+      </AdminConfirmDialog>
     </div>
   );
 }

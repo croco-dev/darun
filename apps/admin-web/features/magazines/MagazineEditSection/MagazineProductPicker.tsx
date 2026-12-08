@@ -142,7 +142,9 @@ export function MagazineProductPicker({
       </output>
       {active && !loading && error && (
         <div className="flex flex-wrap items-center gap-2">
-          <p role="alert">서비스를 검색하지 못했습니다.</p>
+          <p role="alert" className="text-sm text-destructive">
+            서비스를 검색하지 못했습니다.
+          </p>
           <Button type="button" disabled={disabled} onClick={() => void refetch().catch(() => {})}>
             검색 다시 시도
           </Button>

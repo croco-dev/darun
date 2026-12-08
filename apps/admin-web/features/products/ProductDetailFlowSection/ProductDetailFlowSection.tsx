@@ -4,6 +4,7 @@ import { useFragment } from '@apollo/client/react';
 import { AdminProductFlowCardFragmentDoc } from '@darun/provider-graphql';
 import { Button, ImageOff, Layers, Loader2, Pencil, Plus, Trash2 } from '@darun/ui';
 import {
+  AdminConfirmDialog,
   AdminEmptyState,
   AdminErrorState,
   AdminLoadingState,
@@ -41,7 +42,7 @@ function FlowCoverImage({ src, alt }: { src?: string; alt?: string }) {
 
   if (failed || !src) {
     return (
-      <div className="flex aspect-video w-full items-center justify-center rounded-md bg-dark-100 text-dark-500">
+      <div className="flex aspect-video w-full items-center justify-center rounded-md bg-muted text-muted-foreground">
         <ImageOff size={20} className="shrink-0" aria-hidden="true" />
       </div>
     );
@@ -75,11 +76,12 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
     deleteFlow,
   } = useProductFlowPages(slug);
   const pageFooter = useRef<HTMLDivElement>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
 
-  const handleDelete = (id: string) => {
-    if (window.confirm('이 플로를 삭제하시겠습니까? 플로에 포함된 스크린샷은 삭제되지 않습니다.')) {
-      void deleteFlow(id);
-    }
+  const confirmDelete = () => {
+    if (!pendingDelete) return;
+    setPendingDelete(null);
+    void deleteFlow(pendingDelete.id);
   };
 
   const handlePageRequest = async (button: HTMLButtonElement) => {
@@ -152,7 +154,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
                 id={id}
                 deleting={deletingId === id}
                 deleteDisabled={deletingId !== null || loadingPage}
-                onDelete={() => handleDelete(id)}
+                onDelete={title => setPendingDelete({ id, title })}
               />
             ))}
           </div>
@@ -165,14 +167,14 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
           className="mt-4 flex flex-col items-center gap-2"
         >
           {pageFailure && (
-            <p role="alert" className="text-sm text-cherry-600">
+            <p role="alert" className="text-sm text-destructive">
               {pageFailure === 'refresh'
                 ? '삭제 후 플로 목록을 갱신하지 못했습니다.'
                 : '플로를 더 불러오지 못했습니다.'}
             </p>
           )}
           {loadingPage && (
-            <p role="status" className="text-sm text-dark-500">
+            <p role="status" className="text-sm text-muted-foreground">
               플로를 불러오는 중입니다.
             </p>
           )}
@@ -191,6 +193,15 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
           )}
         </div>
       </AdminSectionBody>
+      <AdminConfirmDialog
+        opened={pendingDelete !== null}
+        title={`‘${pendingDelete?.title ?? ''}’ 플로를 삭제할까요?`}
+        confirmLabel="플로 삭제"
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      >
+        <p>삭제한 플로는 되돌릴 수 없고 Visual에서도 사라집니다. 플로에 쓴 스크린샷은 그대로 남습니다.</p>
+      </AdminConfirmDialog>
     </AdminPanel>
   );
 }
@@ -206,7 +217,7 @@ function FlowCard({
   id: string;
   deleting: boolean;
   deleteDisabled: boolean;
-  onDelete: () => void;
+  onDelete: (title: string) => void;
 }) {
   const { data: flow, complete } = useFragment({
     fragment: AdminProductFlowCardFragmentDoc,
@@ -215,7 +226,7 @@ function FlowCard({
   if (!complete) return null;
 
   return (
-    <div className="group flex flex-col overflow-hidden rounded-lg border border-dark-200 bg-surface-100/30 p-2 transition hover:border-dark-300 hover:shadow-card">
+    <div className="group flex flex-col overflow-hidden rounded-lg border border-border bg-muted/40 p-2 transition hover:border-border-strong hover:shadow-card">
       <div className="relative">
         <FlowCoverImage
           src={flow.coverScreenshot?.imageUrl}
@@ -227,17 +238,17 @@ function FlowCard({
         </span>
       </div>
       <div className="mt-2.5 flex flex-1 flex-col gap-1 px-1">
-        <span className="truncate text-sm font-semibold text-dark-900" title={flow.title}>
+        <span className="truncate text-sm font-semibold text-foreground" title={flow.title}>
           {flow.title}
         </span>
-        <span className="text-xs text-dark-500">
+        <span className="text-xs text-muted-foreground">
           {PLATFORM_LABELS[flow.platform] ?? flow.platform} · {FLOW_TYPE_LABELS[flow.flowType] ?? flow.flowType}
         </span>
       </div>
       <div className="mt-2 flex items-center justify-end gap-1 px-1">
         <Link
           href={`/products/${encodeURIComponent(slug)}/flows/${encodeURIComponent(flow.id)}/edit`}
-          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           title="플로 수정"
           aria-label={`${flow.title} 플로 수정`}
         >
@@ -245,14 +256,14 @@ function FlowCard({
         </Link>
         <button
           type="button"
-          onClick={onDelete}
+          onClick={() => onDelete(flow.title)}
           disabled={deleteDisabled}
-          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-cherry-50 hover:text-cherry-600 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cherry-600/60"
+          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
           title={deleting ? '삭제 중...' : '플로 삭제'}
           aria-label={deleting ? `${flow.title} 삭제 중` : `${flow.title} 플로 삭제`}
         >
           {deleting ? (
-            <Loader2 size={16} className="animate-spin text-cherry-600 motion-reduce:animate-none" />
+            <Loader2 size={16} className="animate-spin text-destructive motion-reduce:animate-none" />
           ) : (
             <Trash2 size={16} className="shrink-0" aria-hidden="true" />
           )}

@@ -79,7 +79,7 @@ export function ExistingProductCandidatesPanel({
   if (candidates.status === 'idle') return null;
 
   return (
-    <section aria-labelledby={headingId} className="min-w-0 rounded-lg border border-dark-200 bg-dark-50 p-3 sm:p-4">
+    <section aria-labelledby={headingId} className="min-w-0 rounded-lg border border-border bg-muted p-3 sm:p-4">
       <h3 id={headingId} className="text-sm font-semibold text-dark-900">
         기존 서비스 확인
       </h3>
@@ -88,7 +88,7 @@ export function ExistingProductCandidatesPanel({
       )}
       {candidates.status === 'error' && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <p role="alert" className="text-cherry-700">
+          <p role="alert" className="text-destructive">
             기존 서비스를 확인하지 못했습니다.
           </p>
           <Button type="button" size="sm" variant="contained" color="secondary" onClick={candidates.retry}>

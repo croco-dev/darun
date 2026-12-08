@@ -1323,7 +1323,7 @@ export const ProductResearchSection = () => {
         )}
 
         {jobMissing && !materializedSlug && (
-          <p role="status" className="text-xs text-amber-700">
+          <p role="status" className="text-xs text-warning">
             조사 작업을 찾을 수 없습니다. 자동 확인을 중단했습니다. 결과를 새로고침하거나 URL로 새 조사를 요청해주세요.
             아래 수동 등록도 계속 사용할 수 있습니다. 저장된 편집값은 유지됩니다.
           </p>
@@ -1342,7 +1342,7 @@ export const ProductResearchSection = () => {
               {result.summary?.value && <p className="text-sm text-dark-600">{result.summary.value}</p>}
               <p className="text-xs text-dark-500">제안 slug: {result.suggestedSlug}</p>
               {(result.warnings?.length ?? 0) > 0 && (
-                <p className="text-xs text-amber-700">주의: {(result.warnings ?? []).join(', ')}</p>
+                <p className="text-xs text-warning">주의: {(result.warnings ?? []).join(', ')}</p>
               )}
             </div>
 

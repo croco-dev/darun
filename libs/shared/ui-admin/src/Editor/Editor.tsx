@@ -127,7 +127,7 @@ export function Editor({
 
   if (contentError) {
     return (
-      <p role="alert" className="text-sm text-cherry-700">
+      <p role="alert" className="text-sm text-destructive">
         {contentError}
       </p>
     );
@@ -136,7 +136,7 @@ export function Editor({
   return (
     <div className="flex flex-col gap-3">
       {rejectedTableError && (
-        <p role="alert" className="text-sm text-cherry-700">
+        <p role="alert" className="text-sm text-destructive">
           {rejectedTableError}
         </p>
       )}

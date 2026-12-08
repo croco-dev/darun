@@ -2,7 +2,7 @@ import { authChecker } from '@darun/provider-auth/server';
 import { mockedMethods } from '@darun/utils-vitest-config/testing';
 import { NextRequest } from 'next/server';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { middleware } from '../middleware';
+import { config, middleware } from '../middleware';
 
 vi.mock('@darun/provider-auth/server', () => ({
   authChecker: {
@@ -114,5 +114,13 @@ describe('admin-web middleware', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('leaves public image assets outside the admin check so the login page can load them', () => {
+    const matcher = new RegExp(`^${config.matcher[0]}$`);
+    expect(matcher.test('/images/favicon.svg')).toBe(false);
+    expect(matcher.test('/images/default-product-icon.svg')).toBe(false);
+    expect(matcher.test('/products/figma-e2e')).toBe(true);
+    expect(matcher.test('/visual-guides/new')).toBe(true);
   });
 });

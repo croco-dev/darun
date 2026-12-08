@@ -205,7 +205,7 @@ export function ProductDescriptionCandidateComparison({
           {changes.map(({ type, before, after }, index) => (
             <li key={index} className="space-y-1 rounded-md border border-dark-200 p-2">
               <p
-                className={`text-xs font-semibold ${type === 'removed' ? 'text-red-700' : type === 'added' ? 'text-teal-700' : 'text-dark-600'}`}
+                className={`text-xs font-semibold ${type === 'removed' ? 'text-destructive' : type === 'added' ? 'text-success' : 'text-muted-foreground'}`}
               >
                 {changeLabels[type]}
               </p>

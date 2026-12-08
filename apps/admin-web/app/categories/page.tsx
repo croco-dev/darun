@@ -3,7 +3,7 @@ import { CategoryDictionary } from '../../features/products/CategoryDictionary';
 
 export default function CategoryDictionaryPage() {
   return (
-    <PageShell title="카테고리 관리" backHref="/products">
+    <PageShell title="카테고리 관리">
       <CategoryDictionary />
     </PageShell>
   );
