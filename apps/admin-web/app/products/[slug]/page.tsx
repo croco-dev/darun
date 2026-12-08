@@ -33,10 +33,11 @@ export async function generateMetadata({ params }: PageProps) {
 export default async function ProductDetailPage({ params }: PageProps) {
   const { slug } = await params;
   const product = await getProductBasic(slug);
+  const productName = product?.name.trim() || null;
   return (
     <PageShell
-      title={product?.name ?? '서비스 상세'}
-      description={product ? '서비스 상세' : undefined}
+      title={productName ?? '서비스 상세'}
+      description={productName ? '서비스 상세' : undefined}
       backHref="/products"
     >
       <ProductDetailInfoSection slug={slug} />

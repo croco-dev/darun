@@ -7,7 +7,7 @@ export default async function EditVisualGuidePage({ params }: { params: Promise<
   const title = await getVisualGuideTitle(slug);
   return (
     <PageShell
-      title={title || '화면 자료집 편집'}
+      title={title ?? '화면 자료집 편집'}
       description={title ? '화면 자료집 편집' : undefined}
       backHref="/visual-guides"
     >

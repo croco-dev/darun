@@ -31,9 +31,9 @@ const visualGuideTitleQuery = gql`
 `;
 
 // Detail headers name the record being edited; a failed lookup falls back to the generic page title.
-async function readName<T>(label: string, read: () => Promise<T | null | undefined>) {
+async function readName(label: string, read: () => Promise<string | null | undefined>) {
   try {
-    return (await read()) ?? null;
+    return (await read())?.trim() || null;
   } catch (error) {
     console.error(`Failed to load the ${label} name for the detail header`, error);
     return null;

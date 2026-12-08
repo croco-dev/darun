@@ -14,7 +14,7 @@ import {
   type SearchCompanyMergeTargetsQuery,
 } from '@darun/provider-graphql';
 import { Button, formatCalendarDate } from '@darun/ui';
-import { AdminPanel } from '@darun/ui-admin';
+import { AdminField, AdminInput, AdminPanel, AdminSectionBody, AdminSectionHeader, AdminSelect } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useState, type FormEvent } from 'react';
 
@@ -256,100 +256,100 @@ export function CompanyMergePanel({
   }
 
   return (
-    <AdminPanel className="space-y-4 p-4">
-      <h2 className="text-lg font-semibold">중복 회사 통합</h2>
-      <p>이 회사의 서비스를 옮길 대표 회사를 선택하세요. 공개 화면에는 대표 회사의 정보가 표시됩니다.</p>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={search}>
-        <label className="grid min-w-0 gap-1">
-          대표 회사 이름
-          <input
-            className="min-w-0 rounded border border-dark-200 px-3 py-2"
-            type="search"
-            value={query}
-            maxLength={100}
-            disabled={Boolean(pending)}
-            onChange={event => {
-              setQuery(event.target.value);
-              setMatches(undefined);
-              setTargetId('');
-              setConfirmation(undefined);
-              setError('');
-            }}
-          />
-        </label>
-        <Button type="submit" disabled={Boolean(pending) || !query.trim()}>
-          검색
-        </Button>
-      </form>
-      {matches &&
-        (matches.length > 0 ? (
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="grid max-w-full min-w-0 gap-1">
-              대표 회사 선택
-              <select
-                className="max-w-full min-w-0 rounded border border-dark-200 px-3 py-2"
-                value={targetId}
-                disabled={Boolean(pending)}
-                onChange={event => {
-                  setTargetId(event.target.value);
-                  setConfirmation(undefined);
-                  setError('');
-                }}
-              >
-                <option value="">회사를 선택해 주세요</option>
-                {matches.map(company => (
-                  <option key={company.id} value={company.id}>
-                    {company.name || '이름 없는 회사'} · {company.address && `${company.address} · `}
-                    {company.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button
-              type="button"
-              variant="contained"
-              color="secondary"
-              disabled={Boolean(pending) || !targetId}
-              onClick={() => void previewMerge()}
-            >
-              통합 미리보기
-            </Button>
-          </div>
-        ) : (
-          <p role="status">선택할 수 있는 회사가 없습니다.</p>
-        ))}
-      {confirmation && (
-        <section className="space-y-3 border-t border-border pt-4" aria-label="통합 미리보기">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="min-w-0 space-y-2">
-              <h3 className="font-semibold">통합할 회사</h3>
-              <CompanyFacts company={confirmation.preview.source} id={confirmation.preview.source.id} />
-              <p className="font-medium">옮길 서비스 {confirmation.preview.sourceProducts.length}개</p>
-              <LinkedProducts products={confirmation.preview.sourceProducts} />
-            </div>
-            <div className="min-w-0 space-y-2">
-              <h3 className="font-semibold">대표 회사</h3>
-              <CompanyFacts company={confirmation.preview.target} id={confirmation.preview.target.id} />
-              <p className="font-medium">이미 연결된 서비스 {confirmation.preview.targetProducts.length}개</p>
-              <LinkedProducts products={confirmation.preview.targetProducts} />
-            </div>
-          </div>
-          <p className="text-sm text-warning">
-            통합하면 통합할 회사의 서비스가 대표 회사로 옮겨지고, 관리 화면에서 되돌릴 수 없습니다.
-          </p>
-          <Button type="button" color="danger" disabled={Boolean(pending)} onClick={() => void confirm()}>
-            확인한 내용으로 통합
-          </Button>
-        </section>
-      )}
-      {pending && (
-        <p role="status">{pending === 'merge' ? '회사를 통합하고 있습니다.' : '회사 정보를 불러오고 있습니다.'}</p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
+    <AdminPanel>
+      <AdminSectionHeader title="중복 회사 통합" />
+      <AdminSectionBody>
+        <p className="text-sm text-muted-foreground [word-break:keep-all]">
+          이 회사의 서비스를 옮길 대표 회사를 선택하세요. 공개 화면에는 대표 회사의 정보가 표시됩니다.
         </p>
-      )}
+        <form className="flex flex-wrap items-end gap-2" onSubmit={search}>
+          <AdminField label="대표 회사 이름" className="min-w-0 flex-1 sm:max-w-sm">
+            <AdminInput
+              type="search"
+              value={query}
+              maxLength={100}
+              disabled={Boolean(pending)}
+              onChange={event => {
+                setQuery(event.target.value);
+                setMatches(undefined);
+                setTargetId('');
+                setConfirmation(undefined);
+                setError('');
+              }}
+            />
+          </AdminField>
+          <Button type="submit" variant="contained" color="secondary" disabled={Boolean(pending) || !query.trim()}>
+            검색
+          </Button>
+        </form>
+        {matches &&
+          (matches.length > 0 ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <AdminField label="대표 회사 선택" className="min-w-0 max-w-full flex-1">
+                <AdminSelect
+                  value={targetId}
+                  disabled={Boolean(pending)}
+                  onChange={event => {
+                    setTargetId(event.target.value);
+                    setConfirmation(undefined);
+                    setError('');
+                  }}
+                >
+                  <option value="">회사를 선택해 주세요</option>
+                  {matches.map(company => (
+                    <option key={company.id} value={company.id}>
+                      {company.name || '이름 없는 회사'} · {company.address && `${company.address} · `}
+                      {company.id}
+                    </option>
+                  ))}
+                </AdminSelect>
+              </AdminField>
+              <Button
+                type="button"
+                variant="contained"
+                color="secondary"
+                disabled={Boolean(pending) || !targetId}
+                onClick={() => void previewMerge()}
+              >
+                통합 미리보기
+              </Button>
+            </div>
+          ) : (
+            <p role="status">선택할 수 있는 회사가 없습니다.</p>
+          ))}
+        {confirmation && (
+          <section className="space-y-3 border-t border-border pt-4" aria-label="통합 미리보기">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="min-w-0 space-y-2">
+                <h3 className="font-semibold">통합할 회사</h3>
+                <CompanyFacts company={confirmation.preview.source} id={confirmation.preview.source.id} />
+                <p className="font-medium">옮길 서비스 {confirmation.preview.sourceProducts.length}개</p>
+                <LinkedProducts products={confirmation.preview.sourceProducts} />
+              </div>
+              <div className="min-w-0 space-y-2">
+                <h3 className="font-semibold">대표 회사</h3>
+                <CompanyFacts company={confirmation.preview.target} id={confirmation.preview.target.id} />
+                <p className="font-medium">이미 연결된 서비스 {confirmation.preview.targetProducts.length}개</p>
+                <LinkedProducts products={confirmation.preview.targetProducts} />
+              </div>
+            </div>
+            <p className="text-sm text-warning">
+              통합하면 통합할 회사의 서비스가 대표 회사로 옮겨지고, 관리 화면에서 되돌릴 수 없습니다.
+            </p>
+            <Button type="button" color="danger" disabled={Boolean(pending)} onClick={() => void confirm()}>
+              확인한 내용으로 통합
+            </Button>
+          </section>
+        )}
+        {pending && (
+          <p role="status">{pending === 'merge' ? '회사를 통합하고 있습니다.' : '회사 정보를 불러오고 있습니다.'}</p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </AdminSectionBody>
     </AdminPanel>
   );
 }

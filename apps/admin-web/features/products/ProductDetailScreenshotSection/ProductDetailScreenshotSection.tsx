@@ -1060,28 +1060,34 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     currentRows.has(screenshot.id) &&
                     editingId !== screenshot.id &&
                     replacingId !== screenshot.id && (
-                      <button
+                      <Button
                         type="button"
                         disabled={replacingId !== null || deletingId !== null}
                         data-replace-image={screenshot.id}
                         onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
-                        className="min-h-8 rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                        variant="text"
+                        color="secondary"
+                        size="sm"
+                        className="text-xs"
                       >
                         이미지 교체 및 기록
-                      </button>
+                      </Button>
                     )}
                   {product?.id && currentRows.has(screenshot.id) && (
-                    <button
+                    <Button
                       type="button"
                       disabled={textEdit?.slug === slug || deletingId !== null}
                       onClick={event => {
                         textEditTrigger.current = event.currentTarget;
                         setTextEdit({ id: screenshot.id, productId: product.id, slug });
                       }}
-                      className="min-h-8 rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                      variant="text"
+                      color="secondary"
+                      size="sm"
+                      className="text-xs"
                     >
                       화면 속 문구 편집
-                    </button>
+                    </Button>
                   )}
                 </div>
               </li>

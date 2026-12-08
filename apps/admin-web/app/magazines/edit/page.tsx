@@ -12,7 +12,7 @@ export default async function MagazineEditPage({
   if (typeof slug !== 'string' || !slug) notFound();
   const title = await getMagazineTitle(slug);
   return (
-    <PageShell title={title || '매거진 편집'} description={title ? '매거진 편집' : undefined} backHref="/magazines">
+    <PageShell title={title ?? '매거진 편집'} description={title ? '매거진 편집' : undefined} backHref="/magazines">
       <MagazineEditSection key={slug} slug={slug} />
     </PageShell>
   );
