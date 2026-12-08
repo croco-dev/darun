@@ -2,7 +2,7 @@
 
 import { Button, ImageOff, Maximize2, RefreshCw } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { useRef, useState } from 'react';
+import { type ComponentProps, useRef, useState } from 'react';
 import { VISUAL_DETAIL_IMAGE_FETCH_PRIORITY } from '../perf/imageLoading';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
 
@@ -11,6 +11,8 @@ type ScreenshotImageProps = Readonly<{
   alt: string;
   variant?: 'card' | 'detail' | 'step';
   href?: string;
+  onClick?: ComponentProps<typeof Link>['onClick'];
+  prefetch?: boolean;
   linkLabel?: string;
   cardSizes?: string;
   showAltOnError?: boolean;
@@ -27,6 +29,8 @@ function ImageRequest({
   alt,
   variant = 'card',
   href,
+  onClick,
+  prefetch,
   linkLabel,
   onZoom,
   cardSizes = '50vw',
@@ -102,6 +106,8 @@ function ImageRequest({
       {href ? (
         <Link
           href={href}
+          onClick={onClick}
+          prefetch={prefetch}
           aria-label={linkLabel}
           className="block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900"
         >

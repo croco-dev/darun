@@ -16,6 +16,13 @@ import {
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { useProductSearchSuggest, type ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { ScreenshotImage } from './ScreenshotImage';
+import {
+  screenshotResultCardId,
+  screenshotResultListHref,
+  screenshotResultParams,
+  useScreenshotResultLink,
+  type ResultPage,
+} from './screenshotResultContext';
 import { groupScreenshotCatalog, useScreenshotCatalog } from './useScreenshotCatalog';
 import { type ScreenshotExplorerState, type ScreenshotCard, useScreenshotExplorer } from './useScreenshotExplorer';
 import {
@@ -44,15 +51,31 @@ const UI_ELEMENT_GLOSSARY: Partial<Record<VisualUiElementValue, { definition: st
   },
 };
 
-function ScreenshotPreview({ card, showIdentity = false }: { card: ScreenshotCard; showIdentity?: boolean }) {
+function ScreenshotPreview({
+  card,
+  showIdentity = false,
+  resultPage,
+}: {
+  card: ScreenshotCard;
+  showIdentity?: boolean;
+  resultPage?: ResultPage;
+}) {
   const title = card.title || card.imageAlt || `${card.product.name} 스크린샷`;
+  const detailHref = `/screenshots/${encodeURIComponent(card.id)}`;
+  const detailLink = useScreenshotResultLink(detailHref, resultPage, {
+    onOpen: () => {
+      if (!resultPage) return;
+      const listHref = screenshotResultListHref(resultPage.search, card.id);
+      window.history.replaceState(window.history.state, '', listHref);
+    },
+  });
   return (
     <div className="min-w-0">
       <div className="min-w-0">
         <ScreenshotImage
           src={card.imageUrl}
           alt={card.imageAlt || title}
-          href={`/screenshots/${encodeURIComponent(card.id)}`}
+          {...detailLink}
           linkLabel={`${title} 화면 보기`}
           cardSizes={
             showIdentity
@@ -67,7 +90,7 @@ function ScreenshotPreview({ card, showIdentity = false }: { card: ScreenshotCar
               id: card.id,
               title,
               imageUrl: card.imageUrl,
-              href: `/screenshots/${encodeURIComponent(card.id)}`,
+              href: detailHref,
               productName: card.product.name,
             }}
           />
@@ -82,8 +105,9 @@ function ScreenshotPreview({ card, showIdentity = false }: { card: ScreenshotCar
             {card.product.name}
           </Link>
           <Link
-            href={`/screenshots/${encodeURIComponent(card.id)}`}
-            className="mt-0.5 block truncate text-sm font-medium text-dark-900"
+            {...detailLink}
+            id={resultPage ? screenshotResultCardId(card.id) : undefined}
+            className="mt-0.5 block truncate rounded-sm text-sm font-medium text-dark-900 focus-visible:outline-2 focus-visible:outline-dark-900"
           >
             {title}
           </Link>
@@ -93,9 +117,26 @@ function ScreenshotPreview({ card, showIdentity = false }: { card: ScreenshotCar
   );
 }
 
-function View(props: ScreenshotExplorerState & { catalogMode?: boolean }) {
-  const { cards, searchInput, platform, screenType, element, product, catalogMode } = props;
+function View(
+  props: ScreenshotExplorerState & { catalogMode?: boolean; resultPage?: ResultPage; restoreId?: string | null }
+) {
+  const { cards, searchInput, platform, screenType, element, product, catalogMode, restoreId } = props;
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const restoredCard = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!restoreId) {
+      restoredCard.current = null;
+      return;
+    }
+    const card = document.getElementById(screenshotResultCardId(restoreId));
+    if (!card || restoredCard.current === card) return;
+    restoredCard.current = card;
+    if (document.activeElement !== document.body) return;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'center' });
+  }, [cards, restoreId]);
+
   const groups = catalogMode ? groupScreenshotCatalog(cards) : [];
   const glossaryEntry = element ? UI_ELEMENT_GLOSSARY[element] : undefined;
   const hasSuggestions = props.suggestions.length > 0;
@@ -266,7 +307,7 @@ function View(props: ScreenshotExplorerState & { catalogMode?: boolean }) {
           <ul className="grid grid-cols-2 items-start gap-x-3 gap-y-7 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
             {cards.map(card => (
               <li key={card.id} className="min-w-0">
-                <ScreenshotPreview card={card} showIdentity />
+                <ScreenshotPreview card={card} showIdentity resultPage={props.resultPage} />
               </li>
             ))}
           </ul>
@@ -372,7 +413,30 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
 }
 
 function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) {
-  return <View {...useScreenshotExplorer(searchDraft)} />;
+  const state = useScreenshotExplorer(searchDraft);
+  const source = useSearchParams();
+  const resultPage = {
+    search: screenshotResultParams(source).toString(),
+    ids: state.cards.map(card => card.id),
+    totalCount: state.totalCount,
+    nextId: state.nextId,
+  };
+  const nextHref = state.pagination?.nextHref;
+  return (
+    <View
+      {...state}
+      pagination={
+        state.pagination && {
+          ...state.pagination,
+          nextHref: nextHref
+            ? screenshotResultListHref(screenshotResultParams(new URLSearchParams(nextHref.slice(2))).toString())
+            : null,
+        }
+      }
+      resultPage={resultPage}
+      restoreId={source.get('focus')}
+    />
+  );
 }
 
 export function ScreenshotExplorer() {

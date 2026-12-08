@@ -68,6 +68,7 @@ const createMockRepositories = () => {
     findById: vi.fn(async (id: string) => (id === 'flow-1' ? existingFlow() : null)),
     findManyByProductId: vi.fn(async () => []),
     findFlowIdsByScreenshotId: vi.fn(async () => []),
+    findNearestVisualPublishedBeforeId: vi.fn().mockResolvedValue([]),
     findManyVisualPublishedByFilterAndAfterIdAndLimit: vi.fn(async () => []),
     findManyVisualPublishedByFilterAndPageAndLimit: vi.fn(async () => []),
     findVisualPublishedById: vi.fn(async () => null),

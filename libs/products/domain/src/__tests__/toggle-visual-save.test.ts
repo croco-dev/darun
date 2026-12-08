@@ -22,6 +22,7 @@ function screenshotRepo(overrides: Record<string, unknown> = {}): ProductScreens
     deleteById: vi.fn(),
     deleteWithLock: vi.fn(),
     updateById: vi.fn(),
+    findNearestVisualPublishedBeforeId: vi.fn().mockResolvedValue([]),
     findManyVisualPublishedByFilterAndAfterIdAndLimit: vi.fn().mockResolvedValue([]),
     findManyVisualPublishedByFilterAndPageAndLimit: vi.fn().mockResolvedValue([]),
     findVisualPublishedById: vi.fn().mockResolvedValue({ id: SCREENSHOT_ID }),

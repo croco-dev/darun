@@ -10,6 +10,7 @@ const createMockRepository = () => ({
   insert: vi.fn(),
   deleteById: vi.fn(),
   updateById: vi.fn(),
+  findNearestVisualPublishedBeforeId: vi.fn().mockResolvedValue([]),
   findManyVisualPublishedByFilterAndAfterIdAndLimit: vi.fn(),
   findManyVisualPublishedByFilterAndPageAndLimit: vi.fn(),
   findVisualPublishedById: vi.fn(),

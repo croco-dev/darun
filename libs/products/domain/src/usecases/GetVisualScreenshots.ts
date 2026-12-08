@@ -21,9 +21,11 @@ type GetVisualScreenshotsArgs = {
   screenType?: string | null;
   uiElements?: readonly string[] | null;
   productSlug?: string | null;
+  displayableOnly?: boolean | null;
   sort?: VisualSort | null;
   first: number;
   afterId?: string;
+  beforeId?: string;
   page?: number;
 };
 
@@ -66,6 +68,7 @@ function resolveFilter({
   screenType,
   uiElements,
   productSlug,
+  displayableOnly,
 }: GetVisualScreenshotsArgs): VisualScreenshotFilter {
   const normalizedQuery = normalizeVisualQuery(query);
   const trimmedProductSlug =
@@ -79,6 +82,7 @@ function resolveFilter({
     ...(platformFilter ? { platform: platformFilter } : {}),
     ...(screenTypeFilter ? { screenType: screenTypeFilter } : {}),
     ...(uiElementsFilter !== undefined ? { uiElements: uiElementsFilter } : {}),
+    ...(displayableOnly ? { displayableOnly: true } : {}),
     ...(trimmedProductSlug ? { productSlug: trimmedProductSlug } : {}),
   };
 }
@@ -100,11 +104,16 @@ export class GetVisualScreenshots {
     private readonly productScreenshotRepository: ProductScreenshotRepository
   ) {}
 
-  async execute(args: GetVisualScreenshotsArgs): Promise<VisualScreenshotPage & { totalCount: number }> {
-    const { first, afterId, page } = args;
+  async execute(
+    args: GetVisualScreenshotsArgs
+  ): Promise<VisualScreenshotPage & { totalCount: number; hasPreviousPage: boolean }> {
+    const { first, afterId, beforeId, page } = args;
     validateFirst(first);
     const sort = args.sort ?? 'LATEST';
     if (sort !== 'LATEST' && sort !== 'POPULAR') {
+      throw new Error('pagination/invalid-connection-args');
+    }
+    if (beforeId !== undefined && (sort !== 'LATEST' || afterId !== undefined || page !== undefined)) {
       throw new Error('pagination/invalid-connection-args');
     }
     const filter = resolveFilter(args);
@@ -120,17 +129,40 @@ export class GetVisualScreenshots {
         first + 1
       );
       const totalCount = await this.productScreenshotRepository.countVisualPublishedByFilter(filter);
-      return { ...toPage(rows, first), totalCount };
+      return { ...toPage(rows, first), totalCount, hasPreviousPage: resolvedPage > 1 };
+    }
+
+    if (beforeId !== undefined) {
+      const [rows, totalCount] = await Promise.all([
+        this.productScreenshotRepository.findNearestVisualPublishedBeforeId(filter, beforeId, first + 1),
+        this.productScreenshotRepository.countVisualPublishedByFilter(filter),
+      ]);
+      const nearest = rows[0];
+      const following = nearest
+        ? await this.productScreenshotRepository.findManyVisualPublishedByFilterAndAfterIdAndLimit(
+            filter,
+            1,
+            nearest.id
+          )
+        : [];
+      return {
+        screenshots: rows.slice(0, first).reverse(),
+        hasNextPage: following.length > 0,
+        hasPreviousPage: rows.length > first,
+        totalCount,
+      };
     }
 
     const [rows, totalCount] = await Promise.all([
       this.readLatestRows(filter, first, afterId),
       this.productScreenshotRepository.countVisualPublishedByFilter(filter),
     ]);
-    return { ...toPage(rows, first), totalCount };
+    return { ...toPage(rows, first), totalCount, hasPreviousPage: afterId !== undefined };
   }
 
-  async executeLatestPage(args: Omit<GetVisualScreenshotsArgs, 'sort' | 'page'>): Promise<VisualScreenshotPage> {
+  async executeLatestPage(
+    args: Omit<GetVisualScreenshotsArgs, 'sort' | 'page' | 'beforeId'>
+  ): Promise<VisualScreenshotPage> {
     const { first, afterId } = args;
     validateFirst(first);
     const rows = await this.readLatestRows(resolveFilter(args), first, afterId);

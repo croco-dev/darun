@@ -29,6 +29,7 @@ import {
   desc,
   DrizzleQueryError,
   eq,
+  gt,
   inArray,
   lt,
   max,
@@ -110,6 +111,15 @@ END`;
 
 function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
   const conditions = [publicProduct];
+
+  if (filter.displayableOnly) {
+    conditions.push(
+      ne(productScreenshots.id, ''),
+      ne(productScreenshots.imageUrl, ''),
+      ne(products.id, ''),
+      ne(products.slug, '')
+    );
+  }
 
   if (filter.platform) {
     conditions.push(eq(productScreenshots.platform, filter.platform));
@@ -649,17 +659,34 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     limit: number,
     afterId?: string
   ): Promise<VisualScreenshotWithProduct[]> {
-    const conditions = [buildVisualFilterConditions(filter)];
-    if (afterId) {
-      conditions.push(lt(productScreenshots.id, afterId));
-    }
+    return this.readVisualPublishedPage(
+      filter,
+      limit,
+      desc(productScreenshots.id),
+      afterId ? lt(productScreenshots.id, afterId) : undefined
+    );
+  }
 
+  async findNearestVisualPublishedBeforeId(
+    filter: VisualScreenshotFilter,
+    beforeId: string,
+    limit: number
+  ): Promise<VisualScreenshotWithProduct[]> {
+    return this.readVisualPublishedPage(filter, limit, asc(productScreenshots.id), gt(productScreenshots.id, beforeId));
+  }
+
+  private async readVisualPublishedPage(
+    filter: VisualScreenshotFilter,
+    limit: number,
+    order: ReturnType<typeof asc>,
+    boundary?: ReturnType<typeof gt>
+  ) {
     const rows = await this.db
       .select(visualScreenshotColumns)
       .from(productScreenshots)
       .innerJoin(products, eq(products.id, productScreenshots.productId))
-      .where(and(...conditions))
-      .orderBy(sql`${productScreenshots.id} DESC`)
+      .where(and(buildVisualFilterConditions(filter), boundary))
+      .orderBy(order)
       .limit(limit);
 
     return rows.map(toVisualWithProduct);

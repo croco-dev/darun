@@ -13,6 +13,7 @@ import { useAppExplorer } from '../features/apps/useAppExplorer';
 import { FlowExplorer } from '../features/flows/FlowExplorer';
 import { useFlowExplorer } from '../features/flows/useFlowExplorer';
 import { ScreenshotExplorer } from '../features/screenshots/ScreenshotExplorer';
+import { ScreenshotResultNavigation } from '../features/screenshots/ScreenshotResultNavigation';
 import { useScreenshotExplorer } from '../features/screenshots/useScreenshotExplorer';
 
 // Supply the actual Next contexts instead of mocking the explorer, its hooks,
@@ -364,7 +365,7 @@ const variables = {
   screenType: null,
   uiElements: null,
   productSlug: null,
-  first: 24,
+  first: 25,
   after: null,
 };
 
@@ -771,7 +772,7 @@ it.each(searchConsumers)(
           ...expected,
           ...(consumer === 'apps' ? { productSlug: null } : {}),
           query: valid,
-          first: 24,
+          first: consumer === 'screenshots' ? 25 : 24,
           after: null,
         }),
       },
@@ -939,4 +940,192 @@ it.each([
     expect(fallback).toEqual([]);
     expect(log).toHaveBeenCalled();
   }
+});
+
+const screenshotResultIds = Array.from({ length: 26 }, (_, index) => `pay-${index + 1}`);
+
+function resultClient(readIds = () => screenshotResultIds, requests: Array<Record<string, unknown>> = []) {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(operation => {
+      expect(operation.variables).toMatchObject({ query: '결제', platform: 'IOS', first: 25 });
+      return new Observable(observer => {
+        const { after, before, first } = operation.variables;
+        requests.push({ after, before });
+        const ids = readIds();
+        const position = (id: string) => {
+          const [kind, order] = id.split('-');
+          return Number(order) / (kind === 'between' ? 10 : 1);
+        };
+        const following = after ? ids.filter(id => position(id) > position(String(after))) : ids;
+        const selected =
+          operation.operationName === 'VisualScreenshotsBeforeOnDetail'
+            ? ids.filter(id => position(id) < position(String(before))).slice(-Number(first))
+            : following.slice(0, Number(first));
+        observer.next({
+          data: {
+            visualScreenshots: {
+              totalCount: ids.length,
+              pageInfo: {
+                endCursor: selected.at(-1),
+                startCursor: selected[0],
+                hasNextPage: selected.length < following.length,
+                hasPreviousPage: Boolean(after),
+              },
+              edges: selected.map(id => ({
+                cursor: id,
+                node: {
+                  __typename: 'ProductScreenshot',
+                  id,
+                  title: `결제 화면 ${id}`,
+                  imageUrl: '/fixture.svg',
+                  imageAlt: id,
+                  platform: 'IOS',
+                  screenType: 'CHECKOUT',
+                  product: { id: `app-${id}`, name: `앱 ${id}`, slug: `app-${id}`, logoUrl: '', summary: '' },
+                },
+              })),
+            },
+          },
+        });
+        observer.complete();
+      });
+    }),
+  });
+  clients.push(client);
+  return client;
+}
+
+const filteredScreenshots = '/?q=%EA%B2%B0%EC%A0%9C&platform=IOS';
+
+function ScreenshotResultRoute() {
+  const pathname = useSyncExternalStore(subscribe, () => window.location.pathname);
+  const [, id] = /^\/screenshots\/([^?]+)/.exec(pathname) ?? [];
+  return id ? <ScreenshotResultNavigation id={id} /> : <ScreenshotExplorer />;
+}
+
+function mountScreenshotResults(client: ApolloClient, origin = filteredScreenshots) {
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', origin);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={client}>
+        <ScreenshotResultRoute />
+      </ApolloProvider>
+    </RouteFixture>
+  );
+  return async (href: string) => {
+    await act(async () => navigate(href));
+  };
+}
+
+function resultLink(name: string) {
+  return screen.findByRole<HTMLAnchorElement>('link', { name });
+}
+
+it('서로 다른 앱의 검색 결과를 목록 순서대로 양방향 이동하고 돌아온 페이지의 카드에 초점을 맞춘다', async () => {
+  const go = mountScreenshotResults(resultClient());
+  fireEvent.click(await resultLink('결제 화면 pay-2'));
+  expect(window.location.pathname).toBe('/screenshots/pay-2');
+  expect(window.location.search).toMatch(/^\?results=[0-9a-f-]{36}$/);
+  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-3');
+
+  await go(filteredScreenshots);
+  fireEvent.click(await resultLink('결제 화면 pay-24'));
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
+  const nextPage = await resultLink('다음 화면');
+  expect(nextPage.pathname).toBe('/screenshots/pay-25');
+  fireEvent.click(nextPage);
+
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-24');
+  const last = await resultLink('다음 화면');
+  expect(last.pathname).toBe('/screenshots/pay-26');
+  fireEvent.click(last);
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-25');
+  expect(screen.queryByRole('link', { name: '다음 화면' })).toBeNull();
+
+  const back = await resultLink('결과로 돌아가기');
+  expect(Object.fromEntries(new URL(back.href).searchParams)).toMatchObject({
+    q: '결제',
+    platform: 'IOS',
+    after: 'pay-24',
+    focus: 'pay-26',
+  });
+  const scrollIntoView = vi.fn();
+  const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+  try {
+    await go(back.getAttribute('href')!);
+    const restored = await resultLink('결제 화면 pay-26');
+    await waitFor(() => expect(document.activeElement).toBe(restored));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+  } finally {
+    if (originalScrollIntoView) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  }
+});
+
+it('페이지 끝과 겹치지 않는 공유 커서도 바로 앞의 화면을 한 번만 역방향으로 조회한다', async () => {
+  const requests: Array<Record<string, unknown>> = [];
+  mountScreenshotResults(resultClient(undefined, requests), `${filteredScreenshots}&after=pay-2`);
+  fireEvent.click(await resultLink('결제 화면 pay-3'));
+  const previous = await resultLink('이전 화면');
+  expect(previous.pathname).toBe('/screenshots/pay-2');
+  expect(requests.filter(request => request.before)).toEqual([{ before: 'pay-3' }]);
+  fireEvent.click(previous);
+  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-3');
+});
+
+it('결과 수와 현재 페이지가 그대로여도 다음 페이지 첫 화면이 바뀌면 이전 순서를 표시하지 않는다', async () => {
+  let keys = screenshotResultIds;
+  const go = mountScreenshotResults(resultClient(() => keys));
+  const detail = await resultLink('결제 화면 pay-24');
+  keys = [...screenshotResultIds.slice(0, 24), 'new-25', 'pay-26'];
+  fireEvent.click(detail);
+  const navigation = await screen.findByRole('navigation', { name: '검색 결과 탐색' });
+  await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
+  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '다음 화면' })).toBeNull();
+  expect(await resultLink('결과로 돌아가기')).toBeTruthy();
+
+  await go('/screenshots/pay-24');
+  expect(screen.queryByRole('navigation', { name: '검색 결과 탐색' })).toBeNull();
+});
+
+it('페이지 경계를 건너는 동안 이미 확인한 페이지가 바뀌면 이전 링크로 새 순서를 받아들이지 않는다', async () => {
+  let keys = screenshotResultIds;
+  const go = mountScreenshotResults(resultClient(() => keys));
+  fireEvent.click(await resultLink('결제 화면 pay-24'));
+  const nextPage = await resultLink('다음 화면');
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
+  const originalDetail = window.location.pathname + window.location.search;
+
+  keys = [...screenshotResultIds.slice(0, 22), 'new-23', ...screenshotResultIds.slice(23)];
+  fireEvent.click(nextPage);
+  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-26');
+  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+
+  await go(originalDetail);
+  const navigation = await screen.findByRole('navigation', { name: '검색 결과 탐색' });
+  await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
+  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+  expect(await resultLink('결과로 돌아가기')).toBeTruthy();
+});
+
+it('페이지 커서가 달라져도 이전에 본 카드의 원래 페이지를 확인한다', async () => {
+  const initial = Array.from({ length: 50 }, (_, index) => `pay-${index + 1}`);
+  let keys = initial;
+  mountScreenshotResults(resultClient(() => keys));
+  fireEvent.click(await resultLink('결제 화면 pay-24'));
+  const nextPage = await resultLink('다음 화면');
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
+
+  // Insert ahead of pay-24 and retire an unseen result. The count and second page stay the same.
+  keys = [...initial.slice(0, 23), 'between-235', ...initial.slice(23, -1)];
+  fireEvent.click(nextPage);
+  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-26');
+  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
 });

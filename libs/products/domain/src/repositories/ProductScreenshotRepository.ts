@@ -18,6 +18,7 @@ export type VisualScreenshotFilter = {
   screenType?: VisualScreenType;
   productSlug?: string;
   uiElements?: readonly VisualUiElement[];
+  displayableOnly?: boolean;
 };
 
 export type VisualSort = 'LATEST' | 'POPULAR';
@@ -108,6 +109,11 @@ export interface ProductScreenshotRepository {
     filter: VisualScreenshotFilter,
     limit: number,
     afterId?: string
+  ): Promise<VisualScreenshotWithProduct[]>;
+  findNearestVisualPublishedBeforeId(
+    filter: VisualScreenshotFilter,
+    beforeId: string,
+    limit: number
   ): Promise<VisualScreenshotWithProduct[]>;
   /**
    * M1 인기순 오프셋 조회. 배치 테이블 없이 집계 테이블

@@ -4,6 +4,7 @@ import {
   VisualScreenshotsOnExplorerDocument,
   type VisualScreenshotsOnExplorerQuery,
   type VisualUiElement,
+  type VisualScreenshotsOnExplorerQueryVariables,
 } from '@darun/provider-graphql';
 import type { VisualPlatform, VisualScreenType } from '@darun/provider-graphql';
 import {
@@ -15,7 +16,7 @@ import {
   type ExplorerSearchDraft,
 } from '../explorer/useExplorerQuery';
 import { isVisualPlatformValue, isVisualScreenTypeValue, isVisualUiElementValue } from '../explorer/visualTaxonomy';
-import { VISUAL_SCREENSHOTS_PAGE_SIZE } from './documents';
+import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
 
 export type ScreenshotCard = {
   id: string;
@@ -45,12 +46,13 @@ type ScreenshotNode = NonNullable<
   NonNullable<VisualScreenshotsOnExplorerQuery['visualScreenshots']['edges'][number]['node']>
 >;
 
-function readFilterParams(searchParams: URLSearchParams): ExplorerFilters {
+export function readScreenshotFilters(searchParams: URLSearchParams): ExplorerFilters {
+  const platformParam = searchParams.get('platform');
   const screenTypeParam = searchParams.get('screenType');
   const elementParam = searchParams.get('element');
   return {
     query: readExplorerQueryParam(searchParams),
-    platform: isVisualPlatformValue(searchParams.get('platform')) ? (searchParams.get('platform') as string) : null,
+    platform: isVisualPlatformValue(platformParam) ? platformParam : null,
     secondary: isVisualScreenTypeValue(screenTypeParam) ? screenTypeParam : null,
     product: readExplorerProductParam(searchParams),
     element: isVisualUiElementValue(elementParam) ? elementParam : null,
@@ -79,34 +81,62 @@ export function mapEdgeToCard(node: ScreenshotNode): ScreenshotCard | null {
   };
 }
 
+export function screenshotFilterVariables(
+  filters: ExplorerFilters
+): Omit<VisualScreenshotsOnExplorerQueryVariables, 'first' | 'after'> {
+  const element = filters.element ?? null;
+  return {
+    query: filters.query,
+    platform: isVisualPlatformValue(filters.platform) ? filters.platform : null,
+    screenType: isVisualScreenTypeValue(filters.secondary) ? filters.secondary : null,
+    uiElements: isVisualUiElementValue(element) ? [element] : null,
+    productSlug: filters.product,
+  };
+}
+
 const SCREENSHOT_OPTIONS = {
   document: VisualScreenshotsOnExplorerDocument,
   connectionKey: 'visualScreenshots',
-  pageSize: VISUAL_SCREENSHOTS_PAGE_SIZE,
+  pageSize: VISUAL_SCREENSHOTS_WITH_LOOKAHEAD,
   boundedPagination: true,
   basePath: '/',
   secondaryParamKey: 'screenType',
   clearFiltersTo: '/',
-  readFilters: readFilterParams,
-  buildVariables: (filters: ExplorerFilters) => ({
-    query: filters.query,
-    platform: filters.platform,
-    screenType: filters.secondary,
-    uiElements: filters.element != null ? [filters.element] : null,
-    productSlug: filters.product,
-  }),
+  readFilters: readScreenshotFilters,
+  buildVariables: screenshotFilterVariables,
   mapEdgeToCard,
-  getEdges: (data: unknown) => (data as VisualScreenshotsOnExplorerQuery | undefined)?.visualScreenshots?.edges,
-  getConnection: (data: unknown) => (data as VisualScreenshotsOnExplorerQuery | undefined)?.visualScreenshots,
+  getEdges: (data: unknown) => readConnection(data)?.edges.slice(0, VISUAL_SCREENSHOTS_PAGE_SIZE),
+  getConnection: (data: unknown) => {
+    const connection = readConnection(data);
+    if (!connection) return undefined;
+    const edges = connection.edges.slice(0, VISUAL_SCREENSHOTS_PAGE_SIZE);
+    return {
+      totalCount: connection.totalCount,
+      pageInfo: { hasNextPage: connection.edges.length > edges.length, endCursor: edges.at(-1)?.cursor },
+    };
+  },
   getNodeId: (node: ScreenshotNode) => node.id,
   refetchLabel: 'Failed to refetch screenshots',
   loadMoreLabel: 'Failed to load more screenshots',
 } as const;
 
-export function useScreenshotExplorer(searchDraft?: ExplorerSearchDraft): ScreenshotExplorerState {
+function readConnection(data: unknown) {
+  return (data as VisualScreenshotsOnExplorerQuery | undefined)?.visualScreenshots;
+}
+
+export function readScreenshotLookahead(edges: NonNullable<ReturnType<typeof readConnection>>['edges']) {
+  const node = edges[VISUAL_SCREENSHOTS_PAGE_SIZE]?.node;
+  return node ? (mapEdgeToCard(node)?.id ?? null) : null;
+}
+
+export function useScreenshotExplorer(
+  searchDraft?: ExplorerSearchDraft
+): ScreenshotExplorerState & { nextId: string | null } {
   const state = useExplorerQuery(SCREENSHOT_OPTIONS, searchDraft);
+  const connection = readConnection(state.data);
   return {
     ...state,
+    nextId: connection ? readScreenshotLookahead(connection.edges) : null,
     screenType: state.secondary,
     element: (state.element ?? null) as VisualUiElement | null,
     onScreenTypeChange: state.onSecondaryChange,

@@ -241,6 +241,80 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     return body.singleResult;
   }
 
+  it('returns the nearest earlier published search rows in latest-first order', async () => {
+    const screenshotId = (n: number) => `01ARZ3NDEKTSV4RRFFQ69G${String(n).padStart(4, '0')}`;
+    const ids = Array.from({ length: 6 }, (_, index) => screenshotId((index + 1) * 2));
+    await sql`insert into products (id, slug, name, summary, description, logo_url, published_at)
+      values ('draft-order', 'draft-order', 'Draft', '', '', '', null)`;
+    for (const [index, id] of ids.entries()) {
+      const product = index === 3 ? 'draft-order' : index % 2 === 0 ? 'gallery' : 'other';
+      const platform = index === 4 ? 'WEB' : 'IOS';
+      await sql`insert into product_screenshots (id, product_id, image_url, image_alt, title, platform, priority)
+        values (${id}, ${product}, '/fixture.png', 'checkout', 'Return fixture', ${platform}, 0)`;
+    }
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, title, platform, priority)
+      values (${screenshotId(5)}, 'gallery', '', 'checkout', 'Return fixture', 'IOS', 0)`;
+    const search = `
+      query Search($after: String, $before: String, $sort: VisualSort, $productSlug: String, $displayable: Boolean = true) {
+        visualScreenshots(
+          query: "Return fixture", platform: IOS, first: 2, after: $after, before: $before,
+          sort: $sort, productSlug: $productSlug, displayableOnly: $displayable
+        ) {
+          totalCount
+          edges { node { id } cursor }
+          pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
+        }
+      }
+    `;
+    const first = await execute(search, {}, false);
+    expect(first.errors).toBeUndefined();
+    expect(first.data?.visualScreenshots).toMatchObject({
+      totalCount: 4,
+      edges: [{ node: { id: ids[5] } }, { node: { id: ids[2] } }],
+      pageInfo: { hasNextPage: true, hasPreviousPage: false },
+    });
+    const forward = first.data?.visualScreenshots as { pageInfo: { endCursor: string } };
+    const second = await execute(search, { after: forward.pageInfo.endCursor }, false);
+    expect(second.errors).toBeUndefined();
+    expect(second.data?.visualScreenshots).toMatchObject({
+      totalCount: 4,
+      edges: [{ node: { id: ids[1] } }, { node: { id: ids[0] } }],
+    });
+    const secondPage = second.data?.visualScreenshots as {
+      pageInfo: { startCursor: string; endCursor: string };
+    };
+    const before = secondPage.pageInfo.endCursor;
+    const backwards = await execute(search, { before }, false);
+    expect(backwards.errors).toBeUndefined();
+    expect(backwards.data?.visualScreenshots).toMatchObject({
+      totalCount: 4,
+      edges: [{ node: { id: ids[2] } }, { node: { id: ids[1] } }],
+      pageInfo: { hasNextPage: true, hasPreviousPage: true },
+    });
+    const boundary = await execute(search, { before: secondPage.pageInfo.startCursor }, false);
+    expect(boundary.errors).toBeUndefined();
+    expect(boundary.data?.visualScreenshots).toMatchObject({
+      edges: [{ node: { id: ids[5] } }, { node: { id: ids[2] } }],
+      pageInfo: { hasNextPage: true, hasPreviousPage: false },
+    });
+    const noFollowing = await execute(search, { before, productSlug: 'other' }, false);
+    expect(noFollowing.errors).toBeUndefined();
+    expect(noFollowing.data?.visualScreenshots).toMatchObject({
+      totalCount: 2,
+      edges: [{ node: { id: ids[5] } }, { node: { id: ids[1] } }],
+      pageInfo: { hasNextPage: false, hasPreviousPage: false },
+    });
+    const legacy = await execute(search, { displayable: false, after: forward.pageInfo.endCursor }, false);
+    expect(legacy.errors).toBeUndefined();
+    expect(legacy.data?.visualScreenshots).toMatchObject({
+      totalCount: 5,
+      edges: [{ node: { id: screenshotId(5) } }, { node: { id: ids[1] } }],
+    });
+    for (const variables of [{ before, after: before }, { before, sort: 'POPULAR' }, { before: 'malformed' }]) {
+      expect((await execute(search, variables, false)).errors).toHaveLength(1);
+    }
+  });
+
   it('exposes capture metadata on admin and public reads and preserves omitted fields', async () => {
     const metadata = { capturedOn: '2024-02-29', appVersion: '3.8.1 beta', screenLocale: 'zh-yue-HK' };
     const captureFields = ['capturedOn', 'appVersion', 'screenLocale'] as const;
