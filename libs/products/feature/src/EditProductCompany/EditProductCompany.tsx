@@ -27,7 +27,7 @@ function CompanySearchFeedback({ status, onRetry }: { status: CompanySearchStatu
   }
   if (status.kind === 'error') {
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-cherry-700">
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
         <span>회사를 검색하지 못했습니다. 결과가 없는 것이 아니니 다시 검색해 주세요.</span>
         <Button type="button" variant="contained" color="secondary" size="sm" onClick={onRetry}>
           다시 검색

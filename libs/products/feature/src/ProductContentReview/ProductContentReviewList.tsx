@@ -36,7 +36,7 @@ function ProductContentReviewListView({
         <fieldset className="flex flex-wrap gap-x-4 gap-y-2 border-b border-border pb-4">
           <legend className="mb-2 text-sm font-semibold text-foreground">검토 상태 필터</legend>
           {(Object.keys(filters) as AdminProductContentReviewFilter[]).map(value => (
-            <label key={value} className="flex min-h-9 items-center gap-1.5 text-sm">
+            <label key={value} className="flex min-h-10 items-center gap-1.5 text-sm">
               <input
                 type="radio"
                 name="review-filter"

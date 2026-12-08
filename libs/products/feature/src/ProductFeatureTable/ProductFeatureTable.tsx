@@ -163,7 +163,7 @@ export const ProductFeatureTable = bind(
                           <details className="flex flex-col items-end text-right">
                             <summary
                               aria-label={`${feature.name} 작업 더보기`}
-                              className="inline-flex min-h-9 cursor-pointer items-center rounded-xl px-3 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+                              className="inline-flex min-h-10 cursor-pointer items-center rounded-xl px-3 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
                               더보기
                             </summary>

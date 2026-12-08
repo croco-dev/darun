@@ -7,7 +7,7 @@ import {
   PublishProductButton,
   useProductContentDraft,
 } from '@darun/products-feature';
-import { Button, ChevronRight, ExternalLink } from '@darun/ui';
+import { Button, ExternalLink } from '@darun/ui';
 import { AdminModal, AdminPanel } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
 import { useState } from 'react';
@@ -73,19 +73,16 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
             />
           </div>
         </div>
-        <details id="product-edit-translation" tabIndex={-1} className="group scroll-mt-20 border-t border-border">
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-5 py-2 text-sm font-medium text-foreground hover:bg-muted">
-            <ChevronRight
-              size={16}
-              className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
-              aria-hidden="true"
-            />
-            <span className="whitespace-nowrap">검색·번역 동기화</span>
-            <span className="hidden text-xs font-normal text-muted-foreground sm:inline">
-              공개 내용을 바꾼 뒤 반영 상태를 확인합니다
-            </span>
-          </summary>
-          <div className="grid gap-4 px-5 pb-4 pt-1 md:grid-cols-2">
+        <section
+          id="product-edit-translation"
+          tabIndex={-1}
+          aria-labelledby="product-sync-heading"
+          className="scroll-mt-20 border-t border-border px-5 py-3"
+        >
+          <h2 id="product-sync-heading" className="text-sm font-medium text-foreground">
+            검색·번역 동기화
+          </h2>
+          <div className="mt-2 grid gap-4 md:grid-cols-2">
             <section aria-label="영어 번역 상태" className="min-w-0 space-y-2">
               <h3 className="text-xs font-semibold text-muted-foreground">영어 번역</h3>
               <ProductTranslationRecovery slug={slug} />
@@ -95,7 +92,7 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
               <IndexProductButton key={searchStatusVersion} slug={slug} />
             </section>
           </div>
-        </details>
+        </section>
         <div className="border-t border-border px-5 py-3">
           <ProductTranslationReviewSection slug={slug} />
         </div>

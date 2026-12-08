@@ -589,7 +589,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const deletionScope = useRef<AbortController | null>(null);
   const [pendingDeletion, setPendingDeletion] = useState<{ id: string; slug: string } | null>(null);
   const deletingId = pendingDeletion?.slug === slug ? pendingDeletion.id : null;
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; slug: string } | null>(null);
+  const pendingDeleteId = pendingDelete?.slug === slug ? pendingDelete.id : null;
   const [editing, setEditing] = useState<ScreenshotEdit | null>(null);
   const activeEdit = editing?.slug === slug ? editing : null;
   const editingId = activeEdit?.id;
@@ -683,7 +684,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   }, [slug]);
 
   const handleDelete = async (id: string) => {
-    setPendingDeleteId(null);
+    setPendingDelete(null);
     const signal = deletionScope.current?.signal;
     if (!signal || signal.aborted || deletingId !== null) return;
     const pending = { id, slug };
@@ -980,7 +981,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPendingDeleteId(screenshot.id)}
+                      onClick={() => setPendingDelete({ id: screenshot.id, slug })}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
                       className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
                       title={deletingId === screenshot.id ? '삭제 중...' : '스크린샷 삭제'}
@@ -1111,12 +1112,12 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         title="스크린샷을 삭제할까요?"
         confirmLabel="스크린샷 삭제"
         onConfirm={() => pendingDeleteId && void handleDelete(pendingDeleteId)}
-        onCancel={() => setPendingDeleteId(null)}
+        onCancel={() => setPendingDelete(null)}
       >
         {pendingDeleteAlt && <p className="font-medium text-foreground [overflow-wrap:anywhere]">{pendingDeleteAlt}</p>}
         <p>
-          삭제한 스크린샷은 되돌릴 수 없고 공개 화면에서도 사라집니다. 플로에 쓰인 스크린샷은 플로에서 먼저 빼야 삭제할
-          수 있습니다.
+          삭제한 스크린샷은 되돌릴 수 없고 공개 화면에서도 사라집니다. 플로에 쓰인 스크린샷은 플로에서 먼저 빼고, 비교
+          묶음에 연결된 스크린샷은 묶음에서 먼저 해제해야 삭제할 수 있습니다.
         </p>
       </AdminConfirmDialog>
     </AdminPanel>

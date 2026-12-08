@@ -88,7 +88,7 @@ export function ExistingProductCandidatesPanel({
       )}
       {candidates.status === 'error' && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <p role="alert" className="text-cherry-700">
+          <p role="alert" className="text-destructive">
             기존 서비스를 확인하지 못했습니다.
           </p>
           <Button type="button" size="sm" variant="contained" color="secondary" onClick={candidates.retry}>

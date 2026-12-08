@@ -99,7 +99,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
                   변경 이력
                 </Button>
                 <details className="group basis-full sm:basis-auto">
-                  <summary className="inline-flex min-h-9 cursor-pointer items-center rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-dark-100">
+                  <summary className="inline-flex min-h-10 cursor-pointer items-center rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-dark-100">
                     작업 ID로 후보 열기
                   </summary>
                   <div className="pb-2">{reopenJob}</div>

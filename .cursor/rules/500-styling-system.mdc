@@ -51,7 +51,7 @@ alwaysApply: false
 
 - 같은 역할을 화면 안에서 직접 마크업하지 않습니다. 없는 variant가 필요하면 공통 컴포넌트에 variant를 추가합니다.
 - admin은 `@darun/ui-admin`의 `PageShell`, `AdminPanel`, `AdminSection`, `AdminField`, `AdminInput`, `AdminSelect`, `AdminModal`, `AdminConfirmDialog`, `AdminLoadingState`·`AdminEmptyState`·`AdminErrorState`를 씁니다.
-- 되돌릴 수 없는 admin 동작(삭제, 공개 데이터 지우기, 연결 해제)은 `AdminConfirmDialog`로 지워질 내용을 보여 준 뒤 실행합니다. `window.confirm`은 쓰지 않습니다.
+- 되돌릴 수 없는 admin 동작(삭제, 공개 데이터 지우기, 연결 해제)은 `AdminConfirmDialog`로 지워질 내용을 보여 준 뒤 실행합니다. `window.confirm`은 쓰지 않습니다. 지우지 않고 공개하는 동작(발행 등)은 `tone="primary"`로 엽니다.
 
 ## 아이콘
 - 모든 아이콘은 `@darun/ui`에서 가져옵니다. `lucide-react`를 직접 import하지 않습니다.

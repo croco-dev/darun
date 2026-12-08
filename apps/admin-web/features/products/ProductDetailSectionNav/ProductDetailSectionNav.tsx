@@ -47,7 +47,7 @@ export function ProductDetailSectionNav({ className }: { className?: string }) {
                   <a
                     href={`#${section.id}`}
                     className={cn(
-                      'inline-flex min-h-9 items-center whitespace-nowrap rounded-lg px-2 text-sm text-foreground hover:bg-dark-100 xl:flex xl:min-h-8',
+                      'inline-flex min-h-10 items-center whitespace-nowrap rounded-lg px-2 text-sm text-foreground hover:bg-dark-100 xl:flex xl:min-h-8',
                       focusRingClassName
                     )}
                   >

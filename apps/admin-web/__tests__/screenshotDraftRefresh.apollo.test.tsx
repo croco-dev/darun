@@ -788,6 +788,17 @@ it.each(['change product', 'unmount'] as const)('ignores the old deletion check 
   expect(screenshots.map(row => row.id)).toEqual(['A']);
 });
 
+it('does not carry an open deletion check over to another product', async () => {
+  const { queries, section, view } = mountSection(['A'], false, false, true);
+  await finishQuery(queries);
+  fireEvent.click(within(card('A')).getByRole('button', { name: '스크린샷 삭제' }));
+  expect(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeTruthy();
+
+  view.rerender(section('other-product'));
+
+  expect(screen.queryByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeNull();
+});
+
 it('closes the deleted screenshot editor and announces deletion even when refresh fails', async () => {
   const { queries, writes } = mountSection();
   await editA(queries);

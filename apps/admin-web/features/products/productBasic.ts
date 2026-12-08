@@ -20,7 +20,8 @@ export async function getProductBasic(slug: string) {
       variables: { slug },
     });
     return data?.tempProductBySlug ?? null;
-  } catch {
+  } catch (error) {
+    console.error(`Failed to load product basics for "${slug}"`, error);
     return null;
   }
 }
