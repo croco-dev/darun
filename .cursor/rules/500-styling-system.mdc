@@ -10,7 +10,7 @@ alwaysApply: false
 - **Variant 관리**: class-variance-authority (CVA)
 - **클래스 병합**: `cn`(`@darun/ui`). 루트 config의 커스텀 radius·shadow·text 크기를 아는 `tailwind-merge` 설정입니다.
 - `@darun/ui`는 Radix·shadcn을 쓰지 않습니다. 대화상자는 네이티브 `<dialog>` 기반 `Dialog`, admin은 `AdminModal`·`AdminConfirmDialog`를 씁니다.
-- 예외: `apps/tier-web`은 아직 자체 shadcn 컴포넌트(`src/components/ui`)와 `globals.css`의 CSS 변수를 씁니다. 공통 시스템으로 옮기는 중이므로 tier 코드를 다른 앱에 복사하지 않습니다.
+- 예외: `apps/tier-web`은 자체 shadcn 컴포넌트(`src/components/ui`)와 `globals.css`의 CSS 변수를 쓰고 루트 tailwind.config를 공유하지 않습니다. tier 코드를 다른 앱에 복사하지 않습니다.
 
 ## 색: 의미 토큰을 먼저 고른다
 
@@ -28,7 +28,7 @@ alwaysApply: false
 | 위험·오류 | `text-destructive`, `bg-destructive-subtle`, `border-destructive-border` |
 | 성공 / 경고 / 안내 | `success`·`warning`·`info`에 같은 `-subtle`·`-border` 조합 |
 
-- 텍스트 토큰은 흰 배경과 자기 `-subtle` 배경 위에서 WCAG AA(4.5:1)를 넘습니다. `text-dark-400`·`text-dark-300`처럼 4.5:1 미만인 단계는 텍스트에 쓰지 않고, 비활성·장식에만 씁니다.
+- 텍스트 토큰은 흰 배경과 자기 `-subtle` 배경 위에서 WCAG AA(4.5:1)를 넘습니다. `text-dark-500`(약 4.2:1)·`text-dark-400`·`text-dark-300`처럼 4.5:1 미만인 단계는 텍스트에 쓰지 않고, 비활성·장식에만 씁니다. 보조 텍스트는 `text-muted-foreground`(`dark-600`)를 씁니다.
 - 팔레트(`dark`, `brown`, `leaf`, `cherry`, `yellow`, `brand`, `surface`)는 브랜드 장식과 의미 토큰이 없는 경우에만 씁니다.
 - 정의되지 않은 이름(`primary-500`, `bg-card`, Tailwind 기본 `gray-*`·`red-*`)은 CSS가 생성되지 않거나 팔레트를 벗어납니다. 쓰지 않습니다.
 - hex·`rgb()`를 className이나 `style`에 직접 쓰지 않습니다.

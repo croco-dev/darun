@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import tailwindConfig from '../../../../../tailwind.config';
 import { cn } from './utils';
 
 describe('cn', () => {
@@ -29,5 +30,18 @@ describe('cn with the project scales', () => {
 
   it('keeps a size and a semantic color together', () => {
     expect(cn('text-2xs', 'text-muted-foreground')).toBe('text-2xs text-muted-foreground');
+  });
+});
+
+describe('cn and the root tailwind config', () => {
+  const scale = (prefix: string, keys: string[]) => keys.map(key => (key === 'DEFAULT' ? prefix : `${prefix}-${key}`));
+  const theme = tailwindConfig.theme?.extend ?? {};
+
+  it.each([
+    ...scale('shadow', Object.keys(theme.boxShadow ?? {})).map(name => [name, 'shadow-none']),
+    ...scale('rounded', Object.keys(theme.borderRadius ?? {})).map(name => [name, 'rounded-none']),
+    ...scale('text', Object.keys(theme.fontSize ?? {})).map(name => [name, 'text-base']),
+  ])('lets the configured %s be overridden by %s', (configured, override) => {
+    expect(cn(configured, override)).toBe(override);
   });
 });

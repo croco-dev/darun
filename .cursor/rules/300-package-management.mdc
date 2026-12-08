@@ -12,7 +12,7 @@ alwaysApply: false
 
 ### 공유 패키지
 - 전역 Feature: `@darun/feature-{name}` (예: `@darun/feature-navigation`)
-- 유틸리티: `@darun/utils-{name}` (예: `@darun/utils-mvvm`)
+- 유틸리티: `@darun/utils-{name}` (예: `@darun/utils-structure-react`)
 - Provider: `@darun/provider-{name}` (예: `@darun/provider-graphql`)
 - 공통 UI: `@darun/ui`
 - Admin 공용 UI: `@darun/ui-admin`
@@ -63,7 +63,7 @@ export { UserRepositoryToken } from './libs/repositories/UserRepository';
 ### 클라이언트 레이어 의존성
 - **Apps / app-local features**: `{domain}/feature`, `{domain}/ui`, `shared/feature-*`, `@darun/ui`, `@darun/ui-admin`
 - **Shell** (`libs/{domain}/shell`): 필요한 경우에만 사용. 기본값은 아님.
-- **Feature**: ui, @darun/ui, Apollo Client, provider-graphql, utils-mvvm
+- **Feature**: ui, @darun/ui, Apollo Client, provider-graphql, utils-structure-react
 - **Domain UI**: @darun/ui만 의존
 - **Admin shared UI** (`libs/shared/ui-admin`): `@darun/ui`, shared utils, admin-app 전용 재사용 UI만 포함
 
@@ -101,7 +101,7 @@ export { UserRepositoryToken } from './libs/repositories/UserRepository';
 # 공통 라이브러리
 @darun/ui                    # Common UI Component Library
 @darun/ui-admin              # Admin-only shared UI
-@darun/utils-mvvm            # MVVM bind 패턴
+@darun/utils-structure-react # MVVM bind 패턴
 @darun/utils-form            # Form 관련 유틸
 @darun/provider-graphql      # GraphQL codegen 타입
 
@@ -112,7 +112,7 @@ export { UserRepositoryToken } from './libs/repositories/UserRepository';
 # 앱 전용 조합 (권장)
 apps/admin-web/features/             # route-specific composition
 apps/admin-web/layouts/              # admin app layout composition
-apps/console-web/src/shells/         # GlobalLayout 등
+apps/service-web/app/                # 라우팅·Provider 조합
 ```
 
 ## 패키지 위치 정리

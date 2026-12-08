@@ -18,7 +18,7 @@ Apps (라우팅 + Provider)
 ## 계층별 위치 및 역할
 
 ### Apps (`apps/*`)
-- **위치**: `apps/service-web`, `apps/admin-web`, `apps/visual-web` (`apps/tier-web`은 독립 앱에서 공통 시스템으로 옮기는 중)
+- **위치**: `apps/service-web`, `apps/admin-web`, `apps/visual-web` (`apps/tier-web`은 자체 shadcn 컴포넌트와 CSS 변수를 쓰고 루트 tailwind.config를 공유하지 않는다)
 - **역할**: 라우팅, Provider 설정, 전역 스타일 import
 - **금지**: 비즈니스 로직, 복잡한 레이아웃 조립
 
@@ -32,7 +32,7 @@ Shell은 두 가지 유형으로 나뉩니다:
 - **예시**: GlobalLayout, RootLayout
 
 ```typescript
-// apps/service-web/src/shells/GlobalLayout.tsx
+// 가상의 예: 이 파일과 @darun/feature-navigation은 저장소에 없다. 패턴만 보여 준다.
 'use client';
 
 import { GlobalHeader } from '@darun/feature-navigation';
@@ -170,15 +170,16 @@ libs/portfolio/feature/src/libs/
 
 ### Apps
 ```
-apps/service-web/src/
+apps/service-web/
 ├── app/
-│   ├── layout.tsx           # 루트 레이아웃 (GlobalLayout 사용)
-│   ├── page.tsx             # 페이지 컴포넌트
-│   ├── client-providers.tsx # Apollo Provider
-│   ├── server-providers.tsx # Auth Provider (Firebase)
-│   └── environment.ts       # 환경 변수
-└── shells/
-    └── GlobalLayout.tsx     # 레이아웃 조립 + UX Boundary
+│   ├── [locale]/
+│   │   ├── layout.tsx       # 루트 레이아웃 (폰트, i18n, Provider 조합)
+│   │   └── page.tsx         # 페이지
+│   ├── client.tsx           # 클라이언트 Provider (Apollo, Auth, Toast)
+│   ├── server.tsx           # 서버 Provider (Firebase Auth 초기화)
+│   ├── container.ts         # 의존성 조립
+│   └── globals.css          # 전역 스타일 (`@config`로 루트 tailwind.config 공유)
+└── lib/                     # 앱 전용 유틸 (SEO 등)
 ```
 
 ### Feature (MVVM 패턴)
@@ -379,7 +380,7 @@ export const AuthGuard = bind(useAuthGuard, ({ children }) => <>{children}</>, {
 Shell은 Feature를 조립하고 UX Boundary를 정의합니다:
 
 ```typescript
-// apps/service-web/src/shells/GlobalLayout.tsx
+// 가상의 예: 이 파일과 @darun/feature-navigation은 저장소에 없다. 패턴만 보여 준다.
 'use client';
 
 import { GlobalHeader } from '@darun/feature-navigation';
