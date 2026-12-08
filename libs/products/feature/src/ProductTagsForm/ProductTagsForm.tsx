@@ -51,7 +51,7 @@ export const ProductTagsForm = bind(
           <AdminErrorState
             error={error}
             action={
-              <Button type="button" onClick={retry}>
+              <Button variant="contained" color="secondary" type="button" onClick={retry}>
                 다시 시도
               </Button>
             }
@@ -102,7 +102,7 @@ export const ProductTagsForm = bind(
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={addTag} disabled={isBusy}>
+          <Button variant="contained" color="secondary" type="button" onClick={addTag} disabled={isBusy}>
             태그 추가
           </Button>
           <Button

@@ -846,14 +846,14 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   return (
     <AdminPanel>
       <AdminSectionHeader
-        title="스크린샷 관리"
+        title="스크린샷"
         rightSide={
           <Button
             as={Link}
             id={addScreenshotId}
             href={`/products/${encodeURIComponent(slug)}/screenshots/new`}
             variant="contained"
-            color="primary"
+            color="secondary"
             size="sm"
             className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
           >
@@ -877,7 +877,14 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
               </p>
             )}
             {orderConflict && !savingOrder ? (
-              <Button size="sm" type="button" onClick={() => void loadLatestOrder()} disabled={loading || savingOrder}>
+              <Button
+                variant="contained"
+                color="secondary"
+                size="sm"
+                type="button"
+                onClick={() => void loadLatestOrder()}
+                disabled={loading || savingOrder}
+              >
                 최신 목록으로 다시 시작
               </Button>
             ) : (
@@ -911,7 +918,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                 type="button"
                 onClick={() => void refreshScreenshots()}
                 variant="contained"
-                color="primary"
+                color="secondary"
                 className="active:scale-[0.98] motion-reduce:transform-none"
               >
                 다시 시도
@@ -930,7 +937,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                 as={Link}
                 href={`/products/${encodeURIComponent(slug)}/screenshots/new`}
                 variant="contained"
-                color="primary"
+                color="secondary"
                 size="sm"
                 className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
               >

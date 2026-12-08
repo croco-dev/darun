@@ -61,6 +61,8 @@ export function MagazineProductReferenceList({
             {onChange && (
               <div className="flex flex-wrap gap-1">
                 <Button
+                  variant="contained"
+                  color="secondary"
                   type="button"
                   disabled={disabled}
                   aria-disabled={disabled || index === 0}
@@ -71,6 +73,8 @@ export function MagazineProductReferenceList({
                   위로
                 </Button>
                 <Button
+                  variant="contained"
+                  color="secondary"
                   type="button"
                   disabled={disabled}
                   aria-disabled={disabled || index === references.length - 1}
@@ -81,6 +85,8 @@ export function MagazineProductReferenceList({
                   아래로
                 </Button>
                 <Button
+                  variant="contained"
+                  color="secondary"
                   type="button"
                   disabled={disabled}
                   aria-label={`${index + 1}번째 서비스 ${name} 제거`}
@@ -145,7 +151,13 @@ export function MagazineProductPicker({
           <p role="alert" className="text-sm text-destructive">
             서비스를 검색하지 못했습니다.
           </p>
-          <Button type="button" disabled={disabled} onClick={() => void refetch().catch(() => {})}>
+          <Button
+            variant="contained"
+            color="secondary"
+            type="button"
+            disabled={disabled}
+            onClick={() => void refetch().catch(() => {})}
+          >
             검색 다시 시도
           </Button>
         </div>
@@ -155,6 +167,8 @@ export function MagazineProductPicker({
           {results.map(product => (
             <li key={product.id} className="min-w-0 max-w-full">
               <Button
+                variant="contained"
+                color="secondary"
                 type="button"
                 className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
                 disabled={disabled || selected.has(product.id)}

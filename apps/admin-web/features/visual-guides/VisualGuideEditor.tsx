@@ -49,7 +49,9 @@ function SavedVisualGuide({ slug }: { slug: string }) {
     return (
       <AdminPanel className="space-y-3 p-4 sm:p-6">
         <p role="alert">자료집을 불러오지 못했습니다.</p>
-        <Button onClick={() => void refetch()}>다시 불러오기</Button>
+        <Button variant="contained" color="secondary" onClick={() => void refetch()}>
+          다시 불러오기
+        </Button>
       </AdminPanel>
     );
   }
@@ -175,7 +177,11 @@ function GuideForm({ guide }: { guide?: Guide }) {
           {error}
         </p>
       )}
-      {conflict && <Button onClick={() => window.location.reload()}>편집을 버리고 저장된 자료집 다시 열기</Button>}
+      {conflict && (
+        <Button variant="contained" color="secondary" onClick={() => window.location.reload()}>
+          편집을 버리고 저장된 자료집 다시 열기
+        </Button>
+      )}
     </>
   );
 
@@ -253,7 +259,12 @@ function GuideForm({ guide }: { guide?: Guide }) {
             {preview ? '편집으로 돌아가기' : '미리보기'}
           </Button>
           {!preview && (
-            <Button variant="contained" disabled={busy || !canSave} onClick={() => void submit(false)}>
+            <Button
+              color="secondary"
+              variant="contained"
+              disabled={busy || !canSave}
+              onClick={() => void submit(false)}
+            >
               {saving ? '저장 중' : published ? '변경 내용 저장' : '초안 저장'}
             </Button>
           )}
@@ -364,6 +375,8 @@ function GuideForm({ guide }: { guide?: Guide }) {
                             이미지가 교체됐습니다. 최신 화면과 선정 이유를 확인할 때까지 공개 자료집에서 제외됩니다.
                           </p>
                           <Button
+                            variant="contained"
+                            color="secondary"
                             disabled={busy}
                             onClick={() => patchItem(item.screenshotId, { imageRevision: screenshot.imageRevision })}
                           >

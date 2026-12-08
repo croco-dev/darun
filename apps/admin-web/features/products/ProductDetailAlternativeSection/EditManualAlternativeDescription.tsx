@@ -106,7 +106,11 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
       ) : error ? (
         <AdminErrorState
           error={error}
-          action={<Button onClick={() => void refetch().catch(() => {})}>다시 시도</Button>}
+          action={
+            <Button variant="contained" color="secondary" onClick={() => void refetch().catch(() => {})}>
+              다시 시도
+            </Button>
+          }
         />
       ) : current ? (
         <form

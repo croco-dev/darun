@@ -60,7 +60,14 @@ function ProductContentReviewView({
             )}
           </p>
           {error && (
-            <Button type="button" size="sm" disabled={loading} onClick={retryDetail}>
+            <Button
+              variant="contained"
+              color="secondary"
+              type="button"
+              size="sm"
+              disabled={loading}
+              onClick={retryDetail}
+            >
               검토 상태 다시 조회
             </Button>
           )}
@@ -97,7 +104,7 @@ function ProductContentReviewView({
           {historyLoading ? (
             <p role="status">검토 이력 확인 중…</p>
           ) : historyError ? (
-            <Button type="button" size="sm" onClick={retryHistory}>
+            <Button variant="contained" color="secondary" type="button" size="sm" onClick={retryHistory}>
               검토 이력 다시 조회
             </Button>
           ) : records?.records.length ? (
@@ -127,12 +134,21 @@ function ProductContentReviewView({
           )}
           <div className="flex flex-wrap gap-2">
             {cursor && (
-              <Button type="button" size="sm" disabled={historyLoading} onClick={() => setCursor(null)}>
+              <Button
+                variant="contained"
+                color="secondary"
+                type="button"
+                size="sm"
+                disabled={historyLoading}
+                onClick={() => setCursor(null)}
+              >
                 최신 기록
               </Button>
             )}
             {records?.nextCursor && (
               <Button
+                variant="contained"
+                color="secondary"
                 type="button"
                 size="sm"
                 disabled={historyLoading}
@@ -224,7 +240,7 @@ function ReviewForm({
           </label>
           <div className="flex flex-wrap gap-2">
             {stale ? (
-              <Button type="button" onClick={() => void refresh()}>
+              <Button variant="contained" color="secondary" type="button" onClick={() => void refresh()}>
                 최신 내용 불러오기
               </Button>
             ) : (
@@ -232,7 +248,7 @@ function ReviewForm({
                 {busy ? '처리 중…' : '검토 저장'}
               </Button>
             )}
-            <Button type="button" onClick={cancel}>
+            <Button variant="contained" color="secondary" type="button" onClick={cancel}>
               취소
             </Button>
           </div>

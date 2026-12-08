@@ -39,14 +39,14 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
     <>
       <AdminPanel>
         <AdminSectionHeader
-          title="다른 서비스(대안) 관리"
+          title="다른 서비스(대안)"
           rightSide={
             <Button
               type="button"
               onClick={openEditModal}
               disabled={!canEdit}
               variant="contained"
-              color="primary"
+              color="secondary"
               size="sm"
             >
               <span className="whitespace-nowrap">대안 서비스 수정/추가</span>
@@ -60,7 +60,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
             <AdminErrorState
               error={error}
               action={
-                <Button type="button" onClick={() => refetch()} variant="contained" color="primary" size="sm">
+                <Button type="button" onClick={() => refetch()} variant="contained" color="secondary" size="sm">
                   다시 시도
                 </Button>
               }
@@ -77,7 +77,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
                   onClick={openEditModal}
                   disabled={!canEdit}
                   variant="contained"
-                  color="primary"
+                  color="secondary"
                   size="sm"
                 >
                   <span className="whitespace-nowrap">대안 서비스 연결</span>

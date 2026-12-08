@@ -173,6 +173,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
   return (
     <div className="mb-4 rounded-lg border border-dark-150 p-4">
       <Button
+        variant="contained"
+        color="secondary"
         type="button"
         size="sm"
         aria-expanded={active}
@@ -191,6 +193,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
         )}
         {(query.error || data) && (
           <Button
+            variant="contained"
+            color="secondary"
             type="button"
             size="sm"
             disabled={busy || query.loading}
@@ -206,6 +210,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
             </p>
             {draft.id && (
               <Button
+                variant="contained"
+                color="secondary"
                 type="button"
                 size="sm"
                 disabled={busy || query.loading}
@@ -286,6 +292,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                   </AdminSelect>
                 </label>
                 <Button
+                  variant="contained"
+                  color="secondary"
                   type="button"
                   size="sm"
                   disabled={!selectedSource || draft.items.length >= 4}
@@ -337,6 +345,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                                 이미지가 교체되었습니다. 새 이미지에서 라벨을 확인한 뒤 저장하면 다시 공개됩니다.
                               </p>
                               <Button
+                                variant="contained"
+                                color="secondary"
                                 type="button"
                                 size="sm"
                                 onClick={() =>
@@ -353,6 +363,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                           )}
                           <div className="flex flex-wrap gap-2">
                             <Button
+                              variant="contained"
+                              color="secondary"
                               size="sm"
                               type="button"
                               aria-label={`화면 ${index + 1} 앞으로`}
@@ -362,6 +374,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                               앞으로
                             </Button>
                             <Button
+                              variant="contained"
+                              color="secondary"
                               size="sm"
                               type="button"
                               aria-label={`화면 ${index + 1} 뒤로`}
@@ -371,6 +385,8 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
                               뒤로
                             </Button>
                             <Button
+                              variant="contained"
+                              color="secondary"
                               size="sm"
                               type="button"
                               aria-label={`화면 ${index + 1} 해제`}

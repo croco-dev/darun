@@ -41,7 +41,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
     <>
       <AdminPanel>
         <AdminSectionHeader
-          title="기능 관리"
+          title="기능"
           rightSide={
             <div className="flex flex-wrap justify-end gap-2">
               <Button
@@ -57,7 +57,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
                 as={Link}
                 href={`/products/${encodeURIComponent(slug)}/features/new`}
                 variant="contained"
-                color="primary"
+                color="secondary"
                 size="sm"
                 className="active:scale-[0.98] motion-reduce:transform-none"
               >

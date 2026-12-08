@@ -324,7 +324,14 @@ export function ScreenshotImageReplacementEditor({
       )}
       <div className="flex flex-wrap gap-2">
         {!targetMissing && (conflict || error) && (
-          <Button type="button" size="sm" disabled={loading || busy} onClick={() => void loadLatest()}>
+          <Button
+            variant="contained"
+            color="secondary"
+            type="button"
+            size="sm"
+            disabled={loading || busy}
+            onClick={() => void loadLatest()}
+          >
             최신 이미지 불러오기
           </Button>
         )}

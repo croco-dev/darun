@@ -55,7 +55,7 @@ function ProductContentReviewListView({
               title="검토 대상을 불러오지 못했습니다."
               error={error}
               action={
-                <Button type="button" variant="contained" color="primary" size="sm" onClick={retry}>
+                <Button type="button" variant="contained" color="secondary" size="sm" onClick={retry}>
                   다시 조회
                 </Button>
               }

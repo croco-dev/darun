@@ -13,7 +13,7 @@ const productBasicQuery = gql`
 
 export async function getProductBasic(slug: string) {
   try {
-    const { data } = await getClient({ static: true }).query<{
+    const { data } = await getClient().query<{
       tempProductBySlug?: { id: string; name: string; slug: string } | null;
     }>({
       query: productBasicQuery,

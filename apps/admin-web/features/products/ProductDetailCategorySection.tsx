@@ -175,14 +175,14 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
   return (
     <AdminPanel>
       <AdminSectionHeader
-        title="카테고리 관리"
+        title="카테고리"
         rightSide={
           !draft && (
             <div ref={editAction}>
               <Button
                 type="button"
                 variant="contained"
-                color="primary"
+                color="secondary"
                 size="sm"
                 disabled={loading || refreshing || !!error || !selection}
                 onClick={() => {
@@ -210,6 +210,8 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
               action={
                 <div ref={retryAction}>
                   <Button
+                    variant="contained"
+                    color="secondary"
                     type="button"
                     size="sm"
                     disabled={refreshing}
@@ -309,6 +311,8 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
               <div className="flex flex-wrap gap-2">
                 {conflict && (
                   <Button
+                    variant="contained"
+                    color="secondary"
                     type="button"
                     size="sm"
                     disabled={saving || refreshing}

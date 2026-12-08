@@ -33,10 +33,12 @@ export async function generateMetadata({ params }: PageProps) {
 export default async function ProductDetailPage({ params }: PageProps) {
   const { slug } = await params;
   const product = await getProductBasic(slug);
-  const title = product?.name ? `${product.name} 상세` : '서비스 상세';
-
   return (
-    <PageShell title={title} backHref="/products">
+    <PageShell
+      title={product?.name ?? '서비스 상세'}
+      description={product ? '서비스 상세' : undefined}
+      backHref="/products"
+    >
       <ProductDetailInfoSection slug={slug} />
       <div className="mt-6 flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_10rem]">
         <ProductDetailSectionNav className="sticky top-0 z-10 -mx-5 border-b border-border bg-muted/95 px-5 py-1.5 backdrop-blur-sm xl:top-5 xl:col-start-2 xl:row-start-1 xl:mx-0 xl:self-start xl:border-0 xl:bg-transparent xl:p-0 xl:backdrop-blur-none" />
@@ -61,7 +63,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
             </Anchor>
             <Anchor id="product-edit-tags">
               <AdminPanel>
-                <AdminSectionHeader title="태그 관리" />
+                <AdminSectionHeader title="태그" />
                 <AdminSectionBody>
                   <ProductTagsForm slug={slug} />
                 </AdminSectionBody>

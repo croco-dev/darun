@@ -94,13 +94,13 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
   return (
     <AdminPanel>
       <AdminSectionHeader
-        title="UX 플로 관리"
+        title="UX 플로"
         rightSide={
           <Button
             as={Link}
             href={`/products/${encodeURIComponent(slug)}/flows/new`}
             variant="contained"
-            color="primary"
+            color="secondary"
             size="sm"
             className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
           >
@@ -120,7 +120,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
                 type="button"
                 onClick={() => refetch()}
                 variant="contained"
-                color="primary"
+                color="secondary"
                 className="active:scale-[0.98] motion-reduce:transform-none"
               >
                 다시 시도
@@ -136,7 +136,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
                 as={Link}
                 href={`/products/${encodeURIComponent(slug)}/flows/new`}
                 variant="contained"
-                color="primary"
+                color="secondary"
                 size="sm"
                 className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
               >

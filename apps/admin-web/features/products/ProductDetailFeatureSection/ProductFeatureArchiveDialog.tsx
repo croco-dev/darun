@@ -125,7 +125,13 @@ export function ProductFeatureArchiveDialog({
             {error && (
               <p role="alert" className="text-destructive">
                 연결된 화면을 확인하지 못했습니다.{' '}
-                <Button type="button" size="sm" onClick={() => void refetch().catch(() => undefined)}>
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  type="button"
+                  size="sm"
+                  onClick={() => void refetch().catch(() => undefined)}
+                >
                   다시 확인
                 </Button>
               </p>

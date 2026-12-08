@@ -323,7 +323,7 @@ function FeatureComparison({
                         <Button
                           type="button"
                           variant="base"
-                          color="primary"
+                          color="secondary"
                           size="sm"
                           aria-label={`${candidate.name} 수정 대상으로 선택`}
                           aria-describedby={summaryId}
@@ -526,7 +526,14 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
             <p role="alert" className="text-sm text-destructive">
               기능 재조사 내역을 불러오지 못했습니다.
             </p>
-            <Button type="button" size="sm" disabled={busy || loading} onClick={() => void reloadWorkspace()}>
+            <Button
+              variant="contained"
+              color="secondary"
+              type="button"
+              size="sm"
+              disabled={busy || loading}
+              onClick={() => void reloadWorkspace()}
+            >
               다시 불러오기
             </Button>
           </div>
