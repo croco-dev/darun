@@ -28,6 +28,8 @@ export function ExplorerShell({
   resourceName,
   unitName,
   resultsControls,
+  emptyActions,
+  filterError,
   children,
 }: {
   state: ExplorerShellState;
@@ -39,6 +41,8 @@ export function ExplorerShell({
   resourceName: string;
   unitName: string;
   resultsControls?: ReactNode;
+  emptyActions?: ReactNode;
+  filterError?: string;
   children?: ReactNode;
 }) {
   return (
@@ -54,6 +58,10 @@ export function ExplorerShell({
           <p className="mt-1 text-sm text-dark-600 break-words [word-break:keep-all]">
             입력을 줄인 뒤 다시 검색해 주세요.
           </p>
+        </div>
+      ) : filterError ? (
+        <div role="alert" className="rounded-xl bg-surface-50 px-6 py-12 text-center">
+          <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">{filterError}</p>
         </div>
       ) : state.loading ? (
         skeleton
@@ -79,6 +87,7 @@ export function ExplorerShell({
         <div className="flex flex-col items-center gap-3 rounded-xl bg-surface-50 px-6 py-16 text-center">
           <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">검색 결과가 없습니다.</p>
           <p className="text-sm text-dark-600 break-words [word-break:keep-all]">다른 검색어나 필터로 시도해 보세요.</p>
+          {emptyActions}
           {state.hasFilters && (
             <Button
               type="button"

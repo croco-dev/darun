@@ -7,8 +7,11 @@ gql`
     $screenType: VisualScreenType
     $uiElements: [VisualUiElement!]
     $productSlug: String
+    $capturePeriod: VisualCapturePeriod
+    $screenLanguage: String
     $first: Int!
     $after: String
+    $includeRelaxations: Boolean = false
   ) {
     visualScreenshots(
       query: $query
@@ -16,11 +19,18 @@ gql`
       screenType: $screenType
       uiElements: $uiElements
       productSlug: $productSlug
+      capturePeriod: $capturePeriod
+      screenLanguage: $screenLanguage
       displayableOnly: true
       first: $first
       after: $after
+      includeRelaxations: $includeRelaxations
     ) {
       totalCount
+      relaxations {
+        filter
+        totalCount
+      }
       edges {
         cursor
         node {
@@ -28,6 +38,7 @@ gql`
           imageUrl
           imageAlt
           title
+          capturedOn
           platform
           screenType
           product {
@@ -56,6 +67,8 @@ gql`
     $screenType: VisualScreenType
     $uiElements: [VisualUiElement!]
     $productSlug: String
+    $capturePeriod: VisualCapturePeriod
+    $screenLanguage: String
     $first: Int!
     $before: String!
   ) {
@@ -65,6 +78,8 @@ gql`
       screenType: $screenType
       uiElements: $uiElements
       productSlug: $productSlug
+      capturePeriod: $capturePeriod
+      screenLanguage: $screenLanguage
       displayableOnly: true
       first: $first
       before: $before

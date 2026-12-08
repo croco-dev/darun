@@ -7,12 +7,7 @@ import { CatalogPagination } from '../apps/CatalogPagination';
 import { SaveButton } from '../collections/SaveButton';
 import { ExplorerShell } from '../explorer/ExplorerShell';
 import type { ExplorerSearchDraft } from '../explorer/useExplorerQuery';
-import {
-  buildExplorerUrl,
-  readExplorerProductParam,
-  readExplorerQueryParam,
-  type ExplorerFilters,
-} from '../explorer/useExplorerQuery';
+import { buildExplorerUrl, readExplorerQueryParam, type ExplorerFilters } from '../explorer/useExplorerQuery';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { useProductSearchSuggest, type ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { ScreenshotImage } from './ScreenshotImage';
@@ -24,15 +19,20 @@ import {
   type ResultPage,
 } from './screenshotResultContext';
 import { groupScreenshotCatalog, useScreenshotCatalog } from './useScreenshotCatalog';
-import { type ScreenshotExplorerState, type ScreenshotCard, useScreenshotExplorer } from './useScreenshotExplorer';
+import {
+  CAPTURE_PERIOD_OPTIONS,
+  readCapturePeriod,
+  readScreenLanguage,
+  readScreenshotFilters,
+  type ScreenshotExplorerState,
+  type ScreenshotCard,
+  useScreenshotExplorer,
+} from './useScreenshotExplorer';
 import {
   VISUAL_PLATFORM_OPTIONS,
   VISUAL_SCREEN_TYPE_OPTIONS,
   VISUAL_UI_ELEMENT_LABELS,
   VISUAL_UI_ELEMENT_OPTIONS,
-  isVisualPlatformValue,
-  isVisualScreenTypeValue,
-  isVisualUiElementValue,
   type VisualUiElementValue,
 } from './visualClassifications';
 
@@ -50,6 +50,44 @@ const UI_ELEMENT_GLOSSARY: Partial<Record<VisualUiElementValue, { definition: st
     distinction: '진행률 표시가 완료한 정도를 보여준다면, 스테퍼는 각 단계와 순서를 보여줘요.',
   },
 };
+
+const RELAXATION_FILTERS = {
+  QUERY: { param: 'q', label: '검색어' },
+  PLATFORM: { param: 'platform', label: '플랫폼' },
+  SCREEN_TYPE: { param: 'secondary', label: '화면 유형' },
+  UI_ELEMENTS: { param: 'element', label: 'UI 요소' },
+  PRODUCT: { param: 'product', label: '서비스' },
+  CAPTURE_PERIOD: { param: 'capturePeriod', label: '촬영 시점' },
+  SCREEN_LANGUAGE: { param: 'screenLanguage', label: '화면 언어' },
+} as const;
+
+function RelaxedSearchLinks({
+  relaxations,
+  filters,
+}: {
+  relaxations: ScreenshotExplorerState['relaxations'];
+  filters: ExplorerFilters;
+}) {
+  if (relaxations.length === 0) return null;
+  return (
+    <ul aria-label="조건 하나만 해제" className="flex flex-wrap justify-center gap-2">
+      {relaxations.map(({ filter, totalCount }) => {
+        const { param, label } = RELAXATION_FILTERS[filter];
+        const href = buildExplorerUrl('/', filters, 'screenType', { [param]: null });
+        return (
+          <li key={filter}>
+            <Link
+              href={href === '/' ? '/?view=screenshots' : href}
+              className="inline-flex min-h-11 items-center rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-dark-900"
+            >
+              {label} 해제 · {totalCount.toLocaleString('ko-KR')}개 화면
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function ScreenshotPreview({
   card,
@@ -111,16 +149,36 @@ function ScreenshotPreview({
           >
             {title}
           </Link>
+          {card.capturedOn !== undefined && (
+            <p className="mt-0.5 text-xs text-dark-600">
+              {card.capturedOn ? <time dateTime={card.capturedOn}>{card.capturedOn}</time> : '촬영일 미상'}
+            </p>
+          )}
         </div>
       )}
     </div>
   );
 }
 
+type LanguageDraft = { languageInput: string; setLanguageInput: (value: string) => void };
+type ScreenshotSearchDraft = ExplorerSearchDraft & LanguageDraft;
+
 function View(
-  props: ScreenshotExplorerState & { catalogMode?: boolean; resultPage?: ResultPage; restoreId?: string | null }
+  props: ScreenshotExplorerState &
+    LanguageDraft & { catalogMode?: boolean; resultPage?: ResultPage; restoreId?: string | null }
 ) {
-  const { cards, searchInput, platform, screenType, element, product, catalogMode, restoreId } = props;
+  const {
+    cards,
+    searchInput,
+    platform,
+    screenType,
+    element,
+    product,
+    capturePeriod,
+    screenLanguage,
+    catalogMode,
+    restoreId,
+  } = props;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoredCard = useRef<HTMLElement | null>(null);
 
@@ -140,7 +198,20 @@ function View(
   const groups = catalogMode ? groupScreenshotCatalog(cards) : [];
   const glossaryEntry = element ? UI_ELEMENT_GLOSSARY[element] : undefined;
   const hasSuggestions = props.suggestions.length > 0;
-  const hasFilters = !!(searchInput.trim() || platform || screenType || element || product);
+  const hasFilters = Boolean(
+    searchInput.trim() ||
+    props.languageInput ||
+    platform ||
+    screenType ||
+    element ||
+    product ||
+    capturePeriod ||
+    screenLanguage
+  );
+  const clearFilters = () => {
+    props.setLanguageInput('');
+    props.onClearFilters();
+  };
   return (
     <ExplorerShell
       hero={<h1 className="sr-only">화면 탐색</h1>}
@@ -149,9 +220,18 @@ function View(
         totalCount: props.totalCount,
         hasNextPage: props.pagination ? false : props.hasNextPage,
         hasFilters,
+        onClearFilters: clearFilters,
       }}
       searchForm={
-        <form onSubmit={props.onSearchSubmit} role="search" className="flex min-w-0 flex-wrap items-center gap-2">
+        <form
+          onSubmit={event => {
+            props.onSearchSubmit(event, {
+              screenLanguage: readScreenLanguage(props.languageInput),
+            });
+          }}
+          role="search"
+          className="flex min-w-0 flex-wrap items-center gap-2"
+        >
           <div className="relative min-w-0 basis-full md:basis-56 md:flex-1">
             <label htmlFor="screenshot-search" className="sr-only">
               스크린샷 검색
@@ -204,6 +284,13 @@ function View(
               options: VISUAL_UI_ELEMENT_OPTIONS,
               change: props.onElementChange,
             },
+            {
+              id: 'capture-period',
+              label: '촬영 시점',
+              value: capturePeriod,
+              options: CAPTURE_PERIOD_OPTIONS,
+              change: (value: string) => props.onCapturePeriodChange(readCapturePeriod(value)),
+            },
           ].map(filter => (
             <select
               key={filter.id}
@@ -211,7 +298,7 @@ function View(
               aria-label={filter.label}
               value={filter.value ?? ''}
               onChange={event => filter.change(event.currentTarget.value)}
-              className="min-h-11 min-w-0 max-w-full flex-1 cursor-pointer rounded-lg border border-dark-150 bg-white px-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60 sm:flex-none"
+              className="min-h-11 min-w-28 max-w-full flex-1 cursor-pointer rounded-lg border border-dark-150 bg-white px-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60 sm:flex-none"
             >
               <option value="">{filter.label}</option>
               {filter.options.map(option => (
@@ -221,6 +308,24 @@ function View(
               ))}
             </select>
           ))}
+          <input
+            aria-label="화면 언어"
+            aria-invalid={props.languageInputError && readScreenLanguage(props.languageInput) === screenLanguage}
+            placeholder="화면 언어 (예: ko)"
+            list="screenshot-language-options"
+            value={props.languageInput}
+            onChange={event => props.setLanguageInput(event.currentTarget.value)}
+            maxLength={100}
+            pattern="[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*"
+            autoComplete="off"
+            className="min-h-11 w-36 min-w-0 max-w-full rounded-lg border border-dark-150 bg-white px-2 text-sm text-dark-900 placeholder:text-dark-500 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
+          />
+          <datalist id="screenshot-language-options">
+            <option value="ko" label="한국어" />
+            <option value="en" label="영어" />
+            <option value="ja" label="일본어" />
+            <option value="zh" label="중국어" />
+          </datalist>
           <Button type="submit" variant="contained" color="primary" size="md" className="min-h-11 shrink-0">
             검색
           </Button>
@@ -237,7 +342,7 @@ function View(
           {hasFilters && (
             <button
               type="button"
-              onClick={props.onClearFilters}
+              onClick={clearFilters}
               className="min-h-11 px-2 text-xs text-dark-600 underline underline-offset-4"
             >
               초기화
@@ -323,6 +428,22 @@ function View(
           />
         ) : undefined
       }
+      emptyActions={
+        <RelaxedSearchLinks
+          relaxations={props.relaxations}
+          filters={{
+            query: props.query,
+            platform,
+            secondary: screenType,
+            element,
+            product,
+            capturePeriod,
+            screenLanguage,
+            showScreenshots: props.showScreenshots,
+          }}
+        />
+      }
+      filterError={props.languageInputError ? '화면 언어를 ko 또는 en-US 같은 언어 태그로 입력해 주세요.' : undefined}
       resourceName={catalogMode ? '앱' : '스크린샷'}
       unitName={catalogMode ? '개의 앱' : '개의 화면'}
     />
@@ -336,7 +457,7 @@ const EMPTY_FILTERS: ExplorerFilters = {
   product: null,
 };
 
-function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) {
+function CatalogExplorer({ searchDraft }: { searchDraft: ScreenshotSearchDraft }) {
   const navigate = useNavigate();
   const catalog = useScreenshotCatalog();
   const { cards, loading, networkError, retry } = catalog;
@@ -363,6 +484,7 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
   return (
     <View
       catalogMode
+      {...searchDraft}
       cards={cards}
       loading={loading}
       networkError={networkError}
@@ -385,14 +507,18 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
       query={null}
       screenType={null}
       element={null}
+      capturePeriod={null}
+      screenLanguage={null}
+      relaxations={[]}
+      onCapturePeriodChange={value => navigateFilter({ capturePeriod: value })}
       onSearchInputChange={value => {
         setSearchInput(value);
         suggest(value);
       }}
-      onSearchSubmit={event => {
+      onSearchSubmit={(event, updates) => {
         event.preventDefault();
         clearSuggestions();
-        navigateFilter({ q: searchInput.trim() || null });
+        navigateFilter({ ...updates, q: searchInput.trim() || null });
       }}
       onPlatformChange={value => navigateFilter({ platform: value || null })}
       onSecondaryChange={value => navigateFilter({ secondary: value || null })}
@@ -412,7 +538,7 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
   );
 }
 
-function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) {
+function FilteredExplorer({ searchDraft }: { searchDraft: ScreenshotSearchDraft }) {
   const state = useScreenshotExplorer(searchDraft);
   const source = useSearchParams();
   const resultPage = {
@@ -425,6 +551,7 @@ function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft })
   return (
     <View
       {...state}
+      {...searchDraft}
       pagination={
         state.pagination && {
           ...state.pagination,
@@ -442,17 +569,19 @@ function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft })
 export function ScreenshotExplorer() {
   const searchParams = useSearchParams();
   const query = readExplorerQueryParam(searchParams);
+  const filters = readScreenshotFilters(searchParams);
   const [searchInput, setSearchInput] = useState(query ?? '');
+  const appliedLanguage = filters.screenLanguage ?? '';
+  const [languageInput, setLanguageInput] = useState(appliedLanguage);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Only submitted URL queries replace a draft.
     setSearchInput(query ?? '');
   }, [query]);
-  const searchDraft = { searchInput, setSearchInput };
-  const filtered =
-    readExplorerQueryParam(searchParams) !== null ||
-    readExplorerProductParam(searchParams) !== null ||
-    isVisualPlatformValue(searchParams.get('platform')) ||
-    isVisualScreenTypeValue(searchParams.get('screenType')) ||
-    isVisualUiElementValue(searchParams.get('element'));
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore the language input when its URL value changes.
+    setLanguageInput(appliedLanguage);
+  }, [appliedLanguage]);
+  const searchDraft = { searchInput, setSearchInput, languageInput, setLanguageInput };
+  const filtered = Object.values(filters).some(Boolean);
   return filtered ? <FilteredExplorer searchDraft={searchDraft} /> : <CatalogExplorer searchDraft={searchDraft} />;
 }

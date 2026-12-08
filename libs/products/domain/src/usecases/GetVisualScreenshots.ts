@@ -5,13 +5,14 @@ import { normalizeVisualUiElements } from '../entities/VisualUiElement';
 import type { VisualUiElement } from '../entities/VisualUiElement';
 import { productInvalidArgs } from '../errors/productError';
 import type {
+  VisualCapturePeriod,
   VisualScreenshotFilter,
   VisualScreenshotWithProduct,
   VisualSort,
   ProductScreenshotRepository,
 } from '../repositories/ProductScreenshotRepository';
 import { ProductScreenshotRepositoryToken } from '../repositories/ProductScreenshotRepository';
-import { normalizeVisualQuery } from './ProductScreenshotMetadata';
+import { normalizeScreenshotCaptureMetadata, normalizeVisualQuery } from './ProductScreenshotMetadata';
 
 export const VISUAL_SCREENSHOTS_MAX_FIRST = 48;
 
@@ -22,6 +23,9 @@ type GetVisualScreenshotsArgs = {
   uiElements?: readonly string[] | null;
   productSlug?: string | null;
   displayableOnly?: boolean | null;
+  capturePeriod?: VisualCapturePeriod | null;
+  screenLanguage?: string | null;
+  includeRelaxations?: boolean | null;
   sort?: VisualSort | null;
   first: number;
   afterId?: string;
@@ -69,6 +73,8 @@ function resolveFilter({
   uiElements,
   productSlug,
   displayableOnly,
+  capturePeriod,
+  screenLanguage,
 }: GetVisualScreenshotsArgs): VisualScreenshotFilter {
   const normalizedQuery = normalizeVisualQuery(query);
   const trimmedProductSlug =
@@ -76,9 +82,12 @@ function resolveFilter({
   const platformFilter = resolvePlatformFilter(platform);
   const screenTypeFilter = resolveScreenTypeFilter(screenType);
   const uiElementsFilter = resolveUiElementsFilter(uiElements);
+  const languageFilter = normalizeScreenshotCaptureMetadata({ screenLocale: screenLanguage }).screenLocale;
 
   return {
     query: normalizedQuery,
+    ...(capturePeriod ? { capturePeriod } : {}),
+    ...(languageFilter ? { screenLanguage: languageFilter.toLowerCase() } : {}),
     ...(platformFilter ? { platform: platformFilter } : {}),
     ...(screenTypeFilter ? { screenType: screenTypeFilter } : {}),
     ...(uiElementsFilter !== undefined ? { uiElements: uiElementsFilter } : {}),
@@ -86,6 +95,18 @@ function resolveFilter({
     ...(trimmedProductSlug ? { productSlug: trimmedProductSlug } : {}),
   };
 }
+
+const relaxableFilters = [
+  ['QUERY', 'query'],
+  ['PLATFORM', 'platform'],
+  ['SCREEN_TYPE', 'screenType'],
+  ['UI_ELEMENTS', 'uiElements'],
+  ['PRODUCT', 'productSlug'],
+  ['CAPTURE_PERIOD', 'capturePeriod'],
+  ['SCREEN_LANGUAGE', 'screenLanguage'],
+] as const satisfies readonly [string, keyof VisualScreenshotFilter][];
+
+type VisualScreenshotRelaxation = { filter: (typeof relaxableFilters)[number][0]; totalCount: number };
 
 type VisualScreenshotPage = {
   screenshots: VisualScreenshotWithProduct[];
@@ -106,7 +127,9 @@ export class GetVisualScreenshots {
 
   async execute(
     args: GetVisualScreenshotsArgs
-  ): Promise<VisualScreenshotPage & { totalCount: number; hasPreviousPage: boolean }> {
+  ): Promise<
+    VisualScreenshotPage & { totalCount: number; hasPreviousPage: boolean; relaxations?: VisualScreenshotRelaxation[] }
+  > {
     const { first, afterId, beforeId, page } = args;
     validateFirst(first);
     const sort = args.sort ?? 'LATEST';
@@ -157,7 +180,31 @@ export class GetVisualScreenshots {
       this.readLatestRows(filter, first, afterId),
       this.productScreenshotRepository.countVisualPublishedByFilter(filter),
     ]);
-    return { ...toPage(rows, first), totalCount, hasPreviousPage: afterId !== undefined };
+    const relaxations =
+      args.includeRelaxations && afterId === undefined && rows.length === 0 && totalCount === 0
+        ? await this.countRelaxations(filter)
+        : undefined;
+    return {
+      ...toPage(rows, first),
+      totalCount,
+      hasPreviousPage: afterId !== undefined,
+      ...(relaxations && { relaxations }),
+    };
+  }
+
+  private async countRelaxations(filter: VisualScreenshotFilter): Promise<VisualScreenshotRelaxation[]> {
+    const candidates = relaxableFilters.filter(([, key]) =>
+      key === 'uiElements' ? filter.uiElements?.length : filter[key]
+    );
+    if (candidates.length === 0) return [];
+
+    // Keep the same public and displayable restrictions as the original search.
+    const filters = candidates.map(([, key]) => ({ ...filter, [key]: key === 'query' ? '' : undefined }));
+    const counts = await this.productScreenshotRepository.countVisualPublishedByFilters(filters);
+    return candidates.flatMap(([name], index) => {
+      const totalCount = counts[index] ?? 0;
+      return totalCount > 0 ? [{ filter: name, totalCount }] : [];
+    });
   }
 
   async executeLatestPage(

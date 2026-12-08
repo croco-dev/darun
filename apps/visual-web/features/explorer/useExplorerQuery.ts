@@ -3,6 +3,7 @@
 import type { DocumentNode, ObservableQuery } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient } from '@apollo/client/react';
+import type { VisualCapturePeriod } from '@darun/provider-graphql';
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useProductSearchSuggest } from '../product-search/useProductSearchSuggest';
@@ -16,6 +17,9 @@ export type ExplorerFilters = {
   secondary: string | null;
   product: string | null;
   element?: string | null;
+  capturePeriod?: VisualCapturePeriod | null;
+  screenLanguage?: string | null;
+  showScreenshots?: boolean;
 };
 
 export type ExplorerSearchDraft = {
@@ -40,7 +44,7 @@ export type ExplorerBaseState<TCard> = {
   product: string | null;
   query: string | null;
   onSearchInputChange: (value: string) => void;
-  onSearchSubmit: (event: React.FormEvent) => void;
+  onSearchSubmit: (event: React.FormEvent, updates?: Pick<BuildUrlNext, 'screenLanguage'>) => void;
   onPlatformChange: (value: string) => void;
   onSecondaryChange: (value: string) => void;
   onElementChange?: (value: string) => void;
@@ -62,6 +66,8 @@ type BuildUrlNext = {
   secondary?: string | null;
   product?: string | null;
   element?: string | null;
+  capturePeriod?: VisualCapturePeriod | null;
+  screenLanguage?: string | null;
 };
 
 type ExplorerQueryOptions<TNode, TCard> = {
@@ -108,13 +114,7 @@ export function buildExplorerUrl(
   basePath: string,
   filters: ExplorerFilters,
   secondaryParamKey: string,
-  next: {
-    q?: string | null;
-    platform?: string | null;
-    secondary?: string | null;
-    product?: string | null;
-    element?: string | null;
-  },
+  next: BuildUrlNext,
   elementParamKey = 'element'
 ) {
   const params = new URLSearchParams();
@@ -138,6 +138,11 @@ export function buildExplorerUrl(
   if (nextElement !== null) {
     params.set(elementParamKey, nextElement);
   }
+  const capturePeriod = next.capturePeriod === undefined ? filters.capturePeriod : next.capturePeriod;
+  const screenLanguage = next.screenLanguage === undefined ? filters.screenLanguage : next.screenLanguage;
+  if (capturePeriod) params.set('capturePeriod', capturePeriod);
+  if (screenLanguage) params.set('screenLanguage', screenLanguage);
+  if (filters.showScreenshots) params.set('view', 'screenshots');
   const queryString = params.toString();
   return queryString.length > 0 ? `${basePath}?${queryString}` : basePath;
 }
@@ -168,7 +173,7 @@ export function useExplorerQuery<TNode, TCard>(
   const { suggestions, isSearching: isSearchingSuggestions, clearSuggestions, suggest } = useProductSearchSuggest();
 
   const filters = useMemo(() => options.readFilters(searchParams), [options, searchParams]);
-  const { query, platform, secondary, product } = filters;
+  const { query, platform, secondary, product, capturePeriod, screenLanguage } = filters;
   const element = filters.element ?? null;
   const elementParamKey = options.elementParamKey ?? 'element';
 
@@ -199,6 +204,8 @@ export function useExplorerQuery<TNode, TCard>(
                 secondary,
                 product,
                 element,
+                capturePeriod,
+                screenLanguage,
               }),
               first: options.pageSize,
               after,
@@ -208,7 +215,19 @@ export function useExplorerQuery<TNode, TCard>(
             fetchPolicy: 'no-cache',
             context: { queryDeduplication: false },
           }),
-    [apolloClient, options, query, platform, secondary, product, element, queryLengthError, after]
+    [
+      apolloClient,
+      options,
+      query,
+      platform,
+      secondary,
+      product,
+      element,
+      capturePeriod,
+      screenLanguage,
+      queryLengthError,
+      after,
+    ]
   );
 
   const [snapshot, setSnapshot] = useState(() => ({ observable, result: observable?.getCurrentResult() }));
@@ -242,7 +261,8 @@ export function useExplorerQuery<TNode, TCard>(
   const queryError = result?.error;
   const graphQLErrorCodes =
     queryError && CombinedGraphQLErrors.is(queryError) ? queryError.errors.map(error => error.extensions?.code) : [];
-  const hasQueryLengthError = graphQLErrorCodes.includes('product/invalid-args');
+  const invalidArgs = graphQLErrorCodes.includes('product/invalid-args');
+  const hasQueryLengthError = !screenLanguage && invalidArgs;
   const showQueryLengthError = queryLengthError || hasQueryLengthError;
   const networkError = queryError !== undefined && !hasQueryLengthError;
 
@@ -313,10 +333,10 @@ export function useExplorerQuery<TNode, TCard>(
     }
   };
 
-  const onSearchSubmit = (event: React.FormEvent) => {
+  const onSearchSubmit: ExplorerBaseState<TCard>['onSearchSubmit'] = (event, updates) => {
     event.preventDefault();
     clearSuggestions();
-    navigate(buildUrl({ q: searchInput.trim().length > 0 ? searchInput : null }));
+    navigate(buildUrl({ ...updates, q: searchInput.trim().length > 0 ? searchInput : null }));
   };
 
   const onSuggestionSelect = (selected: ProductSuggestion) => {
@@ -358,6 +378,8 @@ export function useExplorerQuery<TNode, TCard>(
     data,
     loading,
     error: queryError,
+    invalidArgs,
+    showScreenshots: filters.showScreenshots,
     queryLengthError: showQueryLengthError,
     networkError,
     cards,
@@ -369,12 +391,15 @@ export function useExplorerQuery<TNode, TCard>(
     platform,
     secondary,
     element,
+    capturePeriod,
+    screenLanguage,
     product,
     query,
     onSearchInputChange: handleSearchInputChange,
     onSearchSubmit,
     onPlatformChange,
     onSecondaryChange: (value: string) => navigateTo({ secondary: value.length > 0 ? value : null }),
+    onCapturePeriodChange: (value: VisualCapturePeriod | null) => navigateTo({ capturePeriod: value }),
     onElementChange: (value: string) => navigateTo({ element: value.length > 0 ? value : null }),
     onClearFilters,
     onProductClear: () => {

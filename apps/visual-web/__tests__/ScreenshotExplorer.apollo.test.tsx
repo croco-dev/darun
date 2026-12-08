@@ -12,6 +12,7 @@ import { AppExplorer } from '../features/apps/AppExplorer';
 import { useAppExplorer } from '../features/apps/useAppExplorer';
 import { FlowExplorer } from '../features/flows/FlowExplorer';
 import { useFlowExplorer } from '../features/flows/useFlowExplorer';
+import { screenshotSearchSchemaCompatibility } from '../features/screenshots/screenshotDetailSchemaCompatibility';
 import { ScreenshotExplorer } from '../features/screenshots/ScreenshotExplorer';
 import { ScreenshotResultNavigation } from '../features/screenshots/ScreenshotResultNavigation';
 import { useScreenshotExplorer } from '../features/screenshots/useScreenshotExplorer';
@@ -365,6 +366,7 @@ const variables = {
   screenType: null,
   uiElements: null,
   productSlug: null,
+  includeRelaxations: true,
   first: 25,
   after: null,
 };
@@ -503,6 +505,220 @@ it.each(filterCases)('$label changes retain the applied query without submitting
   );
   expect(input().value).toBe('아직 미제출');
   expect(new URLSearchParams(window.location.search).get('q')).toBe('기존검색');
+});
+
+it('applies the language with search and keeps both capture filters across filter changes and history', async () => {
+  const requests = mount('/?platform=ANDROID&capturePeriod=LAST_YEAR');
+  await screen.findByText('검색 결과가 없습니다.');
+  fireEvent.change(screen.getByRole('combobox', { name: '화면 언어' }), { target: { value: 'ko-KR' } });
+  fireEvent.submit(screen.getByRole('search'));
+  await waitFor(() =>
+    expect(requests.at(-1)?.variables).toMatchObject({
+      capturePeriod: 'LAST_YEAR',
+      screenLanguage: 'ko-kr',
+      platform: 'ANDROID',
+    })
+  );
+  const saved = window.location.pathname + window.location.search;
+  fireEvent.change(screen.getByRole('combobox', { name: '촬영 시점' }), { target: { value: 'UNKNOWN' } });
+  await waitFor(() =>
+    expect(requests.at(-1)?.variables).toMatchObject({ capturePeriod: 'UNKNOWN', screenLanguage: 'ko-kr' })
+  );
+  await act(async () => navigate(saved));
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '촬영 시점' }).value).toBe('LAST_YEAR')
+  );
+  expect(screen.getByRole<HTMLInputElement>('combobox', { name: '화면 언어' }).value).toBe('ko-kr');
+});
+
+it('links only the suggested relaxed filter on a successful empty result', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    '/?platform=ANDROID&screenType=CHECKOUT&element=BOTTOM_SHEET&capturePeriod=LAST_YEAR&screenLanguage=ko'
+  );
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      () =>
+        new Observable(observer => {
+          observer.next({
+            data: {
+              visualScreenshots: {
+                totalCount: 0,
+                edges: [],
+                pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
+                relaxations: [{ filter: 'UI_ELEMENTS', totalCount: 3 }],
+              },
+            },
+          });
+          observer.complete();
+        })
+    ),
+  });
+  clients.push(client);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={client}>
+        <ScreenshotExplorer />
+      </ApolloProvider>
+    </RouteFixture>
+  );
+  const link = await screen.findByRole('link', { name: 'UI 요소 해제 · 3개 화면' });
+  expect(link.getAttribute('href')).toBe(
+    '/?platform=ANDROID&screenType=CHECKOUT&capturePeriod=LAST_YEAR&screenLanguage=ko'
+  );
+});
+
+it('opens all screenshot results when removing the only active capture filter', async () => {
+  window.history.replaceState(null, '', '/?capturePeriod=UNKNOWN');
+  const operations: Array<string | undefined> = [];
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          operations.push(operation.operationName);
+          const filtered = operation.variables.capturePeriod === 'UNKNOWN';
+          const edges = ['one', 'two', 'three', 'four'].map(id => ({
+            cursor: id,
+            node: {
+              id,
+              title: id,
+              capturedOn: '2025-12-08',
+              imageUrl: '/fixture.png',
+              imageAlt: id,
+              platform: 'ANDROID',
+              screenType: 'CHECKOUT',
+              product: { id: 'one-app', slug: 'one-app', name: 'One app', logoUrl: '', summary: '' },
+            },
+          }));
+          observer.next({
+            data: {
+              visualScreenshots: {
+                totalCount: filtered ? 0 : edges.length,
+                edges: filtered ? [] : edges,
+                pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
+                relaxations: filtered ? [{ filter: 'CAPTURE_PERIOD', totalCount: edges.length }] : [],
+              },
+            },
+          });
+          observer.complete();
+        })
+    ),
+  });
+  clients.push(client);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={client}>
+        <ScreenshotExplorer />
+      </ApolloProvider>
+    </RouteFixture>
+  );
+  const link = await screen.findByRole<HTMLAnchorElement>('link', { name: '촬영 시점 해제 · 4개 화면' });
+  expect(link.getAttribute('href')).toBe('/?view=screenshots');
+  // The route fixture supplies Next's search context. Chromium separately exercises the click.
+  await act(async () => navigate(link.pathname + link.search));
+  await screen.findByRole('link', { name: 'four', exact: true });
+  expect(window.location.search).toBe('?view=screenshots');
+  expect(screen.getByText('총 4개의 화면')).toBeTruthy();
+  expect(operations).toEqual(['VisualScreenshotsOnExplorer', 'VisualScreenshotsOnExplorer']);
+});
+
+it('asks for a corrected language tag when the server rejects a shared URL filter', async () => {
+  window.history.replaceState(null, '', '/?screenLanguage=en-a');
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      () =>
+        new Observable(observer => {
+          observer.next({
+            errors: [{ message: 'Invalid language tag', extensions: { code: 'product/invalid-args' } }],
+          });
+          observer.complete();
+        })
+    ),
+  });
+  clients.push(client);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={client}>
+        <ScreenshotExplorer />
+      </ApolloProvider>
+    </RouteFixture>
+  );
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    '화면 언어를 ko 또는 en-US 같은 언어 태그로 입력해 주세요.'
+  );
+  expect(screen.getByRole('combobox', { name: '화면 언어' }).getAttribute('aria-invalid')).toBe('true');
+  expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
+  expect(screen.queryByText('검색 결과가 없습니다.')).toBeNull();
+});
+
+it.each([false, true])('preserves a requested capture filter during API rollout: %s', async active => {
+  window.history.replaceState(null, '', active ? '/?platform=ANDROID&capturePeriod=LAST_YEAR' : '/?platform=ANDROID');
+  const requests: string[][] = [];
+  const transport = new ApolloLink(
+    operation =>
+      new Observable(observer => {
+        const definition = operation.query.definitions.find(def => def.kind === 'OperationDefinition');
+        const field = definition?.selectionSet.selections.find(
+          selection => selection.kind === 'Field' && selection.name.value === 'visualScreenshots'
+        );
+        const args = field?.kind === 'Field' ? (field.arguments?.map(arg => arg.name.value) ?? []) : [];
+        requests.push(args);
+        if (args.includes('capturePeriod')) {
+          observer.next({
+            errors: [
+              {
+                message: 'Unknown argument "capturePeriod" on field "Query.visualScreenshots".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          });
+        } else {
+          observer.next({
+            data: {
+              visualScreenshots: {
+                totalCount: 0,
+                edges: [],
+                pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
+              },
+            },
+          });
+        }
+        observer.complete();
+      })
+  );
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: ApolloLink.from([screenshotSearchSchemaCompatibility, transport]),
+  });
+  clients.push(client);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={client}>
+        <ScreenshotExplorer />
+      </ApolloProvider>
+    </RouteFixture>
+  );
+  if (active) {
+    await screen.findByText('스크린샷을 불러오지 못했어요.');
+    expect(requests).toHaveLength(1);
+  } else {
+    await screen.findByText('검색 결과가 없습니다.');
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toEqual([
+      'query',
+      'platform',
+      'screenType',
+      'uiElements',
+      'productSlug',
+      'displayableOnly',
+      'first',
+      'after',
+    ]);
+  }
 });
 
 it('keeps the selected UI term explanation when there are no matching screenshots', async () => {
