@@ -1,8 +1,28 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 test.use({ isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
 const screenshotStyle = 'nextjs-portal, .firebase-emulator-warning { visibility: hidden }';
+
+async function expectAboveSelectionBar(control: Locator, bar: Locator) {
+  await expect
+    .poll(async () => {
+      const [focused, selection] = await Promise.all([control.boundingBox(), bar.boundingBox()]);
+      return focused !== null && selection !== null && focused.y + focused.height <= selection.y;
+    })
+    .toBe(true);
+}
+
+async function tabToCoveredControl(control: Locator, bar: Locator) {
+  await control.evaluate(element => {
+    window.scrollBy({ top: element.getBoundingClientRect().bottom - window.innerHeight + 12, behavior: 'instant' });
+  });
+  const [covered, selection] = await Promise.all([control.boundingBox(), bar.boundingBox()]);
+  expect(covered!.y + covered!.height).toBeGreaterThan(selection!.y);
+  await control.page().keyboard.press('Tab');
+  await expect(control).toBeFocused();
+  await expectAboveSelectionBar(control, bar);
+}
 
 test.beforeAll(async ({ request }) => {
   const paths = ['/ko', '/ko/feature-discovery', '/ko/compare/linked-editor/linked-workspace'];
@@ -51,22 +71,11 @@ test('finds mapped features and opens the matching comparison row with two produ
   await page.getByRole('button', { name: 'History Editor 4 비교 선택', exact: true }).focus();
   const nextProduct = page.getByRole('link', { name: 'History Editor 5', exact: true });
   const selectionBar = page.getByRole('group', { name: '두 서비스 비교하기' });
-  await nextProduct.evaluate(element => {
-    window.scrollBy({ top: element.getBoundingClientRect().bottom - window.innerHeight + 12, behavior: 'instant' });
-  });
-  const coveredLink = await nextProduct.boundingBox();
-  const bar = await selectionBar.boundingBox();
-  expect(coveredLink!.y + coveredLink!.height).toBeGreaterThan(bar!.y);
-  await page.keyboard.press('Tab');
-  await expect(nextProduct).toBeFocused();
-  await expect
-    .poll(async () => {
-      const [link, selection] = await Promise.all([nextProduct.boundingBox(), selectionBar.boundingBox()]);
-      return link !== null && selection !== null && link.y + link.height <= selection.y;
-    })
-    .toBe(true);
-
-  await page.getByRole('button', { name: '서비스 더 보기' }).press('Enter');
+  await tabToCoveredControl(nextProduct, selectionBar);
+  await page.getByRole('button', { name: 'History Editor 23 비교 선택', exact: true }).focus();
+  const showMore = page.getByRole('button', { name: '서비스 더 보기' });
+  await tabToCoveredControl(showMore, selectionBar);
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: '서비스 더 보기' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Linked Workspace', exact: true })).toBeFocused();
   const workspaceSelection = page.getByRole('button', { name: 'Linked Workspace 비교 선택', exact: true });
@@ -78,6 +87,7 @@ test('finds mapped features and opens the matching comparison row with two produ
   await expect(page).toHaveURL('/ko/compare/linked-editor/linked-workspace#compare-field-feature-history');
   const criterion = page.getByRole('rowheader', { name: /버전 기록/ });
   await expect(criterion).toHaveAttribute('id', 'compare-field-feature-history');
+  await expect(criterion).toBeFocused();
   await expect(criterion).toBeInViewport();
   await expect
     .poll(async () => {
@@ -105,6 +115,7 @@ test('announces the end of results and retains keyboard focus when the next page
     const end = page.getByRole('status').filter({ hasText: 'There are no more services to show.' });
     await expect(end).toBeVisible();
     await expect(end).toBeFocused();
+    await expectAboveSelectionBar(end, page.getByRole('group', { name: 'Compare two services' }));
     await expect(page.getByRole('button', { name: 'Show more services' })).toHaveCount(0);
   } finally {
     await scenario('count-positive');

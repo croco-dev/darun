@@ -46,9 +46,11 @@ export function FeatureDiscoveryProducts({
     }
   }, [additionalPages]);
 
-  function revealFocusedResult({ target }: FocusEvent<HTMLUListElement>) {
-    const barTop = selectionBar.current?.getBoundingClientRect().top;
-    if (barTop === undefined || barTop >= window.innerHeight) return;
+  function revealFocusedControl({ target }: FocusEvent<HTMLDivElement>) {
+    const bar = selectionBar.current;
+    if (!bar || bar.contains(target)) return;
+    const barTop = bar.getBoundingClientRect().top;
+    if (barTop >= window.innerHeight) return;
     const coveredHeight = target.getBoundingClientRect().bottom - barTop;
     if (coveredHeight > 0) window.scrollBy({ top: coveredHeight + 8, behavior: 'instant' });
   }
@@ -86,8 +88,8 @@ export function FeatureDiscoveryProducts({
   }
 
   return (
-    <>
-      <ul ref={resultsList} onFocus={revealFocusedResult} className="grid items-stretch gap-3 sm:grid-cols-2">
+    <div onFocus={revealFocusedControl} className="flex flex-col gap-4">
+      <ul ref={resultsList} className="grid items-stretch gap-3 sm:grid-cols-2">
         {products.map(product => {
           const selected = selectedSlugs.includes(product.slug);
           return (
@@ -149,12 +151,13 @@ export function FeatureDiscoveryProducts({
           <NextLink
             href={`${compareProductHref(locale, left, right)}#compare-field-feature-${encodeURIComponent(criterionId)}`}
             prefetch={false}
+            scroll={false}
             className="inline-flex min-h-11 items-center rounded-lg bg-dark-900 px-4 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             {t('compare')}
           </NextLink>
         )}
       </div>
-    </>
+    </div>
   );
 }

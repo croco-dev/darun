@@ -13,6 +13,7 @@ import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
 import { getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale } from '../../../../../lib/seo/url';
 import { getClient } from '../../../../getServerClient';
+import { FeatureComparisonAnchor } from './FeatureComparisonAnchor';
 
 const productsQuery = gql`
   query ProductsForCompare($slug1: String!, $slug2: String!, $locale: String!) {
@@ -269,6 +270,7 @@ export default async function ComparePage({ params }: Props) {
               ))}
             </tbody>
           </table>
+          <FeatureComparisonAnchor key={`${product1.id}:${product2.id}`} />
           {featureRows === null && (
             <p role="status" className="text-sm text-muted-foreground">
               {t('table.featureComparisonUnavailable')}
@@ -346,6 +348,7 @@ function CompareRow({
     >
       <th
         id={rowHeaderId}
+        tabIndex={field.startsWith('feature-') ? -1 : undefined}
         role="rowheader"
         scope="row"
         className="scroll-mt-36 break-words text-left text-xs font-bold tracking-tight text-muted-foreground [word-break:keep-all] target:text-foreground md:col-span-2 md:scroll-mt-24"
