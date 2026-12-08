@@ -51,6 +51,7 @@ import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElementsSchema';
 import { screenshotCleanupIntents } from '../entities/ScreenshotCleanupIntentSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
+import { displayableScreenshot } from './displayableScreenshot';
 import { ensureScreenshotHasNoComparisons } from './PostgresqlScreenshotComparisons';
 import { beginProductContentWrite } from './productContentSync';
 import { nextProductPresentationRevision } from './productPublicRevision';
@@ -113,12 +114,7 @@ function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
   const conditions = [publicProduct];
 
   if (filter.displayableOnly) {
-    conditions.push(
-      ne(productScreenshots.id, ''),
-      ne(productScreenshots.imageUrl, ''),
-      ne(products.id, ''),
-      ne(products.slug, '')
-    );
+    conditions.push(displayableScreenshot, ne(products.id, ''), ne(products.slug, ''));
   }
 
   if (filter.platform) {

@@ -6,7 +6,7 @@ import { ComparisonScreens } from '../../../features/screenshots/ScreenshotCompa
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
-type Props = { params: Promise<{ id: string }> };
+type Props = Readonly<{ params: Promise<{ id: string }> }>;
 
 const read = cache(async (id: string) => {
   const { data } = await container.serverApolloClient.query({

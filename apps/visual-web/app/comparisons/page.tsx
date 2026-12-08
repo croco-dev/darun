@@ -12,9 +12,9 @@ export const metadata = {
 
 export default async function ComparisonsPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{ after?: string | string[] }>;
-}) {
+}>) {
   const { after: cursor } = await searchParams;
   const after = typeof cursor === 'string' ? cursor : null;
   const { data } = await container.serverApolloClient

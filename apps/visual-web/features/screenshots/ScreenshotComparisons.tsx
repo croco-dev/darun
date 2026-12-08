@@ -25,7 +25,10 @@ gql`
 
 type Comparison = VisualScreenshotComparisonsQuery['visualScreenshotComparisons'][number];
 
-export function ComparisonScreens({ items, screenshotId }: { items: Comparison['items']; screenshotId?: string }) {
+export function ComparisonScreens({
+  items,
+  screenshotId,
+}: Readonly<{ items: Comparison['items']; screenshotId?: string }>) {
   const [selection, setSelection] = useState(screenshotId);
   const selected = items.find(item => item.screenshotId === selection) ?? items[0];
   const wideColumns = items.length === 4 ? 'xl:grid-cols-4' : items.length === 3 ? 'xl:grid-cols-3' : '';

@@ -8,6 +8,7 @@ import {
   screenshotComparisons as comparisons,
 } from '../entities/ProductScreenshotComparisonsSchema';
 import { productScreenshots as screenshots } from '../entities/ProductScreenshotsSchema';
+import { displayableScreenshot } from './displayableScreenshot';
 import { lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
 
@@ -44,7 +45,8 @@ const publicComparison = and(publicProduct, activeComparison);
 const currentScreenshot = and(
   eq(items.screenshotId, screenshots.id),
   eq(comparisons.productId, screenshots.productId),
-  eq(items.imageRevision, screenshots.imageRevision)
+  eq(items.imageRevision, screenshots.imageRevision),
+  displayableScreenshot
 );
 const pageSize = 24;
 const positions = [asc(comparisons.title), asc(comparisons.id), asc(items.position)];
