@@ -10,7 +10,7 @@ import { Arg, FieldResolver, Int, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
 import { VisualPlatformGraph } from './graphs/VisualPlatform';
 import { VisualScreenshot, VisualScreenshotPatternExamples } from './graphs/VisualScreenshot';
-import { VisualScreenshotConnection } from './graphs/VisualScreenshotConnection';
+import { VisualCapturePeriodGraph, VisualScreenshotConnection } from './graphs/VisualScreenshotConnection';
 import { VisualScreenshotFlowConnection } from './graphs/VisualScreenshotFlowConnection';
 import { VisualScreenTypeGraph } from './graphs/VisualScreenType';
 import { VisualSortGraph } from './graphs/VisualSort';
@@ -96,7 +96,11 @@ export class VisualScreenshotQueryResolver {
     @Arg('after', () => String, { nullable: true }) after?: string | null,
     @Arg('page', () => Int, { nullable: true }) page?: number | null,
     @Arg('before', () => String, { nullable: true }) before?: string | null,
-    @Arg('displayableOnly', () => Boolean, { nullable: true }) displayableOnly?: boolean | null
+    @Arg('displayableOnly', () => Boolean, { nullable: true }) displayableOnly?: boolean | null,
+    @Arg('capturePeriod', () => VisualCapturePeriodGraph, { nullable: true })
+    capturePeriod?: VisualCapturePeriodGraph | null,
+    @Arg('screenLanguage', () => String, { nullable: true }) screenLanguage?: string | null,
+    @Arg('includeRelaxations', () => Boolean, { nullable: true }) includeRelaxations?: boolean | null
   ): Promise<VisualScreenshotConnection> {
     const afterId = after ? decodeVisualScreenshotCursor(after) : undefined;
     const beforeId = before != null ? decodeVisualScreenshotCursor(before) : undefined;
@@ -110,19 +114,23 @@ export class VisualScreenshotQueryResolver {
       throw new Error('pagination/invalid-connection-args');
     }
 
-    const { screenshots, totalCount, hasNextPage, hasPreviousPage } = await this.getVisualScreenshotsUseCase.execute({
-      query: query ?? null,
-      platform: platform ?? null,
-      screenType: screenType ?? null,
-      uiElements: uiElements ?? null,
-      productSlug: productSlug ?? null,
-      displayableOnly,
-      sort: resolvedSort,
-      first: first ?? 24,
-      afterId,
-      beforeId,
-      page: page ?? undefined,
-    });
+    const { screenshots, totalCount, hasNextPage, hasPreviousPage, relaxations } =
+      await this.getVisualScreenshotsUseCase.execute({
+        query: query ?? null,
+        platform: platform ?? null,
+        screenType: screenType ?? null,
+        uiElements: uiElements ?? null,
+        productSlug: productSlug ?? null,
+        displayableOnly,
+        ...(capturePeriod && { capturePeriod }),
+        ...(screenLanguage != null && { screenLanguage }),
+        ...(includeRelaxations && { includeRelaxations }),
+        sort: resolvedSort,
+        first: first ?? 24,
+        afterId,
+        beforeId,
+        page: page ?? undefined,
+      });
 
     const edges = screenshots.map(screenshot => {
       const node = toGraphVisualScreenshot(screenshot);
@@ -134,6 +142,7 @@ export class VisualScreenshotQueryResolver {
 
     return {
       totalCount,
+      ...(includeRelaxations && { relaxations: relaxations ?? [] }),
       edges,
       pageInfo: {
         hasNextPage,

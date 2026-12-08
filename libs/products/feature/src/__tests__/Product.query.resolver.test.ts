@@ -185,6 +185,7 @@ const createProductScreenshotRepository = (): ProductScreenshotRepository => ({
   countVisualPublishedByFilter: vi
     .fn<ProductScreenshotRepository['countVisualPublishedByFilter']>()
     .mockResolvedValue(0),
+  countVisualPublishedByFilters: vi.fn<ProductScreenshotRepository['countVisualPublishedByFilters']>(),
   insertVisualViewEvent: vi.fn<ProductScreenshotRepository['insertVisualViewEvent']>().mockResolvedValue(true),
   setVisualSave: vi.fn().mockResolvedValue({ saved: true }),
   toggleVisualSave: vi.fn<ProductScreenshotRepository['toggleVisualSave']>().mockResolvedValue({ saved: true }),
