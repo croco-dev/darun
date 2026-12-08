@@ -90,7 +90,7 @@ test('discovers distinct public services, retries the same step and starts a new
     await expect(discovery.getByText(service.node.summary)).toBeVisible();
   };
   await assertCandidate(first);
-  await page.screenshot({ path: info.outputPath('category-first-service.png') });
+  await page.screenshot({ path: info.outputPath('category-first-service.png'), caret: 'initial' });
   publicServices.splice(1, 1);
   failNext = true;
   await discovery.getByRole('button', { name: '이미 알아요' }).press('Enter');
@@ -98,7 +98,7 @@ test('discovers distinct public services, retries the same step and starts a new
   await assertCandidate(first);
   const retry = discovery.getByRole('button', { name: '다시 시도' });
   await expect(retry).toBeFocused();
-  await page.screenshot({ path: info.outputPath('category-retry.png') });
+  await page.screenshot({ path: info.outputPath('category-retry.png'), caret: 'initial' });
   await retry.press('Enter');
   await assertCandidate(second);
   const next = discovery.getByRole('button', { name: '다음 후보' });
@@ -107,7 +107,7 @@ test('discovers distinct public services, retries the same step and starts a new
   await next.press('Enter');
   await expect(discovery.getByRole('status')).toHaveText('이 카테고리의 후보를 모두 봤습니다.');
   await expect(discovery.getByRole('link')).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath('category-complete.png') });
+  await page.screenshot({ path: info.outputPath('category-complete.png'), caret: 'initial' });
   await discovery.getByRole('button', { name: '처음부터 다시 보기' }).press('Enter');
   await assertCandidate(first);
   expect(requested).toEqual([undefined, first.cursor, first.cursor, second.cursor, third.cursor, undefined]);
@@ -150,7 +150,7 @@ test('starts independently in another category and separates an empty result fro
   await expect(start).toBeEnabled();
   await start.press('Enter');
   await expect(discovery.getByRole('link')).toHaveText('Paper');
-  await page.screenshot({ path: info.outputPath('category-english-service.png') });
+  await page.screenshot({ path: info.outputPath('category-english-service.png'), caret: 'initial' });
   const documentStartedAt = await page.evaluate(() => performance.timeOrigin);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await expect(page).toHaveURL('/en');
@@ -176,7 +176,7 @@ test('starts independently in another category and separates an empty result fro
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
   expect(errors).toEqual([]);
-  await page.screenshot({ path: info.outputPath('category-empty.png') });
+  await page.screenshot({ path: info.outputPath('category-empty.png'), caret: 'initial' });
 });
 
 test('finds a later category from the Korean home directory link', async ({ page }, info) => {
@@ -198,7 +198,7 @@ test('finds a later category from the Korean home directory link', async ({ page
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1);
   const tenth = page.getByRole('link', { name: '분류 10' });
   await expect(tenth).toHaveAttribute('href', '/ko/categories/directory-10');
-  await page.screenshot({ path: info.outputPath('category-directory-ko.png') });
+  await page.screenshot({ path: info.outputPath('category-directory-ko.png'), caret: 'initial' });
   await tenth.press('Enter');
   await expect(page.getByRole('heading', { name: '분류 10' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -249,7 +249,7 @@ test('opens the same canonical tag in both locales and loads additional services
   await expect(collection.getByRole('link')).toHaveCount(2);
   await expect(more).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: info.outputPath('tag-products-ko.png') });
+  await page.screenshot({ path: info.outputPath('tag-products-ko.png'), caret: 'initial' });
 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/en/products/figma-e2e');
@@ -261,7 +261,7 @@ test('opens the same canonical tag in both locales and loads additional services
   await page.goto('/en/tags/tag-alias-fixture');
   await expect(page).toHaveURL('/en/tags/touch-tag-0');
   await expect(page.getByRole('heading', { name: 'Productivity' })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('canonical-tag-en.png') });
+  await page.screenshot({ path: info.outputPath('canonical-tag-en.png'), caret: 'initial' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
   expect(errors).toEqual([]);
 });
