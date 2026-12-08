@@ -37,6 +37,15 @@ class Comparison extends ComparisonSummary {
   items: ComparisonItem[];
 }
 
+@ObjectType('ScreenshotComparisonPage')
+class ComparisonPage {
+  @Field(() => [Comparison])
+  nodes: Comparison[];
+
+  @Field(() => ID, { nullable: true })
+  next: string | null;
+}
+
 @ObjectType('AdminScreenshotComparisonSource')
 class AdminSource {
   @Field(() => ID)
@@ -118,9 +127,9 @@ class DraftInput {
   items: ItemInput[];
 }
 
-async function displayInputErrors<T>(write: Promise<T>): Promise<T> {
+async function displayInputErrors<T>(operation: Promise<T>): Promise<T> {
   try {
-    return await write;
+    return await operation;
   } catch (error) {
     if (error instanceof ScreenshotComparisonError)
       throw new GraphQLError(error.message, { extensions: { code: error.code } });
@@ -136,6 +145,16 @@ export class ScreenshotComparisonsResolver {
   @Query(() => [Comparison], { name: 'visualScreenshotComparisons' })
   publicComparisons(@Arg('screenshotId', () => ID) screenshotId: string): Promise<Comparison[]> {
     return this.comparisons.publicForScreenshot(screenshotId);
+  }
+
+  @Query(() => ComparisonPage, { name: 'visualScreenshotComparisonIndex' })
+  publicIndex(@Arg('after', () => ID, { nullable: true }) after: string | null): Promise<ComparisonPage> {
+    return displayInputErrors(this.comparisons.listPublic(after ?? null));
+  }
+
+  @Query(() => Comparison, { name: 'visualScreenshotComparison', nullable: true })
+  publicComparison(@Arg('id', () => ID) id: string): Promise<Comparison | null> {
+    return this.comparisons.publicById(id);
   }
 
   @Authorized([AuthRole.Admin])

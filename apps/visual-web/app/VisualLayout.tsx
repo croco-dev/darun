@@ -19,7 +19,12 @@ export function getRetainedNavHref(
   if (!searchParams) {
     return targetHref;
   }
-  if (targetHref === '/collections' || targetHref.startsWith('/collections/') || targetHref === '/guides') {
+  if (
+    targetHref === '/collections' ||
+    targetHref.startsWith('/collections/') ||
+    targetHref === '/guides' ||
+    targetHref === '/comparisons'
+  ) {
     return targetHref;
   }
 
@@ -139,7 +144,7 @@ function VisualHeader() {
               <Link
                 key={tab.href}
                 href={href}
-                prefetch={tab.href === '/guides' ? false : undefined}
+                prefetch={tab.href === '/guides' || tab.href === '/comparisons' ? false : undefined}
                 aria-current={active ? 'page' : undefined}
                 className={`inline-flex min-h-11 items-center border-b-2 px-2 text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 ${
                   active ? 'border-dark-900 text-dark-900' : 'border-transparent text-dark-600 hover:text-dark-900'
