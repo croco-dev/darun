@@ -37,19 +37,20 @@ alwaysApply: false
   ```
 - **의존성**: `libs/{domain}/service` 패키지들을 import하여 조합
 
-### 클라이언트 앱 (`apps/console-web`, `apps/admin-web`, `apps/service-web`)
+### 클라이언트 앱 (`apps/service-web`, `apps/admin-web`, `apps/visual-web`)
 - **역할**: 라우팅, Provider 설정, 전역 스타일, 앱 전용 기능 조합
 - **구조**:
   ```
-  apps/console-web/src/
+  apps/service-web/
   ├── app/
-  │   ├── layout.tsx           # 루트 레이아웃
-  │   ├── page.tsx             # 페이지
-  │   ├── client-providers.tsx # Apollo Provider
-  │   ├── server-providers.tsx # Auth Provider (Firebase)
-  │   └── environment.ts       # 환경 변수
-  └── shells/
-      └── GlobalLayout.tsx     # 레이아웃 조립 + UX Boundary
+  │   ├── [locale]/
+  │   │   ├── layout.tsx       # 루트 레이아웃 (폰트, i18n, Provider 조합)
+  │   │   └── page.tsx         # 페이지
+  │   ├── client.tsx           # 클라이언트 Provider (Apollo, Auth, Toast)
+  │   ├── server.tsx           # 서버 Provider (Firebase Auth 초기화)
+  │   ├── container.ts         # 의존성 조립
+  │   └── globals.css          # 전역 스타일 (`@config`로 루트 tailwind.config 공유)
+  └── lib/                     # 앱 전용 유틸 (SEO 등)
   ```
 - **의존성**: `libs/shared/feature-*`, `libs/{domain}/feature`, `libs/{domain}/ui`, `libs/shared/ui-admin` 같은 shared UI 패키지들을 import
 

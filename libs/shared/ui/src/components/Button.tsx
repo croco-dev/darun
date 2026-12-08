@@ -1,10 +1,10 @@
 import { type VariantProps, cva } from 'class-variance-authority';
 import { ButtonHTMLAttributes, ElementType, ReactNode } from 'react';
 
-import { cn } from '../lib/utils';
+import { cn, focusRingClassName } from '../lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex h-fit w-fit items-center justify-center rounded-xl border text-sm font-semibold tracking-tight transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transform-none motion-reduce:transition-none no-underline hover:no-underline select-none',
+  `inline-flex h-fit w-fit items-center justify-center rounded-xl border text-sm font-semibold tracking-tight transition-all duration-200 ease-out ${focusRingClassName} active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transform-none motion-reduce:transition-none no-underline hover:no-underline select-none`,
   {
     variants: {
       variant: {
@@ -57,13 +57,13 @@ const buttonVariants = cva(
         variant: 'base',
         color: 'danger',
         className:
-          'border-cherry-600 bg-cherry-600 text-white visited:text-white hover:bg-cherry-700 hover:border-cherry-700 active:bg-cherry-800',
+          'border-destructive bg-destructive text-destructive-foreground visited:text-destructive-foreground hover:bg-cherry-800 hover:border-cherry-800 active:bg-cherry-900',
       },
       {
         variant: 'contained',
         color: 'danger',
         className:
-          'border-cherry-600 bg-cherry-600 text-white visited:text-white hover:bg-cherry-700 hover:border-cherry-700 active:bg-cherry-800',
+          'border-destructive bg-destructive text-destructive-foreground visited:text-destructive-foreground hover:bg-cherry-800 hover:border-cherry-800 active:bg-cherry-900',
       },
       {
         variant: 'text',

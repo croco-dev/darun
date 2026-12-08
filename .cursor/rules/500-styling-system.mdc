@@ -1,233 +1,94 @@
 ---
-description: Tailwind CSS 4 + shadcn/ui 스타일링 시스템, CVA variant 관리, Design Token 활용
+description: Tailwind CSS 4 스타일링 규칙, 의미 토큰, @darun/ui 공통 컴포넌트, CVA variant 관리
 alwaysApply: false
 ---
 # 🎨 스타일링 시스템 규칙
 
 ## 기술 스택
-- **Framework**: Tailwind CSS 4
-- **Component Library**: shadcn/ui (Radix UI primitives 기반)
+- **Framework**: Tailwind CSS 4. 앱의 `globals.css`가 `@config '../../../tailwind.config.ts'`로 루트 설정 하나를 공유합니다.
+- **공통 컴포넌트**: `@darun/ui`(service·visual·admin 공용), `@darun/ui-admin`(admin 전용), `@darun/ui-layout`(서비스 레이아웃)
 - **Variant 관리**: class-variance-authority (CVA)
-- **클래스 병합**: tailwind-merge (cn 유틸리티)
-- **UI 패키지**: @darun/ui
+- **클래스 병합**: `cn`(`@darun/ui`). 루트 config의 커스텀 radius·shadow·text 크기를 아는 `tailwind-merge` 설정입니다.
+- `@darun/ui`는 Radix·shadcn을 쓰지 않습니다. 대화상자는 네이티브 `<dialog>` 기반 `Dialog`, admin은 `AdminModal`·`AdminConfirmDialog`를 씁니다.
+- 예외: `apps/tier-web`은 자체 shadcn 컴포넌트(`src/components/ui`)와 `globals.css`의 CSS 변수를 쓰고 루트 tailwind.config를 공유하지 않습니다. tier 코드를 다른 앱에 복사하지 않습니다.
 
-## 스타일링 계층 구조
+## 색: 의미 토큰을 먼저 고른다
 
-### @darun/ui (UI Component Library)
-- **역할**: 재사용 가능한 공통 컴포넌트 제공
-- **기반**: shadcn/ui 컴포넌트 (Radix UI + Tailwind CSS)
-- **구성 요소**:
-  - Radix UI primitives (접근성 보장)
-  - Tailwind CSS 유틸리티 클래스
-  - CVA로 variant 패턴 구현
-  - cn 유틸리티로 조건부 스타일 병합
+색은 팔레트 단계(`dark-500`)가 아니라 역할로 고릅니다. 의미 토큰은 루트 `tailwind.config.ts`의 `colors`에 있습니다.
 
-### Apps/Features/Shells
-- **@darun/ui 컴포넌트 사용**: 최대한 기존 컴포넌트 활용
-- **Tailwind 유틸리티 클래스 사용 허용**: 레이아웃, 간격, 반응형 등
-- **복잡한 스타일 필요시**: @darun/ui에 새 컴포넌트 추가
+| 역할 | 클래스 |
+| --- | --- |
+| 기본 배경 / 본문·제목 텍스트 | `bg-background` / `text-foreground` |
+| 보조 텍스트(설명, 메타, 날짜) | `text-muted-foreground` |
+| 옅은 면(빈 상태, 입력 배경) | `bg-muted` |
+| 구분선·카드 테두리 / 강조 테두리 | `border-border` / `border-border-strong` |
+| 입력 테두리 | `border-input` |
+| 포커스 링 | `focusRingClassName` 또는 `ring-ring/60` |
+| 주요 행동 | `bg-primary text-primary-foreground` |
+| 위험·오류 | `text-destructive`, `bg-destructive-subtle`, `border-destructive-border` |
+| 성공 / 경고 / 안내 | `success`·`warning`·`info`에 같은 `-subtle`·`-border` 조합 |
 
-## UI 컴포넌트 작성 패턴 (@darun/ui)
+- 텍스트 토큰은 흰 배경과 자기 `-subtle` 배경 위에서 WCAG AA(4.5:1)를 넘습니다. `text-dark-500`(약 4.2:1)·`text-dark-400`·`text-dark-300`처럼 4.5:1 미만인 단계는 텍스트에 쓰지 않고, 비활성·장식에만 씁니다. 보조 텍스트는 `text-muted-foreground`(`dark-600`)를 씁니다.
+- 팔레트(`dark`, `brown`, `leaf`, `cherry`, `yellow`, `brand`, `surface`)는 브랜드 장식과 의미 토큰이 없는 경우에만 씁니다.
+- 정의되지 않은 이름(`primary-500`, `bg-card`, Tailwind 기본 `gray-*`·`red-*`)은 CSS가 생성되지 않거나 팔레트를 벗어납니다. 쓰지 않습니다.
+- hex·`rgb()`를 className이나 `style`에 직접 쓰지 않습니다.
 
-### 기본 컴포넌트 구조
+## 공통 컴포넌트
+
+`import { ... } from '@darun/ui'`로 가져옵니다. 하위 경로는 `@darun/ui/icons`, `@darun/ui/lib/utils`만 있습니다.
+
+| 필요 | 컴포넌트 |
+| --- | --- |
+| 버튼 | `Button` (`variant`: base·contained·text·shadow, `color`: primary·secondary·danger, `size`: sm·md·lg) |
+| 칩·상태 배지 | `Chip` (`color`: filledGray·filledDark·outlineGray·success·warning·danger·info) |
+| 로딩 자리 | `Skeleton` (`tone`: light·dark) |
+| 빈 상태 | `EmptyState` (`title`, `description`, `icon`, `action`, `size`: sm·md) |
+| 대화상자 | `Dialog` |
+| 알림 | `Toast` |
+| 제목 | `PageHeading`(h1), `SectionHeader`(h2) |
+| 레이아웃 | `ContentArea`, `SectionWrapper`, `Breadcrumb` |
+| 아이콘 | `@darun/ui`에서 다시 export한 lucide 아이콘 |
+
+- 같은 역할을 화면 안에서 직접 마크업하지 않습니다. 없는 variant가 필요하면 공통 컴포넌트에 variant를 추가합니다.
+- admin은 `@darun/ui-admin`의 `PageShell`, `AdminPanel`, `AdminSection`, `AdminField`, `AdminInput`, `AdminSelect`, `AdminModal`, `AdminConfirmDialog`, `AdminLoadingState`·`AdminEmptyState`·`AdminErrorState`를 씁니다.
+- 되돌릴 수 없는 admin 동작(삭제, 공개 데이터 지우기, 연결 해제)은 `AdminConfirmDialog`로 지워질 내용을 보여 준 뒤 실행합니다. `window.confirm`은 쓰지 않습니다.
+
+## 아이콘
+- 모든 아이콘은 `@darun/ui`에서 가져옵니다. `lucide-react`를 직접 import하지 않습니다.
+- 필요한 아이콘이 없으면 `libs/shared/ui/src/components/icons.tsx`의 export 목록에 알파벳 순서로 추가합니다.
+
+## 간격·크기·모양
+- 간격과 크기는 Tailwind 스케일(`p-4`, `gap-3`, `w-64`)을 씁니다. `w-[247px]`, `text-[15px]` 같은 임의값은 스케일로 표현할 수 없을 때만 씁니다.
+- 글자 크기는 `text-2xs`(11px)부터 `text-5xl`까지입니다. 본문 정보에는 `text-xs`(12px) 이상을 씁니다.
+- 카드 radius는 `rounded-card`(16px)·`rounded-card-lg`(20px), 그림자는 `shadow-card`·`shadow-card-hover`·`shadow-button`·`shadow-elevated`를 씁니다.
+- 터치 대상은 모바일에서 최소 40px 높이를 확보합니다.
+- 애니메이션에는 `motion-reduce:` 대체를 함께 둡니다.
+
+## 컴포넌트 작성 패턴 (@darun/ui)
+
 ```typescript
-import * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "@darun/ui/lib/utils"
+import { cva, type VariantProps } from 'class-variance-authority';
+import { cn, focusRingClassName } from '../lib/utils';
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        outline: "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
-      },
-      size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 rounded-md px-3",
-        lg: "h-11 rounded-md px-8",
-      },
+const badgeVariants = cva('inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold', {
+  variants: {
+    tone: {
+      neutral: 'border-border bg-muted text-foreground',
+      danger: 'border-destructive-border bg-destructive-subtle text-destructive',
     },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  }
-)
+  },
+  defaultVariants: { tone: 'neutral' },
+});
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {}
-
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => {
-    return (
-      <button
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
-    )
-  }
-)
-Button.displayName = "Button"
-
-export { Button, buttonVariants }
-```
-
-## Apps/Features에서의 사용 패턴
-
-### UI 컴포넌트 + Tailwind 조합
-```typescript
-import { Button } from "@darun/ui/components/button"
-import { Card } from "@darun/ui/components/card"
-
-export const LoginForm = () => {
-  return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <Card className="w-full max-w-md space-y-4 p-6">
-        <h1 className="text-2xl font-bold">로그인</h1>
-        <input className="w-full rounded-md border px-3 py-2" />
-        <Button variant="default" size="lg" className="w-full">
-          로그인
-        </Button>
-      </Card>
-    </div>
-  )
+export function Badge({ tone, className, ...props }: React.HTMLAttributes<HTMLSpanElement> & VariantProps<typeof badgeVariants>) {
+  return <span className={cn(badgeVariants({ tone }), focusRingClassName, className)} {...props} />;
 }
 ```
 
-### 반응형 스타일링
-```typescript
-<div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-  <Card className="p-4">컨텐츠 1</Card>
-  <Card className="p-4">컨텐츠 2</Card>
-  <Card className="p-4">컨텐츠 3</Card>
-</div>
-```
+새 컴포넌트는 `libs/shared/ui/src/components/`에 만들고 `libs/shared/ui/src/index.ts`에서 export합니다.
 
-### 조건부 스타일링
-```typescript
-import { cn } from "@darun/ui/lib/utils"
-
-const isActive = true
-const isError = false
-
-<Button 
-  className={cn(
-    "transition-all",
-    isActive && "ring-2 ring-primary",
-    isError && "border-destructive"
-  )}
->
-  제출
-</Button>
-```
-
-## Design Token 활용
-
-### Tailwind CSS 4 설정 기반
-- **색상**: `bg-primary`, `text-destructive`, `border-input` 등
-- **간격**: `p-4`, `space-y-2`, `gap-6` 등
-- **타이포그래피**: `text-sm`, `font-medium`, `leading-6` 등
-- **반응형**: `sm:`, `md:`, `lg:`, `xl:` breakpoints
-
-### CSS Variables (globals.css)
-```css
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    /* ... */
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    /* ... */
-  }
-}
-```
-
-## 스타일링 Best Practices
-
-### ✅ 권장사항
-- @darun/ui 컴포넌트를 최우선 활용
-- Tailwind 유틸리티 클래스로 레이아웃 구성
-- cn() 유틸리티로 조건부 클래스 병합
-- Design token 사용 (커스텀 색상값 지양)
-- 반응형 디자인은 Tailwind breakpoint 활용
-- **아이콘은 @darun/ui/components/icons에서 임포트**
-
-### ❌ 금지사항
-- 인라인 스타일 남용 (style prop 최소화)
-- !important 사용 금지
-- 하드코딩된 색상값 (예: `#FF0000`, `rgb(255, 0, 0)`)
-- 임의의 값 남용 (예: `w-[247px]` 대신 `w-64` 사용)
-- **lucide-react 직접 임포트 금지** (대신 @darun/ui/components/icons 사용)
-
-## 아이콘 사용 가이드
-
-### 기본 원칙
-- **모든 아이콘은 @darun/ui/components/icons에서 임포트**
-- lucide-react를 직접 임포트하지 말 것
-- 필요한 아이콘이 없다면 icons.tsx에 추가
-
-### 올바른 사용법
-```typescript
-import { Check, X, ChevronRight } from "@darun/ui/components/icons"
-
-export const Component = () => {
-  return (
-    <div>
-      <Check className="h-4 w-4 text-green-500" />
-      <X className="h-4 w-4 text-red-500" />
-      <ChevronRight className="h-5 w-5" />
-    </div>
-  )
-}
-```
-
-### ❌ 잘못된 사용법
-```typescript
-import { Check } from "lucide-react"
-```
-
-### 새 아이콘 추가 방법
-1. `libs/shared/ui/src/components/icons.tsx` 파일 열기
-2. lucide-react export 목록에 아이콘 추가
-3. 알파벳 순서로 정렬 유지
-
-```typescript
-export {
-  Check,
-  ChevronRight,
-  NewIcon,
-  X,
-} from 'lucide-react';
-```
-
-## 새 컴포넌트 추가 가이드
-
-### 언제 @darun/ui에 추가해야 하는가?
-- 여러 곳에서 재사용되는 컴포넌트
-- variant가 필요한 복잡한 컴포넌트
-- 접근성 요구사항이 있는 컴포넌트 (Radix UI 활용)
-
-### shadcn/ui 컴포넌트 추가 방법
-```bash
-cd libs/shared/ui
-pnpm components
-# 원하는 컴포넌트 선택 (예: button, card, dialog 등)
-```
-
-### 커스텀 컴포넌트 작성 시
-1. `libs/shared/ui/src/components/` 하위에 파일 생성
-2. CVA로 variant 정의
-3. cn 유틸리티로 className 병합
-4. TypeScript 타입 명시
-5. `libs/shared/ui/package.json`의 exports에 추가
+## 금지사항
+- `!important`, 인라인 `style` 남용
+- hex·rgb 색 직접 사용, 정의되지 않은 색 이름
+- `lucide-react` 직접 import
+- 공통 컴포넌트가 있는 역할(버튼, 칩, 빈 상태, 스켈레톤, 확인 대화상자)의 직접 구현

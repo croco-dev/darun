@@ -1,4 +1,4 @@
-import { SectionWrapper } from '@darun/ui';
+import { SectionWrapper, Skeleton } from '@darun/ui';
 
 const PILL_WIDTHS = [
   'w-28 sm:w-36',
@@ -10,13 +10,6 @@ const PILL_WIDTHS = [
   'w-24 sm:w-32',
   'w-32 sm:w-40',
 ];
-
-const Skeleton = ({ className = '' }: { className?: string }) => (
-  <div
-    aria-hidden="true"
-    className={`${className} animate-pulse bg-gradient-to-r from-surface-100 via-surface-200 to-surface-100 motion-reduce:animate-none`}
-  />
-);
 
 export const CategoryNavigationSkeleton = () => {
   return (
