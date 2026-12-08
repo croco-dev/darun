@@ -25,7 +25,7 @@ export default function Loading() {
           <Skeleton className="h-8 w-64 rounded-lg sm:h-9 sm:w-80" />
 
           <div className="overflow-hidden rounded-card-xl border border-dark-150 bg-white shadow-card">
-            <div className="grid grid-cols-2 divide-x divide-dark-150/80 border-b border-dark-150/80 bg-surface-100/95 backdrop-blur-md p-3.5 sm:p-4 md:p-5 shadow-2xs">
+            <div className="grid grid-cols-2 divide-x divide-dark-150/80 border-b border-dark-150/80 bg-muted/95 backdrop-blur-md p-3.5 sm:p-4 md:p-5 shadow-2xs">
               <div className="flex items-center gap-2.5 pr-3 sm:pr-4 md:pr-5">
                 <Skeleton className="h-10 w-10 shrink-0 rounded-xl sm:h-12 sm:w-12" />
                 <Skeleton className="h-5 w-28 rounded" />
@@ -37,7 +37,7 @@ export default function Loading() {
             </div>
 
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={String(i)} className={`p-4 md:p-5 ${i === 3 ? '' : 'border-b border-dark-150/70'}`}>
+              <div key={String(i)} className={`p-4 md:p-5 ${i === 3 ? '' : 'border-b border-border/70'}`}>
                 <Skeleton className="mb-2 h-3.5 w-16 rounded" />
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-0 md:divide-x md:divide-dark-150/70">
                   <div className="md:pr-5">

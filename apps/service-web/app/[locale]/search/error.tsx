@@ -27,7 +27,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
         <div className="flex w-full max-w-lg flex-col items-center gap-6 rounded-card-xl border border-border/80 bg-background/95 p-8 text-center shadow-card backdrop-blur-xs md:p-10">
           <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
             <Search size={26} className="shrink-0 stroke-[2]" aria-hidden="true" />
-            <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-destructive text-destructive-foreground">
+            <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-background bg-destructive text-destructive-foreground">
               <AlertCircle size={12} className="shrink-0 stroke-[2.5]" aria-hidden="true" />
             </div>
           </div>

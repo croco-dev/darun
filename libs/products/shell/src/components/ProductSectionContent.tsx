@@ -30,9 +30,8 @@ export function ProductSectionContent({
         aria-busy={retrying}
         onClick={event => {
           // Keep keyboard focus inside the section while the retry button is disabled and after it is replaced.
-          const section =
-            event.currentTarget.closest<HTMLElement>('[tabindex="-1"]') ??
-            event.currentTarget.closest<HTMLElement>('section');
+          // The nearest section wins over the page-wide #main-content, which is also tabindex=-1.
+          const section = event.currentTarget.closest<HTMLElement>('section, [tabindex="-1"]');
           if (section && !section.hasAttribute('tabindex')) section.tabIndex = -1;
           section?.focus({ preventScroll: true });
           // A transition keeps the section mounted instead of swapping it for the suspense fallback.

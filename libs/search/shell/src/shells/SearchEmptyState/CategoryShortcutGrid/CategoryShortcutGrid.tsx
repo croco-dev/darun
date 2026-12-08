@@ -50,11 +50,11 @@ function CategoryShortcuts({ requestId }: { requestId: string }) {
               <Link
                 key={cat.id}
                 href={`/${locale}/categories/${encodeURIComponent(cat.slug)}`}
-                className="group flex items-center gap-2.5 rounded-xl border border-border bg-background p-3 text-left text-sm font-semibold text-foreground shadow-button transition-all duration-150 ease-out active:scale-[0.98] motion-reduce:transform-none hover:border-dark-300 hover:bg-surface-100 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                className="group flex items-center gap-2.5 rounded-xl border border-border bg-background p-3 text-left text-sm font-semibold text-foreground shadow-button transition-all duration-150 ease-out active:scale-[0.98] motion-reduce:transform-none hover:border-dark-300 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
               >
                 <span
                   aria-hidden="true"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-surface-100 text-lg leading-none shadow-2xs transition-all duration-150 group-hover:scale-105 group-hover:border-dark-300 group-hover:bg-background motion-reduce:transform-none"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-muted text-lg leading-none shadow-2xs transition-all duration-150 group-hover:scale-105 group-hover:border-dark-300 group-hover:bg-background motion-reduce:transform-none"
                 >
                   {getCategoryIcon(cat.slug)}
                 </span>

@@ -27,7 +27,7 @@ export const LocaleToggle = () => {
       role="radiogroup"
       aria-label={locale === 'ko' ? '언어 변경' : 'Change language'}
       onKeyDown={handleKeyDown}
-      className="inline-flex gap-0.5 rounded-full border border-border/80 bg-surface-100 p-0.5 shadow-2xs"
+      className="inline-flex gap-0.5 rounded-full border border-border/80 bg-muted p-0.5 shadow-2xs"
     >
       {LOCALES.map(loc => {
         const isActive = locale === loc;

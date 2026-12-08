@@ -63,12 +63,14 @@ it('keeps a network failure inside its section and recovers it with retry', asyn
         messages={{ ProductDetail: { sectionStatus: { error: '이 영역을 불러오지 못했습니다.', retry: '다시 시도' } } }}
       >
         <ApolloProvider client={client}>
-          <p>Other section</p>
-          <section aria-label="섹션">
-            <Suspense fallback="loading">
-              <Section />
-            </Suspense>
-          </section>
+          <div id="main-content" tabIndex={-1}>
+            <p>Other section</p>
+            <section aria-label="섹션">
+              <Suspense fallback="loading">
+                <Section />
+              </Suspense>
+            </section>
+          </div>
         </ApolloProvider>
       </NextIntlClientProvider>
     )
