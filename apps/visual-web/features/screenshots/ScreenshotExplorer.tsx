@@ -6,8 +6,12 @@ import { useEffect, useRef, useState } from 'react';
 import { CatalogPagination } from '../apps/CatalogPagination';
 import { SaveButton } from '../collections/SaveButton';
 import { ExplorerShell } from '../explorer/ExplorerShell';
-import type { ExplorerSearchDraft } from '../explorer/useExplorerQuery';
-import { buildExplorerUrl, readExplorerQueryParam, type ExplorerFilters } from '../explorer/useExplorerQuery';
+import {
+  buildExplorerUrl,
+  readExplorerQueryParam,
+  type ExplorerFilters,
+  type ExplorerSearchDraft,
+} from '../explorer/useExplorerQuery';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { useProductSearchSuggest, type ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { ScreenshotImage } from './ScreenshotImage';
@@ -64,10 +68,10 @@ const RELAXATION_FILTERS = {
 function RelaxedSearchLinks({
   relaxations,
   filters,
-}: {
+}: Readonly<{
   relaxations: ScreenshotExplorerState['relaxations'];
   filters: ExplorerFilters;
-}) {
+}>) {
   if (relaxations.length === 0) return null;
   return (
     <ul aria-label="조건 하나만 해제" className="flex flex-wrap justify-center gap-2">
@@ -457,7 +461,7 @@ const EMPTY_FILTERS: ExplorerFilters = {
   product: null,
 };
 
-function CatalogExplorer({ searchDraft }: { searchDraft: ScreenshotSearchDraft }) {
+function CatalogExplorer({ searchDraft }: Readonly<{ searchDraft: ScreenshotSearchDraft }>) {
   const navigate = useNavigate();
   const catalog = useScreenshotCatalog();
   const { cards, loading, networkError, retry } = catalog;
@@ -538,7 +542,7 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ScreenshotSearchDraft }
   );
 }
 
-function FilteredExplorer({ searchDraft }: { searchDraft: ScreenshotSearchDraft }) {
+function FilteredExplorer({ searchDraft }: Readonly<{ searchDraft: ScreenshotSearchDraft }>) {
   const state = useScreenshotExplorer(searchDraft);
   const source = useSearchParams();
   const resultPage = {

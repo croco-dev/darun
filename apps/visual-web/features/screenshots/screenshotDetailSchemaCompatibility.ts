@@ -1,4 +1,4 @@
-import { Observable } from '@apollo/client';
+import { Observable, type DocumentNode } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { ErrorLink } from '@apollo/client/link/error';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
@@ -98,6 +98,32 @@ export function isLegacyScreenshotSearch(operation: string | undefined, error: u
   );
 }
 
+type Operation = Extract<DocumentNode['definitions'][number], { kind: 'OperationDefinition' }>;
+type SearchSelection = Operation['selectionSet']['selections'][number];
+
+function withoutCaptureDate(selection: SearchSelection): SearchSelection {
+  if (selection.kind !== 'Field' || selection.name.value !== 'edges' || !selection.selectionSet) return selection;
+  return {
+    ...selection,
+    selectionSet: {
+      ...selection.selectionSet,
+      selections: selection.selectionSet.selections.map(node =>
+        node.kind === 'Field' && node.name.value === 'node' && node.selectionSet
+          ? {
+              ...node,
+              selectionSet: {
+                ...node.selectionSet,
+                selections: node.selectionSet.selections.filter(
+                  item => item.kind !== 'Field' || item.name.value !== 'capturedOn'
+                ),
+              },
+            }
+          : node
+      ),
+    },
+  };
+}
+
 export const screenshotSearchSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
   if (!isLegacyScreenshotSearch(operation.operationName, error) || !CombinedGraphQLErrors.is(error)) return;
 
@@ -138,31 +164,7 @@ export const screenshotSearchSchemaCompatibility = new ErrorLink(({ error, opera
                         .filter(
                           selection => selection.kind !== 'Field' || !excludedSelections.has(selection.name.value)
                         )
-                        .map(selection => {
-                          if (selection.kind !== 'Field') return selection;
-                          if (capturedOnMissing && selection.name.value === 'edges' && selection.selectionSet) {
-                            return {
-                              ...selection,
-                              selectionSet: {
-                                ...selection.selectionSet,
-                                selections: selection.selectionSet.selections.map(node =>
-                                  node.kind === 'Field' && node.name.value === 'node' && node.selectionSet
-                                    ? {
-                                        ...node,
-                                        selectionSet: {
-                                          ...node.selectionSet,
-                                          selections: node.selectionSet.selections.filter(
-                                            item => item.kind !== 'Field' || item.name.value !== 'capturedOn'
-                                          ),
-                                        },
-                                      }
-                                    : node
-                                ),
-                              },
-                            };
-                          }
-                          return selection;
-                        }),
+                        .map(selection => (capturedOnMissing ? withoutCaptureDate(selection) : selection)),
                     },
                   }
                 : field

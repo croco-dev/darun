@@ -117,32 +117,29 @@ export function buildExplorerUrl(
   next: BuildUrlNext,
   elementParamKey = 'element'
 ) {
+  const {
+    q = filters.query,
+    platform = filters.platform,
+    secondary = filters.secondary,
+    product = filters.product,
+    element = filters.element,
+    capturePeriod = filters.capturePeriod,
+    screenLanguage = filters.screenLanguage,
+  } = next;
   const params = new URLSearchParams();
-  const nextQuery = next.q !== undefined ? next.q : filters.query;
-  const nextPlatform = next.platform !== undefined ? next.platform : filters.platform;
-  const nextSecondary = next.secondary !== undefined ? next.secondary : filters.secondary;
-  const nextProduct = next.product !== undefined ? next.product : filters.product;
-  const nextElement = next.element !== undefined ? next.element : (filters.element ?? null);
-  if (nextQuery !== null) {
-    params.set('q', nextQuery);
+  const entries = [
+    ['q', q],
+    ['platform', platform],
+    [secondaryParamKey, secondary],
+    ['product', product],
+    [elementParamKey, element],
+    ['capturePeriod', capturePeriod || null],
+    ['screenLanguage', screenLanguage || null],
+    ['view', filters.showScreenshots ? 'screenshots' : null],
+  ] as const;
+  for (const [key, value] of entries) {
+    if (value != null) params.set(key, value);
   }
-  if (nextPlatform !== null) {
-    params.set('platform', nextPlatform);
-  }
-  if (nextSecondary !== null) {
-    params.set(secondaryParamKey, nextSecondary);
-  }
-  if (nextProduct !== null) {
-    params.set('product', nextProduct);
-  }
-  if (nextElement !== null) {
-    params.set(elementParamKey, nextElement);
-  }
-  const capturePeriod = next.capturePeriod === undefined ? filters.capturePeriod : next.capturePeriod;
-  const screenLanguage = next.screenLanguage === undefined ? filters.screenLanguage : next.screenLanguage;
-  if (capturePeriod) params.set('capturePeriod', capturePeriod);
-  if (screenLanguage) params.set('screenLanguage', screenLanguage);
-  if (filters.showScreenshots) params.set('view', 'screenshots');
   const queryString = params.toString();
   return queryString.length > 0 ? `${basePath}?${queryString}` : basePath;
 }

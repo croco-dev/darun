@@ -619,7 +619,7 @@ it('opens all screenshot results when removing the only active capture filter', 
   expect(link.getAttribute('href')).toBe('/?view=screenshots');
   // The route fixture supplies Next's search context. Chromium separately exercises the click.
   await act(async () => navigate(link.pathname + link.search));
-  await screen.findByRole('link', { name: 'four', exact: true });
+  await screen.findByRole('link', { name: /^four$/ });
   expect(window.location.search).toBe('?view=screenshots');
   expect(screen.getByText('총 4개의 화면')).toBeTruthy();
   expect(operations).toEqual(['VisualScreenshotsOnExplorer', 'VisualScreenshotsOnExplorer']);
