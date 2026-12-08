@@ -137,6 +137,7 @@ export default async function AboutPage({ params }: Props) {
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
         <ContentArea className="flex max-w-4xl flex-col gap-8 py-10 md:gap-10 md:py-16">
           <Breadcrumb
+            touchTarget
             data-testid="breadcrumb-about"
             items={[
               { label: isKo ? '홈' : 'Home', href: `/${currentLocale}` },

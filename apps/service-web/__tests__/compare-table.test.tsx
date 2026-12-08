@@ -10,14 +10,18 @@ const product1 = {
   id: '1',
   slug: 'studio',
   name: 'Studio',
-  tags: [],
+  summary: 'Plans releases',
+  tags: [{ id: 't1', name: 'Design' }],
+  ownedCompany: { name: 'Studio Inc.' } as { name: string } | null,
   voteCount: 2,
 };
 const product2 = {
   id: '2',
   slug: 'workshop',
   name: 'Workshop',
+  summary: null,
   tags: [],
+  ownedCompany: null,
   voteCount: 7,
 };
 
@@ -36,13 +40,13 @@ vi.mock('@darun/ui-layout', () => ({
   Layout: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@darun/products-shell', () => ({
-  ProductCard: () => null,
-  ProductVoteCount: () => null,
+  ProductVoteCount: () => <span>votes</span>,
+  getLocalizedTag: (tag: string) => tag,
 }));
 
 it.each([
-  ['ko', '상세 비교표', ['서비스명', '설명', '회사', '투표 수', '태그']],
-  ['en', 'Detailed comparison', ['Service Name', 'Overview', 'Company', 'Votes', 'Tags']],
+  ['ko', '상세 비교표', ['설명', '회사', '추천 수', '태그']],
+  ['en', 'Detailed comparison', ['Overview', 'Company', 'Upvotes', 'Tags']],
 ] as const)('renders a named %s table and localized headers in the server HTML', async (locale, title, rowNames) => {
   const markup = renderToStaticMarkup(
     await ComparePage({
@@ -56,9 +60,26 @@ it.each([
 
   expect(markup).toMatch(new RegExp(`<table[^>]*aria-label="[^"]+${title}"`));
   const columns = [...markup.matchAll(/<th[^>]*scope="col"[^>]*>(.*?)<\/th>/g)].map(
-    ([, content]) => content.match(/<span[^>]*>([^<]+)<\/span>$/)?.[1]
+    ([, content]) => content.match(/<span[^>]*>([^<]+)<\/span><\/a>$/)?.[1]
   );
   expect(columns).toEqual([product1.name, product2.name]);
   const rows = [...markup.matchAll(/<th[^>]*scope="row"[^>]*>([^<]+)<\/th>/g)].map(([, name]) => name);
   expect(rows).toEqual(rowNames);
+});
+
+it('leaves out rows where neither product has a value', async () => {
+  const markup = renderToStaticMarkup(
+    await ComparePage({
+      params: Promise.resolve({ locale: 'en', slug1: product1.slug, slug2: product2.slug }),
+    })
+  );
+  const rows = [...markup.matchAll(/<th[^>]*scope="row"[^>]*>([^<]+)<\/th>/g)].map(([, name]) => name);
+  expect(rows).not.toContain('Service Name');
+  product1.ownedCompany = null;
+  const withoutCompany = renderToStaticMarkup(
+    await ComparePage({
+      params: Promise.resolve({ locale: 'en', slug1: product1.slug, slug2: product2.slug }),
+    })
+  );
+  expect(withoutCompany).not.toContain('>Company<');
 });

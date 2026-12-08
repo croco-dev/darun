@@ -1,5 +1,6 @@
 'use client';
 
+import { ProductCardSkeleton } from '@darun/products-shell';
 import { ChevronRight, SectionWrapper, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
@@ -17,14 +18,12 @@ export default function Loading() {
       >
         <SectionWrapper background="transparent" spacing="md">
           <div className="flex flex-col gap-6 md:gap-8">
-            {/* Breadcrumb Skeleton */}
             <div className="flex items-center gap-1.5" aria-hidden="true">
               <Skeleton className="h-4 w-8 rounded-md" />
               <ChevronRight size={12} className="shrink-0 text-dark-400 stroke-[2.25] select-none" />
               <Skeleton className="h-4 w-20 rounded-md" />
             </div>
 
-            {/* Category Header Skeleton */}
             <div className="flex items-start gap-4 sm:gap-5">
               <Skeleton className="h-12 w-12 shrink-0 rounded-2xl sm:h-14 sm:w-14" />
               <div className="flex flex-1 flex-col gap-2">
@@ -36,25 +35,9 @@ export default function Loading() {
               </div>
             </div>
 
-            {/* Product Cards Grid Skeleton */}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div
-                  key={String(i)}
-                  className="flex min-h-[160px] sm:min-h-[180px] h-full flex-col justify-between rounded-card-lg border border-dark-150/90 bg-white p-4 shadow-card sm:p-5"
-                >
-                  <div className="flex flex-col gap-3">
-                    <Skeleton className="h-12 w-12 rounded-xl" />
-                    <div className="flex flex-col gap-1">
-                      <Skeleton className="h-5 w-3/4 rounded" />
-                      <Skeleton className="h-4 w-full rounded" />
-                    </div>
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <Skeleton className="h-5 w-16 rounded-md" />
-                      <Skeleton className="h-6 w-12 rounded-lg" />
-                    </div>
-                  </div>
-                </div>
+                <ProductCardSkeleton key={String(i)} />
               ))}
             </div>
           </div>

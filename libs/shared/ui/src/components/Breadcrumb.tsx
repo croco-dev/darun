@@ -15,9 +15,19 @@ export type BreadcrumbProps = HTMLAttributes<HTMLElement> & {
   testId?: string;
   ariaLabel?: string;
   locale?: string;
+  /** Raises links to a 40px hit area on touch devices without changing pointer layouts. */
+  touchTarget?: boolean;
 };
 
-export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...props }: BreadcrumbProps) {
+export function Breadcrumb({
+  items,
+  testId,
+  ariaLabel,
+  locale,
+  touchTarget = false,
+  className,
+  ...props
+}: BreadcrumbProps) {
   const resolvedTestId = testId ?? (props as { 'data-testid'?: string })['data-testid'];
   const defaultAriaLabel = locale === 'ko' ? '탐색 경로' : 'Breadcrumb';
 
@@ -40,7 +50,12 @@ export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...pro
               {item.href ? (
                 <Link
                   href={item.href}
-                  className={`inline-flex min-h-[28px] sm:min-h-0 items-center max-w-[240px] truncate font-medium text-dark-600 transition-colors duration-150 motion-reduce:transition-none hover:text-dark-900 focus-visible:rounded-md ${focusRingClassName} sm:max-w-md md:max-w-lg`}
+                  className={cn(
+                    'inline-flex min-h-[28px] items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
+                    focusRingClassName,
+                    // Touch targets keep 40px at every width; only a fine pointer may shrink them.
+                    touchTarget ? 'min-h-10 pointer-fine:min-h-0' : 'sm:min-h-0'
+                  )}
                   {...(currentAria && {
                     'aria-current': currentAria,
                   })}
@@ -49,7 +64,7 @@ export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...pro
                 </Link>
               ) : (
                 <span
-                  className="inline-flex min-h-[28px] sm:min-h-0 items-center max-w-[240px] truncate font-semibold text-dark-900 sm:max-w-md md:max-w-lg"
+                  className="inline-flex min-h-[28px] sm:min-h-0 items-center max-w-[240px] truncate font-semibold text-foreground sm:max-w-md md:max-w-lg"
                   {...(currentAria && {
                     'aria-current': currentAria,
                   })}

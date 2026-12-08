@@ -44,6 +44,7 @@ describe('ProductTableOfContent', () => {
       }
     );
     header = document.createElement('header');
+    header.style.position = 'sticky';
     vi.spyOn(header, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 500, 69));
     document.body.appendChild(header);
     detail = document.createElement('div');

@@ -7,6 +7,12 @@ import { AlternativeProductList } from './AlternativeProductList';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }));
+vi.mock('@darun/analytics-client', () => ({
+  track: mockTrack,
+  AnalyticsEvents: { COMPARE_CTA_CLICKED: 'compare_cta_clicked' },
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -45,7 +51,7 @@ describe('AlternativeProductList', () => {
     document.body.replaceChildren();
   });
 
-  it('renders alternative list with compare buttons not nested under links', () => {
+  it('links a comparable alternative to a comparison with the current product outside the card link', () => {
     const mockAlternatives = [
       {
         id: 'alt-1',
@@ -63,14 +69,35 @@ describe('AlternativeProductList', () => {
           slug="base-slug"
           alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
           locale="ko"
+          comparableIds={['alt-1']}
         />
       );
     });
 
-    const compareButton = container.querySelector('[data-testid="compare-button"]');
-    expect(compareButton).not.toBeNull();
+    const compareLink = container.querySelector<HTMLAnchorElement>('a[href="/ko/compare/base-slug/alt-1-slug"]');
+    expect(compareLink).not.toBeNull();
+    expect(compareLink?.parentElement?.closest('a')).toBeNull();
 
-    const linkAncestor = compareButton?.closest('[data-testid="mock-link"]');
-    expect(linkAncestor).toBeNull();
+    // Keeps the related-card meaning of the compare event: productSlug is the clicked alternative.
+    act(() => compareLink?.click());
+    expect(mockTrack).toHaveBeenCalledWith('compare_cta_clicked', {
+      productSlug: 'alt-1-slug',
+      action: 'navigate',
+      source: 'related',
+      compareCount: 2,
+      targetSlug: 'base-slug',
+    });
+
+    act(() => {
+      root?.render(
+        <AlternativeProductList.ViewComponent
+          slug="base-slug"
+          alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
+          locale="ko"
+          comparableIds={[]}
+        />
+      );
+    });
+    expect(container.querySelector('a[href="/ko/compare/base-slug/alt-1-slug"]')).toBeNull();
   });
 });

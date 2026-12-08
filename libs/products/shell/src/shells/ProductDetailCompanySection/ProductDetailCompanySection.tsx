@@ -1,10 +1,11 @@
 'use client';
 
-import { SectionHeader } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 import { ProductCompany } from '../../components';
-import { ProductSectionLoading } from '../../components/ProductSectionContent';
+import { useProductCompany } from '../../components/ProductCompany/useProductCompany';
+import { useReportMissingSection } from '../../components/ProductMissingSections';
+import { ProductDetailSection, ProductSectionLoading } from '../../components/ProductSectionContent';
 
 type ProductDetailCompanySectionProps = { slug: string };
 
@@ -12,15 +13,29 @@ export const ProductDetailCompanySection = ({ slug }: ProductDetailCompanySectio
   const t = useTranslations('ProductDetail');
 
   return (
-    <section
-      className="flex flex-col gap-4 scroll-mt-[var(--product-section-offset,8rem)] md:gap-5"
-      id="company-info"
-      tabIndex={-1}
+    <Suspense
+      fallback={
+        <ProductDetailSection id="company-info" title={t('company.title')}>
+          <ProductSectionLoading kind="company" />
+        </ProductDetailSection>
+      }
     >
-      <SectionHeader title={t('company.title')} subtitle={t('company.description')} />
-      <Suspense fallback={<ProductSectionLoading />}>
-        <ProductCompany slug={slug} />
-      </Suspense>
-    </section>
+      <ProductCompanySectionContent slug={slug} />
+    </Suspense>
   );
 };
+
+function ProductCompanySectionContent({ slug }: ProductDetailCompanySectionProps) {
+  const t = useTranslations('ProductDetail');
+  const result = useProductCompany({ slug });
+  const { company } = result;
+  const isMissing = !result.error && !(company?.name || company?.type || company?.address || company?.startAt);
+  useReportMissingSection('company-info', isMissing);
+  if (isMissing) return null;
+
+  return (
+    <ProductDetailSection id="company-info" title={t('company.title')} subtitle={t('company.description')}>
+      <ProductCompany.ViewComponent {...result} />
+    </ProductDetailSection>
+  );
+}

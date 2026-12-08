@@ -36,20 +36,21 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
     <form
       role="search"
       aria-label={t('searchAriaLabel')}
-      className="group order-last flex basis-full min-w-0 flex-1 min-h-[44px] items-center gap-2 rounded-xl border border-solid border-dark-150 bg-white px-3.5 py-2 shadow-button transition-all duration-200 ease-out focus-within:border-dark-900 focus-within:ring-2 focus-within:ring-dark-900/15 focus-within:shadow-button-hover motion-reduce:transition-none md:order-none md:basis-auto"
+      className="group order-last flex basis-full min-w-0 flex-1 min-h-[44px] items-center gap-2 rounded-xl border border-solid border-border bg-background px-3.5 py-2 shadow-button transition-all duration-200 ease-out focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 focus-within:shadow-button-hover motion-reduce:transition-none md:order-none md:basis-auto"
       onSubmit={onSubmit}
     >
       <Search
         size={18}
-        className="shrink-0 text-dark-400 transition-colors duration-200 group-focus-within:text-dark-900"
+        className="shrink-0 text-muted-foreground transition-colors duration-200 group-focus-within:text-foreground"
         aria-hidden="true"
       />
       <input
         aria-label={t('searchAriaLabel')}
-        type="text"
+        type="search"
+        enterKeyHint="search"
         placeholder={t('searchPlaceholder')}
         ref={inputRef}
-        className="w-full border-none bg-transparent text-base tracking-tight text-dark-900 outline-none placeholder:text-dark-500 focus-visible:outline-none sm:text-sm md:text-base"
+        className="w-full appearance-none border-none bg-transparent text-base tracking-tight text-foreground outline-none placeholder:text-muted-foreground focus-visible:outline-none sm:text-sm md:text-base [&::-webkit-search-cancel-button]:hidden"
         value={query}
         onChange={(e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
       />
@@ -57,7 +58,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
         <button
           type="button"
           onClick={() => setQuery('')}
-          className="flex h-7 w-7 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-full text-dark-400 transition-all duration-150 hover:bg-surface-200 hover:text-dark-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 motion-reduce:transform-none"
+          className="-my-2 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-surface-200 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 motion-reduce:transform-none"
           aria-label={t('clearSearch')}
         >
           <X size={14} aria-hidden="true" />
@@ -65,7 +66,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
       ) : (
         <kbd
           aria-hidden="true"
-          className="hidden select-none items-center rounded-md border border-dark-150/90 bg-surface-100 px-1.5 py-0.5 text-2xs font-semibold text-dark-500 font-mono tabular-nums shadow-2xs sm:inline-flex"
+          className="hidden select-none items-center rounded-md border border-border/90 bg-muted px-1.5 py-0.5 text-2xs font-semibold text-muted-foreground font-mono tabular-nums shadow-2xs sm:inline-flex"
         >
           {shortcutText}
         </kbd>

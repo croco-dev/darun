@@ -21,7 +21,8 @@
       "searchAriaLabel": "검색어",
       "mainMenuAriaLabel": "주요 메뉴",
       "clearSearch": "검색어 지우기",
-      "logoTitle": "다른 로고"
+      "logoTitle": "다른 로고",
+      "submitShort": "제보"
     },
     "footer": {
       "brandName": "다른",
@@ -66,7 +67,8 @@
       "popularQueriesTitle": "검색 예시",
       "categoriesTitle": "카테고리",
       "trendingTitle": "인기 서비스",
-      "trendingEmpty": "집계된 인기 서비스가 없습니다"
+      "trendingEmpty": "집계된 인기 서비스가 없습니다",
+      "categoriesEmpty": "등록된 카테고리가 아직 없습니다. 위 검색창에서 서비스 이름으로 찾아보세요."
     },
     "list": {
       "resultCount": "총 {count}개의 서비스",
@@ -102,17 +104,14 @@
     },
     "feature": {
       "title": "기능",
-      "description": "제공되는 주요 핵심 기능들을 한눈에 확인해보세요.",
       "empty": "등록된 상세 기능 정보가 아직 없습니다."
     },
     "description": {
       "title": "소개",
-      "description": "서비스의 주요 특징과 상세 소개를 확인해보세요.",
       "empty": "소개 정보가 아직 준비되지 않았습니다."
     },
     "photo": {
       "title": "스크린샷",
-      "description": "서비스의 실제 화면과 사용자 인터페이스를 살펴보세요.",
       "empty": "스크린샷이 준비되지 않았습니다.",
       "loadError": "이미지를 불러오지 못했습니다.",
       "retry": "이미지 다시 불러오기",
@@ -143,7 +142,7 @@
     "action": {
       "upvote": "추천하기",
       "upvoted": "추천 완료",
-      "voteSuccess": "투표가 완료되었습니다!",
+      "voteSuccess": "추천했습니다.",
       "alreadyVoted": "이미 투표한 서비스입니다.",
       "rateLimit": "단시간에 너무 많은 투표를 시도했습니다. 잠시 후 다시 시도해주세요.",
       "voteFailed": "투표에 실패했습니다. 다시 시도해주세요.",
@@ -159,7 +158,18 @@
       "cleared": "비교 선택을 모두 해제했습니다. 새 서비스를 선택해주세요.",
       "limit": "비교는 두 서비스까지 가능합니다. 기존 선택을 먼저 해제해주세요.",
       "storageError": "비교 목록을 저장하지 못했습니다. 브라우저 저장 설정을 확인하고 다시 시도해주세요.",
-      "viewCompare": "선택한 서비스 비교"
+      "viewCompare": "선택한 서비스 비교",
+      "compareWith": "비교하기",
+      "compareWithLabel": "지금 보는 서비스와 {name} 비교하기"
+    },
+    "missing": {
+      "title": "아직 등록되지 않은 정보"
+    },
+    "compareTray": {
+      "label": "비교할 서비스",
+      "selected": "{name} 담음 (1/2)",
+      "hint": "비교할 서비스를 하나 더 담으면 비교 화면이 열립니다.",
+      "clear": "비교 목록 비우기"
     }
   },
   "Alternative": {
@@ -168,12 +178,11 @@
       "alternatives": "대안 서비스"
     },
     "section": {
-      "title": "다른 서비스",
-      "description": "비슷한 기능을 제공하는 서비스들을 보여드립니다.",
-      "moreButton": "다른 서비스 더 찾아보기"
+      "title": "대안 서비스",
+      "moreButton": "대안 서비스 모두 보기"
     },
     "more": {
-      "title": "더 많은 다른 서비스",
+      "title": "더 많은 대안 서비스",
       "description": "‘다른’ 팀이 직접 엄선한 정확한 대안 서비스들입니다."
     },
     "list": {
@@ -183,7 +192,7 @@
       "reason": "추천 이유",
       "difference": "차이점",
       "feature": {
-        "title": "기능"
+        "toggle": "기능 {count}개 보기"
       }
     },
     "empty": {
@@ -300,7 +309,6 @@
   },
   "Compare": {
     "title": "{name1} vs {name2} 비교",
-    "subtitle": "두 서비스의 핵심 정보를 나란히 확인해보세요",
     "breadcrumb": {
       "home": "홈",
       "compare": "서비스 비교"
@@ -310,10 +318,9 @@
       "unavailable": "다른 비교 상대를 불러오지 못했습니다."
     },
     "table": {
-      "name": "서비스명",
       "summary": "설명",
       "company": "회사",
-      "voteCount": "투표 수",
+      "voteCount": "추천 수",
       "tags": "태그",
       "unconfirmedFeature": "미확인",
       "featureComparisonUnavailable": "기능 비교를 불러오지 못했습니다."

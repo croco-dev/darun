@@ -29,7 +29,9 @@ export function useProductTableOfContent() {
 
     const updateActiveHeading = () => {
       frame = null;
-      const nextHeaderHeight = header?.getBoundingClientRect().height ?? 0;
+      // The header only sticks from md up; below that it scrolls away and must not offset sections.
+      const headerSticks = header ? getComputedStyle(header).position === 'sticky' : false;
+      const nextHeaderHeight = header && headerSticks ? header.getBoundingClientRect().height : 0;
       const nextSectionOffset = Math.ceil(nextHeaderHeight + navigation.getBoundingClientRect().height) + 8;
       if (headerHeight !== nextHeaderHeight) {
         headerHeight = nextHeaderHeight;

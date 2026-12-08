@@ -1,0 +1,1 @@
+export { ProductTags } from './ProductTags';

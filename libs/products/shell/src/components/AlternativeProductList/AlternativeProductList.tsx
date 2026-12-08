@@ -1,5 +1,6 @@
 'use client';
 
+import { AnalyticsEvents, track } from '@darun/analytics-client';
 import type { ProductBySlugOnAlternativeProductListQuery } from '@darun/provider-graphql';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
@@ -7,7 +8,6 @@ import { useTranslations } from 'next-intl';
 import { ProductItem } from '../../uis';
 import { compareProductHref } from '../../utils/compareProductHref';
 import { AlternativeDescription } from '../AlternativeDescription';
-import { CompareButton } from '../CompareButton';
 import { useAlternativeProductList } from './useAlternativeProductList';
 
 type AlternativeProduct = NonNullable<
@@ -38,13 +38,10 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
         className="grid w-full grid-cols-1 gap-3 md:grid-cols-2 md:gap-4"
       >
         {alternatives.map(({ product: alternative, reason, difference }) => (
-          <div
-            key={alternative.id}
-            className="flex h-full flex-wrap items-center justify-between gap-3.5 rounded-card-lg border border-dark-150 bg-white p-4 shadow-card transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-dark-300 hover:shadow-card-hover active:scale-[0.99] motion-reduce:transform-none motion-reduce:transition-none sm:gap-4 sm:p-5"
-          >
+          <div key={alternative.id} className={alternativeCardClassName}>
             <Link
               href={`/${locale}/products/${encodeURIComponent(alternative.slug)}?from=related`}
-              className="group flex min-w-0 flex-1 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+              className={alternativeCardLinkClassName}
             >
               <ProductItem
                 name={alternative.name}
@@ -56,16 +53,23 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
                 maxTagItems={1}
               />
             </Link>
-            <div className="max-w-full shrink-0">
-              <CompareButton slug={alternative.slug} source="related" />
-            </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
             {comparableIds?.includes(alternative.id) && (
-              <div className="w-full min-w-0">
+              <div className="relative z-10 w-full min-w-0">
                 <Link
                   href={compareProductHref(locale, slug, alternative.slug)}
                   prefetch={false}
-                  className="inline-flex min-h-11 items-center max-w-full rounded-md px-1 text-sm font-semibold text-dark-900 underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2"
+                  data-testid="compare-with-link"
+                  onClick={() =>
+                    track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
+                      productSlug: alternative.slug,
+                      action: 'navigate',
+                      source: 'related',
+                      compareCount: 2,
+                      targetSlug: slug,
+                    })
+                  }
+                  className="inline-flex min-h-11 items-center max-w-full rounded-md px-1 text-sm font-semibold text-foreground underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   {t('openComparison', { name: alternative.name })}
                 </Link>
@@ -77,3 +81,10 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
     );
   }
 );
+
+// The whole card opens the alternative; the compare link sits above the stretched link.
+export const alternativeCardClassName =
+  'relative flex h-full flex-col gap-3.5 rounded-card-lg border border-border bg-background p-4 shadow-card transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-card-hover has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 motion-reduce:transition-none sm:p-5';
+
+export const alternativeCardLinkClassName =
+  "flex min-w-0 flex-1 items-center rounded-xl focus-visible:outline-none after:absolute after:inset-0 after:rounded-card-lg after:content-['']";

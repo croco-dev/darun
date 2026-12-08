@@ -5,7 +5,7 @@ import { ProductTableOfContent } from '../../components';
 
 export function ProductTocSection() {
   return (
-    <div className="sticky top-[var(--product-header-height,61px)] z-30 w-full border-y border-dark-150/80 bg-white/90 backdrop-blur-md">
+    <div className="sticky top-0 z-30 w-full border-y border-border bg-background/90 backdrop-blur-md md:top-[var(--product-header-height,69px)]">
       <ContentArea>
         <ProductTableOfContent />
       </ContentArea>

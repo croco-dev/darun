@@ -26,4 +26,14 @@ describe('Breadcrumb', () => {
     expect(screen.getByText('상세')).not.toHaveAttribute('href');
     expect(screen.getByText('상세')).toHaveAttribute('aria-current', 'page');
   });
+
+  it('keeps the compact link height unless touch targets are requested', () => {
+    const { container, rerender } = render(<Breadcrumb items={[{ label: '홈', href: '/' }, { label: '상세' }]} />);
+    expect(container.querySelector('a')?.className).not.toContain('min-h-10');
+
+    rerender(<Breadcrumb touchTarget items={[{ label: '홈', href: '/' }, { label: '상세' }]} />);
+    expect(container.querySelector('a')?.className).toContain('min-h-10');
+    // A wide touch screen (tablet) must not shrink the target back to text height.
+    expect(container.querySelector('a')?.className).not.toContain('sm:min-h-0');
+  });
 });

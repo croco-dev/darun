@@ -1,12 +1,13 @@
 'use client';
 
+import { ProductCardSkeleton } from '@darun/products-shell';
 import {
   CategoryShortcutGrid,
   PopularQueriesStripe,
   SearchProductResult,
   TrendingProductPreview,
 } from '@darun/search-shell';
-import { Breadcrumb, ContentArea, PageHeading, SectionHeader } from '@darun/ui';
+import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
 import { normalizeSearchQuery } from './normalizeSearchQuery';
@@ -25,6 +26,7 @@ export function SearchProductPage({ searchParams }: Props) {
         <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
           <ContentArea className="flex flex-col gap-8 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-10 md:pt-8 md:pb-20">
             <Breadcrumb
+              touchTarget
               data-testid="breadcrumb-search-empty"
               ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
               items={[
@@ -33,26 +35,23 @@ export function SearchProductPage({ searchParams }: Props) {
               ]}
             />
             <PageHeading title={t('page.title')} subtitle={t('page.empty.description')} />
-            <div className="flex flex-col gap-4 md:gap-5">
+            <section className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.popularQueriesTitle')} />
               <PopularQueriesStripe />
-            </div>
-            <div className="flex flex-col gap-4 md:gap-5">
+            </section>
+            <section className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.categoriesTitle')} />
               <CategoryShortcutGrid
                 fallback={
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:gap-3" aria-hidden="true">
                     {Array.from({ length: 8 }).map((_, i) => (
-                      <div
-                        key={String(i)}
-                        className="h-14 animate-pulse rounded-xl border border-dark-150/80 bg-surface-100 motion-reduce:animate-none"
-                      />
+                      <Skeleton key={String(i)} className="h-15 rounded-xl" />
                     ))}
                   </div>
                 }
               />
-            </div>
-            <div className="flex flex-col gap-4 md:gap-5">
+            </section>
+            <section className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.trendingTitle')} />
               <TrendingProductPreview
                 fallback={
@@ -61,15 +60,12 @@ export function SearchProductPage({ searchParams }: Props) {
                     aria-hidden="true"
                   >
                     {Array.from({ length: 8 }).map((_, i) => (
-                      <div
-                        key={String(i)}
-                        className="h-44 sm:h-48 animate-pulse rounded-card-lg border border-dark-150/90 bg-surface-100 motion-reduce:animate-none"
-                      />
+                      <ProductCardSkeleton key={String(i)} ranked />
                     ))}
                   </div>
                 }
               />
-            </div>
+            </section>
           </ContentArea>
         </main>
       </Layout>
@@ -81,6 +77,7 @@ export function SearchProductPage({ searchParams }: Props) {
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
         <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
           <Breadcrumb
+            touchTarget
             data-testid="breadcrumb-search-result"
             ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
             items={[

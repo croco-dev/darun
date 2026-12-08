@@ -99,7 +99,7 @@ describe('ProductUserAction Toast Integration', () => {
     expect(mockAddToast).toHaveBeenCalledWith('투표가 완료되었습니다!', 'success');
   });
 
-  it('does not toast a restored vote and disables the completed action', () => {
+  it('does not toast a restored vote and keeps the completed action opaque and inert', () => {
     act(() => {
       root?.render(
         <ProductUserAction.ViewComponent
@@ -118,7 +118,8 @@ describe('ProductUserAction Toast Integration', () => {
     });
     expect(mockAddToast).not.toHaveBeenCalled();
     const button = container.querySelector('[data-testid="upvote-btn"]') as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.getAttribute('aria-label')).toBe('추천 완료');
   });
 
