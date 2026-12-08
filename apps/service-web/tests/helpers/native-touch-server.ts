@@ -476,12 +476,9 @@ createServer((request, response) => {
       return;
     }
     if (homeScenario === 'discovery-legacy') {
-      const missingField =
-        operationName === 'PublicProductCategoriesOnDirectory'
-          ? 'publicProductCategories'
-          : operationName === 'PublicProductTagOnTagPage'
-            ? 'publicProductTag'
-            : undefined;
+      let missingField: string | undefined;
+      if (operationName === 'PublicProductCategoriesOnDirectory') missingField = 'publicProductCategories';
+      if (operationName === 'PublicProductTagOnTagPage') missingField = 'publicProductTag';
       if (missingField) {
         response.writeHead(400).end(
           JSON.stringify({

@@ -103,20 +103,19 @@ type Collection =
   | { kind: 'category'; slug: string; discovery?: ReactNode }
   | { kind: 'tag'; id: string; label: string };
 
-export function CategoryProductSection({ slug, discovery }: { slug: string; discovery?: ReactNode }) {
+export function CategoryProductSection({ slug, discovery }: Readonly<{ slug: string; discovery?: ReactNode }>) {
   const locale = useLocale();
   return (
     <CollectionProducts key={`${locale}:${slug}`} locale={locale} collection={{ kind: 'category', slug, discovery }} />
   );
 }
 
-export function TagProductSection({ id, label }: { id: string; label: string }) {
+export function TagProductSection({ id, label }: Readonly<{ id: string; label: string }>) {
   const locale = useLocale();
   return <CollectionProducts key={`${locale}:${id}`} locale={locale} collection={{ kind: 'tag', id, label }} />;
 }
 
-function CollectionProducts({ locale, collection }: { locale: string; collection: Collection }) {
-  const t = useTranslations('category');
+function useCollectionProducts(locale: string, collection: Collection) {
   const isCategory = collection.kind === 'category';
   const query = isCategory ? PRODUCTS_BY_CATEGORY_QUERY : PRODUCTS_BY_TAG_QUERY;
   const variables = isCategory ? { slug: collection.slug, locale } : { tagId: collection.id, locale };
@@ -137,8 +136,6 @@ function CollectionProducts({ locale, collection }: { locale: string; collection
 
   const page = data[pageKey];
   if (!page) throw new Error('Missing product collection');
-  const products = page.edges.map(edge => edge.node);
-  const { totalCount } = page;
   const loadMore = async () => {
     const after = page.pageInfo.endCursor;
     if (pendingRequest.current || !page.pageInfo.hasNextPage || !after) return;
@@ -177,19 +174,47 @@ function CollectionProducts({ locale, collection }: { locale: string; collection
       }
     }
   };
-  const category = data.categoryBySlug;
-  const label = isCategory ? ((locale === 'ko' ? category?.labelKo : category?.labelEn) ?? '') : collection.label;
-  const emptyLabel = t(isCategory ? 'empty' : 'tagEmpty');
-  const icon = isCategory ? getCategoryIcon(collection.slug) : '#';
-  const source = isCategory ? 'category' : 'tag';
+  return { page, category: data.categoryBySlug, loadMore, loadingMore, pageError };
+}
+
+function CollectionProducts({ locale, collection }: Readonly<{ locale: string; collection: Collection }>) {
+  const t = useTranslations('category');
+  const { page, category, loadMore, loadingMore, pageError } = useCollectionProducts(locale, collection);
+  const products = page.edges.map(edge => edge.node);
+  const isKorean = locale === 'ko';
+  const categoryLabel = (isKorean ? category?.labelKo : category?.labelEn) ?? '';
+  const { label, subtitle, emptyLabel, emptyDescription, icon, discovery } =
+    collection.kind === 'category'
+      ? {
+          label: categoryLabel,
+          subtitle: t('subtitle', { category: categoryLabel }),
+          emptyLabel: t('empty'),
+          emptyDescription: t('emptyDescription'),
+          icon: getCategoryIcon(collection.slug),
+          discovery: collection.discovery,
+        }
+      : {
+          label: collection.label,
+          subtitle: t('tagSubtitle', { tag: collection.label }),
+          emptyLabel: t('tagEmpty'),
+          emptyDescription: t('tagEmptyDescription'),
+          icon: '#',
+          discovery: undefined,
+        };
+  const source = collection.kind;
+  const formattedCount = page.totalCount.toLocaleString(locale);
+  const englishCount = `${formattedCount} ${page.totalCount === 1 ? 'tool' : 'tools'}`;
+  const countLabel = isKorean ? `${formattedCount}개 도구` : englishCount;
+  const loadingLabel = isKorean ? '불러오는 중…' : 'Loading…';
+  const loadMoreLabel = isKorean ? '더 보기' : 'Load more';
 
   return (
     <SectionWrapper background="transparent" spacing="md">
       <div className="flex flex-col gap-6 md:gap-8">
         <Breadcrumb
-          ariaLabel={locale === 'ko' ? '탐색 경로' : 'Breadcrumb'}
+          ariaLabel={isKorean ? '탐색 경로' : 'Breadcrumb'}
           items={[
-            { label: locale === 'ko' ? '홈' : 'Home', href: `/${locale}` },
+            { label: isKorean ? '홈' : 'Home', href: `/${locale}` },
             { label, ariaCurrent: 'page' },
           ]}
         />
@@ -211,19 +236,17 @@ function CollectionProducts({ locale, collection }: { locale: string; collection
                   aria-live="polite"
                   className="inline-flex select-none whitespace-nowrap items-center rounded-lg border border-dark-150/80 bg-surface-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-dark-700 shadow-2xs"
                 >
-                  {locale === 'ko'
-                    ? `${totalCount.toLocaleString(locale)}개 도구`
-                    : `${totalCount.toLocaleString(locale)} ${totalCount === 1 ? 'tool' : 'tools'}`}
+                  {countLabel}
                 </span>
               )}
             </div>
             <p className="text-sm text-dark-600 [overflow-wrap:anywhere] [word-break:keep-all] sm:text-base">
-              {isCategory ? t('subtitle', { category: label }) : t('tagSubtitle', { tag: label })}
+              {subtitle}
             </p>
           </div>
         </div>
 
-        {products.length > 0 && isCategory && collection.discovery}
+        {products.length > 0 && discovery}
         {products.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-14 text-center sm:py-16">
             <div
@@ -235,9 +258,7 @@ function CollectionProducts({ locale, collection }: { locale: string; collection
             <p className="text-base font-extrabold text-dark-900 break-words [word-break:keep-all] sm:text-lg">
               {emptyLabel}
             </p>
-            <p className="mt-1 max-w-sm text-sm text-dark-600 break-words [word-break:keep-all]">
-              {t(isCategory ? 'emptyDescription' : 'tagEmptyDescription')}
-            </p>
+            <p className="mt-1 max-w-sm text-sm text-dark-600 break-words [word-break:keep-all]">{emptyDescription}</p>
             <div className="mt-5">
               <Link
                 href={`/${locale}/search/product`}
@@ -272,11 +293,11 @@ function CollectionProducts({ locale, collection }: { locale: string; collection
           </div>
         )}
         <p role="status" className="sr-only">
-          {locale === 'ko' ? `${products.length}개 도구 표시됨` : `${products.length} tools shown`}
+          {isKorean ? `${products.length}개 도구 표시됨` : `${products.length} tools shown`}
         </p>
         {pageError && (
           <p role="alert">
-            {locale === 'ko'
+            {isKorean
               ? '목록을 불러오지 못했습니다. 다시 시도해 주세요.'
               : 'Could not load more tools. Please try again.'}
           </p>
@@ -289,7 +310,7 @@ function CollectionProducts({ locale, collection }: { locale: string; collection
             aria-busy={loadingMore}
             className="self-center rounded-xl border border-dark-200 px-5 py-3 focus-visible:outline focus-visible:outline-2"
           >
-            {loadingMore ? (locale === 'ko' ? '불러오는 중…' : 'Loading…') : locale === 'ko' ? '더 보기' : 'Load more'}
+            {loadingMore ? loadingLabel : loadMoreLabel}
           </button>
         )}
       </div>

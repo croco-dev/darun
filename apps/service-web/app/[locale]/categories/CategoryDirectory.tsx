@@ -11,7 +11,7 @@ function normalizeName(value: string) {
   return value.normalize('NFC').trim().toLowerCase();
 }
 
-export function CategoryDirectory({ categories }: { categories: DirectoryCategory[] }) {
+export function CategoryDirectory({ categories }: Readonly<{ categories: readonly DirectoryCategory[] }>) {
   const locale = useLocale();
   const t = useTranslations('categoryDirectory');
   const [query, setQuery] = useState('');
@@ -33,7 +33,7 @@ export function CategoryDirectory({ categories }: { categories: DirectoryCategor
           className="min-h-11 rounded-lg border border-dark-200 bg-white px-3 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         />
       </label>
-      {matches.length > 0 ? (
+      {matches.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {matches.map(category => (
             <li key={category.id}>
@@ -49,11 +49,10 @@ export function CategoryDirectory({ categories }: { categories: DirectoryCategor
             </li>
           ))}
         </ul>
-      ) : (
-        <p role="status" className="text-dark-600">
-          {t('noMatch')}
-        </p>
       )}
+      <output className={matches.length > 0 ? 'sr-only' : 'text-dark-600'}>
+        {matches.length === 0 && t('noMatch')}
+      </output>
     </div>
   );
 }

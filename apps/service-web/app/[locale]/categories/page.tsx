@@ -22,7 +22,7 @@ const categoriesQuery = gql`
 
 const directoryQueryFields = new Set(['publicProductCategories']);
 
-type Props = { params: Promise<{ locale: string }> };
+type Props = Readonly<{ params: Promise<{ locale: string }> }>;
 
 export const dynamic = 'force-dynamic';
 

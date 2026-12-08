@@ -29,7 +29,10 @@ test.beforeAll(async ({ request }) => {
   expect((await request.get('/ko/search/product')).ok()).toBe(true);
 });
 
-test('discovers distinct public services, retries the same step and starts a new search', async ({ page }, info) => {
+test('discovers distinct public services, retries the same step and starts a new search', async ({
+  page,
+  request,
+}, info) => {
   await page.setViewportSize({ width: 390, height: 900 });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -57,11 +60,24 @@ test('discovers distinct public services, retries the same step and starts a new
     await route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': 'http://localhost:16471' } });
   });
 
-  await page.goto('/ko/categories/productivity');
+  const categoryPath = '/ko/categories/productivity';
+  const serverResponse = await request.get(categoryPath);
+  expect(serverResponse.ok()).toBe(true);
+  const serverButtonDisabled = await page.evaluate(
+    html => {
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      return Array.from(document.querySelectorAll('button')).find(
+        button => button.textContent?.trim() === '첫 후보 보기'
+      )?.disabled;
+    },
+    await serverResponse.text()
+  );
+  expect(serverButtonDisabled).toBe(true);
+
+  await page.goto(categoryPath);
   const discovery = page.getByRole('region', { name: '서비스 한 장씩 둘러보기' });
   const start = discovery.getByRole('button', { name: '첫 후보 보기' });
-  await expect(start).toBeVisible();
-  await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+  await expect(start).toBeEnabled();
   expect(requested).toEqual([]);
   await start.press('Enter');
 
@@ -130,8 +146,9 @@ test('starts independently in another category and separates an empty result fro
   await expect(discovery).toHaveCount(0);
 
   await page.goto('/en/categories/productivity');
-  await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-  await discovery.getByRole('button', { name: 'Show first service' }).press('Enter');
+  const start = discovery.getByRole('button', { name: 'Show first service' });
+  await expect(start).toBeEnabled();
+  await start.press('Enter');
   await expect(discovery.getByRole('link')).toHaveText('Paper');
   await page.screenshot({ path: info.outputPath('category-english-service.png') });
   const documentStartedAt = await page.evaluate(() => performance.timeOrigin);
@@ -141,7 +158,8 @@ test('starts independently in another category and separates an empty result fro
   await expect(page).toHaveURL('/en/categories/design-tools');
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStartedAt);
   await expect(discovery.getByRole('link')).toHaveCount(0);
-  await discovery.getByRole('button', { name: 'Show first service' }).press('Enter');
+  await expect(start).toBeEnabled();
+  await start.press('Enter');
   await expect(discovery.getByRole('link')).toHaveText('Sketchbook');
   designServiceIsPublic = false;
   await discovery.getByRole('button', { name: 'Next service' }).press('Enter');

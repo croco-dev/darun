@@ -19,7 +19,7 @@ const tagQuery = gql`
 
 const tagQueryFields = new Set(['publicProductTag']);
 
-type Props = { params: Promise<{ id: string; locale: string }> };
+type Props = Readonly<{ params: Promise<{ id: string; locale: string }> }>;
 
 export const dynamic = 'force-dynamic';
 
