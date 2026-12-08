@@ -76,7 +76,7 @@ export function VisualGuideScreenshotPicker({
               description="서비스 이름이나 화면 제목을 바꿔 검색해 보세요."
             />
           )}
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-1">
             {page.nodes.map(node => {
               const screenshot = readFragment(VisualGuideEditorScreenshotFragmentDoc, node);
               const label = screenshot.title || screenshot.imageAlt;

@@ -100,6 +100,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
   const selected = new Set(draft.items.map(item => item.screenshotId));
   const choices = (data?.screenshots ?? []).filter(screen => !selected.has(screen.id));
   const selectedSource = choices.find(screen => screen.id === candidate);
+  const savedGroup = draft.id ? data?.groups.find(group => group.id === draft.id) : undefined;
   const canSave =
     data &&
     draft.items.length >= 2 &&
@@ -414,10 +415,10 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
         }}
         onCancel={() => setConfirmingUnlink(false)}
       >
-        {draft.title && <p className="font-medium text-foreground [overflow-wrap:anywhere]">{draft.title}</p>}
+        {savedGroup && <p className="font-medium text-foreground [overflow-wrap:anywhere]">{savedGroup.title}</p>}
         <p>
-          묶음 제목·목적과 화면별 라벨이 지워지고 되돌릴 수 없습니다. 원본 스크린샷 {draft.items.length}개는 그대로
-          남습니다.
+          저장된 묶음의 제목·목적과 화면별 라벨이 지워지고 되돌릴 수 없습니다. 아직 저장하지 않은 편집도 함께
+          버려집니다. 원본 스크린샷{savedGroup ? ` ${savedGroup.items.length}개` : ''}는 그대로 남습니다.
         </p>
       </AdminConfirmDialog>
     </div>

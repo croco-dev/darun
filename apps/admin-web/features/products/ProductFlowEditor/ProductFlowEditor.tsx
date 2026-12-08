@@ -591,7 +591,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       type="button"
                       onClick={() => moveStep(index, -1)}
                       disabled={index === 0}
-                      className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
                       title="위로 이동"
                       aria-label={`단계 ${index + 1} 위로 이동`}
                     >
@@ -601,7 +601,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       type="button"
                       onClick={() => moveStep(index, 1)}
                       disabled={index === steps.length - 1}
-                      className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
                       title="아래로 이동"
                       aria-label={`단계 ${index + 1} 아래로 이동`}
                     >
@@ -610,7 +610,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                     <button
                       type="button"
                       onClick={() => removeStep(index)}
-                      className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
                       title="단계 제거"
                       aria-label={`단계 ${index + 1} 제거`}
                     >

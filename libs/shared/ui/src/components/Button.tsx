@@ -77,6 +77,11 @@ const buttonVariants = cva(
       },
       {
         variant: 'text',
+        color: 'danger',
+        className: 'text-destructive visited:text-destructive hover:bg-destructive-subtle active:bg-destructive-border',
+      },
+      {
+        variant: 'text',
         active: true,
         className: 'bg-dark-100 hover:bg-dark-150 active:bg-dark-200',
       },

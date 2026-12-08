@@ -590,7 +590,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const [pendingDeletion, setPendingDeletion] = useState<{ id: string; slug: string } | null>(null);
   const deletingId = pendingDeletion?.slug === slug ? pendingDeletion.id : null;
   const [pendingDelete, setPendingDelete] = useState<{ id: string; slug: string } | null>(null);
-  const pendingDeleteId = pendingDelete?.slug === slug ? pendingDelete.id : null;
+  if (pendingDelete && pendingDelete.slug !== slug) setPendingDelete(null);
+  const pendingDeleteId = pendingDelete?.id ?? null;
   const [editing, setEditing] = useState<ScreenshotEdit | null>(null);
   const activeEdit = editing?.slug === slug ? editing : null;
   const editingId = activeEdit?.id;
@@ -972,7 +973,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                       type="button"
                       onClick={() => void toggleMetadataEditor(screenshot)}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
                       title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
                       aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
                       aria-expanded={editingId === screenshot.id}
@@ -983,7 +984,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                       type="button"
                       onClick={() => setPendingDelete({ id: screenshot.id, slug })}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
                       title={deletingId === screenshot.id ? '삭제 중...' : '스크린샷 삭제'}
                       aria-label={deletingId === screenshot.id ? '삭제 중' : '스크린샷 삭제'}
                     >

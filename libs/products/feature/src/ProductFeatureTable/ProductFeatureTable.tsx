@@ -203,9 +203,8 @@ export const ProductFeatureTable = bind(
                                 <Button
                                   type="button"
                                   variant="text"
-                                  color="secondary"
+                                  color="danger"
                                   size="sm"
-                                  className="text-destructive hover:bg-destructive-subtle"
                                   aria-label={`${feature.name} 보관`}
                                   onClick={() =>
                                     changeArchive({

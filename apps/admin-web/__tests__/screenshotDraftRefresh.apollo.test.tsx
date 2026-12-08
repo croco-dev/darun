@@ -795,7 +795,9 @@ it('does not carry an open deletion check over to another product', async () => 
   expect(screen.getByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeTruthy();
 
   view.rerender(section('other-product'));
+  expect(screen.queryByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeNull();
 
+  view.rerender(section());
   expect(screen.queryByRole('dialog', { name: '스크린샷을 삭제할까요?' })).toBeNull();
 });
 

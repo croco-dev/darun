@@ -248,7 +248,7 @@ function FlowCard({
       <div className="mt-2 flex items-center justify-end gap-1 px-1">
         <Link
           href={`/products/${encodeURIComponent(slug)}/flows/${encodeURIComponent(flow.id)}/edit`}
-          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           title="플로 수정"
           aria-label={`${flow.title} 플로 수정`}
         >
@@ -258,7 +258,7 @@ function FlowCard({
           type="button"
           onClick={() => onDelete(flow.title)}
           disabled={deleteDisabled}
-          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
+          className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
           title={deleting ? '삭제 중...' : '플로 삭제'}
           aria-label={deleting ? `${flow.title} 삭제 중` : `${flow.title} 플로 삭제`}
         >

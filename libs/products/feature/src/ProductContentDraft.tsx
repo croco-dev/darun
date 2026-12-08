@@ -318,8 +318,7 @@ export function ProductContentDraftEditor({
               <Button
                 type="button"
                 variant="text"
-                color="secondary"
-                className="text-destructive hover:bg-destructive-subtle"
+                color="danger"
                 disabled={disabled}
                 onClick={() => setConfirmDiscard(true)}
               >

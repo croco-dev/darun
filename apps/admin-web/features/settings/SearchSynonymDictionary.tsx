@@ -432,9 +432,8 @@ export function SearchSynonymDictionary() {
                 <Button
                   type="button"
                   variant="text"
-                  color="secondary"
+                  color="danger"
                   size="sm"
-                  className="text-destructive hover:bg-destructive-subtle"
                   disabled={locked}
                   onClick={() => setConfirmDelete(true)}
                 >

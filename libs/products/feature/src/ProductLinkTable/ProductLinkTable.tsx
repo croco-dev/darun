@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import type { EditProductLinkItemFragment } from '@darun/provider-graphql';
-import { Button, cn, Globe, Link2, Pencil } from '@darun/ui';
+import { Button, Chip, cn, Globe, Link2, Pencil } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
 import { useState } from 'react';
@@ -108,15 +108,7 @@ function ProductLinkRow({ link, check, request, onCheck, onEdit }: ProductLinkRo
         <ProductLinkCheckResult check={check} url={link.link} />
       </td>
       <td className="hidden border-r border-dark-200 px-4 py-3 text-center sm:table-cell">
-        {link.isPrimary ? (
-          <span className="inline-flex items-center rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">
-            대표 링크
-          </span>
-        ) : (
-          <span className="inline-flex items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-            일반
-          </span>
-        )}
+        {link.isPrimary ? <Chip color="filledDark">대표 링크</Chip> : <Chip color="outlineGray">일반</Chip>}
       </td>
       <td className="px-1 py-3 sm:px-4">
         <div className="flex flex-col gap-1">
