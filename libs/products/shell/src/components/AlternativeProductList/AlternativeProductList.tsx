@@ -1,5 +1,6 @@
 'use client';
 
+import { AnalyticsEvents, track } from '@darun/analytics-client';
 import type { ProductBySlugOnAlternativeProductListQuery } from '@darun/provider-graphql';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
@@ -58,6 +59,15 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
                 <Link
                   href={compareProductHref(locale, slug, alternative.slug)}
                   prefetch={false}
+                  onClick={() =>
+                    track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
+                      productSlug: alternative.slug,
+                      action: 'navigate',
+                      source: 'related',
+                      compareCount: 2,
+                      targetSlug: slug,
+                    })
+                  }
                   className="inline-flex min-h-11 items-center max-w-full rounded-md px-1 text-sm font-semibold text-foreground underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   {t('openComparison', { name: alternative.name })}

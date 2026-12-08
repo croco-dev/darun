@@ -64,9 +64,11 @@ it('keeps a network failure inside its section and recovers it with retry', asyn
       >
         <ApolloProvider client={client}>
           <p>Other section</p>
-          <Suspense fallback="loading">
-            <Section />
-          </Suspense>
+          <section aria-label="섹션">
+            <Suspense fallback="loading">
+              <Section />
+            </Suspense>
+          </section>
         </ApolloProvider>
       </NextIntlClientProvider>
     )
@@ -75,10 +77,13 @@ it('keeps a network failure inside its section and recovers it with retry', asyn
   expect(container.textContent).toContain('Other section');
   expect(container.querySelector('[role="alert"]')?.textContent).toBe('이 영역을 불러오지 못했습니다.');
 
+  container.querySelector('button')!.focus();
   await act(async () => container.querySelector('button')!.click());
   await act(async () => new Promise(resolve => setTimeout(resolve, 50)));
 
   expect(requests).toBe(2);
   expect(container.textContent).toContain('Recovered section');
   expect(container.querySelector('[role="alert"]')).toBeNull();
+  // A home section has no focusable wrapper of its own, so focus moves to the enclosing section instead of the page start.
+  expect(document.activeElement).toBe(container.querySelector('section'));
 });

@@ -4,7 +4,7 @@ import { useQuery } from '@apollo/client/react';
 import { ProductBySlugOnProductUserActionDocument } from '@darun/provider-graphql';
 import { Button, X } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import {
   getCompareListSnapshot,
   getServerCompareListSnapshot,
@@ -24,6 +24,8 @@ export const CompareTray = () => {
 function CompareTrayBar({ slug }: { slug: string }) {
   const locale = useLocale();
   const t = useTranslations('ProductDetail.compareTray');
+  const tButton = useTranslations('ProductDetail.compareButton');
+  const [clearFailed, setClearFailed] = useState(false);
   const { data } = useQuery(ProductBySlugOnProductUserActionDocument, {
     variables: { slug, locale },
     fetchPolicy: 'cache-first',
@@ -34,7 +36,8 @@ function CompareTrayBar({ slug }: { slug: string }) {
     try {
       writeCompareList([]);
     } catch {
-      // Storage failures keep the bar so the person can try again.
+      // The bar stays so the person can try again, and says why nothing changed.
+      setClearFailed(true);
     }
   };
 
@@ -47,7 +50,13 @@ function CompareTrayBar({ slug }: { slug: string }) {
       >
         <p className="min-w-0 flex-1 text-sm text-foreground">
           <span className="block truncate font-semibold">{t('selected', { name })}</span>
-          <span className="block text-xs text-muted-foreground">{t('hint')}</span>
+          {clearFailed ? (
+            <span role="status" className="block text-xs text-destructive">
+              {tButton('storageError')}
+            </span>
+          ) : (
+            <span className="block text-xs text-muted-foreground">{t('hint')}</span>
+          )}
         </p>
         <Button
           type="button"

@@ -51,9 +51,10 @@ export function Breadcrumb({
                 <Link
                   href={item.href}
                   className={cn(
-                    'inline-flex min-h-[28px] sm:min-h-0 items-center max-w-[240px] truncate font-medium text-dark-600 transition-colors duration-150 motion-reduce:transition-none hover:text-dark-900 focus-visible:rounded-md sm:max-w-md md:max-w-lg',
+                    'inline-flex min-h-[28px] items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
                     focusRingClassName,
-                    touchTarget && 'min-h-10 pointer-fine:min-h-0'
+                    // Touch targets keep 40px at every width; only a fine pointer may shrink them.
+                    touchTarget ? 'min-h-10 pointer-fine:min-h-0' : 'sm:min-h-0'
                   )}
                   {...(currentAria && {
                     'aria-current': currentAria,
@@ -63,7 +64,7 @@ export function Breadcrumb({
                 </Link>
               ) : (
                 <span
-                  className="inline-flex min-h-[28px] sm:min-h-0 items-center max-w-[240px] truncate font-semibold text-dark-900 sm:max-w-md md:max-w-lg"
+                  className="inline-flex min-h-[28px] sm:min-h-0 items-center max-w-[240px] truncate font-semibold text-foreground sm:max-w-md md:max-w-lg"
                   {...(currentAria && {
                     'aria-current': currentAria,
                   })}

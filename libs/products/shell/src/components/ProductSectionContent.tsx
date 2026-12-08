@@ -29,8 +29,12 @@ export function ProductSectionContent({
         disabled={retrying}
         aria-busy={retrying}
         onClick={event => {
-          // Keep keyboard focus inside the section while the retry button is disabled.
-          event.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+          // Keep keyboard focus inside the section while the retry button is disabled and after it is replaced.
+          const section =
+            event.currentTarget.closest<HTMLElement>('[tabindex="-1"]') ??
+            event.currentTarget.closest<HTMLElement>('section');
+          if (section && !section.hasAttribute('tabindex')) section.tabIndex = -1;
+          section?.focus({ preventScroll: true });
           // A transition keeps the section mounted instead of swapping it for the suspense fallback.
           // Apollo exposes a failed retry through the same query's error state.
           startRetry(() => {

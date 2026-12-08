@@ -27,11 +27,12 @@ export const CompareWithLink = ({ currentSlug, target }: CompareWithLinkProps) =
       className="relative z-10 h-10 gap-1.5 whitespace-nowrap sm:h-11"
       onClick={() =>
         track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
-          productSlug: currentSlug,
+          // Same meaning as the related-card CompareButton: productSlug is the alternative whose card was clicked.
+          productSlug: target.slug,
           action: 'navigate',
           source: 'related',
           compareCount: 2,
-          targetSlug: target.slug,
+          targetSlug: currentSlug,
         })
       }
     >
