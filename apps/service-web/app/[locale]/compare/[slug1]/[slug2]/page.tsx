@@ -151,6 +151,7 @@ export default async function ComparePage({ params }: Props) {
     name1: product1.name,
     name2: product2.name,
   });
+  const comparisonHeadingId = 'comparison-heading';
   const isKo = locale === 'ko';
   // Rows where neither product has a value carry no comparison, so they are left out.
   const rows: Array<{ field: string; label: string; values: readonly [React.ReactNode, React.ReactNode] }> = [
@@ -195,7 +196,14 @@ export default async function ComparePage({ params }: Props) {
               },
             ]}
           />
-          <PageHeading title={compareTitle} />
+          <PageHeading
+            id={comparisonHeadingId}
+            tabIndex={-1}
+            role="group"
+            aria-label={compareTitle}
+            className="scroll-mt-36 md:scroll-mt-24"
+            title={compareTitle}
+          />
 
           <Suspense fallback={null}>
             <ComparisonAlternatives
@@ -270,7 +278,7 @@ export default async function ComparePage({ params }: Props) {
               ))}
             </tbody>
           </table>
-          <FeatureComparisonAnchor key={`${product1.id}:${product2.id}`} />
+          <FeatureComparisonAnchor key={`${product1.id}:${product2.id}`} fallbackId={comparisonHeadingId} />
           {featureRows === null && (
             <p role="status" className="text-sm text-muted-foreground">
               {t('table.featureComparisonUnavailable')}
