@@ -27,7 +27,7 @@ import {
   AdminTextarea,
 } from '@darun/ui-admin';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
-import { Link } from '@darun/utils-router';
+import { Link, useRouter } from '@darun/utils-router';
 import { useRef, useState, type FormEvent } from 'react';
 import { CompanyMergeHistory, CompanyMergePanel } from './CompanyMergePanel';
 
@@ -128,7 +128,9 @@ type Detail = NonNullable<AdminCompanyDetailOnCompanyDetailQuery['adminCompanyDe
 type Fields = { name: string; type: string; address: string; startAt: string };
 type CompanyValues = Omit<Fields, 'startAt'> & { startAt?: string | null };
 const labels = { name: '회사 이름', type: '유형', address: '주소', startAt: '설립일' } as const;
-const fields = ['name', 'type', 'address', 'startAt'] as const;
+// The form layout is the single list of editable fields, so change detection never skips a field the form shows.
+const fieldRows = [['name'], ['type', 'startAt'], ['address']] as const;
+const fields = fieldRows.flat();
 const staleMessage = '다른 관리자가 먼저 수정했습니다. 입력한 내용은 보관했습니다.';
 const impactChangedMessage = '연결된 서비스 목록이나 공개 상태가 바뀌었습니다. 목록을 확인한 뒤 다시 저장해 주세요.';
 const impactReadError = '연결된 서비스를 다시 확인하지 못했습니다. 다시 시도해 주세요.';
@@ -252,6 +254,7 @@ function CompanyCorrectionForm({
   detail: Detail;
   refresh: () => Promise<Detail | null | undefined>;
 }) {
+  const router = useRouter();
   const [baseline, setBaseline] = useState(() => formValues(detail.company));
   const [draft, setDraft] = useState(baseline);
   const [expectedVersion, setExpectedVersion] = useState(detail.version);
@@ -367,6 +370,8 @@ function CompanyCorrectionForm({
       setMemo('');
       setReferenceUrl('');
       setSaved(true);
+      // The page header was rendered on the server with the previous name.
+      if (company.name !== baseline.name) router.refresh();
     } catch (cause) {
       if (
         CombinedGraphQLErrors.is(cause) &&
@@ -414,12 +419,15 @@ function CompanyCorrectionForm({
           <form className="grid gap-5" onSubmit={save}>
             <fieldset className="grid gap-4" disabled={loading || refreshing}>
               <legend className="sr-only">회사 정보</legend>
-              {fieldInput('name')}
-              <div className="grid gap-4 sm:grid-cols-2">
-                {fieldInput('type')}
-                {fieldInput('startAt')}
-              </div>
-              {fieldInput('address')}
+              {fieldRows.map(row =>
+                row.length === 1 ? (
+                  fieldInput(row[0])
+                ) : (
+                  <div key={row.join('-')} className="grid gap-4 sm:grid-cols-2">
+                    {row.map(fieldInput)}
+                  </div>
+                )
+              )}
               <div className="grid gap-4 border-t border-border pt-4">
                 <p className="text-sm font-semibold text-foreground">
                   정정 기록 <span className="font-normal text-muted-foreground">선택</span>

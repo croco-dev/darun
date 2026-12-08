@@ -30,7 +30,7 @@ import {
   getEditorTableError,
 } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
-import { Link } from '@darun/utils-router';
+import { Link, useRouter } from '@darun/utils-router';
 import { useRef, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
 import { MagazineProductPicker, MagazineProductReferenceList } from './MagazineProductPicker';
@@ -101,6 +101,7 @@ function getEditorValues(
 }
 
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
+  const router = useRouter();
   const [values, setValues] = useState(() => getEditorValues(magazine, magazine.adminProductReferences ?? []));
   const [referencesAvailable, setReferencesAvailable] = useState(magazine.adminProductReferences != null);
   const client = useApolloClient();
@@ -205,6 +206,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setValues(next);
+      if (next.title !== saved.title) router.refresh();
       setSaved(next);
       setMessage('매거진을 저장했습니다.');
     } catch (cause) {

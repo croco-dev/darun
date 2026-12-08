@@ -19,6 +19,7 @@ vi.mock('@darun/utils-image-upload', () => ({
 }));
 vi.mock('@darun/utils-router', () => ({
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock('@darun/ui-admin', async original => ({
   ...(await original<Record<string, unknown>>()),

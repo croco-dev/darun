@@ -38,6 +38,9 @@ vi.mock('@darun/utils-apollo-client/server', () => ({
           data: { adminCompanyDetail: { company: { id: 'company-1', name: '테스트 운영사' } } },
         });
       }
+      if (variables?.id === 'forbidden-company') {
+        return Promise.reject(new Error('Access denied'));
+      }
       if (variables?.id === 'nameless-company') {
         return Promise.resolve({ data: { adminCompanyDetail: { company: { id: 'nameless-company', name: '  ' } } } });
       }
@@ -159,6 +162,13 @@ describe('Admin RSC Pages', () => {
     expect(element.props.description).toBe(description);
     expect(vi.mocked(getClient).mock.calls.length).toBeGreaterThan(0);
     expect(vi.mocked(getClient).mock.calls.every(([options]) => !options?.static)).toBe(true);
+  });
+
+  it('이름 조회가 실패하면 상세 화면을 막지 않고 일반 제목으로 돌아간다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const element = await CompanyDetailPage({ params: Promise.resolve({ id: 'forbidden-company' }) });
+    expect(element.props.title).toBe('회사 상세');
+    expect(element.props.children.props.id).toBe('forbidden-company');
   });
 
   it('이름이 비어 있는 회사는 일반 제목으로 돌아간다', async () => {

@@ -28,10 +28,10 @@ export async function getProductBasic(slug: string) {
 
 /** Sub-pages name the target service so an upload never lands on the wrong product unnoticed. */
 export async function getProductSubpage(slug: string, action: string) {
-  const product = await getProductBasic(slug);
+  const name = (await getProductBasic(slug))?.name.trim();
   return {
     title: action,
-    description: product ? `${product.name} · ${product.slug}` : slug,
-    documentTitle: `${action}${product?.name ? ` · ${product.name}` : ''} | 다른 관리자`,
+    description: name ? `${name} · ${slug}` : slug,
+    documentTitle: `${action}${name ? ` · ${name}` : ''} | 다른 관리자`,
   };
 }

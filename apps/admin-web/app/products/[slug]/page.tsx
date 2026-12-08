@@ -24,9 +24,9 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps) {
   const { slug } = await params;
-  const product = await getProductBasic(slug);
+  const name = (await getProductBasic(slug))?.name.trim();
   return {
-    title: product?.name ? `${product.name} | 다른 관리자` : '서비스 상세 | 다른 관리자',
+    title: name ? `${name} | 다른 관리자` : '서비스 상세 | 다른 관리자',
   };
 }
 

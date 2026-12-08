@@ -127,23 +127,27 @@ function LinkedProducts({ products }: { products: LinkedProduct[] }) {
 
 export function CompanyMergeHistory({ receipt }: { receipt: CompanyMergeReceiptFieldsFragment }) {
   return (
-    <AdminPanel className="space-y-4 p-4">
-      <h2 className="text-lg font-semibold">회사 통합 이력</h2>
-      <p>
-        이 회사는{' '}
-        <Link className="underline" href={`/companies/${encodeURIComponent(receipt.targetId)}`}>
-          대표 회사
-        </Link>
-        로 통합되었습니다. 새 서비스는 대표 회사에 연결할 수 있습니다.
-      </p>
-      <p className="break-all text-sm">
-        {new Intl.DateTimeFormat('ko', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(receipt.mergedAt))}{' '}
-        · 관리자 {receipt.actorId}
-      </p>
-      <h3 className="font-medium">통합 전 회사 정보</h3>
-      <CompanyFacts company={receipt.sourceFacts} id={receipt.sourceId} />
-      <h3 className="font-medium">옮긴 서비스 {receipt.movedProducts.length}개</h3>
-      <LinkedProducts products={receipt.movedProducts} />
+    <AdminPanel>
+      <AdminSectionHeader title="회사 통합 이력" />
+      <AdminSectionBody>
+        <p className="text-sm">
+          이 회사는{' '}
+          <Link className="underline" href={`/companies/${encodeURIComponent(receipt.targetId)}`}>
+            대표 회사
+          </Link>
+          로 통합되었습니다. 새 서비스는 대표 회사에 연결할 수 있습니다.
+        </p>
+        <p className="break-all text-sm text-muted-foreground">
+          {new Intl.DateTimeFormat('ko', { dateStyle: 'medium', timeStyle: 'short' }).format(
+            new Date(receipt.mergedAt)
+          )}{' '}
+          · 관리자 {receipt.actorId}
+        </p>
+        <h3 className="text-sm font-semibold text-foreground">통합 전 회사 정보</h3>
+        <CompanyFacts company={receipt.sourceFacts} id={receipt.sourceId} />
+        <h3 className="text-sm font-semibold text-foreground">옮긴 서비스 {receipt.movedProducts.length}개</h3>
+        <LinkedProducts products={receipt.movedProducts} />
+      </AdminSectionBody>
     </AdminPanel>
   );
 }

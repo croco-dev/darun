@@ -9,6 +9,10 @@ import { useRefreshTranslationFreshness } from '../features/llm-jobs/useRefreshT
 import { ProductDetailInfoSection } from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
 import { ProductVisibilityControl } from '../features/products/ProductDetailInfoSection/ProductVisibilityControl';
 
+vi.mock('@darun/utils-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/utils-router')>()),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 vi.mock('@darun/products-feature', async () => ({
   ...(await import('../../../libs/products/feature/src/IndexProductButton/IndexProductButton')),
   useProductContentDraft: () => ({ state: { enabled: true }, refetch: vi.fn() }),
