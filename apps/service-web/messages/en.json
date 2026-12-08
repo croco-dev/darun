@@ -49,6 +49,20 @@
       "webSiteName": "Darun"
     }
   },
+  "ActionDiscovery": {
+    "title": "Product links",
+    "choose": "Choose a link type",
+    "documentation": "Read official docs",
+    "download": "Download",
+    "empty": "No links of this type are listed.",
+    "emptyPage": "There are no links on this page.",
+    "failed": "Could not load the links.",
+    "retry": "Try again",
+    "retrying": "Trying again…",
+    "labeledAction": "{action} · {title}",
+    "firstPage": "First page",
+    "nextPage": "Next page"
+  },
   "Search": {
     "page": {
       "title": "Explore Services",

@@ -9,6 +9,7 @@ export default defineConfig({
     'native-touch-scroll.spec.ts',
     'external-logos.spec.ts',
     'home-product-count.spec.ts',
+    'action-discovery.spec.ts',
     'compare-table.spec.ts',
     'product-section-retry.spec.ts',
   ],

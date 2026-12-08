@@ -1,4 +1,4 @@
-import { ProductLinkRepository } from '@darun/products-domain';
+import type { ProductLinkRepository, ProductLinkRole } from '@darun/products-domain';
 import {
   ProductLink,
   ProductLinkRepositoryToken,
@@ -10,11 +10,13 @@ import {
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import DataLoader from 'dataloader';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm';
 import { groupBy } from 'es-toolkit';
 import { Inject, Service } from 'typedi';
 import { productLinks } from '../entities/ProductLinksSchema';
+import { products } from '../entities/ProductSchema';
 import { beginProductContentWrite } from './productContentSync';
+import { publicProduct } from './publicProduct';
 
 @Service(ProductLinkRepositoryToken)
 export class PostgresqlProductLinkRepository implements ProductLinkRepository {
@@ -61,6 +63,22 @@ export class PostgresqlProductLinkRepository implements ProductLinkRepository {
 
   async findManyByProductId(productId: string): Promise<ProductLink[]> {
     return this.productIdLoader.load(productId);
+  }
+
+  findPublicActionLinks(role: ProductLinkRole, limit: number, after?: string) {
+    return this.db
+      .select({
+        id: productLinks.id,
+        productId: products.id,
+        productName: products.name,
+        title: productLinks.title,
+        url: productLinks.link,
+      })
+      .from(productLinks)
+      .innerJoin(products, eq(products.id, productLinks.productId))
+      .where(and(publicProduct, eq(productLinks.role, role), after == null ? undefined : lt(productLinks.id, after)))
+      .orderBy(desc(productLinks.id))
+      .limit(limit);
   }
 
   updateById(linkId: string, productId: string, modifier: (link: ProductLink) => ProductLink): Promise<ProductLink> {

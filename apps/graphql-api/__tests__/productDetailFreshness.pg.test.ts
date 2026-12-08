@@ -2985,6 +2985,96 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
     });
   });
 
+  it('공개 서비스의 역할별 링크를 페이지로 읽고 삭제·역할 변경·공개 중지를 다음 요청에 반영한다', async () => {
+    const ids = ['action-public', 'action-pause', 'action-draft', 'action-home'];
+    const resolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
+      getProductLinksUseCase: new GetProductLinks(new PostgresqlProductLinkRepository(db)),
+      translationService: new TranslationService(new PostgresqlTranslationRepository(db)),
+    });
+    const server = new ApolloServer({
+      schema: buildSchemaSync({
+        resolvers: [ProductQueryResolver],
+        authChecker: createAuthChecker(),
+        container: { get: () => resolver },
+      }),
+      formatError: (formatted, error) => formatServerError(formatted, error, false),
+    });
+    const query = `query ($role: ProductLinkRole!, $first: Int!, $after: ID, $locale: String!) {
+      productActionLinks(role: $role, first: $first, after: $after, locale: $locale) {
+        links { id productName title url }
+        nextAfter
+      }
+    }`;
+    const read = async (role: string, first = 20, after?: string, locale = 'ko') => {
+      const result = await server.executeOperation({ query, variables: { role, first, after, locale } });
+      if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
+      expect(result.body.singleResult.errors).toBeUndefined();
+      return result.body.singleResult.data?.productActionLinks;
+    };
+    try {
+      await writer`insert into products (id, name, slug, summary, logo_url, published_at)
+        select id, id, id, '', '', case when id = 'action-draft' then null else '2025-01-01'::timestamp end
+        from unnest(${ids}::text[]) as items(id)`;
+      await writer`insert into translations (id, entity_type, entity_id, locale, field, value, source_hash)
+        values ('action-name-en', 'Product', 'action-public', 'en', 'name', 'Draft Studio',
+          ${computeSourceHash('action-public', 'name')})`;
+      await writer`insert into product_links (id, product_id, title, link, role, display_link, icon_url) values
+        ('action-90', 'action-draft', 'Draft', 'https://draft.example/', 'documentation', '', ''),
+        ('action-85', 'action-public', 'User info', 'https://account@docs.example/', 'documentation', '', ''),
+        ('action-80', 'action-public', 'Invalid', 'https://', 'documentation', '', ''),
+        ('action-70', 'action-public', 'API', 'https://docs.example/api?q=one#start', 'documentation', '', ''),
+        ('action-60', 'action-public', 'SDK', 'https://docs.example/sdk', 'documentation', '', ''),
+        ('action-50', 'action-pause', 'Guide', 'https://guide.example/', 'documentation', '', ''),
+        ('action-40', 'action-public', 'Desktop', 'https://files.example/desktop', 'download', '', ''),
+        ('action-30', 'action-home', 'Home', 'https://home.example/', 'official', '', ''),
+        ('action-20', 'action-home', 'Legacy', 'https://legacy.example/', null, '', '')`;
+
+      expect(await read('documentation', 2)).toEqual({
+        links: [
+          { id: 'action-70', productName: 'action-public', title: 'API', url: 'https://docs.example/api?q=one#start' },
+          { id: 'action-60', productName: 'action-public', title: 'SDK', url: 'https://docs.example/sdk' },
+        ],
+        nextAfter: 'action-60',
+      });
+      expect(await read('documentation', 2, 'action-60')).toEqual({
+        links: [{ id: 'action-50', productName: 'action-pause', title: 'Guide', url: 'https://guide.example/' }],
+        nextAfter: null,
+      });
+      expect(await read('download')).toEqual({
+        links: [
+          { id: 'action-40', productName: 'action-public', title: 'Desktop', url: 'https://files.example/desktop' },
+        ],
+        nextAfter: null,
+      });
+
+      expect(await read('documentation', 3, undefined, 'en')).toMatchObject({
+        links: [
+          { id: 'action-70', productName: 'Draft Studio' },
+          { id: 'action-60', productName: 'Draft Studio' },
+          { id: 'action-50', productName: 'action-pause' },
+        ],
+      });
+
+      await writer`delete from product_links where id = 'action-60'`;
+      await writer`update product_links set role = 'download' where id = 'action-70'`;
+      await writer`update products set visibility_paused = true where id = 'action-pause'`;
+      expect(await read('documentation')).toEqual({ links: [], nextAfter: null });
+      expect(await read('download')).toMatchObject({ links: [{ id: 'action-70' }, { id: 'action-40' }] });
+      const unsupported = await server.executeOperation({
+        query,
+        variables: { role: 'official', first: 20, locale: 'ko' },
+      });
+      expect(unsupported.body).toMatchObject({
+        singleResult: { errors: [{ extensions: { code: 'product/invalid-args' } }] },
+      });
+    } finally {
+      await writer`delete from translations where id = 'action-name-en'`;
+      await writer`delete from product_links where product_id = any(${ids}::text[])`;
+      await writer`delete from products where id = any(${ids}::text[])`;
+      await server.stop();
+    }
+  });
+
   describe('랭킹 후보의 실제 투표 수', () => {
     it('최근 7일 공개 랭킹은 투표 시각과 공개 상태로 집계하고 동률을 안정적으로 정렬한다', async () => {
       const ids = ['week-a', 'week-b', 'week-top', 'week-old', 'week-paused', 'week-draft'];
