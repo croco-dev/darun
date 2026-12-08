@@ -313,7 +313,16 @@
       "featureComparisonUnavailable": "Feature comparison is unavailable."
     }
   },
+  "categoryDirectory": {
+    "title": "All categories",
+    "search": "Find a category by its Korean or English name",
+    "empty": "No categories with public services yet.",
+    "noMatch": "No categories match your search."
+  },
   "category": {
+    "tagSubtitle": "Browse public services tagged {tag}.",
+    "tagEmpty": "No services with this tag yet",
+    "tagEmptyDescription": "There are no public services with this tag right now.",
     "empty": "No services in this category yet",
     "emptyDescription": "No services registered in this category yet.",
     "browseAll": "Browse all services",

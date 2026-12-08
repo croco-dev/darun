@@ -4,7 +4,7 @@ import { useApolloClient } from '@apollo/client/react';
 import { Button, buttonVariants } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import type { CategoryDiscoveryCandidateQuery } from '../../../../../../libs/__generated__/graphql';
 
@@ -33,12 +33,17 @@ const readyAction = {
   complete: 'restart',
 } as const;
 
+const subscribeToHydration = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
 export function CategoryDiscovery({ slug }: Readonly<{ slug: string }>) {
   const t = useTranslations('category.discovery');
   const locale = useLocale();
   const client = useApolloClient();
   const headingId = useId();
   const primaryAction = useRef<HTMLButtonElement>(null);
+  const interactive = useSyncExternalStore(subscribeToHydration, getClientSnapshot, getServerSnapshot);
   const inFlight = useRef(false);
   const [result, setResult] = useState<DiscoveryResult>({ state: 'idle' });
   const [requestState, setRequestState] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -103,7 +108,8 @@ export function CategoryDiscovery({ slug }: Readonly<{ slug: string }>) {
         <button
           ref={primaryAction}
           type="button"
-          aria-disabled={loading}
+          disabled={!interactive}
+          aria-disabled={loading || undefined}
           className={buttonVariants({ variant: 'shadow', color: 'secondary' })}
           onClick={advance}
         >

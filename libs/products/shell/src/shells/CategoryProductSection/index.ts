@@ -1,1 +1,1 @@
-export { CategoryProductSection } from './CategoryProductSection';
+export { CategoryProductSection, TagProductSection } from './CategoryProductSection';

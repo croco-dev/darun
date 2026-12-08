@@ -1,0 +1,61 @@
+import { gql } from '@apollo/client';
+import { ContentArea } from '@darun/ui';
+import { Layout } from '@darun/ui-layout';
+import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { redirect } from 'next/navigation';
+import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
+import { getClient } from '../../getServerClient';
+import { CategoryDirectory, type DirectoryCategory } from './CategoryDirectory';
+
+const categoriesQuery = gql`
+  query PublicProductCategoriesOnDirectory {
+    publicProductCategories {
+      id
+      slug
+      labelKo
+      labelEn
+    }
+  }
+`;
+
+const directoryQueryFields = new Set(['publicProductCategories']);
+
+type Props = Readonly<{ params: Promise<{ locale: string }> }>;
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const locale = normalizeLocale((await params).locale);
+  const t = await getTranslations({ locale, namespace: 'categoryDirectory' });
+  return { title: t('title'), alternates: buildAlternates({ locale, pathname: '/categories' }) };
+}
+
+export default async function CategoriesPage({ params }: Props) {
+  const locale = normalizeLocale((await params).locale);
+  const [t, { data }] = await Promise.all([
+    getTranslations({ locale, namespace: 'categoryDirectory' }),
+    getClient({ static: true })
+      .query<{ publicProductCategories: DirectoryCategory[] }>({
+        query: categoriesQuery,
+        fetchPolicy: 'no-cache',
+      })
+      .catch((error: unknown) => {
+        if (getMissingGraphQLFields(error, 'Query', directoryQueryFields)) {
+          redirect(publicPath(locale, '/search/product'));
+        }
+        throw error;
+      }),
+  ]);
+  if (!data) throw new Error('Missing public categories');
+
+  return (
+    <Layout>
+      <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
+        <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">{t('title')}</h1>
+        <CategoryDirectory categories={data.publicProductCategories} />
+      </ContentArea>
+    </Layout>
+  );
+}

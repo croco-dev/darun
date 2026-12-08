@@ -41,6 +41,7 @@ import { Product } from './graphs/Product';
 import { ManualAlternativeDescription, ProductAlternative } from './graphs/ProductAlternativeDescription';
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
 import { ProductConnection } from './graphs/ProductPagination';
+import { PublicProductTag } from './graphs/PublicProductTag';
 import { RecentlyVotedProducts } from './graphs/RecentlyVotedProducts';
 import { RecentProductPage } from './graphs/RecentProductPage';
 import { Screenshot, withAdminScreenshotScope } from './graphs/Screenshot';
@@ -552,6 +553,30 @@ export class ProductQueryResolver {
       limit: limit + 1,
       afterId,
     });
+    return this.productConnection(
+      await this.translateProducts(products, locale, selectsProductDescription(info, ['edges', 'node'])),
+      getTotalCount,
+      limit,
+      after
+    );
+  }
+
+  @Query(() => PublicProductTag, { nullable: true })
+  public publicProductTag(@Arg('id', () => ID) id: string) {
+    return this.productRepository.findPublicProductTag(id);
+  }
+
+  @Query(() => ProductConnection)
+  public async productsByTag(
+    @Arg('tagId', () => ID) tagId: string,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Arg('first', () => Int, { defaultValue: 24 }) first: number,
+    @Arg('after', () => String, { nullable: true }) after?: string,
+    @Info() info?: GraphQLResolveInfo
+  ) {
+    const limit = validateListLimit(first, MAX_LIST_LIMIT);
+    const afterId = after ? Cursor.decode(after, ['id'] as const).id : undefined;
+    const { products, getTotalCount } = await this.productRepository.findPublishedByTagId(tagId, limit + 1, afterId);
     return this.productConnection(
       await this.translateProducts(products, locale, selectsProductDescription(info, ['edges', 'node'])),
       getTotalCount,

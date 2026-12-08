@@ -18,9 +18,9 @@ gql`
   }
 `;
 
-type ProductInformationProps = { slug: string };
+type ProductInformationProps = { slug: string; linkTags?: boolean };
 
-export function useProductInformation({ slug }: ProductInformationProps) {
+export function useProductInformation({ slug, linkTags = true }: ProductInformationProps) {
   const locale = useLocale();
   const { data } = useSuspenseQuery(ProductBySlugOnProductInformationDocument, {
     fetchPolicy: 'network-only',
@@ -28,6 +28,8 @@ export function useProductInformation({ slug }: ProductInformationProps) {
   });
 
   return {
+    locale,
+    linkTags,
     name: data?.productBySlug?.name,
     summary: data?.productBySlug?.summary,
     logoUrl: data?.productBySlug?.logoUrl,

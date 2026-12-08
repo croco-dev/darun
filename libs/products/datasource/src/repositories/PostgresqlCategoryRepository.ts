@@ -8,12 +8,13 @@ import {
   productUpdateFailed,
 } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { asc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, getTableColumns, inArray, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { categories } from '../entities/CategorySchema';
 import { products } from '../entities/ProductSchema';
 import { beginProductContentWrite } from './productContentSync';
 import { lockCategoryMembership } from './productSourceMutex';
+import { publicProduct } from './publicProduct';
 
 const MAX_CATEGORY_OWNERS = 100;
 
@@ -39,11 +40,16 @@ export class PostgresqlCategoryRepository implements CategoryRepository {
       .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
   }
 
-  async findAll(): Promise<Category[]> {
+  async findAll({ withPublishedProducts }: { withPublishedProducts?: boolean } = {}): Promise<Category[]> {
+    const publishedProduct = this.db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(publicProduct, sql`${products.categoryIds}::jsonb @> jsonb_build_array(${categories.id})`));
     return this.db
       .select()
       .from(categories)
-      .orderBy(categories.labelKo)
+      .where(withPublishedProducts ? exists(publishedProduct) : undefined)
+      .orderBy(categories.labelKo, categories.id)
       .then(rows => rows.map(row => this.mapper(row)));
   }
 

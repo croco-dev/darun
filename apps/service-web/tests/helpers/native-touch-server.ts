@@ -20,7 +20,7 @@ const nativeTouchProduct = {
   tags: Array.from({ length: 8 }, (_, index) => ({
     __typename: 'Tag',
     id: `touch-tag-${index}`,
-    name: `Tag ${index}`,
+    name: index === 0 ? '생산성' : `Tag ${index}`,
   })),
   screenshots,
   features: [
@@ -53,6 +53,7 @@ const homeScenarios = [
   'count-positive',
   'category-error',
   'archive-legacy',
+  'discovery-legacy',
   'archive-unavailable',
 ] as const;
 let homeScenario: (typeof homeScenarios)[number] | 'count-error' = 'count-positive';
@@ -93,6 +94,18 @@ const discoveryCategories = [
   designCategory,
   { __typename: 'Category', id: 'empty', slug: 'empty-tools', labelKo: '빈 카테고리', labelEn: 'Empty category' },
 ];
+const directoryCategories = [
+  homeCategory,
+  designCategory,
+  ...Array.from({ length: 8 }, (_, index) => ({
+    __typename: 'Category',
+    id: `directory-id-${index + 3}`,
+    slug: `directory-${index + 3}`,
+    labelKo: `분류 ${index + 3}`,
+    labelEn: `Category ${index + 3}`,
+  })),
+];
+const canonicalFixtureTag = { __typename: 'PublicProductTag', id: 'touch-tag-0', name: '생산성' };
 const homeRecentProduct = { ...nativeTouchProduct, id: 'home-recent', slug: 'recent-fixture', name: 'Recent Fixture' };
 const compareProduct = {
   ...nativeTouchProduct,
@@ -462,6 +475,54 @@ createServer((request, response) => {
       }
       return;
     }
+    if (homeScenario === 'discovery-legacy') {
+      let missingField: string | undefined;
+      if (operationName === 'PublicProductCategoriesOnDirectory') missingField = 'publicProductCategories';
+      if (operationName === 'PublicProductTagOnTagPage') missingField = 'publicProductTag';
+      if (missingField) {
+        response.writeHead(400).end(
+          JSON.stringify({
+            errors: [
+              {
+                message: `Cannot query field "${missingField}" on type "Query".`,
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          })
+        );
+        return;
+      }
+    }
+    if (operationName === 'PublicProductCategoriesOnDirectory') {
+      response.end(JSON.stringify({ data: { publicProductCategories: directoryCategories } }));
+      return;
+    }
+    if (operationName === 'PublicProductTagOnTagPage') {
+      const id = variables?.id;
+      const tag = id === canonicalFixtureTag.id || id === 'tag-alias-fixture' ? canonicalFixtureTag : null;
+      response.end(JSON.stringify({ data: { publicProductTag: tag } }));
+      return;
+    }
+    if (operationName === 'ProductsByTagOnSection') {
+      const after = variables?.after;
+      if (variables?.tagId !== canonicalFixtureTag.id || (after != null && after !== 'tag-next')) {
+        response.end(JSON.stringify({ errors: [{ message: 'Unexpected tag ID or pagination cursor' }] }));
+        return;
+      }
+      const node = after ? homeRecentProduct : nativeTouchProduct;
+      response.end(
+        JSON.stringify({
+          data: {
+            productsByTag: {
+              totalCount: 2,
+              edges: [{ node }],
+              pageInfo: { hasNextPage: !after, endCursor: after ? 'tag-last' : 'tag-next' },
+            },
+          },
+        })
+      );
+      return;
+    }
     if (operationName === 'CategoriesOnCategoryNavigationSection') {
       response.end(
         JSON.stringify(
@@ -581,7 +642,9 @@ createServer((request, response) => {
                 : product,
           searchProducts: searchResults,
           categories: [],
-          categoryBySlug: discoveryCategories.find(category => category.slug === variables?.slug) ?? null,
+          categoryBySlug:
+            [...discoveryCategories, ...directoryCategories].find(category => category.slug === variables?.slug) ??
+            null,
           productsByCategory:
             variables?.slug === 'empty-tools'
               ? { ...homeCategoryProducts, totalCount: 0, edges: [] }
