@@ -15,7 +15,7 @@ import {
   PublishMagazineOnAdminEditorDocument,
   type MagazineOnAdminEditorQuery,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
+import { Button, Chip } from '@darun/ui';
 import {
   AdminActions,
   AdminConfirmDialog,
@@ -317,7 +317,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       className="flex flex-col gap-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-foreground">{publishedAt ? '발행됨' : '초안(미발행)'}</p>
+        <Chip color={publishedAt ? 'success' : 'filledGray'}>{publishedAt ? '발행됨' : '초안(미발행)'}</Chip>
         {publishedAt && (
           <a
             href={`https://darun.io/ko/magazines/${encodeURIComponent(magazine.slug)}`}
@@ -364,6 +364,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           <AdminInput
             ref={backgroundInput}
             type="file"
+            className="py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground hover:file:bg-dark-150"
             accept={MAGAZINE_BACKGROUND_FILE_ACCEPT}
             disabled={coverControlsDisabled}
             onChange={event => {
@@ -375,8 +376,9 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         </AdminField>
         {values.backgroundImageUrl && (
           <Button
-            variant="contained"
-            color="secondary"
+            variant="text"
+            color="danger"
+            size="sm"
             type="button"
             disabled={coverControlsDisabled}
             onClick={removeBackground}
@@ -507,7 +509,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           )}
         </section>
       )}
-      <AdminActions>
+      <AdminActions className="sticky bottom-0 z-10 -mx-5 -mb-4 rounded-b-card border-t border-border bg-background/95 px-5 py-3 backdrop-blur-sm">
         <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={!!busy}>
           목록
         </Button>
@@ -589,7 +591,7 @@ export function MagazineEditSection({ slug }: { slug: string }) {
   else if (!data?.tempMagazineBySlug) content = <AdminEmptyState title="매거진을 찾을 수 없습니다." />;
   else content = <MagazineEditor key={data.tempMagazineBySlug.id} magazine={data.tempMagazineBySlug} />;
   return (
-    <AdminPanel>
+    <AdminPanel className="max-w-4xl">
       <AdminSectionBody>{content}</AdminSectionBody>
     </AdminPanel>
   );

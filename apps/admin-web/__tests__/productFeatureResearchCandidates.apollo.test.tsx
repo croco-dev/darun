@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductFeatureResearchPanel } from '../features/products/ProductDetailFeatureSection/ProductFeatureResearchPanel';
 
-vi.mock('@darun/ui-admin', () => ({
+vi.mock('@darun/ui-admin', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/ui-admin')>()),
   AdminPanel: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   AdminSectionBody: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   AdminSectionHeader: ({ title }: { title: string }) => <h2>{title}</h2>,

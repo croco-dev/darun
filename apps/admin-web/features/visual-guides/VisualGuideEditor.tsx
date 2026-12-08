@@ -11,7 +11,7 @@ import {
   type VisualGuideEditorScreenshotFragment,
   VisualGuideEditorScreenshotFragmentDoc,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
+import { ArrowDown, ArrowUp, Button, Chip } from '@darun/ui';
 import {
   AdminConfirmDialog,
   AdminField,
@@ -187,12 +187,13 @@ function GuideForm({ guide }: { guide?: Guide }) {
 
   return (
     <div className="space-y-4">
-      <AdminPanel className="space-y-4 p-4 sm:p-6">
-        <p className="text-sm text-muted-foreground">
-          {published
-            ? '발행됨. 변경 내용을 저장하면 공개 자료집에 바로 반영됩니다.'
-            : '초안. 미리보기에서 발행할 수 있습니다.'}
-        </p>
+      <AdminPanel className="max-w-4xl space-y-4 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <Chip color={published ? 'success' : 'filledGray'}>{published ? '발행됨' : '초안'}</Chip>
+          <span>
+            {published ? '변경 내용을 저장하면 공개 자료집에 바로 반영됩니다.' : '미리보기에서 발행할 수 있습니다.'}
+          </span>
+        </div>
         {published && (
           <p className="break-words text-sm">
             공개 주소 경로 <code>/guides/{slug}</code>
@@ -259,12 +260,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
             {preview ? '편집으로 돌아가기' : '미리보기'}
           </Button>
           {!preview && (
-            <Button
-              color="secondary"
-              variant="contained"
-              disabled={busy || !canSave}
-              onClick={() => void submit(false)}
-            >
+            <Button variant="contained" disabled={busy || !canSave} onClick={() => void submit(false)}>
               {saving ? '저장 중' : published ? '변경 내용 저장' : '초안 저장'}
             </Button>
           )}
@@ -279,8 +275,8 @@ function GuideForm({ guide }: { guide?: Guide }) {
           )}
           {published && (
             <Button
-              variant="base"
-              color="secondary"
+              variant="text"
+              color="danger"
               disabled={busy}
               onClick={() => {
                 clearFeedback();
@@ -355,7 +351,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
                   <li key={item.screenshotId} className="flex gap-3 py-4">
                     {screenshot && (
                       <img
-                        className="h-20 w-16 shrink-0 rounded object-contain"
+                        className="h-40 w-28 shrink-0 rounded-lg border border-border bg-muted object-contain"
                         src={screenshot.imageUrl}
                         alt={screenshot.imageAlt}
                         loading="lazy"
@@ -395,27 +391,30 @@ function GuideForm({ guide }: { guide?: Guide }) {
                       </AdminField>
                       <div className="flex flex-wrap gap-2">
                         <Button
-                          variant="contained"
+                          variant="text"
                           color="secondary"
                           size="sm"
                           aria-label={`${label} 위로 이동`}
+                          title="위로 이동"
                           disabled={busy || index === 0}
                           onClick={() => move(index, -1)}
                         >
-                          위로
-                        </Button>
-                        <Button
-                          variant="contained"
-                          color="secondary"
-                          size="sm"
-                          aria-label={`${label} 아래로 이동`}
-                          disabled={busy || index === items.length - 1}
-                          onClick={() => move(index, 1)}
-                        >
-                          아래로
+                          <ArrowUp size={16} aria-hidden="true" />
                         </Button>
                         <Button
                           variant="text"
+                          color="secondary"
+                          size="sm"
+                          aria-label={`${label} 아래로 이동`}
+                          title="아래로 이동"
+                          disabled={busy || index === items.length - 1}
+                          onClick={() => move(index, 1)}
+                        >
+                          <ArrowDown size={16} aria-hidden="true" />
+                        </Button>
+                        <Button
+                          variant="text"
+                          color="danger"
                           size="sm"
                           aria-label={`${label} 제외`}
                           disabled={busy}

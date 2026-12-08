@@ -1055,33 +1055,35 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
                   />
                 )}
-                {product?.id &&
-                  currentRows.has(screenshot.id) &&
-                  editingId !== screenshot.id &&
-                  replacingId !== screenshot.id && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {product?.id &&
+                    currentRows.has(screenshot.id) &&
+                    editingId !== screenshot.id &&
+                    replacingId !== screenshot.id && (
+                      <button
+                        type="button"
+                        disabled={replacingId !== null || deletingId !== null}
+                        data-replace-image={screenshot.id}
+                        onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
+                        className="min-h-8 rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                      >
+                        이미지 교체 및 기록
+                      </button>
+                    )}
+                  {product?.id && currentRows.has(screenshot.id) && (
                     <button
                       type="button"
-                      disabled={replacingId !== null || deletingId !== null}
-                      data-replace-image={screenshot.id}
-                      onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
-                      className="mt-1 min-h-8 self-start rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                      disabled={textEdit?.slug === slug || deletingId !== null}
+                      onClick={event => {
+                        textEditTrigger.current = event.currentTarget;
+                        setTextEdit({ id: screenshot.id, productId: product.id, slug });
+                      }}
+                      className="min-h-8 rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
                     >
-                      이미지 교체 및 기록
+                      화면 속 문구 편집
                     </button>
                   )}
-                {product?.id && currentRows.has(screenshot.id) && (
-                  <button
-                    type="button"
-                    disabled={textEdit?.slug === slug || deletingId !== null}
-                    onClick={event => {
-                      textEditTrigger.current = event.currentTarget;
-                      setTextEdit({ id: screenshot.id, productId: product.id, slug });
-                    }}
-                    className="mt-1 min-h-8 self-start rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-                  >
-                    화면 속 문구 편집
-                  </button>
-                )}
+                </div>
               </li>
             ))}
           </ol>

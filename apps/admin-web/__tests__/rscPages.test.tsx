@@ -1,3 +1,4 @@
+import { getClient } from '@darun/utils-apollo-client/server';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import LoginPage from '../app/auth/login/page';
@@ -54,6 +55,7 @@ describe('Admin RSC Pages', () => {
   });
 
   it('ProductDetailPage is an async Server Component rendering product detail with backHref and generateMetadata', async () => {
+    vi.mocked(getClient).mockClear();
     const meta = await generateMetadata({
       params: Promise.resolve({ slug: 'test-product' }),
     });
@@ -63,8 +65,11 @@ describe('Admin RSC Pages', () => {
       params: Promise.resolve({ slug: 'test-product' }),
     });
     expect(React.isValidElement(element)).toBe(true);
-    expect(element.props.title).toBe('테스트 서비스 상세');
+    expect(element.props.title).toBe('테스트 서비스');
+    expect(element.props.description).toBe('서비스 상세');
     expect(element.props.backHref).toBe('/products');
+    // The detail query is admin-only, so the lookup must send the signed-in admin's token.
+    expect(vi.mocked(getClient).mock.calls.every(([options]) => !options?.static)).toBe(true);
   });
 
   it('names the target service on a product sub page and in its document title', async () => {
@@ -120,6 +125,7 @@ describe('Admin RSC Pages', () => {
   it('opens the magazine editor for the awaited query slug', async () => {
     const element = await MagazineEditPage({ searchParams: Promise.resolve({ slug: 'saved-draft' }) });
     expect(element.props.backHref).toBe('/magazines');
+    expect(element.props.title).toBe('매거진 편집');
     expect(element.props.children.props.slug).toBe('saved-draft');
     expect(element.props.children.key).toBe('saved-draft');
   });
