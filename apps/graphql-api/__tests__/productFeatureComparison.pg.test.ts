@@ -153,6 +153,102 @@ suite('admin feature comparison through Apollo and PostgreSQL', () => {
     return result.body.singleResult;
   }
 
+  it('discovers public products by explicitly mapped active features, with pagination by product', async () => {
+    const created = await run(createCriterion, { input: criterionText });
+    const criterion = (created.data?.['adminCreateComparisonCriterion'] as { id: string }).id;
+    await client`insert into product_comparison_criteria (id, label_ko, label_en, definition_ko, definition_en)
+      values ('private-only', '비공개', 'Private only', '비공개 기준', 'Private criterion'),
+      ('archived-only', '보관', 'Archived', '보관 기준', 'Archived criterion'),
+      ('empty', '미연결', 'Unmapped', '미연결 기준', 'Unmapped criterion'),
+      ('export', '내보내기', 'Export', '파일로 내려받기', 'Download as a file')`;
+    await client`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused)
+      values ('draft', 'draft', 'Draft', '', '', null, false),
+      ('paused', 'paused', 'Paused', '', '', now(), true),
+      ('unmapped', 'unmapped', 'Unmapped', '', '', now(), false)`;
+    await client`insert into product_features (id, product_id, name, emoji, archived_at) values
+      ('draft-feature', 'draft', '활동 로그', 'A', null),
+      ('paused-feature', 'paused', '활동 로그', 'A', null),
+      ('unmapped-feature', 'unmapped', '활동 로그', 'A', null),
+      ('export-feature', 'product-a', 'PDF 다운로드', 'P', null),
+      ('archived-feature', 'product-a', '보관된 기능', 'A', now()),
+      ('other-archived', 'product-b', '보관된 기능', 'A', now()),
+      ('private-feature', 'draft', '활동 로그', 'A', null)`;
+    await client`insert into product_feature_comparison_links (feature_id, criterion_id, version) values
+      ('feature-a', ${criterion}, 1), ('feature-aa', ${criterion}, 1), ('feature-b', ${criterion}, 1),
+      ('draft-feature', ${criterion}, 1), ('paused-feature', ${criterion}, 1), ('archived-feature', ${criterion}, 1),
+      ('other-archived', 'archived-only', 1), ('private-feature', 'private-only', 1),
+      ('export-feature', 'export', 1)`;
+
+    const query = `query($criterion: ID!, $after: ID, $locale: String!) {
+      publicFeatureCriteria { id labelKo labelEn definitionKo definitionEn }
+      productsByFeatureCriterion(criterionId: $criterion, first: 1, after: $after, locale: $locale) {
+        products { id slug name features { id name summary } }
+        nextAfter
+      }
+    }`;
+    const first = await run(query, { criterion, locale: 'en' }, false);
+    expect(first.errors).toBeUndefined();
+    expect(first.data?.['publicFeatureCriteria']).toHaveLength(2);
+    expect(first.data).toEqual({
+      publicFeatureCriteria: expect.arrayContaining([
+        { id: criterion, ...criterionText },
+        {
+          id: 'export',
+          labelKo: '내보내기',
+          labelEn: 'Export',
+          definitionKo: '파일로 내려받기',
+          definitionEn: 'Download as a file',
+        },
+      ]),
+      productsByFeatureCriterion: {
+        products: [
+          {
+            id: 'product-a',
+            slug: 'product-a',
+            name: 'Editor',
+            features: [
+              { id: 'feature-a', name: 'Activity log', summary: 'Named edits' },
+              { id: 'feature-aa', name: '이전 문서 복원', summary: null },
+            ],
+          },
+        ],
+        nextAfter: 'product-a',
+      },
+    });
+    const second = await run(query, { criterion, locale: 'ko', after: 'product-a' }, false);
+    expect(second.errors).toBeUndefined();
+    expect(second.data?.['productsByFeatureCriterion']).toEqual({
+      products: [
+        {
+          id: 'product-b',
+          slug: 'product-b',
+          name: 'Workspace',
+          features: [{ id: 'feature-b', name: '스냅샷', summary: '매일 문서 상태를 저장' }],
+        },
+      ],
+      nextAfter: null,
+    });
+    const hidden = await run(query, { criterion: 'private-only', locale: 'ko' }, false);
+    expect(hidden.errors).toBeUndefined();
+    expect(hidden.data?.['productsByFeatureCriterion']).toEqual({ products: [], nextAfter: null });
+    await client`update products set visibility_paused = true where id in ('product-a', 'product-b')`;
+    const paused = await run(query, { criterion, locale: 'ko' }, false);
+    expect(paused.errors).toBeUndefined();
+    expect(paused.data).toEqual({
+      publicFeatureCriteria: [],
+      productsByFeatureCriterion: { products: [], nextAfter: null },
+    });
+  });
+
+  it('returns a scoped client error for an unsupported discovery page', async () => {
+    const result = await run(
+      'query { productsByFeatureCriterion(criterionId: "history", first: 51) { nextAfter } }',
+      {},
+      false
+    );
+    expect(result.errors?.map(error => error.extensions?.code)).toEqual(['product-comparison/invalid-discovery-args']);
+  });
+
   it('returns only public manual alternatives with an active shared criterion', async () => {
     await client`insert into products (id, slug, name, summary, logo_url, published_at)
       values ('unrelated', 'unrelated', 'Different', '', '', now()),

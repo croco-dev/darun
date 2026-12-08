@@ -57,6 +57,9 @@ const homeScenarios = [
   'archive-unavailable',
   'actions-empty',
   'actions-unavailable',
+  'features-empty',
+  'features-unavailable',
+  'features-ended',
 ] as const;
 let homeScenario: (typeof homeScenarios)[number] | 'count-error' = 'count-positive';
 const heldProductCounts = new Set<ServerResponse>();
@@ -170,6 +173,17 @@ function linkedCompareProduct(slug: string | undefined, locale: string | undefin
     name: left ? 'Linked Editor' : 'Linked Workspace',
     voteCount: 7,
     featureComparison: left ? [history, exportCriterion] : [history, review],
+  };
+}
+
+function discoveryProduct(slug: string, locale: string, criterionId: string) {
+  const { id, name, featureComparison } = linkedCompareProduct(slug, locale);
+  return {
+    id,
+    slug,
+    name,
+    __typename: 'ProductForFeatureCriterion',
+    features: featureComparison?.find(row => row.criterionId === criterionId)?.features ?? [],
   };
 }
 
@@ -489,6 +503,57 @@ createServer((request, response) => {
                   nextAfter: 'docs-b',
                 };
       response.end(JSON.stringify({ data: { productActionLinks: page } }));
+      return;
+    }
+    if (operationName === 'FeatureCriteriaOnDiscovery') {
+      if (homeScenario === 'features-unavailable') {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture criteria unavailable' }] }));
+        return;
+      }
+      const label = (criterionId: string, locale: string) => {
+        const slug = criterionId === 'review' ? 'linked-workspace' : 'linked-editor';
+        return linkedCompareProduct(slug, locale).featureComparison?.find(row => row.criterionId === criterionId);
+      };
+      const publicFeatureCriteria =
+        homeScenario === 'features-empty'
+          ? []
+          : ['history', 'export', 'review'].map(id => ({
+              id,
+              __typename: 'PublicFeatureCriterion',
+              labelKo: label(id, 'ko')?.label,
+              labelEn: label(id, 'en')?.label,
+              definitionKo: label(id, 'ko')?.definition,
+              definitionEn: label(id, 'en')?.definition,
+            }));
+      response.end(JSON.stringify({ data: { publicFeatureCriteria } }));
+      return;
+    }
+    if (operationName === 'ProductsByFeatureOnDiscovery') {
+      const { criterionId, locale, after } = variables;
+      const editor = discoveryProduct('linked-editor', locale, criterionId);
+      const workspace = discoveryProduct('linked-workspace', locale, criterionId);
+      const products =
+        criterionId === 'history'
+          ? after
+            ? after === 'history-editor-23' && homeScenario !== 'features-ended'
+              ? [workspace]
+              : []
+            : [
+                editor,
+                ...Array.from({ length: 23 }, (_, index) => ({
+                  ...editor,
+                  id: `history-editor-${index + 1}`,
+                  slug: `history-editor-${index + 1}`,
+                  name: `History Editor ${index + 1}`,
+                })),
+              ]
+          : [editor, workspace].filter(product => product.features.length > 0);
+      const nextAfter = criterionId === 'history' && !after ? (products.at(-1)?.id ?? null) : null;
+      response.end(
+        JSON.stringify({
+          data: { productsByFeatureCriterion: { __typename: 'FeatureCriterionProductPage', products, nextAfter } },
+        })
+      );
       return;
     }
     if (operationName === 'ProductsCountOnHomePage') {

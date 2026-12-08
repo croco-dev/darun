@@ -13,6 +13,7 @@ import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
 import { getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale } from '../../../../../lib/seo/url';
 import { getClient } from '../../../../getServerClient';
+import { FeatureComparisonAnchor } from './FeatureComparisonAnchor';
 
 const productsQuery = gql`
   query ProductsForCompare($slug1: String!, $slug2: String!, $locale: String!) {
@@ -150,6 +151,7 @@ export default async function ComparePage({ params }: Props) {
     name1: product1.name,
     name2: product2.name,
   });
+  const comparisonHeadingId = 'comparison-heading';
   const isKo = locale === 'ko';
   // Rows where neither product has a value carry no comparison, so they are left out.
   const rows: Array<{ field: string; label: string; values: readonly [React.ReactNode, React.ReactNode] }> = [
@@ -194,7 +196,14 @@ export default async function ComparePage({ params }: Props) {
               },
             ]}
           />
-          <PageHeading title={compareTitle} />
+          <PageHeading
+            id={comparisonHeadingId}
+            tabIndex={-1}
+            role="group"
+            aria-label={compareTitle}
+            className="scroll-mt-36 md:scroll-mt-24"
+            title={compareTitle}
+          />
 
           <Suspense fallback={null}>
             <ComparisonAlternatives
@@ -269,6 +278,7 @@ export default async function ComparePage({ params }: Props) {
               ))}
             </tbody>
           </table>
+          <FeatureComparisonAnchor key={`${product1.id}:${product2.id}`} fallbackId={comparisonHeadingId} />
           {featureRows === null && (
             <p role="status" className="text-sm text-muted-foreground">
               {t('table.featureComparisonUnavailable')}
@@ -346,9 +356,10 @@ function CompareRow({
     >
       <th
         id={rowHeaderId}
+        tabIndex={field.startsWith('feature-') ? -1 : undefined}
         role="rowheader"
         scope="row"
-        className="break-words text-left text-xs font-bold tracking-tight text-muted-foreground [word-break:keep-all] md:col-span-2"
+        className="scroll-mt-36 break-words text-left text-xs font-bold tracking-tight text-muted-foreground [word-break:keep-all] target:text-foreground md:col-span-2 md:scroll-mt-24"
       >
         {label}
         {description && <span className="mt-1 block font-normal [overflow-wrap:anywhere]">{description}</span>}

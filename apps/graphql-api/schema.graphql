@@ -785,6 +785,11 @@ type FeatureComparisonLink {
   version: Int!
 }
 
+type FeatureCriterionProductPage {
+  nextAfter: ID
+  products: [ProductForFeatureCriterion!]!
+}
+
 type FeatureScreenshot {
   id: ID!
   imageAlt: String!
@@ -1266,6 +1271,13 @@ input ProductFlowStepInput {
   screenshotId: ID!
 }
 
+type ProductForFeatureCriterion {
+  features: [ComparedProductFeature!]!
+  id: ID!
+  name: String!
+  slug: String!
+}
+
 enum ProductLinkRole {
   documentation
   download
@@ -1328,6 +1340,14 @@ type ProductResearchSupplement {
 type ProductResearchSupplementWorkspace {
   jobs: [ProductResearchSupplement!]!
   parentJobId: ID!
+}
+
+type PublicFeatureCriterion {
+  definitionEn: String!
+  definitionKo: String!
+  id: ID!
+  labelEn: String!
+  labelKo: String!
 }
 
 type PublicProductTag {
@@ -1436,8 +1456,10 @@ type Query {
   productResearchJob(id: String!): ProductResearchJob
   productResearchSupplements(parentJobId: ID!): ProductResearchSupplementWorkspace!
   productsByCategory(after: String, first: Int! = 24, locale: String! = "ko", slug: String!): ProductConnection!
+  productsByFeatureCriterion(after: ID, criterionId: ID!, first: Int!, locale: String! = "ko"): FeatureCriterionProductPage!
   productsByTag(after: String, first: Int! = 24, locale: String! = "ko", tagId: ID!): ProductConnection!
   productsCount: Int!
+  publicFeatureCriteria: [PublicFeatureCriterion!]!
   publicProductCategories: [Category!]!
   publicProductTag(id: ID!): PublicProductTag
   publishedMagazines(after: String, featuredProductId: ID, first: Int): PublishedMagazineConnection!
