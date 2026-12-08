@@ -42,6 +42,26 @@
       "webSiteName": "다른(darun)"
     }
   },
+  "FeatureDiscovery": {
+    "title": "기능으로 서비스 찾기",
+    "choose": "비교 기준",
+    "placeholder": "필요한 기능 선택",
+    "showProducts": "서비스 보기",
+    "noCriteria": "등록된 기능 기준이 없습니다.",
+    "noLongerAvailable": "이 기준으로 볼 수 있는 서비스가 없습니다.",
+    "noProducts": "이 기준에 연결된 공개 서비스가 없습니다.",
+    "failed": "기능 탐색 정보를 불러오지 못했습니다.",
+    "failedMore": "다음 서비스를 불러오지 못했습니다.",
+    "noMore": "더 표시할 서비스가 없습니다.",
+    "retry": "다시 시도",
+    "retrying": "다시 불러오는 중",
+    "loadMore": "서비스 더 보기",
+    "loadingMore": "서비스 불러오는 중",
+    "select": "비교 선택",
+    "selectProduct": "{name} 비교 선택",
+    "selectedCount": "비교할 서비스 {count}/2개 선택",
+    "compare": "두 서비스 비교하기"
+  },
   "ActionDiscovery": {
     "title": "서비스 링크",
     "choose": "링크 유형 선택",

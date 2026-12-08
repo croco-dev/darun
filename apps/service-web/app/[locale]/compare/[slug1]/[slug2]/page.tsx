@@ -348,7 +348,7 @@ function CompareRow({
         id={rowHeaderId}
         role="rowheader"
         scope="row"
-        className="break-words text-left text-xs font-bold tracking-tight text-muted-foreground [word-break:keep-all] md:col-span-2"
+        className="scroll-mt-36 break-words text-left text-xs font-bold tracking-tight text-muted-foreground [word-break:keep-all] target:text-foreground md:col-span-2 md:scroll-mt-24"
       >
         {label}
         {description && <span className="mt-1 block font-normal [overflow-wrap:anywhere]">{description}</span>}

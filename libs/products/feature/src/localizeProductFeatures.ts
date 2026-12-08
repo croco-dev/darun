@@ -2,7 +2,7 @@ import type { TranslationService } from '@darun/translation-domain';
 
 export async function localizeProductFeatures<Feature extends { id: string; name: string; summary?: string | null }>(
   translationService: TranslationService,
-  productId: string,
+  lookupId: string,
   locale: 'ko' | 'en',
   features: Feature[]
 ) {
@@ -31,7 +31,7 @@ export async function localizeProductFeatures<Feature extends { id: string; name
           : feature.summary,
     }));
   } catch (error) {
-    console.error('Product feature translations lookup failed', productId, error);
+    console.error('Product feature translations lookup failed', lookupId, error);
     return features;
   }
 }

@@ -51,6 +51,9 @@ async function HomeHeroHeadline({
 
 export const dynamic = 'force-dynamic';
 
+const homeDiscoveryLinkClass =
+  'inline-flex min-h-11 items-center rounded-lg border border-dark-150 px-4 py-2 text-sm font-semibold text-dark-900 hover:bg-surface-50 focus-visible:ring-2 focus-visible:ring-dark-700';
+
 type HomePageProps = {
   params: Promise<{ locale: string }>;
 };
@@ -116,9 +119,10 @@ export default async function HomePage({ params }: HomePageProps) {
   const { locale } = await params;
   const currentLocale = normalizeLocale(locale);
   const isKo = currentLocale === 'ko';
-  const [t, actions] = await Promise.all([
+  const [t, actions, featureDiscovery] = await Promise.all([
     getTranslations({ locale: currentLocale, namespace: 'Main.hero' }),
     getTranslations({ locale: currentLocale, namespace: 'ActionDiscovery' }),
+    getTranslations({ locale: currentLocale, namespace: 'FeatureDiscovery' }),
   ]);
   const fallbackHeadline = t('headlineWithoutCount');
 
@@ -137,18 +141,23 @@ export default async function HomePage({ params }: HomePageProps) {
           <CategoryNavigationSection />
         </Suspense>
         <SectionWrapper background="white" spacing="sm">
-          <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
-            {(['documentation', 'download'] as const).map(role => (
-              <Link
-                key={role}
-                href={{ pathname: '/actions', query: { role } }}
-                prefetch={false}
-                className="inline-flex min-h-11 items-center rounded-lg border border-dark-150 px-4 py-2 text-sm font-semibold text-dark-900 hover:bg-surface-50 focus-visible:ring-2 focus-visible:ring-dark-700"
-              >
-                {actions(role)}
-              </Link>
-            ))}
-          </nav>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/feature-discovery" prefetch={false} className={homeDiscoveryLinkClass}>
+              {featureDiscovery('title')}
+            </Link>
+            <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
+              {(['documentation', 'download'] as const).map(role => (
+                <Link
+                  key={role}
+                  href={{ pathname: '/actions', query: { role } }}
+                  prefetch={false}
+                  className={homeDiscoveryLinkClass}
+                >
+                  {actions(role)}
+                </Link>
+              ))}
+            </nav>
+          </div>
         </SectionWrapper>
         <Suspense fallback={<TrendingProductSkeleton />}>
           <TrendingProductSection />

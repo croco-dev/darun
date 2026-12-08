@@ -50,6 +50,26 @@
       "webSiteName": "Darun"
     }
   },
+  "FeatureDiscovery": {
+    "title": "Find services by feature",
+    "choose": "Comparison criterion",
+    "placeholder": "Choose a feature",
+    "showProducts": "Show services",
+    "noCriteria": "No feature criteria are listed.",
+    "noLongerAvailable": "No services are available for this criterion.",
+    "noProducts": "No public services are linked to this criterion.",
+    "failed": "Could not load feature discovery.",
+    "failedMore": "Could not load more services.",
+    "noMore": "There are no more services to show.",
+    "retry": "Try again",
+    "retrying": "Trying again",
+    "loadMore": "Show more services",
+    "loadingMore": "Loading services",
+    "select": "Select to compare",
+    "selectProduct": "Select to compare {name}",
+    "selectedCount": "{count}/2 services selected",
+    "compare": "Compare two services"
+  },
   "ActionDiscovery": {
     "title": "Product links",
     "choose": "Choose a link type",

@@ -5,8 +5,8 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '../../../i18n/navigation';
 import { buildAlternates, normalizeLocale } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
+import { RefreshPageButton } from '../RefreshPageButton';
 import { productActionLinks } from './query';
-import { RetryActionLinks } from './RetryActionLinks';
 
 const roles = ['documentation', 'download'] as const;
 const pageSize = 24;
@@ -60,7 +60,7 @@ export default async function ActionDiscoveryPage({ params, searchParams }: Prop
         {!page ? (
           <div className="flex flex-col items-start gap-2">
             <p role="status">{t('failed')}</p>
-            <RetryActionLinks label={t('retry')} pendingLabel={t('retrying')} />
+            <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
           </div>
         ) : (
           <>

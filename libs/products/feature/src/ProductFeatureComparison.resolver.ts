@@ -1,6 +1,7 @@
 import {
   comparisonLinkRequired,
   ManageComparisonCriteria,
+  invalidFeatureDiscoveryArgs,
   ProductFeatureComparisonStoreToken,
   type ProductFeatureComparisonStore,
 } from '@darun/products-domain';
@@ -103,6 +104,48 @@ class ComparedProductFeature {
   summary?: string | null;
 }
 
+@ObjectType('PublicFeatureCriterion')
+class PublicFeatureCriterion {
+  @Field(() => ID)
+  id: string;
+
+  @Field(() => String)
+  labelKo: string;
+
+  @Field(() => String)
+  labelEn: string;
+
+  @Field(() => String)
+  definitionKo: string;
+
+  @Field(() => String)
+  definitionEn: string;
+}
+
+@ObjectType('ProductForFeatureCriterion')
+class ProductForFeatureCriterionGraph {
+  @Field(() => ID)
+  id: string;
+
+  @Field(() => String)
+  name: string;
+
+  @Field(() => String)
+  slug: string;
+
+  @Field(() => [ComparedProductFeature])
+  features: ComparedProductFeature[];
+}
+
+@ObjectType('FeatureCriterionProductPage')
+class FeatureCriterionProductPage {
+  @Field(() => [ProductForFeatureCriterionGraph])
+  products: ProductForFeatureCriterionGraph[];
+
+  @Field(() => ID, { nullable: true })
+  nextAfter: string | null;
+}
+
 @ObjectType('ProductFeatureComparison')
 class ProductFeatureComparisonGraph {
   @Field(() => ID)
@@ -127,6 +170,54 @@ export class ProductFeatureComparisonResolver {
     private readonly translationService: TranslationService,
     private readonly alternatives: GetAlternativeProducts
   ) {}
+
+  @Query(() => [PublicFeatureCriterion], { name: 'publicFeatureCriteria' })
+  publicFeatureCriteria() {
+    return this.store.listPublicCriteria();
+  }
+
+  @Query(() => FeatureCriterionProductPage, { name: 'productsByFeatureCriterion' })
+  async productsByFeatureCriterion(
+    @Arg('criterionId', () => ID) criterionId: string,
+    @Arg('first', () => Int) first: number,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Arg('after', () => ID, { nullable: true }) after?: string | null
+  ): Promise<FeatureCriterionProductPage> {
+    const validId = /^[a-z0-9-]{1,26}$/i;
+    if (first < 1 || first > 50 || !validId.test(criterionId) || (after != null && !validId.test(after))) {
+      throw invalidFeatureDiscoveryArgs();
+    }
+    const page = await this.store.listPublicProductsForCriterion(criterionId, first, after ?? undefined);
+    if (locale !== 'en' || page.products.length === 0) return page;
+
+    const [localizedFeatures, productNames] = await Promise.all([
+      localizeProductFeatures(
+        this.translationService,
+        criterionId,
+        'en',
+        page.products.flatMap(product => product.features)
+      ),
+      this.translationService
+        .getTranslations({
+          entityType: 'Product',
+          locale: 'en',
+          entries: page.products.map(({ id, name }) => ({ entityId: id, field: 'name', koreanValue: name })),
+        })
+        .catch((error: unknown) => {
+          console.error('Feature discovery product translations lookup failed', error);
+          return new Map<string, string>();
+        }),
+    ]);
+    const featuresById = new Map(localizedFeatures.map(feature => [feature.id, feature]));
+    return {
+      ...page,
+      products: page.products.map(product => ({
+        ...product,
+        name: productNames.get(`${product.id}:name`) ?? product.name,
+        features: product.features.map(feature => featuresById.get(feature.id) ?? feature),
+      })),
+    };
+  }
 
   @Authorized([AuthRole.Admin])
   @Query(() => [ComparisonCriterionGraph], { name: 'adminComparisonCriteria' })

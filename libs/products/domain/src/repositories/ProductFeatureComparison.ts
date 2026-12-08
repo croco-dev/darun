@@ -3,6 +3,7 @@ import { Inject, Service, Token } from 'typedi';
 
 export const COMPARISON_LABEL_LIMIT = 100;
 export const COMPARISON_DEFINITION_LIMIT = 500;
+export const FEATURE_DISCOVERY_INVALID_ARGS = 'product-comparison/invalid-discovery-args';
 
 export type ComparisonCriterionText = {
   labelKo: string;
@@ -26,6 +27,13 @@ export type SetComparisonLink = {
 
 type ComparedFeature = { id: string; name: string; summary: string | null };
 
+export type ProductForFeatureCriterion = {
+  id: string;
+  name: string;
+  slug: string;
+  features: ComparedFeature[];
+};
+
 export interface ProductFeatureComparisonStore {
   listCriteria(): Promise<ComparisonCriterion[]>;
   createCriterion(text: ComparisonCriterionText): Promise<ComparisonCriterion>;
@@ -34,6 +42,12 @@ export interface ProductFeatureComparisonStore {
   setLink(input: SetComparisonLink): Promise<ComparisonLink>;
   listPublicProductsWithSharedCriteria(productId: string, candidateIds: string[]): Promise<string[]>;
   listPublicFeatures(productId: string): Promise<Array<{ criterion: ComparisonCriterion; feature: ComparedFeature }>>;
+  listPublicCriteria(): Promise<Array<ComparisonCriterionText & { id: string }>>;
+  listPublicProductsForCriterion(
+    criterionId: string,
+    first: number,
+    after?: string
+  ): Promise<{ products: ProductForFeatureCriterion[]; nextAfter: string | null }>;
 }
 
 export const ProductFeatureComparisonStoreToken = new Token<ProductFeatureComparisonStore>(
@@ -42,6 +56,8 @@ export const ProductFeatureComparisonStoreToken = new Token<ProductFeatureCompar
 export const comparisonChanged = () => createDomainError('product-comparison/changed');
 export const comparisonLinkRequired = () => createDomainError('product-comparison/link-required');
 export const comparisonCriterionNotFound = () => createDomainError('product-comparison/criterion-not-found');
+export const invalidFeatureDiscoveryArgs = () =>
+  createDomainError(FEATURE_DISCOVERY_INVALID_ARGS, 'Invalid feature criterion or page.');
 
 function normalizeCriterionText(input: ComparisonCriterionText): ComparisonCriterionText {
   const text = {

@@ -1,9 +1,15 @@
-import { ProductDescriptionError, ProductError, ProductFeatureErrorCode } from '@darun/products-domain';
+import {
+  FEATURE_DISCOVERY_INVALID_ARGS,
+  ProductDescriptionError,
+  ProductError,
+  ProductFeatureErrorCode,
+} from '@darun/products-domain';
 import { createSentryApolloLogPlugin } from '@darun/utils-sentry';
 
 export const createGraphQLDiagnostics = () =>
   createSentryApolloLogPlugin({
     ignoredDomainErrorCodes: [
+      FEATURE_DISCOVERY_INVALID_ARGS,
       ProductDescriptionError.EditConflict,
       ProductDescriptionError.InvalidEditPrecondition,
       ProductError.PublishReviewChanged,
