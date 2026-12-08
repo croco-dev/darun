@@ -15,6 +15,7 @@ import { captureException } from '@sentry/nextjs';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
+import { Link } from '../../i18n/navigation';
 import { JsonLd } from '../../lib/seo/json-ld';
 import { buildHomePageMetadata, getSiteName } from '../../lib/seo/metadata';
 import { normalizeLocale } from '../../lib/seo/url';
@@ -115,7 +116,10 @@ export default async function HomePage({ params }: HomePageProps) {
   const { locale } = await params;
   const currentLocale = normalizeLocale(locale);
   const isKo = currentLocale === 'ko';
-  const t = await getTranslations({ locale: currentLocale, namespace: 'Main.hero' });
+  const [t, actions] = await Promise.all([
+    getTranslations({ locale: currentLocale, namespace: 'Main.hero' }),
+    getTranslations({ locale: currentLocale, namespace: 'ActionDiscovery' }),
+  ]);
   const fallbackHeadline = t('headlineWithoutCount');
 
   return (
@@ -132,6 +136,20 @@ export default async function HomePage({ params }: HomePageProps) {
         <Suspense fallback={<CategoryNavigationSkeleton />}>
           <CategoryNavigationSection />
         </Suspense>
+        <SectionWrapper background="white" spacing="sm">
+          <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
+            {(['documentation', 'download'] as const).map(role => (
+              <Link
+                key={role}
+                href={{ pathname: '/actions', query: { role } }}
+                prefetch={false}
+                className="inline-flex min-h-11 items-center rounded-lg border border-dark-150 px-4 py-2 text-sm font-semibold text-dark-900 hover:bg-surface-50 focus-visible:ring-2 focus-visible:ring-dark-700"
+              >
+                {actions(role)}
+              </Link>
+            ))}
+          </nav>
+        </SectionWrapper>
         <Suspense fallback={<TrendingProductSkeleton />}>
           <TrendingProductSection />
         </Suspense>

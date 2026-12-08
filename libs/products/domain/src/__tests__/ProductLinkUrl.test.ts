@@ -14,7 +14,7 @@ const values = {
 };
 
 function repository(): ProductLinkRepository {
-  return { insert: vi.fn(), updateById: vi.fn(), findManyByProductId: vi.fn() };
+  return { insert: vi.fn(), updateById: vi.fn(), findManyByProductId: vi.fn(), findPublicActionLinks: vi.fn() };
 }
 
 describe('상품 링크 URL 쓰기', () => {

@@ -41,6 +41,20 @@
       "webSiteName": "다른(darun)"
     }
   },
+  "ActionDiscovery": {
+    "title": "서비스 링크",
+    "choose": "링크 유형 선택",
+    "documentation": "공식 문서 읽기",
+    "download": "다운로드",
+    "empty": "이 유형으로 등록된 링크가 없습니다.",
+    "emptyPage": "이 페이지에 표시할 링크가 없습니다.",
+    "failed": "링크 목록을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "retrying": "다시 불러오는 중…",
+    "labeledAction": "{action} · {title}",
+    "firstPage": "첫 페이지",
+    "nextPage": "다음 페이지"
+  },
   "Search": {
     "page": {
       "title": "서비스 탐색",

@@ -145,6 +145,7 @@ const createProductLinkRepository = (): ProductLinkRepository => ({
   insert: vi.fn<ProductLinkRepository['insert']>(),
   findManyByProductId: vi.fn<ProductLinkRepository['findManyByProductId']>().mockResolvedValue([]),
   updateById: vi.fn<ProductLinkRepository['updateById']>(),
+  findPublicActionLinks: vi.fn<ProductLinkRepository['findPublicActionLinks']>(),
 });
 
 const createProductTagRepository = (): ProductTagRepository => ({

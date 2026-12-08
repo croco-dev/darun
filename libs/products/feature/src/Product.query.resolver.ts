@@ -38,8 +38,10 @@ import { Inject, Service } from 'typedi';
 import { Feature } from './graphs/Feature';
 import { Link } from './graphs/Link';
 import { Product } from './graphs/Product';
+import { ProductActionLinkPage } from './graphs/ProductActionLinkPage';
 import { ManualAlternativeDescription, ProductAlternative } from './graphs/ProductAlternativeDescription';
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
+import { ProductLinkRole } from './graphs/ProductLinkRole';
 import { ProductConnection } from './graphs/ProductPagination';
 import { RecentlyVotedProducts } from './graphs/RecentlyVotedProducts';
 import { RecentProductPage } from './graphs/RecentProductPage';
@@ -258,6 +260,36 @@ export class ProductQueryResolver {
       endsAt,
       entries: products.map((product, index) => ({ product, voteCount: entries[index].voteCount })),
     };
+  }
+
+  @Query(() => ProductActionLinkPage, { name: 'productActionLinks' })
+  public async productActionLinks(
+    @Arg('role', () => ProductLinkRole) role: ProductLinkRole,
+    @Arg('first', () => Int) first: number,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Arg('after', () => ID, { nullable: true }) after?: string
+  ): Promise<ProductActionLinkPage> {
+    const page = await this.getProductLinksUseCase.discover(role, first, after);
+    if (this.normalizeLocale(locale) === 'ko' || page.links.length === 0) return page;
+
+    const names = new Map(page.links.map(link => [link.productId, link.productName]));
+    try {
+      const translations = await this.translationService.getTranslations({
+        entityType: 'Product',
+        locale: 'en',
+        entries: Array.from(names, ([entityId, koreanValue]) => ({ entityId, field: 'name', koreanValue })),
+      });
+      return {
+        ...page,
+        links: page.links.map(link => ({
+          ...link,
+          productName: translations.get(`${link.productId}:name`) ?? link.productName,
+        })),
+      };
+    } catch (error) {
+      console.error('Failed to translate product action link names:', error);
+      return page;
+    }
   }
 
   @Query(() => Product, { nullable: true })

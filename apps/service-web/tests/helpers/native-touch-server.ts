@@ -54,6 +54,8 @@ const homeScenarios = [
   'category-error',
   'archive-legacy',
   'archive-unavailable',
+  'actions-empty',
+  'actions-unavailable',
 ] as const;
 let homeScenario: (typeof homeScenarios)[number] | 'count-error' = 'count-positive';
 const heldProductCounts = new Set<ServerResponse>();
@@ -449,6 +451,31 @@ createServer((request, response) => {
           },
         })
       );
+      return;
+    }
+    if (operationName === 'ProductActionLinksOnDiscovery') {
+      if (homeScenario === 'actions-unavailable') {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture action links unavailable' }] }));
+        return;
+      }
+      const productName = variables.locale === 'en' ? 'Draft Studio' : '드래프트 스튜디오';
+      const link = (id: string, title: string, url: string) => ({ id, productName, title, url });
+      const page =
+        homeScenario === 'actions-empty'
+          ? { links: [], nextAfter: null }
+          : variables.role === 'download'
+            ? { links: [link('files-a', 'Desktop', 'https://files.example/desktop')], nextAfter: null }
+            : variables.after === 'docs-b'
+              ? { links: [link('docs-c', 'CLI', 'https://docs.example/cli')], nextAfter: null }
+              : {
+                  links: [
+                    link('docs-a', 'Guide', 'https://docs.example/start?version=3#intro'),
+                    link('docs-http', 'Guide', 'http://docs.example/start?version=3#intro'),
+                    link('docs-b', 'Guide', 'https://docs.example/reference'),
+                  ],
+                  nextAfter: 'docs-b',
+                };
+      response.end(JSON.stringify({ data: { productActionLinks: page } }));
       return;
     }
     if (operationName === 'ProductsCountOnHomePage') {

@@ -1037,6 +1037,18 @@ type Product {
   voteCount: Int
 }
 
+type ProductActionLink {
+  id: ID!
+  productName: String!
+  title: String!
+  url: String!
+}
+
+type ProductActionLinkPage {
+  links: [ProductActionLink!]!
+  nextAfter: ID
+}
+
 type ProductAlternative {
   difference: String
   product: Product!
@@ -1404,6 +1416,7 @@ type Query {
   myVisualScreenshotSaves(first: Int, page: Int): [String!]!
   otherCompanyProducts(companyId: ID!, locale: String! = "ko", slug: String!): [Product!]!
   product(id: ID!, locale: String! = "ko"): Product
+  productActionLinks(after: ID, first: Int!, locale: String! = "ko", role: ProductLinkRole!): ProductActionLinkPage!
   productBySlug(locale: String! = "ko", slug: String!): Product
 
   """

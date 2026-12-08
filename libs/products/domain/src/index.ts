@@ -90,7 +90,7 @@ export type { ProductFeatureRepository } from './repositories/ProductFeatureRepo
 export { ProductFeatureRepositoryToken } from './repositories/ProductFeatureRepository';
 export type { ProductFeatureScreenshotRepository } from './repositories/ProductFeatureScreenshotRepository';
 export { ProductFeatureScreenshotRepositoryToken } from './repositories/ProductFeatureScreenshotRepository';
-export type { ProductLinkRepository } from './repositories/ProductLinkRepository';
+export type { ProductLinkRepository, PublicProductActionLink } from './repositories/ProductLinkRepository';
 export { ProductLinkRepositoryToken } from './repositories/ProductLinkRepository';
 export type { CategoryRepository } from './repositories/CategoryRepository';
 export { CategoryRepositoryToken } from './repositories/CategoryRepository';
