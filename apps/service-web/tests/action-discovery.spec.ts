@@ -52,7 +52,19 @@ test('finds distinct action destinations from the home page using a keyboard', a
   await page.goBack();
   await httpGuide.press('Enter');
   await expect(page).toHaveURL(httpDocumentationUrl);
-  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Destination fixture' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('changes link type from another page and opens the download destination', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const pageErrors: string[] = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+
+  await page.goto('/ko/actions?role=documentation');
+  const main = page.getByRole('main');
+  const reference = main.getByRole('link', { name: /docs\.example\/reference/ });
+  await expect(reference).toBeVisible();
 
   await main.getByRole('link', { name: '다음 페이지' }).press('Enter');
   await expect(main.getByRole('link', { name: /docs\.example\/cli/ })).toBeVisible();
@@ -63,7 +75,8 @@ test('finds distinct action destinations from the home page using a keyboard', a
   await expect(download).toHaveAttribute('href', downloadUrl);
   await download.press('Enter');
   await expect(page).toHaveURL(downloadUrl);
-  expect(errors).toEqual([]);
+  await expect(page.getByRole('heading', { name: 'Destination fixture' })).toBeVisible();
+  expect(pageErrors).toEqual([]);
 });
 
 test('renders English results, empty and retry states independently', async ({ page, request }, info) => {
