@@ -36,6 +36,12 @@ type FormValues = {
   companyId: string;
 };
 
+export type CompanySearchStatus =
+  | { kind: 'idle' }
+  | { kind: 'loading'; query: string }
+  | { kind: 'done'; query: string; count: number }
+  | { kind: 'error'; query: string };
+
 export type UseEditProductCompanyProps = {
   slug: string;
   onSubmit?: () => void;
@@ -90,6 +96,7 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     value: string;
   } | null>(null);
   const latestSearchRequestId = useRef(0);
+  const [searchStatus, setSearchStatus] = useState<CompanySearchStatus>({ kind: 'idle' });
 
   const searchCompany = useThrottledCallback(async (query: string) => {
     const trimmedQuery = query.trim();
@@ -97,11 +104,13 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     if (!trimmedQuery) {
       latestSearchRequestId.current += 1;
       setCompanies([]);
+      setSearchStatus({ kind: 'idle' });
       return;
     }
 
     const requestId = latestSearchRequestId.current + 1;
     latestSearchRequestId.current = requestId;
+    setSearchStatus({ kind: 'loading', query: trimmedQuery });
 
     let data: Awaited<ReturnType<typeof search>>['data'] | undefined;
     try {
@@ -109,6 +118,7 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     } catch {
       if (requestId === latestSearchRequestId.current) {
         setCompanies([]);
+        setSearchStatus({ kind: 'error', query: trimmedQuery });
       }
       return;
     }
@@ -117,12 +127,13 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
       return;
     }
 
-    setCompanies(
+    const found =
       data?.searchCompanies?.map(({ id, name }) => ({
         label: name,
         value: id,
-      })) ?? []
-    );
+      })) ?? [];
+    setCompanies(found);
+    setSearchStatus({ kind: 'done', query: trimmedQuery, count: found.length });
   }, 500);
 
   const [searchValue, setSearchValue] = useState('');
@@ -204,7 +215,9 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     handleCancel,
     companies: displayedCompanies,
     searchValue,
+    searchStatus,
     handleSearchChange,
+    retrySearch: () => searchCompany(searchValue),
     loading,
     isLoading,
     isReady: isReady && form.initialized,

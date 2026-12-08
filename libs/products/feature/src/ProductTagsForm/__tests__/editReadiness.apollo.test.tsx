@@ -88,10 +88,7 @@ describe.each(['tags', 'alternatives'] as const)('%s 편집 초기 조회', kind
       expect(screen.getByRole<HTMLInputElement>('textbox', { name: '태그 1' }).value).toBe('핀테크');
       fireEvent.click(screen.getByRole('button', { name: '핀테크 제거' }));
     } else {
-      const select = screen.getByRole<HTMLSelectElement>('listbox');
-      expect([...select.selectedOptions].map(option => option.value)).toEqual(['alt-b']);
-      for (const option of select.options) option.selected = false;
-      fireEvent.change(select);
+      fireEvent.click(screen.getByRole('button', { name: '다른 서비스 B 제거' }));
     }
     fixture.submit();
     await waitFor(() => expect(fixture.writes).toHaveLength(1));

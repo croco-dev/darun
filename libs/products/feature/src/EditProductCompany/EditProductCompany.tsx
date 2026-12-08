@@ -11,7 +11,49 @@ import {
   AdminEmptyState,
 } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
-import { useEditProductCompany, type UseEditProductCompanyProps } from './useEditProductCompany';
+import {
+  type CompanySearchStatus,
+  useEditProductCompany,
+  type UseEditProductCompanyProps,
+} from './useEditProductCompany';
+
+function CompanySearchFeedback({ status, onRetry }: { status: CompanySearchStatus; onRetry: () => void }) {
+  if (status.kind === 'loading') {
+    return (
+      <p role="status" className="text-sm text-dark-600">
+        ‘{status.query}’ 회사를 찾는 중입니다.
+      </p>
+    );
+  }
+  if (status.kind === 'error') {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-cherry-700">
+        <span>회사를 검색하지 못했습니다. 결과가 없는 것이 아니니 다시 검색해 주세요.</span>
+        <Button type="button" variant="contained" color="secondary" size="sm" onClick={onRetry}>
+          다시 검색
+        </Button>
+      </div>
+    );
+  }
+  if (status.kind === 'done' && status.count === 0) {
+    return (
+      <p role="status" className="text-sm text-dark-600">
+        ‘{status.query}’와 일치하는 회사가 없습니다.{' '}
+        <a href="/companies/new" target="_blank" rel="noreferrer" className="font-medium text-dark-900 underline">
+          새 회사 등록(새 탭)
+        </a>
+      </p>
+    );
+  }
+  if (status.kind === 'done') {
+    return (
+      <p role="status" className="text-sm text-dark-600">
+        회사 {status.count}개를 찾았습니다. 아래에서 선택하세요.
+      </p>
+    );
+  }
+  return null;
+}
 
 const EditProductCompanyForm = bind(
   useEditProductCompany,
@@ -21,7 +63,9 @@ const EditProductCompanyForm = bind(
     handleCancel,
     companies,
     searchValue,
+    searchStatus,
     handleSearchChange,
+    retrySearch,
     loading,
     isLoading,
     isReady,
@@ -55,6 +99,7 @@ const EditProductCompanyForm = bind(
                 disabled={isBusy}
                 onChange={e => handleSearchChange(e.target.value)}
               />
+              <CompanySearchFeedback status={searchStatus} onRetry={retrySearch} />
               <AdminSelect
                 aria-label="연결할 회사"
                 key={form.key('companyId')}

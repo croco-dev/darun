@@ -26,6 +26,7 @@ type ProductDetailAlternativeSectionProps = {
 export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternativeSectionProps) => {
   const client = useApolloClient();
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
+  const [isSavingAlternatives, setIsSavingAlternatives] = useState(false);
   const [descriptionTarget, setDescriptionTarget] = useState<{ slug: string; id: string; name: string }>();
   const { data, loading, error, refetch } = useQuery(TempProductBySlugOnEditAlternativeProductsDocument, {
     variables: { slug },
@@ -112,17 +113,27 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
           </AdminSectionBody>
         )}
       </AdminPanel>
-      <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="다른 서비스(대안) 관리">
-        <EditAlternativeProducts
-          key={slug}
-          slug={slug}
-          onSubmit={() => {
-            closeEditModal();
-            void refetch().catch(() => {});
-            void refreshProductAlternativeManagement(client, slug).catch(() => {});
-          }}
-          onCancel={closeEditModal}
-        />
+      <AdminModal
+        opened={isEditModalOpened}
+        onClose={() => {
+          // Reopening mid-save would start a fresh editor from the pre-save list and could overwrite the save.
+          if (!isSavingAlternatives) closeEditModal();
+        }}
+        title="다른 서비스(대안) 관리"
+      >
+        {isEditModalOpened && (
+          <EditAlternativeProducts
+            key={slug}
+            slug={slug}
+            onSubmit={() => {
+              closeEditModal();
+              void refetch().catch(() => {});
+              void refreshProductAlternativeManagement(client, slug).catch(() => {});
+            }}
+            onCancel={closeEditModal}
+            onSavingChange={setIsSavingAlternatives}
+          />
+        )}
       </AdminModal>
       {descriptionTarget?.slug === slug && (
         <EditManualAlternativeDescription

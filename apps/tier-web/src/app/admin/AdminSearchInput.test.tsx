@@ -1,3 +1,4 @@
+import { discardUnsavedMemos, setMemoDirty } from '@/components/admin/unsaved-memos';
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -98,5 +99,19 @@ describe('관리자 검색어와 URL 복원', () => {
     await debounce();
     expect(input().value.trim()).toBe('');
     expect(navigation.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('저장하지 않은 메모가 있으면 검색을 멈추고, 메모를 버리면 그때 검색한다', async () => {
+    await navigate('query=alpha');
+    await act(async () => setMemoDirty('app-1', true));
+    await type('beta');
+    await debounce();
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('저장하지 않은 메모 1개');
+
+    await act(async () => container.querySelector('button')!.click());
+    await debounce();
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith('/admin?query=beta');
+    discardUnsavedMemos();
   });
 });
