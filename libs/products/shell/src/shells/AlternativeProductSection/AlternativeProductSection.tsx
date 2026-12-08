@@ -1,7 +1,5 @@
 'use client';
 
-import { useQuery } from '@apollo/client/react';
-import { ComparableProductAlternativeIdsDocument } from '@darun/provider-graphql';
 import { Button, EmptyState, Layers, SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
@@ -15,12 +13,9 @@ type AlternativeProductSectionProps = {
 
 export const AlternativeProductSection = ({ slug, alternativeSnapshot }: AlternativeProductSectionProps) => {
   const t = useTranslations('Alternative');
-  const { alternatives, locale } = useProductAlternativeList({ slug, alternativeSnapshot });
-  const comparable = useQuery(ComparableProductAlternativeIdsDocument, {
-    variables: { slug, locale },
-    skip: !alternatives?.length,
-    fetchPolicy: 'no-cache',
-    context: { timeout: 3000 },
+  const { alternatives, locale, comparableIds, comparisonUnavailable } = useProductAlternativeList({
+    slug,
+    alternativeSnapshot,
   });
 
   if (!alternatives?.length) {
@@ -51,9 +46,10 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
         slug={slug}
         alternatives={alternatives}
         locale={locale}
-        comparableIds={comparable.data?.productBySlug?.comparableAlternativeIds}
+        comparableIds={comparableIds}
+        comparisonUnavailable={comparisonUnavailable}
       />
-      {comparable.error && (
+      {comparisonUnavailable && (
         <output className="block text-sm text-muted-foreground">{t('list.comparisonUnavailable')}</output>
       )}
     </section>

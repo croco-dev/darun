@@ -13,10 +13,7 @@ import {
 import { CompareWithLink } from '../CompareButton';
 import { useProductAlternativeList } from './useProductAlternativeList';
 
-type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeList> & {
-  /** Only alternatives that share comparison criteria with this product get a compare link. */
-  comparableIds?: readonly string[];
-};
+type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeList>;
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,

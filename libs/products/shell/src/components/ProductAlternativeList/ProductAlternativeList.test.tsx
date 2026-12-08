@@ -71,6 +71,8 @@ describe('ProductAlternativeList', () => {
           slug="base-slug"
           alternatives={mockProducts.map(product => ({ product, reason: null, difference: null }))}
           locale="ko"
+          comparableIds={[mockProducts[0].id]}
+          comparisonUnavailable={false}
         />
       );
     });
@@ -79,5 +81,19 @@ describe('ProductAlternativeList', () => {
     expect(compareLink).not.toBeNull();
     expect(compareLink?.parentElement?.closest('a')).toBeNull();
     expect(container.querySelector('details')?.open).toBe(false);
+
+    act(() => {
+      root?.render(
+        <ProductAlternativeList.ViewComponent
+          slug="base-slug"
+          alternatives={mockProducts.map(product => ({ product, reason: null, difference: null }))}
+          locale="ko"
+          comparableIds={[]}
+          comparisonUnavailable={false}
+        />
+      );
+    });
+    // An alternative without a shared comparison criterion gets no compare link.
+    expect(container.querySelector('a[href="/ko/compare/base-slug/prod-1-slug"]')).toBeNull();
   });
 });
