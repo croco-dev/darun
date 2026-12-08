@@ -31,7 +31,7 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
                 aria-current={isRanking ? 'page' : undefined}
                 className={`inline-flex items-center min-h-10 pointer-fine:min-h-0 rounded-xl px-2 sm:px-3 py-1.5 text-sm font-semibold select-none whitespace-nowrap active:scale-95 motion-reduce:transform-none transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                   isRanking
-                    ? 'border border-dark-150/80 bg-muted/90 font-bold text-dark-900 shadow-2xs'
+                    ? 'border border-border/80 bg-muted/90 font-bold text-foreground shadow-2xs'
                     : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground'
                 }`}
               >
@@ -42,7 +42,7 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
                 aria-current={isBrowse ? 'page' : undefined}
                 className={`inline-flex items-center min-h-10 pointer-fine:min-h-0 rounded-xl px-2 sm:px-3 py-1.5 text-sm font-semibold select-none whitespace-nowrap active:scale-95 motion-reduce:transform-none transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                   isBrowse
-                    ? 'border border-dark-150/80 bg-muted/90 font-bold text-dark-900 shadow-2xs'
+                    ? 'border border-border/80 bg-muted/90 font-bold text-foreground shadow-2xs'
                     : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground'
                 }`}
               >

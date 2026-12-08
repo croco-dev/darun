@@ -35,11 +35,11 @@ export function SearchProductPage({ searchParams }: Props) {
               ]}
             />
             <PageHeading title={t('page.title')} subtitle={t('page.empty.description')} />
-            <div className="flex flex-col gap-4 md:gap-5">
+            <section className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.popularQueriesTitle')} />
               <PopularQueriesStripe />
-            </div>
-            <div className="flex flex-col gap-4 md:gap-5">
+            </section>
+            <section className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.categoriesTitle')} />
               <CategoryShortcutGrid
                 fallback={
@@ -50,8 +50,8 @@ export function SearchProductPage({ searchParams }: Props) {
                   </div>
                 }
               />
-            </div>
-            <div className="flex flex-col gap-4 md:gap-5">
+            </section>
+            <section className="flex flex-col gap-4 md:gap-5">
               <SectionHeader size="sm" title={t('page.trendingTitle')} />
               <TrendingProductPreview
                 fallback={
@@ -65,7 +65,7 @@ export function SearchProductPage({ searchParams }: Props) {
                   </div>
                 }
               />
-            </div>
+            </section>
           </ContentArea>
         </main>
       </Layout>

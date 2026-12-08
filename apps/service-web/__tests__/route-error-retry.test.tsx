@@ -104,10 +104,17 @@ describe('route error recovery', () => {
         );
         expect(screen.queryByTestId('error-search')).toBeNull();
         expect(screen.getByRole('alert').textContent).toBe('이 영역을 불러오지 못했습니다.');
+        const regionTitle =
+          operationName === 'CompactCategoriesForSearchProductList'
+            ? ko.Search.page.categoriesTitle
+            : ko.Search.page.trendingTitle;
+        const focusedRegionTitle = () => document.activeElement?.querySelector('h2')?.textContent;
         await act(async () => fireEvent.click(screen.getByRole('button', { name: '다시 시도' })));
         expect(requests).toHaveLength(2);
+        expect(focusedRegionTitle()).toBe(regionTitle);
         await act(async () => requests[1]());
         expect(screen.queryByRole('alert')).toBeNull();
+        expect(focusedRegionTitle()).toBe(regionTitle);
         expect(screen.getByTestId('category-shortcut-grid')).toBeTruthy();
         expect(screen.getByTestId('trending-preview')).toBeTruthy();
       } finally {
