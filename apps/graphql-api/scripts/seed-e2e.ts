@@ -93,6 +93,8 @@ async function main() {
     { products },
     { alternativeProducts },
     { votes },
+    { productFeatures },
+    { productComparisonCriteria, productFeatureComparisonLinks },
   ] = await Promise.all([
     import('drizzle-orm'),
     import('drizzle-orm/postgres-js'),
@@ -102,6 +104,8 @@ async function main() {
     import('../../../libs/products/datasource/src/entities/ProductSchema'),
     import('../../../libs/recommendation/datasource/src/entities/AlternativeProductSchema'),
     import('../../../libs/voting/datasource/src/entities/VoteSchema'),
+    import('../../../libs/products/datasource/src/entities/ProductFeaturesSchema'),
+    import('../../../libs/products/datasource/src/entities/ProductFeatureComparisonSchema'),
   ]);
   const client = postgres(databaseUrl, { max: 1 });
   const search = new mongo.MongoClient(mongodbUrl, {
@@ -166,6 +170,36 @@ async function main() {
           .values({ productId: figma.id, alternativeProductId })
           .onConflictDoNothing();
       }
+      // Only Sketch shares a comparison criterion with Figma, so only its alternative card offers a comparison.
+      const sketch = result.find(p => p.slug === 'sketch-e2e')!;
+      const criterion = {
+        id: 'E2ECOMPARECRITERION0000001',
+        labelKo: '실시간 공동 편집',
+        labelEn: 'Real-time co-editing',
+        definitionKo: '여러 사람이 같은 디자인 파일을 동시에 편집할 수 있는지',
+        definitionEn: 'Whether several people can edit the same design file at once',
+      };
+      await db
+        .insert(productComparisonCriteria)
+        .values(criterion)
+        .onConflictDoUpdate({ target: productComparisonCriteria.id, set: criterion });
+      for (const [id, productId] of [
+        ['E2ECOMPAREFEATUREFIGMA0001', figma.id],
+        ['E2ECOMPAREFEATURESKETCH001', sketch.id],
+      ] as const) {
+        const feature = { id, productId, name: '공동 편집', emoji: '👥', summary: null, archivedAt: null };
+        await db
+          .insert(productFeatures)
+          .values(feature)
+          .onConflictDoUpdate({ target: productFeatures.id, set: feature });
+        await db
+          .insert(productFeatureComparisonLinks)
+          .values({ featureId: id, criterionId: criterion.id, version: 1 })
+          .onConflictDoUpdate({
+            target: productFeatureComparisonLinks.featureId,
+            set: { criterionId: criterion.id },
+          });
+      }
       const magazine = {
         slug: FIXTURE_F.slug,
         title: FIXTURE_F.title,
@@ -202,7 +236,7 @@ async function main() {
         { upsert: true }
       );
     }
-    console.log('E2E fixture 완료: 상품 37개(랭킹 32개), 대안 3개, 매거진 1개, 검색 문서 37개');
+    console.log('E2E fixture 완료: 상품 37개(랭킹 32개), 대안 3개(비교 기준 공유 1개), 매거진 1개, 검색 문서 37개');
     console.log('Firebase emulator 테스트 계정과 저장 관계는 tests/helpers/auth-mock.ts에서 준비합니다.');
   } finally {
     await Promise.all([client.end(), search.close()]);

@@ -59,6 +59,7 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
                 <Link
                   href={compareProductHref(locale, slug, alternative.slug)}
                   prefetch={false}
+                  data-testid="compare-with-link"
                   onClick={() =>
                     track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
                       productSlug: alternative.slug,

@@ -13,11 +13,14 @@ import {
 import { CompareWithLink } from '../CompareButton';
 import { useProductAlternativeList } from './useProductAlternativeList';
 
-type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeList>;
+type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeList> & {
+  /** Only alternatives that share comparison criteria with this product get a compare link. */
+  comparableIds?: readonly string[];
+};
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,
-  ({ slug, alternatives, locale }: ProductAlternativeListViewProps) => {
+  ({ slug, alternatives, locale, comparableIds }: ProductAlternativeListViewProps) => {
     const t = useTranslations('Alternative');
 
     if (!alternatives) return <></>;
@@ -45,9 +48,11 @@ export const ProductAlternativeList = bind(
                   maxTagItems={2}
                 />
               </Link>
-              <div className="shrink-0 self-start">
-                <CompareWithLink currentSlug={slug} target={product} />
-              </div>
+              {comparableIds?.includes(product.id) && (
+                <div className="shrink-0 self-start">
+                  <CompareWithLink currentSlug={slug} target={product} />
+                </div>
+              )}
             </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
             {product.features && product.features.length > 0 && (

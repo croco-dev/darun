@@ -1,5 +1,7 @@
 'use client';
 
+import { useQuery } from '@apollo/client/react';
+import { ComparableProductAlternativeIdsDocument } from '@darun/provider-graphql';
 import { Button, EmptyState, Layers, SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
@@ -14,6 +16,12 @@ type AlternativeProductSectionProps = {
 export const AlternativeProductSection = ({ slug, alternativeSnapshot }: AlternativeProductSectionProps) => {
   const t = useTranslations('Alternative');
   const { alternatives, locale } = useProductAlternativeList({ slug, alternativeSnapshot });
+  const comparable = useQuery(ComparableProductAlternativeIdsDocument, {
+    variables: { slug, locale },
+    skip: !alternatives?.length,
+    fetchPolicy: 'no-cache',
+    context: { timeout: 3000 },
+  });
 
   if (!alternatives?.length) {
     return (
@@ -39,7 +47,15 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
   return (
     <section className="flex flex-col gap-4 md:gap-5">
       <SectionHeader title={t('more.title')} subtitle={t('more.description')} />
-      <ProductAlternativeList.ViewComponent slug={slug} alternatives={alternatives} locale={locale} />
+      <ProductAlternativeList.ViewComponent
+        slug={slug}
+        alternatives={alternatives}
+        locale={locale}
+        comparableIds={comparable.data?.productBySlug?.comparableAlternativeIds}
+      />
+      {comparable.error && (
+        <output className="block text-sm text-muted-foreground">{t('list.comparisonUnavailable')}</output>
+      )}
     </section>
   );
 };
