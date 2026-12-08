@@ -113,16 +113,18 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
         )}
       </AdminPanel>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="다른 서비스(대안) 관리">
-        <EditAlternativeProducts
-          key={slug}
-          slug={slug}
-          onSubmit={() => {
-            closeEditModal();
-            void refetch().catch(() => {});
-            void refreshProductAlternativeManagement(client, slug).catch(() => {});
-          }}
-          onCancel={closeEditModal}
-        />
+        {isEditModalOpened && (
+          <EditAlternativeProducts
+            key={slug}
+            slug={slug}
+            onSubmit={() => {
+              closeEditModal();
+              void refetch().catch(() => {});
+              void refreshProductAlternativeManagement(client, slug).catch(() => {});
+            }}
+            onCancel={closeEditModal}
+          />
+        )}
       </AdminModal>
       {descriptionTarget?.slug === slug && (
         <EditManualAlternativeDescription
