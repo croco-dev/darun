@@ -4,8 +4,8 @@ import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
-import { AdminPanel, AdminSectionBody, AdminSectionHeader } from '@darun/ui-admin';
+import { Button, ChevronRight } from '@darun/ui';
+import { AdminField, AdminInput, AdminPanel, AdminSectionBody, AdminSectionHeader } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
@@ -323,7 +323,7 @@ function FeatureComparison({
                         <Button
                           type="button"
                           variant="base"
-                          color="primary"
+                          color="secondary"
                           size="sm"
                           aria-label={`${candidate.name} 수정 대상으로 선택`}
                           aria-describedby={summaryId}
@@ -526,39 +526,49 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
             <p role="alert" className="text-sm text-destructive">
               기능 재조사 내역을 불러오지 못했습니다.
             </p>
-            <Button type="button" size="sm" disabled={busy || loading} onClick={() => void reloadWorkspace()}>
+            <Button
+              variant="contained"
+              color="secondary"
+              type="button"
+              size="sm"
+              disabled={busy || loading}
+              onClick={() => void reloadWorkspace()}
+            >
               다시 불러오기
             </Button>
           </div>
         )}
         {workspace && (
           <>
-            <form
-              onSubmit={event => void startResearch(event, workspace.productId, officialUrl)}
-              className="grid max-w-2xl gap-2"
-            >
-              <label className="grid gap-1 text-sm font-medium">
-                확인한 공식 사이트 주소
-                <input
-                  type="url"
-                  required
-                  value={officialUrl}
-                  onChange={event => setUrl(event.target.value)}
-                  className="min-w-0 rounded-md border border-dark-300 p-2"
+            <details className="group" open={job?.status === 'failed' || undefined}>
+              <summary className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md text-sm font-medium text-foreground hover:text-muted-foreground">
+                <ChevronRight
+                  size={16}
+                  aria-hidden="true"
+                  className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
                 />
-              </label>
-              <div>
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="base"
-                  color="primary"
-                  disabled={busy || comparing || Boolean(error)}
-                >
-                  {startState.loading ? '요청 중' : '기능 재조사 요청'}
-                </Button>
-              </div>
-            </form>
+                공식 사이트 주소로 기능 다시 조사하기
+              </summary>
+              <form
+                onSubmit={event => void startResearch(event, workspace.productId, officialUrl)}
+                className="mt-2 grid max-w-2xl gap-2"
+              >
+                <AdminField label="확인한 공식 사이트 주소">
+                  <AdminInput type="url" required value={officialUrl} onChange={event => setUrl(event.target.value)} />
+                </AdminField>
+                <div>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="contained"
+                    color="primary"
+                    disabled={busy || comparing || Boolean(error)}
+                  >
+                    {startState.loading ? '요청 중' : '기능 재조사 요청'}
+                  </Button>
+                </div>
+              </form>
+            </details>
             {comparing && <p role="status">기능을 조사하고 있습니다.</p>}
             {job?.status === 'failed' && (
               <p role="alert" className="text-sm text-destructive">

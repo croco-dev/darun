@@ -14,6 +14,7 @@ vi.mock('@darun/utils-image-upload', () => ({
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@darun/utils-router', () => ({
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 const clients: ApolloClient[] = [];
 afterEach(() => {

@@ -15,7 +15,7 @@ import {
   PublishMagazineOnAdminEditorDocument,
   type MagazineOnAdminEditorQuery,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
+import { Button, Chip } from '@darun/ui';
 import {
   AdminActions,
   AdminConfirmDialog,
@@ -30,7 +30,7 @@ import {
   getEditorTableError,
 } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
-import { Link } from '@darun/utils-router';
+import { Link, useRouter } from '@darun/utils-router';
 import { useRef, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
 import { MagazineProductPicker, MagazineProductReferenceList } from './MagazineProductPicker';
@@ -101,6 +101,7 @@ function getEditorValues(
 }
 
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
+  const router = useRouter();
   const [values, setValues] = useState(() => getEditorValues(magazine, magazine.adminProductReferences ?? []));
   const [referencesAvailable, setReferencesAvailable] = useState(magazine.adminProductReferences != null);
   const client = useApolloClient();
@@ -205,6 +206,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setValues(next);
+      if (next.title !== saved.title) router.refresh();
       setSaved(next);
       setMessage('매거진을 저장했습니다.');
     } catch (cause) {
@@ -317,7 +319,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       className="flex flex-col gap-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-foreground">{publishedAt ? '발행됨' : '초안(미발행)'}</p>
+        <Chip color={publishedAt ? 'success' : 'filledGray'}>{publishedAt ? '발행됨' : '초안(미발행)'}</Chip>
         {publishedAt && (
           <a
             href={`https://darun.io/ko/magazines/${encodeURIComponent(magazine.slug)}`}
@@ -364,6 +366,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           <AdminInput
             ref={backgroundInput}
             type="file"
+            className="py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground hover:file:bg-dark-150"
             accept={MAGAZINE_BACKGROUND_FILE_ACCEPT}
             disabled={coverControlsDisabled}
             onChange={event => {
@@ -374,7 +377,14 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           />
         </AdminField>
         {values.backgroundImageUrl && (
-          <Button type="button" disabled={coverControlsDisabled} onClick={removeBackground}>
+          <Button
+            variant="text"
+            color="danger"
+            size="sm"
+            type="button"
+            disabled={coverControlsDisabled}
+            onClick={removeBackground}
+          >
             배경 이미지 제거
           </Button>
         )}
@@ -432,7 +442,13 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       {conflict && (
         <section aria-label="저장 충돌 확인" className="flex min-w-0 flex-col gap-3 rounded border border-border p-4">
           <p className="text-sm">다른 곳에서 저장한 내용과 내 초안을 확인한 뒤 기준을 선택해주세요.</p>
-          <Button type="button" disabled={!!busy || uploading} onClick={() => void readLatest()}>
+          <Button
+            variant="contained"
+            color="secondary"
+            type="button"
+            disabled={!!busy || uploading}
+            onClick={() => void readLatest()}
+          >
             {busy === 'reload' ? '확인 중...' : '최신 저장본 확인'}
           </Button>
           {latest && (
@@ -473,17 +489,29 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
                 </div>
               )}
               {productsDirty && <p className="text-sm">내 초안을 유지하면 내가 선택한 서비스와 순서가 적용됩니다.</p>}
-              <Button type="button" disabled={!!busy || uploading} onClick={() => acceptLatest(true)}>
+              <Button
+                variant="contained"
+                color="secondary"
+                type="button"
+                disabled={!!busy || uploading}
+                onClick={() => acceptLatest(true)}
+              >
                 최신 버전을 기준으로 내 초안 유지
               </Button>
-              <Button type="button" disabled={!!busy || uploading} onClick={() => acceptLatest(false)}>
+              <Button
+                variant="contained"
+                color="secondary"
+                type="button"
+                disabled={!!busy || uploading}
+                onClick={() => acceptLatest(false)}
+              >
                 내 입력을 최신 저장본으로 바꾸기
               </Button>
             </section>
           )}
         </section>
       )}
-      <AdminActions>
+      <AdminActions className="sticky bottom-0 z-10 -mx-5 -mb-4 rounded-b-card border-t border-border bg-background/95 px-5 py-3 backdrop-blur-sm">
         <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={!!busy}>
           목록
         </Button>
@@ -550,6 +578,8 @@ export function MagazineEditSection({ slug }: { slug: string }) {
         error={error}
         action={
           <Button
+            variant="contained"
+            color="secondary"
             type="button"
             onClick={() => {
               refetch().catch(() => {});
@@ -563,7 +593,7 @@ export function MagazineEditSection({ slug }: { slug: string }) {
   else if (!data?.tempMagazineBySlug) content = <AdminEmptyState title="매거진을 찾을 수 없습니다." />;
   else content = <MagazineEditor key={data.tempMagazineBySlug.id} magazine={data.tempMagazineBySlug} />;
   return (
-    <AdminPanel>
+    <AdminPanel className="max-w-4xl">
       <AdminSectionBody>{content}</AdminSectionBody>
     </AdminPanel>
   );

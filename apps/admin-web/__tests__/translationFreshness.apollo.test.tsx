@@ -34,7 +34,7 @@ vi.mock('@darun/ui-admin', async importOriginal => ({
 }));
 vi.mock('@darun/utils-router', () => ({
   Link: (props: ComponentProps<'a'>) => <a {...props} />,
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/products/sample',
   useSearchParams: () => new URLSearchParams(),
 }));

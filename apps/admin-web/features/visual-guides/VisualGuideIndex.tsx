@@ -22,7 +22,7 @@ export function VisualGuideIndex() {
           title="자료집 목록을 불러오지 못했습니다."
           error={error}
           action={
-            <Button variant="contained" color="primary" onClick={() => void refetch()}>
+            <Button variant="contained" color="secondary" onClick={() => void refetch()}>
               다시 불러오기
             </Button>
           }

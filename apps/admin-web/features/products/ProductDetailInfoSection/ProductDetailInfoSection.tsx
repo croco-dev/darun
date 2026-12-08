@@ -9,6 +9,7 @@ import {
 } from '@darun/products-feature';
 import { Button, ExternalLink } from '@darun/ui';
 import { AdminModal, AdminPanel } from '@darun/ui-admin';
+import { useRouter } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
 import { useState } from 'react';
 import { ProductTranslationRecovery, ProductTranslationReviewSection } from '../../llm-jobs/TranslationRecovery';
@@ -20,6 +21,7 @@ type ProductDetailInfoSectionProps = {
 };
 
 export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps) => {
+  const router = useRouter();
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
   const refreshTranslation = useRefreshTranslationFreshness();
   const [searchStatusVersion, setSearchStatusVersion] = useState(0);
@@ -111,7 +113,11 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
           slug={slug}
           logoOnly={logoOnly}
           onSaved={productId => refreshTranslation({ productId })}
-          onSubmit={closeEditModal}
+          onSubmit={() => {
+            closeEditModal();
+            // The page header shows the service name rendered on the server.
+            router.refresh();
+          }}
           onCancel={closeEditModal}
         />
       </AdminModal>

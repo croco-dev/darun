@@ -1,7 +1,9 @@
+import { getClient } from '@darun/utils-apollo-client/server';
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import LoginPage from '../app/auth/login/page';
 import LogoutPage from '../app/auth/logout/page';
+import CompanyDetailPage from '../app/companies/[id]/page';
 import NewCompanyPage from '../app/companies/new/page';
 import CompanyListPage from '../app/companies/page';
 import LlmJobsPage from '../app/llm-jobs/page';
@@ -14,6 +16,7 @@ import NewProductScreenshotPage, {
 } from '../app/products/[slug]/screenshots/new/page';
 import NewProductPage from '../app/products/new/page';
 import ProductListPage from '../app/products/page';
+import EditVisualGuidePage from '../app/visual-guides/[slug]/page';
 
 vi.mock('../features/llm-jobs', () => ({
   LlmJobListSection: () => React.createElement('div', { 'data-testid': 'mock-llm-job-list-section' }),
@@ -30,6 +33,23 @@ vi.mock('../features/auth/LogoutSection', () => ({
 vi.mock('@darun/utils-apollo-client/server', () => ({
   getClient: vi.fn(() => ({
     query: vi.fn().mockImplementation(({ variables }) => {
+      if (variables?.id === 'company-1') {
+        return Promise.resolve({
+          data: { adminCompanyDetail: { company: { id: 'company-1', name: '테스트 운영사' } } },
+        });
+      }
+      if (variables?.id === 'forbidden-company') {
+        return Promise.reject(new Error('Access denied'));
+      }
+      if (variables?.id === 'nameless-company') {
+        return Promise.resolve({ data: { adminCompanyDetail: { company: { id: 'nameless-company', name: '  ' } } } });
+      }
+      if (variables?.slug === 'named-magazine') {
+        return Promise.resolve({ data: { tempMagazineBySlug: { id: 'm-1', title: '테스트 매거진' } } });
+      }
+      if (variables?.slug === 'named-guide') {
+        return Promise.resolve({ data: { adminVisualGuide: { slug: 'named-guide', title: '테스트 자료집' } } });
+      }
       if (variables?.slug === 'test-product') {
         return Promise.resolve({
           data: {
@@ -54,6 +74,7 @@ describe('Admin RSC Pages', () => {
   });
 
   it('ProductDetailPage is an async Server Component rendering product detail with backHref and generateMetadata', async () => {
+    vi.mocked(getClient).mockClear();
     const meta = await generateMetadata({
       params: Promise.resolve({ slug: 'test-product' }),
     });
@@ -63,8 +84,11 @@ describe('Admin RSC Pages', () => {
       params: Promise.resolve({ slug: 'test-product' }),
     });
     expect(React.isValidElement(element)).toBe(true);
-    expect(element.props.title).toBe('테스트 서비스 상세');
+    expect(element.props.title).toBe('테스트 서비스');
+    expect(element.props.description).toBe('서비스 상세');
     expect(element.props.backHref).toBe('/products');
+    // The detail query is admin-only, so the lookup must send the signed-in admin's token.
+    expect(vi.mocked(getClient).mock.calls.every(([options]) => !options?.static)).toBe(true);
   });
 
   it('names the target service on a product sub page and in its document title', async () => {
@@ -117,9 +141,46 @@ describe('Admin RSC Pages', () => {
     expect(React.isValidElement(element)).toBe(true);
   });
 
+  it.each([
+    ['회사', () => CompanyDetailPage({ params: Promise.resolve({ id: 'company-1' }) }), '테스트 운영사', '회사 상세'],
+    [
+      '매거진',
+      () => MagazineEditPage({ searchParams: Promise.resolve({ slug: 'named-magazine' }) }),
+      '테스트 매거진',
+      '매거진 편집',
+    ],
+    [
+      '화면 자료집',
+      () => EditVisualGuidePage({ params: Promise.resolve({ slug: 'named-guide' }) }),
+      '테스트 자료집',
+      '화면 자료집 편집',
+    ],
+  ])('%s 상세 머리말은 관리자 토큰으로 읽은 대상 이름을 제목으로 쓴다', async (_, render, title, description) => {
+    vi.mocked(getClient).mockClear();
+    const element = await render();
+    expect(element.props.title).toBe(title);
+    expect(element.props.description).toBe(description);
+    expect(vi.mocked(getClient).mock.calls.length).toBeGreaterThan(0);
+    expect(vi.mocked(getClient).mock.calls.every(([options]) => !options?.static)).toBe(true);
+  });
+
+  it('이름 조회가 실패하면 상세 화면을 막지 않고 일반 제목으로 돌아간다', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const element = await CompanyDetailPage({ params: Promise.resolve({ id: 'forbidden-company' }) });
+    expect(element.props.title).toBe('회사 상세');
+    expect(element.props.children.props.id).toBe('forbidden-company');
+  });
+
+  it('이름이 비어 있는 회사는 일반 제목으로 돌아간다', async () => {
+    const element = await CompanyDetailPage({ params: Promise.resolve({ id: 'nameless-company' }) });
+    expect(element.props.title).toBe('회사 상세');
+    expect(element.props.description).toBeUndefined();
+  });
+
   it('opens the magazine editor for the awaited query slug', async () => {
     const element = await MagazineEditPage({ searchParams: Promise.resolve({ slug: 'saved-draft' }) });
     expect(element.props.backHref).toBe('/magazines');
+    expect(element.props.title).toBe('매거진 편집');
     expect(element.props.children.props.slug).toBe('saved-draft');
     expect(element.props.children.key).toBe('saved-draft');
   });

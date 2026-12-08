@@ -12,9 +12,9 @@ export const ProductDetailCompanySection = ({ slug }: { slug: string }) => {
     <>
       <AdminPanel>
         <AdminSectionHeader
-          title="운영사 관리"
+          title="운영사"
           rightSide={
-            <Button type="button" variant="contained" color="primary" size="sm" onClick={openEditModal}>
+            <Button type="button" variant="contained" color="secondary" size="sm" onClick={openEditModal}>
               <span className="whitespace-nowrap">정보 수정</span>
             </Button>
           }

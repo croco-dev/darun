@@ -846,14 +846,14 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   return (
     <AdminPanel>
       <AdminSectionHeader
-        title="스크린샷 관리"
+        title="스크린샷"
         rightSide={
           <Button
             as={Link}
             id={addScreenshotId}
             href={`/products/${encodeURIComponent(slug)}/screenshots/new`}
             variant="contained"
-            color="primary"
+            color="secondary"
             size="sm"
             className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
           >
@@ -877,7 +877,14 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
               </p>
             )}
             {orderConflict && !savingOrder ? (
-              <Button size="sm" type="button" onClick={() => void loadLatestOrder()} disabled={loading || savingOrder}>
+              <Button
+                variant="contained"
+                color="secondary"
+                size="sm"
+                type="button"
+                onClick={() => void loadLatestOrder()}
+                disabled={loading || savingOrder}
+              >
                 최신 목록으로 다시 시작
               </Button>
             ) : (
@@ -911,7 +918,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                 type="button"
                 onClick={() => void refreshScreenshots()}
                 variant="contained"
-                color="primary"
+                color="secondary"
                 className="active:scale-[0.98] motion-reduce:transform-none"
               >
                 다시 시도
@@ -930,7 +937,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                 as={Link}
                 href={`/products/${encodeURIComponent(slug)}/screenshots/new`}
                 variant="contained"
-                color="primary"
+                color="secondary"
                 size="sm"
                 className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
               >
@@ -1048,33 +1055,41 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
                   />
                 )}
-                {product?.id &&
-                  currentRows.has(screenshot.id) &&
-                  editingId !== screenshot.id &&
-                  replacingId !== screenshot.id && (
-                    <button
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {product?.id &&
+                    currentRows.has(screenshot.id) &&
+                    editingId !== screenshot.id &&
+                    replacingId !== screenshot.id && (
+                      <Button
+                        type="button"
+                        disabled={replacingId !== null || deletingId !== null}
+                        data-replace-image={screenshot.id}
+                        onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
+                        variant="text"
+                        color="secondary"
+                        size="sm"
+                        className="text-xs"
+                      >
+                        이미지 교체 및 기록
+                      </Button>
+                    )}
+                  {product?.id && currentRows.has(screenshot.id) && (
+                    <Button
                       type="button"
-                      disabled={replacingId !== null || deletingId !== null}
-                      data-replace-image={screenshot.id}
-                      onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
-                      className="mt-1 min-h-8 self-start rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+                      disabled={textEdit?.slug === slug || deletingId !== null}
+                      onClick={event => {
+                        textEditTrigger.current = event.currentTarget;
+                        setTextEdit({ id: screenshot.id, productId: product.id, slug });
+                      }}
+                      variant="text"
+                      color="secondary"
+                      size="sm"
+                      className="text-xs"
                     >
-                      이미지 교체 및 기록
-                    </button>
+                      화면 속 문구 편집
+                    </Button>
                   )}
-                {product?.id && currentRows.has(screenshot.id) && (
-                  <button
-                    type="button"
-                    disabled={textEdit?.slug === slug || deletingId !== null}
-                    onClick={event => {
-                      textEditTrigger.current = event.currentTarget;
-                      setTextEdit({ id: screenshot.id, productId: product.id, slug });
-                    }}
-                    className="mt-1 min-h-8 self-start rounded-md px-2 text-xs font-medium text-dark-800 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-                  >
-                    화면 속 문구 편집
-                  </button>
-                )}
+                </div>
               </li>
             ))}
           </ol>

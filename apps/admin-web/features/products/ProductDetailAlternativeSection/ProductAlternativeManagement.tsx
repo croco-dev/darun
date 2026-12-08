@@ -91,6 +91,8 @@ export function ProductAlternativeManagement({ slug }: { slug: string }) {
           error={error}
           action={
             <Button
+              variant="contained"
+              color="secondary"
               type="button"
               size="sm"
               onClick={() => void refreshProductAlternativeManagement(client, slug).catch(() => {})}

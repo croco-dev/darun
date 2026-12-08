@@ -15,9 +15,19 @@ import {
   type CompanyMergeReceiptFieldsFragment,
 } from '@darun/provider-graphql';
 import { Button, formatCalendarDate, formatDate } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel } from '@darun/ui-admin';
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminField,
+  AdminInput,
+  AdminLoadingState,
+  AdminPanel,
+  AdminSectionBody,
+  AdminSectionHeader,
+  AdminTextarea,
+} from '@darun/ui-admin';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
-import { Link } from '@darun/utils-router';
+import { Link, useRouter } from '@darun/utils-router';
 import { useRef, useState, type FormEvent } from 'react';
 import { CompanyMergeHistory, CompanyMergePanel } from './CompanyMergePanel';
 
@@ -118,7 +128,9 @@ type Detail = NonNullable<AdminCompanyDetailOnCompanyDetailQuery['adminCompanyDe
 type Fields = { name: string; type: string; address: string; startAt: string };
 type CompanyValues = Omit<Fields, 'startAt'> & { startAt?: string | null };
 const labels = { name: '회사 이름', type: '유형', address: '주소', startAt: '설립일' } as const;
-const fields = ['name', 'type', 'address', 'startAt'] as const;
+// The form layout is the single list of editable fields, so change detection never skips a field the form shows.
+const fieldRows = [['name'], ['type', 'startAt'], ['address']] as const;
+const fields = fieldRows.flat();
 const staleMessage = '다른 관리자가 먼저 수정했습니다. 입력한 내용은 보관했습니다.';
 const impactChangedMessage = '연결된 서비스 목록이나 공개 상태가 바뀌었습니다. 목록을 확인한 뒤 다시 저장해 주세요.';
 const impactReadError = '연결된 서비스를 다시 확인하지 못했습니다. 다시 시도해 주세요.';
@@ -187,7 +199,7 @@ export function CompanyDetail({ id }: { id: string }) {
       <AdminErrorState
         error={error}
         action={
-          <Button type="button" onClick={() => refetch()}>
+          <Button variant="contained" color="secondary" type="button" onClick={() => refetch()}>
             다시 시도
           </Button>
         }
@@ -198,7 +210,7 @@ export function CompanyDetail({ id }: { id: string }) {
   const receipt = merged ?? mergeState.data?.adminCompanyMergeReceipt;
   const mergeStateError = mergeState.error && !getMissingGraphQLFields(mergeState.error, 'Query', mergeReceiptFields);
   return (
-    <div className="grid gap-4">
+    <div className="grid max-w-3xl gap-4">
       {receipt ? (
         <CompanyMergeHistory receipt={receipt} />
       ) : (
@@ -214,6 +226,8 @@ export function CompanyDetail({ id }: { id: string }) {
                 회사 통합 정보를 불러오지 못했습니다.
               </p>
               <Button
+                variant="contained"
+                color="secondary"
                 type="button"
                 disabled={mergeState.loading}
                 onClick={() => void mergeState.refetch().catch(() => {})}
@@ -240,6 +254,7 @@ function CompanyCorrectionForm({
   detail: Detail;
   refresh: () => Promise<Detail | null | undefined>;
 }) {
+  const router = useRouter();
   const [baseline, setBaseline] = useState(() => formValues(detail.company));
   const [draft, setDraft] = useState(baseline);
   const [expectedVersion, setExpectedVersion] = useState(detail.version);
@@ -355,6 +370,8 @@ function CompanyCorrectionForm({
       setMemo('');
       setReferenceUrl('');
       setSaved(true);
+      // The page header was rendered on the server with the previous name.
+      if (company.name !== baseline.name) router.refresh();
     } catch (cause) {
       if (
         CombinedGraphQLErrors.is(cause) &&
@@ -379,92 +396,124 @@ function CompanyCorrectionForm({
     }
   }
 
+  const fieldInput = (field: (typeof fields)[number]) => (
+    <AdminField key={field} label={labels[field]}>
+      <AdminInput
+        type={field === 'startAt' ? 'date' : 'text'}
+        required={field !== 'startAt' && baseline[field].trim().length > 0}
+        max={field === 'startAt' ? '9999-12-31' : undefined}
+        value={draft[field]}
+        onChange={event => {
+          setDraft({ ...draft, [field]: event.target.value });
+          setSaved(false);
+        }}
+      />
+    </AdminField>
+  );
+
   return (
     <div className="grid gap-4">
-      <AdminPanel className="space-y-3 p-4">
-        <h2 className="text-lg font-semibold">연결된 서비스 {detail.linkedProducts.length}개</h2>
-        {detail.linkedProducts.length === 0 ? (
-          <p>연결된 서비스가 없습니다.</p>
-        ) : (
-          <ul className="space-y-2">
-            {detail.linkedProducts.map(product => (
-              <li key={product.id} className="flex flex-wrap gap-x-2">
-                <Link className="break-all underline" href={`/products/${encodeURIComponent(product.slug)}`}>
-                  {product.name}
-                </Link>
-                <span>{linkedProductVisibilityLabel(product)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </AdminPanel>
-      <AdminPanel className="p-4">
-        <form className="grid gap-4" onSubmit={save}>
-          <fieldset className="grid gap-3" disabled={loading || refreshing}>
-            <legend className="mb-3 text-lg font-semibold">회사 정보</legend>
-            {fields.map(field => (
-              <label key={field} className="grid gap-1">
-                {labels[field]}
-                <input
-                  className="min-w-0 rounded border border-dark-200 px-3 py-2"
-                  type={field === 'startAt' ? 'date' : 'text'}
-                  required={field !== 'startAt' && baseline[field].trim().length > 0}
-                  max={field === 'startAt' ? '9999-12-31' : undefined}
-                  value={draft[field]}
-                  onChange={event => {
-                    setDraft({ ...draft, [field]: event.target.value });
-                    setSaved(false);
-                  }}
-                />
-              </label>
-            ))}
-            <label className="grid gap-1">
-              정정 근거 URL (선택)
-              <input
-                className="min-w-0 rounded border border-dark-200 px-3 py-2"
-                type="url"
-                maxLength={2048}
-                value={referenceUrl}
-                onChange={event => setReferenceUrl(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-1">
-              정정 메모 (선택)
-              <textarea
-                className="min-w-0 rounded border border-dark-200 px-3 py-2"
-                maxLength={1000}
-                value={memo}
-                onChange={event => setMemo(event.target.value)}
-              />
-            </label>
-          </fieldset>
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold">공개 정보 변경 미리보기</h2>
-            <CompanyChanges before={before} after={after} />
-          </section>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          )}
-          {visibilityUnavailable && <p role="alert">{visibilityUnavailableMessage}</p>}
-          {saved && <p role="status">회사 정보를 정정했습니다.</p>}
-          <div className="flex flex-wrap gap-2">
-            {(needsReview || visibilityUnavailable) && (
-              <Button type="button" disabled={refreshing} onClick={() => void reviewLatest()}>
-                {needsReview ? '최신 정보 확인' : '공개 상태 다시 확인'}
-              </Button>
+      <AdminPanel>
+        <AdminSectionHeader title="회사 정보" />
+        <AdminSectionBody>
+          <form className="grid gap-5" onSubmit={save}>
+            <fieldset className="grid gap-4" disabled={loading || refreshing}>
+              <legend className="sr-only">회사 정보</legend>
+              {fieldRows.map(row =>
+                row.length === 1 ? (
+                  fieldInput(row[0])
+                ) : (
+                  <div key={row.join('-')} className="grid gap-4 sm:grid-cols-2">
+                    {row.map(fieldInput)}
+                  </div>
+                )
+              )}
+              <div className="grid gap-4 border-t border-border pt-4">
+                <p className="text-sm font-semibold text-foreground">
+                  정정 기록 <span className="font-normal text-muted-foreground">선택</span>
+                </p>
+                <AdminField label="정정 근거 URL (선택)">
+                  <AdminInput
+                    type="url"
+                    maxLength={2048}
+                    value={referenceUrl}
+                    onChange={event => setReferenceUrl(event.target.value)}
+                  />
+                </AdminField>
+                <AdminField label="정정 메모 (선택)">
+                  <AdminTextarea
+                    maxLength={1000}
+                    rows={2}
+                    value={memo}
+                    onChange={event => setMemo(event.target.value)}
+                  />
+                </AdminField>
+              </div>
+            </fieldset>
+            <section className="grid gap-2 rounded-lg bg-muted px-4 py-3 text-sm">
+              <h3 className="font-semibold text-foreground">공개 정보 변경 미리보기</h3>
+              <CompanyChanges before={before} after={after} />
+            </section>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
             )}
-            <Button
-              type="submit"
-              variant="contained"
-              color="primary"
-              disabled={!changed || loading || refreshing || needsReview || visibilityUnavailable}
-            >
-              {loading ? '저장 중…' : '정정 저장'}
-            </Button>
-          </div>
-        </form>
+            {visibilityUnavailable && (
+              <p role="alert" className="text-sm">
+                {visibilityUnavailableMessage}
+              </p>
+            )}
+            {saved && (
+              <p role="status" className="text-sm text-success">
+                회사 정보를 정정했습니다.
+              </p>
+            )}
+            <div className="flex flex-wrap justify-end gap-2">
+              {(needsReview || visibilityUnavailable) && (
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  type="button"
+                  disabled={refreshing}
+                  onClick={() => void reviewLatest()}
+                >
+                  {needsReview ? '최신 정보 확인' : '공개 상태 다시 확인'}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant="contained"
+                color="primary"
+                disabled={!changed || loading || refreshing || needsReview || visibilityUnavailable}
+              >
+                {loading ? '저장 중…' : '정정 저장'}
+              </Button>
+            </div>
+          </form>
+        </AdminSectionBody>
+      </AdminPanel>
+      <AdminPanel>
+        <AdminSectionHeader title={`연결된 서비스 ${detail.linkedProducts.length}개`} />
+        <AdminSectionBody>
+          {detail.linkedProducts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">연결된 서비스가 없습니다.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {detail.linkedProducts.map(product => (
+                <li key={product.id} className="flex flex-wrap items-center justify-between gap-x-3 py-2 text-sm">
+                  <Link
+                    className="break-all font-medium text-foreground underline-offset-2 hover:underline"
+                    href={`/products/${encodeURIComponent(product.slug)}`}
+                  >
+                    {product.name}
+                  </Link>
+                  <span className="text-muted-foreground">{linkedProductVisibilityLabel(product)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </AdminSectionBody>
       </AdminPanel>
     </div>
   );
@@ -551,39 +600,47 @@ function CompanyCorrectionHistory({
   }
 
   return (
-    <AdminPanel className="space-y-3 p-4">
-      <h2 className="text-lg font-semibold">정정 이력</h2>
-      {records.length === 0 ? (
-        <p>정정 이력이 없습니다.</p>
-      ) : (
-        <ol className="space-y-4" aria-busy={loading}>
-          {records.map(correction => (
-            <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
-              <p className="font-medium">
-                {formatDate(correction.correctedAt)} · {timeFormatter.format(new Date(correction.correctedAt))}
-              </p>
-              <p className="break-all text-sm">관리자 {correction.actorId}</p>
-              <CompanyChanges before={correction.previous} after={correction.current} />
-              {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
-              {correction.referenceUrl && (
-                <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
-                  정정 근거
-                </a>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-      {failedBeforeVersion !== undefined && !loading && <p role="alert">이전 정정 이력을 불러오지 못했습니다.</p>}
-      {beforeVersion !== undefined && (
-        <Button type="button" disabled={loading} onClick={() => void loadOlder()}>
-          {loading
-            ? '이전 정정 이력 불러오는 중'
-            : failedBeforeVersion !== undefined
-              ? '이전 정정 이력 다시 불러오기'
-              : '이전 정정 이력 더 보기'}
-        </Button>
-      )}
+    <AdminPanel>
+      <AdminSectionHeader title="정정 이력" />
+      <AdminSectionBody>
+        {records.length === 0 ? (
+          <p className="text-sm text-muted-foreground">정정 이력이 없습니다.</p>
+        ) : (
+          <ol className="space-y-4" aria-busy={loading}>
+            {records.map(correction => (
+              <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
+                <p className="font-medium">
+                  {formatDate(correction.correctedAt)} · {timeFormatter.format(new Date(correction.correctedAt))}
+                </p>
+                <p className="break-all text-sm">관리자 {correction.actorId}</p>
+                <CompanyChanges before={correction.previous} after={correction.current} />
+                {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
+                {correction.referenceUrl && (
+                  <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
+                    정정 근거
+                  </a>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {failedBeforeVersion !== undefined && !loading && <p role="alert">이전 정정 이력을 불러오지 못했습니다.</p>}
+        {beforeVersion !== undefined && (
+          <Button
+            variant="contained"
+            color="secondary"
+            type="button"
+            disabled={loading}
+            onClick={() => void loadOlder()}
+          >
+            {loading
+              ? '이전 정정 이력 불러오는 중'
+              : failedBeforeVersion !== undefined
+                ? '이전 정정 이력 다시 불러오기'
+                : '이전 정정 이력 더 보기'}
+          </Button>
+        )}
+      </AdminSectionBody>
     </AdminPanel>
   );
 }

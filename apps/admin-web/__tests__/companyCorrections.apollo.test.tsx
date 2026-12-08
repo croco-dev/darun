@@ -16,9 +16,15 @@ import {
   TempProductBySlugOnProductCompanyInfoDocument,
 } from '@darun/provider-graphql';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { CompanyDetail } from '../features/companies/CompanyDetail';
 import { companyDetailSchemaCompatibility } from '../features/companies/companyDetailSchemaCompatibility';
+
+const refreshPage = vi.hoisted(() => vi.fn());
+vi.mock('@darun/utils-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/utils-router')>()),
+  useRouter: () => ({ refresh: refreshPage }),
+}));
 
 afterEach(cleanup);
 
@@ -473,9 +479,12 @@ it('공개 상태가 달라지면 작성 내용을 보존하고 바뀐 영향을
   expect(memoInput).toHaveValue(memo);
   expect(submissions).toBe(0);
 
+  refreshPage.mockClear();
   fireEvent.click(save);
   expect(await screen.findByRole('status')).toHaveTextContent('회사 정보를 정정했습니다.');
   expect(submissions).toBe(1);
+  // The server-rendered page header still shows the old company name until the page refreshes.
+  expect(refreshPage).toHaveBeenCalledTimes(1);
   expect(save).toBeDisabled();
 });
 

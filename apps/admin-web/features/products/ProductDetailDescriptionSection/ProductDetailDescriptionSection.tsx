@@ -79,7 +79,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
                       onClick={openEditModal}
                       disabled={!draftState}
                       variant="contained"
-                      color="primary"
+                      color="secondary"
                       size="sm"
                     >
                       <span className="inline-flex items-center gap-2">
