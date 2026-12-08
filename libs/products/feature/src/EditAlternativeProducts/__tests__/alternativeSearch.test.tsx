@@ -10,7 +10,8 @@ vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 const searchError = { message: '검색 중 오류가 발생했습니다.', color: 'red' };
 const clients: ApolloClient[] = [];
 
-function renderEditor() {
+function renderEditor({ onSavingChange }: { onSavingChange?: (saving: boolean) => void } = {}) {
+  let finishSave: (() => void) | undefined;
   const pending = new Map<
     string,
     {
@@ -36,6 +37,24 @@ function renderEditor() {
               },
             });
             observer.complete();
+            return;
+          }
+          if (operation.operationName === 'EditProductOnEditAlternativeProducts') {
+            finishSave = () => {
+              observer.next({
+                data: {
+                  updateAlternativeProduct: {
+                    __typename: 'UpdateAlternativeProductPayload',
+                    product: {
+                      __typename: 'Product',
+                      id: 'source',
+                      manualAlternatives: [{ __typename: 'Product', id: 'saved' }],
+                    },
+                  },
+                },
+              });
+              observer.complete();
+            };
             return;
           }
           expect(operation.operationName).toBe('SearchProductsOnEditAlternativeProducts');
@@ -66,11 +85,14 @@ function renderEditor() {
   clients.push(client);
   const view = render(
     <ApolloProvider client={client}>
-      <EditAlternativeProducts slug="source" />
+      <EditAlternativeProducts slug="source" onSavingChange={onSavingChange} />
     </ApolloProvider>
   );
   return {
+    container: view.container,
     unmount: view.unmount,
+    save: () => fireEvent.submit(view.container.querySelector('form')!),
+    finishSave: () => finishSave?.(),
     search: (query: string) =>
       fireEvent.change(screen.getByRole('textbox'), {
         target: { value: query },
@@ -113,19 +135,33 @@ describe('대안 편집의 Apollo 검색', () => {
     expect(notifications.show).not.toHaveBeenCalled();
   });
 
-  it('검색칸의 ESC는 검색어만 지우고 편집기를 감싼 modal까지 전달되지 않는다', async () => {
-    renderEditor();
+  it('검색칸의 ESC는 검색어만 지우고 React root에 함께 달린 modal listener까지 전달되지 않는다', async () => {
+    const editor = renderEditor();
     await act(async () => vi.advanceTimersByTimeAsync(0));
+    // In Next the React root is document, where AdminModal listens in the bubble phase; the test root stands in for it.
     const modalKeyDown = vi.fn();
-    document.addEventListener('keydown', modalKeyDown);
+    editor.container.addEventListener('keydown', modalKeyDown);
     const input = screen.getByRole<HTMLInputElement>('textbox');
     fireEvent.change(input, { target: { value: '토스' } });
 
     fireEvent.keyDown(input, { key: 'Escape' });
 
-    document.removeEventListener('keydown', modalKeyDown);
     expect(modalKeyDown).not.toHaveBeenCalled();
     expect(input.value).toBe('');
+  });
+
+  it('저장 요청이 끝날 때까지 저장 중이라고 알린다', async () => {
+    const onSavingChange = vi.fn();
+    const editor = renderEditor({ onSavingChange });
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(onSavingChange).toHaveBeenLastCalledWith(false);
+
+    await act(async () => editor.save());
+    expect(onSavingChange).toHaveBeenLastCalledWith(true);
+
+    await act(async () => editor.finishSave());
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(onSavingChange).toHaveBeenLastCalledWith(false);
   });
 
   it('편집기가 사라지면 진행 중인 검색을 조용히 취소하고 예약된 검색을 실행하지 않는다', async () => {

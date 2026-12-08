@@ -112,9 +112,10 @@ export const EditAlternativeProducts = bind(
                 placeholder="ex) 토스"
                 onChange={updateQuery}
                 disabled={disabled}
-                onKeyDown={event => {
+                onKeyDownCapture={event => {
                   if (event.key !== 'Escape') return;
-                  // Escape clears the query here; closing the modal would discard unsaved additions and removals.
+                  // Next renders the React root on document, where the modal also listens; only a capture-phase stop keeps
+                  // Escape from closing the modal and discarding unsaved additions and removals.
                   event.stopPropagation();
                   if (event.nativeEvent.isComposing) return;
                   event.preventDefault();
