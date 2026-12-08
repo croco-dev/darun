@@ -1468,6 +1468,8 @@ type Query {
   visualGuide(slug: String!): VisualGuide
   visualGuides(after: String): VisualGuidePage!
   visualScreenshot(id: String!): VisualScreenshot
+  visualScreenshotComparison(id: ID!): ScreenshotComparison
+  visualScreenshotComparisonIndex(after: ID): ScreenshotComparisonPage!
   visualScreenshotComparisons(screenshotId: ID!): [ScreenshotComparison!]!
   visualScreenshotPatternExamples(screenshotId: String!): VisualScreenshotPatternExamples
   visualScreenshotSaveStatus(id: String!): VisualSaveStatusPayload!
@@ -1676,6 +1678,11 @@ input ScreenshotComparisonItemInput {
   imageRevision: Int!
   label: String!
   screenshotId: ID!
+}
+
+type ScreenshotComparisonPage {
+  next: ID
+  nodes: [ScreenshotComparison!]!
 }
 
 type ScreenshotImageReplacementFlowStep {

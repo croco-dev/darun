@@ -41,6 +41,15 @@ const publicRead = `query($screenshotId: ID!) {
     id title purpose items { screenshotId label imageUrl imageAlt }
   }
 }`;
+const publicIndex = `query($after: ID) {
+  visualScreenshotComparisonIndex(after: $after) {
+    nodes { id title items { screenshotId label imageUrl imageAlt } }
+    next
+  }
+}`;
+const publicDetail = `query($id: ID!) {
+  visualScreenshotComparison(id: $id) { id title purpose items { screenshotId label imageUrl imageAlt } }
+}`;
 const adminRead = `query($productId: ID!) {
   adminScreenshotComparisonEditor(productId: $productId) {
     groups { id title purpose revision items { screenshotId imageRevision label } }
@@ -184,6 +193,138 @@ suite('Screenshot comparison through Apollo and PostgreSQL', () => {
     });
     expect(await run(adminRead, { productId }, true)).toMatchObject({
       data: { adminScreenshotComparisonEditor: { groups: [{ id }] } },
+    });
+  });
+
+  it('lists two current screens per group and reads only the comparison at the requested address', async () => {
+    const id = '10000000-0000-4000-8000-000000000001';
+    const secondId = '20000000-0000-4000-8000-000000000001';
+    const privateId = '30000000-0000-4000-8000-000000000001';
+    const blankId = '40000000-0000-4000-8000-000000000001';
+    const blank = { screenshotId: 'blank', imageRevision: 1, label: '표시할 수 없는 화면' };
+    const whitespace = { screenshotId: 'whitespace', imageRevision: 1, label: '주소에 공백만 있는 화면' };
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt)
+      values ('blank', ${productId}, '', '이미지 주소 없음'),
+             ('whitespace', ${productId}, ${' \t\n'}, '공백뿐인 이미지 주소'),
+             ('other2', 'other', 'https://example.com/private2.png', '비공개 화면 2')`;
+    await create({ ...initial, id, items: [blank, empty, tablet, errorState] });
+    await create({ ...initial, id: secondId, title: '기기별 결과', items: [tablet, normal, errorState] });
+    await create({ ...initial, id: blankId, title: '표시할 수 없는 묶음', items: [blank, whitespace, normal] });
+    await create({
+      ...initial,
+      id: privateId,
+      productId: 'other',
+      title: '비공개 비교',
+      items: [
+        { ...normal, screenshotId: 'other' },
+        { ...empty, screenshotId: 'other2' },
+      ],
+    });
+
+    await sql`update product_screenshots set image_revision = 2, image_url = 'https://example.com/replaced.png'
+      where id = 'empty'`;
+    const index = await run(publicIndex, {});
+    expect(index).toEqual({
+      data: {
+        visualScreenshotComparisonIndex: {
+          nodes: [
+            {
+              id,
+              title: initial.title,
+              items: [
+                {
+                  screenshotId: 'tablet',
+                  label: '태블릿',
+                  imageUrl: 'https://example.com/tablet.png',
+                  imageAlt: '태블릿 화면',
+                },
+                {
+                  screenshotId: 'error',
+                  label: '오류',
+                  imageUrl: 'https://example.com/error.png',
+                  imageAlt: '서비스 오류',
+                },
+              ],
+            },
+            {
+              id: secondId,
+              title: '기기별 결과',
+              items: [
+                {
+                  screenshotId: 'tablet',
+                  label: '태블릿',
+                  imageUrl: 'https://example.com/tablet.png',
+                  imageAlt: '태블릿 화면',
+                },
+                {
+                  screenshotId: 'normal',
+                  label: '정상',
+                  imageUrl: 'https://example.com/same.png',
+                  imageAlt: '결과 목록',
+                },
+              ],
+            },
+          ],
+          next: null,
+        },
+      },
+    });
+    const detail = (id: string) => run(publicDetail, { id });
+    expect(await detail(id)).toMatchObject({
+      data: {
+        visualScreenshotComparison: {
+          id,
+          items: [{ screenshotId: 'tablet' }, { screenshotId: 'error' }],
+        },
+      },
+    });
+    const missing = { data: { visualScreenshotComparison: null } };
+    expect(await detail(privateId)).toEqual(missing);
+    expect(await detail(blankId)).toEqual(missing);
+    expect(await detail('invalid-id')).toEqual(missing);
+
+    expect(await run(remove, { id, productId, revision: 1 }, true)).toEqual({
+      data: { removeScreenshotComparison: true },
+    });
+    expect(await detail(id)).toEqual(missing);
+    expect(await detail(secondId)).toMatchObject({ data: { visualScreenshotComparison: { id: secondId } } });
+    expect(await run(publicIndex, {})).toMatchObject({
+      data: { visualScreenshotComparisonIndex: { nodes: [{ id: secondId }], next: null } },
+    });
+    expect(await run(publicRead, { screenshotId: tablet.screenshotId })).toMatchObject({
+      data: { visualScreenshotComparisons: [{ id: secondId }] },
+    });
+    await sql`update products set visibility_paused = true where id = ${productId}`;
+    expect(await detail(secondId)).toEqual(missing);
+    expect(await run(publicIndex, {})).toEqual({
+      data: { visualScreenshotComparisonIndex: { nodes: [], next: null } },
+    });
+  });
+
+  it('pages by eligible groups and continues after the group at the cursor becomes unavailable', async () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `10000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`);
+    const invalid = '10000000-0000-4000-8000-000000000000';
+    await create({ ...initial, id: invalid, items: [empty, normal] });
+    for (const id of ids) {
+      await create({ ...initial, id, items: [errorState, normal] });
+    }
+    await sql`update product_screenshots set image_revision = 2 where id = 'empty'`;
+    expect(await run(publicDetail, { id: invalid })).toEqual({ data: { visualScreenshotComparison: null } });
+
+    const query = `query($after: ID) {
+      visualScreenshotComparisonIndex(after: $after) { nodes { id } next }
+    }`;
+    const cursor = ids[23];
+    expect(await run(query, {})).toEqual({
+      data: { visualScreenshotComparisonIndex: { nodes: ids.slice(0, 24).map(id => ({ id })), next: cursor } },
+    });
+    const removed = await run(remove, { id: cursor, productId, revision: 1 }, true);
+    expect(removed.errors).toBeUndefined();
+    expect(await run(query, { after: cursor })).toEqual({
+      data: { visualScreenshotComparisonIndex: { nodes: [{ id: ids[24] }], next: null } },
+    });
+    expect(await run(query, { after: 'invalid-id' })).toMatchObject({
+      errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
     });
   });
 
