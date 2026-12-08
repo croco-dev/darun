@@ -113,6 +113,21 @@ describe('대안 편집의 Apollo 검색', () => {
     expect(notifications.show).not.toHaveBeenCalled();
   });
 
+  it('검색칸의 ESC는 검색어만 지우고 편집기를 감싼 modal까지 전달되지 않는다', async () => {
+    renderEditor();
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    const modalKeyDown = vi.fn();
+    document.addEventListener('keydown', modalKeyDown);
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    fireEvent.change(input, { target: { value: '토스' } });
+
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    document.removeEventListener('keydown', modalKeyDown);
+    expect(modalKeyDown).not.toHaveBeenCalled();
+    expect(input.value).toBe('');
+  });
+
   it('편집기가 사라지면 진행 중인 검색을 조용히 취소하고 예약된 검색을 실행하지 않는다', async () => {
     const editor = renderEditor();
     await act(async () => vi.advanceTimersByTimeAsync(0));

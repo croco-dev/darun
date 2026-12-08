@@ -15,7 +15,13 @@ vi.mock('../features/products/ProductDetailAlternativeSection/ProductAlternative
 }));
 
 vi.mock('@darun/products-feature', () => ({
-  EditAlternativeProducts: ({ onCancel }: { onCancel?: () => void }) => {
+  EditAlternativeProducts: ({
+    onCancel,
+    onSavingChange,
+  }: {
+    onCancel?: () => void;
+    onSavingChange?: (saving: boolean) => void;
+  }) => {
     const [removed, setRemoved] = useState(false);
     return (
       <div>
@@ -26,6 +32,12 @@ vi.mock('@darun/products-feature', () => ({
         <button type="button" onClick={onCancel}>
           취소
         </button>
+        <button type="button" onClick={() => onSavingChange?.(true)}>
+          저장 시작
+        </button>
+        <button type="button" onClick={() => onSavingChange?.(false)}>
+          저장 끝
+        </button>
       </div>
     );
   },
@@ -33,7 +45,32 @@ vi.mock('@darun/products-feature', () => ({
 
 afterEach(() => cleanup());
 
+function mockProduct() {
+  vi.mocked(useQuery).mockReturnValue({
+    data: {
+      tempProductBySlug: { id: 'product-a', alternatives: [], manualAlternatives: [{ id: 'alt-1', name: '쿠팡' }] },
+    },
+    loading: false,
+    error: undefined,
+    refetch: vi.fn(),
+  } as unknown as ReturnType<typeof useQuery>);
+}
+
 describe('대안 서비스 편집 취소', () => {
+  it('저장하는 동안에는 ESC로 modal이 닫히지 않는다', () => {
+    mockProduct();
+    render(<ProductDetailAlternativeSection slug="test-slug" />);
+    fireEvent.click(screen.getByRole('button', { name: '대안 서비스 수정/추가' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '저장 시작' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByText('쿠팡 연결됨')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '저장 끝' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByText('쿠팡 연결됨')).toBeNull();
+  });
+
   it('취소한 편집의 제거 예정 목록은 다시 열었을 때 남지 않는다', () => {
     vi.mocked(useQuery).mockReturnValue({
       data: {

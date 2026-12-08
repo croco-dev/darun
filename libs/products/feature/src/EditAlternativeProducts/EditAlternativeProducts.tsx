@@ -107,7 +107,20 @@ export const EditAlternativeProducts = bind(
               대안 서비스 추가
             </h3>
             <AdminField label="서비스 검색해서 추가">
-              <AdminInput type="text" placeholder="ex) 토스" onChange={updateQuery} disabled={disabled} />
+              <AdminInput
+                type="text"
+                placeholder="ex) 토스"
+                onChange={updateQuery}
+                disabled={disabled}
+                onKeyDown={event => {
+                  if (event.key !== 'Escape') return;
+                  // Escape clears the query here; closing the modal would discard unsaved additions and removals.
+                  event.stopPropagation();
+                  if (event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.currentTarget.value = '';
+                }}
+              />
             </AdminField>
             {searchItems.length > 0 && (
               <ul aria-label="검색 결과" className="grid max-h-60 gap-1 overflow-y-auto">

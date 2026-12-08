@@ -10,7 +10,7 @@ import {
 } from '@darun/provider-graphql';
 import { useThrottledCallback } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { ChangeEvent, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { ChangeEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 gql`
   query TempProductBySlugOnEditAlternativeProducts($slug: String!) {
@@ -46,9 +46,15 @@ export type UseEditAlternativeProductsProps = {
   slug: string;
   onSubmit?: () => void;
   onCancel?: () => void;
+  onSavingChange?: (saving: boolean) => void;
 };
 
-export function useEditAlternativeProducts({ slug, onSubmit, onCancel }: UseEditAlternativeProductsProps) {
+export function useEditAlternativeProducts({
+  slug,
+  onSubmit,
+  onCancel,
+  onSavingChange,
+}: UseEditAlternativeProductsProps) {
   const [searchedProducts, setSearchedProducts] = useState<Array<{ id: string; name: string }>>([]);
   const currentSearch = useRef<symbol | null>(null);
 
@@ -117,6 +123,10 @@ export function useEditAlternativeProducts({ slug, onSubmit, onCancel }: UseEdit
       notifications.show({ message: '수정에 실패했습니다.', color: 'red' });
     },
   });
+
+  useEffect(() => {
+    onSavingChange?.(loading);
+  }, [loading, onSavingChange]);
 
   const submit = async () => {
     if (loading || !isReady) return;
