@@ -1,12 +1,15 @@
 'use client';
 
-import { Button, Chip, Dialog, ExternalLink, RefreshCw } from '@darun/ui';
+import { Button, Chip, ExternalLink } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { CopyLinkButton } from '../detail/CopyLinkButton';
+import { DetailError } from '../detail/DetailError';
+import { DetailPageSkeleton } from '../detail/DetailPageSkeleton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
+import { ScreenshotLightbox } from '../detail/ScreenshotLightbox';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { GallerySection } from '../gallery/GallerySection';
 import { visualContainerClassName } from '../layout/visualContainer';
@@ -14,7 +17,7 @@ import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ScreenshotComparisons } from './ScreenshotComparisons';
 import { ScreenshotImage } from './ScreenshotImage';
 import { ScreenshotPatternExamples } from './ScreenshotPatternExamples';
-import { ScreenshotResultNavigation } from './ScreenshotResultNavigation';
+import { SameAppScreenshotStage, ScreenshotStage } from './ScreenshotStage';
 import { ScreenshotDetailState, InitialScreenshotDetail, useScreenshotDetail } from './useScreenshotDetail';
 import {
   UNCLASSIFIED_LABEL,
@@ -54,25 +57,7 @@ const View = ({
   }, [flowCount, flowPageTrigger, hasMoreFlows, loadingMoreFlows]);
 
   if (status === 'loading') {
-    return (
-      <div className="w-full py-5 md:py-8">
-        <div className={visualContainerClassName('flex flex-col gap-6')} aria-busy="true">
-          <div
-            className="h-8 w-2/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <div
-            className="h-4 w-1/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <div
-            className="min-h-72 w-full animate-pulse rounded-2xl bg-surface-200 motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <span className="sr-only">스크린샷을 불러오는 중</span>
-        </div>
-      </div>
-    );
+    return <DetailPageSkeleton label="화면을 불러오는 중이에요." />;
   }
 
   if (status === 'not-found') {
@@ -82,26 +67,8 @@ const View = ({
   if (status === 'error' || detail === null) {
     return (
       <div className="w-full py-5 md:py-8">
-        <div className={visualContainerClassName('flex flex-col gap-4')}>
-          <div
-            role="alert"
-            className="flex flex-col items-center gap-3 rounded-2xl border border-dark-200 bg-surface-50 p-8 text-center"
-          >
-            <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">
-              스크린샷을 불러오지 못했어요.
-            </p>
-            <Button
-              type="button"
-              variant="contained"
-              color="primary"
-              size="sm"
-              onClick={() => retry()}
-              className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
-            >
-              <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
-              <span className="whitespace-nowrap">다시 시도</span>
-            </Button>
-          </div>
+        <div className={visualContainerClassName()}>
+          <DetailError title="화면을 불러오지 못했어요." onRetry={retry} />
         </div>
       </div>
     );
@@ -132,6 +99,76 @@ const View = ({
   const platformKnown = Boolean(platform && isVisualPlatformValue(platform));
   const screenTypeKnown = Boolean(screenType && isVisualScreenTypeValue(screenType));
   const loadMoreLabel = loadMoreFlowsError ? '관련 플로우 다시 시도' : '관련 플로우 더 보기';
+
+  const stageProps = {
+    id,
+    previousScreenshot: detail.previousScreenshot,
+    nextScreenshot: detail.nextScreenshot,
+    image: <ScreenshotImage src={imageUrl} alt={imageAlt} variant="detail" onZoom={() => setZoomedScreenshotId(id)} />,
+    aside: (
+      <aside className="flex min-w-0 flex-col gap-5 self-start lg:sticky lg:top-20">
+        {(capturedOn || appVersion || screenLocale) && (
+          <dl aria-label="캡처 정보" className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 text-sm lg:grid-cols-1">
+            {capturedOn && (
+              <div>
+                <dt className="text-xs font-semibold text-muted-foreground">캡처 날짜</dt>
+                <dd className="text-foreground">
+                  <time dateTime={capturedOn}>{capturedOn}</time>
+                </dd>
+              </div>
+            )}
+            {appVersion && (
+              <div className="min-w-0">
+                <dt className="text-xs font-semibold text-muted-foreground">앱 버전</dt>
+                <dd className="text-foreground [overflow-wrap:anywhere]">{appVersion}</dd>
+              </div>
+            )}
+            {screenLocale && (
+              <div className="min-w-0">
+                <dt className="text-xs font-semibold text-muted-foreground">화면 언어</dt>
+                <dd className="text-foreground [overflow-wrap:anywhere]">{screenLocale}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        <div className="flex flex-col gap-2">
+          <Button
+            as={Link}
+            href={`/?product=${encodeURIComponent(product.slug)}`}
+            variant="contained"
+            color="primary"
+            size="md"
+            className="min-h-11 w-full active:scale-[0.98] motion-reduce:transform-none"
+          >
+            <span className="whitespace-nowrap">이 서비스의 화면 모두 보기</span>
+          </Button>
+          <Button
+            as="a"
+            href={`https://darun.io/ko/products/${encodeURIComponent(product.slug)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="shadow"
+            color="secondary"
+            size="md"
+            className="min-h-11 w-full"
+          >
+            <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap">서비스 소개</span>
+          </Button>
+        </div>
+        {visibleText && (
+          <section aria-labelledby="screenshot-visible-text-heading" className="min-w-0 border-t border-border pt-4">
+            <h2 id="screenshot-visible-text-heading" className="mb-2 text-sm font-bold text-foreground">
+              작성자가 확인한 화면 속 문구
+            </h2>
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-muted-foreground">
+              {visibleText}
+            </p>
+          </section>
+        )}
+      </aside>
+    ),
+  };
 
   return (
     <div className="w-full py-5 md:py-8">
@@ -191,83 +228,9 @@ const View = ({
           </div>
         </header>
 
-        <Suspense>
-          <ScreenshotResultNavigation id={id} />
+        <Suspense fallback={<SameAppScreenshotStage {...stageProps} />}>
+          <ScreenshotStage {...stageProps} />
         </Suspense>
-
-        <div className="grid w-full grid-cols-1 items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_220px]">
-          <div className="grid min-w-0 gap-4">
-            {(capturedOn || appVersion || screenLocale) && (
-              <dl aria-label="캡처 정보" className="flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-sm">
-                {capturedOn && (
-                  <div>
-                    <dt className="text-xs font-semibold text-dark-600">캡처 날짜</dt>
-                    <dd>
-                      <time dateTime={capturedOn}>{capturedOn}</time>
-                    </dd>
-                  </div>
-                )}
-                {appVersion && (
-                  <div className="min-w-0">
-                    <dt className="text-xs font-semibold text-dark-600">앱 버전</dt>
-                    <dd className="[overflow-wrap:anywhere]">{appVersion}</dd>
-                  </div>
-                )}
-                {screenLocale && (
-                  <div className="min-w-0">
-                    <dt className="text-xs font-semibold text-dark-600">화면 언어</dt>
-                    <dd className="[overflow-wrap:anywhere]">{screenLocale}</dd>
-                  </div>
-                )}
-              </dl>
-            )}
-            <section aria-label="스크린샷 크게 보기" className="min-w-0 bg-surface-100 p-3 md:p-5">
-              <ScreenshotImage
-                src={imageUrl}
-                alt={imageAlt}
-                variant="detail"
-                onZoom={() => setZoomedScreenshotId(id)}
-              />
-            </section>
-            {visibleText && (
-              <section
-                aria-labelledby="screenshot-visible-text-heading"
-                className="min-w-0 rounded-xl border border-dark-150 bg-white p-4"
-              >
-                <h2 id="screenshot-visible-text-heading" className="mb-2 text-lg font-bold text-dark-900">
-                  작성자가 확인한 화면 속 문구
-                </h2>
-                <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-dark-800">
-                  {visibleText}
-                </p>
-              </section>
-            )}
-          </div>
-
-          <aside className="flex min-w-0 flex-col gap-5 self-start border-t border-dark-150 pt-5 lg:sticky lg:top-20">
-            <div className="flex flex-col gap-2">
-              <Button
-                as="a"
-                href={`/?product=${encodeURIComponent(product.slug)}`}
-                variant="contained"
-                color="primary"
-                size="md"
-                className="min-h-11 w-full active:scale-[0.98] motion-reduce:transform-none"
-              >
-                <span className="whitespace-nowrap">이 서비스의 화면</span>
-              </Button>
-              <a
-                href={`https://darun.io/ko/products/${encodeURIComponent(product.slug)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-dark-150 bg-white px-3.5 py-2 text-sm font-semibold text-dark-900 transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-              >
-                <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">서비스 소개</span>
-              </a>
-            </div>
-          </aside>
-        </div>
 
         <ScreenshotComparisons key={id} screenshotId={id} />
 
@@ -346,34 +309,14 @@ const View = ({
         )}
       </div>
 
-      <Dialog
+      <ScreenshotLightbox
         open={zoomedScreenshotId === id}
         onClose={() => setZoomedScreenshotId(null)}
-        labelledBy="screenshot-zoom-heading"
-        className="h-[calc(100dvh-2rem)] w-full"
-      >
-        <div className="flex h-full flex-col items-center gap-3 p-3">
-          <h2
-            id="screenshot-zoom-heading"
-            className="max-w-full break-words [word-break:keep-all] text-base font-bold text-white"
-          >
-            {displayTitle}
-          </h2>
-          <div className="min-h-0 w-full flex-1 overflow-auto overscroll-contain">
-            <img src={imageUrl} alt={imageAlt} className="mx-auto max-w-full rounded-lg object-contain" />
-          </div>
-          <Button
-            type="button"
-            variant="contained"
-            color="primary"
-            size="sm"
-            onClick={() => setZoomedScreenshotId(null)}
-            className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
-          >
-            <span className="whitespace-nowrap">닫기</span>
-          </Button>
-        </div>
-      </Dialog>
+        headingId="screenshot-zoom-heading"
+        title={displayTitle}
+        imageUrl={imageUrl}
+        imageAlt={imageAlt}
+      />
     </div>
   );
 };

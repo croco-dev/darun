@@ -69,6 +69,18 @@ function rememberScreenshotResult(page: ResultPage, existingScope?: string): str
   }
 }
 
+/** Opens a result the way its link does, for keyboard and swipe navigation. */
+export function useOpenScreenshotResult() {
+  const navigate = useNavigate();
+  return useCallback(
+    (detailHref: string, page: ResultPage, scope?: string) => {
+      const key = rememberScreenshotResult(page, scope);
+      navigate(key ? `${detailHref}?results=${key}` : detailHref);
+    },
+    [navigate]
+  );
+}
+
 export function useScreenshotResultLink(
   detailHref: string,
   page: ResultPage | undefined,

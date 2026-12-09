@@ -1,0 +1,111 @@
+// @vitest-environment jsdom
+
+import { ToastProvider } from '@darun/ui';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FlowDetail } from '../features/flows/FlowDetail';
+import type { FlowDetailData } from '../features/flows/useFlowDetail';
+
+vi.mock('@darun/utils-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/utils-router')>()),
+  useSearchParams: () => new URLSearchParams(renderedSearch),
+}));
+vi.mock('../features/collections/SaveButton', () => ({ SaveButton: () => null }));
+vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
+
+let renderedSearch = '';
+
+const detail: FlowDetailData = {
+  id: 'checkout',
+  title: '결제하기',
+  description: '',
+  platform: 'IOS',
+  flowType: 'CHECKOUT',
+  stepCount: 3,
+  steps: ['장바구니', '결제 수단', '완료'].map((title, position) => ({
+    position,
+    caption: '',
+    screenshot: { id: `step-${position}`, imageUrl: `/step-${position}.png`, imageAlt: `${title} 화면`, title },
+  })),
+  product: { id: 'shop', name: '상점', slug: 'shop', summary: null, logoUrl: '' },
+  relatedFlows: [],
+  relatedFlowTotalCount: 0,
+};
+
+const view = () => (
+  <ToastProvider>
+    <FlowDetail.ViewComponent
+      status="loaded"
+      detail={detail}
+      retry={() => {}}
+      relatedStatus="loaded"
+      retryRelated={() => {}}
+    />
+  </ToastProvider>
+);
+
+beforeEach(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() });
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = true;
+      },
+    },
+    close: {
+      configurable: true,
+      value(this: HTMLDialogElement) {
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+      },
+    },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+  renderedSearch = '';
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
+});
+
+it('moves between steps by swiping the step image and ignores mostly vertical drags', () => {
+  render(view());
+  const stepImage = screen.getByRole('region', { name: '플로 단계 이미지' });
+  fireEvent.touchStart(stepImage, { touches: [{ clientX: 300, clientY: 200 }] });
+  fireEvent.touchEnd(stepImage, { changedTouches: [{ clientX: 180, clientY: 210 }] });
+  expect(window.location.search).toBe('?step=2');
+
+  fireEvent.touchStart(stepImage, { touches: [{ clientX: 300, clientY: 200 }] });
+  fireEvent.touchEnd(stepImage, { changedTouches: [{ clientX: 240, clientY: 420 }] });
+  expect(window.location.search).toBe('?step=2');
+});
+
+it('keeps previous and next step controls next to the step counter', () => {
+  renderedSearch = '?step=2';
+  window.history.replaceState(null, '', '/flows/checkout?step=2');
+  render(view());
+  expect(screen.getByText('2 / 3')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '다음 단계' }));
+  expect(window.location.search).toBe('?step=3');
+  fireEvent.click(screen.getByRole('button', { name: '이전 단계' }));
+  expect(window.location.search).toBe('');
+});
+
+it('shows the zoomed step at its real size on request', () => {
+  render(view());
+  const stepImage = screen.getByRole('region', { name: '플로 단계 이미지' });
+  fireEvent.load(within(stepImage).getByRole('img', { name: '장바구니 화면' }));
+  fireEvent.click(within(stepImage).getByRole('button', { name: '확대' }));
+  const dialog = screen.getByRole('dialog');
+  const toggle = within(dialog).getByRole('button', { name: '원본 크기' });
+  expect(within(dialog).getByRole('img').className).toContain('max-h-full');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  expect(within(dialog).getByRole('img').className).toContain('max-w-none');
+  fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+  expect(dialog.hasAttribute('open')).toBe(false);
+});

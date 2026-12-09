@@ -14,6 +14,7 @@ import { FlowExplorer } from '../features/flows/FlowExplorer';
 import { useFlowExplorer } from '../features/flows/useFlowExplorer';
 import { ScreenshotExplorer } from '../features/screenshots/ScreenshotExplorer';
 import { ScreenshotResultNavigation } from '../features/screenshots/ScreenshotResultNavigation';
+import { ScreenshotStage } from '../features/screenshots/ScreenshotStage';
 import { useScreenshotExplorer } from '../features/screenshots/useScreenshotExplorer';
 
 // Account save state needs a signed-in session; these tests cover list rendering and paging.
@@ -493,14 +494,14 @@ it.each(filterCases)('$label changes retain the applied query without submitting
 
 it('keeps the selected UI term explanation when there are no matching screenshots', async () => {
   const requests = mount('/?platform=IOS');
-  await screen.findByText('검색 결과가 없습니다.');
+  await screen.findByText(EMPTY_RESULTS);
   const element = screen.getByRole('combobox', { name: 'UI 요소' });
 
   fireEvent.change(element, { target: { value: 'BOTTOM_SHEET' } });
   await screen.findByRole('heading', { name: '바텀시트' });
   expect(screen.getByText(/화면 아래쪽에 붙어/)).toBeTruthy();
   expect(screen.getByText(/모달 방식으로도 열 수/)).toBeTruthy();
-  await screen.findByText('검색 결과가 없습니다.');
+  await screen.findByText(EMPTY_RESULTS);
   expect(requests.at(-1)?.variables).toEqual({ ...variables, platform: 'IOS', uiElements: ['BOTTOM_SHEET'] });
 
   for (const [value, label] of [
@@ -1114,4 +1115,50 @@ it('페이지 커서가 달라져도 이전에 본 카드의 원래 페이지를
   fireEvent.click(nextPage);
   expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-26');
   expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+});
+
+function ScreenshotStageRoute() {
+  const pathname = useSyncExternalStore(subscribe, () => window.location.pathname);
+  const [, id] = /^\/screenshots\/([^?]+)/.exec(pathname) ?? [];
+  if (!id) return <ScreenshotExplorer />;
+  return (
+    <ScreenshotStage
+      key={id}
+      id={id}
+      previousScreenshot={{ id: 'same-app-previous', title: '같은 앱 이전' }}
+      nextScreenshot={{ id: 'same-app-next', title: '같은 앱 다음' }}
+      image={<p>{id} 이미지</p>}
+      aside={null}
+    />
+  );
+}
+
+it('검색 결과에서 연 화면은 옆 화살표와 방향키도 검색 결과 순서로 넘기고, 그렇지 않으면 같은 앱 순서로 넘긴다', async () => {
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', filteredScreenshots);
+  render(
+    <RouteFixture>
+      <ApolloProvider client={resultClient()}>
+        <ScreenshotStageRoute />
+      </ApolloProvider>
+    </RouteFixture>
+  );
+
+  fireEvent.click(await resultLink('결제 화면 pay-2'));
+  expect((await resultLink('다음 검색 결과 화면')).pathname).toBe('/screenshots/pay-3');
+  expect((await resultLink('이전 검색 결과 화면')).pathname).toBe('/screenshots/pay-1');
+  expect(screen.queryByRole('link', { name: /같은 앱/ })).toBeNull();
+
+  await act(async () => {
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+  });
+  expect(window.location.pathname).toBe('/screenshots/pay-3');
+  expect(window.location.search).toMatch(/^\?results=[0-9a-f-]{36}$/);
+  expect((await resultLink('다음 검색 결과 화면')).pathname).toBe('/screenshots/pay-4');
+
+  await act(async () => navigate('/screenshots/pay-3'));
+  expect(screen.getByRole('link', { name: '다음 화면: 같은 앱 다음' }).getAttribute('href')).toBe(
+    '/screenshots/same-app-next'
+  );
+  expect(screen.queryByRole('navigation', { name: '검색 결과 탐색' })).toBeNull();
 });

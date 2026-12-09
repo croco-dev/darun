@@ -1,12 +1,26 @@
 'use client';
 
-import { Button, ChevronLeft, ChevronRight, Chip, Dialog, ExternalLink, RefreshCw } from '@darun/ui';
+import {
+  ArrowRight,
+  Button,
+  ChevronLeft,
+  ChevronRight,
+  Chip,
+  cn,
+  EmptyState,
+  ExternalLink,
+  focusRingClassName,
+} from '@darun/ui';
 import { Link, notFound, useSearchParams } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SaveButton } from '../collections/SaveButton';
 import { CopyLinkButton } from '../detail/CopyLinkButton';
+import { DetailError } from '../detail/DetailError';
+import { DetailPageSkeleton } from '../detail/DetailPageSkeleton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
+import { ScreenshotLightbox } from '../detail/ScreenshotLightbox';
+import { useArrowKeyNavigation, useSwipeNavigation } from '../detail/stepNavigation';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { GallerySection } from '../gallery/GallerySection';
 import { visualContainerClassName } from '../layout/visualContainer';
@@ -51,47 +65,20 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     [detail?.id, searchParams, stepCount]
   );
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
-        return;
-      }
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey
-      ) {
-        return;
-      }
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-      ) {
-        return;
-      }
-      if (stepCount < 2) {
-        return;
-      }
-      // 플로 확대 외의 모달이 열려 있으면 배경 단계와 공유 주소를 유지한다.
-      if (document.querySelector(`dialog:modal:not([aria-labelledby="${FLOW_ZOOM_HEADING_ID}"])`)) {
-        return;
-      }
-      if (event.key === 'ArrowLeft' && activeStepNumber > 1) {
-        event.preventDefault();
-        goToStep(activeStepNumber - 1);
-      }
-      if (event.key === 'ArrowRight' && activeStepNumber < stepCount) {
-        event.preventDefault();
-        goToStep(activeStepNumber + 1);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeStepNumber, goToStep, stepCount]);
+  const goToPreviousStep = useMemo(
+    () => (activeStepNumber > 1 ? () => goToStep(activeStepNumber - 1) : null),
+    [activeStepNumber, goToStep]
+  );
+  const goToNextStep = useMemo(
+    () => (activeStepNumber < stepCount ? () => goToStep(activeStepNumber + 1) : null),
+    [activeStepNumber, goToStep, stepCount]
+  );
+  useArrowKeyNavigation({
+    onPrevious: goToPreviousStep,
+    onNext: goToNextStep,
+    allowedDialogLabelledBy: FLOW_ZOOM_HEADING_ID,
+  });
+  const swipe = useSwipeNavigation({ onPrevious: goToPreviousStep, onNext: goToNextStep });
 
   // 활성 썸네일이 가로 목록 안에서 보이도록 목록 컨테이너만 수평 스크롤한다. 페이지 수직 스크롤은 건드리지 않는다.
   useEffect(() => {
@@ -112,25 +99,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   }, [activeStepNumber, stepCount]);
 
   if (status === 'loading') {
-    return (
-      <div className="w-full py-5 md:py-8">
-        <div className={visualContainerClassName('flex flex-col gap-6')} aria-busy="true">
-          <div
-            className="h-8 w-2/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <div
-            className="h-4 w-1/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <div
-            className="min-h-72 w-full animate-pulse rounded-2xl bg-surface-200 motion-reduce:animate-none"
-            aria-hidden="true"
-          />
-          <span className="sr-only">플로를 불러오는 중</span>
-        </div>
-      </div>
-    );
+    return <DetailPageSkeleton label="플로우를 불러오는 중이에요." />;
   }
 
   if (status === 'not-found') {
@@ -140,26 +109,8 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   if (status === 'error' || detail === null) {
     return (
       <div className="w-full py-5 md:py-8">
-        <div className={visualContainerClassName('flex flex-col gap-4')}>
-          <div
-            role="alert"
-            className="flex flex-col items-center gap-3 rounded-2xl border border-dark-200 bg-surface-50 p-8 text-center"
-          >
-            <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">
-              플로를 불러오지 못했어요.
-            </p>
-            <Button
-              type="button"
-              variant="contained"
-              color="primary"
-              size="sm"
-              onClick={() => retry()}
-              className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
-            >
-              <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
-              <span className="whitespace-nowrap">다시 시도</span>
-            </Button>
-          </div>
+        <div className={visualContainerClassName()}>
+          <DetailError title="플로우를 불러오지 못했어요." onRetry={retry} />
         </div>
       </div>
     );
@@ -168,8 +119,6 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const steps = detail.steps;
   const stepIndex = Math.min(activeStepNumber, stepCount) - 1;
   const activeStep = steps[stepIndex];
-  const hasNextStep = stepIndex < stepCount - 1;
-  const hasPrevStep = stepIndex > 0;
   const platformLabel = VISUAL_PLATFORM_LABELS[detail.platform] ?? detail.platform;
   const flowTypeLabel = VISUAL_FLOW_TYPE_LABELS[detail.flowType] ?? detail.flowType;
 
@@ -249,100 +198,141 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
         </header>
 
         {stepCount === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-dark-200 py-16 text-center text-dark-500">
-            <p className="text-base font-semibold text-dark-700">등록된 단계가 없습니다.</p>
-          </div>
+          <EmptyState title="아직 등록된 단계가 없어요." titleAs="p" className="rounded-2xl bg-muted" />
         ) : (
-          <div className="grid min-w-0 items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_240px]">
-            <section
-              ref={stepImageRef}
-              tabIndex={-1}
-              aria-label="플로 단계 이미지"
-              className="min-w-0 bg-surface-100 p-3 focus-visible:outline-2 focus-visible:outline-offset-2 md:p-4"
-            >
-              <div className="flex min-w-0 flex-col gap-3">
-                {activeStep && (
-                  <figure className="relative flex min-w-0 flex-col gap-2">
-                    <ScreenshotImage
-                      src={activeStep.screenshot.imageUrl}
-                      alt={activeStep.screenshot.imageAlt}
-                      variant="step"
-                      onZoom={() => setZoomedFlowId(detail.id)}
-                    />
-                  </figure>
-                )}
-                <nav aria-label="단계 썸네일" className="min-w-0">
-                  <ul className="flex min-w-0 list-none gap-2 overflow-x-auto pb-1">
-                    {steps.map((step, index) => {
-                      const stepNumber = index + 1;
-                      const isActive = index === stepIndex;
-                      return (
-                        <li key={`${step.position}-${stepNumber}`} className="shrink-0">
-                          <button
-                            type="button"
-                            ref={element => {
-                              thumbRefs.current[index] = element;
-                            }}
-                            onClick={() => goToStep(stepNumber)}
-                            aria-label={`단계 ${stepNumber}로 이동`}
-                            aria-current={isActive ? 'step' : undefined}
-                            className={`flex min-h-11 w-24 flex-col items-center gap-1 rounded-lg border bg-white p-1.5 transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 motion-reduce:transform-none motion-reduce:transition-none ${
-                              isActive ? 'border-dark-900' : 'border-dark-150 hover:border-dark-300'
-                            }`}
-                          >
-                            <span
-                              className={`text-2xs font-bold tabular-nums select-none ${isActive ? 'text-dark-900' : 'text-dark-600'}`}
-                            >
-                              {stepNumber}
-                            </span>
-                            <ResponsiveScreenshotImage
-                              key={step.screenshot.imageUrl}
-                              src={step.screenshot.imageUrl}
-                              sizes="96px"
-                              thumbnail
-                              alt=""
-                              aria-hidden="true"
-                              loading="lazy"
-                              className="h-14 w-full rounded bg-surface-100 object-contain object-top"
-                            />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </nav>
-              </div>
-            </section>
-
-            <aside
-              aria-label="단계 설명"
-              className="flex min-w-0 flex-col gap-4 self-start border-t border-dark-150 pt-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto"
-            >
-              <div className="flex flex-col gap-2">
-                <p className="text-sm font-semibold tabular-nums text-dark-700" aria-live="polite">
-                  단계 {activeStepNumber} / {stepCount}
-                </p>
-              </div>
-              {activeStep && (
-                <div className="flex min-w-0 flex-col gap-1 text-sm">
-                  <span className="font-medium text-dark-800 break-words [word-break:keep-all]">
-                    {activeStep.screenshot.title ?? activeStep.screenshot.imageAlt}
-                  </span>
-                  {activeStep.caption.length > 0 && (
-                    <span className="leading-relaxed text-dark-600 break-words [word-break:keep-all]">
-                      {activeStep.caption}
-                    </span>
+          <div className="grid min-w-0 items-start gap-4 md:gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="min-w-0">
+              <section
+                ref={stepImageRef}
+                tabIndex={-1}
+                aria-label="플로 단계 이미지"
+                {...swipe}
+                className="min-w-0 touch-pan-y touch-pinch-zoom rounded-2xl bg-muted p-3 focus-visible:outline-2 focus-visible:outline-offset-2 md:p-4"
+              >
+                <div className="flex min-w-0 flex-col gap-3">
+                  {activeStep && (
+                    <figure className="relative flex min-w-0 flex-col gap-2">
+                      <ScreenshotImage
+                        src={activeStep.screenshot.imageUrl}
+                        alt={activeStep.screenshot.imageAlt}
+                        variant="step"
+                        onZoom={() => setZoomedFlowId(detail.id)}
+                      />
+                    </figure>
                   )}
+                  <nav aria-label="단계 썸네일" className="min-w-0">
+                    <ul className="flex min-w-0 list-none gap-2 overflow-x-auto pb-1">
+                      {steps.map((step, index) => {
+                        const stepNumber = index + 1;
+                        const isActive = index === stepIndex;
+                        return (
+                          <li key={`${step.position}-${stepNumber}`} className="shrink-0">
+                            <button
+                              type="button"
+                              ref={element => {
+                                thumbRefs.current[index] = element;
+                              }}
+                              onClick={() => goToStep(stepNumber)}
+                              aria-label={`단계 ${stepNumber}로 이동`}
+                              aria-current={isActive ? 'step' : undefined}
+                              className={cn(
+                                'flex w-16 flex-col items-center gap-1 rounded-xl border-2 bg-background p-1 transition active:scale-95 motion-reduce:transform-none motion-reduce:transition-none sm:w-20',
+                                focusRingClassName,
+                                isActive ? 'border-foreground' : 'border-transparent hover:border-border-strong'
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  'text-2xs font-bold tabular-nums select-none',
+                                  isActive ? 'text-foreground' : 'text-muted-foreground'
+                                )}
+                              >
+                                {stepNumber}
+                              </span>
+                              <ResponsiveScreenshotImage
+                                key={step.screenshot.imageUrl}
+                                src={step.screenshot.imageUrl}
+                                sizes="96px"
+                                thumbnail
+                                alt=""
+                                aria-hidden="true"
+                                loading="lazy"
+                                className="aspect-[9/16] w-full rounded-md bg-muted object-contain"
+                              />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </nav>
                 </div>
-              )}
-              <div className="mt-auto flex gap-2 border-t border-dark-100 pt-4">
+              </section>
+              {/* Phones keep step controls pinned while the step image is in view, so moving on never needs a scroll. */}
+              <div className="sticky bottom-0 z-20 -mx-4 flex md:-mx-8 items-center gap-2 border-t border-border bg-background/95 px-4 py-2 backdrop-blur lg:hidden">
                 <Button
                   type="button"
                   variant="shadow"
                   color="secondary"
                   size="sm"
-                  onClick={() => goToStep(activeStepNumber - 1)}
-                  disabled={!hasPrevStep}
+                  onClick={() => goToPreviousStep?.()}
+                  disabled={!goToPreviousStep}
+                  aria-label="이전 단계"
+                  className="min-h-11 min-w-11 px-0 sm:px-0"
+                >
+                  <ChevronLeft size={18} aria-hidden="true" />
+                </Button>
+                <p className="min-w-0 flex-1 text-center text-sm" aria-live="polite">
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {activeStepNumber} / {stepCount}
+                  </span>
+                  {activeStep && (
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {activeStep.screenshot.title ?? activeStep.screenshot.imageAlt}
+                    </span>
+                  )}
+                </p>
+                <Button
+                  type="button"
+                  variant="contained"
+                  color="primary"
+                  size="sm"
+                  onClick={() => goToNextStep?.()}
+                  disabled={!goToNextStep}
+                  aria-label="다음 단계"
+                  className="min-h-11 min-w-11 px-0 sm:px-0"
+                >
+                  <ChevronRight size={18} aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+
+            <aside
+              aria-label="단계 설명"
+              className="flex min-w-0 flex-col gap-4 self-start lg:sticky lg:top-20 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto"
+            >
+              <p className="hidden text-sm font-semibold tabular-nums text-muted-foreground lg:block">
+                단계 {activeStepNumber} / {stepCount}
+              </p>
+              {activeStep && (
+                <div className="flex min-w-0 flex-col gap-1 text-sm">
+                  <span className="font-semibold text-foreground break-words [word-break:keep-all]">
+                    {activeStep.screenshot.title ?? activeStep.screenshot.imageAlt}
+                  </span>
+                  {activeStep.caption.length > 0 && (
+                    <span className="leading-relaxed text-muted-foreground break-words [word-break:keep-all]">
+                      {activeStep.caption}
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="hidden gap-2 border-t border-border pt-4 lg:flex">
+                <Button
+                  type="button"
+                  variant="shadow"
+                  color="secondary"
+                  size="sm"
+                  onClick={() => goToPreviousStep?.()}
+                  disabled={!goToPreviousStep}
                   className="min-h-11 flex-1 active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <ChevronLeft size={16} className="shrink-0" aria-hidden="true" />
@@ -354,8 +344,8 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                   variant="contained"
                   color="primary"
                   size="sm"
-                  onClick={() => goToStep(activeStepNumber + 1)}
-                  disabled={!hasNextStep}
+                  onClick={() => goToNextStep?.()}
+                  disabled={!goToNextStep}
                   className="min-h-11 flex-1 active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">다음</span>
@@ -366,9 +356,13 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               {activeStep && (
                 <Link
                   href={`/screenshots/${encodeURIComponent(activeStep.screenshot.id)}`}
-                  className="inline-flex min-h-11 items-center self-start rounded-lg text-sm font-semibold text-dark-600 transition-colors hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-1 self-start rounded-lg text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground',
+                    focusRingClassName
+                  )}
                 >
-                  화면 상세 보기 →
+                  이 단계 화면 자세히 보기
+                  <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               )}
             </aside>
@@ -377,14 +371,14 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
 
         <div className="flex flex-wrap items-center gap-3">
           <Button
-            as="a"
+            as={Link}
             href={`/flows?product=${encodeURIComponent(detail.product.slug)}`}
             variant="contained"
             color="primary"
             size="md"
             className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
           >
-            <span className="whitespace-nowrap">이 서비스의 플로</span>
+            <span className="whitespace-nowrap">이 서비스의 플로우</span>
           </Button>
           <a
             href={`https://darun.io/ko/products/${encodeURIComponent(detail.product.slug)}`}
@@ -420,71 +414,29 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
           </GallerySection>
         )}
       </div>
-      <Dialog
-        open={zoomedFlowId === detail.id}
-        onClose={() => setZoomedFlowId(null)}
-        labelledBy={FLOW_ZOOM_HEADING_ID}
-        getReturnFocus={() => {
-          const preview = stepImageRef.current;
-          // Next updates the URL before it can commit the new step. The preview survives both renders.
-          if (new URLSearchParams(window.location.search).get(STEP_QUERY_KEY) !== stepParamRaw) {
-            return preview;
-          }
-          return preview?.querySelector<HTMLButtonElement>('figure button[aria-haspopup="dialog"]') ?? preview;
-        }}
-        className="h-[calc(100dvh-2rem)] w-full"
-      >
-        <div className="flex h-full flex-col gap-3 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-white">
-            <h2 id={FLOW_ZOOM_HEADING_ID} className="min-w-0 break-words text-sm font-semibold">
-              {detail.title} · {activeStepNumber} / {stepCount}
-            </h2>
-            <Button
-              type="button"
-              variant="contained"
-              color="primary"
-              size="sm"
-              onClick={() => setZoomedFlowId(null)}
-              className="min-h-11"
-            >
-              닫기
-            </Button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
-            {activeStep && (
-              <img
-                src={activeStep.screenshot.imageUrl}
-                alt={activeStep.screenshot.imageAlt}
-                className="mx-auto max-w-full"
-              />
-            )}
-          </div>
-          <div className="flex justify-center gap-2">
-            <Button
-              type="button"
-              variant="contained"
-              color="primary"
-              size="sm"
-              disabled={!hasPrevStep}
-              onClick={() => goToStep(activeStepNumber - 1)}
-              className="min-h-11"
-            >
-              이전 단계
-            </Button>
-            <Button
-              type="button"
-              variant="contained"
-              color="primary"
-              size="sm"
-              disabled={!hasNextStep}
-              onClick={() => goToStep(activeStepNumber + 1)}
-              className="min-h-11"
-            >
-              다음 단계
-            </Button>
-          </div>
-        </div>
-      </Dialog>
+      {activeStep && (
+        <ScreenshotLightbox
+          open={zoomedFlowId === detail.id}
+          onClose={() => setZoomedFlowId(null)}
+          headingId={FLOW_ZOOM_HEADING_ID}
+          title={detail.title}
+          position={`${activeStepNumber} / ${stepCount}`}
+          imageUrl={activeStep.screenshot.imageUrl}
+          imageAlt={activeStep.screenshot.imageAlt}
+          onPrevious={goToPreviousStep}
+          onNext={goToNextStep}
+          previousLabel="이전 단계"
+          nextLabel="다음 단계"
+          getReturnFocus={() => {
+            const preview = stepImageRef.current;
+            // Next updates the URL before it can commit the new step. The preview survives both renders.
+            if (new URLSearchParams(window.location.search).get(STEP_QUERY_KEY) !== stepParamRaw) {
+              return preview;
+            }
+            return preview?.querySelector<HTMLButtonElement>('figure button[aria-haspopup="dialog"]') ?? preview;
+          }}
+        />
+      )}
     </div>
   );
 };

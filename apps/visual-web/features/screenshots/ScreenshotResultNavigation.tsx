@@ -154,20 +154,38 @@ function ResultLink({ target, label, scope }: { target: ScreenshotResultTarget; 
   );
 }
 
-function Navigation({ page, id, scope }: { page: ResultPage; id: string; scope: string }) {
+type ResultContext = NonNullable<ReturnType<typeof useScreenshotResultPage>['context']>;
+
+/** The search-result neighbours of `id`; `null` while they are still being found. */
+export function useScreenshotResultLinks(id: string, resultKey: string | null | undefined, context: ResultContext) {
   const client = useApolloClient();
-  const [links, setLinks] = useState<ResultLinks | null>(null);
+  const [found, setFound] = useState<{ key: string; links: ResultLinks } | null>(null);
+  const { page, scope } = context;
+  const requestKey = `${resultKey}:${id}`;
 
   useEffect(() => {
     const controller = new AbortController();
     void getResultLinks(client, page, id, scope, controller.signal)
       .catch(() => ({}))
-      .then(result => {
-        if (!controller.signal.aborted) setLinks(result);
+      .then(links => {
+        if (!controller.signal.aborted) setFound({ key: requestKey, links });
       });
     return () => controller.abort();
-  }, [client, page, id, scope]);
+  }, [client, page, id, scope, requestKey]);
 
+  return found && found.key === requestKey ? found.links : null;
+}
+
+export function ScreenshotResultBar({
+  id,
+  context,
+  links,
+}: {
+  id: string;
+  context: ResultContext;
+  links: ResultLinks | null;
+}) {
+  const { page, scope } = context;
   return (
     <nav aria-label="검색 결과 탐색" className="flex flex-wrap items-center gap-2" aria-busy={links === null}>
       <Link
@@ -185,7 +203,19 @@ function Navigation({ page, id, scope }: { page: ResultPage; id: string; scope: 
   );
 }
 
+function ResultNavigation({
+  id,
+  resultKey,
+  context,
+}: {
+  id: string;
+  resultKey?: string | null;
+  context: ResultContext;
+}) {
+  return <ScreenshotResultBar id={id} context={context} links={useScreenshotResultLinks(id, resultKey, context)} />;
+}
+
 export function ScreenshotResultNavigation({ id }: { id: string }) {
   const { key, context } = useScreenshotResultPage(id);
-  return context ? <Navigation key={key} id={id} {...context} /> : null;
+  return context ? <ResultNavigation id={id} resultKey={key} context={context} /> : null;
 }

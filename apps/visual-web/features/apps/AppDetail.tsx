@@ -1,9 +1,11 @@
 'use client';
 
-import { Breadcrumb, Button, EmptyState, ImageOff, RefreshCw } from '@darun/ui';
+import { Breadcrumb, EmptyState } from '@darun/ui';
 import { notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { SaveButton } from '../collections/SaveButton';
+import { DetailError } from '../detail/DetailError';
+import { DetailPageSkeleton } from '../detail/DetailPageSkeleton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { GallerySection } from '../gallery/GallerySection';
@@ -13,24 +15,11 @@ import { AppDetailState, InitialAppDetail, useAppDetail } from './useAppDetail';
 
 const DEFAULT_ICON = '/images/default-product-icon.svg';
 
-function DetailSkeletons() {
-  return (
-    <div className="flex w-full flex-col gap-6 md:gap-10" aria-busy="true">
-      <div className="h-8 w-2/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" aria-hidden="true" />
-      <div
-        className="min-h-72 w-full animate-pulse rounded-2xl bg-surface-200 motion-reduce:animate-none"
-        aria-hidden="true"
-      />
-      <span className="sr-only">앱을 불러오는 중</span>
-    </div>
-  );
-}
-
 const View = (props: AppDetailState & { slug: string }) => {
   const { status, detail, retry, relatedStatus, retryRelated } = props;
 
   if (status === 'loading') {
-    return <DetailSkeletons />;
+    return <DetailPageSkeleton label="앱을 불러오는 중이에요." contained={false} />;
   }
 
   if (status === 'not-found') {
@@ -39,28 +28,7 @@ const View = (props: AppDetailState & { slug: string }) => {
   }
 
   if (status === 'error' || detail === null) {
-    return (
-      <div
-        role="alert"
-        className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-muted p-8 text-center"
-      >
-        <ImageOff size={28} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-        <p className="text-sm font-semibold text-foreground break-words [word-break:keep-all]">
-          앱을 불러오지 못했어요.
-        </p>
-        <Button
-          type="button"
-          variant="contained"
-          color="primary"
-          size="sm"
-          onClick={() => retry()}
-          className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
-        >
-          <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
-          <span className="whitespace-nowrap">다시 시도</span>
-        </Button>
-      </div>
-    );
+    return <DetailError title="앱을 불러오지 못했어요." onRetry={retry} />;
   }
 
   const screenshotsHref = `/?product=${encodeURIComponent(detail.slug)}`;
