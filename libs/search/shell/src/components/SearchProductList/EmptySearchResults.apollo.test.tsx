@@ -129,7 +129,11 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
 
   async function render(count = 0, query = 'missing') {
     await start(query);
-    await act(async () => requests[0].resolve({ searchProducts: count ? [product] : [] }));
+    await act(async () =>
+      requests[0].resolve({
+        productSearchResults: count ? [{ product: { ...product, coverScreenshot: null }, match: null }] : [],
+      })
+    );
   }
 
   function expectStaticResults() {
@@ -204,7 +208,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   it('offers a link to the exact public name only after the original search completes empty', async () => {
     await start('shtus');
     expect(requests.map(request => request.query)).toEqual(['shtus']);
-    await act(async () => requests[0].resolve({ searchProducts: [] }));
+    await act(async () => requests[0].resolve({ productSearchResults: [] }));
     expect(container.textContent).toContain('list.empty.noResults shtus');
     expect(correctionLink()).toBeUndefined();
 

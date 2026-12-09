@@ -43,6 +43,7 @@ import { ManualAlternativeDescription, ProductAlternative } from './graphs/Produ
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
 import { ProductLinkRole } from './graphs/ProductLinkRole';
 import { ProductConnection } from './graphs/ProductPagination';
+import { ProductSearchResult } from './graphs/ProductSearchResult';
 import { PublicProductTag } from './graphs/PublicProductTag';
 import { RecentlyVotedProducts } from './graphs/RecentlyVotedProducts';
 import { RecentProductPage } from './graphs/RecentProductPage';
@@ -52,10 +53,11 @@ import { localizeProductFeatures } from './localizeProductFeatures';
 
 const adminProductRead = Symbol('adminProductRead');
 
-type ProductRead = Product & {
-  locale?: string;
-  [adminProductRead]?: true;
-};
+type ProductRead = Product &
+  Pick<DomainProduct, 'publicRevision'> & {
+    locale?: string;
+    [adminProductRead]?: true;
+  };
 
 type PublishedProduct = DomainProduct;
 
@@ -349,21 +351,41 @@ export class ProductQueryResolver {
     @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
     @Info() info?: GraphQLResolveInfo
   ) {
-    const searchableProducts = await this.searchProductUseCase.execute({
-      query,
+    const { published } = await this.findPublishedSearchProducts(query);
+    return this.translateProducts(published, locale, selectsProductDescription(info));
+  }
+
+  @Query(() => [ProductSearchResult], { name: 'productSearchResults' })
+  public async productSearchResults(
+    @Arg('query', () => String) query: string,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Info() info?: GraphQLResolveInfo
+  ): Promise<ProductSearchResult[]> {
+    const includeMatch = !info || selectsFieldPath(info, ['match']);
+    const { published, searchable } = await this.findPublishedSearchProducts(query, includeMatch);
+    const translated = await this.translateProducts(published, locale, selectsProductDescription(info, ['product']));
+    const evidenceById = new Map(searchable.map(hit => [hit.id, hit.searchMatch]));
+    return translated.map(product => {
+      const evidence = evidenceById.get(product.id);
+      return {
+        product,
+        match:
+          evidence && evidence.sourceRevision === product.publicRevision
+            ? { field: evidence.field, excerpt: evidence.excerpt }
+            : null,
+      };
     });
-    const searchableProductIds = searchableProducts.map(searchableProduct => searchableProduct.id);
+  }
 
+  private async findPublishedSearchProducts(query: string, includeMatch = false) {
+    const searchable = await this.searchProductUseCase.execute(includeMatch ? { query, includeMatch } : { query });
     const products = (await this.getPublishedProductUseCase.execute({
-      ids: searchableProductIds,
+      ids: searchable.map(product => product.id),
     })) as (PublishedProduct | null)[];
-
-    const translated = await this.translateProducts(
-      products.filter((product): product is PublishedProduct => Boolean(product)).slice(0, MAX_SEARCH_RESULTS),
-      locale,
-      selectsProductDescription(info)
-    );
-    return translated;
+    const published = products
+      .filter((product): product is PublishedProduct => Boolean(product))
+      .slice(0, MAX_SEARCH_RESULTS);
+    return { published, searchable };
   }
 
   @Authorized([AuthRole.Admin])

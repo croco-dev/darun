@@ -8,6 +8,7 @@ export default defineConfig({
     'category-discovery.spec.ts',
     'action-discovery.spec.ts',
     'feature-discovery.spec.ts',
+    'search-match-view.spec.ts',
   ],
   outputDir: process.env.HOME_EVIDENCE_DIR ?? './test-results/home-product-count',
 });

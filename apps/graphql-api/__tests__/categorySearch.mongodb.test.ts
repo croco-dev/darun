@@ -297,6 +297,7 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
           slug,
           name,
           summary,
+          sourceRevision: mongo.Long.fromNumber(0),
           tags: [],
           category: '',
           votes: 0,
@@ -366,6 +367,21 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
       expect(saved.revision).toBe(seed.revision + 1);
       const group = saved.groups.find(group => group.terms.includes(synonym))!;
       expect(await readPublic(synonym)).toMatchObject({ data: { searchProducts: hits } });
+      const synonymEvidence = await execute(
+        `query ($query: String!) {
+          productSearchResults(query: $query) {
+            product { slug }
+            match { field excerpt }
+          }
+        }`,
+        { query: synonym },
+        false
+      );
+      expect(synonymEvidence.errors).toBeUndefined();
+      expect(synonymEvidence.data?.productSearchResults).toEqual([
+        { product: { slug: primary.slug }, match: { field: 'NAME', excerpt: term } },
+        { product: { slug: secondary.slug }, match: { field: 'SUMMARY', excerpt: term } },
+      ]);
 
       const overlap = await execute(save, { draft: { terms: ['new alias', `  ${term.toUpperCase()}  `] } });
       expect(overlap.errors?.[0].extensions?.code).toBe('BAD_USER_INPUT');
@@ -407,6 +423,107 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
       }
     } finally {
       await dictionary.update(() => seed);
+      await SearchableProductModel.collection.deleteMany({ productId: { $in: ids } });
+      await db.delete(products).where(inArray(products.id, ids));
+    }
+  }, 90_000);
+
+  it('공개 검색 근거와 대표 화면을 추가해도 순위와 공개 범위는 같고 오래된 근거는 숨긴다', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const term = `paperwalrus${suffix}`;
+    const description = `A place for ${term} and paper archives. ${'A separate sentence. '.repeat(50)}`;
+    const fixture = (key: string, publicAt: Date | null = new Date()) => ({
+      slug: `search-match-${key}-${suffix}`,
+      name: `Sample ${key}`,
+      summary: '',
+      logoUrl: '',
+      publishedAt: publicAt,
+    });
+    const rows = await db
+      .insert(products)
+      .values([
+        { ...fixture('description'), description },
+        fixture('category'),
+        fixture('internal'),
+        fixture('draft', null),
+      ])
+      .returning();
+    const [described, categorized, internal, draft] = rows;
+    const ids = rows.map(row => row.id);
+    try {
+      await db.insert(productScreenshots).values([
+        { productId: described.id, priority: 10, imageUrl: 'first.png', imageAlt: 'First screen' },
+        { productId: described.id, priority: 20, imageUrl: 'cover.png', imageAlt: 'Editor’s cover' },
+        { productId: draft.id, priority: 30, imageUrl: 'private.png', imageAlt: 'Private screen' },
+      ]);
+      await Promise.all(
+        rows.map(row =>
+          search.index(
+            row.id,
+            new SearchableProduct({
+              ...row,
+              description: row.description ?? undefined,
+              publishedAt: row.publishedAt ?? undefined,
+              sourceRevision: '0',
+              categoryText: row.id === categorized.id ? [`A category for ${term}`] : [],
+              category: row.id === internal.id ? term : '',
+              tags: row.id === draft.id ? [term] : [],
+            })
+          )
+        )
+      );
+      await vi.waitFor(
+        async () => {
+          expect((await search.searchProduct(term)).map(row => row.id)).toEqual(expect.arrayContaining(ids));
+        },
+        { timeout: 60_000, interval: 250 }
+      );
+      productResolver = createProductResolver(new PostgresqlProductRepository(db));
+      const execute = async (query: string) => {
+        const response = await server.executeOperation({ query, variables: { term } });
+        if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+        expect(response.body.singleResult.errors).toBeUndefined();
+        return response.body.singleResult.data;
+      };
+      const evidenceQuery = `query ($term: String!) {
+        productSearchResults(query: $term) {
+          match { field excerpt }
+          product { slug coverScreenshot { imageUrl imageAlt } }
+        }
+      }`;
+      const legacy = (
+        await execute(`query ($term: String!) {
+        searchProducts(query: $term) { slug }
+      }`)
+      )?.searchProducts as Array<{ slug: string }>;
+      expect(legacy.map(row => row.slug)).toEqual(
+        expect.arrayContaining([described.slug, categorized.slug, internal.slug])
+      );
+      expect(legacy).toHaveLength(3);
+      const evidence = (await execute(evidenceQuery))?.productSearchResults as Array<{
+        product: { slug: string; coverScreenshot: { imageUrl: string; imageAlt: string } | null };
+        match: { field: string; excerpt: string } | null;
+      }>;
+      expect(evidence.map(row => row.product.slug)).toEqual(legacy.map(row => row.slug));
+      const bySlug = new Map(evidence.map(row => [row.product.slug, row]));
+      expect(bySlug.get(described.slug)).toEqual({
+        product: { slug: described.slug, coverScreenshot: { imageUrl: 'cover.png', imageAlt: 'Editor’s cover' } },
+        match: { field: 'DESCRIPTION', excerpt: expect.stringContaining(term) },
+      });
+      expect(bySlug.get(described.slug)!.match!.excerpt.length).toBeLessThanOrEqual(120);
+      expect(bySlug.get(categorized.slug)).toEqual({
+        product: { slug: categorized.slug, coverScreenshot: null },
+        match: { field: 'CATEGORY', excerpt: `A category for ${term}` },
+      });
+      expect(bySlug.get(internal.slug)?.match).toBeNull();
+
+      await db
+        .update(products)
+        .set({ contentRevision: BigInt(1), description: 'New text' })
+        .where(eq(products.id, described.id));
+      const changed = (await execute(evidenceQuery))?.productSearchResults as typeof evidence;
+      expect(changed.find(row => row.product.slug === described.slug)?.match).toBeNull();
+    } finally {
       await SearchableProductModel.collection.deleteMany({ productId: { $in: ids } });
       await db.delete(products).where(inArray(products.id, ids));
     }

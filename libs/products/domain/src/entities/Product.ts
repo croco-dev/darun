@@ -9,6 +9,7 @@ export class Product {
   public updatedAt?: Date;
   public ownedCompanyId?: string;
   public categoryIds: string[];
+  public publicRevision?: string;
 
   constructor({
     id,
@@ -21,6 +22,7 @@ export class Product {
     updatedAt,
     ownedCompanyId,
     categoryIds,
+    publicRevision,
   }: {
     id?: string;
     slug: string;
@@ -32,6 +34,7 @@ export class Product {
     updatedAt?: Date;
     ownedCompanyId?: string;
     categoryIds?: string[];
+    publicRevision?: string;
   }) {
     this.slug = slug;
     this.name = name;
@@ -42,6 +45,7 @@ export class Product {
     this.updatedAt = updatedAt;
     this.ownedCompanyId = ownedCompanyId;
     this.categoryIds = categoryIds ?? [];
+    this.publicRevision = publicRevision;
 
     if (id) {
       this.id = id;

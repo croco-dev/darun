@@ -92,6 +92,15 @@
     },
     "list": {
       "resultCount": "총 {count}개의 서비스",
+      "screenView": "화면으로 보기",
+      "noCoverScreenshot": "대표 화면 없음",
+      "matchField": {
+        "NAME": "서비스 이름 일치",
+        "SUMMARY": "요약 일치",
+        "DESCRIPTION": "상세 소개 일치",
+        "TAG": "태그 일치",
+        "CATEGORY": "카테고리 일치"
+      },
       "empty": {
         "title": "검색 결과가 없습니다.",
         "description": "검색어를 줄이거나 서비스의 다른 이름으로 검색해보세요. 아래 카테고리에서도 찾아볼 수 있습니다.",

@@ -10,15 +10,26 @@ import { useEffect, useId, useRef } from 'react';
 
 gql`
   query SearchProductsOnSearchProductList($query: String!, $locale: String!) {
-    searchProducts(query: $query, locale: $locale) {
-      id
-      slug
-      name
-      logoUrl
-      summary
-      tags {
+    productSearchResults(query: $query, locale: $locale) {
+      match {
+        field
+        excerpt
+      }
+      product {
         id
+        slug
         name
+        logoUrl
+        summary
+        tags {
+          id
+          name
+        }
+        coverScreenshot {
+          id
+          imageUrl
+          imageAlt
+        }
       }
     }
   }
@@ -26,7 +37,8 @@ gql`
 
 type SearchResultRef = QueryRef<SearchProductsOnSearchProductListQuery>;
 
-export type SearchProduct = NonNullable<SearchProductsOnSearchProductListQuery['searchProducts']>[number];
+type SearchResult = SearchProductsOnSearchProductListQuery['productSearchResults'][number];
+export type SearchProduct = SearchResult['product'] & Pick<SearchResult, 'match'>;
 
 export function useSearchProductListQuery(query: string, locale: string): SearchResultRef {
   const requestId = useId();
@@ -55,9 +67,12 @@ export function useSearchProductList({ query, result }: { query: string; result:
     lastTrackedSearch.current = { query, locale };
     track(AnalyticsEvents.SEARCH_PERFORMED, {
       query: searchQuery,
-      resultCount: data.searchProducts.length,
+      resultCount: data.productSearchResults.length,
     });
   }, [query, locale, data, dataState, error, networkStatus]);
 
-  return { products: data?.searchProducts ?? [], query: query.trim() };
+  return {
+    products: data?.productSearchResults.map(({ product, match }) => ({ ...product, match })) ?? [],
+    query: query.trim(),
+  };
 }

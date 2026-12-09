@@ -4,6 +4,7 @@ import { Inject, Service } from 'typedi';
 import { SearchableProductSchema } from '../entities/SearchableProductSchema';
 import { SearchableProductModel } from '../entities/SearchableProductSchema';
 import { MongodbSearchConnectionToken, SearchUnavailableError } from '../MongodbSearchConnection';
+import { pickProductSearchMatch, searchMatchPaths, type SearchMatchMetadata } from './productSearchMatch';
 import { searchRevision, storedSearchRevision, SearchRevisionInvalidError } from './searchRevision';
 
 type IndexCatalogStats = {
@@ -82,15 +83,19 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
     query: string,
     limit?: number,
     candidateLimit?: number,
-    eligibleProductIds?: readonly string[]
+    eligibleProductIds?: readonly string[],
+    includeMatch = false
   ): Promise<SearchableProduct[]> {
     if (eligibleProductIds?.length === 0) return [];
     await this.ensureConnected();
     const effectiveLimit = candidateLimit ?? limit ?? 20;
-    const search = SearchableProductModel.aggregate<SearchableProductSchema & { readonly searchScore?: number }>([
+    const search = SearchableProductModel.aggregate<
+      SearchableProductSchema & SearchMatchMetadata & { readonly searchScore?: number }
+    >([
       {
         $search: {
           index: 'searchable_products_index',
+          ...(includeMatch ? { highlight: { path: searchMatchPaths, maxNumPassages: 1 } } : {}),
           compound: {
             should: [
               {
@@ -132,10 +137,35 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
       ...(eligibleProductIds === undefined ? [] : [{ $match: { productId: { $in: eligibleProductIds } } }]),
       { $addFields: { searchScore: { $meta: 'searchScore' } } },
       { $limit: effectiveLimit },
+      ...(includeMatch
+        ? [
+            {
+              $addFields: {
+                highlights: { $meta: 'searchHighlights' },
+                publicRevision: {
+                  $cond: [{ $eq: [{ $type: '$sourceRevision' }, 'long'] }, { $toString: '$sourceRevision' }, null],
+                },
+                categoryRevision: {
+                  $cond: [
+                    { $eq: [{ $type: '$categoryTextRevision' }, 'long'] },
+                    { $toString: '$categoryTextRevision' },
+                    null,
+                  ],
+                },
+              },
+            },
+          ]
+        : []),
     ]);
     if (eligibleProductIds !== undefined) search.option({ maxTimeMS: SCOPED_SEARCH_TIMEOUT_MS });
     return search.then(products =>
-      products.map(product => ({ ...product, id: product.productId, searchScore: product.searchScore }))
+      products.map(({ highlights, publicRevision, categoryRevision, ...product }) => ({
+        ...product,
+        id: product.productId,
+        ...(includeMatch
+          ? { searchMatch: pickProductSearchMatch({ ...product, highlights, publicRevision, categoryRevision }) }
+          : {}),
+      }))
     );
   }
   async index(id: string, product: SearchableProduct): Promise<boolean> {

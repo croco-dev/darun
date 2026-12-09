@@ -146,7 +146,8 @@ describe('SearchProductList', () => {
         logoUrl: '/logo.png',
         summary: 'All-in-one workspace',
         tags: [{ id: 't1', name: 'Productivity' }],
-        features: [],
+        coverScreenshot: null,
+        match: null,
       },
     ];
 
