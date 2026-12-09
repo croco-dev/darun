@@ -68,18 +68,30 @@ function quotePostgrestValue(value: string) {
   return `"${escaped}"`;
 }
 
+/** Embeds tier assignments under an alias so `onlyUnassignedTier` can keep apps without a tier above 0. */
+export const UNASSIGNED_TIER_EMBED = 'assigned_tier:tiers()';
+
+type TierFilterable<Query> = {
+  gt(column: string, value: number): Query;
+  is(column: string, value: null): Query;
+};
+
+// Tier 0 includes explicit zero and apps without a tier assignment.
+export function onlyUnassignedTier<Query extends TierFilterable<Query>>(query: Query): Query {
+  return query.gt('assigned_tier.tier', 0).is('assigned_tier', null);
+}
+
 export async function fetchAppsPage(
   supabase: SupabaseClient,
   { after, searchTerm = '', tier }: { after?: AppsCursor | null; searchTerm?: string; tier?: number } = {}
 ) {
   const search = normalizeAppsSearchTerm(searchTerm);
   let columns = APPS_SELECT;
-  if (tier === 0) columns = `${APPS_SELECT},assigned_tier:tiers()`;
+  if (tier === 0) columns = `${APPS_SELECT},${UNASSIGNED_TIER_EMBED}`;
   else if (tier !== undefined) columns = APPS_SELECT.replace('tiers (', 'tiers!inner (');
   function filteredQuery(head = false) {
     let query = supabase.from('apps').select(columns, { head, count: head || !after ? 'exact' : undefined });
-    // Tier 0 includes explicit zero and apps without a tier assignment.
-    if (tier === 0) query = query.gt('assigned_tier.tier', 0).is('assigned_tier', null);
+    if (tier === 0) query = onlyUnassignedTier(query);
     else if (tier !== undefined) query = query.eq('tiers.tier', tier);
     if (search) query = query.or(buildAppsSearchFilter(search));
     return query;

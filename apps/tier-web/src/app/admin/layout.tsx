@@ -1,4 +1,5 @@
 import { AdminAccessRetry } from '@/components/AdminAccessRetry';
+import { StatusScreen } from '@/components/StatusScreen';
 import { AdminAccessError, requireAdmin } from '@/utils/admin';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -7,11 +8,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   } catch (error) {
     if (!(error instanceof AdminAccessError)) throw error;
     return (
-      <div role="alert" className="page-shell space-y-4 py-12 text-center">
-        <h1 className="text-xl font-semibold">관리자 권한을 확인하지 못했습니다</h1>
-        <p className="text-sm text-muted-foreground">잠시 후 다시 시도해 주세요.</p>
+      <StatusScreen role="alert" title="관리자 권한을 확인하지 못했습니다" description="잠시 후 다시 시도해 주세요.">
         <AdminAccessRetry />
-      </div>
+      </StatusScreen>
     );
   }
 

@@ -1,16 +1,21 @@
-const TIER_BADGE_STYLES = {
-  1: 'border-[color:var(--tier-1-border)] bg-[color:var(--tier-1-bg)] text-[color:var(--tier-1-fg)]',
-  2: 'border-[color:var(--tier-2-border)] bg-[color:var(--tier-2-bg)] text-[color:var(--tier-2-fg)]',
-  3: 'border-[color:var(--tier-3-border)] bg-[color:var(--tier-3-bg)] text-[color:var(--tier-3-fg)]',
-  0: 'border-[color:var(--tier-0-border)] bg-[color:var(--tier-0-bg)] text-[color:var(--tier-0-fg)]',
-} as const;
+import type { ChipColor } from '@darun/ui';
 
-export function getTierBadgeColor(tier: number | null): string {
+export const TIER_CRITERIA_URL = 'https://slashpage.com/croco/xjqy1g2v9dnjvm6vd54z';
+
+// Keeps the previous blue, green and yellow tier hues while reusing the shared chip contrast pairs.
+const TIER_CHIP_COLORS = {
+  1: 'info',
+  2: 'success',
+  3: 'warning',
+  0: 'filledGray',
+} as const satisfies Record<number, ChipColor>;
+
+export function getTierChipColor(tier: number | null): ChipColor {
   if (tier === 1 || tier === 2 || tier === 3) {
-    return TIER_BADGE_STYLES[tier];
+    return TIER_CHIP_COLORS[tier];
   }
 
-  return TIER_BADGE_STYLES[0];
+  return TIER_CHIP_COLORS[0];
 }
 
 export function getTierLabel(tier: number | null): string {

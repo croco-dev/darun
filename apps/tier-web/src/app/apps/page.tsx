@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { ContentArea } from '@darun/ui';
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
 import { fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
@@ -30,13 +31,13 @@ export default async function AllAppsPage({ searchParams }: PageProps<'/apps'>) 
   });
 
   return (
-    <div className="page-shell py-10 md:py-14">
+    <ContentArea as="div" className="py-8 md:py-10">
       <AppsClient
         initialSearchTerm={searchTerm}
         initialApps={firstPage.apps}
         initialTotalCount={firstPage.totalCount ?? 0}
         initialNextCursor={firstPage.nextCursor}
       />
-    </div>
+    </ContentArea>
   );
 }

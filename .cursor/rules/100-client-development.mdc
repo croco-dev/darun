@@ -18,7 +18,7 @@ Apps (라우팅 + Provider)
 ## 계층별 위치 및 역할
 
 ### Apps (`apps/*`)
-- **위치**: `apps/service-web`, `apps/admin-web`, `apps/visual-web` (`apps/tier-web`은 자체 shadcn 컴포넌트와 CSS 변수를 쓰고 루트 tailwind.config를 공유하지 않는다)
+- **위치**: `apps/service-web`, `apps/admin-web`, `apps/visual-web`, `apps/tier-web`(Supabase 기반 독립 앱이지만 UI는 루트 Tailwind 설정과 `@darun/ui`를 공유)
 - **역할**: 라우팅, Provider 설정, 전역 스타일 import
 - **금지**: 비즈니스 로직, 복잡한 레이아웃 조립
 

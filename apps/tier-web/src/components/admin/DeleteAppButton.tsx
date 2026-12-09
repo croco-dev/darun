@@ -1,21 +1,8 @@
 'use client';
 
 import { deleteApp } from '@/app/admin/actions';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
-import { useToast } from '@/hooks/use-toast';
-import { Loader2, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Button, Dialog, Loader2, Trash2, useToast } from '@darun/ui';
+import { useId, useState } from 'react';
 
 interface DeleteAppButtonProps {
   appId: string;
@@ -25,65 +12,81 @@ interface DeleteAppButtonProps {
 export function DeleteAppButton({ appId, appName }: DeleteAppButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const { toast } = useToast();
+  const [failed, setFailed] = useState(false);
+  const { addToast } = useToast();
+  const titleId = useId();
+
+  const close = () => {
+    if (isDeleting) return;
+    setIsOpen(false);
+    setFailed(false);
+  };
 
   const handleDelete = async () => {
     setIsDeleting(true);
+    setFailed(false);
     try {
       await deleteApp(appId);
-      toast({
-        title: '앱 삭제 성공',
-        description: `'${appName}' 앱이 삭제되었습니다.`,
-      });
       setIsOpen(false);
+      addToast(`‘${appName}’ 앱을 삭제했습니다.`, 'success');
     } catch (error) {
       console.error('Failed to delete app:', error);
-      toast({
-        title: '앱 삭제 실패',
-        description: '앱을 삭제하는 중 오류가 발생했습니다.',
-        variant: 'destructive',
-      });
+      // The modal sits above the toast layer, so the failure is shown inside the dialog.
+      setFailed(true);
     } finally {
       setIsDeleting(false);
     }
   };
 
   return (
-    <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
-      <AlertDialogTrigger asChild>
-        <Button variant="glass" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600">
-          <Trash2 className="h-4 w-4" />
-          <span className="sr-only">삭제</span>
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>정말 삭제하시겠습니까?</AlertDialogTitle>
-          <AlertDialogDescription>
-            이 작업은 되돌릴 수 없습니다. '{appName}' 앱과 관련된 모든 데이터(티어, 메모)가 영구적으로 삭제됩니다.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>취소</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={async e => {
-              e.preventDefault();
-              await handleDelete();
-            }}
-            disabled={isDeleting}
-            className="liquid-glass-active border-red-400/60 bg-red-500/75 text-white hover:bg-red-500/85 focus:ring-red-500"
-          >
-            {isDeleting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                삭제 중...
-              </>
-            ) : (
-              '삭제'
-            )}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <Button
+        variant="text"
+        size="sm"
+        aria-label={`${appName} 삭제`}
+        className="min-h-10 min-w-10 px-2 text-destructive hover:bg-destructive-subtle"
+        onClick={() => setIsOpen(true)}
+      >
+        <Trash2 className="size-4" aria-hidden="true" />
+      </Button>
+      <Dialog open={isOpen} onClose={close} labelledBy={titleId} className="w-[min(28rem,calc(100vw-2rem))]">
+        <div className="rounded-card-lg bg-background p-6 text-foreground">
+          <h2 id={titleId} className="break-words text-lg font-bold [word-break:keep-all]">
+            ‘{appName}’ 앱을 삭제할까요?
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            이 앱의 티어와 메모도 함께 삭제되며, 삭제한 뒤에는 되돌릴 수 없습니다.
+          </p>
+          {failed && (
+            <p
+              role="alert"
+              className="mt-3 rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2.5 text-sm text-destructive"
+            >
+              앱을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.
+            </p>
+          )}
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="contained"
+              color="secondary"
+              className="min-h-10 w-full sm:w-fit"
+              disabled={isDeleting}
+              onClick={close}
+            >
+              취소
+            </Button>
+            <Button
+              color="danger"
+              className="min-h-10 w-full gap-1.5 sm:w-fit"
+              disabled={isDeleting}
+              onClick={() => void handleDelete()}
+            >
+              {isDeleting && <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              {isDeleting ? '삭제 중…' : '삭제'}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </>
   );
 }

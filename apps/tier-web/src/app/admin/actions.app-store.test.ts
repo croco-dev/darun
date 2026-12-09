@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { searchAndAddApps } from './actions';
+import { addAppStoreApps, previewAppStoreApps } from './actions';
 
 const fixture = vi.hoisted(() => ({ client: undefined as unknown, apple: vi.fn(), database: vi.fn() }));
 vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn() }));
@@ -15,15 +15,14 @@ const keyword = '테스트 앱';
 function search() {
   const form = new FormData();
   form.set('keyword', keyword);
-  return searchAndAddApps({ status: 'idle', message: '' }, form);
+  return previewAppStoreApps({ status: 'idle' }, form);
 }
 function results(count: number) {
   return { results: Array.from({ length: count }, (_, index) => ({ trackId: index + 123, trackName: `앱 ${index}` })) };
 }
 function expectRetryableError(result: Awaited<ReturnType<typeof search>>) {
   expect(result.status).toBe('error');
-  expect(result.message).toContain('다시 시도');
-  expect(result).not.toHaveProperty('searched');
+  expect(result).toMatchObject({ message: expect.stringContaining('다시 시도') });
   expect(fixture.database).not.toHaveBeenCalled();
   expect(revalidatePath).not.toHaveBeenCalled();
 }
@@ -35,7 +34,7 @@ beforeEach(() => {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: fixture.database },
   });
-  fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }])));
+  fixture.database.mockResolvedValue(new Response(JSON.stringify([{ app_store_id: 'id124' }])));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -114,21 +113,32 @@ describe('bounded App Store collection', () => {
     expect(body.locked).toBe(false);
   });
 
-  it('accepts exactly 2 MiB and preserves duplicate skipping at 25 apps', async () => {
+  it('accepts exactly 2 MiB and previews 25 apps with their registration state without writing', async () => {
     const payload = JSON.stringify(results(25));
     const json = payload + ' '.repeat(2_097_152 - new TextEncoder().encode(payload).byteLength);
     fixture.apple.mockResolvedValue(new Response(json));
     const result = await search();
-    expect(result).toMatchObject({ status: 'success', searched: 25, added: 1 });
+    if (result.status !== 'results') throw new Error(`unexpected ${result.status}`);
+    expect(result.keyword).toBe(keyword);
+    expect(result.apps).toHaveLength(25);
+    expect(result.apps[0]).toMatchObject({ app_store_id: 'id123', name: '앱 0', registered: false });
+    expect(result.apps[1]).toMatchObject({ app_store_id: 'id124', registered: true });
+    expect(fixture.database).toHaveBeenCalledTimes(1);
     const [url, init] = fixture.database.mock.calls[0];
-    expect(String(url)).toContain('on_conflict=app_store_id');
-    expect(new Headers(init.headers).get('prefer')).toContain('resolution=ignore-duplicates');
-    const stored = JSON.parse(init.body);
-    expect(stored).toHaveLength(25);
-    expect(stored[0]).toMatchObject({ app_store_id: 'id123', name: '앱 0' });
+    expect(init?.method ?? 'GET').toBe('GET');
+    expect(new URL(String(url)).searchParams.get('app_store_id')).toMatch(/^in\.\(id123,id124,/);
+    expect(revalidatePath).not.toHaveBeenCalled();
     const appleUrl = new URL(String(fixture.apple.mock.calls[0][0]));
     expect(appleUrl.searchParams.get('term')).toBe(keyword);
     expect(appleUrl.searchParams.get('limit')).toBe('25');
+  });
+
+  it('reports a failed registration lookup as retryable instead of showing an unverified list', async () => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify(results(2))));
+    fixture.database.mockResolvedValue(new Response(JSON.stringify({ message: 'private failure' }), { status: 503 }));
+    const result = await search();
+    expect(result).toMatchObject({ status: 'error', message: expect.stringContaining('다시 시도') });
+    expect(JSON.stringify(result)).not.toContain('private failure');
   });
 
   it('rejects valid UTF-8 JSON one byte above 2 MiB even when its character count is below the limit', async () => {
@@ -155,5 +165,80 @@ describe('bounded App Store collection', () => {
       new Response(kind === 'json' ? '{' : '{}', { status: kind === 'status' ? 503 : 200 })
     );
     expectRetryableError(await search());
+  });
+});
+
+describe('adding selected App Store apps', () => {
+  const appleRows = {
+    results: [
+      { trackId: 123, trackName: '앱 0', artworkUrl512: 'https://is1-ssl.mzstatic.com/icon.png' },
+      { trackId: 124, trackName: '앱 1', description: '설명' },
+      { trackId: 125, trackName: '선택하지 않은 앱' },
+    ],
+  };
+  const stored = [
+    { app_store_id: 'id123', name: '앱 0', description: '', icon_url: 'https://is1-ssl.mzstatic.com/icon.png' },
+    { app_store_id: 'id124', name: '앱 1', description: '설명', icon_url: '' },
+  ];
+
+  it('stores the selected rows from an App Store lookup by ID, skips duplicates and revalidates public lists', async () => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
+    fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }])));
+    expect(await addAppStoreApps({ ids: ['id123', 'id124'] })).toEqual({
+      status: 'success',
+      added: 1,
+      skipped: 1,
+    });
+    const lookup = new URL(String(fixture.apple.mock.calls[0][0]));
+    expect(lookup.pathname).toBe('/lookup');
+    expect(lookup.searchParams.get('id')).toBe('123,124');
+    const [url, init] = fixture.database.mock.calls[0];
+    expect(String(url)).toContain('on_conflict=app_store_id');
+    expect(new Headers(init.headers).get('prefer')).toContain('resolution=ignore-duplicates');
+    expect(JSON.parse(init.body)).toEqual(stored);
+    expect(revalidatePath).toHaveBeenCalledWith('/');
+  });
+
+  it('ignores app details sent by the browser and stores what the App Store returns', async () => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
+    fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }])));
+    await addAppStoreApps({
+      ids: ['id123'],
+      apps: [
+        { app_store_id: 'id123', name: '가짜 이름', description: '가짜', icon_url: 'https://evil.example/icon.png' },
+      ],
+    });
+    expect(JSON.parse(fixture.database.mock.calls[0][1].body)).toEqual([stored[0]]);
+  });
+
+  it('asks for a new search when the App Store no longer has a selected app', async () => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
+    expect(await addAppStoreApps({ ids: ['id123', 'id999'] })).toEqual({
+      status: 'error',
+      message: '앱 스토어에서 찾을 수 없는 앱이 있습니다. 다시 검색해 선택해 주세요.',
+    });
+    expect(fixture.database).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed App Store lookup as retryable without writing', async () => {
+    fixture.apple.mockResolvedValue(new Response('{}', { status: 503 }));
+    expect(await addAppStoreApps({ ids: ['id123'] })).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('다시 시도'),
+    });
+    expect(fixture.database).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no IDs', { ids: [] }],
+    ['26 IDs', { ids: Array.from({ length: 26 }, (_, index) => `id${index + 1}`) }],
+    ['malformed ID', { ids: ['123'] }],
+    ['repeated ID', { ids: ['id123', 'id123'] }],
+    ['row list instead of a request', stored],
+  ])('rejects a request with %s before searching or writing', async (_label, request) => {
+    expect(await addAppStoreApps(request)).toMatchObject({ status: 'error' });
+    expect(fixture.apple).not.toHaveBeenCalled();
+    expect(fixture.database).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

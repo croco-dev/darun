@@ -115,8 +115,29 @@ describe('admin page range recovery through the Supabase client', () => {
     expect(markup).toContain('Last app');
     expect(markup).toContain('26-26 / 26');
     expect(markup).toContain('페이지 2 / 2');
-    expect(markup).toMatch(/<a aria-disabled="false"[^>]*href="\/admin\?query=app">이전<\/a>/);
+    expect(markup).toMatch(/<a [^>]*href="\/admin\?query=app">이전<\/a>/);
+    expect(markup).toMatch(/<button type="button" disabled=""[^>]*>다음<\/button>/);
     expect(requests).toHaveLength(1);
+  });
+
+  it('limits rows, recovery count and page links to apps without a tier when the unassigned filter is on', async () => {
+    responses.push(outOfRange(), rows(26));
+    await expect(
+      AdminPage({ searchParams: Promise.resolve({ page: '3', query: 'app', filter: 'unassigned' }) })
+    ).rejects.toMatchObject({ digest: 'NEXT_REDIRECT;replace;/admin?query=app&filter=unassigned&page=2;307;' });
+    for (const { url } of requests) {
+      expect(url.searchParams.get('select')).toContain('assigned_tier:tiers()');
+      expect(url.searchParams.get('assigned_tier.tier')).toBe('gt.0');
+      expect(url.searchParams.get('assigned_tier')).toBe('is.null');
+    }
+
+    requests.length = 0;
+    responses.push(rows(26, [{ id: 'last-app', name: 'Last app', tiers: null, memos: null }]));
+    const markup = renderToStaticMarkup(
+      await AdminPage({ searchParams: Promise.resolve({ page: '2', query: 'app', filter: 'unassigned' }) })
+    );
+    expect(markup).toMatch(/<a [^>]*href="\/admin\?query=app&amp;filter=unassigned">이전<\/a>/);
+    expect(markup).toMatch(/<a [^>]*aria-current="page"[^>]*>티어 미분류<\/a>/);
   });
 
   it.each(['initial', 'recovery'] as const)('preserves a general %s query failure', async phase => {

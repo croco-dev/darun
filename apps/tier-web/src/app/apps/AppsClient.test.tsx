@@ -45,6 +45,9 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+const SEARCH_FAILED = '검색 결과를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
+const LOAD_MORE_FAILED = '다음 앱 목록을 불러오지 못했습니다. 다시 시도해 주세요.';
+
 type Page = Awaited<ReturnType<typeof fetchAppsPage>>;
 
 function app(id: string, name = id): AppListItem {
@@ -124,7 +127,8 @@ test.each(['success', 'failure'] as const)(
       expect(fetchPage).toHaveBeenCalledOnce();
       if (outcome === 'failure') {
         expect(container.querySelectorAll('h3')).toHaveLength(24);
-        expect(container.textContent).toContain('next page failed');
+        expect(container.textContent).toContain(LOAD_MORE_FAILED);
+        expect(container.textContent).not.toContain('next page failed');
         fetchPage.mockResolvedValueOnce(nextPage);
         await act(async () => container.querySelector('button')!.click());
         expect(fetchPage).toHaveBeenCalledTimes(2);
@@ -132,7 +136,7 @@ test.each(['success', 'failure'] as const)(
           after: firstCursor,
           searchTerm: '',
         });
-        expect(container.textContent).not.toContain('next page failed');
+        expect(container.textContent).not.toContain(LOAD_MORE_FAILED);
       }
       expect(container.querySelectorAll('h3')).toHaveLength(48);
       expect(container.textContent).toContain('App 25');
@@ -269,7 +273,8 @@ test.each([
       await act(async () => vi.advanceTimersByTimeAsync(250));
     };
     await search('  retry  ');
-    expect(container.textContent).toContain('first failure');
+    expect(container.textContent).toContain(SEARCH_FAILED);
+    expect(container.textContent).not.toContain('first failure');
     expect(container.textContent).not.toContain('검색 결과가 없습니다.');
     const button = [...container.querySelectorAll('button')].find(node => node.textContent === '다시 시도');
     expect(button).toBeDefined();
@@ -300,16 +305,17 @@ test.each([
         outcome.startsWith('change') ? 'new result' : 'Catalog app'
       );
       expect(container.textContent).not.toContain('retry result');
-      expect(container.textContent).not.toContain('retry failure');
+      expect(container.textContent).not.toContain(SEARCH_FAILED);
     } else if (outcome === 'failure') {
-      expect(container.textContent).toContain('retry failure');
+      expect(container.textContent).toContain(SEARCH_FAILED);
+      expect(container.textContent).not.toContain('retry failure');
       expect(container.querySelector('button')?.disabled).toBe(false);
     } else if (outcome === 'empty') {
       expect(container.textContent).toContain('검색 결과가 없습니다.');
       expect(container.querySelector('button')).toBeNull();
     } else {
       expect(container.querySelector('h3')?.textContent).toBe('retry result');
-      expect(container.textContent).not.toContain('first failure');
+      expect(container.textContent).not.toContain(SEARCH_FAILED);
       expect(container.querySelector('button')).toBeNull();
     }
     expect(container.textContent).not.toContain('검색 결과를 불러오는 중입니다.');
@@ -522,10 +528,11 @@ test.each(['clear', 'props'] as const)('%s 뒤 새 목록의 더보기 오류를
       );
     }
     await act(async () => scrollAndIntersect());
-    expect(container.textContent).toContain('retry me');
+    expect(container.textContent).toContain(LOAD_MORE_FAILED);
+    expect(container.textContent).not.toContain('retry me');
     expect(container.textContent).not.toContain('다음 앱 목록을 불러오는 중입니다.');
     await act(async () => previous.resolve({ apps: [], totalCount: 0, nextCursor: null }));
-    expect(container.textContent).toContain('retry me');
+    expect(container.textContent).toContain(LOAD_MORE_FAILED);
     await act(async () => container.querySelector('button')!.click());
     const after = cursor(transition === 'clear' ? 'catalog' : 'replacement');
     expect(fetchPage.mock.calls.slice(-2)).toEqual([
@@ -536,7 +543,7 @@ test.each(['clear', 'props'] as const)('%s 뒤 새 목록의 더보기 오류를
       transition === 'clear' ? 'catalog' : 'replacement',
       'last',
     ]);
-    expect(container.textContent).not.toContain('retry me');
+    expect(container.textContent).not.toContain(LOAD_MORE_FAILED);
     expect(container.textContent).toContain('모든 앱을 불러왔습니다.');
   } finally {
     await act(async () => root.unmount());
@@ -704,6 +711,53 @@ test('does not send or store text while Korean IME composition is in progress', 
     await act(async () => vi.advanceTimersByTimeAsync(250));
     expect(new URLSearchParams(window.location.search).get('q')).toBe('new result');
     expect(fetchPage).toHaveBeenLastCalledWith(client, { searchTerm: 'new result' });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});
+
+test('검색어를 지운 뒤 전체 목록 조회가 실패하면 다시 시도로 빈 검색어를 다시 조회한다', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  fetchPage.mockReset();
+  fetchPage
+    .mockRejectedValueOnce(new Error('catalog failure'))
+    .mockResolvedValueOnce({ apps: [app('catalog', 'Catalog app')], totalCount: 1, nextCursor: null });
+  window.history.replaceState(null, '', '/apps?q=foo');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <AppsClient
+          initialSearchTerm="foo"
+          initialApps={[app('foo', 'Foo app')]}
+          initialTotalCount={1}
+          initialNextCursor={null}
+        />
+      )
+    );
+    const input = container.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(container.textContent).toContain(SEARCH_FAILED);
+
+    const button = [...container.querySelectorAll('button')].find(node => node.textContent === '다시 시도')!;
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(fetchPage.mock.calls).toEqual([
+      [client, { searchTerm: '' }],
+      [client, { searchTerm: '' }],
+    ]);
+    expect(container.querySelector('h3')?.textContent).toBe('Catalog app');
   } finally {
     await act(async () => root.unmount());
     container.remove();

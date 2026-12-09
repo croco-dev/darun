@@ -3,7 +3,13 @@
 import { AdminAccessError, requireAdmin } from '@/utils/admin';
 import { createAdminClient, createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { type AppStoreApp, fetchAppStoreApps, parseAppStoreKeyword } from './app-store-search';
+import {
+  type AppStoreApp,
+  fetchAppStoreApps,
+  fetchAppStoreAppsById,
+  parseAppStoreAddRequest,
+  parseAppStoreKeyword,
+} from './app-store-search';
 
 export async function updateTier(appId: string, tier: number) {
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
@@ -32,25 +38,19 @@ export async function updateTier(appId: string, tier: number) {
   revalidatePath('/apps/[id]', 'page');
 }
 
-export type AppStoreSearchState =
-  | { status: 'idle'; message: '' }
-  | {
-      status: 'error';
-      message: string;
-      searched?: number;
-      added?: number;
-    }
-  | {
-      status: 'success';
-      message: string;
-      searched: number;
-      added: number;
-    };
+export type AppStoreCandidate = AppStoreApp & { registered: boolean };
 
-export async function searchAndAddApps(
-  _previousState: AppStoreSearchState,
+export type AppStorePreviewState =
+  | { status: 'idle' }
+  | { status: 'error'; message: string }
+  | { status: 'results'; keyword: string; apps: AppStoreCandidate[] };
+
+const APP_STORE_SEARCH_FAILED = '앱 스토어 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+
+export async function previewAppStoreApps(
+  _previousState: AppStorePreviewState,
   formData: FormData
-): Promise<AppStoreSearchState> {
+): Promise<AppStorePreviewState> {
   try {
     await requireAdmin();
   } catch (error) {
@@ -60,36 +60,79 @@ export async function searchAndAddApps(
 
   const keyword = parseAppStoreKeyword(formData.get('keyword'));
   if (!keyword) {
-    return {
-      status: 'error',
-      message: '검색어를 1자 이상 100자 이하로 입력해 주세요.',
-    };
+    return { status: 'error', message: '검색어를 1자 이상 100자 이하로 입력해 주세요.' };
   }
 
   let apps: AppStoreApp[] | null;
   try {
     apps = await fetchAppStoreApps(keyword);
   } catch {
-    return {
-      status: 'error',
-      message: '앱 스토어 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.',
-    };
+    return { status: 'error', message: APP_STORE_SEARCH_FAILED };
   }
 
   if (!apps) {
-    return {
-      status: 'error',
-      message: '앱 스토어 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.',
-    };
+    return { status: 'error', message: APP_STORE_SEARCH_FAILED };
   }
 
   if (apps.length === 0) {
+    return { status: 'error', message: '검색 결과가 없습니다. 다른 검색어로 찾아 주세요.' };
+  }
+
+  try {
+    const supabase = await createAdminClient();
+    const { data, error } = await supabase
+      .from('apps')
+      .select('app_store_id')
+      .in(
+        'app_store_id',
+        apps.map(app => app.app_store_id)
+      );
+    if (error) throw error;
+
+    const registeredIds = new Set((data ?? []).map(row => row.app_store_id as string));
+    return {
+      status: 'results',
+      keyword,
+      apps: apps.map(app => ({ ...app, registered: registeredIds.has(app.app_store_id) })),
+    };
+  } catch {
+    return { status: 'error', message: '이미 등록된 앱인지 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
+  }
+}
+
+export type AddAppStoreAppsResult =
+  | { status: 'success'; added: number; skipped: number }
+  | { status: 'error'; message: string };
+
+export async function addAppStoreApps(request: unknown): Promise<AddAppStoreAppsResult> {
+  try {
+    await requireAdmin();
+  } catch (error) {
+    if (!(error instanceof AdminAccessError)) throw error;
+    return { status: 'error', message: error.message };
+  }
+
+  const selection = parseAppStoreAddRequest(request);
+  if (!selection) {
+    return { status: 'error', message: '추가할 앱을 다시 선택해 주세요.' };
+  }
+
+  let found: AppStoreApp[] | null;
+  try {
+    found = await fetchAppStoreAppsById(selection.ids);
+  } catch {
+    found = null;
+  }
+  if (!found) {
     return {
       status: 'error',
-      message: '검색 결과가 없습니다.',
-      searched: 0,
-      added: 0,
+      message: '앱 스토어에서 앱 정보를 다시 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
     };
+  }
+  const chosen = new Set(selection.ids);
+  const apps = found.filter(app => chosen.has(app.app_store_id));
+  if (apps.length !== chosen.size) {
+    return { status: 'error', message: '앱 스토어에서 찾을 수 없는 앱이 있습니다. 다시 검색해 선택해 주세요.' };
   }
 
   try {
@@ -103,12 +146,7 @@ export async function searchAndAddApps(
       .select('id');
 
     if (error) {
-      return {
-        status: 'error',
-        message: '앱을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
-        searched: apps.length,
-        added: 0,
-      };
+      return { status: 'error', message: '앱을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
     }
 
     const added = data?.length ?? 0;
@@ -119,19 +157,9 @@ export async function searchAndAddApps(
       revalidatePath('/');
     }
 
-    return {
-      status: 'success',
-      message: `${apps.length}개 검색, ${added}개 추가했습니다.`,
-      searched: apps.length,
-      added,
-    };
+    return { status: 'success', added, skipped: apps.length - added };
   } catch {
-    return {
-      status: 'error',
-      message: '앱을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
-      searched: apps.length,
-      added: 0,
-    };
+    return { status: 'error', message: '앱을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' };
   }
 }
 

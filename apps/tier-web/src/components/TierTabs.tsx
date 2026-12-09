@@ -1,5 +1,6 @@
-import { cn } from '@/lib/utils';
-import Link from 'next/link';
+import { cn, focusRingClassName } from '@darun/ui';
+import { Link } from '@darun/utils-router';
+import { TierTabLabel } from './TierTabLabel';
 
 const tiers = [
   { id: '1', label: '1티어' },
@@ -10,8 +11,8 @@ const tiers = [
 
 export function TierTabs({ currentTier }: { currentTier: string }) {
   return (
-    <div className="w-full overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-      <div className="flex w-max min-w-full gap-4">
+    <div className="w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex w-max min-w-full gap-1">
         {tiers.map(tier => {
           const isActive = currentTier === tier.id;
 
@@ -20,12 +21,15 @@ export function TierTabs({ currentTier }: { currentTier: string }) {
               key={tier.id}
               href={`/?tier=${tier.id}`}
               className={cn(
-                'relative -mb-px pb-3 text-sm text-muted-foreground transition-colors after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:scale-x-0 after:bg-foreground after:transition-transform',
-                isActive ? 'font-medium text-foreground after:scale-x-100' : 'hover:text-foreground'
+                'relative -mb-px inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm transition-colors motion-reduce:transition-none',
+                focusRingClassName,
+                // The scroll container clips outer rings, so the tab draws its focus ring inside.
+                'focus-visible:ring-inset focus-visible:ring-offset-0',
+                isActive ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
               )}
               aria-current={isActive ? 'page' : undefined}
             >
-              {tier.label}
+              <TierTabLabel label={tier.label} isActive={isActive} />
             </Link>
           );
         })}

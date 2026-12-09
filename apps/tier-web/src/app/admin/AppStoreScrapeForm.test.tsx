@@ -2,11 +2,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { AppStoreSearchState } from './actions';
+import type { AddAppStoreAppsResult, AppStorePreviewState } from './actions';
 import { AppStoreScrapeForm } from './AppStoreScrapeForm';
 
-const { searchAndAddApps } = vi.hoisted(() => ({ searchAndAddApps: vi.fn() }));
-vi.mock('./actions', () => ({ searchAndAddApps }));
+const { previewAppStoreApps, addAppStoreApps } = vi.hoisted(() => ({
+  previewAppStoreApps: vi.fn(),
+  addAppStoreApps: vi.fn(),
+}));
+vi.mock('./actions', () => ({ previewAppStoreApps, addAppStoreApps }));
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(async () => {
@@ -23,35 +26,98 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('preserves the keyword after rejection and clears it only after a successful retry', async () => {
-  const input = container.querySelector('input')!;
-  const button = container.querySelector('button')!;
-  const pending = Promise.withResolvers<AppStoreSearchState>();
-  searchAndAddApps.mockReturnValueOnce(pending.promise);
+const input = () => container.querySelector<HTMLInputElement>('#app-store-keyword')!;
+const button = (label: string) =>
+  [...container.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === label)!;
+const checkbox = (appStoreId: string) => container.querySelector<HTMLInputElement>(`#app-store-${appStoreId}`)!;
+
+async function typeKeyword(value: string) {
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '생산성 앱');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+    input().dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await act(async () => button.click());
-  expect(input.disabled).toBe(true);
-  expect(button.disabled).toBe(true);
-  expect(input.value).toBe('생산성 앱');
-  expect(searchAndAddApps.mock.calls[0][1].get('keyword')).toBe('생산성 앱');
+}
+
+const results: AppStorePreviewState = {
+  status: 'results',
+  keyword: '생산성 앱',
+  apps: [
+    { app_store_id: 'id1', name: 'New app', description: '설명', icon_url: '', registered: false },
+    { app_store_id: 'id2', name: 'Registered app', description: '', icon_url: '', registered: true },
+    { app_store_id: 'id3', name: 'Other app', description: '', icon_url: '', registered: false },
+  ],
+};
+
+it('keeps the keyword after a failed search and does not add anything from the preview step', async () => {
+  const pending = Promise.withResolvers<AppStorePreviewState>();
+  previewAppStoreApps.mockReturnValueOnce(pending.promise);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  expect(input().disabled).toBe(true);
+  expect(previewAppStoreApps.mock.calls[0][1].get('keyword')).toBe('생산성 앱');
   await act(async () => pending.resolve({ status: 'error', message: '잠시 후 다시 시도해 주세요.' }));
-  expect(input.disabled).toBe(false);
-  expect(button.disabled).toBe(false);
-  expect(input.value).toBe('생산성 앱');
+  expect(input().disabled).toBe(false);
+  expect(input().value).toBe('생산성 앱');
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('다시 시도');
-  expect(container.querySelector('output')).toBeNull();
-  searchAndAddApps.mockResolvedValueOnce({
-    status: 'success',
-    message: '1개 검색, 0개 추가했습니다.',
-    searched: 1,
-    added: 0,
+  expect(addAppStoreApps).not.toHaveBeenCalled();
+});
+
+it('adds only the apps the admin selected and links to unassigned apps afterwards', async () => {
+  previewAppStoreApps.mockResolvedValueOnce(results);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+
+  expect(container.textContent).toContain('검색 결과 3개 · 새로 추가할 수 있는 앱 2개');
+  expect(checkbox('id2').disabled).toBe(true);
+  expect(container.textContent).toContain('이미 등록됨');
+  expect(button('선택한 0개 추가').disabled).toBe(true);
+  expect(addAppStoreApps).not.toHaveBeenCalled();
+
+  await act(async () => checkbox('id3').click());
+  const added = Promise.withResolvers<AddAppStoreAppsResult>();
+  addAppStoreApps.mockReturnValueOnce(added.promise);
+  await act(async () => button('선택한 1개 추가').click());
+  expect(addAppStoreApps).toHaveBeenCalledExactlyOnceWith({ ids: ['id3'] });
+  expect(input().disabled).toBe(true);
+
+  await act(async () => added.resolve({ status: 'success', added: 1, skipped: 0 }));
+  expect(container.querySelector('output')?.textContent).toContain('1개를 추가했습니다.');
+  expect(container.querySelector('output a')?.getAttribute('href')).toBe('/admin?filter=unassigned');
+  expect(container.querySelector('ul')).toBeNull();
+  expect(input().value).toBe('');
+});
+
+it('selects every addable app at once and keeps the preview when adding fails', async () => {
+  previewAppStoreApps.mockResolvedValueOnce(results);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  await act(async () => button('추가할 수 있는 앱 모두 선택').click());
+  expect(checkbox('id1').checked).toBe(true);
+  expect(checkbox('id2').checked).toBe(false);
+  expect(checkbox('id3').checked).toBe(true);
+
+  addAppStoreApps.mockResolvedValueOnce({
+    status: 'error',
+    message: '앱을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.',
   });
-  await act(async () => button.click());
-  expect(searchAndAddApps.mock.calls[1][1].get('keyword')).toBe('생산성 앱');
-  expect(input.value).toBe('');
-  expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(container.querySelector('output')?.textContent).toContain('0개 추가');
+  await act(async () => button('선택한 2개 추가').click());
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('저장하지 못했습니다');
+  expect(checkbox('id1').checked).toBe(true);
+  expect(input().value).toBe('생산성 앱');
+});
+
+it('pauses adding while memo drafts are unsaved because the list below would refresh', async () => {
+  const { discardUnsavedMemos, setMemoDirty } = await import('@/components/admin/unsaved-memos');
+  previewAppStoreApps.mockResolvedValueOnce(results);
+  await typeKeyword('생산성 앱');
+  await act(async () => button('검색').click());
+  await act(async () => checkbox('id1').click());
+  try {
+    await act(async () => setMemoDirty('row-with-draft', true));
+    expect(button('선택한 1개 추가').disabled).toBe(true);
+    expect(container.textContent).toContain('저장하지 않은 메모 1개가 있어 추가를 멈췄습니다.');
+  } finally {
+    await act(async () => discardUnsavedMemos());
+  }
+  expect(button('선택한 1개 추가').disabled).toBe(false);
 });

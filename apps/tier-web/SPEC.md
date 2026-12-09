@@ -10,7 +10,7 @@
 
 1. **클라이언트**(웹 브라우저)
 
-   - Shadcn UI 컴포넌트를 사용한 현대적 인터페이스
+   - 모노레포 공통 디자인 시스템(루트 `tailwind.config.ts`, `@darun/ui`)으로 구성한 인터페이스
    - 반응형 디자인으로 모바일/데스크톱 모두 지원
 
 2. **Next.js 애플리케이션**
@@ -18,9 +18,9 @@
    - 서버 측 렌더링 및 API 라우팅
    - 정적 생성 및 동적 라우팅 지원
 
-3. **Shadcn UI 컴포넌트**
+3. **공통 UI 컴포넌트(`@darun/ui`)**
 
-   - 버튼, 카드, 테이블, 모달 등 UI 요소
+   - 버튼, 칩, 대화상자, 토스트, 빈 상태 등 UI 요소
    - 메인 티어 페이지 디자인 핵심 구성 요소
 
 4. **Supabase**
@@ -49,7 +49,7 @@
 ```mermaid
 graph TD
     A[클라이언트] --> B[Next.js 애플리케이션]
-    B --> C[Shadcn UI 컴포넌트]
+    B --> C[@darun/ui 공통 컴포넌트]
     B --> D[Supabase 클라이언트]
     D --> E[Supabase 인증 서비스]
     D --> F[Supabase 데이터베이스]
@@ -158,7 +158,7 @@ graph TD
 
 - **프레임워크**: Next.js 14+
 - **타입 시스템**: TypeScript
-- **UI 라이브러리**: Shadcn UI + Tailwind CSS
+- **UI 라이브러리**: `@darun/ui` + Tailwind CSS(루트 `tailwind.config.ts` 공유)
 - **인증**: Supabase Auth
 - **데이터베이스**: PostgreSQL (Supabase)
 - **ORM**: Drizzle ORM

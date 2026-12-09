@@ -10,6 +10,10 @@ const fixture = vi.hoisted(() => ({ client: undefined as unknown, fetch: vi.fn()
 vi.mock('@/utils/admin', () => ({ requireAdmin: vi.fn() }));
 vi.mock('@/utils/supabase/server', () => ({ createClient: () => fixture.client }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+vi.mock('@darun/ui', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/ui')>()),
+  useToast: () => ({ addToast: vi.fn() }),
+}));
 vi.mock('@/components/admin/DeleteAppButton', () => ({ DeleteAppButton: () => null }));
 vi.mock('./AdminSearchInput', () => ({ AdminSearchInput: () => null }));
 vi.mock('./AppStoreScrapeForm', () => ({ AppStoreScrapeForm: () => null }));

@@ -28,17 +28,25 @@ afterEach(async () => {
 });
 
 function trigger() {
-  return container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+  return container.querySelector<HTMLElement>('summary')!;
+}
+
+function menu() {
+  return container.querySelector('details')!;
+}
+
+function button(label: string) {
+  return [...container.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent === label)!;
+}
+
+async function openMenu() {
+  await act(async () => trigger().click());
 }
 
 async function selectLogout() {
-  await act(async () => {
-    trigger().focus();
-    trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  });
-  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    element => element.textContent === '로그아웃'
-  )!;
+  await openMenu();
+  expect(menu().open).toBe(true);
+  const item = button('로그아웃');
   expect(item).toBeDefined();
   await act(async () => {
     item.click();
@@ -56,29 +64,29 @@ describe('account menu logout recovery', () => {
       await selectLogout();
 
       expect(logout).toHaveBeenCalledTimes(1);
-      expect(trigger().getAttribute('aria-expanded')).toBe('false');
+      expect(menu().open).toBe(false);
       const alert = container.querySelector<HTMLElement>('[role="alert"]')!;
       expect(alert.textContent).toContain('로그아웃하지 못했습니다.');
       expect(alert.textContent).not.toContain('private');
-      expect(trigger().disabled).toBe(false);
+      expect(trigger().getAttribute('aria-disabled')).toBeNull();
 
       let finish!: (_result: { error: string }) => void;
       logout.mockReturnValueOnce(new Promise(resolve => (finish = resolve)));
-      const retry = alert.querySelector('button')!;
+      const retry = button('로그아웃 다시 시도');
       await act(async () => {
         retry.click();
         retry.click();
       });
       expect(logout).toHaveBeenCalledTimes(2);
-      expect(trigger().disabled).toBe(true);
+      expect(trigger().getAttribute('aria-disabled')).toBe('true');
       expect(container.querySelector('output')?.textContent).toBe('로그아웃 중…');
       expect(container.querySelector('[role="alert"]')).toBeNull();
       await act(async () => finish({ error: '다시 시도해 주세요.' }));
-      expect(trigger().disabled).toBe(false);
+      expect(trigger().getAttribute('aria-disabled')).toBeNull();
       expect(container.querySelector('[role="alert"]')?.textContent).toContain('다시 시도해 주세요.');
 
       logout.mockResolvedValueOnce({});
-      await act(async () => container.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+      await act(async () => button('로그아웃 다시 시도').click());
       expect(logout).toHaveBeenCalledTimes(3);
       expect(container.querySelector('[role="alert"]')).toBeNull();
     }
@@ -90,11 +98,42 @@ describe('account menu logout recovery', () => {
     await act(async () => root.render(<UserMenu user={user} isAdmin />));
     await selectLogout();
     expect(logout).toHaveBeenCalledTimes(1);
-    expect(trigger().disabled).toBe(true);
+    expect(trigger().getAttribute('aria-disabled')).toBe('true');
     await act(async () => trigger().click());
+    expect(menu().open).toBe(false);
+    await act(async () => button('로그아웃').click());
     expect(logout).toHaveBeenCalledTimes(1);
     await act(async () => finish({ error: '로그아웃하지 못했습니다.' }));
     expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('lets the logout error be dismissed', async () => {
+    logout.mockResolvedValueOnce({ error: '로그아웃하지 못했습니다.' });
+    await act(async () => root.render(<UserMenu user={user} isAdmin={false} />));
+    await selectLogout();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="오류 닫기"]')!.click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('closes on Escape and returns focus to the trigger, and closes on an outside press', async () => {
+    await act(async () => root.render(<UserMenu user={user} isAdmin />));
+    await openMenu();
+    expect(menu().open).toBe(true);
+    expect(container.querySelector('a[href="/admin"]')).not.toBeNull();
+    const settings = container.querySelector<HTMLAnchorElement>('a[href="/settings"]')!;
+    settings.focus();
+    await act(async () => {
+      settings.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(menu().open).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+
+    await openMenu();
+    expect(menu().open).toBe(true);
+    await act(async () => {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    });
+    expect(menu().open).toBe(false);
   });
 
   it('keeps the signed-out login link without a logout action', async () => {

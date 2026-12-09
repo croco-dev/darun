@@ -1,10 +1,17 @@
 import { Header } from '@/components/Header';
-import { Toaster } from '@/components/ui/toaster';
-import { pretendardFont } from '@croco/utils-next-font-pretendard';
+import { TIER_CRITERIA_URL } from '@/utils/tier';
+import { ContentArea, focusRingClassName, ToastProvider } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import './globals.css';
+import localFont from 'next/font/local';
 import { TierAnalytics } from './TierAnalytics';
+
+const pretendardFont = localFont({
+  src: '../../../../node_modules/@croco/utils-next-font-pretendard/PretendardVariable.woff2',
+  display: 'swap',
+  weight: '45 920',
+});
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://tier.darun.io';
 
@@ -72,6 +79,13 @@ export const metadata: Metadata = {
   verification: {},
 };
 
+const footerLinks = [
+  { label: '랭킹', href: '/' },
+  { label: '모두 보기', href: '/apps' },
+  { label: '새로운 앱', href: '/new' },
+  { label: '평가 기준', href: TIER_CRITERIA_URL, external: true },
+];
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -83,25 +97,34 @@ export default function RootLayout({
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
       </head>
-      <body className={`${pretendardFont.className} min-h-screen antialiased`}>
-        <div className="flex min-h-screen flex-col">
-          <Header />
-          <main className="flex-1 pb-12">{children}</main>
-          <footer className="border-t border-border bg-background">
-            <div className="page-shell flex flex-col gap-4 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between">
-              <p>iOS 26 대응 앱을 티어별로 정리합니다.</p>
-              <div className="flex flex-wrap items-center gap-4">
-                <Link href="/">랭킹</Link>
-                <Link href="/apps">모두 보기</Link>
-                <Link href="/new">새로운 앱</Link>
-                <a href="https://slashpage.com/croco/xjqy1g2v9dnjvm6vd54z" target="_blank" rel="noopener noreferrer">
-                  평가 기준
-                </a>
-              </div>
-            </div>
-          </footer>
-        </div>
-        <Toaster />
+      <body className={`${pretendardFont.className} min-h-screen bg-background text-foreground antialiased`}>
+        <ToastProvider>
+          <div className="flex min-h-screen flex-col">
+            <Header />
+            <main className="flex-1 pb-12">{children}</main>
+            <footer className="border-t border-border bg-background">
+              <ContentArea
+                as="div"
+                className="flex flex-col gap-3 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between"
+              >
+                <p>iOS 26 대응 앱을 티어별로 정리합니다.</p>
+                <nav aria-label="바닥글" className="-mx-2 flex flex-wrap items-center">
+                  {footerLinks.map(link => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      target={link.external ? '_blank' : undefined}
+                      rel={link.external ? 'noopener noreferrer' : undefined}
+                      className={`inline-flex min-h-10 items-center rounded-lg px-2 hover:text-foreground ${focusRingClassName}`}
+                    >
+                      {link.label}
+                    </Link>
+                  ))}
+                </nav>
+              </ContentArea>
+            </footer>
+          </div>
+        </ToastProvider>
         <TierAnalytics />
       </body>
     </html>

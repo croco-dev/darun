@@ -4,12 +4,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminPage from './page';
 
-const fixture = vi.hoisted(() => ({ tier: 1, updateTier: vi.fn() }));
+const fixture = vi.hoisted(() => ({ tier: 1, updateTier: vi.fn(), addToast: vi.fn() }));
 vi.mock('./actions', () => ({ updateTier: fixture.updateTier }));
+vi.mock('@darun/ui', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/ui')>()),
+  useToast: () => ({ addToast: fixture.addToast }),
+}));
 vi.mock('@/utils/supabase/server', () => ({
   createClient: () => {
     const query = {
       select: () => query,
+      gt: () => query,
+      is: () => query,
       order: () => query,
       range: () => query,
       overrideTypes: () => ({
@@ -32,7 +38,6 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.resetAllMocks();
-  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -43,51 +48,50 @@ afterEach(async () => {
   container.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
 });
 
-async function render(tier: number) {
+async function render(tier: number, searchParams: { filter?: string } = {}) {
   fixture.tier = tier;
-  const page = await AdminPage({ searchParams: Promise.resolve({}) });
+  const page = await AdminPage({ searchParams: Promise.resolve(searchParams) });
   await act(async () => root.render(page));
 }
 
-const trigger = () => container.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+const trigger = () => container.querySelector<HTMLSelectElement>('select')!;
+const status = () => container.querySelector('[role="status"]')?.textContent;
 
 function expectTier(tier: number) {
-  expect(container.querySelectorAll('tbody td')[1].textContent).toBe(tier === 0 ? 'No Tier' : `Tier ${tier}`);
-  expect(trigger().textContent).toBe(tier === 0 ? '티어 없음' : `${tier}티어`);
+  expect(trigger().value).toBe(String(tier));
+  expect(trigger().selectedOptions[0].textContent).toBe(tier === 0 ? '티어 없음' : `${tier}티어`);
 }
 
 async function choose(tier: number) {
   await act(async () => {
-    trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    trigger().value = String(tier);
+    trigger().dispatchEvent(new Event('change', { bubbles: true }));
   });
-  const label = tier === 0 ? '티어 없음' : `${tier}티어`;
-  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-    item => item.textContent === label
-  );
-  expect(option).toBeDefined();
-  await act(async () => option!.click());
 }
 
-describe('관리자 현재 티어와 선택값', () => {
-  it('같은 행의 서버 티어 갱신을 표시하고 이전 티어로 한 번 변경할 수 있다', async () => {
+describe('관리자 티어 선택값', () => {
+  it('같은 행의 서버 티어 갱신을 표시하고, 고른 티어를 저장이 끝나기 전부터 보여 준다', async () => {
     await render(1);
     const mountedTrigger = trigger();
     await render(2);
     expect(trigger()).toBe(mountedTrigger);
     expectTier(2);
+    expect(trigger().getAttribute('aria-label')).toBe('Calendar 티어');
 
     const request = Promise.withResolvers<void>();
     fixture.updateTier.mockReturnValueOnce(request.promise);
     await choose(1);
     expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith('calendar-app', 1);
+    expectTier(1);
     expect(trigger().disabled).toBe(true);
+    expect(status()).toBe('저장 중…');
     await render(1);
     await act(async () => request.resolve());
     expectTier(1);
     expect(trigger().disabled).toBe(false);
+    expect(status()).toBe('저장됨');
   });
 
   it('저장 중 도착한 다른 서버 티어를 늦은 성공 응답이 되돌리지 않는다', async () => {
@@ -95,22 +99,22 @@ describe('관리자 현재 티어와 선택값', () => {
     fixture.updateTier.mockReturnValueOnce(request.promise);
     await render(1);
     await choose(3);
-    expectTier(1);
+    expectTier(3);
     await render(2);
-    expectTier(2);
+    expectTier(3);
     expect(trigger().disabled).toBe(true);
     await act(async () => request.resolve());
     expectTier(2);
     expect(trigger().disabled).toBe(false);
   });
 
-  it('성공 직후의 서버 재검증과 티어 없음도 현재 티어 열과 일치한다', async () => {
+  it('성공 직후의 서버 재검증과 티어 없음도 선택값과 일치한다', async () => {
     fixture.updateTier.mockResolvedValueOnce(undefined);
     await render(1);
     await choose(3);
-    expectTier(1);
     await render(3);
     expectTier(3);
+    expect(status()).toBe('저장됨');
     await render(0);
     expectTier(0);
     expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith('calendar-app', 3);
@@ -124,6 +128,7 @@ describe('관리자 현재 티어와 선택값', () => {
     await render(2);
     await act(async () => request.reject(new Error('fixture-only failure')));
     expectTier(2);
+    expect(status()).toBe('');
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('저장하지 못했습니다');
     expect(container.textContent).not.toContain('fixture-only failure');
     expect(trigger().disabled).toBe(false);
@@ -137,5 +142,42 @@ describe('관리자 현재 티어와 선택값', () => {
       ['calendar-app', 3],
       ['calendar-app', 1],
     ]);
+  });
+
+  it('일반 목록에서는 저장 성공을 행 안에만 표시하고 알림을 띄우지 않는다', async () => {
+    fixture.updateTier.mockResolvedValueOnce(undefined);
+    await render(0);
+    await choose(2);
+    expect(status()).toBe('저장됨');
+    expect(fixture.addToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('티어 미분류 목록', () => {
+  afterEach(async () => {
+    const { discardUnsavedMemos } = await import('@/components/admin/unsaved-memos');
+    discardUnsavedMemos();
+  });
+
+  it('저장하지 않은 메모가 있는 행은 티어를 바꾸지 못하게 하고 이유를 보여 준다', async () => {
+    const { setMemoDirty } = await import('@/components/admin/unsaved-memos');
+    await render(0, { filter: 'unassigned' });
+    expect(trigger().disabled).toBe(false);
+
+    await act(async () => setMemoDirty('calendar-app', true));
+    expect(trigger().disabled).toBe(true);
+    const reason = document.getElementById(trigger().getAttribute('aria-describedby')!);
+    expect(reason?.textContent).toContain('메모를 먼저 저장해 주세요');
+
+    await act(async () => setMemoDirty('calendar-app', false));
+    expect(trigger().disabled).toBe(false);
+    expect(trigger().getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('행이 목록에서 빠져도 남는 알림으로 저장 결과를 알린다', async () => {
+    fixture.updateTier.mockResolvedValueOnce(undefined);
+    await render(0, { filter: 'unassigned' });
+    await choose(3);
+    expect(fixture.addToast).toHaveBeenCalledExactlyOnceWith('‘Calendar’ 앱을 3티어로 정했습니다.', 'success');
   });
 });

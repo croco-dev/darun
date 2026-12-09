@@ -4,12 +4,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoEditor } from './MemoEditor';
 
-const { updateAppMemo, toast } = vi.hoisted(() => ({
+const { updateAppMemo, addToast } = vi.hoisted(() => ({
   updateAppMemo: vi.fn(),
-  toast: vi.fn(),
+  addToast: vi.fn(),
 }));
 vi.mock('@/app/admin/actions', () => ({ updateAppMemo }));
-vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
+vi.mock('@darun/ui', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/ui')>()),
+  useToast: () => ({ addToast }),
+}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -30,7 +33,7 @@ afterEach(async () => {
 });
 
 async function render(content: string) {
-  await act(async () => root.render(<MemoEditor appId="memo-app" initialContent={content} />));
+  await act(async () => root.render(<MemoEditor appId="memo-app" appName="Memo app" initialContent={content} />));
 }
 
 async function edit(value: string) {
@@ -97,6 +100,10 @@ describe('메모의 서버 기준값과 초안', () => {
     expect(input().value).toBe(saved);
     expect(save().disabled).toBe(true);
     expect(container.querySelector('[role="status"]')?.textContent).toBe('');
+    expect(addToast).toHaveBeenCalledExactlyOnceWith(
+      saved ? '메모를 저장했습니다.' : '메모를 비워 삭제했습니다.',
+      'success'
+    );
   });
 
   it('저장 중 재조회가 와도 중복 입력을 막고 성공한 값으로 기준을 확정한다', async () => {
@@ -127,7 +134,7 @@ describe('메모의 서버 기준값과 초안', () => {
     expect(input().value).toBe('My draft');
     expect(save().disabled).toBe(false);
     expect(container.querySelector('[role="status"]')).not.toBeNull();
-    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }));
+    expect(addToast).toHaveBeenCalledWith(expect.stringContaining('저장하지 못했습니다'), 'error');
     await act(async () => save().click());
     expect(updateAppMemo.mock.calls).toEqual([
       ['memo-app', 'My draft'],
