@@ -1,5 +1,7 @@
+import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
 import { FlowExplorer } from '../../features/flows';
+import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { VisualLayout } from '../VisualLayout';
 
 export const metadata = {
@@ -9,9 +11,10 @@ export const metadata = {
 
 function FlowExplorerSkeleton() {
   return (
-    <div className="w-full py-8 md:py-12">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 md:gap-10 md:px-6">
-        <div className="h-8 w-64 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" aria-hidden="true" />
+    <div className="w-full py-5 md:py-8">
+      <div className={visualContainerClassName('flex flex-col gap-5')}>
+        <Skeleton className="h-8 w-40 rounded" />
+        <Skeleton className="h-12 w-full rounded-2xl" />
         <span className="sr-only">플로 탐색을 준비하는 중</span>
       </div>
     </div>

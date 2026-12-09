@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { ToastProvider } from '@darun/ui';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FlowDetail } from '../features/flows/FlowDetail';
@@ -70,7 +71,7 @@ function openZoom(activation: 'keyboard' | 'pointer' = 'keyboard') {
       retryRelated={() => {}}
     />
   );
-  const { rerender } = render(view());
+  const { rerender } = render(view(), { wrapper: ToastProvider });
   const preview = screen.getByRole('region', { name: '플로 단계 이미지' });
   fireEvent.load(within(preview).getByRole('img', { name: '검색 화면' }));
   const opener = within(preview).getByRole('button', { name: '확대' });

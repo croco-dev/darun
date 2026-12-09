@@ -88,7 +88,7 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
   if (isError) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p role="alert" className="text-sm text-dark-600">
+        <p role="alert" className="text-sm text-destructive">
           로그인 상태를 확인하지 못했어요.
         </p>
         <Button type="button" variant="contained" color="primary" size="md" onClick={retry}>
@@ -114,7 +114,7 @@ export function VisualLoginButton({ redirectTo = '/saves' }: { redirectTo?: stri
       {loginState !== 'idle' && loginState !== 'pending' && (
         <p
           role={loginState === 'cancelled' ? 'status' : 'alert'}
-          className="max-w-[min(20rem,calc(100vw-2rem))] text-sm text-dark-600"
+          className="max-w-[min(20rem,calc(100vw-2rem))] text-sm text-muted-foreground"
         >
           {feedback[loginState]}
         </p>

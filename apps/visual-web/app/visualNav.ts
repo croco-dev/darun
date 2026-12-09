@@ -5,6 +5,7 @@ export const VISUAL_NAV_TABS = [
   { href: '/comparisons', label: '화면 비교' },
   { href: '/guides', label: '자료집' },
   { href: '/collections', label: '컬렉션' },
+  { href: '/saves', label: '저장함' },
 ] as const;
 
 export function isTabActive(pathname: string | null, href: string) {

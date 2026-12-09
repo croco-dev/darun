@@ -10,7 +10,13 @@ import type { VisualPlatform, VisualScreenType } from '@darun/provider-graphql';
 import { useEffect, useRef, useState } from 'react';
 import type { RelatedDetailState } from '../detail/RelatedDetailStatus';
 import { VISUAL_SCREENSHOT_DETAIL_RELATED_FETCH_SIZE, VISUAL_SCREENSHOT_DETAIL_RELATED_SIZE } from './detailDocuments';
-import { filterSiblingScreenshots, normalizeDetailFlows, siblingDisplayTotalCount } from './relatedCollections';
+import {
+  type AdjacentScreenshot,
+  adjacentScreenshots,
+  filterSiblingScreenshots,
+  normalizeDetailFlows,
+  siblingDisplayTotalCount,
+} from './relatedCollections';
 
 export type ScreenshotDetailRelatedScreenshot = {
   id: string;
@@ -48,6 +54,8 @@ export type ScreenshotDetailData = {
   flows: ScreenshotDetailRelatedFlow[];
   relatedScreenshots: ScreenshotDetailRelatedScreenshot[];
   relatedScreenshotTotalCount: number;
+  previousScreenshot: AdjacentScreenshot | null;
+  nextScreenshot: AdjacentScreenshot | null;
 };
 
 export type InitialScreenshotDetail = NonNullable<
@@ -142,6 +150,7 @@ export function useScreenshotDetail(id: string, initialDetail?: InitialScreensho
   const flows = normalizeDetailFlows(flowPage?.edges.map(edge => edge.node) ?? []);
   const siblingConnection = related.data?.visualScreenshots;
   const siblings = filterSiblingScreenshots(siblingConnection?.edges ?? [], id, VISUAL_SCREENSHOT_DETAIL_RELATED_SIZE);
+  const adjacent = adjacentScreenshots(siblingConnection?.edges ?? [], id);
   return {
     status,
     detail: screenshot
@@ -166,6 +175,8 @@ export function useScreenshotDetail(id: string, initialDetail?: InitialScreensho
           flows,
           relatedScreenshots: siblings,
           relatedScreenshotTotalCount: siblingDisplayTotalCount(siblingConnection?.totalCount ?? 0),
+          previousScreenshot: adjacent.previous,
+          nextScreenshot: adjacent.next,
         }
       : null,
     retry: () => {

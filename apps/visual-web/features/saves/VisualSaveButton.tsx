@@ -1,36 +1,118 @@
 'use client';
 
-import { Bookmark, Button } from '@darun/ui';
+import { Bookmark, Button, cn, focusRingClassName, useToast } from '@darun/ui';
+import { useNavigate } from '@darun/utils-router';
+import { type RefObject, useEffect, useRef, useState } from 'react';
+import { withObjectParticle } from '../text/particle';
+import { LoginPromptDialog } from './LoginPromptDialog';
 import { useVisualSaveButton } from './useVisualSaveButton';
-import { VisualLoginButton } from './VisualLoginButton';
 
 type VisualSaveButtonProps = {
   kind: 'screenshot' | 'flow';
   id: string;
   enabled: boolean;
+  /** `card` is a compact icon over a thumbnail; its status is read only once the card is on screen. */
+  appearance?: 'detail' | 'card';
 };
 
-/**
- * M3 저장 버튼. 로그인 필수 — 미인증 시 로그인 버튼 노출.
- * M5: 로그인 버튼 클릭 시 상세 경로로 복귀.
- */
-export function VisualSaveButton({ kind, id, enabled }: VisualSaveButtonProps) {
+function currentLocation() {
+  return typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`;
+}
+
+/** Saves to the signed-in account. Signed-out users are asked to log in and come back to the same page. */
+export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: VisualSaveButtonProps) {
+  const isCard = appearance === 'card';
+  const visibilityRef = useRef<HTMLSpanElement>(null);
+  const visible = useOnceVisible(visibilityRef, isCard);
   const { saved, status, retryStatus, isToggling, needsLogin, toggleError, toggle, retry } = useVisualSaveButton({
     kind,
     id,
-    enabled,
+    enabled: enabled && visible,
   });
+  const { addToast } = useToast();
+  const navigate = useNavigate();
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [redirectTo, setRedirectTo] = useState('/');
 
-  if (needsLogin) {
+  const kindLabel = kind === 'screenshot' ? '화면' : '플로우';
+
+  const pendingToast = useRef<boolean | null>(null);
+  const onClick = () => {
+    if (needsLogin) {
+      setRedirectTo(currentLocation());
+      setLoginOpen(true);
+      return;
+    }
+    if (isCard && status === 'error') {
+      retryStatus();
+      return;
+    }
+    pendingToast.current = !saved;
+    toggle();
+  };
+
+  // Feedback follows the server's answer, not the click, so a failed write never reads as saved.
+  const toastedToggle = useRef(false);
+  useEffect(() => {
+    if (isToggling) {
+      toastedToggle.current = false;
+      return;
+    }
+    const goal = pendingToast.current;
+    if (goal === null || toastedToggle.current) return;
+    toastedToggle.current = true;
+    pendingToast.current = null;
+    if (toggleError) {
+      if (isCard) {
+        addToast(`${withObjectParticle(kindLabel)} 저장하지 못했어요.`, 'error', {
+          action: { label: '다시 시도', onClick: retry },
+        });
+      }
+      return;
+    }
+    if (saved === goal) {
+      addToast(
+        goal ? `${withObjectParticle(kindLabel)} 저장함에 저장했어요.` : `${kindLabel} 저장을 해제했어요.`,
+        'success',
+        goal ? { action: { label: '저장함 보기', onClick: () => navigate('/saves') } } : undefined
+      );
+    }
+  }, [isToggling, toggleError, saved, isCard, kindLabel, addToast, retry, navigate]);
+
+  const ready = status === 'ready';
+  const busy = !needsLogin && (status === 'loading' || isToggling);
+  const disabled = needsLogin ? false : !enabled || isToggling || (isCard ? status === 'loading' : !ready);
+  const label = saved && ready ? '저장됨' : '저장';
+  const pressed = !needsLogin && ready ? saved : undefined;
+
+  const loginDialog = (
+    <LoginPromptDialog open={loginOpen && needsLogin} onClose={() => setLoginOpen(false)} redirectTo={redirectTo} />
+  );
+
+  if (isCard) {
     return (
-      <div className="flex flex-col items-start gap-2">
-        <p className="text-xs text-dark-600">계정에 저장하려면 로그인해 주세요.</p>
-        <VisualLoginButton
-          redirectTo={
-            kind === 'screenshot' ? `/screenshots/${encodeURIComponent(id)}` : `/flows/${encodeURIComponent(id)}`
-          }
-        />
-      </div>
+      <span ref={visibilityRef} className="inline-flex">
+        <button
+          type="button"
+          onClick={event => {
+            event.preventDefault();
+            event.stopPropagation();
+            onClick();
+          }}
+          disabled={disabled}
+          aria-pressed={pressed}
+          aria-busy={busy}
+          aria-label={status === 'error' && !needsLogin ? `${kindLabel} 저장 상태 다시 확인` : `${kindLabel} 저장`}
+          title={label}
+          className={cn(
+            'inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-card backdrop-blur transition hover:bg-background disabled:cursor-wait disabled:opacity-60',
+            focusRingClassName
+          )}
+        >
+          <Bookmark size={16} aria-hidden="true" className={cn(pressed && 'fill-current')} />
+        </button>
+        {loginDialog}
+      </span>
     );
   }
 
@@ -38,43 +120,55 @@ export function VisualSaveButton({ kind, id, enabled }: VisualSaveButtonProps) {
     <div className="flex flex-col items-start gap-2">
       <Button
         type="button"
-        variant={saved ? 'contained' : 'shadow'}
+        variant={pressed ? 'shadow' : 'contained'}
         color="primary"
-        size="sm"
-        onClick={toggle}
-        disabled={!enabled || status !== 'ready' || isToggling}
-        aria-pressed={status === 'ready' ? saved : undefined}
-        aria-busy={status === 'loading' || isToggling}
-        className="active:scale-[0.98] motion-reduce:transform-none"
+        size="md"
+        onClick={onClick}
+        disabled={disabled}
+        aria-pressed={pressed}
+        aria-busy={busy}
+        className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
       >
-        <Bookmark size={16} className="shrink-0" aria-hidden="true" />
-        <span className="whitespace-nowrap">
-          {status === 'loading'
-            ? '저장 상태 확인 중…'
-            : status === 'error'
-              ? '저장 상태 확인 필요'
-              : saved
-                ? '계정에 저장됨'
-                : '계정에 저장'}
-        </span>
+        <Bookmark size={16} className={cn('shrink-0', pressed && 'fill-current')} aria-hidden="true" />
+        <span className="whitespace-nowrap">{label}</span>
       </Button>
-      <p className="text-xs text-dark-500">계정 저장함에서 확인할 수 있습니다. 브라우저 컬렉션과는 별개입니다.</p>
-      {status === 'error' && (
-        <div role="alert" className="flex items-center gap-2">
-          <span className="text-xs text-dark-500">저장 상태를 확인하지 못했어요.</span>
-          <Button type="button" variant="shadow" size="sm" onClick={retryStatus}>
+      {status === 'error' && !needsLogin && (
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-destructive">저장 상태를 확인하지 못했어요.</span>
+          <Button type="button" variant="shadow" size="sm" onClick={retryStatus} className="min-h-11">
             다시 확인
           </Button>
         </div>
       )}
       {toggleError && (
-        <div role="alert" className="flex items-center gap-2">
-          <span className="text-xs text-dark-500">저장에 실패했어요.</span>
-          <Button type="button" variant="shadow" size="sm" onClick={retry}>
+        <div role="alert" className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-destructive">저장하지 못했어요.</span>
+          <Button type="button" variant="shadow" size="sm" onClick={retry} className="min-h-11">
             다시 시도
           </Button>
         </div>
       )}
+      {loginDialog}
     </div>
   );
+}
+
+function useOnceVisible(ref: RefObject<HTMLElement | null>, watch: boolean) {
+  const [visible, setVisible] = useState(() => !watch || typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const element = ref.current;
+    if (visible || !element) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, visible]);
+  return visible;
 }

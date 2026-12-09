@@ -196,7 +196,7 @@ export function ProductSearchSuggest({
           id={listboxId}
           role="listbox"
           aria-label="서비스 검색 제안"
-          className="overflow-hidden rounded-xl border border-dark-150 bg-white shadow-lg"
+          className="overflow-hidden rounded-xl border border-border bg-background shadow-lg"
         >
           {suggestions.map((suggestion, index) => (
             <li
@@ -204,8 +204,8 @@ export function ProductSearchSuggest({
               id={`${inputId}-suggest-option-${index}`}
               role="option"
               aria-selected={index === activeIndex}
-              className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-sm select-none transition-colors ${
-                index === activeIndex ? 'bg-surface-100 text-dark-900' : 'text-dark-700 hover:bg-surface-50'
+              className={`flex min-h-11 cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-sm select-none transition-colors ${
+                index === activeIndex ? 'bg-muted text-foreground' : 'text-foreground hover:bg-muted'
               }`}
               onMouseEnter={() => setActiveIndex(index)}
               onMouseDown={event => {
@@ -232,7 +232,7 @@ export function ProductSearchSuggest({
       ) : showLoading ? (
         <div
           role="status"
-          className="flex min-h-11 items-center rounded-xl border border-dark-150 bg-white px-3.5 py-2.5 text-sm text-dark-600 shadow-lg select-none"
+          className="flex min-h-11 items-center rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-muted-foreground shadow-lg select-none"
         >
           검색 중...
         </div>

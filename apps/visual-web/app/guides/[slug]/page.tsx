@@ -2,6 +2,7 @@ import { VisualGuideArticleDocument } from '@darun/provider-graphql';
 import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { cache } from 'react';
+import { visualContainerClassName } from '../../../features/layout/visualContainer';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -44,35 +45,46 @@ export default async function GuidePage({ params }: Props) {
 
   return (
     <VisualLayout>
-      <article className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 md:py-14">
-        <header className="border-b border-surface-200 pb-8">
-          <Link href="/guides" prefetch={false} className="text-sm font-semibold text-dark-700 hover:underline">
+      <article className={visualContainerClassName('max-w-5xl py-5 md:py-8')}>
+        <header className="border-b border-border pb-8">
+          <Link
+            href="/guides"
+            prefetch={false}
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline"
+          >
             화면 자료집
           </Link>
-          <h1 className="mt-3 break-words text-3xl font-bold tracking-tight text-dark-900 md:text-4xl">
+          <h1 className="mt-1 break-words text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             {guide.title}
           </h1>
-          <p className="mt-4 max-w-prose break-words whitespace-pre-wrap text-dark-700">{guide.introduction}</p>
+          <p className="mt-4 max-w-prose break-words whitespace-pre-wrap leading-relaxed text-muted-foreground">
+            {guide.introduction}
+          </p>
         </header>
-        <ol className="divide-y divide-surface-200">
-          {guide.items.map(({ screenshot, reason }) => (
+        <ol className="divide-y divide-border">
+          {guide.items.map(({ screenshot, reason }, index) => (
             <li key={screenshot.id} className="grid min-w-0 items-start gap-4 py-6 md:grid-cols-2 md:gap-8 md:py-8">
               <div className="min-w-0">
-                <p className="break-words text-sm font-semibold text-dark-700">{screenshot.productName}</p>
-                <h2 className="mt-1 break-words text-xl font-bold text-dark-900">
+                <p className="flex items-center gap-2 break-words text-sm font-semibold text-muted-foreground">
+                  <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground tabular-nums">
+                    {index + 1}
+                  </span>
+                  {screenshot.productName}
+                </p>
+                <h2 className="mt-2 break-words text-xl font-bold text-foreground">
                   {screenshot.title || screenshot.imageAlt}
                 </h2>
-                <p className="mt-3 break-words whitespace-pre-wrap text-dark-800">{reason}</p>
+                <p className="mt-3 break-words whitespace-pre-wrap leading-relaxed text-foreground">{reason}</p>
               </div>
               <Link
                 href={`/screenshots/${screenshot.id}`}
                 prefetch={false}
-                className="grid min-w-0 justify-items-start gap-2 rounded-lg text-sm font-semibold text-dark-700 hover:underline"
+                className="grid min-w-0 justify-items-start gap-2 rounded-xl text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
                 <img
                   src={screenshot.imageUrl}
                   alt={screenshot.imageAlt}
-                  className="max-h-[32rem] max-w-full rounded-lg bg-surface-100 object-contain"
+                  className="max-h-[32rem] max-w-full rounded-xl border border-border bg-muted object-contain"
                   loading="lazy"
                   decoding="async"
                 />

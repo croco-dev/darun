@@ -2,24 +2,19 @@
 
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useState } from 'react';
+import { buildPageNavigation, firstPageHref } from '../explorer/pageTrail';
 import {
   isOverlongExplorerQuery,
   readExplorerProductParam,
   readExplorerQueryParam,
+  type ExplorerPagination,
 } from '../explorer/useExplorerQuery';
 import type { ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { useProductSearchSuggest } from '../product-search/useProductSearchSuggest';
 import { useScreenshotCatalog } from '../screenshots/useScreenshotCatalog';
-import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
+import { type AppCard, toAppCards } from './AppCardGrid';
 
-export type AppCard = {
-  id: string;
-  name: string;
-  slug: string;
-  screenshots: ScreenshotCard[];
-  screenshotCount: number;
-  logoUrl: string;
-};
+export type { AppCard };
 
 export type AppExplorerState = {
   loading: boolean;
@@ -41,7 +36,7 @@ export type AppExplorerState = {
   onSuggestionSelect: (product: ProductSuggestion) => void;
   onSuggestClose: () => void;
   onSearchInputFocus: () => void;
-  pagination: { firstHref: string; nextHref: string | null; isFirstPage: boolean };
+  pagination: ExplorerPagination;
 };
 
 export function useAppExplorer(): AppExplorerState {
@@ -61,14 +56,7 @@ export function useAppExplorer(): AppExplorerState {
 
   const { suggestions, isSearching, clearSuggestions, suggest } = useProductSearchSuggest('visualApps');
 
-  const apps: AppCard[] = catalog.apps.map(app => ({
-    id: app.id,
-    name: app.name,
-    slug: app.slug,
-    logoUrl: app.logoUrl ?? '',
-    screenshots: catalog.cards.filter(card => card.product.id === app.id).slice(0, 3),
-    screenshotCount: app.screenshotCount,
-  }));
+  const apps = toAppCards(catalog.apps, catalog.cards);
 
   const handleSearchInputChange = (value: string) => {
     setSearchInput(value);
@@ -101,10 +89,6 @@ export function useAppExplorer(): AppExplorerState {
 
   const searched = query === null ? null : apps;
   const visibleCards = apps;
-  const firstParams = new URLSearchParams(searchParams);
-  firstParams.delete('after');
-  const nextParams = new URLSearchParams(firstParams);
-  if (catalog.endCursor) nextParams.set('after', catalog.endCursor);
   const hasFilters = query !== null || product !== null;
 
   return {
@@ -132,9 +116,8 @@ export function useAppExplorer(): AppExplorerState {
     onSuggestClose: clearSuggestions,
     onSearchInputFocus,
     pagination: {
-      firstHref: `/apps${firstParams.size ? `?${firstParams}` : ''}`,
-      nextHref: catalog.hasNextPage && catalog.endCursor ? `/apps?${nextParams}` : null,
-      isFirstPage: catalog.isFirstPage,
+      ...buildPageNavigation('/apps', searchParams, catalog.hasNextPage ? catalog.endCursor : null),
+      firstHref: firstPageHref('/apps', searchParams),
     },
   };
 }

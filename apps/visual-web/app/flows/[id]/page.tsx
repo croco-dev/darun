@@ -2,6 +2,7 @@ import { VisualFlowOnDetailDocument } from '@darun/provider-graphql';
 import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { cache, Suspense } from 'react';
+import { DetailPageSkeleton } from '../../../features/detail/DetailPageSkeleton';
 import { FlowDetail } from '../../../features/flows';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
@@ -39,21 +40,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-function FlowDetailSkeleton() {
-  return (
-    <div className="w-full py-8 md:py-12">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 md:px-6" aria-busy="true">
-        <div className="h-8 w-2/3 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" aria-hidden="true" />
-        <div
-          className="min-h-72 w-full animate-pulse rounded-2xl bg-surface-200 motion-reduce:animate-none"
-          aria-hidden="true"
-        />
-        <span className="sr-only">플로를 불러오는 중</span>
-      </div>
-    </div>
-  );
-}
-
 export default async function Page({ params }: Props) {
   const { id } = await params;
   const flow = await getFlow(id);
@@ -64,7 +50,7 @@ export default async function Page({ params }: Props) {
 
   return (
     <VisualLayout>
-      <Suspense fallback={<FlowDetailSkeleton />}>
+      <Suspense fallback={<DetailPageSkeleton label="플로우를 불러오는 중이에요." />}>
         <FlowDetail key={id} id={id} initialDetail={flow} />
       </Suspense>
     </VisualLayout>

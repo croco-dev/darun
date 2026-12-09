@@ -1,8 +1,9 @@
 'use client';
 
-import { Button, ImageOff, Maximize2, RefreshCw } from '@darun/ui';
+import { Button, cn, focusRingClassName, ImageOff, Maximize2, RefreshCw } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { type ComponentProps, useRef, useState } from 'react';
+import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import { VISUAL_DETAIL_IMAGE_FETCH_PRIORITY } from '../perf/imageLoading';
 import { ResponsiveScreenshotImage } from './ResponsiveScreenshotImage';
 
@@ -66,7 +67,7 @@ function ImageRequest({
         alt={alt}
         sizes={cardSizes}
         loading="lazy"
-        className="block h-auto w-full rounded-lg"
+        className="absolute inset-0 h-full w-full object-contain"
       />
     ) : (
       <img
@@ -77,63 +78,83 @@ function ImageRequest({
         className={
           variant === 'detail'
             ? 'mx-auto max-h-[78dvh] w-auto max-w-full object-contain'
-            : 'mx-auto max-h-[calc(100dvh-16rem)] w-auto max-w-full rounded-xl bg-surface-100 object-contain'
+            : 'mx-auto max-h-[calc(100dvh-11rem)] w-auto max-w-full rounded-xl bg-muted object-contain lg:max-h-[calc(100dvh-12rem)]'
         }
       />
     ));
 
   const showFallback = status === 'error' || pendingRetry;
+  const fallbackMessage = showFallback && (
+    <div
+      className={cn(
+        'flex flex-col items-center gap-2 text-muted-foreground',
+        isCard && 'absolute inset-x-2 top-1/3 -translate-y-1/2'
+      )}
+    >
+      <ImageOff size={isCard ? 20 : 32} aria-hidden="true" />
+      <p role="status" className="text-center text-xs break-words [word-break:keep-all] sm:text-sm">
+        {pendingRetry ? '이미지를 다시 불러오는 중이에요.' : '이미지를 불러올 수 없어요.'}
+      </p>
+      {showAltOnError && <p className="[overflow-wrap:anywhere] text-center text-xs sm:text-sm">{alt}</p>}
+    </div>
+  );
   const preview = (
     <>
       {image}
-      {showFallback && (
-        <div className="flex flex-col items-center gap-2">
-          <ImageOff size={isCard ? 20 : 32} aria-hidden="true" />
-          <p role="status" className="text-center text-sm text-dark-600 break-words [word-break:keep-all]">
-            {pendingRetry ? '이미지를 다시 불러오는 중이에요.' : '이미지를 불러올 수 없어요.'}
-          </p>
-          {showAltOnError && <p className="[overflow-wrap:anywhere] text-sm text-dark-600">{alt}</p>}
-        </div>
-      )}
+      {fallbackMessage}
     </>
   );
+  const retryButton = showFallback && (
+    <Button
+      type="button"
+      variant="shadow"
+      color="secondary"
+      size="sm"
+      disabled={pendingRetry}
+      onClick={event => {
+        retryControlRef.current = event.currentTarget;
+        setStatus('loading');
+        setAttempt(value => value + 1);
+      }}
+      className={cn('min-h-11 max-w-full flex-wrap gap-1.5', isCard && 'relative z-10 px-2 text-xs sm:px-2')}
+    >
+      <RefreshCw size={16} aria-hidden="true" />
+      <span className="min-w-0 break-words">이미지 다시 시도</span>
+    </Button>
+  );
+
+  if (isCard) {
+    // A fixed frame reserves the card height before the image loads, so the grid does not shift.
+    return (
+      <div className={SCREEN_THUMB_FRAME_CLASS_NAME} aria-busy={pendingRetry}>
+        {href ? (
+          <Link
+            href={href}
+            onClick={onClick}
+            prefetch={prefetch}
+            aria-label={linkLabel}
+            className={cn('absolute inset-0 block rounded-xl', focusRingClassName)}
+          >
+            {preview}
+          </Link>
+        ) : (
+          preview
+        )}
+        {retryButton && <div className="absolute inset-x-1.5 bottom-2 flex justify-center">{retryButton}</div>}
+      </div>
+    );
+  }
 
   return (
     <div
-      className={`relative min-w-0 ${showFallback ? `flex w-full flex-col items-center justify-center gap-2 rounded-xl bg-surface-100 p-3 text-dark-400 ${isCard ? 'min-h-28' : 'min-h-72'}` : ''}`}
+      className={cn(
+        'relative min-w-0',
+        showFallback && 'flex min-h-72 w-full flex-col items-center justify-center gap-2 rounded-xl bg-muted p-3'
+      )}
       aria-busy={pendingRetry}
     >
-      {href ? (
-        <Link
-          href={href}
-          onClick={onClick}
-          prefetch={prefetch}
-          aria-label={linkLabel}
-          className="block w-full rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900"
-        >
-          {preview}
-        </Link>
-      ) : (
-        preview
-      )}
-      {showFallback && (
-        <Button
-          type="button"
-          variant="shadow"
-          color="secondary"
-          size="sm"
-          disabled={pendingRetry}
-          onClick={event => {
-            retryControlRef.current = event.currentTarget;
-            setStatus('loading');
-            setAttempt(value => value + 1);
-          }}
-          className="min-h-[44px] max-w-full flex-wrap gap-1.5"
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          <span className="min-w-0 break-words">이미지 다시 시도</span>
-        </Button>
-      )}
+      {preview}
+      {retryButton}
       {onZoom && status === 'loaded' && (
         <Button
           type="button"
@@ -142,7 +163,7 @@ function ImageRequest({
           size="sm"
           onClick={onZoom}
           aria-haspopup="dialog"
-          className="absolute right-3 bottom-3 min-h-[44px] min-w-[44px] gap-1.5"
+          className="absolute right-3 bottom-3 min-h-11 min-w-11 gap-1.5"
         >
           <Maximize2 size={16} aria-hidden="true" />
           <span>확대</span>

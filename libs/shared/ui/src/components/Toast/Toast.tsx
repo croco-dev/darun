@@ -4,18 +4,34 @@ import React, { createContext, useContext, useState, useCallback, useEffect, use
 
 import { AlertCircle, CheckCircle2, X } from '../icons';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastOptions {
+  /** A follow-up such as undo. The toast stays longer so the action can be reached. */
+  action?: ToastAction;
+}
+
 export interface Toast {
   id: string;
   message: string;
   type: 'success' | 'error';
+  action?: ToastAction;
   exiting?: boolean;
+  /** Closed by the reader; it no longer takes the pointer while it fades out. */
+  closing?: boolean;
 }
 
 interface ToastContextValue {
   toasts: Toast[];
-  addToast: (message: string, type: 'success' | 'error') => void;
+  addToast: (message: string, type: 'success' | 'error', options?: ToastOptions) => void;
   removeToast: (id: string) => void;
 }
+
+const TOAST_DURATION_MS = 5000;
+const ACTION_TOAST_DURATION_MS = 8000;
 
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
@@ -28,33 +44,55 @@ export function ToastProvider({
 }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>[]>>(new Map());
+  const closingRef = useRef<Set<string>>(new Set());
 
   const removeToast = useCallback((id: string) => {
+    closingRef.current.add(id);
     const timers = toastTimersRef.current.get(id);
     if (timers) {
       timers.forEach(clearTimeout);
       toastTimersRef.current.delete(id);
     }
-    setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true } : t)));
+    setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true, closing: true } : t)));
     const cleanupTimer = setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
       toastTimersRef.current.delete(id);
+      closingRef.current.delete(id);
     }, 250);
     toastTimersRef.current.set(id, [cleanupTimer]);
   }, []);
 
-  const addToast = useCallback((message: string, type: 'success' | 'error') => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setToasts(prev => [...prev, { id, message, type }]);
+  const scheduleRemoval = useCallback((id: string, duration: number) => {
+    if (closingRef.current.has(id)) return;
+    toastTimersRef.current.get(id)?.forEach(clearTimeout);
     const exitTimerId = setTimeout(() => {
       setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true } : t)));
-    }, 4500);
+    }, duration - 500);
     const removeTimerId = setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
       toastTimersRef.current.delete(id);
-    }, 5000);
+    }, duration);
     toastTimersRef.current.set(id, [exitTimerId, removeTimerId]);
   }, []);
+
+  // A toast with an action waits while the reader points at it or moves focus into it,
+  // so keyboard and screen reader users can reach the action before it disappears.
+  const holdToast = useCallback((id: string) => {
+    if (closingRef.current.has(id)) return;
+    toastTimersRef.current.get(id)?.forEach(clearTimeout);
+    toastTimersRef.current.delete(id);
+    setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: false } : t)));
+  }, []);
+
+  const addToast = useCallback(
+    (message: string, type: 'success' | 'error', options?: ToastOptions) => {
+      const id = Math.random().toString(36).substring(2, 9);
+      const action = options?.action;
+      setToasts(prev => [...prev, { id, message, type, action }]);
+      scheduleRemoval(id, action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS);
+    },
+    [scheduleRemoval]
+  );
 
   useEffect(() => {
     return () => {
@@ -73,7 +111,21 @@ export function ToastProvider({
             data-testid={`toast-${toast.type}`}
             role={toast.type === 'error' ? 'alert' : 'status'}
             aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
-            className={`pointer-events-auto select-none flex items-center gap-3 rounded-2xl border border-white/12 bg-dark-900/95 px-4 py-3 text-white shadow-elevated backdrop-blur-md transition-all motion-reduce:animate-none ${
+            {...(toast.action && {
+              onMouseEnter: () => holdToast(toast.id),
+              onMouseLeave: (event: React.MouseEvent<HTMLDivElement>) => {
+                if (!event.currentTarget.contains(document.activeElement)) {
+                  scheduleRemoval(toast.id, ACTION_TOAST_DURATION_MS);
+                }
+              },
+              onFocus: () => holdToast(toast.id),
+              onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
+                if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) {
+                  scheduleRemoval(toast.id, ACTION_TOAST_DURATION_MS);
+                }
+              },
+            })}
+            className={`${toast.closing ? 'pointer-events-none' : 'pointer-events-auto'} select-none flex items-center gap-3 rounded-2xl border border-white/12 bg-dark-900/95 px-4 py-3 text-white shadow-elevated backdrop-blur-md transition-all motion-reduce:animate-none ${
               toast.exiting ? 'animate-fade-out-down' : 'animate-fade-in-up'
             }`}
           >
@@ -93,6 +145,18 @@ export function ToastProvider({
             <span className="text-sm font-semibold tracking-tight text-white/95 break-words [word-break:keep-all]">
               {toast.message}
             </span>
+            {toast.action && (
+              <button
+                type="button"
+                onClick={() => {
+                  toast.action?.onClick();
+                  removeToast(toast.id);
+                }}
+                className="inline-flex min-h-9 shrink-0 items-center rounded-lg px-2.5 text-sm font-bold whitespace-nowrap text-white underline underline-offset-4 transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              >
+                {toast.action.label}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => removeToast(toast.id)}

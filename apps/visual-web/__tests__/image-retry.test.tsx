@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { ToastProvider } from '@darun/ui';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ScreenshotDetail } from '../features/screenshots/ScreenshotDetail';
 import { ScreenshotImage } from '../features/screenshots/ScreenshotImage';
 
+vi.mock('@darun/utils-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/utils-router')>()),
+  useNavigate: () => vi.fn(),
+}));
 vi.mock('../features/saves/useVisualAccount', () => ({
   useVisualAccount: () => null,
 }));
@@ -160,7 +165,9 @@ it('recovers the real screenshot detail without repeating GraphQL reads, view tr
   try {
     render(
       <ApolloProvider client={client}>
-        <ScreenshotDetail id="a" />
+        <ToastProvider>
+          <ScreenshotDetail id="a" />
+        </ToastProvider>
       </ApolloProvider>
     );
     const image = await screen.findByRole('img', { name: '상세 검색 화면' });

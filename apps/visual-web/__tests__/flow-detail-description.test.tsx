@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { ToastProvider } from '@darun/ui';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { FlowDetail } from '../features/flows/FlowDetail';
@@ -35,16 +36,18 @@ it('플로 썸네일만 작은 이미지 후보를 제공하고 주요 단계 �
   const imageUrl = 'https://res.cloudinary.com/demo/image/upload/v42/images/search.png';
   const container = document.createElement('div');
   container.innerHTML = renderToStaticMarkup(
-    <FlowDetail.ViewComponent
-      status="loaded"
-      detail={{
-        ...detail,
-        steps: [{ ...detail.steps[0], screenshot: { ...detail.steps[0].screenshot, imageUrl } }],
-      }}
-      retry={() => {}}
-      relatedStatus="loaded"
-      retryRelated={() => {}}
-    />
+    <ToastProvider>
+      <FlowDetail.ViewComponent
+        status="loaded"
+        detail={{
+          ...detail,
+          steps: [{ ...detail.steps[0], screenshot: { ...detail.steps[0].screenshot, imageUrl } }],
+        }}
+        retry={() => {}}
+        relatedStatus="loaded"
+        retryRelated={() => {}}
+      />
+    </ToastProvider>
   );
   const thumbnail = container.querySelector('nav[aria-label="단계 썸네일"] img');
   const activeImage = container.querySelector('figure img');
@@ -60,13 +63,15 @@ it('플로 썸네일만 작은 이미지 후보를 제공하고 주요 단계 �
 function renderDescription(description: string) {
   const container = document.createElement('div');
   container.innerHTML = renderToStaticMarkup(
-    <FlowDetail.ViewComponent
-      status="loaded"
-      detail={{ ...detail, description }}
-      retry={() => {}}
-      relatedStatus="loaded"
-      retryRelated={() => {}}
-    />
+    <ToastProvider>
+      <FlowDetail.ViewComponent
+        status="loaded"
+        detail={{ ...detail, description }}
+        retry={() => {}}
+        relatedStatus="loaded"
+        retryRelated={() => {}}
+      />
+    </ToastProvider>
   );
   return container;
 }

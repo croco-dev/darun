@@ -1,5 +1,7 @@
+import { Skeleton } from '@darun/ui';
 import { Suspense } from 'react';
 import { AppExplorer } from '../../features/apps';
+import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { VisualLayout } from '../VisualLayout';
 
 export const metadata = {
@@ -10,8 +12,9 @@ export const metadata = {
 function AppExplorerSkeleton() {
   return (
     <div className="w-full py-5 md:py-8">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 md:px-8">
-        <div className="h-8 w-64 animate-pulse rounded bg-surface-200 motion-reduce:animate-none" aria-hidden="true" />
+      <div className={visualContainerClassName('flex flex-col gap-6')}>
+        <Skeleton className="h-8 w-40 rounded" />
+        <Skeleton className="h-12 w-full rounded-2xl" />
         <span className="sr-only">앱 탐색을 준비하는 중</span>
       </div>
     </div>
@@ -22,7 +25,7 @@ export default function AppsPage() {
   return (
     <VisualLayout>
       <div className="w-full py-5 md:py-8">
-        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 md:px-8">
+        <div className={visualContainerClassName('flex flex-col gap-6')}>
           <Suspense fallback={<AppExplorerSkeleton />}>
             <AppExplorer />
           </Suspense>

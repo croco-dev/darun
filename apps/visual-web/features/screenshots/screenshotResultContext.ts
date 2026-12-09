@@ -17,7 +17,10 @@ export function screenshotResultParams(source: URLSearchParams) {
   const filters = readScreenshotFilters(source);
   const params = new URLSearchParams(buildExplorerUrl('/', filters, 'screenType', {}).slice(2));
   const after = source.get('after');
-  if (after) params.set('after', after);
+  if (after) {
+    for (const cursor of source.getAll('trail')) params.append('trail', cursor);
+    params.set('after', after);
+  }
   return params;
 }
 
@@ -30,6 +33,7 @@ export function screenshotResultListHref(search: string, focus?: string) {
 export type ScreenshotResultTarget = { id: string; page: ResultPage };
 
 const RESULT_CONTEXT_KEY = 'visual-screenshot-results:';
+const RESULT_CONTEXT_MAX_LENGTH = 4000;
 const RESULT_KEY_PATTERN = /^[0-9a-f-]{36}$/i;
 const noServerResult = () => null;
 const subscribeToResult = () => () => undefined;
@@ -49,11 +53,26 @@ export function readWitnessedResultPage(scope: string, id: string): ResultPage |
   }
 }
 
+/**
+ * Deep pages carry one earlier cursor per page in `trail`. When that would exceed the stored size,
+ * keep the result order without the trail; the list then offers '처음으로' instead of '이전', as old links do.
+ */
+function storableResult(scope: string, page: ResultPage) {
+  const record = JSON.stringify({ scope, page });
+  if (record.length <= RESULT_CONTEXT_MAX_LENGTH) return record;
+  const search = new URLSearchParams(page.search);
+  search.delete('trail');
+  const trimmed = JSON.stringify({ scope, page: { ...page, search: search.toString() } });
+  return trimmed.length <= RESULT_CONTEXT_MAX_LENGTH ? trimmed : null;
+}
+
 function rememberScreenshotResult(page: ResultPage, existingScope?: string): string | null {
   try {
     const key = crypto.randomUUID();
     const scope = existingScope ?? key;
-    window.sessionStorage.setItem(RESULT_CONTEXT_KEY + key, JSON.stringify({ scope, page }));
+    const record = storableResult(scope, page);
+    if (!record) return null;
+    window.sessionStorage.setItem(RESULT_CONTEXT_KEY + key, record);
     for (const id of page.ids) {
       const witness = witnessedScreenKey(scope, id);
       if (window.sessionStorage.getItem(witness) === null) {
@@ -64,6 +83,18 @@ function rememberScreenshotResult(page: ResultPage, existingScope?: string): str
   } catch {
     return null;
   }
+}
+
+/** Opens a result the way its link does, for keyboard and swipe navigation. */
+export function useOpenScreenshotResult() {
+  const navigate = useNavigate();
+  return useCallback(
+    (detailHref: string, page: ResultPage, scope?: string) => {
+      const key = rememberScreenshotResult(page, scope);
+      navigate(key ? `${detailHref}?results=${key}` : detailHref);
+    },
+    [navigate]
+  );
 }
 
 export function useScreenshotResultLink(
@@ -113,7 +144,7 @@ export function useScreenshotResultPage(id: string) {
 }
 
 function readScreenshotResultContext(raw: string, id: string): { scope: string; page: ResultPage } | null {
-  if (raw.length > 4000) return null;
+  if (raw.length > RESULT_CONTEXT_MAX_LENGTH) return null;
   let value: unknown;
   try {
     value = JSON.parse(raw);

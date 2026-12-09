@@ -15,17 +15,6 @@ gql`
 
 gql`
   query AppCollectionsOnVisualApps($productSlug: String!, $first: Int!) {
-    visualScreenshots(first: $first, productSlug: $productSlug) {
-      totalCount
-      edges {
-        node {
-          id
-          imageUrl
-          imageAlt
-          title
-        }
-      }
-    }
     visualFlows(first: $first, productSlug: $productSlug) {
       totalCount
       edges {

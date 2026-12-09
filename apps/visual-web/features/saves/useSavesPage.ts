@@ -12,6 +12,8 @@ import {
 } from '@darun/provider-graphql';
 import { useNavigate, useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { buildPageNavigation, firstPageHref } from '../explorer/pageTrail';
+import type { ExplorerPagination } from '../explorer/useExplorerQuery';
 import { resolveVisualFlowType, resolveVisualPlatform } from '../explorer/visualTaxonomy';
 import type { FlowCard } from '../flows/useFlowExplorer';
 import type { ScreenshotCard } from '../screenshots/useScreenshotExplorer';
@@ -29,18 +31,14 @@ export type SavesPageState = {
 } & (
   | { status: 'loading' }
   | { status: 'login-required' }
-  | { status: 'error'; retry: () => void }
+  | { status: 'error'; retry: () => void; pagination: ExplorerPagination }
   | {
       status: 'loaded';
       tab: SavesTab;
       onTabChange: (tab: SavesTab) => void;
       screenshotCards: ScreenshotCard[];
       flowCards: FlowCard[];
-      hasNextPage: boolean;
-      loadingMore: boolean;
-      loadMoreError: boolean;
-      onLoadMore: () => void;
-      retryLoadMore: () => void;
+      pagination: ExplorerPagination;
     }
 );
 
@@ -96,18 +94,6 @@ function toFlowCard(node: SavedFlowNode): FlowCard | null {
   };
 }
 
-function appendSavedCards<T extends { id: string }>(previous: T[], incoming: T[]): T[] {
-  const ids = new Set(previous.map(card => card.id));
-  return [
-    ...previous,
-    ...incoming.filter(card => {
-      if (ids.has(card.id)) return false;
-      ids.add(card.id);
-      return true;
-    }),
-  ];
-}
-
 function confirmedTotalCount(status: SavesTabStatus, totalCount: number, showCounts: boolean): number | null {
   return showCounts && status === 'loaded' ? totalCount : null;
 }
@@ -134,9 +120,9 @@ export function readSavesTabParam(searchParams: URLSearchParams): SavesTab {
 }
 
 /**
- * M4 내 저장 페이지 상태. 로그인 필수 — 미인증 시 login-required.
- * 탭별 화면/플로 카드 목록, 저장 시각 내림차순(LATEST), 저장 경계 커서 더보기.
- * M5: 탭 상태를 URL(?tab=)과 동기화.
+ * 내 저장 페이지 상태. 로그인 필수 — 미인증 시 login-required.
+ * 탭별 화면/플로 카드를 저장 시각 내림차순으로 한 페이지씩 보여 준다. 현재 탭의 페이지는 URL의
+ * after·trail(pageTrail)이 정하므로 상세에 다녀오거나 새로고침해도 같은 페이지로 돌아온다.
  */
 export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageState {
   const apolloClient = useApolloClient();
@@ -146,10 +132,18 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     screenshots: 0,
     flows: 0,
   });
+  // The cursor each tab's cards were read with; a different URL cursor means another page must load.
+  const loadedAfter = useRef<Record<SavesTab, string | null | undefined>>({
+    screenshots: undefined,
+    flows: undefined,
+  });
+  const firstAccount = useRef<string | null | undefined>(undefined);
+  const discardedAfter = useRef<string | null>(null);
   const [dataAccount, setDataAccount] = useState<string | null | undefined>(undefined);
   const searchParams = useSearchParams();
   const navigate = useNavigate();
   const tab = isSavesTabValue(searchParams.get('tab')) ? readSavesTabParam(searchParams) : initialTab;
+  const after = searchParams.get('after');
   const [statuses, setStatuses] = useState<Record<SavesTab, SavesTabStatus>>({
     screenshots: 'loading',
     flows: 'loading',
@@ -170,10 +164,6 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
   const [flowCursor, setFlowCursor] = useState<string | null>(null);
   const [screenshotHasNext, setScreenshotHasNext] = useState(false);
   const [flowHasNext, setFlowHasNext] = useState(false);
-  const [screenshotLoadingMore, setScreenshotLoadingMore] = useState(false);
-  const [flowLoadingMore, setFlowLoadingMore] = useState(false);
-  const [screenshotLoadMoreError, setScreenshotLoadMoreError] = useState(false);
-  const [flowLoadMoreError, setFlowLoadMoreError] = useState(false);
   if (account !== dataAccount) {
     setDataAccount(account);
     setScreenshotCards([]);
@@ -184,22 +174,22 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     setFlowCursor(null);
     setScreenshotHasNext(false);
     setFlowHasNext(false);
-    setScreenshotLoadingMore(false);
-    setFlowLoadingMore(false);
-    setScreenshotLoadMoreError(false);
-    setFlowLoadMoreError(false);
     setStatuses({ screenshots: 'loading', flows: 'loading' });
   }
 
-  const loadFirstPage = useCallback(
-    async (target: SavesTab) => {
+  const loadPage = useCallback(
+    async (target: SavesTab, pageAfter: string | null) => {
       const requestGeneration = ++generations.current[target];
+      loadedAfter.current[target] = pageAfter;
       setStatuses(previous => ({ ...previous, [target]: 'loading' }));
+      const variables = pageAfter
+        ? { first: VISUAL_SAVES_PAGE_SIZE, after: pageAfter }
+        : { first: VISUAL_SAVES_PAGE_SIZE, page: 0 };
       try {
         if (target === 'screenshots') {
           const result = await apolloClient.query({
             query: MyVisualSavedScreenshotsDocument,
-            variables: { first: VISUAL_SAVES_PAGE_SIZE, page: 0 },
+            variables,
             fetchPolicy: 'no-cache',
             context: { queryDeduplication: false },
           });
@@ -217,7 +207,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
         } else {
           const result = await apolloClient.query({
             query: MyVisualSavedFlowsDocument,
-            variables: { first: VISUAL_SAVES_PAGE_SIZE, page: 0 },
+            variables,
             fetchPolicy: 'no-cache',
             context: { queryDeduplication: false },
           });
@@ -236,6 +226,7 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
         setStatuses(previous => ({ ...previous, [target]: 'loaded' }));
       } catch (error) {
         if (generations.current[target] !== requestGeneration) return;
+        if (!isUnauthorized(error)) console.error('Failed to load visual saves', error);
         setStatuses(previous => ({
           ...previous,
           [target]: isUnauthorized(error) ? 'login-required' : 'error',
@@ -245,20 +236,42 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     [apolloClient]
   );
 
+  const pageAfter = useRef(after);
+  pageAfter.current = after;
+  const pageTab = useRef(tab);
+  pageTab.current = tab;
   useEffect(() => {
     if (!account) return;
+    // Save cursors belong to one account, so only the first account seen keeps the page in the URL.
+    if (firstAccount.current === undefined) firstAccount.current = account;
+    const keepsPage = firstAccount.current === account;
+    const currentAfter = keepsPage ? pageAfter.current : null;
+    if (!keepsPage && pageAfter.current !== null) {
+      discardedAfter.current = pageAfter.current;
+      navigate(pageTab.current === 'screenshots' ? '/saves' : `/saves?tab=${pageTab.current}`, {
+        replace: true,
+        preventScrollReset: true,
+      });
+    }
     const accountGenerations = generations.current;
-    void loadFirstPage('screenshots');
-    void loadFirstPage('flows');
+    void loadPage('screenshots', pageTab.current === 'screenshots' ? currentAfter : null);
+    void loadPage('flows', pageTab.current === 'flows' ? currentAfter : null);
     return () => {
       accountGenerations.screenshots += 1;
       accountGenerations.flows += 1;
     };
-  }, [account, loadFirstPage]);
+  }, [account, loadPage, navigate]);
+
+  useEffect(() => {
+    if (!account || loadedAfter.current[tab] === undefined || loadedAfter.current[tab] === after) return;
+    // The previous account's cursor is being replaced by the first page; reading it would fail.
+    if (after !== null && after === discardedAfter.current) return;
+    void loadPage(tab, after);
+  }, [account, loadPage, tab, after]);
 
   const retry = useCallback(() => {
-    void loadFirstPage(tab);
-  }, [loadFirstPage, tab]);
+    void loadPage(tab, after);
+  }, [loadPage, tab, after]);
 
   const onTabChange = useCallback(
     (next: SavesTab) => {
@@ -267,89 +280,12 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     [navigate]
   );
 
-  const onLoadMore = useCallback(() => {
-    const requestGeneration = generations.current[tab];
-    const setTabLoadingMore = tab === 'screenshots' ? setScreenshotLoadingMore : setFlowLoadingMore;
-    const setTabLoadMoreError = tab === 'screenshots' ? setScreenshotLoadMoreError : setFlowLoadMoreError;
-    const isTabLoadingMore = tab === 'screenshots' ? screenshotLoadingMore : flowLoadingMore;
-    if (isTabLoadingMore || !(tab === 'screenshots' ? screenshotHasNext : flowHasNext)) {
-      return;
-    }
-    const after = tab === 'screenshots' ? screenshotCursor : flowCursor;
-    if (!after) return;
-    setTabLoadingMore(true);
-    setTabLoadMoreError(false);
-    const request =
-      tab === 'screenshots'
-        ? apolloClient.query({
-            query: MyVisualSavedScreenshotsDocument,
-            variables: { first: VISUAL_SAVES_PAGE_SIZE, after },
-            fetchPolicy: 'no-cache',
-            context: { queryDeduplication: false },
-          })
-        : apolloClient.query({
-            query: MyVisualSavedFlowsDocument,
-            variables: { first: VISUAL_SAVES_PAGE_SIZE, after },
-            fetchPolicy: 'no-cache',
-            context: { queryDeduplication: false },
-          });
-    request
-      .then(result => {
-        if (generations.current[tab] !== requestGeneration) return;
-        if (tab === 'screenshots') {
-          const data = result.data as MyVisualSavedScreenshotsQuery | undefined;
-          const connection = data?.myVisualSavedScreenshots;
-          const cards = (connection?.edges ?? []).flatMap(edge => {
-            const card = edge?.node ? toScreenshotCard(edge.node) : null;
-            return card ? [card] : [];
-          });
-          setScreenshotCards(prev => appendSavedCards(prev, cards));
-          setScreenshotHasNext(connection?.pageInfo?.hasNextPage ?? false);
-          setScreenshotCursor(connection?.pageInfo?.endCursor ?? null);
-        } else {
-          const data = result.data as MyVisualSavedFlowsQuery | undefined;
-          const connection = data?.myVisualSavedFlows;
-          const cards = (connection?.edges ?? []).flatMap(edge => {
-            const card = edge?.node ? toFlowCard(edge.node) : null;
-            return card ? [card] : [];
-          });
-          setFlowCards(prev => appendSavedCards(prev, cards));
-          setFlowHasNext(connection?.pageInfo?.hasNextPage ?? false);
-          setFlowCursor(connection?.pageInfo?.endCursor ?? null);
-        }
-      })
-      .catch((e: unknown) => {
-        if (generations.current[tab] !== requestGeneration) return;
-        if (isUnauthorized(e)) {
-          setStatuses(previous => ({ ...previous, [tab]: 'login-required' }));
-          return;
-        }
-        console.error('Failed to load more visual saves', e);
-        setTabLoadMoreError(true);
-      })
-      .finally(() => {
-        if (generations.current[tab] !== requestGeneration) return;
-        setTabLoadingMore(false);
-      });
-  }, [
-    apolloClient,
-    tab,
-    screenshotCursor,
-    flowCursor,
-    screenshotLoadingMore,
-    flowLoadingMore,
-    screenshotHasNext,
-    flowHasNext,
-  ]);
-
-  const retryLoadMore = useCallback(() => {
-    if (tab === 'screenshots') {
-      setScreenshotLoadMoreError(false);
-    } else {
-      setFlowLoadMoreError(false);
-    }
-    onLoadMore();
-  }, [tab, onLoadMore]);
+  const cursor = tab === 'screenshots' ? screenshotCursor : flowCursor;
+  const hasNext = tab === 'screenshots' ? screenshotHasNext : flowHasNext;
+  const pagination: ExplorerPagination = {
+    ...buildPageNavigation('/saves', searchParams, hasNext ? cursor : null),
+    firstHref: firstPageHref('/saves', searchParams),
+  };
 
   const showCounts = account != null && account === dataAccount && status !== 'login-required';
   const pageState = {
@@ -365,19 +301,13 @@ export function useSavesPage(initialTab: SavesTab = 'screenshots'): SavesPageSta
     return { ...pageState, status };
   }
   if (status === 'error') {
-    return { ...pageState, status, retry };
+    return { ...pageState, status, retry, pagination };
   }
-  const loadingMore = tab === 'screenshots' ? screenshotLoadingMore : flowLoadingMore;
-  const loadMoreError = tab === 'screenshots' ? screenshotLoadMoreError : flowLoadMoreError;
   return {
     ...pageState,
     status: 'loaded',
     screenshotCards,
     flowCards,
-    hasNextPage: tab === 'screenshots' ? screenshotHasNext : flowHasNext,
-    loadingMore,
-    loadMoreError,
-    onLoadMore,
-    retryLoadMore,
+    pagination,
   };
 }

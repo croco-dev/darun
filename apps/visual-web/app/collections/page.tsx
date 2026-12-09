@@ -1,4 +1,5 @@
 import { Collections } from '../../features/collections/Collections';
+import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { VisualLayout } from '../VisualLayout';
 
 export const metadata = {
@@ -9,7 +10,7 @@ export const metadata = {
 export default function CollectionsPage() {
   return (
     <VisualLayout>
-      <div className="mx-auto w-full max-w-[1440px] px-4 py-5 md:px-8 md:py-8">
+      <div className={visualContainerClassName('py-5 md:py-8')}>
         <Collections />
       </div>
     </VisualLayout>

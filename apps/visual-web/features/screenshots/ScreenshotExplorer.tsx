@@ -3,18 +3,29 @@
 import { Button } from '@darun/ui';
 import { Link, useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
-import { CatalogPagination } from '../apps/CatalogPagination';
-import { SaveButton } from '../collections/SaveButton';
+import { AppCardGrid, AppCardGridSkeleton } from '../apps/AppCardGrid';
+import { ExplorerHeading } from '../explorer/ExplorerHeading';
 import { ExplorerShell } from '../explorer/ExplorerShell';
+import {
+  FilterRow,
+  RemovableFilterChip,
+  ResetFiltersButton,
+  SearchField,
+  SegmentedFilter,
+  SelectFilter,
+  TextFilter,
+} from '../explorer/FilterControls';
+import { buildPageNavigation } from '../explorer/pageTrail';
 import {
   buildExplorerUrl,
   readExplorerQueryParam,
   type ExplorerFilters,
   type ExplorerSearchDraft,
 } from '../explorer/useExplorerQuery';
+import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { useProductSearchSuggest, type ProductSuggestion } from '../product-search/useProductSearchSuggest';
-import { ScreenshotImage } from './ScreenshotImage';
+import { VisualSaveButton } from '../saves/VisualSaveButton';
 import {
   screenshotResultCardId,
   screenshotResultListHref,
@@ -28,8 +39,8 @@ import {
   readCapturePeriod,
   readScreenLanguage,
   readScreenshotFilters,
-  type ScreenshotExplorerState,
   type ScreenshotCard,
+  type ScreenshotExplorerState,
   useScreenshotExplorer,
 } from './useScreenshotExplorer';
 import {
@@ -82,7 +93,7 @@ function RelaxedSearchLinks({
           <li key={filter}>
             <Link
               href={href === '/' ? '/?view=screenshots' : href}
-              className="inline-flex min-h-11 items-center rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 hover:bg-surface-100 focus-visible:outline-2 focus-visible:outline-dark-900"
+              className="inline-flex min-h-11 items-center rounded-xl border border-border bg-background px-3 text-sm font-semibold text-foreground hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             >
               {label} 해제 · {totalCount.toLocaleString('ko-KR')}개 화면
             </Link>
@@ -93,18 +104,9 @@ function RelaxedSearchLinks({
   );
 }
 
-function ScreenshotPreview({
-  card,
-  showIdentity = false,
-  resultPage,
-}: {
-  card: ScreenshotCard;
-  showIdentity?: boolean;
-  resultPage?: ResultPage;
-}) {
-  const title = card.title || card.imageAlt || `${card.product.name} 스크린샷`;
-  const detailHref = `/screenshots/${encodeURIComponent(card.id)}`;
-  const detailLink = useScreenshotResultLink(detailHref, resultPage, {
+function ScreenshotGalleryCard({ card, resultPage }: { card: ScreenshotCard; resultPage?: ResultPage }) {
+  const title = card.title || card.imageAlt || `${card.product.name} 화면`;
+  const detailLink = useScreenshotResultLink(`/screenshots/${encodeURIComponent(card.id)}`, resultPage, {
     onOpen: () => {
       if (!resultPage) return;
       const listHref = screenshotResultListHref(resultPage.search, card.id);
@@ -112,55 +114,30 @@ function ScreenshotPreview({
     },
   });
   return (
-    <div className="min-w-0">
-      <div className="min-w-0">
-        <ScreenshotImage
-          src={card.imageUrl}
-          alt={card.imageAlt || title}
-          {...detailLink}
-          linkLabel={`${title} 화면 보기`}
-          cardSizes={
-            showIdentity
-              ? '(min-width: 1440px) 266px, (min-width: 1280px) 20vw, (min-width: 768px) 25vw, (min-width: 640px) 33vw, 50vw'
-              : '(min-width: 1440px) 215px, (min-width: 768px) 16vw, 33vw'
-          }
-        />
-        <div className="flex justify-end pt-1">
-          <SaveButton
-            item={{
-              kind: 'screenshot',
-              id: card.id,
-              title,
-              imageUrl: card.imageUrl,
-              href: detailHref,
-              productName: card.product.name,
-            }}
-          />
-        </div>
-      </div>
-      {showIdentity && (
-        <div className="min-w-0 pt-2">
-          <Link
-            href={`/apps/${encodeURIComponent(card.product.slug)}`}
-            className="block truncate text-xs text-dark-600 hover:text-dark-900"
-          >
-            {card.product.name}
-          </Link>
-          <Link
-            {...detailLink}
-            id={resultPage ? screenshotResultCardId(card.id) : undefined}
-            className="mt-0.5 block truncate rounded-sm text-sm font-medium text-dark-900 focus-visible:outline-2 focus-visible:outline-dark-900"
-          >
-            {title}
-          </Link>
+    <GalleryCard
+      href={{ ...detailLink, id: resultPage ? screenshotResultCardId(card.id) : undefined }}
+      imageUrl={card.imageUrl}
+      imageAlt={card.imageAlt || title}
+      title={title}
+      meta={
+        <>
+          <span className="truncate">{card.product.name}</span>
           {card.capturedOn !== undefined && (
-            <p className="mt-0.5 text-xs text-dark-600">
-              {card.capturedOn ? <time dateTime={card.capturedOn}>{card.capturedOn}</time> : '촬영일 미상'}
-            </p>
+            <>
+              <MetaSeparator />
+              {card.capturedOn ? (
+                <time dateTime={card.capturedOn} className="shrink-0 tabular-nums">
+                  {card.capturedOn}
+                </time>
+              ) : (
+                <span className="shrink-0">촬영일 미상</span>
+              )}
+            </>
           )}
-        </div>
-      )}
-    </div>
+        </>
+      }
+      action={<VisualSaveButton kind="screenshot" id={card.id} enabled appearance="card" />}
+    />
   );
 }
 
@@ -216,35 +193,31 @@ function View(
     props.setLanguageInput('');
     props.onClearFilters();
   };
+  const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
   return (
     <ExplorerShell
-      hero={<h1 className="sr-only">화면 탐색</h1>}
+      hero={<ExplorerHeading title="화면" description="서비스의 실제 화면을 앱, 화면 유형, UI 요소로 찾아보세요." />}
       state={{
         ...props,
-        totalCount: props.totalCount,
-        hasNextPage: props.pagination ? false : props.hasNextPage,
         hasFilters,
+        hasAppliedFilters: Boolean(
+          props.query || platform || screenType || element || product || capturePeriod || screenLanguage
+        ),
         onClearFilters: clearFilters,
       }}
       searchForm={
         <form
           onSubmit={event => {
-            props.onSearchSubmit(event, {
-              screenLanguage: readScreenLanguage(props.languageInput),
-            });
+            props.onSearchSubmit(event, { screenLanguage: readScreenLanguage(props.languageInput) });
           }}
           role="search"
-          className="flex min-w-0 flex-wrap items-center gap-2"
+          className="flex min-w-0 flex-col gap-3"
         >
-          <div className="relative min-w-0 basis-full md:basis-56 md:flex-1">
-            <label htmlFor="screenshot-search" className="sr-only">
-              스크린샷 검색
-            </label>
-            <input
-              ref={searchInputRef}
+          <div className="flex min-w-0 items-center gap-2">
+            <SearchField
               id="screenshot-search"
-              type="search"
-              autoComplete="off"
+              label="화면 검색"
+              inputRef={searchInputRef}
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={hasSuggestions}
@@ -252,106 +225,84 @@ function View(
               value={searchInput}
               onChange={event => props.onSearchInputChange(event.currentTarget.value)}
               onFocus={props.onSearchInputFocus}
-              placeholder="앱, 화면 검색"
+              placeholder="앱 이름이나 화면으로 검색"
               data-visual-search="screenshots"
-              className="min-h-11 w-full rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 placeholder:text-dark-400 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
-            />
-            <ProductSearchSuggest
-              inputId="screenshot-search"
-              inputRef={searchInputRef}
-              inputValue={searchInput}
-              suggestions={props.suggestions}
-              isSearching={props.isSearchingSuggestions}
-              onSelect={props.onSuggestionSelect}
-              onClose={props.onSuggestClose}
-            />
+            >
+              <ProductSearchSuggest
+                inputId="screenshot-search"
+                inputRef={searchInputRef}
+                inputValue={searchInput}
+                suggestions={props.suggestions}
+                isSearching={props.isSearchingSuggestions}
+                onSelect={props.onSuggestionSelect}
+                onClose={props.onSuggestClose}
+              />
+            </SearchField>
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              size="md"
+              className="min-h-12 shrink-0 rounded-2xl"
+            >
+              검색
+            </Button>
           </div>
-          {[
-            {
-              id: 'platform',
-              label: '플랫폼',
-              value: platform,
-              options: VISUAL_PLATFORM_OPTIONS,
-              change: props.onPlatformChange,
-            },
-            {
-              id: 'screen-type',
-              label: '화면 유형',
-              value: screenType,
-              options: VISUAL_SCREEN_TYPE_OPTIONS,
-              change: props.onScreenTypeChange,
-            },
-            {
-              id: 'element',
-              label: 'UI 요소',
-              value: element,
-              options: VISUAL_UI_ELEMENT_OPTIONS,
-              change: props.onElementChange,
-            },
-            {
-              id: 'capture-period',
-              label: '촬영 시점',
-              value: capturePeriod,
-              options: CAPTURE_PERIOD_OPTIONS,
-              change: (value: string) => props.onCapturePeriodChange(readCapturePeriod(value)),
-            },
-          ].map(filter => (
-            <select
-              key={filter.id}
-              id={`screenshot-${filter.id}`}
-              aria-label={filter.label}
-              value={filter.value ?? ''}
-              onChange={event => filter.change(event.currentTarget.value)}
-              className="min-h-11 min-w-28 max-w-full flex-1 cursor-pointer rounded-lg border border-dark-150 bg-white px-2 text-sm text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60 sm:flex-none"
-            >
-              <option value="">{filter.label}</option>
-              {filter.options.map(option => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          ))}
-          <input
-            aria-label="화면 언어"
-            aria-invalid={props.languageInputError && readScreenLanguage(props.languageInput) === screenLanguage}
-            placeholder="화면 언어 (예: ko)"
-            list="screenshot-language-options"
-            value={props.languageInput}
-            onChange={event => props.setLanguageInput(event.currentTarget.value)}
-            maxLength={100}
-            pattern="[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*"
-            autoComplete="off"
-            className="min-h-11 w-36 min-w-0 max-w-full rounded-lg border border-dark-150 bg-white px-2 text-sm text-dark-900 placeholder:text-dark-500 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
-          />
-          <datalist id="screenshot-language-options">
-            <option value="ko" label="한국어" />
-            <option value="en" label="영어" />
-            <option value="ja" label="일본어" />
-            <option value="zh" label="중국어" />
-          </datalist>
-          <Button type="submit" variant="contained" color="primary" size="md" className="min-h-11 shrink-0">
-            검색
-          </Button>
-          {product && (
-            <button
-              type="button"
-              onClick={props.onProductClear}
-              className="min-h-11 max-w-full truncate rounded-lg bg-surface-100 px-3 text-sm text-dark-700"
-              aria-label={`${product} 서비스 필터 해제`}
-            >
-              {product} ×
-            </button>
-          )}
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="min-h-11 px-2 text-xs text-dark-600 underline underline-offset-4"
-            >
-              초기화
-            </button>
-          )}
+          <FilterRow>
+            <SegmentedFilter
+              label="플랫폼"
+              value={platform}
+              options={VISUAL_PLATFORM_OPTIONS}
+              onChange={props.onPlatformChange}
+            />
+            <SelectFilter
+              id="screenshot-screen-type"
+              label="화면 유형"
+              value={screenType}
+              options={VISUAL_SCREEN_TYPE_OPTIONS}
+              onChange={props.onScreenTypeChange}
+            />
+            <SelectFilter
+              id="screenshot-element"
+              label="UI 요소"
+              value={element}
+              options={VISUAL_UI_ELEMENT_OPTIONS}
+              onChange={props.onElementChange}
+            />
+            <SelectFilter
+              id="screenshot-capture-period"
+              label="촬영 시점"
+              value={capturePeriod}
+              options={CAPTURE_PERIOD_OPTIONS}
+              onChange={value => props.onCapturePeriodChange(readCapturePeriod(value))}
+            />
+            <TextFilter
+              id="screenshot-language"
+              label="화면 언어"
+              value={props.languageInput}
+              invalid={props.languageInputError && readScreenLanguage(props.languageInput) === screenLanguage}
+              onChange={props.setLanguageInput}
+              placeholder="예: ko"
+              list="screenshot-language-options"
+              maxLength={100}
+              pattern="[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*"
+              autoComplete="off"
+            />
+            <datalist id="screenshot-language-options">
+              <option value="ko" label="한국어" />
+              <option value="en" label="영어" />
+              <option value="ja" label="일본어" />
+              <option value="zh" label="중국어" />
+            </datalist>
+            {product && productName && (
+              <RemovableFilterChip
+                label={productName}
+                removeLabel={`${productName} 서비스 필터 해제`}
+                onRemove={props.onProductClear}
+              />
+            )}
+            {hasFilters && <ResetFiltersButton onClick={clearFilters} />}
+          </FilterRow>
         </form>
       }
       filterDescription={
@@ -359,79 +310,39 @@ function View(
         glossaryEntry && (
           <section
             aria-labelledby="screenshot-element-heading"
-            className="space-y-1 rounded-xl border border-dark-150 bg-surface-50 px-4 py-3 text-sm leading-6"
+            className="space-y-1 rounded-xl border border-border px-4 py-3 text-sm leading-6"
           >
-            <h2 id="screenshot-element-heading" className="font-semibold text-dark-900">
+            <h2 id="screenshot-element-heading" className="font-semibold text-foreground">
               {VISUAL_UI_ELEMENT_LABELS[element]}
             </h2>
-            <p className="text-dark-900">{glossaryEntry.definition}</p>
-            <p className="text-dark-600">{glossaryEntry.distinction}</p>
+            <p className="text-foreground">{glossaryEntry.definition}</p>
+            <p className="text-muted-foreground">{glossaryEntry.distinction}</p>
           </section>
         )
       }
-      skeleton={
-        <div aria-hidden="true" className="grid grid-cols-1 gap-10 md:grid-cols-2">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="h-96 animate-pulse rounded-lg bg-surface-100 motion-reduce:animate-none" />
-          ))}
-        </div>
-      }
+      skeleton={catalogMode ? <AppCardGridSkeleton /> : <GalleryGridSkeleton />}
       grid={
         catalogMode ? (
-          <ul className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2">
-            {groups.map(({ product: app, screenshots }) => (
-              <li key={app.id} className="min-w-0">
-                <div className="mb-4 flex min-w-0 items-center justify-between gap-3">
-                  <Link
-                    href={`/apps/${encodeURIComponent(app.slug)}`}
-                    className="flex min-w-0 items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900"
-                  >
-                    <img
-                      src={app.logoUrl || '/images/default-product-icon.svg'}
-                      alt=""
-                      width={32}
-                      height={32}
-                      loading="lazy"
-                      className="h-8 w-8 shrink-0 rounded-lg object-contain"
-                    />
-                    <span className="truncate text-sm font-semibold text-dark-900">{app.name}</span>
-                  </Link>
-                  <Link
-                    href={`/apps/${encodeURIComponent(app.slug)}`}
-                    className="shrink-0 text-xs text-dark-500 hover:text-dark-900"
-                    aria-label={`${app.name} 화면 ${app.screenshotCount ?? screenshots.length}개 모두 보기`}
-                  >
-                    {app.screenshotCount ?? screenshots.length}개 화면 ↗
-                  </Link>
-                </div>
-                <div className="grid grid-cols-3 items-start gap-2 sm:gap-3">
-                  {screenshots.slice(0, 3).map(card => (
-                    <ScreenshotPreview key={card.id} card={card} />
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <AppCardGrid
+            cards={groups.map(({ product: app, screenshots }) => ({
+              id: app.id,
+              name: app.name,
+              slug: app.slug,
+              logoUrl: app.logoUrl,
+              screenshotCount: app.screenshotCount ?? screenshots.length,
+              screenshots: screenshots.slice(0, 3),
+            }))}
+          />
         ) : (
-          <ul className="grid grid-cols-2 items-start gap-x-3 gap-y-7 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+          <GalleryGrid>
             {cards.map(card => (
-              <li key={card.id} className="min-w-0">
-                <ScreenshotPreview card={card} showIdentity resultPage={props.resultPage} />
-              </li>
+              <ScreenshotGalleryCard key={card.id} card={card} resultPage={props.resultPage} />
             ))}
-          </ul>
+          </GalleryGrid>
         )
       }
-      children={
-        props.pagination ? (
-          <CatalogPagination
-            {...props.pagination}
-            loading={props.loading}
-            networkError={props.networkError}
-            queryLengthError={props.queryLengthError}
-          />
-        ) : undefined
-      }
+      resourceName={catalogMode ? '앱' : '화면'}
+      emptyTitle="아직 공개된 화면이 없어요."
       emptyActions={
         <RelaxedSearchLinks
           relaxations={props.relaxations}
@@ -448,7 +359,6 @@ function View(
         />
       }
       filterError={props.languageInputError ? '화면 언어를 ko 또는 en-US 같은 언어 태그로 입력해 주세요.' : undefined}
-      resourceName={catalogMode ? '앱' : '스크린샷'}
       unitName={catalogMode ? '개의 앱' : '개의 화면'}
     />
   );
@@ -465,8 +375,7 @@ function CatalogExplorer({ searchDraft }: Readonly<{ searchDraft: ScreenshotSear
   const navigate = useNavigate();
   const catalog = useScreenshotCatalog();
   const { cards, loading, networkError, retry } = catalog;
-  const params = new URLSearchParams();
-  if (catalog.endCursor) params.set('after', catalog.endCursor);
+  const searchParams = useSearchParams();
   const { suggestions, isSearching, clearSuggestions, suggest } = useProductSearchSuggest();
   const { searchInput, setSearchInput } = searchDraft;
   const navigateFilter = (next: Parameters<typeof buildExplorerUrl>[3]) =>
@@ -497,13 +406,9 @@ function CatalogExplorer({ searchDraft }: Readonly<{ searchDraft: ScreenshotSear
       queryLengthError={false}
       totalCount={catalog.totalCount}
       pagination={{
+        ...buildPageNavigation('/', searchParams, catalog.hasNextPage ? catalog.endCursor : null),
         firstHref: '/',
-        nextHref: catalog.hasNextPage && catalog.endCursor ? `/?${params}` : null,
-        isFirstPage: catalog.isFirstPage,
       }}
-      hasNextPage={false}
-      loadingMore={false}
-      loadMoreError={false}
       searchInput={searchInput}
       platform={null}
       secondary={null}
@@ -530,7 +435,6 @@ function CatalogExplorer({ searchDraft }: Readonly<{ searchDraft: ScreenshotSear
       onElementChange={value => navigateFilter({ element: value || null })}
       onClearFilters={clear}
       onProductClear={clear}
-      onLoadMore={retry}
       suggestions={suggestions}
       isSearchingSuggestions={isSearching}
       onSuggestionSelect={onSuggestionSelect}
