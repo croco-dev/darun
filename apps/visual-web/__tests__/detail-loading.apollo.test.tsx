@@ -57,6 +57,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const RELATED_REQUESTS = 4;
+
 function fixture(
   primaryState: 'success' | 'missing' | 'error' = 'success',
   patternState: 'empty' | 'examples' | 'old-schema' | 'error' = 'empty'
@@ -189,7 +191,8 @@ it.each(['screenshot', 'flow', 'app'] as const)(
       },
       { wrapper: f.wrapper }
     );
-    await waitFor(() => expect(f.pending).toHaveLength(3));
+    // The app page reads its flows and its screen list separately; the others read one related query.
+    await waitFor(() => expect(f.pending).toHaveLength(RELATED_REQUESTS));
     expect(result.current.status).toBe('loaded');
     expect(result.current.detail).not.toBeNull();
     expect(result.current.relatedStatus).toBe('loading');
@@ -200,10 +203,11 @@ it.each(['screenshot', 'flow', 'app'] as const)(
       ['VisualScreenshotOnDetail', 'VisualFlowOnDetail', 'AppDetailOnVisualApps'].includes(name)
     );
     await act(async () => result.current.retryRelated());
-    expect(f.pending).toHaveLength(4);
+    const retried = f.pending.slice(RELATED_REQUESTS);
+    expect(retried).toHaveLength(kind === 'app' ? 2 : 1);
     expect(result.current.status).toBe('loaded');
     expect(f.calls.filter(name => primaryCalls.includes(name))).toEqual(primaryCalls);
-    await act(async () => f.pending[3].succeed());
+    await act(async () => retried.forEach(request => request.succeed()));
     expect(result.current.relatedStatus).toBe('loaded');
   }
 );
@@ -221,7 +225,7 @@ it('서버 상세로 최초 렌더하며 hydration 후 핵심 query를 보내지
   expect(result.current.shot.detail?.title).toBe('검색 화면');
   expect(result.current.flow.detail?.steps[0].caption).toBe('검색어 입력');
   expect(result.current.app.detail?.name).toBe('메모');
-  await waitFor(() => expect(f.pending).toHaveLength(3));
+  await waitFor(() => expect(f.pending).toHaveLength(RELATED_REQUESTS));
   expect(f.calls).not.toContain('VisualScreenshotOnDetail');
   expect(f.calls).not.toContain('VisualFlowOnDetail');
   expect(f.calls).not.toContain('AppDetailOnVisualApps');
@@ -366,4 +370,43 @@ it('화면 유형이 없는 상세에서는 다른 앱 사례를 조회하지 �
   render(<ScreenshotDetail id="shot" initialDetail={{ ...screenshot, screenType: null }} />, { wrapper: f.wrapper });
   await waitFor(() => expect(f.calls).toContain('VisualSiblingScreenshotsOnDetail'));
   expect(f.calls).not.toContain('VisualScreenshotPatternExamples');
+});
+
+it('앱 페이지의 화면 목록은 앱 화면 목록 1페이지와 같은 결과 페이지를 남긴다', async () => {
+  const f = fixture();
+  const { result } = renderHook(() => useAppDetail('memo', product), { wrapper: f.wrapper });
+  await waitFor(() => expect(f.calls).toContain('VisualScreenshotsOnExplorer'));
+  const screenshotList = f.pending.find(
+    request => request.variables['productSlug'] === 'memo' && 'uiElements' in request.variables
+  );
+  expect(screenshotList?.variables).toMatchObject({ productSlug: 'memo', first: 25 });
+  const ids = Array.from({ length: 25 }, (_, index) => `memo-${index + 1}`);
+  await act(async () => {
+    screenshotList?.succeed({
+      visualScreenshots: {
+        totalCount: 40,
+        pageInfo: { hasNextPage: true, endCursor: 'memo-25' },
+        edges: ids.map(id => ({
+          cursor: id,
+          node: {
+            __typename: 'ProductScreenshot',
+            id,
+            title: id,
+            imageUrl: `/${id}.png`,
+            imageAlt: id,
+            platform: 'IOS',
+            screenType: 'CHECKOUT',
+            product: { id: 'memo', name: '메모', slug: 'memo', logoUrl: '', summary: '' },
+          },
+        })),
+      },
+    });
+  });
+  expect(result.current.detail?.screenshots).toHaveLength(24);
+  expect(result.current.detail?.screenshotResultPage).toEqual({
+    search: 'product=memo',
+    ids: ids.slice(0, 24),
+    totalCount: 40,
+    nextId: 'memo-25',
+  });
 });

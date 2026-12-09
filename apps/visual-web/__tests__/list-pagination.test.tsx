@@ -5,6 +5,7 @@ import { ListPagination } from '../features/explorer/ListPagination';
 import { buildPageNavigation, firstPageHref } from '../features/explorer/pageTrail';
 import { buildExplorerUrl } from '../features/explorer/useExplorerQuery';
 import { screenshotResultParams } from '../features/screenshots/screenshotResultContext';
+import { adjacentPageSearch } from '../features/screenshots/ScreenshotResultNavigation';
 
 const params = (query: string) => new URLSearchParams(query);
 const query = (href: string | null) => new URL(href ?? '', 'https://visual.example').searchParams;
@@ -80,5 +81,19 @@ describe('list page navigation', () => {
 
   it('drops a stray trail from a screenshot search on its first page', () => {
     expect(screenshotResultParams(params('q=login&trail=c0')).has('trail')).toBe(false);
+  });
+
+  it('moves the stored result page across page boundaries with the same trail as the list links', () => {
+    const page2 = 'q=login&trail=&after=c1';
+    const page3 = params(adjacentPageSearch(page2, 'next', 'c2'));
+    expect(page3.getAll('trail')).toEqual(['', 'c1']);
+    expect(page3.get('after')).toBe('c2');
+    expect(buildPageNavigation('/', page3, null).page).toBe(3);
+
+    const backToPage2 = params(adjacentPageSearch(page3.toString(), 'previous', 'c1'));
+    expect(backToPage2.getAll('trail')).toEqual(['']);
+    expect(backToPage2.get('after')).toBe('c1');
+
+    expect(adjacentPageSearch(page2, 'previous', null)).toBe('q=login');
   });
 });

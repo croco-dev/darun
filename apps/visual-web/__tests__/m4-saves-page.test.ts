@@ -986,6 +986,23 @@ describe('browser collection write boundaries', () => {
     expect(JSON.stringify(persisted)).toContain('Middle');
   });
 
+  it('tells the reader when an undo cannot restore the item because its collection is gone', async () => {
+    const items = ['First', 'Middle'].map(title => ({ ...item, id: title, title }));
+    await renderCollections([{ id: 'c', name: 'Collection', createdAt: 1, items }]);
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Middle 항목을 컬렉션에서 제거"]')!;
+    await act(async () => trigger.click());
+    await act(async () => {
+      await store.deleteCollection('c');
+    });
+    const undo = Array.from(host.querySelectorAll('button')).find(button => button.textContent === '되돌리기')!;
+    await act(async () => undo.click());
+    await vi.waitFor(() =>
+      expect(host.querySelector('[data-testid=toast-error]')?.textContent).toContain(
+        '컬렉션이 지워져 되돌리지 못했어요.'
+      )
+    );
+  });
+
   it('focuses the same collection heading when its final item is removed', async () => {
     await renderCollections([
       { id: 'c', name: 'Collection', createdAt: 1, items: [item] },

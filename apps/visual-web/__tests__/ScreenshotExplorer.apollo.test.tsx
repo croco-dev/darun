@@ -1321,6 +1321,23 @@ it('페이지 경계를 건너는 동안 이미 확인한 페이지가 바뀌면
   expect(await resultLink('결과로 돌아가기')).toBeTruthy();
 });
 
+it('목록 2페이지에서 연 화면도 페이지 경계를 넘어 검색 결과 순서를 잇고, 결과 목록의 페이지 위치를 지킨다', async () => {
+  mountScreenshotResults(resultClient(), `${filteredScreenshots}&trail=&after=pay-24`);
+  fireEvent.click(await resultLink('결제 화면 pay-25'));
+  const previous = await resultLink('이전 화면');
+  expect(previous.pathname).toBe('/screenshots/pay-24');
+  const back = await resultLink('결과로 돌아가기');
+  expect(new URL(back.href).searchParams.getAll('trail')).toEqual(['']);
+  expect(new URL(back.href).searchParams.get('after')).toBe('pay-24');
+
+  fireEvent.click(previous);
+  expect(window.location.pathname).toBe('/screenshots/pay-24');
+  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-25');
+  const firstPageBack = new URL((await resultLink('결과로 돌아가기')).href).searchParams;
+  expect(firstPageBack.has('trail')).toBe(false);
+  expect(firstPageBack.has('after')).toBe(false);
+});
+
 it('페이지 커서가 달라져도 이전에 본 카드의 원래 페이지를 확인한다', async () => {
   const initial = Array.from({ length: 50 }, (_, index) => `pay-${index + 1}`);
   let keys = initial;
@@ -1364,8 +1381,8 @@ it('검색 결과에서 연 화면은 옆 화살표와 방향키도 검색 결�
   );
 
   fireEvent.click(await resultLink('결제 화면 pay-2'));
-  expect((await resultLink('다음 검색 결과 화면')).pathname).toBe('/screenshots/pay-3');
-  expect((await resultLink('이전 검색 결과 화면')).pathname).toBe('/screenshots/pay-1');
+  expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-3');
+  expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-1');
   expect(screen.queryByRole('link', { name: /같은 앱/ })).toBeNull();
 
   await act(async () => {
@@ -1373,7 +1390,7 @@ it('검색 결과에서 연 화면은 옆 화살표와 방향키도 검색 결�
   });
   expect(window.location.pathname).toBe('/screenshots/pay-3');
   expect(window.location.search).toMatch(/^\?results=[0-9a-f-]{36}$/);
-  expect((await resultLink('다음 검색 결과 화면')).pathname).toBe('/screenshots/pay-4');
+  expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-4');
 
   await act(async () => navigate('/screenshots/pay-3'));
   expect(screen.getByRole('link', { name: '다음 화면: 같은 앱 다음' }).getAttribute('href')).toBe(

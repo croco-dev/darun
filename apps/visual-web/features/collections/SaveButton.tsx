@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, cn, Dialog, FolderPlus, focusRingClassName } from '@darun/ui';
+import { Button, Check, cn, Dialog, FolderPlus, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useState } from 'react';
 import {
@@ -93,7 +93,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
         labelledBy={titleId}
         className="w-[min(24rem,calc(100vw-2rem))] max-w-96"
       >
-        <div className="w-full rounded-2xl bg-white p-5 sm:p-6">
+        <div className="w-full rounded-2xl bg-background p-5 sm:p-6">
           <h2 id={titleId} className="text-lg font-bold tracking-tight text-foreground">
             컬렉션에 담기
           </h2>
@@ -106,7 +106,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             </p>
           ) : null}
           <div className="mb-3">
-            <label htmlFor={memoId} className="text-xs font-medium text-dark-700">
+            <label htmlFor={memoId} className="text-xs font-medium text-foreground">
               메모 (선택)
             </label>
             <textarea
@@ -118,7 +118,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               onChange={event => setMemo(event.target.value)}
               maxLength={COLLECTION_MEMO_MAX_LENGTH}
               rows={2}
-              className="mt-1 block w-full resize-y rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+              className="mt-1 block w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             />
           </div>
           {loading ? (
@@ -170,15 +170,18 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               placeholder="새 컬렉션 이름"
               maxLength={60}
               aria-label="새 컬렉션 이름"
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-white px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             />
-            <button
+            <Button
               type="submit"
+              variant="contained"
+              color="primary"
+              size="md"
               disabled={loading || writing || draft.trim() === ''}
-              className="min-h-11 shrink-0 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+              className="min-h-11 shrink-0"
             >
               만들기
-            </button>
+            </Button>
           </form>
           <div className="mt-3 flex items-center justify-between">
             <button

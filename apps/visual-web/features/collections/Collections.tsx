@@ -1,6 +1,6 @@
 'use client';
 
-import { cn, Dialog, useToast } from '@darun/ui';
+import { Button, cn, Dialog, useToast } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
@@ -87,7 +87,20 @@ function SavedCard({
       if (await removeFromCollection(collectionId, item.kind, item.id)) {
         onRemoved('', focus);
         addToast(`${item.title} 항목을 컬렉션에서 뺐어요.`, 'success', {
-          action: { label: '되돌리기', onClick: () => void addToCollection(collectionId, item, position) },
+          action: {
+            label: '되돌리기',
+            onClick: () => {
+              void addToCollection(collectionId, item, position).then(result => {
+                if (result === 'saved' || result === 'already-saved') return;
+                addToast(
+                  result === 'collection-removed'
+                    ? '컬렉션이 지워져 되돌리지 못했어요.'
+                    : '되돌리지 못했어요. 잠시 후 다시 담아 주세요.',
+                  'error'
+                );
+              });
+            },
+          },
         });
       }
     } finally {
@@ -199,14 +212,17 @@ function CollectionSection({
               {collection.items.length > 0 ? `${collection.items.length}개 항목도 함께 삭제됩니다. ` : ''}
               삭제할까요?
             </span>
-            <button
+            <Button
               type="button"
+              variant="contained"
+              color="danger"
+              size="sm"
               aria-disabled={removing}
               onClick={event => void remove(event.currentTarget, false)}
-              className="min-h-11 rounded-lg bg-primary px-3 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="min-h-11"
             >
               삭제 확인
-            </button>
+            </Button>
             <button
               type="button"
               disabled={removing}
@@ -391,16 +407,19 @@ export function Collections() {
             placeholder="새 컬렉션 이름"
             maxLength={60}
             aria-label="새 컬렉션 이름"
-            className="min-h-11 min-w-0 w-full rounded-lg border border-input bg-white px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:max-w-64"
+            className="min-h-11 min-w-0 w-full rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 sm:max-w-64"
           />
-          <button
+          <Button
             type="submit"
+            variant="contained"
+            color="primary"
+            size="md"
             aria-label="컬렉션 만들기"
             disabled={loading || creating || draft.trim() === ''}
-            className="min-h-11 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold whitespace-nowrap text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+            className="min-h-11 shrink-0 whitespace-nowrap"
           >
             만들기
-          </button>
+          </Button>
         </form>
       </div>
       {total > 0 || query || searchFocused ? (
@@ -419,7 +438,7 @@ export function Collections() {
             onBlur={() => setSearchFocused(false)}
             onChange={event => setQuery(event.target.value)}
             placeholder="메모, 제목, 상품명 검색"
-            className="min-h-11 w-full max-w-md rounded-lg border border-dark-150 bg-white px-3 text-sm text-dark-900 placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+            className="min-h-11 w-full max-w-md rounded-lg border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           />
         </div>
       ) : null}
@@ -434,7 +453,7 @@ export function Collections() {
         </p>
       ) : term && visible.length === 0 ? (
         !storageError || total > 0 ? (
-          <p role="status" className="rounded-xl bg-surface-100 px-4 py-8 text-center text-sm text-dark-600">
+          <p role="status" className="rounded-xl bg-muted px-4 py-8 text-center text-sm text-muted-foreground">
             {storageError ? '불러온 항목에 검색 결과가 없습니다.' : '검색 결과가 없습니다.'}
           </p>
         ) : null
@@ -446,7 +465,7 @@ export function Collections() {
           </p>
           <Link
             href="/"
-            className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-input bg-white px-4 py-2 text-sm font-semibold text-foreground hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-input bg-background px-4 py-2 text-sm font-semibold text-foreground hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             화면 둘러보기
           </Link>
@@ -480,12 +499,12 @@ export function Collections() {
               event.preventDefault();
               void saveMemo();
             }}
-            className="flex w-full flex-col gap-3 rounded-2xl bg-white p-5 sm:p-6"
+            className="flex w-full flex-col gap-3 rounded-2xl bg-background p-5 sm:p-6"
           >
-            <h2 id={memoTitleId} className="text-lg font-bold tracking-tight text-dark-900">
+            <h2 id={memoTitleId} className="text-lg font-bold tracking-tight text-foreground">
               {memoEditor.item.memo ? '메모 수정' : '메모 쓰기'}
             </h2>
-            <p className="text-sm break-words text-dark-600">{memoEditor.item.title}</p>
+            <p className="text-sm break-words text-muted-foreground">{memoEditor.item.title}</p>
             <label htmlFor={memoInputId} className="sr-only">
               메모
             </label>
@@ -498,10 +517,10 @@ export function Collections() {
               onChange={event => setMemoEditor({ ...memoEditor, draft: event.target.value })}
               maxLength={COLLECTION_MEMO_MAX_LENGTH}
               rows={4}
-              className="w-full resize-y rounded-lg border border-dark-150 bg-white px-3 py-2 text-sm text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+              className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             />
             {memoSaveError ? (
-              <div role="alert" className="rounded-lg bg-surface-100 px-3 py-2 text-sm text-dark-700">
+              <div role="alert" className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
                 <p>{storageError ?? memoSaveError.message}</p>
                 {memoSaveError.currentMemo !== undefined ? (
                   <p className="mt-1 wrap-anywhere whitespace-pre-wrap">
@@ -515,14 +534,14 @@ export function Collections() {
                 type="button"
                 disabled={savingMemo}
                 onClick={() => setMemoEditor(null)}
-                className="min-h-11 rounded-lg px-3 text-sm font-semibold text-dark-700 hover:bg-surface-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                className="min-h-11 rounded-lg px-3 text-sm font-semibold text-foreground hover:bg-surface-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
                 취소
               </button>
               <button
                 type="submit"
                 aria-disabled={savingMemo}
-                className="min-h-11 rounded-lg bg-dark-900 px-3 text-sm font-semibold text-white aria-disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                className="min-h-11 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground aria-disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               >
                 {savingMemo ? '저장 중' : memoSaveError?.currentMemo !== undefined ? '내 메모로 저장' : '메모 저장'}
               </button>

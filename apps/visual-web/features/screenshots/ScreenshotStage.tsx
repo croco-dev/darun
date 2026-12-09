@@ -114,7 +114,7 @@ function useResultNeighbor(
   if (!target) return null;
   return {
     link,
-    label: `${direction} 검색 결과 화면`,
+    label: `목록의 ${direction} 화면`,
     open: () => openResult(href, target.page, scope),
   };
 }

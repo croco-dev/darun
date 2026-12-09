@@ -1,8 +1,20 @@
 'use client';
 
 import { useQuery } from '@apollo/client/react';
-import { AppCollectionsOnVisualAppsDocument, AppDetailOnVisualAppsDocument } from '@darun/provider-graphql';
+import {
+  AppCollectionsOnVisualAppsDocument,
+  AppDetailOnVisualAppsDocument,
+  VisualScreenshotsOnExplorerDocument,
+} from '@darun/provider-graphql';
 import type { RelatedDetailState } from '../detail/RelatedDetailStatus';
+import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from '../screenshots/documents';
+import { screenshotResultParams, type ResultPage } from '../screenshots/screenshotResultContext';
+import {
+  mapEdgeToCard,
+  readScreenshotFilters,
+  readScreenshotLookahead,
+  screenshotFilterVariables,
+} from '../screenshots/useScreenshotExplorer';
 import { VISUAL_APP_DETAIL_COLLECTION_SIZE } from './documents';
 
 export type AppDetailCollectionScreenshot = {
@@ -29,6 +41,8 @@ export type AppDetailData = {
   logoUrl: string;
   screenshots: AppDetailCollectionScreenshot[];
   screenshotTotalCount: number;
+  /** The same first page as the app's screen list, so a screen opened here steps through that list. */
+  screenshotResultPage: ResultPage | undefined;
   flows: AppDetailCollectionFlow[];
   flowTotalCount: number;
 };
@@ -57,22 +71,35 @@ export function useAppDetail(slug: string, initialDetail?: InitialAppDetail): Ap
     fetchPolicy: 'no-cache',
     notifyOnNetworkStatusChange: true,
   });
-  const status = product ? 'loaded' : primary.loading ? 'loading' : primary.error ? 'error' : 'not-found';
-  const relatedStatus = related.loading || !product ? 'loading' : related.error ? 'error' : 'loaded';
-  const screenshots = (related.data?.visualScreenshots.edges ?? []).flatMap(edge => {
-    const node = edge?.node;
-    if (!node?.id || !node.imageUrl) {
-      return [];
-    }
-    return [
-      {
-        id: node.id,
-        imageUrl: node.imageUrl,
-        imageAlt: node.imageAlt ?? '',
-        title: node.title ?? null,
-      },
-    ];
+  const screenshotSearch = screenshotResultParams(new URLSearchParams({ product: slug }));
+  const screenshotQuery = useQuery(VisualScreenshotsOnExplorerDocument, {
+    variables: {
+      ...screenshotFilterVariables(readScreenshotFilters(screenshotSearch)),
+      first: VISUAL_SCREENSHOTS_WITH_LOOKAHEAD,
+    },
+    skip: !product,
+    fetchPolicy: 'no-cache',
+    notifyOnNetworkStatusChange: true,
   });
+  const status = product ? 'loaded' : primary.loading ? 'loading' : primary.error ? 'error' : 'not-found';
+  const relatedStatus =
+    related.loading || screenshotQuery.loading || !product
+      ? 'loading'
+      : related.error || screenshotQuery.error
+        ? 'error'
+        : 'loaded';
+  const screenshotConnection = screenshotQuery.data?.visualScreenshots;
+  const screenshotEdges = screenshotConnection?.edges ?? [];
+  const screenshots = screenshotEdges.slice(0, VISUAL_SCREENSHOTS_PAGE_SIZE).flatMap(edge => {
+    const card = edge?.node ? mapEdgeToCard(edge.node) : null;
+    return card ? [{ id: card.id, imageUrl: card.imageUrl, imageAlt: card.imageAlt, title: card.title }] : [];
+  });
+  const screenshotResultPage = screenshotConnection && {
+    search: screenshotSearch.toString(),
+    ids: screenshots.map(screenshot => screenshot.id),
+    totalCount: screenshotConnection.totalCount,
+    nextId: readScreenshotLookahead(screenshotEdges),
+  };
   const flows = (related.data?.visualFlows.edges ?? []).flatMap(edge => {
     const node = edge?.node;
     if (!node?.id || !node.coverScreenshot?.imageUrl) {
@@ -99,7 +126,8 @@ export function useAppDetail(slug: string, initialDetail?: InitialAppDetail): Ap
           description: product.description ?? null,
           logoUrl: product.logoUrl ?? '',
           screenshots,
-          screenshotTotalCount: related.data?.visualScreenshots.totalCount ?? screenshots.length,
+          screenshotTotalCount: screenshotConnection?.totalCount ?? screenshots.length,
+          screenshotResultPage,
           flows,
           flowTotalCount: related.data?.visualFlows.totalCount ?? flows.length,
         }
@@ -110,6 +138,7 @@ export function useAppDetail(slug: string, initialDetail?: InitialAppDetail): Ap
     relatedStatus,
     retryRelated: () => {
       void related.refetch().catch(() => {});
+      void screenshotQuery.refetch().catch(() => {});
     },
   };
 }

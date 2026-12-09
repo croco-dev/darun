@@ -57,11 +57,8 @@ export function ToastProvider({
     toastTimersRef.current.set(id, [cleanupTimer]);
   }, []);
 
-  const addToast = useCallback((message: string, type: 'success' | 'error', options?: ToastOptions) => {
-    const id = Math.random().toString(36).substring(2, 9);
-    const action = options?.action;
-    const duration = action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS;
-    setToasts(prev => [...prev, { id, message, type, action }]);
+  const scheduleRemoval = useCallback((id: string, duration: number) => {
+    toastTimersRef.current.get(id)?.forEach(clearTimeout);
     const exitTimerId = setTimeout(() => {
       setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true } : t)));
     }, duration - 500);
@@ -71,6 +68,24 @@ export function ToastProvider({
     }, duration);
     toastTimersRef.current.set(id, [exitTimerId, removeTimerId]);
   }, []);
+
+  // A toast with an action waits while the reader points at it or moves focus into it,
+  // so keyboard and screen reader users can reach the action before it disappears.
+  const holdToast = useCallback((id: string) => {
+    toastTimersRef.current.get(id)?.forEach(clearTimeout);
+    toastTimersRef.current.delete(id);
+    setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: false } : t)));
+  }, []);
+
+  const addToast = useCallback(
+    (message: string, type: 'success' | 'error', options?: ToastOptions) => {
+      const id = Math.random().toString(36).substring(2, 9);
+      const action = options?.action;
+      setToasts(prev => [...prev, { id, message, type, action }]);
+      scheduleRemoval(id, action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS);
+    },
+    [scheduleRemoval]
+  );
 
   useEffect(() => {
     return () => {
@@ -89,6 +104,20 @@ export function ToastProvider({
             data-testid={`toast-${toast.type}`}
             role={toast.type === 'error' ? 'alert' : 'status'}
             aria-live={toast.type === 'error' ? 'assertive' : 'polite'}
+            {...(toast.action && {
+              onMouseEnter: () => holdToast(toast.id),
+              onMouseLeave: (event: React.MouseEvent<HTMLDivElement>) => {
+                if (!event.currentTarget.contains(document.activeElement)) {
+                  scheduleRemoval(toast.id, ACTION_TOAST_DURATION_MS);
+                }
+              },
+              onFocus: () => holdToast(toast.id),
+              onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
+                if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) {
+                  scheduleRemoval(toast.id, ACTION_TOAST_DURATION_MS);
+                }
+              },
+            })}
             className={`pointer-events-auto select-none flex items-center gap-3 rounded-2xl border border-white/12 bg-dark-900/95 px-4 py-3 text-white shadow-elevated backdrop-blur-md transition-all motion-reduce:animate-none ${
               toast.exiting ? 'animate-fade-out-down' : 'animate-fade-in-up'
             }`}

@@ -9,10 +9,12 @@ import {
 } from '@darun/provider-graphql';
 import { Link } from '@darun/utils-router';
 import { useEffect, useState } from 'react';
+import { buildPageNavigation } from '../explorer/pageTrail';
 import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
 import {
   readWitnessedResultPage,
   screenshotResultListHref,
+  screenshotResultParams,
   useScreenshotResultLink,
   useScreenshotResultPage,
   type ResultPage,
@@ -32,6 +34,20 @@ function resultIds(edges: VisualScreenshotsOnExplorerQuery['visualScreenshots'][
     const card = edge?.node && mapEdgeToCard(edge.node);
     return card ? [card.id] : [];
   });
+}
+
+/**
+ * The result list search of the page before or after `search`, with the same `trail` the list's own page links
+ * would carry, so the list and its stored results agree on where the reader is.
+ */
+export function adjacentPageSearch(search: string, direction: 'previous' | 'next', cursor: string | null) {
+  const params = new URLSearchParams(search);
+  const navigation = buildPageNavigation('/', params, direction === 'next' ? cursor : null);
+  const href = direction === 'next' ? navigation.nextHref : navigation.previousHref;
+  const destination = new URLSearchParams(href?.split('?')[1] ?? '');
+  if (cursor === null) destination.delete('after');
+  else destination.set('after', cursor);
+  return screenshotResultParams(destination).toString();
 }
 
 async function getResultLinks(
@@ -89,11 +105,12 @@ async function getResultLinks(
     }
   }
 
-  function otherPageTarget(ids: string[], cursor: string | null, nextId: string | null, target: string) {
-    const destination = new URLSearchParams(current.search);
-    if (cursor === null) destination.delete('after');
-    else destination.set('after', cursor);
-    return resultTarget(target, { ...current, search: destination.toString(), ids, nextId });
+  function otherPageTarget(
+    direction: 'previous' | 'next',
+    { ids, cursor, nextId, target }: { ids: string[]; cursor: string | null; nextId: string | null; target: string }
+  ) {
+    const search = adjacentPageSearch(current.search, direction, cursor);
+    return resultTarget(target, { ...current, search, ids, nextId });
   }
 
   const page = await fetchPage(after);
@@ -123,7 +140,12 @@ async function getResultLinks(
     const precedingPage = await fetchPage(priorAfter);
     const position = precedingPage?.ids.indexOf(target) ?? -1;
     if (!precedingPage || position < 0 || (precedingPage.ids[position + 1] ?? precedingPage.nextId) !== id) return;
-    return otherPageTarget(precedingPage.ids, priorAfter, precedingPage.nextId, target);
+    return otherPageTarget('previous', {
+      ids: precedingPage.ids,
+      cursor: priorAfter,
+      nextId: precedingPage.nextId,
+      target,
+    });
   }
 
   async function findNext() {
@@ -131,7 +153,12 @@ async function getResultLinks(
     if (!page?.nextId || !page.endCursor || page.endCursor === after) return;
     const next = await fetchPage(page.endCursor);
     if (next && next.ids[0] === page.nextId && isAdjacentPage(next.ids)) {
-      return otherPageTarget(next.ids, page.endCursor, next.nextId, next.ids[0]);
+      return otherPageTarget('next', {
+        ids: next.ids,
+        cursor: page.endCursor,
+        nextId: next.nextId,
+        target: next.ids[0],
+      });
     }
   }
 

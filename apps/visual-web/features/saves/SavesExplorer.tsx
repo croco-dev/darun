@@ -211,7 +211,7 @@ export function SavesExplorer() {
                 const next = TABS[(index + offset + TABS.length) % TABS.length];
                 tabButtons.current[next.value]?.focus();
               }}
-              className="min-h-11 rounded-full border border-border bg-white px-4 py-2 text-sm font-semibold text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 aria-selected:border-primary aria-selected:bg-primary aria-selected:font-bold aria-selected:text-white"
+              className="min-h-11 rounded-full border border-border bg-background px-4 py-2 text-sm font-semibold text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 aria-selected:border-primary aria-selected:bg-primary aria-selected:font-bold aria-selected:text-primary-foreground"
             >
               {label}
               {totalCount !== null && <span className="ml-1 tabular-nums">({totalCount})</span>}

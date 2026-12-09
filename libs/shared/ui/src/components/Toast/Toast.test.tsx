@@ -76,4 +76,70 @@ describe('ToastProvider', () => {
 
     vi.useRealTimers();
   });
+
+  it('keeps an action toast while focus is inside it and closes it after focus leaves', () => {
+    vi.useFakeTimers();
+
+    function ActionConsumer() {
+      const { addToast } = useToast();
+      useEffect(() => {
+        addToast('항목을 뺐어요.', 'success', { action: { label: '되돌리기', onClick: () => {} } });
+      }, [addToast]);
+      return null;
+    }
+
+    render(
+      <ToastProvider>
+        <button type="button">다음 카드</button>
+        <ActionConsumer />
+      </ToastProvider>
+    );
+
+    const undo = screen.getByRole('button', { name: '되돌리기' });
+    act(() => {
+      undo.focus();
+      vi.advanceTimersByTime(20000);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('항목을 뺐어요.');
+
+    act(() => {
+      screen.getByRole('button', { name: '다음 카드' }).focus();
+      vi.advanceTimersByTime(8000);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
+  it('keeps an action toast while the pointer is over it', () => {
+    vi.useFakeTimers();
+
+    function ActionConsumer() {
+      const { addToast } = useToast();
+      useEffect(() => {
+        addToast('항목을 뺐어요.', 'success', { action: { label: '되돌리기', onClick: () => {} } });
+      }, [addToast]);
+      return null;
+    }
+
+    render(
+      <ToastProvider>
+        <ActionConsumer />
+      </ToastProvider>
+    );
+
+    const toast = screen.getByRole('status');
+    fireEvent.mouseEnter(toast);
+    act(() => {
+      vi.advanceTimersByTime(20000);
+    });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    fireEvent.mouseLeave(toast);
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
 });

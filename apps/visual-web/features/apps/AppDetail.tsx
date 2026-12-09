@@ -10,10 +10,33 @@ import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { GallerySection } from '../gallery/GallerySection';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
+import { type ResultPage, useScreenshotResultLink } from '../screenshots/screenshotResultContext';
 import { AppDescription } from './AppDescription';
-import { AppDetailState, InitialAppDetail, useAppDetail } from './useAppDetail';
+import { type AppDetailCollectionScreenshot, AppDetailState, InitialAppDetail, useAppDetail } from './useAppDetail';
 
 const DEFAULT_ICON = '/images/default-product-icon.svg';
+
+function AppScreenshotCard({
+  screenshot,
+  appName,
+  resultPage,
+}: {
+  screenshot: AppDetailCollectionScreenshot;
+  appName: string;
+  resultPage: ResultPage | undefined;
+}) {
+  const title = screenshot.title || screenshot.imageAlt || `${appName} 화면`;
+  const link = useScreenshotResultLink(`/screenshots/${encodeURIComponent(screenshot.id)}`, resultPage);
+  return (
+    <GalleryCard
+      href={link}
+      imageUrl={screenshot.imageUrl}
+      imageAlt={screenshot.imageAlt || title}
+      title={title}
+      action={<VisualSaveButton kind="screenshot" id={screenshot.id} enabled appearance="card" />}
+    />
+  );
+}
 
 const View = (props: AppDetailState & { slug: string }) => {
   const { status, detail, retry, relatedStatus, retryRelated } = props;
@@ -79,19 +102,14 @@ const View = (props: AppDetailState & { slug: string }) => {
               <EmptyState size="sm" title="아직 등록된 화면이 없어요." className="rounded-2xl bg-muted" />
             ) : (
               <GalleryGrid>
-                {detail.screenshots.map(item => {
-                  const title = item.title || item.imageAlt || `${detail.name} 화면`;
-                  return (
-                    <GalleryCard
-                      key={item.id}
-                      href={`/screenshots/${encodeURIComponent(item.id)}`}
-                      imageUrl={item.imageUrl}
-                      imageAlt={item.imageAlt || title}
-                      title={title}
-                      action={<VisualSaveButton kind="screenshot" id={item.id} enabled appearance="card" />}
-                    />
-                  );
-                })}
+                {detail.screenshots.map(item => (
+                  <AppScreenshotCard
+                    key={item.id}
+                    screenshot={item}
+                    appName={detail.name}
+                    resultPage={detail.screenshotResultPage}
+                  />
+                ))}
               </GalleryGrid>
             )}
           </GallerySection>
