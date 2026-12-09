@@ -2,6 +2,8 @@ import { MagazineRepository } from '@darun/magazines-domain';
 import {
   Magazine,
   validatePublishedMagazinePage,
+  type MagazineReading,
+  type MagazineReadingLink,
   type PublishedMagazineCursor,
   type PublishedMagazinePage,
   MagazineRepositoryToken,
@@ -13,7 +15,7 @@ import {
 } from '@darun/magazines-domain';
 import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
-import { and, count, desc, eq, exists, getTableColumns, isNotNull, lt, or, sql, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, exists, getTableColumns, isNotNull, lt, ne, or, sql, inArray } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazineProductReferences, magazines } from '../entities/MagazineSchema';
 import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
@@ -176,7 +178,8 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
   async findPublishedPage(
     first: number,
     after?: PublishedMagazineCursor,
-    featuredProductId?: string
+    featuredProductId?: string,
+    authorId?: string
   ): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
     const rows = await this.db
@@ -188,6 +191,8 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
         summary: magazines.summary,
         backgroundImageUrl: magazines.backgroundImageUrl,
         authorId: magazines.authorId,
+        seriesName: magazines.seriesName,
+        seriesPosition: magazines.seriesPosition,
         publishedAt: magazines.publishedAt,
         updatedAt: magazines.updatedAt,
         // Preserve PostgreSQL microseconds at page boundaries; Date only retains milliseconds.
@@ -197,6 +202,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       .where(
         and(
           isNotNull(magazines.publishedAt),
+          authorId === undefined ? undefined : eq(magazines.authorId, authorId),
           featuredProductId === undefined
             ? undefined
             : exists(
@@ -233,6 +239,61 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
         position: { id: row.id, publishedAt: positionTime },
       })),
     };
+  }
+
+  async findPublishedReading(slug: string): Promise<MagazineReading | null> {
+    const [article] = await this.db
+      .select({ id: magazines.id, authorId: magazines.authorId, seriesName: magazines.seriesName })
+      .from(magazines)
+      .where(and(eq(magazines.slug, slug), isNotNull(magazines.publishedAt)));
+    if (!article) return null;
+
+    const [otherArticles, series] = await Promise.all([
+      this.db
+        .select({ slug: magazines.slug, title: magazines.title })
+        .from(magazines)
+        .where(
+          and(eq(magazines.authorId, article.authorId), ne(magazines.id, article.id), isNotNull(magazines.publishedAt))
+        )
+        .orderBy(desc(magazines.publishedAt), desc(magazines.id))
+        .limit(4),
+      article.seriesName === null ? null : this.findPublishedSeriesPosition(article.seriesName, article.id),
+    ]);
+    return {
+      authorId: article.authorId,
+      otherArticles: otherArticles.slice(0, 3),
+      hasMoreArticles: otherArticles.length > 3,
+      series,
+    };
+  }
+
+  private async findPublishedSeriesPosition(name: string, id: string): Promise<MagazineReading['series']> {
+    const link = sql`json_build_object('slug', ${magazines.slug}, 'title', ${magazines.title})`;
+    const order = sql`order by ${magazines.seriesPosition}, ${magazines.id}`;
+    const series = this.db
+      .select({
+        id: magazines.id,
+        position: sql<number>`row_number() over (${order})::int`.as('position'),
+        total: sql<number>`count(*) over ()::int`.as('total'),
+        first: sql<MagazineReadingLink>`first_value(${link}) over (${order})`.as('first'),
+        previous: sql<MagazineReadingLink | null>`lag(${link}) over (${order})`.as('previous'),
+        next: sql<MagazineReadingLink | null>`lead(${link}) over (${order})`.as('next'),
+      })
+      .from(magazines)
+      .where(and(eq(magazines.seriesName, name), isNotNull(magazines.publishedAt)))
+      .as('published_series');
+    const [position] = await this.db
+      .select({
+        position: series.position,
+        total: series.total,
+        first: series.first,
+        previous: series.previous,
+        next: series.next,
+      })
+      .from(series)
+      .where(eq(series.id, id));
+
+    return position ? { name, ...position } : null;
   }
 
   async findPublishedContentsByIds(ids: readonly string[]): Promise<(string | null)[]> {

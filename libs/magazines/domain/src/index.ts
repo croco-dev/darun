@@ -16,6 +16,7 @@ export { CreateMagazine } from './usecases/CreateMagazine';
 export { EditMagazine } from './usecases/EditMagazine';
 export { GetMagazine } from './usecases/GetMagazine';
 export { GetMagazineList } from './usecases/GetMagazineList';
+export type { MagazineReading, MagazineReadingLink } from './repositories/MagazineReading';
 export { GetPublishedMagazine } from './usecases/GetPublishedMagazine';
 export { GetPublishedMagazineList } from './usecases/GetPublishedMagazineList';
 export { PublishMagazine } from './usecases/PublishMagazine';

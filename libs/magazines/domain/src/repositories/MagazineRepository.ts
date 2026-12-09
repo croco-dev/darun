@@ -1,5 +1,6 @@
 import { Token } from 'typedi';
 import { Magazine } from '../entities/Magazine';
+import type { MagazineReading } from './MagazineReading';
 import type { PublishedMagazineCursor, PublishedMagazinePage } from './PublishedMagazinePage';
 
 export interface MagazineRepository {
@@ -16,8 +17,10 @@ export interface MagazineRepository {
   findPublishedPage(
     first: number,
     after?: PublishedMagazineCursor,
-    featuredProductId?: string
+    featuredProductId?: string,
+    authorId?: string
   ): Promise<PublishedMagazinePage>;
+  findPublishedReading(slug: string): Promise<MagazineReading | null>;
   findPublishedContentsByIds(ids: readonly string[]): Promise<(string | null)[]>;
   insert(values: Magazine): Promise<Magazine | null>;
   updateById(

@@ -414,6 +414,13 @@
       "when": 1796632475107,
       "tag": "0058_recent_vote_ranking",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796797241453,
+      "tag": "0059_magazine_reading",
+      "breakpoints": true
     }
   ]
 }

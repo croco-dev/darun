@@ -46,6 +46,10 @@ gql`
       content
       backgroundImageUrl
       publishedAt
+      seriesSettings {
+        name
+        position
+      }
       adminProductReferences {
         productId
         name
@@ -89,20 +93,26 @@ type Magazine = NonNullable<MagazineOnAdminEditorQuery['tempMagazineBySlug']>;
 
 function getEditorValues(
   magazine: Pick<Magazine, 'title' | 'summary' | 'content' | 'backgroundImageUrl'>,
-  productReferences: NonNullable<Magazine['adminProductReferences']>
+  productReferences: NonNullable<Magazine['adminProductReferences']>,
+  seriesSettings: Magazine['seriesSettings']
 ) {
   return {
     title: magazine.title,
     summary: magazine.summary ?? '',
     content: magazine.content ?? '',
     backgroundImageUrl: magazine.backgroundImageUrl,
+    seriesName: seriesSettings?.name ?? '',
+    seriesPosition: seriesSettings?.position?.toString() ?? '',
     productReferences,
   };
 }
 
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const router = useRouter();
-  const [values, setValues] = useState(() => getEditorValues(magazine, magazine.adminProductReferences ?? []));
+  const [values, setValues] = useState(() =>
+    getEditorValues(magazine, magazine.adminProductReferences ?? [], magazine.seriesSettings)
+  );
+  const [seriesAvailable, setSeriesAvailable] = useState(magazine.seriesSettings != null);
   const [referencesAvailable, setReferencesAvailable] = useState(magazine.adminProductReferences != null);
   const client = useApolloClient();
   const [revision, setRevision] = useState(magazine.revision);
@@ -133,7 +143,18 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     values.productReferences.some(
       (reference, index) => reference.productId !== saved.productReferences[index]?.productId
     );
-  const dirty = textDirty || backgroundDirty || productsDirty;
+  const seriesDirty = values.seriesName !== saved.seriesName || values.seriesPosition !== saved.seriesPosition;
+  const seriesName = values.seriesName.trim();
+  const seriesPosition = values.seriesPosition.trim();
+  const seriesPositionNumber = Number(seriesPosition);
+  const seriesEnabled = !!(seriesName || seriesPosition);
+  const seriesNameError =
+    seriesEnabled && (!seriesName || seriesName.length > 120) ? '연재 이름을 120자 이내로 입력해주세요.' : null;
+  const seriesPositionError =
+    seriesEnabled && (!/^\d+$/.test(seriesPosition) || seriesPositionNumber < 1 || seriesPositionNumber > 2147483647)
+      ? '1 이상의 회차 순서를 숫자로 입력해주세요.'
+      : null;
+  const dirty = textDirty || backgroundDirty || productsDirty || seriesDirty;
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
   const coverControlsDisabled = !!busy || backgroundUploading || conflict;
@@ -177,11 +198,16 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     const { title, summary, content, backgroundImageUrl } = values;
     const tableError = textDirty ? getEditorTableError(content) : null;
     setMessage(null);
-    setShowFieldErrors(textDirty);
-    if (tableError || (textDirty && (fieldErrors.title || fieldErrors.summary))) {
+    setShowFieldErrors(textDirty || seriesDirty);
+    if (
+      tableError ||
+      (textDirty && (fieldErrors.title || fieldErrors.summary)) ||
+      (seriesDirty && (seriesNameError || seriesPositionError))
+    ) {
       setError(tableError);
       return;
     }
+    const series = seriesEnabled ? { name: seriesName, position: seriesPositionNumber } : null;
     pending.current = true;
     setBusy('save');
     setError(null);
@@ -193,6 +219,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             ...(textDirty && { title: title.trim(), summary, content }),
             ...(backgroundDirty && { backgroundImageUrl }),
             ...(productsDirty && { productIds: values.productReferences.map(reference => reference.productId) }),
+            ...(seriesDirty && { series }),
             expectedRevision: revision,
           },
         },
@@ -202,7 +229,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       });
       const result = data?.editMagazine.magazine;
       if (!result) throw new Error('Missing saved magazine');
-      const next = getEditorValues(result, values.productReferences);
+      const next = getEditorValues(result, values.productReferences, series);
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setValues(next);
@@ -289,7 +316,16 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setError('최신 소개 서비스 목록을 확인하지 못했습니다. 최신 저장본을 다시 확인해주세요.');
       return;
     }
-    const next = getEditorValues(latest, latest.adminProductReferences ?? saved.productReferences);
+    if (keepDraft && seriesDirty && latest.seriesSettings == null) {
+      setError('최신 연재 설정을 읽지 못했습니다. 최신 저장본을 다시 확인해주세요.');
+      return;
+    }
+    const next = getEditorValues(
+      latest,
+      latest.adminProductReferences ?? saved.productReferences,
+      latest.seriesSettings
+    );
+    setSeriesAvailable(latest.seriesSettings != null);
     setRevision(latest.revision);
     setReferencesAvailable(latest.adminProductReferences != null);
     setSaved(next);
@@ -301,6 +337,8 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setValues(current => ({
         ...(textDirty ? current : next),
         backgroundImageUrl: backgroundDirty ? current.backgroundImageUrl : next.backgroundImageUrl,
+        seriesName: seriesDirty ? current.seriesName : next.seriesName,
+        seriesPosition: seriesDirty ? current.seriesPosition : next.seriesPosition,
         productReferences: productsDirty ? current.productReferences : next.productReferences,
       }));
     }
@@ -410,6 +448,35 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           }}
         />
       </section>
+      {seriesAvailable && (
+        <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <legend className="text-sm font-medium">연재</legend>
+          <p className="text-sm text-muted-foreground sm:col-span-2">
+            같은 연재의 글에는 같은 이름을 입력하세요. 두 칸을 비워 저장하면 연재에서 빠집니다.
+          </p>
+          <AdminField label="연재 이름" error={showFieldErrors && seriesNameError}>
+            <AdminInput
+              value={values.seriesName}
+              disabled={!!busy || conflict}
+              onChange={event => {
+                const seriesName = event.currentTarget.value;
+                setValues(current => ({ ...current, seriesName }));
+              }}
+            />
+          </AdminField>
+          <AdminField label="회차 순서" error={showFieldErrors && seriesPositionError}>
+            <AdminInput
+              inputMode="numeric"
+              value={values.seriesPosition}
+              disabled={!!busy || conflict}
+              onChange={event => {
+                const seriesPosition = event.currentTarget.value;
+                setValues(current => ({ ...current, seriesPosition }));
+              }}
+            />
+          </AdminField>
+        </fieldset>
+      )}
       {referencesAvailable && (
         <MagazineProductPicker
           references={values.productReferences}
@@ -460,6 +527,15 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               )}
               <p className="break-words">제목: {latest.title}</p>
               <p className="break-words">요약: {latest.summary || '없음'}</p>
+              {latest.seriesSettings && (
+                <p className="break-words">
+                  연재:{' '}
+                  {latest.seriesSettings.name
+                    ? `${latest.seriesSettings.name} (${latest.seriesSettings.position})`
+                    : '없음'}
+                </p>
+              )}
+              {seriesDirty && <p className="text-sm">내 초안을 유지하면 입력한 연재와 회차 순서가 적용됩니다.</p>}
               {latest.backgroundImageUrl ? (
                 <img
                   src={latest.backgroundImageUrl}

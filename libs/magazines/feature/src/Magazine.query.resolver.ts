@@ -12,9 +12,11 @@ import DataLoader from 'dataloader';
 import type { GraphQLResolveInfo } from 'graphql';
 import { Arg, Authorized, Ctx, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
 import { Service } from 'typedi';
+import { createHash } from 'node:crypto';
 import { Author } from './graphs/Author';
 import { Magazine } from './graphs/Magazine';
 import { MagazinePagination } from './graphs/MagazinePagination';
+import { MagazineReading, MagazineSeriesSettings } from './graphs/MagazineReading';
 import { PublishedMagazineConnection } from './graphs/PublishedMagazineConnection';
 
 @Resolver(() => Magazine)
@@ -52,9 +54,17 @@ export class MagazineQueryResolver {
   public async publishedMagazines(
     @Arg('first', () => Int, { nullable: true }) first?: number,
     @Arg('after', () => String, { nullable: true }) after?: string,
-    @Arg('featuredProductId', () => ID, { nullable: true }) featuredProductId?: string | null
+    @Arg('featuredProductId', () => ID, { nullable: true }) featuredProductId?: string | null,
+    @Arg('authorId', () => ID, { nullable: true }) authorId?: string | null
   ): Promise<PublishedMagazineConnection> {
-    const kind = featuredProductId == null ? 'published-magazines' : `published-magazines:${featuredProductId}`;
+    const kind =
+      authorId != null
+        ? `published-magazines-by-author:${createHash('sha256')
+            .update(JSON.stringify([authorId, featuredProductId ?? null]))
+            .digest('hex')}`
+        : featuredProductId == null
+          ? 'published-magazines'
+          : `published-magazines:${featuredProductId}`;
     let position: PublishedMagazineCursor | undefined;
     if (after != null) {
       try {
@@ -69,6 +79,7 @@ export class MagazineQueryResolver {
       first: first ?? 24,
       after: position,
       featuredProductId: featuredProductId ?? undefined,
+      ...(authorId != null && { authorId }),
     });
     const edges = page.items.map(({ magazine, position }) => ({
       node: magazine,
@@ -101,6 +112,11 @@ export class MagazineQueryResolver {
     return this.getPublishedMagazineUseCase.execute({ slug });
   }
 
+  @Query(() => MagazineReading, { nullable: true })
+  public magazineReading(@Arg('slug', () => String) slug: string) {
+    return this.getPublishedMagazineUseCase.reading(slug);
+  }
+
   @Authorized([AuthRole.Admin])
   @Query(() => Magazine, { nullable: true })
   public tempMagazineBySlug(@Arg('slug', () => String) slug: string) {
@@ -125,6 +141,12 @@ export class MagazineQueryResolver {
       totalPages: Math.ceil(total / limit),
       magazines: data,
     };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @FieldResolver(() => MagazineSeriesSettings, { nullable: true })
+  public seriesSettings(@Root() magazine: Magazine): MagazineSeriesSettings {
+    return { name: magazine.seriesName ?? null, position: magazine.seriesPosition ?? null };
   }
 
   @FieldResolver(() => Author, { nullable: true })

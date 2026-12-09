@@ -684,6 +684,131 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     }
   });
 
+  it('공개 연재 순서와 같은 작성자의 다른 글을 발행 상태와 ID로 결정한다', async () => {
+    await client`insert into profiles (id, user_id, display_name) values
+      ('reading-profile', 'reading-writer', '동명 작성자'),
+      ('reading-namesake', 'reading-other', '동명 작성자')`;
+    await client`insert into magazines
+      (id, slug, title, author_id, background_image_url, series_name, series_position, published_at) values
+      ('reading-middle','reading-middle','Middle','reading-writer','',null,null,'2026-01-01'),
+      ('reading-first','reading-first','First','reading-writer','','Series',10,'2026-01-05'),
+      ('reading-draft','reading-draft','Draft','reading-writer','','Series',20,null),
+      ('reading-next','reading-next','Next','reading-writer','','Series',40,'2026-01-03'),
+      ('reading-third','reading-third','Third','reading-writer','',null,null,'2026-01-02'),
+      ('reading-fourth','reading-fourth','Fourth','reading-writer','',null,null,'2026-01-01'),
+      ('reading-other','reading-other','Namesake','reading-other','',null,null,'2026-01-06')`;
+
+    const editSeries = (revision: number, series: { name: string; position: number } | null, roles?: AuthRole[]) =>
+      executeListOperation(
+        `mutation($input: EditMagazineInput!) {
+          editMagazine(slug: "reading-middle", input: $input) { magazine { revision seriesSettings { name position } } }
+        }`,
+        { input: { expectedRevision: revision, series } },
+        roles
+      );
+
+    const invalid = await editSeries(0, { name: 'Series', position: 0 });
+    expect(invalid.errors?.[0].extensions?.code).toBe('magazine/invalid-args');
+    const denied = await editSeries(0, { name: 'Series', position: 30 }, []);
+    expect(denied.errors).toHaveLength(1);
+    const edited = await editSeries(0, { name: ' Series ', position: 30 });
+    expect(edited.errors).toBeUndefined();
+    expect(edited.data?.editMagazine).toEqual({
+      magazine: { revision: 1, seriesSettings: { name: 'Series', position: 30 } },
+    });
+
+    const ordinaryEdit = await executeListOperation(`
+      mutation {
+        editMagazine(slug: "reading-middle", input: {expectedRevision: 1, summary: "An ordinary edit"}) {
+          magazine { revision seriesSettings { name position } }
+        }
+      }
+    `);
+    expect(ordinaryEdit.errors).toBeUndefined();
+    expect(ordinaryEdit.data?.editMagazine).toEqual({
+      magazine: { revision: 2, seriesSettings: { name: 'Series', position: 30 } },
+    });
+
+    const privateField = await executeListOperation(
+      '{ magazineBySlug(slug: "reading-middle") { title seriesSettings { name } } }',
+      undefined,
+      []
+    );
+    expect(privateField.errors?.[0].extensions?.code).toBe('UNAUTHORIZED');
+    expect(privateField.data?.magazineBySlug).toEqual({ title: 'Middle', seriesSettings: null });
+
+    const read = (slug: string) =>
+      executeListOperation(
+        `query($slug: String!) {
+      magazineReading(slug: $slug) {
+        authorId hasMoreArticles otherArticles { slug }
+        series { name position total first { slug } previous { slug } next { slug } }
+      }
+    }`,
+        { slug },
+        []
+      );
+    const middle = await read('reading-middle');
+    expect(middle.errors).toBeUndefined();
+    expect(middle.data?.magazineReading).toEqual({
+      authorId: 'reading-writer',
+      hasMoreArticles: true,
+      otherArticles: [{ slug: 'reading-first' }, { slug: 'reading-next' }, { slug: 'reading-third' }],
+      series: {
+        name: 'Series',
+        position: 2,
+        total: 3,
+        first: { slug: 'reading-first' },
+        previous: { slug: 'reading-first' },
+        next: { slug: 'reading-next' },
+      },
+    });
+    expect((await read('reading-draft')).data?.magazineReading).toBeNull();
+    expect((await read('reading-other')).data?.magazineReading).toMatchObject({
+      hasMoreArticles: false,
+      otherArticles: [],
+      series: null,
+    });
+
+    const query = `query($author: ID!, $after: String) {
+      publishedMagazines(authorId: $author, after: $after, first: 3) {
+        edges { node { slug } } pageInfo { hasNextPage endCursor }
+      }
+    }`;
+    const first = await executeListOperation(query, { author: 'reading-writer' }, []);
+    expect(first.errors).toBeUndefined();
+    expect(first.data?.publishedMagazines).toMatchObject({
+      edges: ['reading-first', 'reading-next', 'reading-third'].map(slug => ({ node: { slug } })),
+      pageInfo: { hasNextPage: true },
+    });
+    const after = (first.data?.publishedMagazines as { pageInfo: { endCursor: string } }).pageInfo.endCursor;
+    const remaining = await executeListOperation(query, { author: 'reading-writer', after }, []);
+    expect(remaining.errors).toBeUndefined();
+    expect(remaining.data?.publishedMagazines).toMatchObject({
+      edges: ['reading-middle', 'reading-fourth'].map(slug => ({ node: { slug } })),
+      pageInfo: { hasNextPage: false },
+    });
+    expect(
+      (await executeListOperation(query, { author: 'reading-other', after }, [])).errors?.[0].extensions?.code
+    ).toBe('magazine/invalid-args');
+
+    await client`update magazines set published_at = null where id = 'reading-first'`;
+    expect((await read('reading-middle')).data?.magazineReading).toMatchObject({
+      hasMoreArticles: false,
+      series: {
+        position: 1,
+        total: 2,
+        first: { slug: 'reading-middle' },
+        previous: null,
+        next: { slug: 'reading-next' },
+      },
+    });
+    expect((await editSeries(2, null)).data?.editMagazine).toEqual({
+      magazine: { revision: 3, seriesSettings: { name: null, position: null } },
+    });
+    expect((await read('reading-middle')).data?.magazineReading).toMatchObject({ series: null });
+  });
+
   it.each([0, 101, -1, 1.5])('first=%s를 SQL 없이 거절한다', async first => {
     queries = [];
     const result = await graphql({

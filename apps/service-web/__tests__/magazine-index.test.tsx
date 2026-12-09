@@ -1,10 +1,11 @@
-import { ApolloClient, InMemoryCache } from '@apollo/client';
+import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
-import type { ReactNode } from 'react';
+import { createElement, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import type { UrlObject } from 'node:url';
 import Page, { generateMetadata } from '../app/[locale]/magazines/page';
 import { GET as getMagazineFeed } from '../app/magazines/rss.xml/route';
 import en from '../messages/en.json';
@@ -19,7 +20,13 @@ vi.mock('next-intl/server', () => ({
     return (key: keyof typeof copy) => copy[key];
   },
 }));
-vi.mock('../i18n/navigation', () => ({ Link: 'a' }));
+vi.mock('../i18n/navigation', async () => {
+  const { formatUrl } = await import('next/dist/shared/lib/router/utils/format-url.js');
+  return {
+    Link: ({ href, ...props }: Omit<ComponentProps<'a'>, 'href'> & { href: string | UrlObject }) =>
+      createElement('a', { ...props, href: typeof href === 'string' ? href : formatUrl(href) }),
+  };
+});
 
 const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
@@ -138,7 +145,9 @@ describe('public magazine index', () => {
         pageInfo: { hasNextPage: !next, endCursor: next ? null : 'opaque+/=&' },
       };
     });
-    expect(renderToStaticMarkup(await Page(props('en')))).toContain('Older articles');
+    const firstPage = renderToStaticMarkup(await Page(props('en')));
+    expect(firstPage).toContain('href="/magazines?after=opaque%2B%2F%3D%26"');
+    expect(firstPage).toContain('Older articles');
     const html = renderToStaticMarkup(
       await Page({
         ...props('en'),
@@ -147,13 +156,51 @@ describe('public magazine index', () => {
     );
     expect(html).toContain('Last article');
     expect(html).not.toContain('First article');
-    expect(html).toContain('Back to latest articles');
+    expect(html).toContain('href="/magazines">Back to latest articles');
     expect(html).not.toContain('Older articles');
     expect(requests).toEqual([
       { first: 24, after: null },
       { first: 24, after: 'opaque+/=&' },
     ]);
   });
+  it.each(['application/json', 'application/graphql-response+json'])(
+    '이전 API에서 작성자 필터를 지원하지 않으면 전체 목록으로 돌아갈 수 있다 (%s)',
+    async mediaType => {
+      const fetch = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              errors: [
+                {
+                  message: 'Unknown argument "authorId" on field "Query.publishedMagazines".',
+                  extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+                },
+              ],
+            }),
+            { status: 400, headers: { 'Content-Type': mediaType } }
+          )
+      );
+      const client = new ApolloClient({
+        cache: new InMemoryCache(),
+        link: new HttpLink({ uri: 'http://127.0.0.1/graphql', fetch }),
+      });
+      getClient.mockReturnValue(client);
+      try {
+        const html = renderToStaticMarkup(
+          await Page({
+            ...props('en'),
+            searchParams: Promise.resolve({ author: 'writer', after: 'cursor' }),
+          })
+        );
+        expect(html).toContain('Articles by this author are temporarily unavailable.');
+        expect(html).toContain('href="/magazines">All magazine articles');
+        expect(html).not.toContain('Back to latest articles');
+        expect(fetch).toHaveBeenCalledTimes(1);
+      } finally {
+        client.stop();
+      }
+    }
+  );
 });
 
 describe('public magazine RSS feed', () => {

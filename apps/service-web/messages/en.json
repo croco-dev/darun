@@ -309,6 +309,9 @@
   "Magazine": {
     "index": {
       "title": "Magazines",
+      "byAuthor": "Articles by this author",
+      "authorUnavailable": "Articles by this author are temporarily unavailable.",
+      "allMagazines": "All magazine articles",
       "subscribeRss": "Subscribe via RSS",
       "empty": "No articles have been published yet.",
       "home": "Go to Home",
@@ -317,6 +320,15 @@
       "pagination": "Magazine pages",
       "latest": "Back to latest articles",
       "next": "Older articles"
+    },
+    "reading": {
+      "series": "Series navigation",
+      "position": "Part {position, number} of {total, number}",
+      "first": "First article",
+      "previous": "Previous article",
+      "next": "Next article",
+      "authorArticles": "More from this author",
+      "allAuthorArticles": "View all articles by this author"
     },
     "relatedToProduct": {
       "title": "Articles featuring this service",

@@ -2,12 +2,13 @@ import { gql } from '@apollo/client';
 import { MagazineContentPage } from '@darun/pages-shell';
 import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
-import { cache } from 'react';
+import { cache, Suspense } from 'react';
 import { NO_INDEX_ROBOTS } from '../../../../lib/seo/indexability';
 import { JsonLd } from '../../../../lib/seo/json-ld';
 import { getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, magazineCanonicalUrl, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { MagazineReadingNavigation } from './MagazineReadingNavigation';
 
 const magazineQuery = gql`
   query MagazineBySlugOnMagazinePageMetadata($slug: String!) {
@@ -158,7 +159,11 @@ async function MagazineContentPageWithJsonLd({ params }: Props) {
     <>
       {articleJsonLd && <JsonLd data={articleJsonLd} />}
       {breadcrumbList && <JsonLd data={breadcrumbList} />}
-      <MagazineContentPage params={{ locale, slug }} title={magazine?.title} />
+      <MagazineContentPage params={{ locale, slug }} title={magazine.title}>
+        <Suspense fallback={null}>
+          <MagazineReadingNavigation locale={currentLocale} slug={slug} />
+        </Suspense>
+      </MagazineContentPage>
     </>
   );
 }

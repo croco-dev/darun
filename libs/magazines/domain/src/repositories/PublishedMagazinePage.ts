@@ -8,7 +8,17 @@ export interface PublishedMagazineCursor {
 
 export type MagazineSummary = Pick<
   Magazine,
-  'id' | 'revision' | 'slug' | 'title' | 'summary' | 'backgroundImageUrl' | 'authorId' | 'publishedAt' | 'updatedAt'
+  | 'id'
+  | 'revision'
+  | 'slug'
+  | 'title'
+  | 'summary'
+  | 'backgroundImageUrl'
+  | 'authorId'
+  | 'seriesName'
+  | 'seriesPosition'
+  | 'publishedAt'
+  | 'updatedAt'
 >;
 
 export interface PublishedMagazinePage {

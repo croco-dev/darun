@@ -1,26 +1,45 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, varchar, timestamp, text, integer, primaryKey, unique } from 'drizzle-orm/pg-core';
+import { pgTable, varchar, timestamp, text, integer, primaryKey, unique, check, index } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
-export const magazines = pgTable('magazines', {
-  id: varchar('id', { length: 26 }).primaryKey().$default(ulid),
-  revision: integer('revision').notNull().default(0),
-  title: varchar('title', { length: 255 }).notNull(),
-  slug: varchar('slug', { length: 150 }).notNull().unique(),
-  summary: varchar('summary', { length: 255 }),
-  content: text('content'),
-  backgroundImageUrl: varchar('background_image_url', {
-    length: 255,
-  }).notNull(),
-  logoImageUrl: varchar('logo_image_url', { length: 255 }),
-  authorId: varchar('author_id', { length: 50 }).notNull(),
-  publishedAt: timestamp('published_at'),
-  publishedFromRevision: integer('published_from_revision'),
-  updatedAt: timestamp('updated_at').default(sql`CURRENT_TIMESTAMP`),
-  createdAt: timestamp('created_at')
-    .notNull()
-    .default(sql`CURRENT_TIMESTAMP`),
-});
+export const magazines = pgTable(
+  'magazines',
+  {
+    id: varchar('id', { length: 26 }).primaryKey().$default(ulid),
+    revision: integer('revision').notNull().default(0),
+    title: varchar('title', { length: 255 }).notNull(),
+    slug: varchar('slug', { length: 150 }).notNull().unique(),
+    summary: varchar('summary', { length: 255 }),
+    content: text('content'),
+    backgroundImageUrl: varchar('background_image_url', {
+      length: 255,
+    }).notNull(),
+    logoImageUrl: varchar('logo_image_url', { length: 255 }),
+    authorId: varchar('author_id', { length: 50 }).notNull(),
+    seriesName: varchar('series_name', { length: 120 }),
+    seriesPosition: integer('series_position'),
+    publishedAt: timestamp('published_at'),
+    publishedFromRevision: integer('published_from_revision'),
+    updatedAt: timestamp('updated_at').default(sql`CURRENT_TIMESTAMP`),
+    createdAt: timestamp('created_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+  },
+  table => [
+    check(
+      'magazines_series_pair',
+      sql`(${table.seriesName} is null and ${table.seriesPosition} is null)
+      or (${table.seriesName} is not null and length(trim(${table.seriesName})) > 0
+        and ${table.seriesPosition} is not null and ${table.seriesPosition} > 0)`
+    ),
+    index('magazines_published_author_idx')
+      .on(table.authorId, table.publishedAt.desc(), table.id.desc())
+      .where(sql`${table.publishedAt} is not null`),
+    index('magazines_published_series_idx')
+      .on(table.seriesName, table.seriesPosition, table.id)
+      .where(sql`${table.publishedAt} is not null and ${table.seriesName} is not null`),
+  ]
+);
 
 export const magazineProductReferences = pgTable(
   'magazine_product_references',

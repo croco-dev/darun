@@ -301,6 +301,9 @@
   "Magazine": {
     "index": {
       "title": "매거진",
+      "byAuthor": "작성자의 글",
+      "authorUnavailable": "작성자의 글을 지금 불러올 수 없습니다.",
+      "allMagazines": "전체 매거진",
       "subscribeRss": "RSS 구독",
       "empty": "아직 공개된 글이 없습니다.",
       "home": "홈으로 이동",
@@ -309,6 +312,15 @@
       "pagination": "매거진 목록 페이지",
       "latest": "최신 글로 돌아가기",
       "next": "다음 글 보기"
+    },
+    "reading": {
+      "series": "연재 탐색",
+      "position": "전체 {total, number}편 중 {position, number}번째",
+      "first": "첫 편",
+      "previous": "이전 편",
+      "next": "다음 편",
+      "authorArticles": "같은 작성자의 다른 글",
+      "allAuthorArticles": "이 작성자의 글 모두 보기"
     },
     "relatedToProduct": {
       "title": "이 서비스를 소개한 글",
