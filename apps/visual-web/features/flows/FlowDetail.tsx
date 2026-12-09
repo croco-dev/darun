@@ -12,6 +12,7 @@ import { ResponsiveScreenshotImage } from '../screenshots/ResponsiveScreenshotIm
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
 import { VISUAL_PLATFORM_LABELS, VISUAL_FLOW_TYPE_LABELS } from './flowClassifications';
 import { flowComparisonHref } from './flowComparisonHref';
+import { FlowEmbedShare } from './FlowEmbedShare';
 import { stepSearch } from './stepSearch';
 import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDetail';
 
@@ -271,6 +272,8 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
             </span>
           </div>
         </header>
+
+        <FlowEmbedShare id={detail.id} />
 
         {stepCount === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-dark-200 py-16 text-center text-dark-500">
