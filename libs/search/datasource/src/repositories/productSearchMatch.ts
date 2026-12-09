@@ -44,6 +44,8 @@ function excerptFromPassage(texts: Highlight['texts'], hitIndex: number) {
 }
 
 const wordSegmenter = new Intl.Segmenter('und', { granularity: 'word' });
+const tokenStart = /^[\p{L}\p{M}\p{N}\p{Pc}\p{Cf}]/u;
+const tokenEnd = /[\p{L}\p{M}\p{N}\p{Pc}\p{Cf}]$/u;
 
 function matchesPassage(source: string, passage: string, firstHit: number, lastHit: number): boolean {
   if (source === passage) return true;
@@ -54,8 +56,13 @@ function matchesPassage(source: string, passage: string, firstHit: number, lastH
     const end = offset + passage.length;
     const first = segments.containing(offset + firstHit);
     const last = segments.containing(offset + lastHit);
-    const startsInsideWord = first?.isWordLike && first.index < offset;
-    const endsInsideWord = last?.isWordLike && last.index + last.segment.length > end;
+    // ICU can split an uninterrupted run in scripts that the search analyzer keeps together.
+    const startsInsideWord =
+      (first?.isWordLike && first.index < offset) ||
+      (firstHit === 0 && tokenEnd.test(source.slice(Math.max(0, offset - 2), offset)) && tokenStart.test(passage));
+    const endsInsideWord =
+      (last?.isWordLike && last.index + last.segment.length > end) ||
+      (lastHit === passage.length - 1 && tokenEnd.test(passage) && tokenStart.test(source.slice(end, end + 2)));
     if (!startsInsideWord && !endsInsideWord) return true;
     offset = source.indexOf(passage, offset + 1);
   }

@@ -42,4 +42,18 @@ describe('search matches from an asynchronously refreshed index', () => {
       sourceText: 'Tools for Paper and notes',
     });
   });
+
+  it.each([
+    ['カメラ', 'カメラアプリ', 'カメラ アプリ'],
+    ['アプリ', 'カメラアプリ', 'カメラ アプリ'],
+    ['ภาษา', 'ภาษาไทย', 'ภาษา ไทย'],
+  ])('checks a complete hit when locale segmentation splits %s from a longer token', (hit, joined, separate) => {
+    const match = {
+      ...product,
+      highlights: [{ path: 'categoryText', score: 3, texts: [{ type: 'hit' as const, value: hit }] }],
+    };
+
+    expect(pickProductSearchMatch({ ...match, categoryText: [joined] })).toBeUndefined();
+    expect(pickProductSearchMatch({ ...match, categoryText: [separate] })).toMatchObject({ excerpt: hit });
+  });
 });
