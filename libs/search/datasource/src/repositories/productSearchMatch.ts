@@ -41,8 +41,23 @@ function excerptFromPassage(texts: Highlight['texts'], hitIndex: number) {
   return [...leading, ...trailing].join('').replace(/\s+/g, ' ').trim();
 }
 
+function matchesPassage(source: string, passage: string, texts: Highlight['texts']): boolean {
+  const startsWithHit = texts[0]?.type === 'hit' && /^[\p{L}\p{M}\p{N}]/u.test(passage);
+  const endsWithHit = texts.at(-1)?.type === 'hit' && /[\p{L}\p{M}\p{N}]$/u.test(passage);
+  let offset = source.indexOf(passage);
+  while (offset !== -1) {
+    const before = source.slice(Math.max(0, offset - 2), offset);
+    const end = offset + passage.length;
+    const after = source.slice(end, end + 2);
+    if (!(startsWithHit && /[\p{L}\p{M}\p{N}]$/u.test(before)) && !(endsWithHit && /^[\p{L}\p{M}\p{N}]/u.test(after)))
+      return true;
+    offset = source.indexOf(passage, offset + 1);
+  }
+  return false;
+}
+
 export function pickProductSearchMatch(
-  product: SearchableProductSchema & SearchMatchMetadata
+  product: Pick<SearchableProductSchema, SearchMatchPath> & SearchMatchMetadata
 ): ProductSearchMatch | undefined {
   if (!product.highlights?.length) return;
   const sources: Record<SearchMatchPath, readonly (string | undefined)[]> = {
@@ -60,14 +75,15 @@ export function pickProductSearchMatch(
     const hitIndex = texts.findIndex(text => text.type === 'hit' && text.value.trim());
     if (hitIndex === -1) continue;
 
-    // Search indexing is asynchronous. The passage must still exist in the fetched Mongo document.
+    // An older highlight may still be a substring of a newly extended token.
     const passage = texts.map(text => text.value).join('');
-    if (!sources[field].some(value => value?.includes(passage))) continue;
+    const sourceText = sources[field].find(value => value !== undefined && matchesPassage(value, passage, texts));
+    if (sourceText === undefined) continue;
 
     return {
       field: matchFields[field],
       excerpt: excerptFromPassage(texts, hitIndex),
-      passage,
+      sourceText,
     };
   }
 }

@@ -9,5 +9,5 @@ export enum ProductSearchMatchField {
 export type ProductSearchMatch = {
   field: ProductSearchMatchField;
   excerpt: string;
-  passage: string;
+  sourceText: string;
 };

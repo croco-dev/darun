@@ -40,6 +40,7 @@ function createApolloClient() {
         Query: {
           fields: {
             searchProducts: { merge: false },
+            productSearchResults: { merge: false },
             rankedProducts: { merge: false },
             recentProducts: { merge: false },
           },

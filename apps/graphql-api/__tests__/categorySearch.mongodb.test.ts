@@ -574,7 +574,10 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
         .update(products)
         .set({ contentRevision: BigInt(1), description: 'New text' })
         .where(eq(products.id, described.id));
-      await db.update(categories).set({ labelEn: 'Renamed category' }).where(eq(categories.id, category.id));
+      await db
+        .update(categories)
+        .set({ labelEn: `A category for ${term}workflows` })
+        .where(eq(categories.id, category.id));
       const changed = (await execute(evidenceQuery))?.productSearchResults as typeof evidence;
       expect(changed.find(row => row.product.slug === described.slug)?.match).toBeNull();
       expect(changed.find(row => row.product.slug === categorized.slug)?.match).toBeNull();

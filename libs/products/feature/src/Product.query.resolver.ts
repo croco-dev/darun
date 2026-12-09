@@ -400,7 +400,7 @@ export class ProductQueryResolver {
     categoryTexts: ReadonlyMap<string, string[]>
   ): Promise<ProductSearchResult['match']> {
     if (!product || !evidence) return null;
-    const { field, passage, excerpt } = evidence;
+    const { field, sourceText, excerpt } = evidence;
     let sources: readonly (string | null | undefined)[];
     switch (field) {
       case ProductSearchMatchField.NAME:
@@ -421,7 +421,7 @@ export class ProductQueryResolver {
         sources = product.categoryIds.flatMap(id => categoryTexts.get(id) ?? []);
         break;
     }
-    return sources.some(source => source?.includes(passage)) ? { field, excerpt } : null;
+    return sources.includes(sourceText) ? { field, excerpt } : null;
   }
 
   private reportSearchEnrichmentFailure(field: 'categories' | 'tags' | 'coverScreenshot'): null {

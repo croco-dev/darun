@@ -102,7 +102,7 @@ function fixture() {
     unused,
     new TranslationService(translationRepository),
     unused,
-    unused
+    { findVisualAppCover: vi.fn().mockResolvedValue(null) } as never
   );
   const featureResolver = new FeatureQueryResolver({ execute: vi.fn().mockResolvedValue([]) } as never, unused);
   const schema = buildSchemaSync({
@@ -137,18 +137,22 @@ describe('검색 카드의 기능 selection', () => {
     expect(getFeatures).not.toHaveBeenCalled();
     expect(findOne).not.toHaveBeenCalled();
     expect(findMany.mock.calls.filter(([params]) => params.entityType === 'ProductFeature')).toEqual([]);
-    expect(search).toHaveBeenCalledExactlyOnceWith({ query: '기능 검색' });
+    expect(search).toHaveBeenCalledExactlyOnceWith({ query: '기능 검색', includeMatch: true });
     expect(getPublishedProduct).toHaveBeenCalledExactlyOnceWith({
       ids: Array.from({ length: 12 }, (_, index) => `p${index}`),
     });
-    expect(result.data?.searchProducts).toEqual(
+    expect(result.data?.productSearchResults).toEqual(
       Array.from({ length: 12 }, (_, index) => ({
-        id: `p${index}`,
-        slug: `product-${index}`,
-        name: locale === 'ko' ? `상품 ${index}` : `English name p${index}`,
-        summary: locale === 'ko' ? `요약 ${index}` : `English summary p${index}`,
-        logoUrl: `/logo-${index}.svg`,
-        tags: [{ id: 't1', name: '생산성' }],
+        coverScreenshot: null,
+        match: null,
+        product: {
+          id: `p${index}`,
+          slug: `product-${index}`,
+          name: locale === 'ko' ? `상품 ${index}` : `English name p${index}`,
+          summary: locale === 'ko' ? `요약 ${index}` : `English summary p${index}`,
+          logoUrl: `/logo-${index}.svg`,
+          tags: [{ id: 't1', name: '생산성' }],
+        },
       }))
     );
   });
