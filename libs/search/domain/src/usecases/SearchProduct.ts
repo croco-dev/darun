@@ -16,6 +16,7 @@ interface SearchProductInput {
   query: string;
   limit?: number;
   eligibleProductIds?: readonly string[];
+  includeMatch?: boolean;
 }
 
 @Service()
@@ -37,7 +38,7 @@ export class SearchProduct {
   }
 
   async searchWithDictionary(
-    { query, limit, eligibleProductIds }: SearchProductInput,
+    { query, limit, eligibleProductIds, includeMatch }: SearchProductInput,
     dictionary: SearchSynonymSnapshot
   ) {
     const expandedQuery = new SynonymExpander(dictionary.terms).expand(query.trim().toLowerCase());
@@ -45,15 +46,15 @@ export class SearchProduct {
 
     const candidateLimit =
       limit !== undefined ? Math.min(limit * SEARCH_CANDIDATE_MULTIPLIER, MAX_SEARCH_CANDIDATES) : undefined;
-    const products =
-      eligibleProductIds === undefined
-        ? await this.searchableProductRepository.searchProduct(expandedQuery, limit, candidateLimit)
-        : await this.searchableProductRepository.searchProduct(
-            expandedQuery,
-            limit,
-            candidateLimit,
-            eligibleProductIds
-          );
+    const constraints: [eligibleProductIds?: readonly string[], includeMatch?: boolean] = [];
+    if (includeMatch) constraints.push(eligibleProductIds, true);
+    else if (eligibleProductIds !== undefined) constraints.push(eligibleProductIds);
+    const products = await this.searchableProductRepository.searchProduct(
+      expandedQuery,
+      limit,
+      candidateLimit,
+      ...constraints
+    );
     if (products.length === 0) {
       return { expandedQuery, products: [] };
     }

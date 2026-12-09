@@ -9,11 +9,12 @@ import {
   CompactTrendingPreviewForSearchProductListDocument,
   SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
-import { Button, Search } from '@darun/ui';
+import { Button, canOptimizeImage, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Suspense, useRef, type MouseEvent } from 'react';
+import Image from 'next/image';
+import { Suspense, useRef, useState, type MouseEvent } from 'react';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
 import { SearchProduct, useSearchProductList, useSearchProductListQuery } from './useSearchProductList';
@@ -93,12 +94,26 @@ const SearchProductListContent = bind(useSearchProductList, ({ products, query }
   const t = useTranslations('Search');
   const locale = useLocale();
 
+  const [showScreens, setShowScreens] = useState(false);
+
   if (products.length === 0) return <EmptySearchResults key={query} query={query} />;
   return (
     <div className="flex flex-col gap-4">
-      <span role="status" aria-live="polite" className="text-sm text-dark-700">
-        {t('list.resultCount', { count: products.length })}
-      </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span role="status" aria-live="polite" className="text-sm text-dark-700">
+          {t('list.resultCount', { count: products.length })}
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant="shadow"
+          color={showScreens ? 'primary' : 'secondary'}
+          aria-pressed={showScreens}
+          onClick={() => setShowScreens(current => !current)}
+        >
+          {t('list.screenView')}
+        </Button>
+      </div>
       <div
         role="group"
         aria-label={t('page.resultTitle', { query })}
@@ -110,7 +125,31 @@ const SearchProductListContent = bind(useSearchProductList, ({ products, query }
             product={product}
             href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=search`}
             source="search"
-          />
+          >
+            {product.match && (
+              <p className="mt-3 text-xs leading-relaxed break-words text-dark-700">
+                <span className="font-semibold text-dark-900">{t(`list.matchField.${product.match.field}`)}</span>
+                {' · '}
+                {product.match.excerpt}
+              </p>
+            )}
+            {showScreens && (
+              <div className="relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-100 text-center">
+                {product.coverScreenshot?.imageUrl ? (
+                  <Image
+                    src={product.coverScreenshot.imageUrl}
+                    alt={product.coverScreenshot.imageAlt}
+                    fill
+                    sizes="(max-width: 767px) 44vw, (max-width: 1023px) 30vw, 260px"
+                    className="object-contain"
+                    unoptimized={!canOptimizeImage(product.coverScreenshot.imageUrl)}
+                  />
+                ) : (
+                  <span className="px-2 text-xs text-dark-700">{t('list.noCoverScreenshot')}</span>
+                )}
+              </div>
+            )}
+          </ProductCard>
         ))}
       </div>
     </div>

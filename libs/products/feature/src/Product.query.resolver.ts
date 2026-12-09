@@ -3,6 +3,7 @@ import { Company } from '@darun/companies-feature/server';
 import type { ProductRepository } from '@darun/products-domain';
 import {
   GetAllProducts,
+  GetCategories,
   GetProduct,
   GetProductFeatures,
   GetProductLinks,
@@ -20,7 +21,7 @@ import {
 } from '@darun/products-domain';
 import { ProductRepositoryToken } from '@darun/products-domain';
 import { GetAlternativeProducts } from '@darun/recommendation-domain';
-import { SearchProduct } from '@darun/search-domain';
+import { ProductSearchMatchField, SearchProduct, type ProductSearchMatch } from '@darun/search-domain';
 import { TranslationService } from '@darun/translation-domain';
 import { ConnectionArgs, type GraphQLContext } from '@darun/utils-apollo-server';
 import {
@@ -43,6 +44,7 @@ import { ManualAlternativeDescription, ProductAlternative } from './graphs/Produ
 import { ProductAlternativeManagement } from './graphs/ProductAlternativeManagement';
 import { ProductLinkRole } from './graphs/ProductLinkRole';
 import { ProductConnection } from './graphs/ProductPagination';
+import { ProductSearchResult } from './graphs/ProductSearchResult';
 import { PublicProductTag } from './graphs/PublicProductTag';
 import { RecentlyVotedProducts } from './graphs/RecentlyVotedProducts';
 import { RecentProductPage } from './graphs/RecentProductPage';
@@ -83,6 +85,9 @@ function selectsProductDescription(info?: GraphQLResolveInfo, containers: string
 export class ProductQueryResolver {
   @Inject(() => GetRecentlyVotedProducts)
   private readonly getRecentlyVotedProductsUseCase!: GetRecentlyVotedProducts;
+
+  @Inject(() => GetCategories)
+  private readonly getCategoriesUseCase!: GetCategories;
 
   constructor(
     private readonly getRecentProductsUseCase: GetRecentProducts,
@@ -349,21 +354,90 @@ export class ProductQueryResolver {
     @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
     @Info() info?: GraphQLResolveInfo
   ) {
-    const searchableProducts = await this.searchProductUseCase.execute({
-      query,
-    });
-    const searchableProductIds = searchableProducts.map(searchableProduct => searchableProduct.id);
+    const { published } = await this.findPublishedSearchProducts(query);
+    return this.translateProducts(published, locale, selectsProductDescription(info));
+  }
 
-    const products = (await this.getPublishedProductUseCase.execute({
-      ids: searchableProductIds,
-    })) as (PublishedProduct | null)[];
-
-    const translated = await this.translateProducts(
-      products.filter((product): product is PublishedProduct => Boolean(product)).slice(0, MAX_SEARCH_RESULTS),
-      locale,
-      selectsProductDescription(info)
+  @Query(() => [ProductSearchResult], { name: 'productSearchResults' })
+  public async productSearchResults(
+    @Arg('query', () => String) query: string,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Info() info?: GraphQLResolveInfo
+  ): Promise<ProductSearchResult[]> {
+    const includeMatch = !info || selectsFieldPath(info, ['match']);
+    const includeCover = !info || selectsFieldPath(info, ['coverScreenshot']);
+    const { published, searchable } = await this.findPublishedSearchProducts(query, includeMatch);
+    const evidenceById = new Map(searchable.map(hit => [hit.id, hit.searchMatch]));
+    const currentSources = new Map(published.map(product => [product.id, product]));
+    const [translated, categories] = await Promise.all([
+      this.translateProducts(published, locale, selectsProductDescription(info, ['product'])),
+      published.some(product => evidenceById.get(product.id)?.field === ProductSearchMatchField.CATEGORY)
+        ? this.getCategoriesUseCase.execute().catch(() => this.reportSearchEnrichmentFailure('categories'))
+        : [],
+    ]);
+    const categoryTexts = new Map(
+      (categories ?? []).map(category => [category.id, [category.labelKo, category.labelEn, category.slug]])
     );
-    return translated;
+    return Promise.all(
+      translated.map(async product => {
+        const evidence = evidenceById.get(product.id);
+        const [match, coverScreenshot] = await Promise.all([
+          this.confirmSearchMatch(currentSources.get(product.id), evidence, categoryTexts),
+          includeCover
+            ? this.productRepository
+                .findVisualAppCover(product.id, { editorSelected: true })
+                .catch(() => this.reportSearchEnrichmentFailure('coverScreenshot'))
+            : null,
+        ]);
+        return { product, match, coverScreenshot };
+      })
+    );
+  }
+
+  private async confirmSearchMatch(
+    product: PublishedProduct | undefined,
+    evidence: ProductSearchMatch | undefined,
+    categoryTexts: ReadonlyMap<string, string[]>
+  ): Promise<ProductSearchResult['match']> {
+    if (!product || !evidence) return null;
+    const { field, sourceText, excerpt } = evidence;
+    let sources: readonly (string | null | undefined)[];
+    switch (field) {
+      case ProductSearchMatchField.NAME:
+        sources = [product.name];
+        break;
+      case ProductSearchMatchField.SUMMARY:
+        sources = [product.summary];
+        break;
+      case ProductSearchMatchField.DESCRIPTION:
+        sources = [product.description];
+        break;
+      case ProductSearchMatchField.TAG: {
+        const tags = await this.tags(product).catch(() => this.reportSearchEnrichmentFailure('tags'));
+        sources = tags?.map(tag => tag.name) ?? [];
+        break;
+      }
+      case ProductSearchMatchField.CATEGORY:
+        sources = product.categoryIds.flatMap(id => categoryTexts.get(id) ?? []);
+        break;
+    }
+    return sources.includes(sourceText) ? { field, excerpt } : null;
+  }
+
+  private reportSearchEnrichmentFailure(field: 'categories' | 'tags' | 'coverScreenshot'): null {
+    console.error('Public product search enrichment unavailable', field);
+    return null;
+  }
+
+  private async findPublishedSearchProducts(query: string, includeMatch = false) {
+    const searchable = await this.searchProductUseCase.execute(includeMatch ? { query, includeMatch } : { query });
+    const products = (await this.getPublishedProductUseCase.execute({
+      ids: searchable.map(product => product.id),
+    })) as (PublishedProduct | null)[];
+    const published = products
+      .filter((product): product is PublishedProduct => Boolean(product))
+      .slice(0, MAX_SEARCH_RESULTS);
+    return { published, searchable };
   }
 
   @Authorized([AuthRole.Admin])

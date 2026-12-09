@@ -1342,6 +1342,25 @@ type ProductResearchSupplementWorkspace {
   parentJobId: ID!
 }
 
+type ProductSearchMatch {
+  excerpt: String!
+  field: ProductSearchMatchField!
+}
+
+enum ProductSearchMatchField {
+  CATEGORY
+  DESCRIPTION
+  NAME
+  SUMMARY
+  TAG
+}
+
+type ProductSearchResult {
+  coverScreenshot: Screenshot
+  match: ProductSearchMatch
+  product: Product!
+}
+
 type PublicFeatureCriterion {
   definitionEn: String!
   definitionKo: String!
@@ -1455,6 +1474,7 @@ type Query {
   productDescriptionJobs(limit: Int, offset: Int, status: String): [ProductDescriptionJob!]!
   productResearchJob(id: String!): ProductResearchJob
   productResearchSupplements(parentJobId: ID!): ProductResearchSupplementWorkspace!
+  productSearchResults(locale: String! = "ko", query: String!): [ProductSearchResult!]!
   productsByCategory(after: String, first: Int! = 24, locale: String! = "ko", slug: String!): ProductConnection!
   productsByFeatureCriterion(after: ID, criterionId: ID!, first: Int!, locale: String! = "ko"): FeatureCriterionProductPage!
   productsByTag(after: String, first: Int! = 24, locale: String! = "ko", tagId: ID!): ProductConnection!

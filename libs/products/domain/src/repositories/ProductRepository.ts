@@ -46,7 +46,7 @@ export interface ProductRepository {
   findVisualAppIds(): Promise<string[]>;
   findVisualAppsByIds(ids: string[]): Promise<Product[]>;
   findVisualAppPreviews(productId: string): Promise<ProductScreenshot[]>;
-  findVisualAppCover(productId: string): Promise<ProductScreenshot | null>;
+  findVisualAppCover(productId: string, options?: { editorSelected?: boolean }): Promise<ProductScreenshot | null>;
   countVisualAppScreenshots(productId: string): Promise<number>;
   hasPublishedAlternatives(productId: string): Promise<boolean>;
   findPublishedByCategoryIdAndLimit(categoryId: string, limit: number): Promise<Product[]>;

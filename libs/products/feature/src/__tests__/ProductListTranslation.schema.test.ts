@@ -82,7 +82,7 @@ function fixture() {
     { execute: vi.fn(async () => ({ products, getTotalCount: async () => products.length })) } as never,
     new TranslationService(translationRepository),
     unused,
-    unused
+    { findVisualAppCover: vi.fn().mockResolvedValue(null) } as never
   );
   const schema = buildSchemaSync({
     resolvers: [ProductQueryResolver],
@@ -215,7 +215,9 @@ describe('상품 카드 목록의 선택적 본문 번역', () => {
     const result = await search();
     expect(result.errors).toBeUndefined();
     expect(result.data).toMatchObject({
-      searchProducts: expect.arrayContaining([expect.objectContaining({ name: 'English name 0' })]),
+      productSearchResults: expect.arrayContaining([
+        expect.objectContaining({ product: expect.objectContaining({ name: 'English name 0' }) }),
+      ]),
     });
     const requested = findProductOverrides.mock.calls[0][0];
     expect(requested).toHaveLength(48);

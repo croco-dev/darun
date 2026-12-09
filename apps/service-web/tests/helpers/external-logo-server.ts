@@ -130,6 +130,7 @@ createServer(async (request, response) => {
         recentProducts: [product, cloudinaryProduct],
         productsCount: 2,
         searchProducts: [],
+        productSearchResults: [],
         categories: [],
         productResearchJob: job,
       },

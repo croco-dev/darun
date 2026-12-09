@@ -4,6 +4,7 @@ import { alternativeDetailsSchemaCompatibility } from '@darun/products-shell';
 
 import { createApolloClient, createTimeoutLink } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
+import { searchResultsSchemaCompatibility } from './searchResultsSchemaCompatibility';
 
 const FIREBASE_PRIVATE_KEY = process.env['FIREBASE_PRIVATE_KEY'];
 
@@ -42,6 +43,7 @@ class Container {
         createTimeoutLink(),
         magazineProductSchemaCompatibility,
         alternativeDetailsSchemaCompatibility,
+        searchResultsSchemaCompatibility,
         ...(beforeHttpLink ? [beforeHttpLink] : []),
         this.httpLink,
       ],

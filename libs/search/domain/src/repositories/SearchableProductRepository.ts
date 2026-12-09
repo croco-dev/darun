@@ -8,7 +8,8 @@ export interface SearchableProductRepository {
     query: string,
     limit?: number,
     candidateLimit?: number,
-    eligibleProductIds?: readonly string[]
+    eligibleProductIds?: readonly string[],
+    includeMatch?: boolean
   ): Promise<SearchableProduct[]>;
 }
 

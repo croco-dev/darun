@@ -22,6 +22,7 @@
     "@darun/products-shell": "workspace:*",
     "@darun/provider-auth/client": "workspace:*",
     "@darun/provider-auth/server": "workspace:*",
+    "@darun/provider-graphql": "workspace:*",
     "@darun/sanitize": "workspace:*",
     "@darun/search-shell": "workspace:*",
     "@darun/ui": "workspace:*",

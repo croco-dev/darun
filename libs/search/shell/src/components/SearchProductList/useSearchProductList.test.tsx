@@ -98,7 +98,11 @@ describe('검색 완료 분석', () => {
               resolve: count => {
                 observer.next({
                   data: {
-                    searchProducts: Array.from({ length: count }, (_, i) => product(i + 1)),
+                    productSearchResults: Array.from({ length: count }, (_, i) => ({
+                      product: product(i + 1),
+                      coverScreenshot: null,
+                      match: null,
+                    })),
                   },
                 });
                 observer.complete();
@@ -106,7 +110,7 @@ describe('검색 완료 분석', () => {
               reject: graphql => {
                 if (graphql) {
                   observer.next({
-                    data: { searchProducts: [] },
+                    data: { productSearchResults: [] },
                     errors: [{ message: 'search unavailable' }],
                   });
                   observer.complete();

@@ -158,7 +158,7 @@ describe('route error recovery', () => {
               });
               return;
             }
-            observer.next({ data: { categories: [], rankedProducts: [], searchProducts: [] } });
+            observer.next({ data: { categories: [], rankedProducts: [], productSearchResults: [] } });
             observer.complete();
           })
       ),
@@ -216,7 +216,9 @@ describe('route error recovery', () => {
             }
             if (operation.operationName !== target) {
               successfulReads.push(operation.operationName);
-              observer.next({ data: { searchProducts: [], categories: [], rankedProducts: [] } });
+              observer.next({
+                data: { productSearchResults: [], searchProducts: [], categories: [], rankedProducts: [] },
+              });
               observer.complete();
               return;
             }
@@ -228,15 +230,19 @@ describe('route error recovery', () => {
                   data: {
                     categories: [],
                     rankedProducts: [],
-                    searchProducts: [
+                    productSearchResults: [
                       {
-                        __typename: 'Product',
-                        id: 'notion',
-                        slug: 'notion',
-                        name: 'Recovered Notion',
-                        summary: 'Recovered',
-                        logoUrl: null,
-                        tags: [],
+                        match: null,
+                        coverScreenshot: null,
+                        product: {
+                          __typename: 'Product',
+                          id: 'notion',
+                          slug: 'notion',
+                          name: 'Recovered Notion',
+                          summary: 'Recovered',
+                          logoUrl: null,
+                          tags: [],
+                        },
                       },
                     ],
                   },

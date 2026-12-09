@@ -2,7 +2,7 @@
 
 import { Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import type { MouseEventHandler } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { ProductItem, ProductTags, RankBadge } from '../../uis';
 import { ProductVoteCount } from '../ProductVoteCount';
 
@@ -25,6 +25,7 @@ type ProductCardProps = {
   href: string;
   source: 'trending' | 'search-empty' | 'related' | 'recent' | 'search' | 'category' | 'tag' | 'compare' | 'company';
   layoutId?: string;
+  children?: ReactNode;
   onClick?: () => void;
   onAuxClick?: MouseEventHandler<HTMLAnchorElement>;
 };
@@ -35,7 +36,16 @@ export const productCardClassName =
 // The footer row keeps a fixed height so cards with and without vote counts line up with their skeleton.
 export const productCardFooterClassName = 'mt-3 flex min-h-6 items-center justify-between gap-2';
 
-export const ProductCard = ({ product, rank, href, source, layoutId, onClick, onAuxClick }: ProductCardProps) => {
+export const ProductCard = ({
+  product,
+  rank,
+  href,
+  source,
+  layoutId,
+  onClick,
+  onAuxClick,
+  children,
+}: ProductCardProps) => {
   const tags = product.tags.map(tag => tag.name);
 
   return (
@@ -67,6 +77,7 @@ export const ProductCard = ({ product, rank, href, source, layoutId, onClick, on
             summary={product.summary ?? undefined}
             isStacked
           />
+          {children}
         </div>
       </Link>
       <div className={productCardFooterClassName}>

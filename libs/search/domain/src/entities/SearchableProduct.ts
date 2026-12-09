@@ -1,4 +1,7 @@
+import type { ProductSearchMatch } from './ProductSearchMatch';
+
 export class SearchableProduct {
+  public searchMatch?: ProductSearchMatch;
   public id: string;
   public slug: string;
   public name: string;

@@ -3,6 +3,7 @@ export { SearchableProductRepositoryToken } from './repositories/SearchableProdu
 export type { SearchProductVoteRepository } from './repositories/SearchProductVoteRepository';
 export { SearchProductVoteRepositoryToken } from './repositories/SearchProductVoteRepository';
 
+export { ProductSearchMatchField, type ProductSearchMatch } from './entities/ProductSearchMatch';
 export { SearchableProduct } from './entities/SearchableProduct';
 export { SearchProduct } from './usecases/SearchProduct';
 export {

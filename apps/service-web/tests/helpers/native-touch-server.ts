@@ -733,6 +733,34 @@ createServer((request, response) => {
                 ? { ...product, ownedCompany: delayedCompany }
                 : product,
           searchProducts: searchResults,
+          productSearchResults:
+            variables?.query === 'search-match-fixture'
+              ? [
+                  {
+                    product: nativeTouchProduct,
+                    coverScreenshot: {
+                      id: 'search-editor-cover',
+                      imageUrl: '/images/main-hero-banner.png',
+                      imageAlt: 'Service editor workspace',
+                    },
+                    match: { field: 'DESCRIPTION', excerpt: 'Draft and share workspaces.' },
+                  },
+                  {
+                    product: compareProduct,
+                    coverScreenshot: null,
+                    match: { field: 'CATEGORY', excerpt: 'Productivity' },
+                  },
+                  {
+                    product: homeRecentProduct,
+                    coverScreenshot: null,
+                    match: null,
+                  },
+                ]
+              : searchResults.map(product => ({
+                  product,
+                  coverScreenshot: null,
+                  match: null,
+                })),
           categories: [],
           categoryBySlug:
             [...discoveryCategories, ...directoryCategories].find(category => category.slug === variables?.slug) ??

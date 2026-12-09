@@ -7,6 +7,7 @@ import { magazineProductSchemaCompatibility } from '@darun/magazines-shell/schem
 import { alternativeDetailsSchemaCompatibility, productLinkSchemaCompatibility } from '@darun/products-shell';
 import { createTimeoutLink, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
+import { searchResultsSchemaCompatibility } from './searchResultsSchemaCompatibility';
 
 const httpErrorLink = new ErrorLink(({ error }) => {
   if (CombinedGraphQLErrors.is(error)) {
@@ -39,6 +40,7 @@ function createApolloClient() {
         Query: {
           fields: {
             searchProducts: { merge: false },
+            productSearchResults: { merge: false },
             rankedProducts: { merge: false },
             recentProducts: { merge: false },
           },
@@ -61,6 +63,7 @@ function createApolloClient() {
       productLinkSchemaCompatibility,
       alternativeDetailsSchemaCompatibility,
       magazineProductSchemaCompatibility,
+      searchResultsSchemaCompatibility,
       httpLink,
     ]),
   });

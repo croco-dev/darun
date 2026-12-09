@@ -94,6 +94,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
       'apps/admin-web/features/products/withoutGraphQLFields.ts',
       'apps/service-web/app/container.ts',
+      'apps/service-web/app/searchResultsSchemaCompatibility.ts',
       'apps/service-web/lib/seo/url.ts',
       'apps/visual-web/app/container.ts',
       'apps/visual-web/features/screenshots/screenshotDetailSchemaCompatibility.ts',
@@ -131,6 +132,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
     }
 
     for (const relative of [
+      'apps/service-web/app/searchResultsSchemaCompatibility.ts',
       'apps/service-web/lib/seo/url.ts',
       'apps/admin-web/app/container.ts',
       'apps/admin-web/features/companies/companyDetailSchemaCompatibility.ts',
