@@ -1,9 +1,11 @@
 import { MemoCard } from '@/components/MemoCard';
 import { createTierPostgrestFixture } from '@/test-utils/postgrest-fixture';
+import { ToastProvider } from '@darun/ui';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate as migrateDrizzle } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
@@ -111,7 +113,9 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
   it('carries the actual apps memo embed into the editor after reload, edit and deletion', async () => {
     const client = database.client;
     const editorValue = async () => {
-      const markup = renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({}) }));
+      const markup = renderToStaticMarkup(
+        createElement(ToastProvider, null, await AdminPage({ searchParams: Promise.resolve({}) }))
+      );
       return markup.match(/<textarea\b[^>]*>([\s\S]*?)<\/textarea>/)?.[1];
     };
     await updateAppMemo(appId, 'Existing memo\nSecond line');
