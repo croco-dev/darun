@@ -21,6 +21,20 @@ describe('search matches from an asynchronously refreshed index', () => {
     }
   );
 
+  it('omits an extended hit even when the old passage includes the connecting punctuation', () => {
+    const original = {
+      ...product,
+      highlights: highlights?.map(highlight => ({
+        ...highlight,
+        texts: [...highlight.texts, { type: 'text' as const, value: '.' }],
+      })),
+    };
+    expect(pickProductSearchMatch({ ...original, categoryText: ['Tools for Paper.workflows'] })).toBeUndefined();
+    expect(pickProductSearchMatch({ ...original, categoryText: ['Tools for Paper. See the guide.'] })).toMatchObject({
+      excerpt: 'Tools for Paper.',
+    });
+  });
+
   it('retains the passage when the hit still ends at a word boundary', () => {
     expect(pickProductSearchMatch({ ...product, categoryText: ['Tools for Paper and notes'] })).toEqual({
       field: 'CATEGORY',

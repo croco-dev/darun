@@ -45,17 +45,15 @@ function excerptFromPassage(texts: Highlight['texts'], hitIndex: number) {
 
 const wordSegmenter = new Intl.Segmenter('und', { granularity: 'word' });
 
-function matchesPassage(source: string, passage: string, texts: Highlight['texts']): boolean {
-  const startsWithHit = texts[0]?.type === 'hit';
-  const endsWithHit = texts[texts.length - 1]?.type === 'hit';
-  if (!startsWithHit && !endsWithHit) return source.includes(passage);
+function matchesPassage(source: string, passage: string, firstHit: number, lastHit: number): boolean {
+  if (source === passage) return true;
 
   const segments = wordSegmenter.segment(source);
   let offset = source.indexOf(passage);
   while (offset !== -1) {
     const end = offset + passage.length;
-    const first = startsWithHit ? segments.containing(offset) : undefined;
-    const last = endsWithHit ? segments.containing(end - 1) : undefined;
+    const first = segments.containing(offset + firstHit);
+    const last = segments.containing(offset + lastHit);
     const startsInsideWord = first?.isWordLike && first.index < offset;
     const endsInsideWord = last?.isWordLike && last.index + last.segment.length > end;
     if (!startsInsideWord && !endsInsideWord) return true;
@@ -85,7 +83,16 @@ export function pickProductSearchMatch(
 
     // An older highlight may still be a substring of a newly extended token.
     const passage = texts.map(text => text.value).join('');
-    const sourceText = sources[field].find(value => value !== undefined && matchesPassage(value, passage, texts));
+    const firstHit = texts.slice(0, hitIndex).reduce((length, text) => length + text.value.length, 0);
+    let lastHit = passage.length - 1;
+    for (let index = texts.length - 1; index > hitIndex; index--) {
+      const text = texts[index];
+      if (text.type === 'hit' && text.value.trim()) break;
+      lastHit -= text.value.length;
+    }
+    const sourceText = sources[field].find(
+      value => value !== undefined && matchesPassage(value, passage, firstHit, lastHit)
+    );
     if (sourceText === undefined) continue;
 
     return {
