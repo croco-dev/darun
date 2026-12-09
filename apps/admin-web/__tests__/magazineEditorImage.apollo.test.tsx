@@ -38,6 +38,7 @@ it.each(['success', 'reject', 'empty'] as const)(
     const writes: Record<string, unknown>[] = [];
     const magazine = {
       __typename: 'Magazine',
+      seriesSettings: { name: null, position: null },
       adminProductReferences: [],
       id: 'image-draft',
       revision: 0,
@@ -122,6 +123,7 @@ it.each(['success', 'reject', 'empty'] as const)(
 it('keeps published section IDs after inserting a pasted heading and deleting the original', async () => {
   let magazine = {
     __typename: 'Magazine',
+    seriesSettings: { name: null, position: null },
     adminProductReferences: [],
     id: 'published-sections',
     revision: 3,

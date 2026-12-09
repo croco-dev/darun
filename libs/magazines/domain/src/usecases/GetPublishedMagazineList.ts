@@ -1,4 +1,5 @@
 import { Inject, Service } from 'typedi';
+import { magazineInvalidArgs } from '../errors/magazineError';
 import type { MagazineRepository } from '../repositories/MagazineRepository';
 import { MagazineRepositoryToken } from '../repositories/MagazineRepository';
 import {
@@ -18,12 +19,15 @@ export class GetPublishedMagazineList {
     first = 24,
     after,
     featuredProductId,
+    authorId,
   }: {
     first?: number;
     after?: PublishedMagazineCursor;
     featuredProductId?: string;
+    authorId?: string;
   } = {}): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
-    return this.magazineRepository.findPublishedPage(first, after, featuredProductId);
+    if (authorId !== undefined && (!authorId.trim() || authorId.length > 50)) throw magazineInvalidArgs();
+    return this.magazineRepository.findPublishedPage(first, after, featuredProductId, authorId);
   }
 }

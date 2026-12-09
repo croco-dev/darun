@@ -10,6 +10,10 @@ export class GetPublishedMagazine {
     private readonly magazineRepository: MagazineRepository
   ) {}
 
+  reading(slug: string) {
+    return this.magazineRepository.findPublishedReading(slug);
+  }
+
   contents(ids: readonly string[]) {
     return this.magazineRepository.findPublishedContentsByIds(ids);
   }

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const { getClient } = vi.hoisted(() => ({ getClient: vi.fn() }));
 vi.mock('../app/getServerClient', () => ({ getClient }));
+vi.mock('../i18n/navigation', () => ({ Link: 'a' }));
 vi.mock('@darun/pages-shell', () => ({
   MagazineContentPage: ({ params, title }: { params: { slug: string }; title: string }) => (
     <main data-slug={params.slug}>{title}</main>

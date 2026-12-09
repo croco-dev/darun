@@ -42,6 +42,7 @@ afterEach(() => {
 });
 const draft = {
   __typename: 'Magazine',
+  seriesSettings: { name: null, position: null },
   adminProductReferences: [],
   id: 'draft-a',
   revision: 0,
@@ -110,6 +111,46 @@ const flush = async (fn: () => void) => {
 };
 
 describe('magazine draft editor with real Apollo operations', () => {
+  it('연재 이름과 순서를 함께 저장하고 두 칸을 비우면 연결을 해제한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    const name = screen.getByLabelText<HTMLInputElement>('연재 이름');
+    const position = screen.getByLabelText<HTMLInputElement>('회차 순서');
+    const save = screen.getByRole('button', { name: '저장' });
+
+    fireEvent.change(name, { target: { value: ' 도구 읽기 ' } });
+    fireEvent.click(save);
+    expect(position.getAttribute('aria-invalid')).toBe('true');
+    expect(fixture.requests).toEqual([]);
+
+    fireEvent.change(position, { target: { value: '20' } });
+    fireEvent.click(save);
+    const edit = await fixture.take('EditMagazineOnAdminEditor');
+    expect(edit.variables).toEqual({
+      slug: draft.slug,
+      input: { expectedRevision: 0, series: { name: '도구 읽기', position: 20 } },
+    });
+    await flush(() =>
+      edit.resolve({
+        editMagazine: {
+          magazine: { ...draft, revision: 1 },
+        },
+      })
+    );
+    expect(name.value).toBe('도구 읽기');
+    expect(position.value).toBe('20');
+
+    fireEvent.change(name, { target: { value: '' } });
+    fireEvent.change(position, { target: { value: '' } });
+    fireEvent.click(save);
+    const detach = await fixture.take('EditMagazineOnAdminEditor');
+    expect(detach.variables).toEqual({ slug: draft.slug, input: { expectedRevision: 1, series: null } });
+    await flush(() => detach.resolve({ editMagazine: { magazine: { ...draft, revision: 2 } } }));
+    expect(name.value).toBe('');
+    expect(position.value).toBe('');
+  });
+
   it('한도를 넘은 제목과 요약은 입력란에서 안내하고 고친 값만 기존 주소에 저장한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');

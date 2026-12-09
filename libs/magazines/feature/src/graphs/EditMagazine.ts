@@ -7,6 +7,15 @@ export class EditMagazinePayload {
   magazine: Magazine;
 }
 
+@InputType('MagazineSeriesInput')
+class MagazineSeriesInput {
+  @Field(() => String)
+  name: string;
+
+  @Field(() => Int)
+  position: number;
+}
+
 @InputType('EditMagazineInput')
 export class EditMagazineInput {
   @Field(() => Int)
@@ -32,4 +41,7 @@ export class EditMagazineInput {
 
   @Field(() => [ID], { nullable: true })
   productIds?: string[] | null;
+
+  @Field(() => MagazineSeriesInput, { nullable: true })
+  series?: MagazineSeriesInput | null;
 }

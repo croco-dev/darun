@@ -4,13 +4,16 @@ import { MagazineInfoSection } from '@darun/magazines-shell';
 import { Breadcrumb, ContentArea } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale } from 'next-intl';
+import type { ReactNode } from 'react';
 
 export const MagazineContentPage = ({
   params: { slug },
   title,
+  children,
 }: {
   params: { slug: string; locale?: string };
   title?: string;
+  children?: ReactNode;
 }) => {
   const locale = useLocale();
   const isKo = locale === 'ko';
@@ -30,6 +33,7 @@ export const MagazineContentPage = ({
             ]}
           />
           <MagazineInfoSection slug={slug} />
+          {children}
         </ContentArea>
       </main>
     </Layout>

@@ -23,6 +23,7 @@ export class EditMagazine {
     backgroundImageUrl,
     logoImageUrl,
     productIds,
+    series,
   }: {
     id: string;
     expectedRevision: number;
@@ -33,6 +34,7 @@ export class EditMagazine {
     backgroundImageUrl?: string;
     logoImageUrl?: string;
     productIds?: string[] | null;
+    series?: { name: string; position: number } | null;
   }): Promise<Magazine> {
     const [lengthError] = Object.values(getMagazineLengthErrors({ title, summary, slug }));
     if (lengthError) throw magazineInvalidArgs(lengthError);
@@ -47,6 +49,18 @@ export class EditMagazine {
     ) {
       throw magazineInvalidArgs('소개할 서비스를 중복 없이 선택해주세요.');
     }
+    const seriesName = series?.name.trim();
+    if (
+      series &&
+      (!seriesName ||
+        seriesName.length > 120 ||
+        !Number.isInteger(series.position) ||
+        series.position < 1 ||
+        series.position > 2147483647)
+    ) {
+      throw magazineInvalidArgs('연재 이름은 120자 이내로, 회차 순서는 1 이상의 정수로 입력해주세요.');
+    }
+
     return this.magazineRepository.updateById(
       id,
       magazine => {
@@ -61,6 +75,11 @@ export class EditMagazine {
           backgroundImageUrl,
           logoImageUrl,
         });
+
+        if (series !== undefined) {
+          magazine.seriesName = seriesName ?? null;
+          magazine.seriesPosition = series?.position ?? null;
+        }
 
         return magazine;
       },

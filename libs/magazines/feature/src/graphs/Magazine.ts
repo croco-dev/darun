@@ -17,6 +17,9 @@ export class Magazine {
   @Field(() => String)
   authorId: string;
 
+  seriesName?: string | null;
+  seriesPosition?: number | null;
+
   @Field(() => String, { nullable: true })
   summary?: string;
 

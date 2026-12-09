@@ -22,11 +22,7 @@ const magazine = {
   author: null,
 };
 
-function fixture(field: string, result: object, mediaType = 'application/json') {
-  const error = {
-    message: `Cannot query field "${field}" on type "Magazine".`,
-    extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
-  };
+function fixture(fields: string | string[], result: object, mediaType = 'application/json') {
   const fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
     if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
     const operation = JSON.parse(init.body);
@@ -36,8 +32,15 @@ function fixture(field: string, result: object, mediaType = 'application/json') 
         headers: { 'Content-Type': mediaType },
       });
     }
-    return String(operation.query).includes(field)
-      ? new Response(JSON.stringify({ errors: [error] }), { status: 400, headers: { 'Content-Type': mediaType } })
+    const errors = [fields]
+      .flat()
+      .filter(field => String(operation.query).includes(field))
+      .map(field => ({
+        message: `Cannot query field "${field}" on type "Magazine".`,
+        extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+      }));
+    return errors.length
+      ? new Response(JSON.stringify({ errors }), { status: 400, headers: { 'Content-Type': mediaType } })
       : Response.json({ data: result });
   });
   const client = new ApolloClient({
@@ -66,13 +69,14 @@ describe('magazine references against an API from before the schema change', () 
   );
 
   it('signals an unavailable picker and retains the original edit input', async () => {
-    const query = fixture('adminProductReferences', { tempMagazineBySlug: magazine });
+    const query = fixture(['adminProductReferences', 'seriesSettings'], { tempMagazineBySlug: magazine });
     const edit = fixture('adminProductReferences', { editMagazine: { magazine } });
     try {
       const variables = { slug: 'article' };
       const input = { expectedRevision: 0, title: magazine.title };
       const read = await query.client.query({ query: MagazineOnAdminEditorDocument, variables });
-      expect(read.data?.tempMagazineBySlug).toMatchObject({ adminProductReferences: null });
+      expect(read.data?.tempMagazineBySlug).toMatchObject({ adminProductReferences: null, seriesSettings: null });
+      expect(query.fetch).toHaveBeenCalledTimes(2);
       const save = await edit.client.mutate({
         mutation: EditMagazineOnAdminEditorDocument,
         variables: { ...variables, input },

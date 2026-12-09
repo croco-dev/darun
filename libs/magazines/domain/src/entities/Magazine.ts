@@ -12,6 +12,8 @@ export class Magazine {
   public publishedAt?: Date;
   public updatedAt?: Date;
   public authorId: string;
+  public seriesName?: string | null;
+  public seriesPosition?: number | null;
 
   constructor({
     id,
@@ -25,6 +27,8 @@ export class Magazine {
     publishedAt,
     updatedAt,
     authorId,
+    seriesName = null,
+    seriesPosition = null,
   }: {
     id?: string;
     revision?: number;
@@ -37,6 +41,8 @@ export class Magazine {
     publishedAt?: Date;
     updatedAt?: Date;
     authorId: string;
+    seriesName?: string | null;
+    seriesPosition?: number | null;
   }) {
     this.revision = revision;
     this.slug = slug ?? magazineSlugFromTitle(title);
@@ -48,6 +54,8 @@ export class Magazine {
     this.publishedAt = publishedAt;
     this.updatedAt = updatedAt;
     this.authorId = authorId;
+    this.seriesName = seriesName;
+    this.seriesPosition = seriesPosition;
 
     if (id) {
       this.id = id;

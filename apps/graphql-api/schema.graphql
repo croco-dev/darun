@@ -727,6 +727,7 @@ input EditMagazineInput {
   expectedRevision: Int!
   logoImageUrl: String
   productIds: [ID!]
+  series: MagazineSeriesInput
   slug: String
   summary: String
   title: String
@@ -866,6 +867,7 @@ type Magazine {
   id: ID!
   publishedAt: DateTimeISO
   revision: Int!
+  seriesSettings: MagazineSeriesSettings
   slug: String!
   summary: String
   title: String!
@@ -884,6 +886,37 @@ type MagazinePagination {
   magazines: [Magazine!]!
   totalCount: Int!
   totalPages: Int!
+}
+
+type MagazineReading {
+  authorId: ID!
+  hasMoreArticles: Boolean!
+  otherArticles: [MagazineReadingLink!]!
+  series: MagazineSeriesNavigation
+}
+
+type MagazineReadingLink {
+  slug: String!
+  title: String!
+}
+
+input MagazineSeriesInput {
+  name: String!
+  position: Int!
+}
+
+type MagazineSeriesNavigation {
+  first: MagazineReadingLink!
+  name: String!
+  next: MagazineReadingLink
+  position: Int!
+  previous: MagazineReadingLink
+  total: Int!
+}
+
+type MagazineSeriesSettings {
+  name: String
+  position: Int
 }
 
 type ManualAlternativeDescription {
@@ -1432,6 +1465,7 @@ type Query {
   llmSetting: LlmSetting!
   magazine(id: ID!): Magazine
   magazineBySlug(slug: String!): Magazine
+  magazineReading(slug: String!): MagazineReading
 
   """관리자 목록에 표시되는 최대 50개 매거진의 필드별 번역 상태. 삭제된 매거진의 행은 반환하지 않는다."""
   magazineTranslationFreshness(entityIds: [String!]!): [TranslationFreshness!]!
@@ -1462,7 +1496,7 @@ type Query {
   publicFeatureCriteria: [PublicFeatureCriterion!]!
   publicProductCategories: [Category!]!
   publicProductTag(id: ID!): PublicProductTag
-  publishedMagazines(after: String, featuredProductId: ID, first: Int): PublishedMagazineConnection!
+  publishedMagazines(after: String, authorId: ID, featuredProductId: ID, first: Int): PublishedMagazineConnection!
   publishedProductsForSitemap(after: String, first: Int! = 100, lowerBoundId: String, upperBoundId: String): [Product!]!
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentProducts(first: Int!, locale: String! = "ko"): [Product!]!

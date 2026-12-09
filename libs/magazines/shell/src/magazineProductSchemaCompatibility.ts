@@ -3,43 +3,49 @@ import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { ErrorLink } from '@apollo/client/link/error';
 
 const operations = new Map([
-  ['MagazineOnAdminEditor', { root: 'tempMagazineBySlug', field: 'adminProductReferences', unavailable: null }],
-  ['MagazineBySlugOnInfoSection', { root: 'magazineBySlug', field: 'featuredProducts', unavailable: [] }],
-  ['MagazineOnMarkdown', { root: 'magazineBySlug', field: 'featuredProducts', unavailable: [] }],
+  [
+    'MagazineOnAdminEditor',
+    { root: 'tempMagazineBySlug', fields: { adminProductReferences: null, seriesSettings: null } },
+  ],
+  ['MagazineBySlugOnInfoSection', { root: 'magazineBySlug', fields: { featuredProducts: [] } }],
+  ['MagazineOnMarkdown', { root: 'magazineBySlug', fields: { featuredProducts: [] } }],
 ]);
 
 type Definition = Extract<DocumentNode['definitions'][number], { kind: 'OperationDefinition' }>;
 type SelectionSet = Definition['selectionSet'];
 
-function withoutField(selectionSet: SelectionSet, field: string): SelectionSet {
+function withoutFields(selectionSet: SelectionSet, fields: ReadonlySet<string>): SelectionSet {
   return {
     ...selectionSet,
     selections: selectionSet.selections
-      .filter(selection => selection.kind !== 'Field' || selection.name.value !== field)
+      .filter(selection => selection.kind !== 'Field' || !fields.has(selection.name.value))
       .map(selection =>
         'selectionSet' in selection && selection.selectionSet
-          ? { ...selection, selectionSet: withoutField(selection.selectionSet, field) }
+          ? { ...selection, selectionSet: withoutFields(selection.selectionSet, fields) }
           : selection
       ),
   };
 }
 
-function missingMagazineField(error: unknown, field: string): boolean {
+function missingMagazineFields(error: unknown, knownFields: string[]): Set<string> | null {
   let errors: unknown;
   if (CombinedGraphQLErrors.is(error)) errors = error.errors;
   else if (ServerError.is(error) && error.statusCode === 400) {
     try {
       errors = JSON.parse(error.bodyText).errors;
     } catch {
-      return false;
+      return null;
     }
   }
-  return (
-    Array.isArray(errors) &&
-    errors.length === 1 &&
-    errors[0]?.extensions?.code === 'GRAPHQL_VALIDATION_FAILED' &&
-    errors[0]?.message === `Cannot query field "${field}" on type "Magazine".`
-  );
+  if (!Array.isArray(errors) || !errors.length) return null;
+
+  const missing = new Set<string>();
+  for (const entry of errors) {
+    const field = knownFields.find(field => entry?.message === `Cannot query field "${field}" on type "Magazine".`);
+    if (!field || entry?.extensions?.code !== 'GRAPHQL_VALIDATION_FAILED') return null;
+    missing.add(field);
+  }
+  return missing;
 }
 
 // Vercel and the API deploy independently. Keep earlier article reads working
@@ -47,8 +53,11 @@ function missingMagazineField(error: unknown, field: string): boolean {
 export const magazineProductSchemaCompatibility = new ErrorLink(({ error, operation, forward }) => {
   const setting = operation.operationName && operations.get(operation.operationName);
   if (!setting) return;
-  const { root, field, unavailable } = setting;
-  if (operation.operationType !== 'query' || !missingMagazineField(error, field)) return;
+  if (operation.operationType !== 'query') return;
+  const { root, fields } = setting;
+  const missing = missingMagazineFields(error, Object.keys(fields));
+  if (!missing) return;
+  const unavailable = Object.fromEntries(Object.entries(fields).filter(([field]) => missing.has(field)));
 
   const retry = {
     ...operation,
@@ -59,7 +68,7 @@ export const magazineProductSchemaCompatibility = new ErrorLink(({ error, operat
       ...operation.query,
       definitions: operation.query.definitions.map(definition =>
         definition.kind === 'OperationDefinition' || definition.kind === 'FragmentDefinition'
-          ? { ...definition, selectionSet: withoutField(definition.selectionSet, field) }
+          ? { ...definition, selectionSet: withoutFields(definition.selectionSet, missing) }
           : definition
       ),
     },
@@ -73,7 +82,7 @@ export const magazineProductSchemaCompatibility = new ErrorLink(({ error, operat
           observer.next(result);
           return;
         }
-        const updated = { ...magazine, [field]: unavailable };
+        const updated = { ...magazine, ...unavailable };
         observer.next({
           ...result,
           data: { ...data, [root]: updated },
