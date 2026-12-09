@@ -172,4 +172,35 @@ describe('ToastProvider', () => {
 
     vi.useRealTimers();
   });
+
+  it('lets the pointer hold an action toast that has started to fade on its own', () => {
+    vi.useFakeTimers();
+
+    function ActionConsumer() {
+      const { addToast } = useToast();
+      useEffect(() => {
+        addToast('항목을 뺐어요.', 'success', { action: { label: '되돌리기', onClick: () => {} } });
+      }, [addToast]);
+      return null;
+    }
+
+    render(
+      <ToastProvider>
+        <ActionConsumer />
+      </ToastProvider>
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(7600);
+    });
+    const toast = screen.getByRole('status');
+    expect(toast.className).toContain('pointer-events-auto');
+    fireEvent.mouseEnter(toast);
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('항목을 뺐어요.');
+
+    vi.useRealTimers();
+  });
 });

@@ -96,4 +96,12 @@ describe('list page navigation', () => {
 
     expect(adjacentPageSearch(page2, 'previous', null)).toBe('q=login');
   });
+
+  it('does not guess the page number after moving on from a page that lost its earlier cursors', () => {
+    const withoutTrail = buildPageNavigation('/', params('q=login&after=c20'), 'c21');
+    expect(withoutTrail.page).toBeNull();
+    const next = buildPageNavigation('/', query(withoutTrail.nextHref), 'c22');
+    expect(next.page).toBeNull();
+    expect(query(next.previousHref).get('after')).toBe('c20');
+  });
 });

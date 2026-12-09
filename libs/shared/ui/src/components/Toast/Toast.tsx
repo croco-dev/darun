@@ -20,6 +20,8 @@ export interface Toast {
   type: 'success' | 'error';
   action?: ToastAction;
   exiting?: boolean;
+  /** Closed by the reader; it no longer takes the pointer while it fades out. */
+  closing?: boolean;
 }
 
 interface ToastContextValue {
@@ -51,7 +53,7 @@ export function ToastProvider({
       timers.forEach(clearTimeout);
       toastTimersRef.current.delete(id);
     }
-    setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true } : t)));
+    setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true, closing: true } : t)));
     const cleanupTimer = setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
       toastTimersRef.current.delete(id);
@@ -123,8 +125,8 @@ export function ToastProvider({
                 }
               },
             })}
-            className={`pointer-events-auto select-none flex items-center gap-3 rounded-2xl border border-white/12 bg-dark-900/95 px-4 py-3 text-white shadow-elevated backdrop-blur-md transition-all motion-reduce:animate-none ${
-              toast.exiting ? 'pointer-events-none animate-fade-out-down' : 'animate-fade-in-up'
+            className={`${toast.closing ? 'pointer-events-none' : 'pointer-events-auto'} select-none flex items-center gap-3 rounded-2xl border border-white/12 bg-dark-900/95 px-4 py-3 text-white shadow-elevated backdrop-blur-md transition-all motion-reduce:animate-none ${
+              toast.exiting ? 'animate-fade-out-down' : 'animate-fade-in-up'
             }`}
           >
             <div
