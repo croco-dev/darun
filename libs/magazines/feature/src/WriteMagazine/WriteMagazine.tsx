@@ -148,7 +148,6 @@ export const WriteMagazine = bind(
                   color="danger"
                   disabled={isSubmitting && !isUploading}
                   onClick={() => (isUploading ? handleUploadCancel() : handleFileRemove())}
-                  className="active:scale-[0.98] motion-reduce:transform-none"
                 >
                   {isUploading ? '업로드 취소' : '이미지 삭제'}
                 </Button>
@@ -189,23 +188,10 @@ export const WriteMagazine = bind(
         </p>
 
         <AdminActions>
-          <Button
-            as={Link}
-            href="/magazines"
-            variant="contained"
-            color="secondary"
-            disabled={isSubmitting}
-            className="active:scale-[0.98] motion-reduce:transform-none"
-          >
+          <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={isSubmitting}>
             취소
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            disabled={isSubmitting}
-            className="active:scale-[0.98] motion-reduce:transform-none"
-          >
+          <Button type="submit" variant="contained" color="primary" disabled={isSubmitting}>
             {isSubmitting ? '저장 중...' : '초안 저장'}
           </Button>
         </AdminActions>

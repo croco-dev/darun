@@ -2,7 +2,7 @@
 
 import { updateAppMemo } from '@/app/admin/actions';
 import { textareaClassName } from '@/components/styles';
-import { Button, Loader2, useToast } from '@darun/ui';
+import { Button, cn, Loader2, useToast } from '@darun/ui';
 import { useEffect, useState } from 'react';
 import { setMemoDirty, useDiscardEpoch } from './unsaved-memos';
 
@@ -68,32 +68,28 @@ export function MemoEditor({ appId, appName, initialContent }: MemoEditorProps) 
   };
 
   return (
-    <div className="flex min-w-[200px] flex-col gap-2">
-      <textarea
-        aria-label={`${appName} 메모`}
-        value={memo.content}
-        onChange={e =>
-          setMemo({
-            ...memo,
-            content: e.target.value,
-            serverChanged: memo.serverChanged && e.target.value !== memo.savedContent,
-          })
-        }
-        disabled={isSaving}
-        placeholder="티어 근거를 적어 주세요. 상세 화면에 공개됩니다."
-        className={`${textareaClassName} min-h-20 resize-y`}
-      />
-      <p role="status" aria-atomic="true" className={showServerChange ? 'text-sm text-muted-foreground' : 'sr-only'}>
-        {showServerChange &&
-          '다른 곳에서 메모가 변경되었습니다. 작성 중인 내용은 유지됩니다. 저장하면 현재 입력으로 덮어씁니다.'}
-      </p>
-      <div className="flex items-center justify-end gap-3">
-        {isDirty && !isSaving && <span className="text-xs font-semibold text-warning">저장하지 않음</span>}
+    <div className="flex min-w-[240px] flex-col gap-1.5">
+      <div className="flex items-end gap-2">
+        <textarea
+          aria-label={`${appName} 메모`}
+          value={memo.content}
+          onChange={e =>
+            setMemo({
+              ...memo,
+              content: e.target.value,
+              serverChanged: memo.serverChanged && e.target.value !== memo.savedContent,
+            })
+          }
+          disabled={isSaving}
+          rows={2}
+          placeholder="티어 근거를 적어 주세요. 상세 화면에 공개됩니다."
+          className={cn(textareaClassName, 'min-h-0 flex-1 resize-y')}
+        />
         <Button
           variant="contained"
           color="secondary"
           size="sm"
-          className="min-h-10 gap-1.5"
+          className="min-h-10 shrink-0 gap-1.5"
           onClick={handleSave}
           disabled={isSaving || !isDirty}
         >
@@ -101,6 +97,11 @@ export function MemoEditor({ appId, appName, initialContent }: MemoEditorProps) 
           저장
         </Button>
       </div>
+      <p role="status" aria-atomic="true" className={showServerChange ? 'text-sm text-muted-foreground' : 'sr-only'}>
+        {showServerChange &&
+          '다른 곳에서 메모가 변경되었습니다. 작성 중인 내용은 유지됩니다. 저장하면 현재 입력으로 덮어씁니다.'}
+      </p>
+      {isDirty && !isSaving && <span className="text-xs font-semibold text-warning">저장하지 않음</span>}
     </div>
   );
 }

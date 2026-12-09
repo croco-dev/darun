@@ -41,13 +41,7 @@ export const ProductCompanyInfo = bind(
           error={error}
           title="회사 정보를 불러오지 못했습니다."
           action={
-            <Button
-              type="button"
-              onClick={() => refetch()}
-              variant="contained"
-              color="primary"
-              className="active:scale-[0.98] motion-reduce:transform-none"
-            >
+            <Button type="button" onClick={() => refetch()} variant="contained" color="primary">
               다시 시도
             </Button>
           }
@@ -62,13 +56,7 @@ export const ProductCompanyInfo = bind(
           description="회사를 연결해 보세요."
           action={
             onConnectCompany ? (
-              <Button
-                type="button"
-                variant="contained"
-                color="primary"
-                onClick={onConnectCompany}
-                className="active:scale-[0.98] motion-reduce:transform-none"
-              >
+              <Button type="button" variant="contained" color="primary" onClick={onConnectCompany}>
                 회사 연결
               </Button>
             ) : undefined

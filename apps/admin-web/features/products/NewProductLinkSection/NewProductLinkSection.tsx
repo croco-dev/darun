@@ -60,18 +60,10 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
             color="secondary"
             size="md"
             disabled={loading}
-            className="active:scale-[0.98] motion-reduce:transform-none"
           >
             <span className="whitespace-nowrap">취소</span>
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            size="md"
-            disabled={loading}
-            className="active:scale-[0.98] motion-reduce:transform-none"
-          >
+          <Button type="submit" variant="contained" color="primary" size="md" disabled={loading}>
             <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>
           </Button>
         </AdminActions>

@@ -277,7 +277,7 @@ function LlmSettingForm({
           )}
         </div>
         {clearApiKey ? (
-          <div className="rounded-lg border border-cherry-200 bg-cherry-50 p-2.5 text-xs text-cherry-700">
+          <div className="rounded-lg border border-destructive-border bg-destructive-subtle p-2.5 text-xs text-destructive">
             DB에 등록된 API 키가 저장 시 삭제됩니다.
           </div>
         ) : (
@@ -331,7 +331,7 @@ function LlmSettingForm({
           )}
         </div>
         {clearBraveApiKey ? (
-          <div className="rounded-lg border border-cherry-200 bg-cherry-50 p-2.5 text-xs text-cherry-700">
+          <div className="rounded-lg border border-destructive-border bg-destructive-subtle p-2.5 text-xs text-destructive">
             DB에 등록된 Brave 키가 저장 시 삭제됩니다. (기본 환경변수 BRAVE_API_KEY 로 복원됨)
           </div>
         ) : (
@@ -363,7 +363,7 @@ function LlmSettingForm({
             type="button"
             onClick={openModelModal}
             disabled={isUpdating}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-dark-800 hover:text-dark-950 px-2 py-0.5 rounded bg-dark-100 hover:bg-dark-200 transition disabled:opacity-50 select-none active:scale-[0.98] motion-reduce:transform-none"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-dark-800 hover:text-dark-950 px-2 py-0.5 rounded bg-dark-100 hover:bg-dark-200 transition disabled:opacity-50 select-none motion-reduce:transform-none"
           >
             <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             /v1/models 검색 및 선택
@@ -385,7 +385,7 @@ function LlmSettingForm({
             type="button"
             onClick={openModelModal}
             disabled={isUpdating}
-            className="px-3.5 py-2 rounded-lg bg-dark-900 hover:bg-dark-800 text-white text-sm font-medium transition whitespace-nowrap flex items-center gap-1.5 disabled:opacity-60 active:scale-[0.98] motion-reduce:transform-none"
+            className="px-3.5 py-2 rounded-lg bg-dark-900 hover:bg-dark-800 text-white text-sm font-medium transition whitespace-nowrap flex items-center gap-1.5 disabled:opacity-60 motion-reduce:transform-none"
           >
             <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
             목록에서 찾기
@@ -404,7 +404,7 @@ function LlmSettingForm({
               type="button"
               disabled={isUpdating}
               onClick={() => setModel(opt.value)}
-              className="text-xs px-2 py-0.5 rounded bg-dark-100 hover:bg-dark-200 disabled:opacity-50 text-dark-800 font-mono transition select-none active:scale-[0.98] motion-reduce:transform-none"
+              className="text-xs px-2 py-0.5 rounded bg-dark-100 hover:bg-dark-200 disabled:opacity-50 text-dark-800 font-mono transition select-none motion-reduce:transform-none"
             >
               {opt.label}
             </button>
@@ -444,7 +444,7 @@ function LlmSettingForm({
               type="button"
               disabled={isUpdating}
               onClick={() => setThinkingLevel(opt.value)}
-              className={`text-xs px-2 py-0.5 rounded font-mono transition border disabled:opacity-50 select-none active:scale-[0.98] motion-reduce:transform-none ${
+              className={`text-xs px-2 py-0.5 rounded font-mono transition border disabled:opacity-50 select-none motion-reduce:transform-none ${
                 thinkingLevel === opt.value
                   ? 'bg-dark-900 text-white border-dark-900'
                   : 'bg-surface-50 hover:bg-surface-100 text-dark-700 border-dark-200'
@@ -466,13 +466,7 @@ function LlmSettingForm({
             <span className="tabular-nums">마지막 변경: {formatUpdatedAt(currentSetting?.updatedAt)}</span>
           )}
         </div>
-        <Button
-          type="submit"
-          variant="contained"
-          color="primary"
-          disabled={isUpdating}
-          className="active:scale-[0.98] motion-reduce:transform-none"
-        >
+        <Button type="submit" variant="contained" color="primary" disabled={isUpdating}>
           <span className="whitespace-nowrap">{isUpdating ? '저장 중...' : '설정 저장'}</span>
         </Button>
       </div>

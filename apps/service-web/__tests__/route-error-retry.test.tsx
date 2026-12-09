@@ -32,7 +32,6 @@ vi.mock('@darun/ui-layout', () => ({
 vi.mock('@darun/products-shell', async () => ({
   ...(await vi.importActual<typeof import('@darun/products-shell')>('@darun/products-shell')),
   ProductCard: ({ product }: { product: { name: string } }) => <article>{product.name}</article>,
-  getCategoryIcon: () => '',
 }));
 
 class SearchBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {

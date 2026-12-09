@@ -12,12 +12,12 @@ export default function Loading() {
   return (
     <Layout>
       <main className="flex w-full flex-col" aria-busy="true" aria-live="polite" aria-label={loadingText}>
-        <div className="relative overflow-hidden border-b border-dark-150/60 bg-gradient-to-b from-white via-surface-50 to-surface-100/40">
+        <div className="border-b border-border bg-background">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-24 left-1/2 -z-0 h-96 w-96 -translate-x-1/2 rounded-full bg-gradient-to-tr from-brown-100/30 via-surface-200/40 to-transparent blur-3xl motion-reduce:hidden"
           />
-          <ContentArea className="relative z-10 flex flex-col gap-4 pt-5 pb-6 sm:gap-5 sm:pt-6 sm:pb-7 md:pt-8 md:pb-8">
+          <ContentArea className="flex flex-col gap-4 pt-5 pb-6 sm:gap-5 sm:pt-6 sm:pb-7 md:pt-8 md:pb-8">
             <div className="flex items-center gap-1.5" aria-hidden="true">
               <Skeleton className="h-4 w-10 rounded-md" />
               <ChevronRight size={12} className="shrink-0 text-dark-400 stroke-[2.25] select-none" />

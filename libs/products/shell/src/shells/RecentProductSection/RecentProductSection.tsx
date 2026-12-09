@@ -10,11 +10,10 @@ export const RecentProductSection = () => {
   const locale = useLocale();
 
   return (
-    <SectionWrapper background="white" spacing="md" className="border-t border-dark-100/70">
+    <SectionWrapper background="white" spacing="md" className="border-t border-border">
       <div className="flex w-full flex-col gap-5 md:gap-6">
         <SectionHeader
           title={t('home.recent.title')}
-          subtitle={t('home.recent.description')}
           moreLink={
             <Link
               href={`/${locale}/recent`}

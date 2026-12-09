@@ -8,14 +8,7 @@ export const TranslateProductButton = bind(
   useTranslateProductButton,
   ({ translateProduct, loading, lastStatus, lastError, lastJobId }) => (
     <span className="inline-flex flex-col gap-1">
-      <Button
-        onClick={translateProduct}
-        variant="contained"
-        color="secondary"
-        size="sm"
-        disabled={loading}
-        className="active:scale-[0.98] motion-reduce:transform-none"
-      >
+      <Button onClick={translateProduct} variant="contained" color="secondary" size="sm" disabled={loading}>
         <span className="whitespace-nowrap">
           {loading
             ? '번역 생성 중...'

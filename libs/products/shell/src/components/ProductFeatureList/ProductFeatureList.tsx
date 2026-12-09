@@ -1,6 +1,6 @@
 'use client';
 
-import { EmptyState, Sparkles } from '@darun/ui';
+import { EmptyState } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { FeatureItem } from '../../uis';
@@ -18,11 +18,8 @@ function ProductFeatureListContent({ features }: Pick<ReturnType<typeof useProdu
 
   if (features.length === 0) {
     return (
-      <div
-        data-testid="product-features-empty"
-        className="rounded-card-lg border border-dashed border-border bg-muted/50"
-      >
-        <EmptyState size="sm" titleAs="p" icon={<Sparkles size={18} aria-hidden="true" />} title={t('empty')} />
+      <div data-testid="product-features-empty">
+        <EmptyState size="inline" title={t('empty')} />
       </div>
     );
   }

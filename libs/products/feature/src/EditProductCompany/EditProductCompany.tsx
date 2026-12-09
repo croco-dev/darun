@@ -118,23 +118,10 @@ const EditProductCompanyForm = bind(
         </div>
 
         <AdminActions>
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            onClick={handleCancel}
-            disabled={loading}
-            className="active:scale-[0.98] motion-reduce:transform-none"
-          >
+          <Button type="button" variant="contained" color="secondary" onClick={handleCancel} disabled={loading}>
             취소
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            disabled={isBusy}
-            className="active:scale-[0.98] motion-reduce:transform-none"
-          >
+          <Button type="submit" variant="contained" color="primary" disabled={isBusy}>
             {loading ? '저장 중...' : '저장'}
           </Button>
         </AdminActions>

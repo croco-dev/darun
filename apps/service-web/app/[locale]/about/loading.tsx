@@ -10,7 +10,7 @@ export default function Loading() {
   return (
     <Layout>
       <main
-        className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white"
+        className="flex min-h-[calc(100vh-4rem)] w-full flex-col"
         aria-busy="true"
         aria-live="polite"
         aria-label={t('loading')}

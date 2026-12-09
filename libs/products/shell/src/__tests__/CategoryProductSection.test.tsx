@@ -247,7 +247,7 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
         await act(async () => next.reject(new Error('temporary page failure')));
         expect(host.querySelectorAll('[role="group"] a')).toHaveLength(24);
         expect(host.querySelector('h1')?.textContent).toBe(locale === 'ko' ? '디자인' : 'Design');
-        expect(host.textContent).toContain(locale === 'ko' ? '25개 도구' : '25 tools');
+        expect(host.textContent).toContain(locale === 'ko' ? '서비스 25개' : '25 services');
         expect(host.querySelector('[role="alert"]')?.textContent).toContain(
           locale === 'ko' ? '다시 시도' : 'Please try again'
         );

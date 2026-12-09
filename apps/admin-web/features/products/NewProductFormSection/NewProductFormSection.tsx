@@ -123,15 +123,7 @@ export const NewProductFormSection = () => {
                   업로드 취소
                 </Button>
               ) : (
-                <Button
-                  as={Link}
-                  href="/products"
-                  variant="contained"
-                  color="secondary"
-                  size="md"
-                  disabled={loading}
-                  className="active:scale-[0.98] motion-reduce:transform-none"
-                >
+                <Button as={Link} href="/products" variant="contained" color="secondary" size="md" disabled={loading}>
                   <span className="whitespace-nowrap">취소</span>
                 </Button>
               )}
@@ -141,7 +133,6 @@ export const NewProductFormSection = () => {
                 variant="contained"
                 color="primary"
                 disabled={loading || candidates.status === 'loading'}
-                className="active:scale-[0.98] motion-reduce:transform-none"
               >
                 <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>
               </Button>

@@ -1,6 +1,6 @@
 'use client';
 
-import { EmptyState, Sparkles } from '@darun/ui';
+import { EmptyState } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductCard } from '../ProductCard';
@@ -20,11 +20,7 @@ function RecentProductListContent({
   const t = useTranslations('home');
 
   if (products.length === 0) {
-    return (
-      <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
-        <EmptyState size="sm" titleAs="p" icon={<Sparkles size={18} aria-hidden="true" />} title={t('recent.empty')} />
-      </div>
-    );
+    return <EmptyState size="inline" title={t('recent.empty')} />;
   }
 
   return (

@@ -152,19 +152,11 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 color="secondary"
                 size="md"
                 disabled={loading}
-                className="active:scale-[0.98] motion-reduce:transform-none"
               >
                 <span className="select-none whitespace-nowrap">취소</span>
               </Button>
             )}
-            <Button
-              type="submit"
-              size="md"
-              variant="contained"
-              color="primary"
-              disabled={loading || redactionPending}
-              className="active:scale-[0.98] motion-reduce:transform-none"
-            >
+            <Button type="submit" size="md" variant="contained" color="primary" disabled={loading || redactionPending}>
               <span className="select-none whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
             </Button>
           </AdminActions>

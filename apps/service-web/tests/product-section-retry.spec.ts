@@ -281,7 +281,7 @@ for (const [locale, width, groupName, labels] of [
     await expect
       .poll(() => officialIcon.evaluate(image => (image as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
-    await expect(links.nth(1).locator('span').first()).toHaveClass(/bg-white/);
+    await expect(links.nth(1).locator('span').first()).toHaveClass(/bg-background/);
     await expect(links.first()).toHaveAttribute('rel', 'noopener noreferrer');
     await links.first().focus();
     await page.keyboard.press('Tab');

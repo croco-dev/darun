@@ -1,5 +1,5 @@
 export { AlternativeProductSection } from './AlternativeProductSection';
-export { CategoryNavigationSection, getCategoryIcon } from './CategoryNavigationSection';
+export { CategoryNavigationSection } from './CategoryNavigationSection';
 export { CategoryNavigationSkeleton } from './CategoryNavigationSection/CategoryNavigationSkeleton';
 export { CategoryProductSection, TagProductSection } from './CategoryProductSection';
 export { MainHeroBanner } from './MainHeroBanner';

@@ -179,9 +179,8 @@ const config: Config = {
         '2xl': '0 24px 48px -12px rgba(0, 0, 0, 0.16)',
         '2xs': '0 1px 2px 0 rgba(0, 0, 0, 0.03)',
         xs: '0 1px 2px 0 rgba(0, 0, 0, 0.04), 0 1px 3px 0 rgba(0, 0, 0, 0.02)',
-        card: '0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 4px 16px -2px rgba(0, 0, 0, 0.04), inset 0 1px 0 0 rgba(255, 255, 255, 0.85)',
-        'card-hover':
-          '0 4px 12px -2px rgba(0, 0, 0, 0.04), 0 16px 32px -4px rgba(217, 144, 73, 0.09), 0 0 0 1px rgba(217, 144, 73, 0.12), inset 0 1px 0 0 rgba(255, 255, 255, 1)',
+        card: '0 1px 2px 0 rgba(0, 0, 0, 0.04)',
+        'card-hover': '0 6px 16px -6px rgba(0, 0, 0, 0.10)',
         button: '0 1px 2px 0 rgba(0, 0, 0, 0.04), 0 1px 3px -1px rgba(0, 0, 0, 0.03)',
         'button-hover': '0 3px 8px -1px rgba(0, 0, 0, 0.08), 0 1px 3px 0 rgba(0, 0, 0, 0.03)',
         elevated:

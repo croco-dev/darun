@@ -20,7 +20,6 @@ export const ProductDetailLinkSection = ({ slug }: ProductDetailLinkSectionProps
           variant="contained"
           color="secondary"
           size="sm"
-          className="active:scale-[0.98] motion-reduce:transform-none"
         >
           <span className="whitespace-nowrap">새 링크 추가</span>
         </Button>

@@ -7,8 +7,8 @@ type RankBadgeProps = {
 };
 
 const sizeStyles = {
-  sm: 'h-6 min-w-6 px-2 text-xs rounded-lg',
-  md: 'h-9 min-w-9 px-2 text-sm rounded-xl',
+  sm: 'min-w-5 text-sm',
+  md: 'min-w-7 text-base',
 } as const;
 
 export const RankBadge = ({ rank, size = 'sm' }: RankBadgeProps) => {
@@ -18,9 +18,9 @@ export const RankBadge = ({ rank, size = 'sm' }: RankBadgeProps) => {
       role="img"
       aria-label={locale === 'en' ? `Rank ${rank}` : `${rank}위`}
       className={cn(
-        'flex shrink-0 select-none items-center justify-center border font-bold tracking-tight tabular-nums',
+        'shrink-0 select-none text-right font-semibold tabular-nums',
         sizeStyles[size],
-        rank === 1 ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground'
+        rank <= 3 ? 'text-foreground' : 'text-muted-foreground'
       )}
     >
       {rank}

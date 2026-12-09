@@ -2,12 +2,11 @@
 
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { Breadcrumb, Button, SectionWrapper } from '@darun/ui';
+import { Breadcrumb, Button, EmptyState, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ProductCard } from '../../components';
-import { getCategoryIcon } from '../CategoryNavigationSection/CategoryNavigationSection';
 
 const PRODUCTS_BY_CATEGORY_QUERY = gql`
   query ProductsByCategoryOnSection($slug: String!, $locale: String!, $after: String) {
@@ -183,28 +182,24 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
   const products = page.edges.map(edge => edge.node);
   const isKorean = locale === 'ko';
   const categoryLabel = (isKorean ? category?.labelKo : category?.labelEn) ?? '';
-  const { label, subtitle, emptyLabel, emptyDescription, icon, discovery } =
+  const { label, emptyLabel, emptyDescription, discovery } =
     collection.kind === 'category'
       ? {
           label: categoryLabel,
-          subtitle: t('subtitle', { category: categoryLabel }),
           emptyLabel: t('empty'),
           emptyDescription: t('emptyDescription'),
-          icon: getCategoryIcon(collection.slug),
           discovery: collection.discovery,
         }
       : {
           label: collection.label,
-          subtitle: t('tagSubtitle', { tag: collection.label }),
           emptyLabel: t('tagEmpty'),
           emptyDescription: t('tagEmptyDescription'),
-          icon: '#',
           discovery: undefined,
         };
   const source = collection.kind;
   const formattedCount = page.totalCount.toLocaleString(locale);
-  const englishCount = `${formattedCount} ${page.totalCount === 1 ? 'tool' : 'tools'}`;
-  const countLabel = isKorean ? `${formattedCount}개 도구` : englishCount;
+  const englishCount = `${formattedCount} ${page.totalCount === 1 ? 'service' : 'services'}`;
+  const countLabel = isKorean ? `서비스 ${formattedCount}개` : englishCount;
   const loadingLabel = isKorean ? '불러오는 중…' : 'Loading…';
   const loadMoreLabel = isKorean ? '더 보기' : 'Load more';
 
@@ -220,63 +215,30 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
           ]}
         />
 
-        <div className="flex items-start gap-4 sm:gap-5">
-          <div className="flex h-12 w-12 shrink-0 select-none items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 shadow-2xs sm:h-14 sm:w-14">
-            <span aria-hidden="true" className="text-2xl leading-none sm:text-3xl">
-              {icon}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground [overflow-wrap:anywhere] [word-break:keep-all] sm:text-3xl">
+            {label}
+          </h1>
+          {products.length > 0 && (
+            <span role="status" aria-live="polite" className="text-sm tabular-nums text-muted-foreground">
+              {countLabel}
             </span>
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 [overflow-wrap:anywhere] [word-break:keep-all] sm:text-3xl">
-                {label}
-              </h1>
-              {products.length > 0 && (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  className="inline-flex select-none whitespace-nowrap items-center rounded-lg border border-dark-150/80 bg-surface-100 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-dark-700 shadow-2xs"
-                >
-                  {countLabel}
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-dark-600 [overflow-wrap:anywhere] [word-break:keep-all] sm:text-base">
-              {subtitle}
-            </p>
-          </div>
+          )}
         </div>
 
         {products.length > 0 && discovery}
         {products.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-dark-200/80 bg-surface-50/50 px-6 py-14 text-center sm:py-16">
-            <div
-              aria-hidden="true"
-              className="mb-3.5 flex h-14 w-14 shrink-0 select-none items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-2xl leading-none shadow-2xs"
-            >
-              {icon}
-            </div>
-            <p className="text-base font-extrabold text-dark-900 break-words [word-break:keep-all] sm:text-lg">
-              {emptyLabel}
-            </p>
-            <p className="mt-1 max-w-sm text-sm text-dark-600 break-words [word-break:keep-all]">{emptyDescription}</p>
-            <div className="mt-5">
-              <Link
-                href={`/${locale}/search/product`}
-                className="group inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-              >
-                <Button
-                  as="span"
-                  variant="shadow"
-                  color="primary"
-                  size="md"
-                  className="active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none"
-                >
-                  <span className="select-none whitespace-nowrap">{t('browseAll')}</span>
-                </Button>
-              </Link>
-            </div>
-          </div>
+          <EmptyState
+            titleAs="p"
+            title={emptyLabel}
+            description={emptyDescription}
+            action={
+              <Button as={Link} href={`/${locale}/search/product`} variant="contained" color="secondary" size="md">
+                {t('browseAll')}
+              </Button>
+            }
+            className="rounded-card bg-muted"
+          />
         ) : (
           <div
             role="group"

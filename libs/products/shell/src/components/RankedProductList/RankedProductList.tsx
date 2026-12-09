@@ -1,7 +1,7 @@
 'use client';
 
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { Button, EmptyState, TrendingUp } from '@darun/ui';
+import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
@@ -15,9 +15,8 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
 
   if (products.length === 0) {
     return (
-      <div data-testid="ranking-empty" className="rounded-card-lg border border-dashed border-border bg-muted/50">
+      <div data-testid="ranking-empty">
         <EmptyState
-          icon={<TrendingUp size={20} className="shrink-0" aria-hidden="true" />}
           title={t('empty.title')}
           titleAs="p"
           description={t('empty.description')}
@@ -43,7 +42,7 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
         return (
           <div
             key={product.id}
-            className={`group ${productCardClassName} transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-border-strong hover:shadow-card-hover has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 active:translate-y-0 motion-reduce:transform-none motion-reduce:transition-none`}
+            className={`group ${productCardClassName} transition-colors duration-150 hover:border-border-strong hover:bg-muted/40 has-[a:focus-visible]:border-border-strong has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 motion-reduce:transition-none`}
           >
             <Link
               href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}

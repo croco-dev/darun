@@ -32,12 +32,9 @@ function ScrollToTopButton() {
       aria-hidden={!visible}
       aria-label={locale === 'ko' ? '맨 위로 이동' : 'Scroll to top'}
       title={locale === 'ko' ? '맨 위로 이동' : 'Scroll to top'}
-      className={`group fixed bottom-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))] right-[max(1.5rem,env(safe-area-inset-right,1.5rem))] z-40 flex h-10 w-10 items-center justify-center rounded-full border border-dark-150/90 bg-white/90 text-dark-700 shadow-elevated backdrop-blur-md transition-all duration-300 hover:border-dark-300 hover:bg-white hover:text-dark-950 hover:shadow-card-hover active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2 ${visible ? 'pointer-events-auto translate-y-0 opacity-100' : 'pointer-events-none translate-y-3 opacity-0'}`}
+      className={`fixed bottom-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))] right-[max(1.5rem,env(safe-area-inset-right,1.5rem))] z-40 flex h-10 w-10 items-center justify-center rounded-full border border-border-strong bg-background text-foreground shadow-dropdown transition-[opacity,background-color] duration-200 hover:bg-muted motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 ${visible ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'}`}
     >
-      <ArrowUp
-        size={18}
-        className="stroke-[2.25] transition-transform duration-200 ease-out group-hover:-translate-y-0.5 motion-reduce:transform-none"
-      />
+      <ArrowUp size={18} className="stroke-[2.25]" />
     </button>
   );
 }
@@ -48,7 +45,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const skipToContentText = t('skipToContent');
 
   return (
-    <div className="flex min-h-dvh flex-col bg-surface-50">
+    <div className="flex min-h-dvh flex-col bg-background">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-dark-900 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-md focus:ring-2 focus:ring-dark-900/60"
@@ -59,7 +56,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div id="main-content" tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
         {locale === 'en' && (
           <ContentArea className="py-2">
-            <p className="text-xs text-dark-600">{t('originalContentNotice')}</p>
+            <p className="text-xs text-muted-foreground">{t('originalContentNotice')}</p>
           </ContentArea>
         )}
         {children}

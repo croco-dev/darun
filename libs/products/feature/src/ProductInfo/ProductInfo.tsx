@@ -46,13 +46,7 @@ export const ProductInfo = bind(useProductInfo, ({ name, logoUrl, summary, slug,
         title="서비스 정보를 불러오지 못했습니다."
         error={error}
         action={
-          <Button
-            type="button"
-            onClick={() => refetch()}
-            variant="contained"
-            color="primary"
-            className="active:scale-[0.98] motion-reduce:transform-none select-none"
-          >
+          <Button type="button" onClick={() => refetch()} variant="contained" color="primary" className="select-none">
             다시 시도
           </Button>
         }

@@ -87,7 +87,7 @@ export const ProductUserAction = bind(
           aria-pressed={voted}
           aria-busy={loading || undefined}
           title={voteLabel}
-          className={`group h-10 gap-2 px-3.5 sm:h-11 sm:px-4 ${voted ? 'cursor-default active:scale-100' : ''}`}
+          className={`group h-10 gap-2 px-3.5 sm:h-11 sm:px-4 ${voted ? 'cursor-default' : ''}`}
         >
           {loading ? (
             <span
@@ -127,21 +127,21 @@ export const ProductUserAction = bind(
           aria-label={copyLabel}
           aria-disabled={copyStatus === 'pending'}
           title={copyLabel}
-          className="group flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center p-0 transition-all duration-150 active:scale-[0.98] border-dark-150 bg-white text-dark-800 shadow-button hover:border-dark-300 hover:bg-surface-100 hover:text-dark-950 hover:shadow-button-hover motion-reduce:transform-none motion-reduce:transition-none"
+          className="group flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center p-0"
         >
           <div className="flex items-center justify-center">
             {copied ? (
-              <Check size={16} className="text-leaf-600 stroke-[2.25] shrink-0" aria-hidden="true" />
+              <Check size={16} className="text-success stroke-[2.25] shrink-0" aria-hidden="true" />
             ) : (
               <Copy
                 size={16}
                 aria-hidden="true"
-                className="text-dark-500 stroke-[2] shrink-0 transition-colors duration-150 group-hover:text-dark-900"
+                className="text-muted-foreground stroke-[2] shrink-0 transition-colors duration-150 group-hover:text-foreground"
               />
             )}
           </div>
         </Button>
-        <output className={copyStatus === 'failed' ? 'basis-full max-w-xs text-sm text-cherry-700' : 'sr-only'}>
+        <output className={copyStatus === 'failed' ? 'basis-full max-w-xs text-sm text-destructive' : 'sr-only'}>
           {copyStatus === 'failed' && <span key={copyAttempt}>{t('copyFailed')}</span>}
         </output>
       </div>

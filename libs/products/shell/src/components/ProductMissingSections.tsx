@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, EmptyState, Info } from '@darun/ui';
+import { EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -54,21 +54,20 @@ export function ProductMissingSectionsNotice() {
   if (missing.length === 0) return null;
 
   return (
-    <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
-      <EmptyState
-        size="sm"
-        titleAs="p"
-        icon={<Info size={18} aria-hidden="true" />}
-        title={t('missing.title')}
-        description={missing.map(id => sectionTitles[id]).join(' · ')}
-        action={
-          missing.includes('alternatives') && (
-            <Button as={Link} href={`/${locale}/search/product`} variant="shadow" color="secondary" size="sm">
-              {tAlternative('empty.button')}
-            </Button>
-          )
-        }
-      />
-    </div>
+    <EmptyState
+      size="inline"
+      title={`${t('missing.title')}: ${missing.map(id => sectionTitles[id]).join(' · ')}`}
+      action={
+        missing.includes('alternatives') && (
+          <Link
+            href={`/${locale}/search/product`}
+            className="text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
+          >
+            {tAlternative('empty.button')}
+          </Link>
+        )
+      }
+      className="border-t border-border pt-6"
+    />
   );
 }

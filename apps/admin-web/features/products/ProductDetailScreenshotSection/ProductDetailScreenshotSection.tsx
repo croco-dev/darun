@@ -559,25 +559,10 @@ function ScreenshotMetadataEditor({
         </div>
       </fieldset>
       <div className="flex items-center gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          variant="contained"
-          color="primary"
-          disabled={isSubmitDisabled}
-          className="active:scale-[0.98] motion-reduce:transform-none"
-        >
+        <Button type="submit" size="sm" variant="contained" color="primary" disabled={isSubmitDisabled}>
           {isSaving ? '저장 중...' : '저장'}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="text"
-          color="primary"
-          onClick={onClose}
-          disabled={isSaving}
-          className="active:scale-[0.98] motion-reduce:transform-none"
-        >
+        <Button type="button" size="sm" variant="text" color="primary" onClick={onClose} disabled={isSaving}>
           취소
         </Button>
       </div>
@@ -855,7 +840,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
             variant="contained"
             color="secondary"
             size="sm"
-            className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+            className="flex items-center gap-1.5 motion-reduce:transform-none"
           >
             <Plus size={16} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">스크린샷 추가</span>
@@ -914,13 +899,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           <AdminErrorState
             error={error}
             action={
-              <Button
-                type="button"
-                onClick={() => void refreshScreenshots()}
-                variant="contained"
-                color="secondary"
-                className="active:scale-[0.98] motion-reduce:transform-none"
-              >
+              <Button type="button" onClick={() => void refreshScreenshots()} variant="contained" color="secondary">
                 다시 시도
               </Button>
             }
@@ -939,7 +918,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                 variant="contained"
                 color="secondary"
                 size="sm"
-                className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+                className="flex items-center gap-1.5 motion-reduce:transform-none"
               >
                 <Plus size={16} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">스크린샷 추가</span>
@@ -980,7 +959,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                       type="button"
                       onClick={() => void toggleMetadataEditor(screenshot)}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
                       title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
                       aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
                       aria-expanded={editingId === screenshot.id}
@@ -991,7 +970,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                       type="button"
                       onClick={() => setPendingDelete({ id: screenshot.id, slug })}
                       disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
                       title={deletingId === screenshot.id ? '삭제 중...' : '스크린샷 삭제'}
                       aria-label={deletingId === screenshot.id ? '삭제 중' : '스크린샷 삭제'}
                     >

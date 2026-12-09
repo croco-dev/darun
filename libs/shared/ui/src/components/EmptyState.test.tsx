@@ -31,4 +31,15 @@ describe('EmptyState', () => {
 
     expect(container.querySelector('[aria-hidden="true"]')).toContainElement(screen.getByTestId('icon'));
   });
+
+  it('renders an inline empty state as one quiet left-aligned line without a heading', () => {
+    const { container } = render(<EmptyState size="inline" title="등록된 정보가 없습니다." />);
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    const title = screen.getByText('등록된 정보가 없습니다.');
+    expect(title.tagName).toBe('P');
+    expect(title.className).toContain('text-muted-foreground');
+    expect(container.firstElementChild?.className).toContain('text-left');
+    expect(container.firstElementChild?.className).not.toContain('text-center');
+  });
 });

@@ -9,7 +9,7 @@ export const ProductListRefreshButton = bind(useProductListRefreshButton, ({ ref
     onClick={refresh}
     variant="contained"
     color="secondary"
-    className="gap-2 active:scale-[0.98] motion-reduce:transform-none"
+    className="gap-2 motion-reduce:transform-none"
     disabled={isRefreshing}
   >
     <span className="whitespace-nowrap">{isRefreshing ? '불러오는 중...' : '새로고침'}</span>

@@ -18,7 +18,7 @@ export function DetailError({ title, onRetry }: { title: string; onRetry: () => 
             color="primary"
             size="sm"
             onClick={onRetry}
-            className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
+            className="min-h-11 motion-reduce:transform-none"
           >
             <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">다시 시도</span>

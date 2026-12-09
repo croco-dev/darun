@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Chip, ExternalLink } from '@darun/ui';
+import { Button, Chip, ExternalLink, LogoImage } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { Suspense, useLayoutEffect, useRef, useState } from 'react';
@@ -138,7 +138,7 @@ const View = ({
             variant="contained"
             color="primary"
             size="md"
-            className="min-h-11 w-full active:scale-[0.98] motion-reduce:transform-none"
+            className="min-h-11 w-full motion-reduce:transform-none"
           >
             <span className="whitespace-nowrap">이 서비스의 화면 모두 보기</span>
           </Button>
@@ -175,10 +175,15 @@ const View = ({
       <div className={visualContainerClassName('flex flex-col gap-5')}>
         <header className="flex min-w-0 flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <img
-              src={product.logoUrl || '/images/default-product-icon.svg'}
+            <LogoImage
+              src={product.logoUrl}
+              fallbackSrc="/images/default-product-icon.svg"
+              fallbackLabel={product.name}
               alt=""
-              className="h-11 w-11 shrink-0 rounded-xl border border-border bg-muted object-cover"
+              aria-hidden
+              width={44}
+              height={44}
+              className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-black/[0.06]"
             />
             <div className="flex min-w-0 flex-col gap-1">
               <Link

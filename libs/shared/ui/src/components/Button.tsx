@@ -4,14 +4,14 @@ import { ButtonHTMLAttributes, ElementType, ReactNode } from 'react';
 import { cn, focusRingClassName } from '../lib/utils';
 
 const buttonVariants = cva(
-  `inline-flex h-fit w-fit items-center justify-center rounded-xl border text-sm font-semibold tracking-tight transition-all duration-200 ease-out ${focusRingClassName} active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transform-none motion-reduce:transition-none no-underline hover:no-underline select-none`,
+  `inline-flex h-fit w-fit items-center justify-center rounded-xl border text-sm font-semibold tracking-tight transition-colors duration-150 ${focusRingClassName} disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none no-underline hover:no-underline select-none`,
   {
     variants: {
       variant: {
         base: '',
         contained: '',
         text: 'border-transparent bg-transparent shadow-none',
-        shadow: 'shadow-button hover:shadow-button-hover',
+        shadow: '',
       },
       size: {
         sm: 'px-3 py-2',
@@ -89,13 +89,13 @@ const buttonVariants = cva(
         variant: 'shadow',
         color: 'primary',
         className:
-          'border-dark-800 bg-dark-900 text-white visited:text-white shadow-button hover:bg-dark-800 hover:border-dark-700 hover:shadow-button-hover active:bg-dark-950',
+          'border-dark-900 bg-dark-900 text-white visited:text-white hover:bg-dark-800 hover:border-dark-800 active:bg-dark-950',
       },
       {
         variant: 'shadow',
         color: 'secondary',
         className:
-          'border-dark-150/90 bg-white text-dark-900 visited:text-dark-900 shadow-button hover:bg-surface-100 hover:border-dark-300 hover:shadow-button-hover active:bg-dark-100',
+          'border-border-strong bg-background text-foreground visited:text-foreground hover:bg-muted active:bg-dark-100',
       },
     ],
     defaultVariants: {

@@ -4,7 +4,7 @@ import { useSuspenseQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
 import { ProductCard, ProductSectionContent } from '@darun/products-shell';
 import { CompactTrendingPreviewForSearchProductListDocument } from '@darun/provider-graphql';
-import { EmptyState, TrendingUp } from '@darun/ui';
+import { EmptyState } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense, useId, type ReactNode } from 'react';
 
@@ -43,14 +43,7 @@ function TrendingProducts({ requestId }: { requestId: string }) {
   if (products.length === 0) {
     return (
       <div data-testid="trending-preview">
-        <div className="rounded-card-lg border border-dashed border-border bg-muted/50">
-          <EmptyState
-            size="sm"
-            titleAs="p"
-            icon={<TrendingUp size={18} aria-hidden="true" />}
-            title={t('page.trendingEmpty')}
-          />
-        </div>
+        <EmptyState size="inline" title={t('page.trendingEmpty')} />
       </div>
     );
   }

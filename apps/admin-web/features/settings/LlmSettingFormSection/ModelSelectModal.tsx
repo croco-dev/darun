@@ -250,7 +250,7 @@ export function ModelSelectModal({
               type="button"
               onClick={() => void fetchModels()}
               disabled={isLoading}
-              className="flex items-center gap-1 text-dark-700 hover:text-dark-900 font-medium px-2 py-0.5 rounded hover:bg-dark-200 transition disabled:opacity-50 select-none active:scale-95 motion-reduce:transform-none"
+              className="flex items-center gap-1 text-dark-700 hover:text-dark-900 font-medium px-2 py-0.5 rounded hover:bg-dark-200 transition disabled:opacity-50 select-none motion-reduce:transform-none"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
@@ -259,8 +259,8 @@ export function ModelSelectModal({
               새로고침
             </button>
           </div>
-          <div className="flex items-start gap-1.5 text-xs text-yellow-800 bg-yellow-50 p-2 rounded-lg border border-yellow-200">
-            <Zap className="w-4 h-4 text-yellow-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-1.5 text-xs text-warning bg-warning-subtle p-2 rounded-lg border border-warning-border">
+            <Zap className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               <strong>30초 타임아웃 방지 팁:</strong> 거대 무료 모델(`:free`)이나 추론 모델은 대기열 및 생각 시간으로
               인해 번역 요청 시 20~30초 제한을 초과하기 쉽습니다. 빠른 속도(2~5초)를 지원하는{' '}
@@ -305,7 +305,7 @@ export function ModelSelectModal({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`min-h-[32px] inline-flex items-center text-xs px-2.5 py-1 rounded-full border transition font-medium select-none active:scale-95 motion-reduce:transform-none ${
+                className={`min-h-[32px] inline-flex items-center text-xs px-2.5 py-1 rounded-full border transition font-medium select-none motion-reduce:transform-none ${
                   isSelected
                     ? 'bg-dark-900 text-white border-dark-900'
                     : 'bg-white hover:bg-surface-100 text-dark-700 border-dark-200'
@@ -346,15 +346,15 @@ export function ModelSelectModal({
 
         {/* Error View */}
         {error && (
-          <div className="p-4 bg-cherry-50 border border-cherry-200 rounded-xl text-cherry-800 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-cherry-600 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="p-4 bg-destructive-subtle border border-destructive-border rounded-xl text-destructive flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" aria-hidden="true" />
             <div className="flex-1">
               <div className="text-sm font-semibold">모델 목록 조회 실패</div>
-              <div className="text-xs text-cherry-700 mt-0.5">{error}</div>
+              <div className="text-xs text-destructive mt-0.5">{error}</div>
               <button
                 type="button"
                 onClick={() => void fetchModels()}
-                className="mt-2 text-xs font-medium text-cherry-900 bg-cherry-100 hover:bg-cherry-200 px-2.5 py-1 rounded transition active:scale-95 motion-reduce:transform-none"
+                className="mt-2 text-xs font-medium text-destructive bg-background hover:bg-destructive-subtle border border-destructive-border px-2.5 py-1 rounded transition motion-reduce:transform-none"
               >
                 다시 시도
               </button>
@@ -397,7 +397,7 @@ export function ModelSelectModal({
                     key={model.id}
                     type="button"
                     onClick={() => handleSelect(model.id)}
-                    className={`w-full text-left p-3 rounded-xl border transition flex flex-col gap-1.5 group active:scale-[0.99] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 ${
+                    className={`w-full text-left p-3 rounded-xl border transition flex flex-col gap-1.5 group motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 ${
                       isCurrent
                         ? 'border-dark-900 bg-surface-50/70 ring-2 ring-dark-900/10'
                         : 'border-dark-200 bg-white hover:border-dark-400 hover:bg-surface-100/40'
@@ -411,9 +411,9 @@ export function ModelSelectModal({
                         <span
                           className={`text-xs font-medium px-1.5 py-0.5 rounded border select-none whitespace-nowrap ${
                             structuredOutputSupport === 'supported'
-                              ? 'bg-leaf-50 text-leaf-700 border-leaf-200'
+                              ? 'bg-success-subtle text-success border-success-border'
                               : structuredOutputSupport === 'unsupported'
-                                ? 'bg-cherry-50 text-cherry-800 border-cherry-200'
+                                ? 'bg-destructive-subtle text-destructive border-destructive-border'
                                 : 'bg-dark-100 text-dark-600 border-dark-200'
                           }`}
                         >
@@ -430,7 +430,7 @@ export function ModelSelectModal({
                           </span>
                         )}
                         {isFree && (
-                          <span className="text-2xs font-medium px-1.5 py-0.5 rounded bg-leaf-50 text-leaf-700 border border-leaf-200 select-none whitespace-nowrap">
+                          <span className="text-2xs font-medium px-1.5 py-0.5 rounded bg-success-subtle text-success border border-success-border select-none whitespace-nowrap">
                             FREE
                           </span>
                         )}
@@ -441,7 +441,7 @@ export function ModelSelectModal({
                         )}
                       </div>
                       {isCurrent && (
-                        <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-leaf-600 select-none whitespace-nowrap">
+                        <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-success select-none whitespace-nowrap">
                           <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                           선택됨
                         </span>
@@ -449,7 +449,7 @@ export function ModelSelectModal({
                     </div>
 
                     {structuredOutputSupport !== 'supported' && (
-                      <div className="text-sm text-cherry-800 leading-relaxed">
+                      <div className="text-sm text-destructive leading-relaxed">
                         {structuredOutputSupport === 'unsupported'
                           ? '서비스 소개 자동 작성·검수에 필요한 구조화 응답을 지원하지 않습니다.'
                           : '지원 정보가 없어 서비스 소개 자동 작성·검수에 사용할 수 있는지 확인이 필요합니다.'}

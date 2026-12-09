@@ -19,7 +19,7 @@ it('renders sanitized sections on the server without browser globals', () => {
     />
   );
 
-  expect(html).toContain('border-leaf-200/90');
+  expect(html).toContain('data-highlight="recommend"');
   expect(html).toContain(list);
   expect(html).toContain('</ul></div></div><div><p>Outside</p>');
   expect(html).not.toContain('<script>');

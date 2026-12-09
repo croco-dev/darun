@@ -12,8 +12,8 @@ import {
   TranslationJobRowOnAdminFragmentDoc,
   useFragment as readJobRows,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
-import { AlertCircle, CheckCircle2, Clock, Copy, Globe, Info, RefreshCw, RotateCw, Sparkles } from '@darun/ui';
+import { Button, Chip, type ChipColor } from '@darun/ui';
+import { Copy, Info, RefreshCw, RotateCw } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminModal, AdminPanel } from '@darun/ui-admin';
 import { Link, usePathname, useRouter } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
@@ -157,50 +157,21 @@ function formatDuration(createdAt?: string | Date | null, updatedAt?: string | D
   return `${diffMin}분 ${remainSec}초`;
 }
 
+const STATUS_BADGES: Record<string, { label: string; color: ChipColor }> = {
+  pending: { label: '대기 중', color: 'warning' },
+  in_progress: { label: '진행 중', color: 'info' },
+  completed: { label: '완료', color: 'success' },
+  failed: { label: '실패', color: 'danger' },
+  superseded: { label: '폐기', color: 'outlineGray' },
+};
+
 function StatusBadge({ status }: { status: string }) {
-  switch (status) {
-    case 'pending':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap bg-yellow-50 text-yellow-700 border border-yellow-200">
-          <Clock size={12} className="shrink-0" aria-hidden="true" />
-          대기 중
-        </span>
-      );
-    case 'in_progress':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap bg-brown-50 text-brown-700 border border-brown-200 animate-pulse motion-reduce:animate-none">
-          <RotateCw size={12} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          진행 중
-        </span>
-      );
-    case 'completed':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap bg-leaf-50 text-leaf-700 border border-leaf-200">
-          <CheckCircle2 size={12} className="shrink-0" aria-hidden="true" />
-          완료
-        </span>
-      );
-    case 'failed':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap bg-cherry-50 text-cherry-700 border border-cherry-200">
-          <AlertCircle size={12} className="shrink-0" aria-hidden="true" />
-          실패
-        </span>
-      );
-    case 'superseded':
-      return (
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap bg-surface-100 text-dark-600 border border-dark-200">
-          <Info size={12} className="shrink-0" aria-hidden="true" />
-          폐기
-        </span>
-      );
-    default:
-      return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-dark-100 text-dark-700">
-          {status}
-        </span>
-      );
-  }
+  const badge = STATUS_BADGES[status];
+  return (
+    <Chip variant="circle" color={badge?.color ?? 'outlineGray'} className="whitespace-nowrap">
+      {badge?.label ?? status}
+    </Chip>
+  );
 }
 
 export function LlmJobListSection() {
@@ -454,7 +425,7 @@ export function LlmJobListSection() {
                   key={typeFilter.value}
                   type="button"
                   onClick={() => setJobTypeFilter(typeFilter.value)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer select-none active:scale-95 motion-reduce:transform-none ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer select-none motion-reduce:transform-none ${
                     isActive ? 'bg-white text-dark-900 shadow-xs' : 'text-dark-500 hover:text-dark-800'
                   }`}
                 >
@@ -475,7 +446,7 @@ export function LlmJobListSection() {
                   key={filter.value}
                   type="button"
                   onClick={() => setStatusFilter(filter.value)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer select-none active:scale-95 motion-reduce:transform-none ${
+                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer select-none motion-reduce:transform-none ${
                     isActive
                       ? 'bg-dark-900 text-white font-semibold shadow-xs'
                       : 'text-dark-600 hover:bg-surface-100 hover:text-dark-900'
@@ -490,7 +461,7 @@ export function LlmJobListSection() {
 
         <div className="flex items-center gap-2">
           {hasActiveJobs && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brown-600 bg-brown-50 px-2.5 py-1 rounded-full border border-brown-200 select-none whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground select-none whitespace-nowrap">
               <RotateCw size={12} className="animate-spin shrink-0 motion-reduce:animate-none" aria-hidden="true" />
               실시간 갱신 중
             </span>
@@ -500,7 +471,7 @@ export function LlmJobListSection() {
             variant="base"
             color="secondary"
             onClick={() => void refetchAll()}
-            className="flex items-center gap-1.5 py-1.5 px-3 text-xs active:scale-[0.98] motion-reduce:transform-none"
+            className="flex items-center gap-1.5 py-1.5 px-3 text-xs motion-reduce:transform-none"
           >
             <RefreshCw
               size={13}
@@ -540,53 +511,53 @@ export function LlmJobListSection() {
         <AdminPanel className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse table-fixed">
-              <thead className="bg-surface-100">
+              <thead>
                 <tr>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 w-24 whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-24 whitespace-nowrap"
                   >
                     작업 ID
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 w-36 whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-36 whitespace-nowrap"
                   >
                     작업 유형
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 w-36 whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-36 whitespace-nowrap"
                   >
                     대상 엔티티
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 w-28 whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-28 whitespace-nowrap"
                   >
                     상태
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 w-44 whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-44 whitespace-nowrap"
                   >
                     LLM 모델
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 min-w-[200px] whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground min-w-[200px] whitespace-nowrap"
                   >
                     메시지 / 에러
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 w-36 whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-36 whitespace-nowrap"
                   >
                     요청 일시
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-r border-dark-200 px-4 py-3 text-left text-xs font-semibold text-dark-700 w-24 whitespace-nowrap"
+                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-24 whitespace-nowrap"
                   >
                     소요 시간
                   </th>
@@ -599,19 +570,17 @@ export function LlmJobListSection() {
                 </tr>
               </thead>
               <tbody>
-                {jobs.map((job, index) => {
+                {jobs.map(job => {
                   const isRetrying = retryingKeys.has(`${job.jobType}:${job.id}`);
                   const hasError = job.status !== 'completed' && Boolean(job.error);
 
                   return (
                     <tr
                       key={`${job.jobType}-${job.id}`}
-                      className={`border-b border-dark-200 transition hover:bg-surface-50 ${
-                        index % 2 === 0 ? 'bg-white' : 'bg-surface-100/40'
-                      }`}
+                      className="border-b border-border transition-colors last:border-b-0 hover:bg-muted/60"
                     >
                       {/* ID */}
-                      <td className="border-r border-dark-200 px-4 py-3 text-xs font-mono text-dark-800 tabular-nums">
+                      <td className="px-4 py-3 text-xs font-mono text-dark-800 tabular-nums">
                         <div className="flex items-center gap-1" title={job.id}>
                           <span>{job.id.slice(0, 8)}</span>
                           <button
@@ -627,19 +596,14 @@ export function LlmJobListSection() {
                       </td>
 
                       {/* Type */}
-                      <td className="border-r border-dark-200 px-4 py-3 text-xs text-dark-800 font-medium">
+                      <td className="px-4 py-3 text-xs text-dark-800 font-medium">
                         <div className="flex items-center gap-1.5">
-                          {job.jobType === 'translation' ? (
-                            <Globe size={13} className="text-leaf-700 shrink-0" />
-                          ) : (
-                            <Sparkles size={13} className="text-yellow-600 shrink-0" />
-                          )}
                           <span className="truncate">{job.jobTypeLabel}</span>
                         </div>
                       </td>
 
                       {/* Entity ID */}
-                      <td className="border-r border-dark-200 px-4 py-3 text-xs font-mono text-dark-600 truncate">
+                      <td className="px-4 py-3 text-xs font-mono text-dark-600 truncate">
                         <div className="flex items-center gap-1" title={`${job.entityType}: ${job.entityId}`}>
                           <span className="truncate">{job.entityId}</span>
                           <button
@@ -655,20 +619,17 @@ export function LlmJobListSection() {
                       </td>
 
                       {/* Status */}
-                      <td className="border-r border-dark-200 px-4 py-3 text-xs">
+                      <td className="px-4 py-3 text-xs">
                         <StatusBadge status={job.status} />
                       </td>
 
                       {/* LLM Model */}
-                      <td
-                        className="border-r border-dark-200 px-4 py-3 text-xs font-mono text-dark-600 truncate"
-                        title={job.model ?? undefined}
-                      >
+                      <td className="px-4 py-3 text-xs font-mono text-dark-600 truncate" title={job.model ?? undefined}>
                         <span className="truncate">{job.model || '-'}</span>
                       </td>
 
                       {/* Message / Error */}
-                      <td className="border-r border-dark-200 px-4 py-3 text-xs">
+                      <td className="px-4 py-3 text-xs">
                         {job.status === 'superseded' ? (
                           <span className="text-dark-600 line-clamp-2">
                             원문 변경으로 폐기됨 · {job.message || '해당 상품에서 다시 생성해 주세요.'}
@@ -700,12 +661,12 @@ export function LlmJobListSection() {
                       </td>
 
                       {/* Requested At (KST) */}
-                      <td className="border-r border-dark-200 px-4 py-3 text-xs text-dark-600 whitespace-nowrap tabular-nums">
+                      <td className="px-4 py-3 text-xs text-dark-600 whitespace-nowrap tabular-nums">
                         {formatKst(job.createdAt)}
                       </td>
 
                       {/* Duration */}
-                      <td className="border-r border-dark-200 px-4 py-3 text-xs text-dark-600 whitespace-nowrap font-mono tabular-nums">
+                      <td className="px-4 py-3 text-xs text-dark-600 whitespace-nowrap font-mono tabular-nums">
                         {formatDuration(job.createdAt, job.updatedAt)}
                       </td>
 
@@ -728,7 +689,7 @@ export function LlmJobListSection() {
                             color="secondary"
                             onClick={() => void handleRetry(job)}
                             disabled={isRetrying}
-                            className="inline-flex items-center gap-1 py-1 px-2.5 text-xs text-cherry-700 border-cherry-200 hover:bg-cherry-50 hover:border-cherry-300 font-semibold active:scale-[0.98] motion-reduce:transform-none"
+                            className="inline-flex items-center gap-1 py-1 px-2.5 text-xs font-semibold"
                           >
                             <RotateCw
                               size={11}
@@ -764,7 +725,6 @@ export function LlmJobListSection() {
               size="sm"
               onClick={() => void loadMore()}
               disabled={translationLoading || descriptionLoading}
-              className="active:scale-[0.98] motion-reduce:transform-none"
             >
               <span className="whitespace-nowrap">더 보기 (+100건)</span>
             </Button>
@@ -804,7 +764,7 @@ export function LlmJobListSection() {
 
             <div className="flex flex-col gap-1.5">
               <span className="text-xs font-semibold text-dark-700">에러 메시지</span>
-              <pre className="p-3 bg-cherry-50/60 border border-cherry-200 rounded-lg text-xs text-cherry-800 font-mono whitespace-pre-wrap break-all max-h-64 overflow-y-auto">
+              <pre className="p-3 bg-muted border border-border rounded-lg text-xs text-foreground font-mono whitespace-pre-wrap break-all max-h-64 overflow-y-auto">
                 {selectedErrorJob.error || '에러 내용이 없습니다.'}
               </pre>
             </div>
@@ -830,7 +790,7 @@ export function LlmJobListSection() {
                 color="secondary"
                 size="sm"
                 onClick={() => copyToClipboard(selectedErrorJob.error || '', '에러 내용이')}
-                className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+                className="flex items-center gap-1.5 motion-reduce:transform-none"
               >
                 <Copy size={13} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">에러 복사</span>
@@ -843,7 +803,6 @@ export function LlmJobListSection() {
                   color="secondary"
                   size="sm"
                   onClick={() => setSelectedErrorJob(null)}
-                  className="active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="whitespace-nowrap">닫기</span>
                 </Button>
@@ -859,7 +818,7 @@ export function LlmJobListSection() {
                       setSelectedErrorJob(null);
                       void handleRetry(job);
                     }}
-                    className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+                    className="flex items-center gap-1.5 motion-reduce:transform-none"
                   >
                     <RotateCw size={13} className="shrink-0" aria-hidden="true" />
                     <span className="whitespace-nowrap">지금 재시도</span>

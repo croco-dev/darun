@@ -17,7 +17,7 @@
       "logoutPending": "Signing out…",
       "loginError": "Could not sign in. Please try again.",
       "logoutError": "Could not sign out. Please try again.",
-      "searchPlaceholder": "Find the service you’re currently using!",
+      "searchPlaceholder": "Search by service name or category",
       "searchAriaLabel": "Search query",
       "mainMenuAriaLabel": "Main menu",
       "clearSearch": "Clear search query",
@@ -31,7 +31,7 @@
       "privacyPolicy": "Privacy Policy",
       "termsOfService": "Terms of Service",
       "contact": "Contact",
-      "disclaimer": "‘Darun’ service provides simple information and does not hold copyright or ownership of individual content. ‘Darun’ service is not an authoritative source. Do not blindly trust the content on the site."
+      "disclaimer": "Darun organizes information about services and does not own the copyright of individual content. It is not an authoritative source, so check the official site before making important decisions."
     },
     "metadata": {
       "title": "Darun - Compare Services in One Place",
@@ -240,12 +240,9 @@
   },
   "Main": {
     "hero": {
-      "badge": "Software Discovery & Comparison",
-      "description": "Explore service features and alternatives in one place",
-      "subDescription": "Explore registered services and their features, then compare two services side by side.",
-      "popularSearch": "Try:",
-      "headline": "{count, plural, one {Discover # alternative service} other {Discover # alternative services}}",
-      "headlineWithoutCount": "Discover alternative services"
+      "subDescription": "What each service does, its key features, who runs it, and what to use instead, with side-by-side comparisons.",
+      "headline": "{count, plural, one {Compare features and alternatives for # service} other {Compare features and alternatives for # services}}",
+      "headlineWithoutCount": "Compare features and alternatives across services"
     },
     "recentSection": {
       "title": "Newly Added Services",
@@ -261,13 +258,11 @@
   "home": {
     "recent": {
       "title": "Recently Added",
-      "description": "Explore the features and alternatives of recently registered services.",
       "more": "View More",
       "empty": "No recently added services"
     },
     "category": {
       "title": "Categories",
-      "description": "Browse software and web services by category.",
       "more": "See All",
       "empty": "Categories Coming Soon"
     },
@@ -388,7 +383,6 @@
     "empty": "No services in this category yet",
     "emptyDescription": "No services registered in this category yet.",
     "browseAll": "Browse all services",
-    "subtitle": "Explore recommended and alternative software in {category}.",
     "discovery": {
       "heading": "Discover one service at a time",
       "start": "Show first service",

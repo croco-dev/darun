@@ -106,9 +106,9 @@ export function Navbar({ id, mobileOpen = false, onNavigate }: NavbarProps) {
                   <Link
                     key={item.link}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`group flex items-center gap-3 px-4 py-2 rounded-xl text-sm font-medium transition duration-150 motion-reduce:transition-none outline-none select-none active:scale-[0.99] motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-1 ${
+                    className={`group flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-medium transition-colors duration-150 motion-reduce:transition-none outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 ${
                       isActive
-                        ? 'bg-primary text-primary-foreground visited:text-primary-foreground shadow-sm font-semibold'
+                        ? 'bg-muted text-foreground visited:text-foreground font-semibold'
                         : 'text-muted-foreground visited:text-muted-foreground hover:bg-muted hover:text-foreground hover:visited:text-foreground'
                     }`}
                     href={item.link}
@@ -116,7 +116,7 @@ export function Navbar({ id, mobileOpen = false, onNavigate }: NavbarProps) {
                   >
                     <item.icon
                       aria-hidden="true"
-                      className={`w-5 h-5 shrink-0 transition-colors ${isActive ? 'text-primary-foreground' : 'text-dark-400 group-hover:text-dark-700'}`}
+                      className={`w-5 h-5 shrink-0 transition-colors ${isActive ? 'text-foreground' : 'text-muted-foreground group-hover:text-foreground'}`}
                       strokeWidth={1.5}
                     />
                     <span className="whitespace-nowrap">{item.label}</span>

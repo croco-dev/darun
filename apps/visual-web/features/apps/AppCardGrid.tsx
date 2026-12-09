@@ -1,6 +1,6 @@
 'use client';
 
-import { cn, focusRingClassName, Skeleton } from '@darun/ui';
+import { cn, focusRingClassName, LogoImage, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
@@ -45,13 +45,15 @@ export function AppCardGrid({ cards }: { cards: readonly AppCard[] }) {
               href={appHref}
               className={cn('group flex min-w-0 items-center gap-3 self-start rounded-lg', focusRingClassName)}
             >
-              <img
-                src={card.logoUrl || DEFAULT_ICON}
+              <LogoImage
+                src={card.logoUrl}
+                fallbackSrc={DEFAULT_ICON}
+                fallbackLabel={card.name}
                 alt=""
+                aria-hidden
                 width={40}
                 height={40}
-                loading="lazy"
-                className="h-10 w-10 shrink-0 rounded-xl border border-border bg-muted object-cover"
+                className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-black/[0.06]"
               />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-foreground group-hover:underline">

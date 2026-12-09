@@ -1,1 +1,1 @@
-export { CategoryNavigationSection, getCategoryIcon } from './CategoryNavigationSection';
+export { CategoryNavigationSection } from './CategoryNavigationSection';

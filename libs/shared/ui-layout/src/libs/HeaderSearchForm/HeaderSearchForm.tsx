@@ -36,7 +36,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
     <form
       role="search"
       aria-label={t('searchAriaLabel')}
-      className="group order-last flex basis-full min-w-0 flex-1 min-h-[44px] items-center gap-2 rounded-xl border border-solid border-border bg-background px-3.5 py-2 shadow-button transition-all duration-200 ease-out focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/15 focus-within:shadow-button-hover motion-reduce:transition-none md:order-none md:basis-auto"
+      className="group order-last flex basis-full min-w-0 flex-1 min-h-[44px] items-center gap-2 rounded-xl border border-solid border-input bg-background px-3.5 py-2 transition-colors duration-150 hover:border-border-strong focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/15 motion-reduce:transition-none md:order-none md:basis-auto"
       onSubmit={onSubmit}
     >
       <Search
@@ -58,7 +58,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
         <button
           type="button"
           onClick={() => setQuery('')}
-          className="-my-2 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-surface-200 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 motion-reduce:transform-none"
+          className="-my-2 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 motion-reduce:transition-none"
           aria-label={t('clearSearch')}
         >
           <X size={14} aria-hidden="true" />
@@ -66,7 +66,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
       ) : (
         <kbd
           aria-hidden="true"
-          className="hidden select-none items-center rounded-md border border-border/90 bg-muted px-1.5 py-0.5 text-2xs font-semibold text-muted-foreground font-mono tabular-nums shadow-2xs sm:inline-flex"
+          className="hidden select-none items-center rounded border border-border px-1.5 py-0.5 font-sans text-2xs font-medium text-muted-foreground tabular-nums sm:inline-flex"
         >
           {shortcutText}
         </kbd>

@@ -3,8 +3,10 @@ import { ReactNode } from 'react';
 import { cn } from '../lib/utils';
 
 const sizeClassNames = {
-  sm: { root: 'gap-1 px-4 py-6', tile: 'mb-2 h-10 w-10 rounded-xl' },
-  md: { root: 'min-h-52 gap-1 p-8', tile: 'mb-3 h-12 w-12 rounded-2xl' },
+  sm: { root: 'items-center justify-center gap-1 px-4 py-6 text-center', tile: 'mb-2 h-10 w-10 rounded-xl' },
+  md: { root: 'min-h-52 items-center justify-center gap-1 p-8 text-center', tile: 'mb-3 h-12 w-12 rounded-2xl' },
+  /** One quiet line in place of the missing content, for sections inside a page. */
+  inline: { root: 'items-start gap-1 text-left', tile: 'mb-1 h-8 w-8 rounded-lg' },
 } as const;
 
 export type EmptyStateProps = {
@@ -23,12 +25,13 @@ export function EmptyState({
   icon,
   action,
   size = 'md',
-  titleAs: Title = 'h3',
+  titleAs: Title = size === 'inline' ? 'p' : 'h3',
   className,
 }: EmptyStateProps) {
   const sizes = sizeClassNames[size];
+  const inline = size === 'inline';
   return (
-    <div className={cn('flex flex-col items-center justify-center text-center', sizes.root, className)}>
+    <div className={cn('flex flex-col', sizes.root, className)}>
       {icon && (
         <div
           aria-hidden="true"
@@ -40,11 +43,18 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <Title className="text-sm font-semibold text-foreground break-words [word-break:keep-all]">{title}</Title>
+      <Title
+        className={cn(
+          'text-sm break-words [word-break:keep-all]',
+          inline ? 'text-muted-foreground' : 'font-semibold text-foreground'
+        )}
+      >
+        {title}
+      </Title>
       {description && (
         <p className="max-w-md text-sm text-muted-foreground break-words [word-break:keep-all]">{description}</p>
       )}
-      {action && <div className="mt-3">{action}</div>}
+      {action && <div className={inline ? 'mt-1' : 'mt-3'}>{action}</div>}
     </div>
   );
 }

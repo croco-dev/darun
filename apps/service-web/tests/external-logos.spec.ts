@@ -137,7 +137,8 @@ for (const width of [390, 1280]) {
     });
     await page.goto(`${adminOrigin}/products`);
     const table = page.getByRole('table', { name: '서비스 목록' });
-    const logoFor = (name: string) => table.getByRole('row', { name: new RegExp(name) }).getByRole('img');
+    const rowFor = (name: string) => table.getByRole('row', { name: new RegExp(name) });
+    const logoFor = (name: string) => rowFor(name).locator('img');
     const imageLoaded = (image: Element) => (image as HTMLImageElement).naturalWidth;
 
     const external = logoFor('External Logo');
@@ -151,10 +152,9 @@ for (const width of [390, 1280]) {
     expect(optimized.searchParams.get('url')).toBe(cloudinaryLogo);
     await expect.poll(() => cloudinary.evaluate(imageLoaded)).toBeGreaterThan(0);
 
-    const broken = logoFor('Broken Logo');
     await expect.poll(() => brokenLogoStatus).toBe(404);
-    await expect(broken).toHaveAttribute('src', '/images/default-product-icon.svg');
-    await expect.poll(() => broken.evaluate(imageLoaded)).toBeGreaterThan(0);
+    await expect(rowFor('Broken Logo').locator('[data-logo-fallback]')).toHaveText('B');
+    await expect(logoFor('Broken Logo')).toHaveCount(0);
     await page.screenshot({
       path: test.info().outputPath(`admin-list-fallback-${width}.png`),
     });
@@ -167,7 +167,7 @@ for (const width of [390, 1280]) {
     await page.getByRole('button', { name: '새로고침', exact: true }).click();
     await expect
       .poll(() =>
-        broken.evaluate(element => {
+        logoFor('Broken Logo').evaluate(element => {
           const img = element as HTMLImageElement;
           return img.complete && img.naturalWidth > 0 ? img.currentSrc : null;
         })

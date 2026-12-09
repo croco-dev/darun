@@ -10,7 +10,7 @@ export const CompanyListRefreshButton = bind(useCompanyListRefreshButton, ({ ref
     onClick={refresh}
     variant="contained"
     color="secondary"
-    className="inline-flex items-center gap-2 active:scale-[0.98] motion-reduce:transform-none"
+    className="inline-flex items-center gap-2 motion-reduce:transform-none"
     disabled={isRefreshing}
   >
     <RefreshCw

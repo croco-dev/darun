@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { RecentlyVotedProductsOnRankingDocument } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
+import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { ProductItem } from '../uis';
@@ -70,11 +70,9 @@ export function RecentlyVotedProductList() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-dark-600">{t('period', { period })}</p>
+      <p className="text-sm text-muted-foreground">{t('period', { period })}</p>
       {ranking.entries.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-dark-200 bg-surface-50 px-6 py-12 text-center text-dark-700">
-          {t('empty')}
-        </p>
+        <EmptyState size="inline" title={t('empty')} />
       ) : (
         <ol className="grid min-w-0 list-decimal grid-cols-1 gap-4 marker:text-transparent md:grid-cols-2">
           {ranking.entries.map(({ product, voteCount }, index) => (

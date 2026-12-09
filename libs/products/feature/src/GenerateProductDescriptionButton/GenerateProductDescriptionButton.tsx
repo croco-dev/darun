@@ -149,7 +149,6 @@ export function GenerateProductDescriptionButton({
         color="secondary"
         size="sm"
         disabled={isReopening || isGenerating || !jobIdInput.trim()}
-        className="active:scale-[0.98] motion-reduce:transform-none"
       >
         <span className="whitespace-nowrap">{isReopening ? '여는 중...' : '후보 다시 열기'}</span>
       </Button>
@@ -274,7 +273,6 @@ export function GenerateProductDescriptionButton({
               disabled={
                 isApplying || !candidateJob || applyDisabled || Boolean(onImportCandidate && candidateJob.appliedAt)
               }
-              className="active:scale-[0.98] motion-reduce:transform-none"
             >
               <span className="whitespace-nowrap">
                 {onImportCandidate

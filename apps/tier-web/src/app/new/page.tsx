@@ -1,5 +1,4 @@
 import { AppCard } from '@/components/AppCard';
-import { cardClassName } from '@/components/styles';
 import { supabase } from '@/lib/supabase';
 import { ContentArea, EmptyState, PageHeading } from '@darun/ui';
 import type { AppListRow } from '../apps/app-list';
@@ -50,23 +49,23 @@ export default async function NewArrivalsPage() {
         />
       </section>
 
-      <section className="space-y-3 pt-6 md:pt-8">
-        <h2 className="text-lg font-bold text-foreground">목록</h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          {apps.map(app => (
-            <AppCard
-              key={app.id}
-              id={app.id}
-              name={app.name}
-              description={app.description}
-              iconUrl={app.iconUrl}
-              tier={app.tier}
-            />
-          ))}
-          {apps.length === 0 && (
-            <EmptyState className={`col-span-full ${cardClassName}`} titleAs="p" title="새로 추가된 앱이 없습니다." />
-          )}
-        </div>
+      <section className="pt-6 md:pt-8">
+        {apps.length === 0 ? (
+          <EmptyState size="inline" title="새로 추가된 앱이 없습니다." />
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {apps.map(app => (
+              <AppCard
+                key={app.id}
+                id={app.id}
+                name={app.name}
+                description={app.description}
+                iconUrl={app.iconUrl}
+                tier={app.tier}
+              />
+            ))}
+          </div>
+        )}
       </section>
     </ContentArea>
   );

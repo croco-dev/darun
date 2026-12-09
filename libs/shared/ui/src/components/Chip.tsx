@@ -53,7 +53,7 @@ export function Chip({
     chipVariants[variant],
     chipColors[color],
     as !== 'div' && chipHoverColors[color],
-    as !== 'div' && 'min-h-[28px] sm:min-h-0 active:scale-[0.97] motion-reduce:transform-none',
+    as !== 'div' && 'min-h-[28px] sm:min-h-0 motion-reduce:transform-none',
     as === 'button' && 'cursor-pointer disabled:pointer-events-none disabled:opacity-50',
     className
   );

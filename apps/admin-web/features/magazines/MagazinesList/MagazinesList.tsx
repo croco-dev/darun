@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  Sparkles,
   User,
   formatDate,
 } from '@darun/ui';
@@ -29,11 +28,7 @@ function MagazineThumbnail({ src, alt }: { src?: string | null; alt: string }) {
   }
 
   if (!src || hasError) {
-    return (
-      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-100 to-surface-200 text-dark-400">
-        <Sparkles size={28} className="shrink-0 text-dark-300" aria-hidden="true" />
-      </div>
-    );
+    return <div aria-hidden="true" className="h-full w-full bg-muted" />;
   }
 
   return (
@@ -116,7 +111,7 @@ export const MagazinesList = bind(
             return (
               <div
                 key={item.id}
-                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-dark-200 bg-white shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-dark-300 hover:shadow-card-hover"
+                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-dark-200 bg-white shadow-card transition-all duration-200 hover:border-dark-300 hover:shadow-card-hover"
               >
                 {/* Thumbnail */}
                 <div className="relative aspect-[16/9] w-full overflow-hidden bg-surface-100 border-b border-dark-150">
@@ -200,7 +195,7 @@ export const MagazinesList = bind(
                           href={`https://darun.io/ko/magazines/${encodeURIComponent(item.slug)}`}
                           target="_blank"
                           rel="noreferrer noopener"
-                          className="inline-flex min-h-[32px] items-center gap-1 px-2 rounded text-dark-600 hover:text-dark-900 font-medium active:scale-95 motion-reduce:transform-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                          className="inline-flex min-h-[32px] items-center gap-1 px-2 rounded text-dark-600 hover:text-dark-900 font-medium motion-reduce:transform-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
                           title="서비스 웹에서 보기"
                         >
                           <span className="whitespace-nowrap">보기</span>
@@ -228,7 +223,6 @@ export const MagazinesList = bind(
                   size="sm"
                   disabled={page <= 1}
                   onClick={() => setPage(prev => Math.max(1, prev - 1))}
-                  className="active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="inline-flex items-center gap-2 select-none whitespace-nowrap">
                     <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -241,7 +235,6 @@ export const MagazinesList = bind(
                   size="sm"
                   disabled={page >= totalPages}
                   onClick={() => setPage(prev => Math.min(totalPages, prev + 1))}
-                  className="active:scale-[0.98] motion-reduce:transform-none"
                 >
                   <span className="inline-flex items-center gap-2 select-none whitespace-nowrap">
                     <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />

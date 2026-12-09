@@ -378,13 +378,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
         title="플로를 불러오지 못했습니다."
         error={flowResult.error}
         action={
-          <Button
-            type="button"
-            variant="contained"
-            color="primary"
-            className="active:scale-[0.98] motion-reduce:transform-none"
-            onClick={() => flowResult.refetch()}
-          >
+          <Button type="button" variant="contained" color="primary" onClick={() => flowResult.refetch()}>
             다시 시도
           </Button>
         }
@@ -519,7 +513,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
               color="primary"
               size="sm"
               onClick={() => setPickMode(current => !current)}
-              className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+              className="flex items-center gap-1.5 motion-reduce:transform-none"
               disabled={
                 screenshotsResult.loading ||
                 Boolean(screenshotsResult.error) ||
@@ -591,7 +585,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       type="button"
                       onClick={() => moveStep(index, -1)}
                       disabled={index === 0}
-                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
                       title="위로 이동"
                       aria-label={`단계 ${index + 1} 위로 이동`}
                     >
@@ -601,7 +595,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       type="button"
                       onClick={() => moveStep(index, 1)}
                       disabled={index === steps.length - 1}
-                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-muted hover:text-foreground motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-40 disabled:pointer-events-none"
                       title="아래로 이동"
                       aria-label={`단계 ${index + 1} 아래로 이동`}
                     >
@@ -610,7 +604,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                     <button
                       type="button"
                       onClick={() => removeStep(index)}
-                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive active:scale-95 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
+                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1.5 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
                       title="단계 제거"
                       aria-label={`단계 ${index + 1} 제거`}
                     >
@@ -629,14 +623,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           </p>
         )}
         <div className="flex items-center justify-end gap-2">
-          <Button
-            type="button"
-            variant="text"
-            color="secondary"
-            className="active:scale-[0.98] motion-reduce:transform-none"
-            onClick={onCancel}
-            disabled={saving}
-          >
+          <Button type="button" variant="text" color="secondary" onClick={onCancel} disabled={saving}>
             취소
           </Button>
           <Button
@@ -645,7 +632,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             color="primary"
             onClick={handleSave}
             disabled={!canSave}
-            className="flex items-center gap-1.5 active:scale-[0.98] motion-reduce:transform-none"
+            className="flex items-center gap-1.5 motion-reduce:transform-none"
           >
             {saving ? (
               <Loader2 size={16} className="animate-spin motion-reduce:animate-none shrink-0" aria-label="저장 중" />
