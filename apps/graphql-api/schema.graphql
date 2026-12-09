@@ -1356,6 +1356,7 @@ enum ProductSearchMatchField {
 }
 
 type ProductSearchResult {
+  coverScreenshot: Screenshot
   match: ProductSearchMatch
   product: Product!
 }

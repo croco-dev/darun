@@ -737,27 +737,28 @@ createServer((request, response) => {
             variables?.query === 'search-match-fixture'
               ? [
                   {
-                    product: {
-                      ...nativeTouchProduct,
-                      coverScreenshot: {
-                        id: 'search-editor-cover',
-                        imageUrl: '/images/main-hero-banner.png',
-                        imageAlt: 'Service editor workspace',
-                      },
+                    product: nativeTouchProduct,
+                    coverScreenshot: {
+                      id: 'search-editor-cover',
+                      imageUrl: '/images/main-hero-banner.png',
+                      imageAlt: 'Service editor workspace',
                     },
                     match: { field: 'DESCRIPTION', excerpt: 'Draft and share workspaces.' },
                   },
                   {
-                    product: { ...compareProduct, coverScreenshot: null },
+                    product: compareProduct,
+                    coverScreenshot: null,
                     match: { field: 'CATEGORY', excerpt: 'Productivity' },
                   },
                   {
-                    product: { ...homeRecentProduct, coverScreenshot: null },
+                    product: homeRecentProduct,
+                    coverScreenshot: null,
                     match: null,
                   },
                 ]
               : searchResults.map(product => ({
-                  product: { ...product, coverScreenshot: null },
+                  product,
+                  coverScreenshot: null,
                   match: null,
                 })),
           categories: [],

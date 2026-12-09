@@ -233,6 +233,7 @@ describe('route error recovery', () => {
                     productSearchResults: [
                       {
                         match: null,
+                        coverScreenshot: null,
                         product: {
                           __typename: 'Product',
                           id: 'notion',
@@ -240,7 +241,6 @@ describe('route error recovery', () => {
                           name: 'Recovered Notion',
                           summary: 'Recovered',
                           logoUrl: null,
-                          coverScreenshot: null,
                           tags: [],
                         },
                       },

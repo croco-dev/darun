@@ -3,6 +3,7 @@ import { Company } from '@darun/companies-feature/server';
 import type { ProductRepository } from '@darun/products-domain';
 import {
   GetAllProducts,
+  GetCategories,
   GetProduct,
   GetProductFeatures,
   GetProductLinks,
@@ -20,7 +21,7 @@ import {
 } from '@darun/products-domain';
 import { ProductRepositoryToken } from '@darun/products-domain';
 import { GetAlternativeProducts } from '@darun/recommendation-domain';
-import { SearchProduct } from '@darun/search-domain';
+import { ProductSearchMatchField, SearchProduct, type ProductSearchMatch } from '@darun/search-domain';
 import { TranslationService } from '@darun/translation-domain';
 import { ConnectionArgs, type GraphQLContext } from '@darun/utils-apollo-server';
 import {
@@ -53,11 +54,10 @@ import { localizeProductFeatures } from './localizeProductFeatures';
 
 const adminProductRead = Symbol('adminProductRead');
 
-type ProductRead = Product &
-  Pick<DomainProduct, 'publicRevision'> & {
-    locale?: string;
-    [adminProductRead]?: true;
-  };
+type ProductRead = Product & {
+  locale?: string;
+  [adminProductRead]?: true;
+};
 
 type PublishedProduct = DomainProduct;
 
@@ -85,6 +85,9 @@ function selectsProductDescription(info?: GraphQLResolveInfo, containers: string
 export class ProductQueryResolver {
   @Inject(() => GetRecentlyVotedProducts)
   private readonly getRecentlyVotedProductsUseCase!: GetRecentlyVotedProducts;
+
+  @Inject(() => GetCategories)
+  private readonly getCategoriesUseCase!: GetCategories;
 
   constructor(
     private readonly getRecentProductsUseCase: GetRecentProducts,
@@ -362,19 +365,57 @@ export class ProductQueryResolver {
     @Info() info?: GraphQLResolveInfo
   ): Promise<ProductSearchResult[]> {
     const includeMatch = !info || selectsFieldPath(info, ['match']);
+    const includeCover = !info || selectsFieldPath(info, ['coverScreenshot']);
     const { published, searchable } = await this.findPublishedSearchProducts(query, includeMatch);
-    const translated = await this.translateProducts(published, locale, selectsProductDescription(info, ['product']));
     const evidenceById = new Map(searchable.map(hit => [hit.id, hit.searchMatch]));
-    return translated.map(product => {
-      const evidence = evidenceById.get(product.id);
-      return {
-        product,
-        match:
-          evidence && evidence.sourceRevision === product.publicRevision
-            ? { field: evidence.field, excerpt: evidence.excerpt }
-            : null,
-      };
-    });
+    const currentSources = new Map(published.map(product => [product.id, product]));
+    const [translated, categories] = await Promise.all([
+      this.translateProducts(published, locale, selectsProductDescription(info, ['product'])),
+      published.some(product => evidenceById.get(product.id)?.field === ProductSearchMatchField.CATEGORY)
+        ? this.getCategoriesUseCase.execute()
+        : [],
+    ]);
+    const categoryTexts = new Map(
+      categories.map(category => [category.id, [category.labelKo, category.labelEn, category.slug]])
+    );
+    return Promise.all(
+      translated.map(async product => {
+        const evidence = evidenceById.get(product.id);
+        const [match, coverScreenshot] = await Promise.all([
+          this.confirmSearchMatch(currentSources.get(product.id), evidence, categoryTexts),
+          includeCover ? this.productRepository.findVisualAppCover(product.id, { editorSelected: true }) : null,
+        ]);
+        return { product, match, coverScreenshot };
+      })
+    );
+  }
+
+  private async confirmSearchMatch(
+    product: PublishedProduct | undefined,
+    evidence: ProductSearchMatch | undefined,
+    categoryTexts: ReadonlyMap<string, string[]>
+  ): Promise<ProductSearchResult['match']> {
+    if (!product || !evidence) return null;
+    const { field, passage, excerpt } = evidence;
+    let sources: readonly (string | null | undefined)[];
+    switch (field) {
+      case ProductSearchMatchField.NAME:
+        sources = [product.name];
+        break;
+      case ProductSearchMatchField.SUMMARY:
+        sources = [product.summary];
+        break;
+      case ProductSearchMatchField.DESCRIPTION:
+        sources = [product.description];
+        break;
+      case ProductSearchMatchField.TAG:
+        sources = (await this.tags(product)).map(tag => tag.name);
+        break;
+      case ProductSearchMatchField.CATEGORY:
+        sources = product.categoryIds.flatMap(id => categoryTexts.get(id) ?? []);
+        break;
+    }
+    return sources.some(source => source?.includes(passage)) ? { field, excerpt } : null;
   }
 
   private async findPublishedSearchProducts(query: string, includeMatch = false) {

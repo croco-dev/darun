@@ -17,12 +17,6 @@ gql`
         id
         name
       }
-      coverScreenshot {
-        __typename
-        id
-        imageUrl
-        imageAlt
-      }
     }
   }
 `;
@@ -73,6 +67,7 @@ export const searchResultsSchemaCompatibility = new ErrorLink(({ operation, erro
             productSearchResults: products.map((product: unknown) => ({
               __typename: 'ProductSearchResult',
               product,
+              coverScreenshot: null,
               match: null,
             })),
           },

@@ -137,34 +137,14 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
       ...(eligibleProductIds === undefined ? [] : [{ $match: { productId: { $in: eligibleProductIds } } }]),
       { $addFields: { searchScore: { $meta: 'searchScore' } } },
       { $limit: effectiveLimit },
-      ...(includeMatch
-        ? [
-            {
-              $addFields: {
-                highlights: { $meta: 'searchHighlights' },
-                publicRevision: {
-                  $cond: [{ $eq: [{ $type: '$sourceRevision' }, 'long'] }, { $toString: '$sourceRevision' }, null],
-                },
-                categoryRevision: {
-                  $cond: [
-                    { $eq: [{ $type: '$categoryTextRevision' }, 'long'] },
-                    { $toString: '$categoryTextRevision' },
-                    null,
-                  ],
-                },
-              },
-            },
-          ]
-        : []),
+      ...(includeMatch ? [{ $addFields: { highlights: { $meta: 'searchHighlights' } } }] : []),
     ]);
     if (eligibleProductIds !== undefined) search.option({ maxTimeMS: SCOPED_SEARCH_TIMEOUT_MS });
     return search.then(products =>
-      products.map(({ highlights, publicRevision, categoryRevision, ...product }) => ({
+      products.map(({ highlights, ...product }) => ({
         ...product,
         id: product.productId,
-        ...(includeMatch
-          ? { searchMatch: pickProductSearchMatch({ ...product, highlights, publicRevision, categoryRevision }) }
-          : {}),
+        ...(includeMatch ? { searchMatch: pickProductSearchMatch({ ...product, highlights }) } : {}),
       }))
     );
   }

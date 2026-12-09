@@ -12,8 +12,6 @@ type Highlight = {
 
 export type SearchMatchMetadata = {
   highlights?: Highlight[];
-  publicRevision?: string | null;
-  categoryRevision?: string | null;
 };
 
 const matchFields: Record<SearchMatchPath, ProductSearchMatchField> = {
@@ -46,13 +44,13 @@ function excerptFromPassage(texts: Highlight['texts'], hitIndex: number) {
 export function pickProductSearchMatch(
   product: SearchableProductSchema & SearchMatchMetadata
 ): ProductSearchMatch | undefined {
-  if (!product.publicRevision || !product.highlights?.length) return;
+  if (!product.highlights?.length) return;
   const sources: Record<SearchMatchPath, readonly (string | undefined)[]> = {
     name: [product.name],
     summary: [product.summary],
     description: [product.description],
     tags: product.tags ?? [],
-    categoryText: product.categoryRevision === product.publicRevision ? (product.categoryText ?? []) : [],
+    categoryText: product.categoryText ?? [],
   };
 
   for (const { path, texts } of product.highlights.toSorted((a, b) => b.score - a.score)) {
@@ -69,7 +67,7 @@ export function pickProductSearchMatch(
     return {
       field: matchFields[field],
       excerpt: excerptFromPassage(texts, hitIndex),
-      sourceRevision: product.publicRevision,
+      passage,
     };
   }
 }

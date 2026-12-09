@@ -99,7 +99,8 @@ describe('검색 완료 분석', () => {
                 observer.next({
                   data: {
                     productSearchResults: Array.from({ length: count }, (_, i) => ({
-                      product: { ...product(i + 1), coverScreenshot: null },
+                      product: product(i + 1),
+                      coverScreenshot: null,
                       match: null,
                     })),
                   },

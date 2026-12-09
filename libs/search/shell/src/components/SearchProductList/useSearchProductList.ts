@@ -15,6 +15,11 @@ gql`
         field
         excerpt
       }
+      coverScreenshot {
+        id
+        imageUrl
+        imageAlt
+      }
       product {
         id
         slug
@@ -25,11 +30,6 @@ gql`
           id
           name
         }
-        coverScreenshot {
-          id
-          imageUrl
-          imageAlt
-        }
       }
     }
   }
@@ -38,7 +38,7 @@ gql`
 type SearchResultRef = QueryRef<SearchProductsOnSearchProductListQuery>;
 
 type SearchResult = SearchProductsOnSearchProductListQuery['productSearchResults'][number];
-export type SearchProduct = SearchResult['product'] & Pick<SearchResult, 'match'>;
+export type SearchProduct = SearchResult['product'] & Pick<SearchResult, 'match' | 'coverScreenshot'>;
 
 export function useSearchProductListQuery(query: string, locale: string): SearchResultRef {
   const requestId = useId();
@@ -72,7 +72,12 @@ export function useSearchProductList({ query, result }: { query: string; result:
   }, [query, locale, data, dataState, error, networkStatus]);
 
   return {
-    products: data?.productSearchResults.map(({ product, match }) => ({ ...product, match })) ?? [],
+    products:
+      data?.productSearchResults.map(({ product, match, coverScreenshot }) => ({
+        ...product,
+        match,
+        coverScreenshot,
+      })) ?? [],
     query: query.trim(),
   };
 }

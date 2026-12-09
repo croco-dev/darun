@@ -12,12 +12,6 @@ const product = {
   logoUrl: null,
   summary: 'Documents',
   tags: [],
-  coverScreenshot: {
-    __typename: 'Screenshot',
-    id: 'cover',
-    imageUrl: '/images/cover.png',
-    imageAlt: 'Editor',
-  },
 };
 
 function clientFor(fetch: typeof globalThis.fetch) {
@@ -28,7 +22,7 @@ function clientFor(fetch: typeof globalThis.fetch) {
 }
 
 it.each(['application/json', 'application/graphql-response+json'])(
-  'keeps results and their cover when the older API replies over %s',
+  'keeps results when the older API replies over %s',
   async contentType => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
       if (typeof init?.body !== 'string') throw new Error('Expected a GraphQL request body');
@@ -54,7 +48,9 @@ it.each(['application/json', 'application/graphql-response+json'])(
     const client = clientFor(fetch);
     try {
       const result = await client.query({ query: SearchProductsOnSearchProductListDocument, variables });
-      expect(result.data?.productSearchResults).toEqual([{ __typename: 'ProductSearchResult', product, match: null }]);
+      expect(result.data?.productSearchResults).toEqual([
+        { __typename: 'ProductSearchResult', product, coverScreenshot: null, match: null },
+      ]);
       expect(fetch).toHaveBeenCalledTimes(2);
     } finally {
       client.stop();

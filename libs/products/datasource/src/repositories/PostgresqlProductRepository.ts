@@ -83,7 +83,7 @@ export async function findProductsLinkedToCompany(companyId: string, reader: Pic
 @Service(ProductRepositoryToken)
 export class PostgresqlProductRepository implements ProductRepository {
   private idLoader: DataLoader<string, Product | null>;
-  private readonly coverLoader = new DataLoader<string, ProductScreenshot | null>(
+  private readonly coverLoader = new DataLoader<string, { screenshot: ProductScreenshot; priority: number } | null>(
     async ids => {
       const rows = await this.db
         .selectDistinctOn([productScreenshots.productId])
@@ -93,11 +93,14 @@ export class PostgresqlProductRepository implements ProductRepository {
       const byId = new Map(
         rows.map(row => [
           row.productId,
-          new ProductScreenshot({
-            ...row,
-            platform: row.platform as ProductScreenshot['platform'],
-            screenType: row.screenType as ProductScreenshot['screenType'],
-          }),
+          {
+            priority: row.priority,
+            screenshot: new ProductScreenshot({
+              ...row,
+              platform: row.platform as ProductScreenshot['platform'],
+              screenType: row.screenType as ProductScreenshot['screenType'],
+            }),
+          },
         ])
       );
       return ids.map(id => byId.get(id) ?? null);
@@ -633,8 +636,13 @@ export class PostgresqlProductRepository implements ProductRepository {
     return this.previewLoader.load(productId);
   }
 
-  async findVisualAppCover(productId: string): Promise<ProductScreenshot | null> {
-    return this.coverLoader.load(productId);
+  async findVisualAppCover(
+    productId: string,
+    { editorSelected = false }: { editorSelected?: boolean } = {}
+  ): Promise<ProductScreenshot | null> {
+    const cover = await this.coverLoader.load(productId);
+    if (!cover || (editorSelected && cover.priority <= 0)) return null;
+    return cover.screenshot;
   }
 
   async countVisualAppScreenshots(productId: string): Promise<number> {

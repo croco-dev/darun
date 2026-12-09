@@ -131,7 +131,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     await start(query);
     await act(async () =>
       requests[0].resolve({
-        productSearchResults: count ? [{ product: { ...product, coverScreenshot: null }, match: null }] : [],
+        productSearchResults: count ? [{ product, coverScreenshot: null, match: null }] : [],
       })
     );
   }

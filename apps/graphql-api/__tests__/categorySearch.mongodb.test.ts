@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import { PostgresqlProductRepository } from '@darun/products-datasource';
-import { GetPublishedProduct } from '@darun/products-domain';
+import { PostgresqlProductRepository, PostgresqlProductScreenshotRepository } from '@darun/products-datasource';
+import { GetCategories, GetPublishedProduct } from '@darun/products-domain';
 import { ProductQueryResolver } from '@darun/products-feature/server';
 import { PostgresqlSearchSynonymDictionaryRepository } from '@darun/search-datasource';
 import { SearchableProduct, SearchProduct } from '@darun/search-domain';
@@ -41,7 +41,7 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
 
   function createProductResolver(repository: PostgresqlProductRepository) {
     const unused = undefined!;
-    return new ProductQueryResolver(
+    const resolver = new ProductQueryResolver(
       unused,
       unused,
       unused,
@@ -61,6 +61,7 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
       unused,
       repository
     );
+    return Object.assign(resolver, { getCategoriesUseCase: new GetCategories(new PostgresqlCategoryRepository(db)) });
   }
 
   beforeAll(async () => {
@@ -439,11 +440,19 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
       logoUrl: '',
       publishedAt: publicAt,
     });
+    const [category] = await db
+      .insert(categories)
+      .values({
+        slug: `search-match-${suffix}`,
+        labelKo: '검색 근거 카테고리',
+        labelEn: `A category for ${term}`,
+      })
+      .returning();
     const rows = await db
       .insert(products)
       .values([
         { ...fixture('description'), description },
-        fixture('category'),
+        { ...fixture('category'), categoryIds: [category.id] },
         fixture('internal'),
         fixture('draft', null),
       ])
@@ -451,11 +460,15 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
     const [described, categorized, internal, draft] = rows;
     const ids = rows.map(row => row.id);
     try {
-      await db.insert(productScreenshots).values([
-        { productId: described.id, priority: 10, imageUrl: 'first.png', imageAlt: 'First screen' },
-        { productId: described.id, priority: 20, imageUrl: 'cover.png', imageAlt: 'Editor’s cover' },
-        { productId: draft.id, priority: 30, imageUrl: 'private.png', imageAlt: 'Private screen' },
-      ]);
+      const [firstScreen, originalCover] = await db
+        .insert(productScreenshots)
+        .values([
+          { productId: described.id, priority: 10, imageUrl: 'first.png', imageAlt: 'First screen' },
+          { productId: described.id, priority: 20, imageUrl: 'cover.png', imageAlt: 'Editor’s cover' },
+          { productId: draft.id, priority: 30, imageUrl: 'private.png', imageAlt: 'Private screen' },
+          { productId: internal.id, imageUrl: 'unselected.png', imageAlt: 'Uploaded without selection' },
+        ])
+        .returning({ id: productScreenshots.id });
       await Promise.all(
         rows.map(row =>
           search.index(
@@ -465,7 +478,7 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
               description: row.description ?? undefined,
               publishedAt: row.publishedAt ?? undefined,
               sourceRevision: '0',
-              categoryText: row.id === categorized.id ? [`A category for ${term}`] : [],
+              categoryText: row.id === categorized.id ? [category.labelEn, category.labelKo, category.slug] : [],
               category: row.id === internal.id ? term : '',
               tags: row.id === draft.id ? [term] : [],
             })
@@ -488,44 +501,69 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
       const evidenceQuery = `query ($term: String!) {
         productSearchResults(query: $term) {
           match { field excerpt }
-          product { slug coverScreenshot { imageUrl imageAlt } }
+          product { slug }
+          coverScreenshot { imageUrl imageAlt }
         }
       }`;
       const legacy = (
         await execute(`query ($term: String!) {
-        searchProducts(query: $term) { slug }
+        searchProducts(query: $term) { slug coverScreenshot { imageUrl } }
       }`)
-      )?.searchProducts as Array<{ slug: string }>;
+      )?.searchProducts as Array<{ slug: string; coverScreenshot: { imageUrl: string } | null }>;
       expect(legacy.map(row => row.slug)).toEqual(
         expect.arrayContaining([described.slug, categorized.slug, internal.slug])
       );
       expect(legacy).toHaveLength(3);
+      expect(legacy.find(row => row.slug === internal.slug)?.coverScreenshot).toEqual({ imageUrl: 'unselected.png' });
       const evidence = (await execute(evidenceQuery))?.productSearchResults as Array<{
-        product: { slug: string; coverScreenshot: { imageUrl: string; imageAlt: string } | null };
+        product: { slug: string };
+        coverScreenshot: { imageUrl: string; imageAlt: string } | null;
         match: { field: string; excerpt: string } | null;
       }>;
       expect(evidence.map(row => row.product.slug)).toEqual(legacy.map(row => row.slug));
       const bySlug = new Map(evidence.map(row => [row.product.slug, row]));
       expect(bySlug.get(described.slug)).toEqual({
-        product: { slug: described.slug, coverScreenshot: { imageUrl: 'cover.png', imageAlt: 'Editor’s cover' } },
+        product: { slug: described.slug },
+        coverScreenshot: { imageUrl: 'cover.png', imageAlt: 'Editor’s cover' },
         match: { field: 'DESCRIPTION', excerpt: expect.stringContaining(term) },
       });
       expect(bySlug.get(described.slug)!.match!.excerpt.length).toBeLessThanOrEqual(120);
       expect(bySlug.get(categorized.slug)).toEqual({
-        product: { slug: categorized.slug, coverScreenshot: null },
+        product: { slug: categorized.slug },
+        coverScreenshot: null,
         match: { field: 'CATEGORY', excerpt: `A category for ${term}` },
       });
-      expect(bySlug.get(internal.slug)?.match).toBeNull();
+      expect(bySlug.get(internal.slug)).toEqual({
+        product: { slug: internal.slug },
+        coverScreenshot: null,
+        match: null,
+      });
+
+      await new PostgresqlProductScreenshotRepository(db).reorder(
+        described.id,
+        [firstScreen.id, originalCover.id],
+        [originalCover.id, firstScreen.id],
+        originalCover.id
+      );
+      const reordered = (await execute(evidenceQuery))?.productSearchResults as typeof evidence;
+      expect(reordered.find(row => row.product.slug === described.slug)).toEqual({
+        product: { slug: described.slug },
+        coverScreenshot: { imageUrl: 'first.png', imageAlt: 'First screen' },
+        match: bySlug.get(described.slug)?.match,
+      });
 
       await db
         .update(products)
         .set({ contentRevision: BigInt(1), description: 'New text' })
         .where(eq(products.id, described.id));
+      await db.update(categories).set({ labelEn: 'Renamed category' }).where(eq(categories.id, category.id));
       const changed = (await execute(evidenceQuery))?.productSearchResults as typeof evidence;
       expect(changed.find(row => row.product.slug === described.slug)?.match).toBeNull();
+      expect(changed.find(row => row.product.slug === categorized.slug)?.match).toBeNull();
     } finally {
       await SearchableProductModel.collection.deleteMany({ productId: { $in: ids } });
       await db.delete(products).where(inArray(products.id, ids));
+      await db.delete(categories).where(eq(categories.id, category.id));
     }
   }, 90_000);
 
