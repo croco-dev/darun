@@ -598,6 +598,9 @@ importers:
       '@darun/provider-auth/server':
         specifier: workspace:*
         version: link:../../libs/shared/provider-auth/server
+      '@darun/provider-graphql':
+        specifier: workspace:*
+        version: link:../../libs/shared/provider-graphql
       '@darun/sanitize':
         specifier: workspace:*
         version: link:../../libs/shared/sanitize
