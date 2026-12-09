@@ -1,3 +1,5 @@
+/// <reference lib="es2022.intl" />
+
 import { ProductSearchMatchField, type ProductSearchMatch } from '@darun/search-domain';
 import type { SearchableProductSchema } from '../entities/SearchableProductSchema';
 
@@ -41,16 +43,22 @@ function excerptFromPassage(texts: Highlight['texts'], hitIndex: number) {
   return [...leading, ...trailing].join('').replace(/\s+/g, ' ').trim();
 }
 
+const wordSegmenter = new Intl.Segmenter('und', { granularity: 'word' });
+
 function matchesPassage(source: string, passage: string, texts: Highlight['texts']): boolean {
-  const startsWithHit = texts[0]?.type === 'hit' && /^[\p{L}\p{M}\p{N}]/u.test(passage);
-  const endsWithHit = texts.at(-1)?.type === 'hit' && /[\p{L}\p{M}\p{N}]$/u.test(passage);
+  const startsWithHit = texts[0]?.type === 'hit';
+  const endsWithHit = texts[texts.length - 1]?.type === 'hit';
+  if (!startsWithHit && !endsWithHit) return source.includes(passage);
+
+  const segments = wordSegmenter.segment(source);
   let offset = source.indexOf(passage);
   while (offset !== -1) {
-    const before = source.slice(Math.max(0, offset - 2), offset);
     const end = offset + passage.length;
-    const after = source.slice(end, end + 2);
-    if (!(startsWithHit && /[\p{L}\p{M}\p{N}]$/u.test(before)) && !(endsWithHit && /^[\p{L}\p{M}\p{N}]/u.test(after)))
-      return true;
+    const first = startsWithHit ? segments.containing(offset) : undefined;
+    const last = endsWithHit ? segments.containing(end - 1) : undefined;
+    const startsInsideWord = first?.isWordLike && first.index < offset;
+    const endsInsideWord = last?.isWordLike && last.index + last.segment.length > end;
+    if (!startsInsideWord && !endsInsideWord) return true;
     offset = source.indexOf(passage, offset + 1);
   }
   return false;
