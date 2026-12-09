@@ -1,5 +1,5 @@
 import { cn, focusRingClassName } from '@darun/ui';
-import Link from 'next/link';
+import { Link } from '@darun/utils-router';
 import { TierTabLabel } from './TierTabLabel';
 
 const tiers = [

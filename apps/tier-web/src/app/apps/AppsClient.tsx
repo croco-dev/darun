@@ -4,7 +4,7 @@ import { AppCard } from '@/components/AppCard';
 import { cardClassName, inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
 import { Button, EmptyState, Loader2, PageHeading, Search } from '@darun/ui';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
 import { APPS_SEARCH_PARAM } from './search-param';
@@ -319,8 +319,7 @@ export default function AppsClient({
                     className="min-h-10"
                     disabled={isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm}
                     onClick={() => {
-                      if (isRefreshing || !requestedTerm || normalizeAppsSearchTerm(searchTerm) !== requestedTerm)
-                        return;
+                      if (isRefreshing || normalizeAppsSearchTerm(searchTerm) !== requestedTerm) return;
                       setIsRefreshing(true);
                       setSearchRetry(value => value + 1);
                     }}

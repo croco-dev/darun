@@ -64,3 +64,22 @@ describe('parseAppleSearchResponse', () => {
     expect(parseAppleSearchResponse(null)).toBeNull();
   });
 });
+
+describe('rows an App Store result can become', () => {
+  test('keeps only https icons, caps the description and drops names longer than the stored limit', () => {
+    expect(
+      parseAppleSearchResponse({
+        results: [
+          { trackId: 1, trackName: 'http 아이콘', artworkUrl512: 'http://is1.mzstatic.com/icon.png' },
+          { trackId: 2, trackName: '긴 설명', description: '가'.repeat(10_001) },
+          { trackId: 3, trackName: '가'.repeat(501) },
+          { trackId: 4, trackName: '가'.repeat(500), description: '가'.repeat(10_000) },
+        ],
+      })
+    ).toEqual([
+      { app_store_id: 'id1', name: 'http 아이콘', description: '', icon_url: '' },
+      { app_store_id: 'id2', name: '긴 설명', description: '가'.repeat(10_000), icon_url: '' },
+      { app_store_id: 'id4', name: '가'.repeat(500), description: '가'.repeat(10_000), icon_url: '' },
+    ]);
+  });
+});

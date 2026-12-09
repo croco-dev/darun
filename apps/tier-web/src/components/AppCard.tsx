@@ -1,7 +1,7 @@
 import { getHighResImage } from '@/utils/image';
 import { getTierChipColor, getTierLabel } from '@/utils/tier';
 import { ChevronRight, Chip, focusRingClassName } from '@darun/ui';
-import Link from 'next/link';
+import { Link } from '@darun/utils-router';
 import { AppIcon } from './AppIcon';
 
 interface AppCardProps {

@@ -169,30 +169,77 @@ describe('bounded App Store collection', () => {
 });
 
 describe('adding selected App Store apps', () => {
-  const selected = [
+  const appleRows = {
+    results: [
+      { trackId: 123, trackName: '앱 0', artworkUrl512: 'https://is1-ssl.mzstatic.com/icon.png' },
+      { trackId: 124, trackName: '앱 1', description: '설명' },
+      { trackId: 125, trackName: '선택하지 않은 앱' },
+    ],
+  };
+  const stored = [
     { app_store_id: 'id123', name: '앱 0', description: '', icon_url: 'https://is1-ssl.mzstatic.com/icon.png' },
     { app_store_id: 'id124', name: '앱 1', description: '설명', icon_url: '' },
   ];
 
-  it('stores only the selected rows, skips duplicates and revalidates public lists when something was added', async () => {
+  it('stores the selected rows from a fresh App Store search, skips duplicates and revalidates public lists', async () => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
     fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }])));
-    expect(await addAppStoreApps(selected)).toEqual({ status: 'success', added: 1, skipped: 1 });
+    expect(await addAppStoreApps({ keyword, ids: ['id123', 'id124'] })).toEqual({
+      status: 'success',
+      added: 1,
+      skipped: 1,
+    });
+    expect(String(fixture.apple.mock.calls[0][0])).toContain(
+      `term=${encodeURIComponent(keyword).replace(/%20/g, '+')}`
+    );
     const [url, init] = fixture.database.mock.calls[0];
     expect(String(url)).toContain('on_conflict=app_store_id');
     expect(new Headers(init.headers).get('prefer')).toContain('resolution=ignore-duplicates');
-    expect(JSON.parse(init.body)).toEqual(selected);
+    expect(JSON.parse(init.body)).toEqual(stored);
     expect(revalidatePath).toHaveBeenCalledWith('/');
-    expect(fixture.apple).not.toHaveBeenCalled();
+  });
+
+  it('ignores app details sent by the browser and stores what the App Store returns', async () => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
+    fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }])));
+    await addAppStoreApps({
+      keyword,
+      ids: ['id123'],
+      apps: [
+        { app_store_id: 'id123', name: '가짜 이름', description: '가짜', icon_url: 'https://evil.example/icon.png' },
+      ],
+    });
+    expect(JSON.parse(fixture.database.mock.calls[0][1].body)).toEqual([stored[0]]);
+  });
+
+  it('asks for a new search when a selected app is no longer in the App Store results', async () => {
+    fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
+    expect(await addAppStoreApps({ keyword, ids: ['id123', 'id999'] })).toEqual({
+      status: 'error',
+      message: '앱 스토어 검색 결과가 바뀌었습니다. 다시 검색해 선택해 주세요.',
+    });
+    expect(fixture.database).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed App Store lookup as retryable without writing', async () => {
+    fixture.apple.mockResolvedValue(new Response('{}', { status: 503 }));
+    expect(await addAppStoreApps({ keyword, ids: ['id123'] })).toMatchObject({
+      status: 'error',
+      message: expect.stringContaining('다시 시도'),
+    });
+    expect(fixture.database).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['empty', []],
-    ['26 rows', Array.from({ length: 26 }, (_, index) => ({ ...selected[0], app_store_id: `id${index + 1}` }))],
-    ['malformed ID', [{ ...selected[0], app_store_id: '123' }]],
-    ['non-https icon', [{ ...selected[0], icon_url: 'javascript:alert(1)' }]],
-    ['blank name', [{ ...selected[0], name: '  ' }]],
-  ])('rejects a %s selection before writing', async (_label, selection) => {
-    expect(await addAppStoreApps(selection)).toMatchObject({ status: 'error' });
+    ['no IDs', { keyword, ids: [] }],
+    ['26 IDs', { keyword, ids: Array.from({ length: 26 }, (_, index) => `id${index + 1}`) }],
+    ['malformed ID', { keyword, ids: ['123'] }],
+    ['repeated ID', { keyword, ids: ['id123', 'id123'] }],
+    ['blank keyword', { keyword: '  ', ids: ['id123'] }],
+    ['row list instead of a request', stored],
+  ])('rejects a request with %s before searching or writing', async (_label, request) => {
+    expect(await addAppStoreApps(request)).toMatchObject({ status: 'error' });
+    expect(fixture.apple).not.toHaveBeenCalled();
     expect(fixture.database).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();
   });

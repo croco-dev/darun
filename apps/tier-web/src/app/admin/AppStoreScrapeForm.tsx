@@ -3,7 +3,7 @@
 import { useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
 import { cardClassName, inputClassName, labelClassName, textLinkClassName } from '@/components/styles';
 import { Button, Chip, cn, ImageOff } from '@darun/ui';
-import Link from 'next/link';
+import { Link } from '@darun/utils-router';
 import { useActionState, useState, useTransition } from 'react';
 import {
   type AddAppStoreAppsResult,
@@ -47,12 +47,10 @@ export function AppStoreScrapeForm() {
     });
   };
 
-  const addSelected = (apps: AppStoreCandidate[]) => {
-    const selection = apps
-      .filter(app => selectedIds.has(app.app_store_id))
-      .map(({ app_store_id, name, description, icon_url }) => ({ app_store_id, name, description, icon_url }));
+  const addSelected = (searched: { keyword: string; apps: AppStoreCandidate[] }) => {
+    const ids = searched.apps.filter(app => selectedIds.has(app.app_store_id)).map(app => app.app_store_id);
     startAdding(async () => {
-      const result = await addAppStoreApps(selection);
+      const result = await addAppStoreApps({ keyword: searched.keyword, ids });
       setAddResult(result);
       if (result.status === 'success') {
         setDismissedPreview(preview);
@@ -182,7 +180,7 @@ export function AppStoreScrapeForm() {
             <Button
               className="min-h-10"
               disabled={isBusy || selectedIds.size === 0 || unsavedMemoCount > 0}
-              onClick={() => addSelected(results.apps)}
+              onClick={() => addSelected(results)}
             >
               {isAdding ? '추가 중…' : `선택한 ${selectedIds.size}개 추가`}
             </Button>

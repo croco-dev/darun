@@ -4,7 +4,7 @@ import { login } from '@/app/login/actions';
 import { AuthFormShell } from '@/components/AuthFormShell';
 import { inputClassName, labelClassName, textLinkClassName } from '@/components/styles';
 import { Button } from '@darun/ui';
-import Link from 'next/link';
+import { Link } from '@darun/utils-router';
 import { useActionState, useState } from 'react';
 
 const initialState = {

@@ -1,8 +1,8 @@
 import { checkIsAdmin } from '@/utils/admin';
 import { createClient } from '@/utils/supabase/server';
 import { ContentArea, focusRingClassName } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import { isAuthSessionMissingError, type User } from '@supabase/supabase-js';
-import Link from 'next/link';
 import { unstable_rethrow } from 'next/navigation';
 import { AdminAccessRetry } from './AdminAccessRetry';
 import { HeaderNav } from './HeaderNav';

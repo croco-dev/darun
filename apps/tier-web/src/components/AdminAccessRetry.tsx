@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@darun/utils-router';
 import { useTransition } from 'react';
 
 export function AdminAccessRetry() {

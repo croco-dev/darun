@@ -8,9 +8,9 @@ import { getAppStoreUrl } from '@/utils/app-store';
 import { getHighResImage } from '@/utils/image';
 import { getTierChipColor, getTierLabel, TIER_CRITERIA_URL } from '@/utils/tier';
 import { Button, ChevronLeft, Chip, ContentArea, ExternalLink, focusRingClassName } from '@darun/ui';
+import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { notFound, unstable_rethrow } from 'next/navigation';
+import { unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
 import type { AppListRow } from '../app-list';
 

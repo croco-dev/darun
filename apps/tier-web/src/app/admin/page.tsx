@@ -4,7 +4,7 @@ import { UnsavedMemoGuard } from '@/components/admin/UnsavedMemoGuard';
 import { cardClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/server';
 import { Button, cn, ContentArea, focusRingClassName, PageHeading } from '@darun/ui';
-import Link from 'next/link';
+import { Link } from '@darun/utils-router';
 import { redirect } from 'next/navigation';
 import { onlyUnassignedTier, UNASSIGNED_TIER_EMBED } from '../apps/app-list';
 import {

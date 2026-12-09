@@ -6,7 +6,7 @@ alwaysApply: false
 
 ## 기술 스택
 - **Framework**: Tailwind CSS 4. 앱의 `globals.css`가 `@config '../../../tailwind.config.ts'`로 루트 설정 하나를 공유합니다.
-- **공통 컴포넌트**: `@darun/ui`(service·visual·admin·tier 공용), `@darun/ui-admin`(admin 전용), `@darun/ui-layout`(서비스 레이아웃)
+- **공통 컴포넌트**: `@darun/ui`(service·visual·admin·tier 공용), `@darun/ui-admin`(admin-web 전용, Apollo·Mantine·tiptap에 의존), `@darun/ui-layout`(서비스 레이아웃)
 - **Variant 관리**: class-variance-authority (CVA)
 - **클래스 병합**: `cn`(`@darun/ui`). 루트 config의 커스텀 radius·shadow·text 크기를 아는 `tailwind-merge` 설정입니다.
 - `@darun/ui`는 Radix·shadcn을 쓰지 않습니다. 대화상자는 네이티브 `<dialog>` 기반 `Dialog`, admin은 `AdminModal`·`AdminConfirmDialog`를 씁니다.
@@ -51,6 +51,7 @@ alwaysApply: false
 - 같은 역할을 화면 안에서 직접 마크업하지 않습니다. 없는 variant가 필요하면 공통 컴포넌트에 variant를 추가합니다.
 - admin은 `@darun/ui-admin`의 `PageShell`, `AdminPanel`, `AdminSection`, `AdminField`, `AdminInput`, `AdminSelect`, `AdminModal`, `AdminConfirmDialog`, `AdminLoadingState`·`AdminEmptyState`·`AdminErrorState`를 씁니다.
 - 되돌릴 수 없는 admin 동작(삭제, 공개 데이터 지우기, 연결 해제)은 `AdminConfirmDialog`로 지워질 내용을 보여 준 뒤 실행합니다. `window.confirm`은 쓰지 않습니다. 지우지 않고 공개하는 동작(발행 등)은 `tone="primary"`로 엽니다.
+- tier-web의 `/admin`은 Supabase 기반 앱이라 `@darun/ui-admin`을 쓰지 않습니다. 대신 `@darun/ui`의 `Dialog`·`Button`으로 같은 규칙(지워질 대상을 보여 준 뒤 실행, `window.confirm` 금지)을 지키고, 입력 요소는 tier-web의 `src/components/styles.ts` class를 씁니다.
 
 ## 아이콘
 - 모든 아이콘은 `@darun/ui`에서 가져옵니다. `lucide-react`를 직접 import하지 않습니다.

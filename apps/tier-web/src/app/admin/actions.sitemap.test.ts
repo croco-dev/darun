@@ -29,8 +29,15 @@ describe('app writes invalidate the sitemap', () => {
         headers: { 'content-type': 'application/json' },
       })
     );
-    const selection = [{ app_store_id: 'id486', name: 'Sitemap fixture', description: '', icon_url: '' }];
-    expect((await addAppStoreApps(selection)).status).toBe('success');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ results: [{ trackId: 486, trackName: 'Sitemap fixture' }] })))
+    );
+    try {
+      expect((await addAppStoreApps({ keyword: 'Sitemap fixture', ids: ['id486'] })).status).toBe('success');
+    } finally {
+      vi.unstubAllGlobals();
+    }
     if (added) expect(revalidatePath).toHaveBeenCalledWith('/sitemap.xml');
     else expect(revalidatePath).not.toHaveBeenCalled();
   });

@@ -6,11 +6,21 @@ const APP_STORE_MAX_RESULTS = 25;
 
 const keywordSchema = z.string().trim().min(1).max(100);
 
+const APP_NAME_MAX_LENGTH = 500;
+const APP_DESCRIPTION_MAX_LENGTH = 10_000;
+
+// Rows are stored exactly as parsed here, so preview and add agree on what an app row may hold.
 const appleSearchResultSchema = z.object({
   trackId: z.number().int().positive(),
-  trackName: z.string().trim().min(1),
-  description: z.string().nullish(),
-  artworkUrl512: z.string().url().nullish(),
+  trackName: z.string().trim().min(1).max(APP_NAME_MAX_LENGTH),
+  description: z
+    .string()
+    .nullish()
+    .transform(value => (value ?? '').slice(0, APP_DESCRIPTION_MAX_LENGTH)),
+  artworkUrl512: z
+    .string()
+    .nullish()
+    .transform(value => (value && z.url({ protocol: /^https$/ }).safeParse(value).success ? value : '')),
 });
 
 const appleSearchResponseSchema = z.object({
@@ -24,21 +34,20 @@ export type AppStoreApp = {
   icon_url: string;
 };
 
-// The add step re-validates rows posted back from the preview because a server action accepts any client payload.
-const appStoreSelectionSchema = z
-  .array(
-    z.object({
-      app_store_id: z.string().regex(/^id[1-9]\d*$/),
-      name: z.string().trim().min(1).max(500),
-      description: z.string().max(10_000),
-      icon_url: z.union([z.literal(''), z.url({ protocol: /^https$/ })]),
-    })
-  )
-  .min(1)
-  .max(APP_STORE_MAX_RESULTS);
+export type AppStoreAddRequest = { keyword: string; ids: string[] };
 
-export function parseAppStoreSelection(value: unknown): AppStoreApp[] | null {
-  const parsed = appStoreSelectionSchema.safeParse(value);
+// The add step trusts only the keyword and the chosen IDs; the rows come from a fresh App Store search on the server.
+const appStoreAddRequestSchema = z.object({
+  keyword: z.string().trim().min(1).max(100),
+  ids: z
+    .array(z.string().regex(/^id[1-9]\d*$/))
+    .min(1)
+    .max(APP_STORE_MAX_RESULTS)
+    .refine(ids => new Set(ids).size === ids.length),
+});
+
+export function parseAppStoreAddRequest(value: unknown): AppStoreAddRequest | null {
+  const parsed = appStoreAddRequestSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 
@@ -58,8 +67,8 @@ export function parseAppleSearchResponse(value: unknown): AppStoreApp[] | null {
     return {
       app_store_id: `id${app.data.trackId}`,
       name: app.data.trackName,
-      description: app.data.description ?? '',
-      icon_url: app.data.artworkUrl512 ?? '',
+      description: app.data.description,
+      icon_url: app.data.artworkUrl512,
     };
   });
 }

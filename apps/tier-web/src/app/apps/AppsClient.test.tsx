@@ -719,3 +719,50 @@ test('does not send or store text while Korean IME composition is in progress', 
     vi.clearAllMocks();
   }
 });
+
+test('검색어를 지운 뒤 전체 목록 조회가 실패하면 다시 시도로 빈 검색어를 다시 조회한다', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  fetchPage.mockReset();
+  fetchPage
+    .mockRejectedValueOnce(new Error('catalog failure'))
+    .mockResolvedValueOnce({ apps: [app('catalog', 'Catalog app')], totalCount: 1, nextCursor: null });
+  window.history.replaceState(null, '', '/apps?q=foo');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <AppsClient
+          initialSearchTerm="foo"
+          initialApps={[app('foo', 'Foo app')]}
+          initialTotalCount={1}
+          initialNextCursor={null}
+        />
+      )
+    );
+    const input = container.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(container.textContent).toContain(SEARCH_FAILED);
+
+    const button = [...container.querySelectorAll('button')].find(node => node.textContent === '다시 시도')!;
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(fetchPage.mock.calls).toEqual([
+      [client, { searchTerm: '' }],
+      [client, { searchTerm: '' }],
+    ]);
+    expect(container.querySelector('h3')?.textContent).toBe('Catalog app');
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});

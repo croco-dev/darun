@@ -1,10 +1,10 @@
 import { Header } from '@/components/Header';
 import { TIER_CRITERIA_URL } from '@/utils/tier';
 import { ContentArea, focusRingClassName, ToastProvider } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import type { Metadata } from 'next';
-import localFont from 'next/font/local';
-import Link from 'next/link';
 import './globals.css';
+import localFont from 'next/font/local';
 import { TierAnalytics } from './TierAnalytics';
 
 const pretendardFont = localFont({

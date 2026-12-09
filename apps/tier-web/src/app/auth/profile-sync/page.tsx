@@ -4,7 +4,7 @@ import { retryUserProfile } from '@/app/login/actions';
 import { StatusScreen } from '@/components/StatusScreen';
 import { textLinkClassName } from '@/components/styles';
 import { Button } from '@darun/ui';
-import Link from 'next/link';
+import { Link } from '@darun/utils-router';
 import { useActionState } from 'react';
 
 export default function ProfileSyncPage() {

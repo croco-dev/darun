@@ -158,7 +158,7 @@ graph TD
 
 - **프레임워크**: Next.js 14+
 - **타입 시스템**: TypeScript
-- **UI 라이브러리**: Shadcn UI + Tailwind CSS
+- **UI 라이브러리**: `@darun/ui` + Tailwind CSS(루트 `tailwind.config.ts` 공유)
 - **인증**: Supabase Auth
 - **데이터베이스**: PostgreSQL (Supabase)
 - **ORM**: Drizzle ORM

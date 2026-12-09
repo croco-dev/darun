@@ -3,7 +3,7 @@
 import { AdminAccessError, requireAdmin } from '@/utils/admin';
 import { createAdminClient, createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { type AppStoreApp, fetchAppStoreApps, parseAppStoreKeyword, parseAppStoreSelection } from './app-store-search';
+import { type AppStoreApp, fetchAppStoreApps, parseAppStoreAddRequest, parseAppStoreKeyword } from './app-store-search';
 
 export async function updateTier(appId: string, tier: number) {
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
@@ -98,7 +98,7 @@ export type AddAppStoreAppsResult =
   | { status: 'success'; added: number; skipped: number }
   | { status: 'error'; message: string };
 
-export async function addAppStoreApps(selection: unknown): Promise<AddAppStoreAppsResult> {
+export async function addAppStoreApps(request: unknown): Promise<AddAppStoreAppsResult> {
   try {
     await requireAdmin();
   } catch (error) {
@@ -106,9 +106,27 @@ export async function addAppStoreApps(selection: unknown): Promise<AddAppStoreAp
     return { status: 'error', message: error.message };
   }
 
-  const apps = parseAppStoreSelection(selection);
-  if (!apps) {
+  const selection = parseAppStoreAddRequest(request);
+  if (!selection) {
     return { status: 'error', message: '추가할 앱을 다시 선택해 주세요.' };
+  }
+
+  let found: AppStoreApp[] | null;
+  try {
+    found = await fetchAppStoreApps(selection.keyword);
+  } catch {
+    found = null;
+  }
+  if (!found) {
+    return {
+      status: 'error',
+      message: '앱 스토어에서 앱 정보를 다시 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+    };
+  }
+  const chosen = new Set(selection.ids);
+  const apps = found.filter(app => chosen.has(app.app_store_id));
+  if (apps.length !== chosen.size) {
+    return { status: 'error', message: '앱 스토어 검색 결과가 바뀌었습니다. 다시 검색해 선택해 주세요.' };
   }
 
   try {

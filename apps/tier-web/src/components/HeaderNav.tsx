@@ -2,8 +2,7 @@
 
 import { TIER_CRITERIA_URL } from '@/utils/tier';
 import { cn, focusRingClassName, Menu, X } from '@darun/ui';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, usePathname } from '@darun/utils-router';
 import { useRef, useState } from 'react';
 import { useDismissableDetails } from './use-dismissable-details';
 

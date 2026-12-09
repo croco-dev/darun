@@ -2,9 +2,8 @@
 
 import { logout } from '@/app/login/actions';
 import { Button, cn, focusRingClassName, LogOut, Settings, ShieldCheck, X } from '@darun/ui';
+import { Link, usePathname } from '@darun/utils-router';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useMemo, useRef, useState } from 'react';
 import { useDismissableDetails } from './use-dismissable-details';
 

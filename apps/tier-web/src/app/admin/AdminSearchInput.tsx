@@ -3,7 +3,7 @@
 import { discardUnsavedMemos, useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
 import { inputClassName } from '@/components/styles';
 import { Button, Search } from '@darun/ui';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
 
 interface AdminSearchInputProps {

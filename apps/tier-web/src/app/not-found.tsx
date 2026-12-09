@@ -1,7 +1,7 @@
 import { StatusScreen } from '@/components/StatusScreen';
 import { textLinkClassName } from '@/components/styles';
 import { Button } from '@darun/ui';
-import Link from 'next/link';
+import { Link } from '@darun/utils-router';
 
 export default function NotFound() {
   return (
