@@ -61,14 +61,16 @@ describe('list page navigation', () => {
 
   it('renders previous, the current page and next as links', () => {
     const html = renderToStaticMarkup(
-      <ListPagination previousHref="/?after=c1&trail=" nextHref="/?after=c3" page={3} />
+      <ListPagination previousHref="/?after=c1&trail=" nextHref="/?after=c3" page={3} previousIsFirst={false} />
     );
     expect(html).toContain('aria-label="결과 페이지"');
     expect(html).toContain('이전');
     expect(html).toContain('3페이지');
     expect(html).toContain('다음');
     expect(html).not.toContain('<button');
-    expect(renderToStaticMarkup(<ListPagination previousHref={null} nextHref={null} page={1} />)).toBe('');
+    expect(
+      renderToStaticMarkup(<ListPagination previousHref={null} nextHref={null} page={1} previousIsFirst={false} />)
+    ).toBe('');
   });
 
   it('keeps earlier page cursors when a screenshot search page is carried through a detail visit', () => {
@@ -103,5 +105,16 @@ describe('list page navigation', () => {
     const next = buildPageNavigation('/', query(withoutTrail.nextHref), 'c22');
     expect(next.page).toBeNull();
     expect(query(next.previousHref).get('after')).toBe('c20');
+  });
+
+  it('names the previous link by where it goes when the page number is unknown', () => {
+    const lostTrail = buildPageNavigation('/', params('q=login&trail=c20&after=c21'), null);
+    expect(lostTrail.page).toBeNull();
+    expect(renderToStaticMarkup(<ListPagination {...lostTrail} />)).toContain('이전');
+    expect(renderToStaticMarkup(<ListPagination {...lostTrail} />)).not.toContain('처음으로');
+
+    const oldLink = buildPageNavigation('/', params('q=login&after=c1'), null);
+    expect(renderToStaticMarkup(<ListPagination {...oldLink} />)).toContain('처음으로');
+    expect(query(oldLink.previousHref).has('after')).toBe(false);
   });
 });

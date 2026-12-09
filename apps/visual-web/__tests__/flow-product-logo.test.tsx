@@ -32,7 +32,7 @@ const state: FlowExplorerState = {
   onFlowTypeChange: noop,
   onClearFilters: noop,
   onProductClear: noop,
-  pagination: { previousHref: null, nextHref: null, page: 1, firstHref: '/flows' },
+  pagination: { previousHref: null, nextHref: null, page: 1, previousIsFirst: false, firstHref: '/flows' },
   retry: noop,
   suggestions: [],
   isSearchingSuggestions: false,

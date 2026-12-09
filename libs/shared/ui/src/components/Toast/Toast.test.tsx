@@ -163,6 +163,7 @@ describe('ToastProvider', () => {
     const toast = screen.getByRole('status');
     fireEvent.mouseEnter(toast);
     fireEvent.click(within(toast).getByRole('button', { name: '알림 닫기' }));
+    expect(toast.className).toContain('pointer-events-none');
     fireEvent.mouseLeave(toast);
     fireEvent.mouseEnter(toast);
     act(() => {
@@ -194,7 +195,7 @@ describe('ToastProvider', () => {
       vi.advanceTimersByTime(7600);
     });
     const toast = screen.getByRole('status');
-    expect(toast.className).toContain('pointer-events-auto');
+    expect(toast.className).not.toContain('pointer-events-none');
     fireEvent.mouseEnter(toast);
     act(() => {
       vi.advanceTimersByTime(5000);

@@ -7,8 +7,10 @@ const TRAIL = 'trail';
 export type PageNavigation = {
   previousHref: string | null;
   nextHref: string | null;
-  /** 1-based; null when a link has a cursor but no trail, so the position is unknown. */
+  /** 1-based; null when the trail does not start at the first page (''), so the position is unknown. */
   page: number | null;
+  /** The previous link opens the first page; a list that does not know its page calls it '처음으로'. */
+  previousIsFirst: boolean;
 };
 
 function hrefFor(basePath: string, params: URLSearchParams) {
@@ -53,7 +55,7 @@ export function buildPageNavigation(
     previousHref = hrefFor(basePath, previous);
   }
 
-  // A complete trail starts with '' for the first page; one without it lost its earlier cursors, so the position is unknown.
   const page = after === null ? 1 : trail[0] === '' ? trail.length + 1 : null;
-  return { previousHref, nextHref, page };
+  const previousIsFirst = after !== null && !trail.at(-1);
+  return { previousHref, nextHref, page, previousIsFirst };
 }
