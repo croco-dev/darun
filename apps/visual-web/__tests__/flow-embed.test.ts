@@ -83,6 +83,23 @@ describe('public flow embed', () => {
     expect((await fetchCard()).status).toBe(200);
   });
 
+  it.each([
+    ['/images/main-hero-banner.png', 'https://visual.darun.io/images/main-hero-banner.png'],
+    ['screenshots/step.png', 'https://visual.darun.io/flows/screenshots/step.png'],
+    ['//res.cloudinary.com/darun/step.png', 'https://res.cloudinary.com/darun/step.png'],
+  ])('resolves the stored screenshot source %s as on the public detail', async (imageUrl, expectedUrl) => {
+    query.mockResolvedValueOnce({
+      data: {
+        visualFlow: {
+          ...flow,
+          steps: [{ caption: '단계 설명', screenshot: { imageUrl, imageAlt: '화면' } }],
+        },
+      },
+    });
+
+    expect(await (await fetchCard()).text()).toContain(`<img src="${expectedUrl}" alt="화면">`);
+  });
+
   it('escapes display text and treats an unsupported image URL as unavailable', async () => {
     query.mockResolvedValue({
       data: {

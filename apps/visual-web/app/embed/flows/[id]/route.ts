@@ -7,7 +7,7 @@ const headers = {
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': 'no-store',
   'Content-Security-Policy':
-    "default-src 'none'; style-src 'unsafe-inline'; img-src https:; base-uri 'none'; form-action 'none'; frame-ancestors *",
+    "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors *",
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex',
@@ -47,9 +47,9 @@ function respond(title: string, body: string, status = 200): Response {
   );
 }
 
-function screenshotMarkup(imageUrl: string, imageAlt: string): string {
-  const url = URL.parse(imageUrl);
-  return url?.protocol === 'https:' && !url.username && !url.password
+function screenshotMarkup(imageUrl: string, imageAlt: string, detailUrl: URL): string {
+  const url = imageUrl.trim() ? URL.parse(imageUrl, detailUrl) : null;
+  return url && (url.protocol === 'https:' || url.origin === detailUrl.origin) && !url.username && !url.password
     ? `<img src="${escapeHtml(url.href)}" alt="${escapeHtml(imageAlt)}">`
     : '<p>단계 이미지를 표시할 수 없어요.</p>';
 }
@@ -92,12 +92,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const current = number === stepNumber ? ' aria-current="step"' : '';
     return `<a href="?step=${number}"${current}>${number}단계</a>`;
   });
+  const detailPath = `/flows/${encodeURIComponent(flow.id)}?step=${stepNumber}`;
+  const detailUrl = new URL(detailPath, request.url);
   const preview = step
     ? `<nav aria-label="미리보기 단계">${stepLinks.join('')}</nav>
-       <figure>${screenshotMarkup(step.screenshot.imageUrl, step.screenshot.imageAlt)}<figcaption>${escapeHtml(step.caption)}</figcaption></figure>`
+       <figure>${screenshotMarkup(step.screenshot.imageUrl, step.screenshot.imageAlt, detailUrl)}<figcaption>${escapeHtml(step.caption)}</figcaption></figure>`
     : '<p>등록된 단계가 없습니다.</p>';
 
-  const detailPath = `/flows/${encodeURIComponent(flow.id)}?step=${stepNumber}`;
   return respond(
     flow.title,
     `<h1>${escapeHtml(flow.title)}</h1>${preview}
