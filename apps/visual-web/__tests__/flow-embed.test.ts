@@ -84,8 +84,9 @@ describe('public flow embed', () => {
   });
 
   it.each([
-    ['/images/main-hero-banner.png', 'https://visual.darun.io/images/main-hero-banner.png'],
-    ['screenshots/step.png', 'https://visual.darun.io/flows/screenshots/step.png'],
+    ['/images/main-hero-banner.png', '/images/main-hero-banner.png'],
+    ['screenshots/step.png', '/flows/screenshots/step.png'],
+    ['/folder/..//images/step.png', '/.//images/step.png'],
     ['//res.cloudinary.com/darun/step.png', 'https://res.cloudinary.com/darun/step.png'],
   ])('resolves the stored screenshot source %s as on the public detail', async (imageUrl, expectedUrl) => {
     query.mockResolvedValueOnce({

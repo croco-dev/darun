@@ -49,9 +49,16 @@ function respond(title: string, body: string, status = 200): Response {
 
 function screenshotMarkup(imageUrl: string, imageAlt: string, detailUrl: URL): string {
   const url = imageUrl.trim() ? URL.parse(imageUrl, detailUrl) : null;
-  return url && (url.protocol === 'https:' || url.origin === detailUrl.origin) && !url.username && !url.password
-    ? `<img src="${escapeHtml(url.href)}" alt="${escapeHtml(imageAlt)}">`
-    : '<p>단계 이미지를 표시할 수 없어요.</p>';
+  if (!url || url.protocol !== 'https:' || url.username || url.password) {
+    return '<p>단계 이미지를 표시할 수 없어요.</p>';
+  }
+
+  let src = url.href;
+  if (url.origin === detailUrl.origin) {
+    const sameOriginPrefix = url.pathname.startsWith('//') ? '/.' : '';
+    src = `${sameOriginPrefix}${url.pathname}${url.search}${url.hash}`;
+  }
+  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(imageAlt)}">`;
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -93,7 +100,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return `<a href="?step=${number}"${current}>${number}단계</a>`;
   });
   const detailPath = `/flows/${encodeURIComponent(flow.id)}?step=${stepNumber}`;
-  const detailUrl = new URL(detailPath, request.url);
+  // Keep same-origin images relative to the browser's origin, including on proxied hosts.
+  const detailUrl = new URL(detailPath, 'https://visual.invalid');
   const preview = step
     ? `<nav aria-label="미리보기 단계">${stepLinks.join('')}</nav>
        <figure>${screenshotMarkup(step.screenshot.imageUrl, step.screenshot.imageAlt, detailUrl)}<figcaption>${escapeHtml(step.caption)}</figcaption></figure>`
