@@ -3,7 +3,7 @@
 import { Button } from '@darun/ui';
 import { useState } from 'react';
 
-export function FlowEmbedShare({ id }: { id: string }) {
+export function FlowEmbedShare({ id }: { readonly id: string }) {
   const [origin, setOrigin] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
 
@@ -79,9 +79,7 @@ export function FlowEmbedShare({ id }: { id: string }) {
             HTML 코드 복사
           </Button>
         </div>
-        <span role="status" className="text-xs text-dark-600">
-          {copyStatus}
-        </span>
+        <output className="text-xs text-dark-600">{copyStatus}</output>
       </div>
     </details>
   );

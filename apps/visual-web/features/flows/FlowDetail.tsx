@@ -271,8 +271,9 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                   : ''}
             </span>
           </div>
-          <FlowEmbedShare id={detail.id} />
         </header>
+
+        <FlowEmbedShare id={detail.id} />
 
         {stepCount === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-dark-200 py-16 text-center text-dark-500">
