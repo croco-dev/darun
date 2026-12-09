@@ -53,7 +53,7 @@ export function pickProductSearchMatch(
     categoryText: product.categoryText ?? [],
   };
 
-  for (const { path, texts } of product.highlights.toSorted((a, b) => b.score - a.score)) {
+  for (const { path, texts } of [...product.highlights].sort((a, b) => b.score - a.score)) {
     const field = searchMatchPaths.find(candidate => candidate === path);
     if (!field) continue;
 

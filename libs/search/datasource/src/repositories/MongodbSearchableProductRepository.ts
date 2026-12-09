@@ -1,5 +1,6 @@
 import { SearchableProduct, SearchableProductRepository } from '@darun/search-domain';
 import { SearchableProductRepositoryToken } from '@darun/search-domain';
+import type { PipelineStage } from 'mongoose';
 import { Inject, Service } from 'typedi';
 import { SearchableProductSchema } from '../entities/SearchableProductSchema';
 import { SearchableProductModel } from '../entities/SearchableProductSchema';
@@ -89,13 +90,11 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
     if (eligibleProductIds?.length === 0) return [];
     await this.ensureConnected();
     const effectiveLimit = candidateLimit ?? limit ?? 20;
-    const search = SearchableProductModel.aggregate<
-      SearchableProductSchema & SearchMatchMetadata & { readonly searchScore?: number }
-    >([
+    const pipeline: PipelineStage[] = [
       {
         $search: {
           index: 'searchable_products_index',
-          ...(includeMatch ? { highlight: { path: searchMatchPaths, maxNumPassages: 1 } } : {}),
+          ...(includeMatch ? { highlight: { path: [...searchMatchPaths], maxNumPassages: 1 } } : {}),
           compound: {
             should: [
               {
@@ -137,8 +136,11 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
       ...(eligibleProductIds === undefined ? [] : [{ $match: { productId: { $in: eligibleProductIds } } }]),
       { $addFields: { searchScore: { $meta: 'searchScore' } } },
       { $limit: effectiveLimit },
-      ...(includeMatch ? [{ $addFields: { highlights: { $meta: 'searchHighlights' } } }] : []),
-    ]);
+    ];
+    if (includeMatch) pipeline.push({ $addFields: { highlights: { $meta: 'searchHighlights' } } });
+    const search = SearchableProductModel.aggregate<
+      SearchableProductSchema & SearchMatchMetadata & { readonly searchScore?: number }
+    >(pipeline);
     if (eligibleProductIds !== undefined) search.option({ maxTimeMS: SCOPED_SEARCH_TIMEOUT_MS });
     return search.then(products =>
       products.map(({ highlights, ...product }) => ({
