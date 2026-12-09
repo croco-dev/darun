@@ -617,6 +617,78 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     expect(await sql`select id from product_content_sync_intents where product_id = ${productId}`).toHaveLength(0);
   });
 
+  it('filters recorded dates and language tags and counts only public one-filter relaxations', async () => {
+    await sql`update product_screenshots set platform = 'ANDROID', screen_type = 'CHECKOUT', screen_locale = 'ko-KR' where product_id = 'gallery'`;
+    await sql`update product_screenshots set captured_on = (now() at time zone 'UTC')::date where id = 'a'`;
+    await sql`update product_screenshots set captured_on = '2000-01-01' where id = 'b'`;
+    await sql`update product_screenshots set platform = 'IOS' where id = 'c'`;
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, platform, screen_type, captured_on, screen_locale)
+      values ('korean-season', ${productId}, '/ko.png', 'Korean', 'ANDROID', 'CHECKOUT', (now() at time zone 'UTC')::date - 90, 'ko'),
+             ('english-recent', ${productId}, '/en.png', 'English', 'ANDROID', 'CHECKOUT', (now() at time zone 'UTC')::date, 'en-US'),
+             ('no-language', ${productId}, '/unknown.png', 'No language', 'ANDROID', 'CHECKOUT', (now() at time zone 'UTC')::date, null)`;
+    await sql`insert into product_screenshot_ui_elements (id, screenshot_id, element)
+      values ('english-bottom-sheet', 'english-recent', 'BOTTOM_SHEET')`;
+    await sql`insert into products (id, slug, name, summary, description, logo_url, published_at)
+      values ('hidden', 'hidden', 'Hidden', '', '', '', null)`;
+    await sql`insert into product_screenshots (id, product_id, image_url, image_alt, platform, screen_type, captured_on, screen_locale)
+      values ('hidden-screen', 'hidden', '/hidden.png', 'Hidden', 'ANDROID', 'CHECKOUT', (now() at time zone 'UTC')::date, 'ko')`;
+    await sql`insert into product_screenshot_ui_elements (id, screenshot_id, element)
+      values ('hidden-bottom-sheet', 'hidden-screen', 'BOTTOM_SHEET')`;
+
+    const query = `query ($period: VisualCapturePeriod, $language: String, $elements: [VisualUiElement!]) {
+      visualScreenshots(platform: ANDROID, screenType: CHECKOUT, capturePeriod: $period, screenLanguage: $language,
+        uiElements: $elements, displayableOnly: true, includeRelaxations: true) {
+        totalCount edges { node { id capturedOn } } relaxations { filter totalCount }
+      }
+    }`;
+    const latest = await execute(query, { period: 'LAST_YEAR', language: 'KO' }, false);
+    expect(latest.errors).toBeUndefined();
+    expect(latest.data?.visualScreenshots).toEqual({
+      totalCount: 2,
+      edges: [
+        { node: { id: 'korean-season', capturedOn: expect.any(String) } },
+        { node: { id: 'a', capturedOn: expect.any(String) } },
+      ],
+      relaxations: [],
+    });
+    const month = await execute(query, { period: 'LAST_30_DAYS', language: 'ko' }, false);
+    expect(month.errors).toBeUndefined();
+    expect(month.data?.visualScreenshots).toMatchObject({
+      totalCount: 1,
+      edges: [{ node: { id: 'a' } }],
+    });
+
+    const empty = await execute(query, { period: 'LAST_YEAR', language: 'ko', elements: ['BOTTOM_SHEET'] }, false);
+    expect(empty.errors).toBeUndefined();
+    expect(empty.data?.visualScreenshots).toEqual({
+      totalCount: 0,
+      edges: [],
+      relaxations: [
+        { filter: 'UI_ELEMENTS', totalCount: 2 },
+        { filter: 'SCREEN_LANGUAGE', totalCount: 1 },
+      ],
+    });
+
+    const invalid = await execute(query, { language: 'en-a' }, false);
+    expect(invalid.errors).toMatchObject([{ extensions: { code: 'product/invalid-args' } }]);
+
+    const unknown = await execute(query, { period: 'UNKNOWN', language: 'ko' }, false);
+    expect(unknown.errors).toBeUndefined();
+    expect(unknown.data?.visualScreenshots).toMatchObject({
+      totalCount: 0,
+      relaxations: expect.arrayContaining([{ filter: 'PLATFORM', totalCount: 1 }]),
+    });
+    const unknownWithoutPlatform = await execute(
+      '{ visualScreenshots(capturePeriod: UNKNOWN, screenLanguage: "ko") { edges { node { id capturedOn } } } }',
+      {},
+      false
+    );
+    expect(unknownWithoutPlatform.errors).toBeUndefined();
+    expect(unknownWithoutPlatform.data?.visualScreenshots).toEqual({
+      edges: [{ node: { id: 'c', capturedOn: null } }],
+    });
+  });
+
   it('creates a screenshot with a calendar date and replays registrations from before capture metadata', async () => {
     const query = `mutation ($input: AddProductScreenshotInput!) {
       addProductScreenshot(slug: "gallery", input: $input) { screenshot { id capturedOn appVersion screenLocale } }

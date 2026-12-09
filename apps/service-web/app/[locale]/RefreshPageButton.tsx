@@ -4,7 +4,7 @@ import { Button } from '@darun/ui';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
-export function RetryActionLinks({ label, pendingLabel }: { label: string; pendingLabel: string }) {
+export function RefreshPageButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 

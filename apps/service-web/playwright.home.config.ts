@@ -3,6 +3,11 @@ import touchConfig from './playwright.touch.config';
 
 export default defineConfig({
   ...touchConfig,
-  testMatch: ['home-product-count.spec.ts', 'category-discovery.spec.ts', 'action-discovery.spec.ts'],
+  testMatch: [
+    'home-product-count.spec.ts',
+    'category-discovery.spec.ts',
+    'action-discovery.spec.ts',
+    'feature-discovery.spec.ts',
+  ],
   outputDir: process.env.HOME_EVIDENCE_DIR ?? './test-results/home-product-count',
 });

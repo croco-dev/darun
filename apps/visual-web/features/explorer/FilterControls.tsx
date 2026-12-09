@@ -132,6 +132,42 @@ export function SelectFilter({
   );
 }
 
+export function TextFilter({
+  id,
+  label,
+  value,
+  invalid = false,
+  onChange,
+  ...inputProps
+}: {
+  id: string;
+  label: string;
+  value: string;
+  invalid?: boolean;
+  onChange: (value: string) => void;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'value' | 'onChange'>) {
+  return (
+    <div
+      className={cn(
+        'relative inline-flex min-h-11 shrink-0 items-center rounded-xl border bg-background transition-colors focus-within:ring-2 focus-within:ring-ring/60',
+        invalid ? 'border-destructive' : value ? 'border-foreground' : 'border-border hover:border-border-strong'
+      )}
+    >
+      <label htmlFor={id} className="pl-3 text-sm whitespace-nowrap text-muted-foreground">
+        {label}
+      </label>
+      <input
+        {...inputProps}
+        id={id}
+        value={value}
+        aria-invalid={invalid}
+        onChange={event => onChange(event.currentTarget.value)}
+        className="min-h-11 w-24 min-w-0 bg-transparent py-2 pr-3 pl-1.5 text-base font-semibold text-foreground placeholder:font-normal placeholder:text-muted-foreground focus:outline-none sm:text-sm"
+      />
+    </div>
+  );
+}
+
 export function RemovableFilterChip({
   label,
   removeLabel,

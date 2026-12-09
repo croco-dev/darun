@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { useNavigate, useSearchParams } from '@darun/utils-router';
+import { Link, useNavigate, useSearchParams } from '@darun/utils-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppCardGrid, AppCardGridSkeleton } from '../apps/AppCardGrid';
 import { ExplorerHeading } from '../explorer/ExplorerHeading';
@@ -13,16 +13,16 @@ import {
   SearchField,
   SegmentedFilter,
   SelectFilter,
+  TextFilter,
 } from '../explorer/FilterControls';
 import { buildPageNavigation } from '../explorer/pageTrail';
-import type { ExplorerSearchDraft } from '../explorer/useExplorerQuery';
 import {
   buildExplorerUrl,
-  readExplorerProductParam,
   readExplorerQueryParam,
   type ExplorerFilters,
+  type ExplorerSearchDraft,
 } from '../explorer/useExplorerQuery';
-import { GalleryCard, GalleryGrid, GalleryGridSkeleton } from '../gallery/GalleryCard';
+import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { useProductSearchSuggest, type ProductSuggestion } from '../product-search/useProductSearchSuggest';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
@@ -34,15 +34,20 @@ import {
   type ResultPage,
 } from './screenshotResultContext';
 import { groupScreenshotCatalog, useScreenshotCatalog } from './useScreenshotCatalog';
-import { type ScreenshotCard, type ScreenshotExplorerState, useScreenshotExplorer } from './useScreenshotExplorer';
+import {
+  CAPTURE_PERIOD_OPTIONS,
+  readCapturePeriod,
+  readScreenLanguage,
+  readScreenshotFilters,
+  type ScreenshotCard,
+  type ScreenshotExplorerState,
+  useScreenshotExplorer,
+} from './useScreenshotExplorer';
 import {
   VISUAL_PLATFORM_OPTIONS,
   VISUAL_SCREEN_TYPE_OPTIONS,
   VISUAL_UI_ELEMENT_LABELS,
   VISUAL_UI_ELEMENT_OPTIONS,
-  isVisualPlatformValue,
-  isVisualScreenTypeValue,
-  isVisualUiElementValue,
   type VisualUiElementValue,
 } from './visualClassifications';
 
@@ -61,6 +66,44 @@ const UI_ELEMENT_GLOSSARY: Partial<Record<VisualUiElementValue, { definition: st
   },
 };
 
+const RELAXATION_FILTERS = {
+  QUERY: { param: 'q', label: '검색어' },
+  PLATFORM: { param: 'platform', label: '플랫폼' },
+  SCREEN_TYPE: { param: 'secondary', label: '화면 유형' },
+  UI_ELEMENTS: { param: 'element', label: 'UI 요소' },
+  PRODUCT: { param: 'product', label: '서비스' },
+  CAPTURE_PERIOD: { param: 'capturePeriod', label: '촬영 시점' },
+  SCREEN_LANGUAGE: { param: 'screenLanguage', label: '화면 언어' },
+} as const;
+
+function RelaxedSearchLinks({
+  relaxations,
+  filters,
+}: Readonly<{
+  relaxations: ScreenshotExplorerState['relaxations'];
+  filters: ExplorerFilters;
+}>) {
+  if (relaxations.length === 0) return null;
+  return (
+    <ul aria-label="조건 하나만 해제" className="flex flex-wrap justify-center gap-2">
+      {relaxations.map(({ filter, totalCount }) => {
+        const { param, label } = RELAXATION_FILTERS[filter];
+        const href = buildExplorerUrl('/', filters, 'screenType', { [param]: null });
+        return (
+          <li key={filter}>
+            <Link
+              href={href === '/' ? '/?view=screenshots' : href}
+              className="inline-flex min-h-11 items-center rounded-xl border border-border bg-background px-3 text-sm font-semibold text-foreground hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              {label} 해제 · {totalCount.toLocaleString('ko-KR')}개 화면
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ScreenshotGalleryCard({ card, resultPage }: { card: ScreenshotCard; resultPage?: ResultPage }) {
   const title = card.title || card.imageAlt || `${card.product.name} 화면`;
   const detailLink = useScreenshotResultLink(`/screenshots/${encodeURIComponent(card.id)}`, resultPage, {
@@ -76,16 +119,47 @@ function ScreenshotGalleryCard({ card, resultPage }: { card: ScreenshotCard; res
       imageUrl={card.imageUrl}
       imageAlt={card.imageAlt || title}
       title={title}
-      meta={<span className="truncate">{card.product.name}</span>}
+      meta={
+        <>
+          <span className="truncate">{card.product.name}</span>
+          {card.capturedOn !== undefined && (
+            <>
+              <MetaSeparator />
+              {card.capturedOn ? (
+                <time dateTime={card.capturedOn} className="shrink-0 tabular-nums">
+                  {card.capturedOn}
+                </time>
+              ) : (
+                <span className="shrink-0">촬영일 미상</span>
+              )}
+            </>
+          )}
+        </>
+      }
       action={<VisualSaveButton kind="screenshot" id={card.id} enabled appearance="card" />}
     />
   );
 }
 
+type LanguageDraft = { languageInput: string; setLanguageInput: (value: string) => void };
+type ScreenshotSearchDraft = ExplorerSearchDraft & LanguageDraft;
+
 function View(
-  props: ScreenshotExplorerState & { catalogMode?: boolean; resultPage?: ResultPage; restoreId?: string | null }
+  props: ScreenshotExplorerState &
+    LanguageDraft & { catalogMode?: boolean; resultPage?: ResultPage; restoreId?: string | null }
 ) {
-  const { cards, searchInput, platform, screenType, element, product, catalogMode, restoreId } = props;
+  const {
+    cards,
+    searchInput,
+    platform,
+    screenType,
+    element,
+    product,
+    capturePeriod,
+    screenLanguage,
+    catalogMode,
+    restoreId,
+  } = props;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const restoredCard = useRef<HTMLElement | null>(null);
 
@@ -105,7 +179,20 @@ function View(
   const groups = catalogMode ? groupScreenshotCatalog(cards) : [];
   const glossaryEntry = element ? UI_ELEMENT_GLOSSARY[element] : undefined;
   const hasSuggestions = props.suggestions.length > 0;
-  const hasFilters = !!(searchInput.trim() || platform || screenType || element || product);
+  const hasFilters = Boolean(
+    searchInput.trim() ||
+    props.languageInput ||
+    platform ||
+    screenType ||
+    element ||
+    product ||
+    capturePeriod ||
+    screenLanguage
+  );
+  const clearFilters = () => {
+    props.setLanguageInput('');
+    props.onClearFilters();
+  };
   const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
   return (
     <ExplorerShell
@@ -113,10 +200,19 @@ function View(
       state={{
         ...props,
         hasFilters,
-        hasAppliedFilters: Boolean(props.query || platform || screenType || element || product),
+        hasAppliedFilters: Boolean(
+          props.query || platform || screenType || element || product || capturePeriod || screenLanguage
+        ),
+        onClearFilters: clearFilters,
       }}
       searchForm={
-        <form onSubmit={props.onSearchSubmit} role="search" className="flex min-w-0 flex-col gap-3">
+        <form
+          onSubmit={event => {
+            props.onSearchSubmit(event, { screenLanguage: readScreenLanguage(props.languageInput) });
+          }}
+          role="search"
+          className="flex min-w-0 flex-col gap-3"
+        >
           <div className="flex min-w-0 items-center gap-2">
             <SearchField
               id="screenshot-search"
@@ -173,6 +269,31 @@ function View(
               options={VISUAL_UI_ELEMENT_OPTIONS}
               onChange={props.onElementChange}
             />
+            <SelectFilter
+              id="screenshot-capture-period"
+              label="촬영 시점"
+              value={capturePeriod}
+              options={CAPTURE_PERIOD_OPTIONS}
+              onChange={value => props.onCapturePeriodChange(readCapturePeriod(value))}
+            />
+            <TextFilter
+              id="screenshot-language"
+              label="화면 언어"
+              value={props.languageInput}
+              invalid={props.languageInputError && readScreenLanguage(props.languageInput) === screenLanguage}
+              onChange={props.setLanguageInput}
+              placeholder="예: ko"
+              list="screenshot-language-options"
+              maxLength={100}
+              pattern="[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*"
+              autoComplete="off"
+            />
+            <datalist id="screenshot-language-options">
+              <option value="ko" label="한국어" />
+              <option value="en" label="영어" />
+              <option value="ja" label="일본어" />
+              <option value="zh" label="중국어" />
+            </datalist>
             {product && productName && (
               <RemovableFilterChip
                 label={productName}
@@ -180,7 +301,7 @@ function View(
                 onRemove={props.onProductClear}
               />
             )}
-            {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
+            {hasFilters && <ResetFiltersButton onClick={clearFilters} />}
           </FilterRow>
         </form>
       }
@@ -222,6 +343,22 @@ function View(
       }
       resourceName={catalogMode ? '앱' : '화면'}
       emptyTitle="아직 공개된 화면이 없어요."
+      emptyActions={
+        <RelaxedSearchLinks
+          relaxations={props.relaxations}
+          filters={{
+            query: props.query,
+            platform,
+            secondary: screenType,
+            element,
+            product,
+            capturePeriod,
+            screenLanguage,
+            showScreenshots: props.showScreenshots,
+          }}
+        />
+      }
+      filterError={props.languageInputError ? '화면 언어를 ko 또는 en-US 같은 언어 태그로 입력해 주세요.' : undefined}
       unitName={catalogMode ? '개의 앱' : '개의 화면'}
     />
   );
@@ -234,7 +371,7 @@ const EMPTY_FILTERS: ExplorerFilters = {
   product: null,
 };
 
-function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) {
+function CatalogExplorer({ searchDraft }: Readonly<{ searchDraft: ScreenshotSearchDraft }>) {
   const navigate = useNavigate();
   const catalog = useScreenshotCatalog();
   const { cards, loading, networkError, retry } = catalog;
@@ -260,6 +397,7 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
   return (
     <View
       catalogMode
+      {...searchDraft}
       cards={cards}
       loading={loading}
       networkError={networkError}
@@ -278,14 +416,18 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
       query={null}
       screenType={null}
       element={null}
+      capturePeriod={null}
+      screenLanguage={null}
+      relaxations={[]}
+      onCapturePeriodChange={value => navigateFilter({ capturePeriod: value })}
       onSearchInputChange={value => {
         setSearchInput(value);
         suggest(value);
       }}
-      onSearchSubmit={event => {
+      onSearchSubmit={(event, updates) => {
         event.preventDefault();
         clearSuggestions();
-        navigateFilter({ q: searchInput.trim() || null });
+        navigateFilter({ ...updates, q: searchInput.trim() || null });
       }}
       onPlatformChange={value => navigateFilter({ platform: value || null })}
       onSecondaryChange={value => navigateFilter({ secondary: value || null })}
@@ -304,7 +446,7 @@ function CatalogExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) 
   );
 }
 
-function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft }) {
+function FilteredExplorer({ searchDraft }: Readonly<{ searchDraft: ScreenshotSearchDraft }>) {
   const state = useScreenshotExplorer(searchDraft);
   const source = useSearchParams();
   const resultPage = {
@@ -317,6 +459,7 @@ function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft })
   return (
     <View
       {...state}
+      {...searchDraft}
       pagination={
         state.pagination && {
           ...state.pagination,
@@ -334,17 +477,19 @@ function FilteredExplorer({ searchDraft }: { searchDraft: ExplorerSearchDraft })
 export function ScreenshotExplorer() {
   const searchParams = useSearchParams();
   const query = readExplorerQueryParam(searchParams);
+  const filters = readScreenshotFilters(searchParams);
   const [searchInput, setSearchInput] = useState(query ?? '');
+  const appliedLanguage = filters.screenLanguage ?? '';
+  const [languageInput, setLanguageInput] = useState(appliedLanguage);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Only submitted URL queries replace a draft.
     setSearchInput(query ?? '');
   }, [query]);
-  const searchDraft = { searchInput, setSearchInput };
-  const filtered =
-    readExplorerQueryParam(searchParams) !== null ||
-    readExplorerProductParam(searchParams) !== null ||
-    isVisualPlatformValue(searchParams.get('platform')) ||
-    isVisualScreenTypeValue(searchParams.get('screenType')) ||
-    isVisualUiElementValue(searchParams.get('element'));
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore the language input when its URL value changes.
+    setLanguageInput(appliedLanguage);
+  }, [appliedLanguage]);
+  const searchDraft = { searchInput, setSearchInput, languageInput, setLanguageInput };
+  const filtered = Object.values(filters).some(Boolean);
   return filtered ? <FilteredExplorer searchDraft={searchDraft} /> : <CatalogExplorer searchDraft={searchDraft} />;
 }

@@ -31,6 +31,7 @@ import {
   eq,
   gt,
   inArray,
+  isNull,
   lt,
   max,
   ne,
@@ -51,6 +52,7 @@ import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElementsSchema';
 import { screenshotCleanupIntents } from '../entities/ScreenshotCleanupIntentSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
+import { displayableScreenshot } from './displayableScreenshot';
 import { ensureScreenshotHasNoComparisons } from './PostgresqlScreenshotComparisons';
 import { beginProductContentWrite } from './productContentSync';
 import { nextProductPresentationRevision } from './productPublicRevision';
@@ -113,12 +115,7 @@ function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
   const conditions = [publicProduct];
 
   if (filter.displayableOnly) {
-    conditions.push(
-      ne(productScreenshots.id, ''),
-      ne(productScreenshots.imageUrl, ''),
-      ne(products.id, ''),
-      ne(products.slug, '')
-    );
+    conditions.push(displayableScreenshot, ne(products.id, ''), ne(products.slug, ''));
   }
 
   if (filter.platform) {
@@ -126,6 +123,19 @@ function buildVisualFilterConditions(filter: VisualScreenshotFilter) {
   }
   if (filter.screenType) {
     conditions.push(eq(productScreenshots.screenType, filter.screenType));
+  }
+  if (filter.capturePeriod === 'UNKNOWN') {
+    conditions.push(isNull(productScreenshots.capturedOn));
+  } else if (filter.capturePeriod) {
+    const today = sql`(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date`;
+    const start = filter.capturePeriod === 'LAST_YEAR' ? sql`${today} - INTERVAL '1 year'` : sql`${today} - 29`;
+    conditions.push(sql`${productScreenshots.capturedOn} BETWEEN ${start} AND ${today}`);
+  }
+  if (filter.screenLanguage) {
+    const locale = sql`LOWER(${productScreenshots.screenLocale})`;
+    conditions.push(
+      sql`(${locale} = ${filter.screenLanguage} OR ${locale} LIKE ${escapeLikeLiteral(filter.screenLanguage) + '-%'} ESCAPE '\\')`
+    );
   }
   if (filter.productSlug) {
     conditions.push(eq(products.slug, filter.productSlug));
@@ -761,6 +771,24 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       .where(buildVisualFilterConditions(filter));
 
     return rows[0]?.value ?? 0;
+  }
+
+  async countVisualPublishedByFilters(filters: readonly VisualScreenshotFilter[]): Promise<number[]> {
+    if (filters.length === 0) return [];
+    const predicates = filters.map(buildVisualFilterConditions);
+    const column = (index: number) => `count_${index}`;
+    const counts = Object.fromEntries(
+      predicates.map((predicate, index) => [
+        column(index),
+        sql<number>`count(*) FILTER (WHERE ${predicate})`.mapWith(Number),
+      ])
+    );
+    const [row] = await this.db
+      .select(counts)
+      .from(productScreenshots)
+      .innerJoin(products, eq(products.id, productScreenshots.productId))
+      .where(or(...predicates));
+    return predicates.map((_, index) => row?.[column(index)] ?? 0);
   }
 
   async insertVisualViewEvent(params: {

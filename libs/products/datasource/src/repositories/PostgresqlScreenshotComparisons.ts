@@ -1,6 +1,6 @@
 import { productScreenshotUsedByComparisons } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, inArray, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { products } from '../entities/ProductSchema';
 import {
@@ -8,6 +8,7 @@ import {
   screenshotComparisons as comparisons,
 } from '../entities/ProductScreenshotComparisonsSchema';
 import { productScreenshots as screenshots } from '../entities/ProductScreenshotsSchema';
+import { displayableScreenshot } from './displayableScreenshot';
 import { lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
 
@@ -16,6 +17,10 @@ type Draft = Pick<typeof comparisons.$inferSelect, 'id' | 'productId' | 'title' 
   expectedRevision: number;
   items: DraftItem[];
 };
+
+type PublicGroup = Pick<typeof comparisons.$inferSelect, 'id' | 'title' | 'purpose'>;
+type PublicItem = Pick<typeof items.$inferSelect, 'screenshotId' | 'label'> &
+  Pick<typeof screenshots.$inferSelect, 'imageUrl' | 'imageAlt'>;
 
 export class ScreenshotComparisonError extends Error {
   constructor(
@@ -36,6 +41,14 @@ const screenshotFields = {
 const groupFields = { id: comparisons.id, title: comparisons.title, purpose: comparisons.purpose };
 const itemFields = { screenshotId: items.screenshotId, imageRevision: items.imageRevision, label: items.label };
 const activeComparison = eq(comparisons.removed, false);
+const publicComparison = and(publicProduct, activeComparison);
+const currentScreenshot = and(
+  eq(items.screenshotId, screenshots.id),
+  eq(comparisons.productId, screenshots.productId),
+  eq(items.imageRevision, screenshots.imageRevision),
+  displayableScreenshot
+);
+const pageSize = 24;
 const positions = [asc(comparisons.title), asc(comparisons.id), asc(items.position)];
 
 function textValue(value: string, max: number, label: string) {
@@ -46,8 +59,12 @@ function textValue(value: string, max: number, label: string) {
   return trimmed;
 }
 
+function isComparisonId(id: string) {
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+}
+
 function checkRevision(id: string, revision: number, minimum: number) {
-  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) || !Number.isInteger(revision) || revision < minimum) {
+  if (!isComparisonId(id) || !Number.isInteger(revision) || revision < minimum) {
     throw new ScreenshotComparisonError('비교 묶음과 버전 정보를 확인해 주세요.', 'BAD_USER_INPUT');
   }
 }
@@ -69,6 +86,16 @@ async function comparisonTitles(db: Pick<Drizzle, 'select'>, screenshotId: strin
 export async function ensureScreenshotHasNoComparisons(db: Pick<Drizzle, 'select'>, screenshotId: string) {
   const titles = await comparisonTitles(db, screenshotId);
   if (titles.length) throw productScreenshotUsedByComparisons(titles);
+}
+
+function groupPublicItems(rows: { group: PublicGroup; item: PublicItem }[]) {
+  const groups = new Map<string, PublicGroup & { items: PublicItem[] }>();
+  for (const { group, item } of rows) {
+    const existing = groups.get(group.id);
+    if (existing) existing.items.push(item);
+    else groups.set(group.id, { ...group, items: [item] });
+  }
+  return [...groups.values()].filter(group => group.items.length >= 2);
 }
 
 @Service()
@@ -104,12 +131,8 @@ export class PostgresqlScreenshotComparisons {
     return { groups: [...groups.values()], screenshots: availableScreenshots };
   }
 
-  async publicForScreenshot(screenshotId: string) {
-    const matchingGroups = this.db
-      .select({ id: items.comparisonId })
-      .from(items)
-      .where(eq(items.screenshotId, screenshotId));
-    const rows = await this.db
+  private publicRows() {
+    return this.db
       .select({
         group: groupFields,
         item: {
@@ -122,30 +145,56 @@ export class PostgresqlScreenshotComparisons {
       .from(comparisons)
       .innerJoin(products, eq(products.id, comparisons.productId))
       .innerJoin(items, eq(items.comparisonId, comparisons.id))
-      .innerJoin(
-        screenshots,
-        and(eq(items.screenshotId, screenshots.id), eq(comparisons.productId, screenshots.productId))
-      )
-      .where(
-        and(
-          publicProduct,
-          activeComparison,
-          inArray(comparisons.id, matchingGroups),
-          eq(items.imageRevision, screenshots.imageRevision)
-        )
-      )
-      .orderBy(...positions);
+      .innerJoin(screenshots, currentScreenshot);
+  }
 
-    type Row = (typeof rows)[number];
-    const groups = new Map<string, Row['group'] & { items: Row['item'][] }>();
-    for (const { group, item } of rows) {
-      const existing = groups.get(group.id);
-      if (existing) existing.items.push(item);
-      else groups.set(group.id, { ...group, items: [item] });
+  async publicForScreenshot(screenshotId: string) {
+    const matchingGroups = this.db
+      .select({ id: items.comparisonId })
+      .from(items)
+      .where(eq(items.screenshotId, screenshotId));
+    const rows = await this.publicRows()
+      .where(and(publicComparison, inArray(comparisons.id, matchingGroups)))
+      .orderBy(...positions);
+    return groupPublicItems(rows).filter(group => group.items.some(item => item.screenshotId === screenshotId));
+  }
+
+  async publicById(id: string) {
+    if (!isComparisonId(id)) return null;
+    const rows = await this.publicRows()
+      .where(and(publicComparison, eq(comparisons.id, id)))
+      .orderBy(asc(items.position));
+    return groupPublicItems(rows)[0] ?? null;
+  }
+
+  async listPublic(after: string | null) {
+    if (after !== null && !isComparisonId(after)) {
+      throw new ScreenshotComparisonError('비교 목록의 페이지 주소를 확인해 주세요.', 'BAD_USER_INPUT');
     }
-    return [...groups.values()].filter(
-      group => group.items.length >= 2 && group.items.some(item => item.screenshotId === screenshotId)
+
+    const hasTwoCurrentScreens = exists(
+      this.db
+        .select({ id: items.screenshotId })
+        .from(items)
+        .innerJoin(screenshots, currentScreenshot)
+        .where(eq(items.comparisonId, comparisons.id))
+        .offset(1)
+        .limit(1)
     );
+    const groupPage = this.db
+      .select({ id: comparisons.id })
+      .from(comparisons)
+      .innerJoin(products, eq(products.id, comparisons.productId))
+      .where(and(publicComparison, hasTwoCurrentScreens, after === null ? undefined : gt(comparisons.id, after)))
+      .orderBy(asc(comparisons.id))
+      .limit(pageSize + 1);
+    const rows = await this.publicRows()
+      .where(inArray(comparisons.id, groupPage))
+      .orderBy(asc(comparisons.id), asc(items.position));
+
+    const groups = groupPublicItems(rows);
+    const nodes = groups.slice(0, pageSize).map(group => ({ ...group, items: group.items.slice(0, 2) }));
+    return { nodes, next: groups.length > pageSize ? (nodes[pageSize - 1]?.id ?? null) : null };
   }
 
   async save(draft: Draft) {

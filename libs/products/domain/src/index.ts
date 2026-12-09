@@ -340,12 +340,15 @@ export { SetVisualFlowSave, SetVisualScreenshotSave } from './usecases/SetVisual
 export {
   COMPARISON_DEFINITION_LIMIT,
   COMPARISON_LABEL_LIMIT,
+  FEATURE_DISCOVERY_INVALID_ARGS,
   ManageComparisonCriteria,
   ProductFeatureComparisonStoreToken,
   comparisonChanged,
   comparisonCriterionNotFound,
   comparisonLinkRequired,
+  invalidFeatureDiscoveryArgs,
   type ComparisonCriterionText,
   type ProductFeatureComparisonStore,
+  type ProductForFeatureCriterion,
   type SetComparisonLink,
 } from './repositories/ProductFeatureComparison';

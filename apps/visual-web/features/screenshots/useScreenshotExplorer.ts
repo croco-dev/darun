@@ -4,6 +4,7 @@ import {
   VisualScreenshotsOnExplorerDocument,
   type VisualScreenshotsOnExplorerQuery,
   type VisualUiElement,
+  type VisualCapturePeriod,
   type VisualScreenshotsOnExplorerQueryVariables,
 } from '@darun/provider-graphql';
 import type { VisualPlatform, VisualScreenType } from '@darun/provider-graphql';
@@ -23,6 +24,7 @@ export type ScreenshotCard = {
   imageUrl: string;
   imageAlt: string;
   title: string | null;
+  capturedOn?: string | null;
   platform: VisualPlatform | null;
   screenType: VisualScreenType | null;
   product: {
@@ -37,6 +39,12 @@ export type ScreenshotCard = {
 
 export type ScreenshotExplorerState = ExplorerBaseState<ScreenshotCard> & {
   screenType: string | null;
+  capturePeriod: VisualCapturePeriod | null;
+  screenLanguage: string | null;
+  showScreenshots?: boolean;
+  languageInputError?: boolean;
+  relaxations: NonNullable<VisualScreenshotsOnExplorerQuery['visualScreenshots']['relaxations']>;
+  onCapturePeriodChange: (value: VisualCapturePeriod | null) => void;
   element: VisualUiElement | null;
   onScreenTypeChange: (value: string) => void;
   onElementChange: (value: string) => void;
@@ -46,16 +54,35 @@ type ScreenshotNode = NonNullable<
   NonNullable<VisualScreenshotsOnExplorerQuery['visualScreenshots']['edges'][number]['node']>
 >;
 
+export const CAPTURE_PERIOD_OPTIONS = [
+  { value: 'LAST_30_DAYS', label: '최근 30일' },
+  { value: 'LAST_YEAR', label: '최근 1년' },
+  { value: 'UNKNOWN', label: '촬영일 미상' },
+] as const satisfies readonly { value: VisualCapturePeriod; label: string }[];
+
+export function readCapturePeriod(value: string | null): VisualCapturePeriod | null {
+  return CAPTURE_PERIOD_OPTIONS.find(option => option.value === value)?.value ?? null;
+}
+
+export function readScreenLanguage(value: string | null): string | null {
+  return value?.trim().toLowerCase() || null;
+}
+
 export function readScreenshotFilters(searchParams: URLSearchParams): ExplorerFilters {
   const platformParam = searchParams.get('platform');
   const screenTypeParam = searchParams.get('screenType');
   const elementParam = searchParams.get('element');
+  const capturePeriod = readCapturePeriod(searchParams.get('capturePeriod'));
+  const screenLanguage = readScreenLanguage(searchParams.get('screenLanguage'));
   return {
     query: readExplorerQueryParam(searchParams),
     platform: isVisualPlatformValue(platformParam) ? platformParam : null,
     secondary: isVisualScreenTypeValue(screenTypeParam) ? screenTypeParam : null,
     product: readExplorerProductParam(searchParams),
     element: isVisualUiElementValue(elementParam) ? elementParam : null,
+    ...(capturePeriod && { capturePeriod }),
+    ...(screenLanguage && { screenLanguage }),
+    ...(searchParams.get('view') === 'screenshots' && { showScreenshots: true }),
   };
 }
 
@@ -69,6 +96,7 @@ export function mapEdgeToCard(node: ScreenshotNode): ScreenshotCard | null {
     imageUrl: node.imageUrl ?? '',
     imageAlt: node.imageAlt ?? '',
     title: node.title ?? null,
+    ...(node.capturedOn !== undefined && { capturedOn: node.capturedOn }),
     platform: node.platform ?? null,
     screenType: node.screenType ?? null,
     product: {
@@ -91,6 +119,8 @@ export function screenshotFilterVariables(
     screenType: isVisualScreenTypeValue(filters.secondary) ? filters.secondary : null,
     uiElements: isVisualUiElementValue(element) ? [element] : null,
     productSlug: filters.product,
+    ...(filters.capturePeriod && { capturePeriod: filters.capturePeriod }),
+    ...(filters.screenLanguage && { screenLanguage: filters.screenLanguage }),
   };
 }
 
@@ -102,7 +132,7 @@ const SCREENSHOT_OPTIONS = {
   secondaryParamKey: 'screenType',
   clearFiltersTo: '/',
   readFilters: readScreenshotFilters,
-  buildVariables: screenshotFilterVariables,
+  buildVariables: (filters: ExplorerFilters) => ({ ...screenshotFilterVariables(filters), includeRelaxations: true }),
   mapEdgeToCard,
   getEdges: (data: unknown) => readConnection(data)?.edges.slice(0, VISUAL_SCREENSHOTS_PAGE_SIZE),
   getConnection: (data: unknown) => {
@@ -132,10 +162,16 @@ export function useScreenshotExplorer(
 ): ScreenshotExplorerState & { nextId: string | null } {
   const state = useExplorerQuery(SCREENSHOT_OPTIONS, searchDraft);
   const connection = readConnection(state.data);
+  const languageInputError = Boolean(state.screenLanguage && state.invalidArgs);
   return {
     ...state,
+    languageInputError,
+    networkError: state.networkError && !languageInputError,
     nextId: connection ? readScreenshotLookahead(connection.edges) : null,
     screenType: state.secondary,
+    capturePeriod: state.capturePeriod ?? null,
+    screenLanguage: state.screenLanguage ?? null,
+    relaxations: !state.loading && !state.error && connection?.totalCount === 0 ? (connection.relaxations ?? []) : [],
     element: (state.element ?? null) as VisualUiElement | null,
     onScreenTypeChange: state.onSecondaryChange,
     onElementChange: state.onElementChange ?? (() => {}),

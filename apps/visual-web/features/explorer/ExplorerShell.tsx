@@ -33,6 +33,9 @@ export function ExplorerShell({
   unitName,
   emptyTitle,
   resultsControls,
+  emptyActions,
+  filterError,
+  children,
 }: {
   state: ExplorerShellState;
   hero?: ReactNode;
@@ -45,6 +48,9 @@ export function ExplorerShell({
   /** Shown when nothing is listed and no search or filter is applied. */
   emptyTitle: string;
   resultsControls?: ReactNode;
+  emptyActions?: ReactNode;
+  filterError?: string;
+  children?: ReactNode;
 }) {
   const { pagination } = state;
   const onLaterPage = pagination.page !== 1;
@@ -64,6 +70,12 @@ export function ExplorerShell({
           className="rounded-2xl bg-muted"
           titleAs="p"
         />
+      </div>
+    );
+  } else if (filterError) {
+    body = (
+      <div role="alert">
+        <EmptyState title={filterError} className="rounded-2xl bg-muted" titleAs="p" />
       </div>
     );
   } else if (state.loading) {
@@ -105,20 +117,25 @@ export function ExplorerShell({
         titleAs="p"
         className="rounded-2xl bg-muted"
         action={
-          state.hasFilters ? (
-            <Button
-              type="button"
-              variant="shadow"
-              color="secondary"
-              size="sm"
-              onClick={() => state.onClearFilters()}
-              className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
-            >
-              <span className="whitespace-nowrap">검색·필터 초기화</span>
-            </Button>
-          ) : (
-            backToFirstPage || undefined
-          )
+          emptyActions || state.hasFilters || backToFirstPage ? (
+            <div className="flex flex-col items-center gap-3">
+              {emptyActions}
+              {state.hasFilters ? (
+                <Button
+                  type="button"
+                  variant="shadow"
+                  color="secondary"
+                  size="sm"
+                  onClick={() => state.onClearFilters()}
+                  className="min-h-11 active:scale-[0.98] motion-reduce:transform-none"
+                >
+                  <span className="whitespace-nowrap">검색·필터 초기화</span>
+                </Button>
+              ) : (
+                backToFirstPage
+              )}
+            </div>
+          ) : undefined
         }
       />
     );
@@ -144,6 +161,7 @@ export function ExplorerShell({
       {searchForm}
       {filterDescription}
       {body}
+      {children}
     </div>
   );
 }

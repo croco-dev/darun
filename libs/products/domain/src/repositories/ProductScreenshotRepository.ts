@@ -12,6 +12,8 @@ export type VisualScreenshotWithProduct = ProductScreenshot & {
   productLogoUrl: string;
 };
 
+export type VisualCapturePeriod = 'LAST_30_DAYS' | 'LAST_YEAR' | 'UNKNOWN';
+
 export type VisualScreenshotFilter = {
   query: string;
   platform?: VisualPlatform;
@@ -19,6 +21,8 @@ export type VisualScreenshotFilter = {
   productSlug?: string;
   uiElements?: readonly VisualUiElement[];
   displayableOnly?: boolean;
+  capturePeriod?: VisualCapturePeriod;
+  screenLanguage?: string;
 };
 
 export type VisualSort = 'LATEST' | 'POPULAR';
@@ -131,6 +135,7 @@ export interface ProductScreenshotRepository {
     limit: number
   ): Promise<VisualScreenshotWithProduct[]>;
   countVisualPublishedByFilter(filter: VisualScreenshotFilter): Promise<number>;
+  countVisualPublishedByFilters(filters: readonly VisualScreenshotFilter[]): Promise<number[]>;
   /**
    * M2 조회 기록. 같은 viewerHash+target의 24시간 내 중복은 무시한다.
    * true면 신규 기록, false면 중복 무시(24시간 내 기존 기록 존재).
