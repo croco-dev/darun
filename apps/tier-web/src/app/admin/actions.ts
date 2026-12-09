@@ -3,7 +3,13 @@
 import { AdminAccessError, requireAdmin } from '@/utils/admin';
 import { createAdminClient, createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
-import { type AppStoreApp, fetchAppStoreApps, parseAppStoreAddRequest, parseAppStoreKeyword } from './app-store-search';
+import {
+  type AppStoreApp,
+  fetchAppStoreApps,
+  fetchAppStoreAppsById,
+  parseAppStoreAddRequest,
+  parseAppStoreKeyword,
+} from './app-store-search';
 
 export async function updateTier(appId: string, tier: number) {
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
@@ -113,7 +119,7 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
 
   let found: AppStoreApp[] | null;
   try {
-    found = await fetchAppStoreApps(selection.keyword);
+    found = await fetchAppStoreAppsById(selection.ids);
   } catch {
     found = null;
   }
@@ -126,7 +132,7 @@ export async function addAppStoreApps(request: unknown): Promise<AddAppStoreApps
   const chosen = new Set(selection.ids);
   const apps = found.filter(app => chosen.has(app.app_store_id));
   if (apps.length !== chosen.size) {
-    return { status: 'error', message: '앱 스토어 검색 결과가 바뀌었습니다. 다시 검색해 선택해 주세요.' };
+    return { status: 'error', message: '앱 스토어에서 찾을 수 없는 앱이 있습니다. 다시 검색해 선택해 주세요.' };
   }
 
   try {

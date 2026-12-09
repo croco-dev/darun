@@ -34,7 +34,7 @@ describe('app writes invalidate the sitemap', () => {
       vi.fn(async () => new Response(JSON.stringify({ results: [{ trackId: 486, trackName: 'Sitemap fixture' }] })))
     );
     try {
-      expect((await addAppStoreApps({ keyword: 'Sitemap fixture', ids: ['id486'] })).status).toBe('success');
+      expect((await addAppStoreApps({ ids: ['id486'] })).status).toBe('success');
     } finally {
       vi.unstubAllGlobals();
     }

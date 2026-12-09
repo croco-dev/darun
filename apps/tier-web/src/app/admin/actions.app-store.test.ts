@@ -181,17 +181,17 @@ describe('adding selected App Store apps', () => {
     { app_store_id: 'id124', name: '앱 1', description: '설명', icon_url: '' },
   ];
 
-  it('stores the selected rows from a fresh App Store search, skips duplicates and revalidates public lists', async () => {
+  it('stores the selected rows from an App Store lookup by ID, skips duplicates and revalidates public lists', async () => {
     fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
     fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }])));
-    expect(await addAppStoreApps({ keyword, ids: ['id123', 'id124'] })).toEqual({
+    expect(await addAppStoreApps({ ids: ['id123', 'id124'] })).toEqual({
       status: 'success',
       added: 1,
       skipped: 1,
     });
-    expect(String(fixture.apple.mock.calls[0][0])).toContain(
-      `term=${encodeURIComponent(keyword).replace(/%20/g, '+')}`
-    );
+    const lookup = new URL(String(fixture.apple.mock.calls[0][0]));
+    expect(lookup.pathname).toBe('/lookup');
+    expect(lookup.searchParams.get('id')).toBe('123,124');
     const [url, init] = fixture.database.mock.calls[0];
     expect(String(url)).toContain('on_conflict=app_store_id');
     expect(new Headers(init.headers).get('prefer')).toContain('resolution=ignore-duplicates');
@@ -203,7 +203,6 @@ describe('adding selected App Store apps', () => {
     fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
     fixture.database.mockResolvedValue(new Response(JSON.stringify([{ id: 'new-app' }])));
     await addAppStoreApps({
-      keyword,
       ids: ['id123'],
       apps: [
         { app_store_id: 'id123', name: '가짜 이름', description: '가짜', icon_url: 'https://evil.example/icon.png' },
@@ -212,18 +211,18 @@ describe('adding selected App Store apps', () => {
     expect(JSON.parse(fixture.database.mock.calls[0][1].body)).toEqual([stored[0]]);
   });
 
-  it('asks for a new search when a selected app is no longer in the App Store results', async () => {
+  it('asks for a new search when the App Store no longer has a selected app', async () => {
     fixture.apple.mockResolvedValue(new Response(JSON.stringify(appleRows)));
-    expect(await addAppStoreApps({ keyword, ids: ['id123', 'id999'] })).toEqual({
+    expect(await addAppStoreApps({ ids: ['id123', 'id999'] })).toEqual({
       status: 'error',
-      message: '앱 스토어 검색 결과가 바뀌었습니다. 다시 검색해 선택해 주세요.',
+      message: '앱 스토어에서 찾을 수 없는 앱이 있습니다. 다시 검색해 선택해 주세요.',
     });
     expect(fixture.database).not.toHaveBeenCalled();
   });
 
   it('reports a failed App Store lookup as retryable without writing', async () => {
     fixture.apple.mockResolvedValue(new Response('{}', { status: 503 }));
-    expect(await addAppStoreApps({ keyword, ids: ['id123'] })).toMatchObject({
+    expect(await addAppStoreApps({ ids: ['id123'] })).toMatchObject({
       status: 'error',
       message: expect.stringContaining('다시 시도'),
     });
@@ -231,11 +230,10 @@ describe('adding selected App Store apps', () => {
   });
 
   it.each([
-    ['no IDs', { keyword, ids: [] }],
-    ['26 IDs', { keyword, ids: Array.from({ length: 26 }, (_, index) => `id${index + 1}`) }],
-    ['malformed ID', { keyword, ids: ['123'] }],
-    ['repeated ID', { keyword, ids: ['id123', 'id123'] }],
-    ['blank keyword', { keyword: '  ', ids: ['id123'] }],
+    ['no IDs', { ids: [] }],
+    ['26 IDs', { ids: Array.from({ length: 26 }, (_, index) => `id${index + 1}`) }],
+    ['malformed ID', { ids: ['123'] }],
+    ['repeated ID', { ids: ['id123', 'id123'] }],
     ['row list instead of a request', stored],
   ])('rejects a request with %s before searching or writing', async (_label, request) => {
     expect(await addAppStoreApps(request)).toMatchObject({ status: 'error' });

@@ -47,10 +47,10 @@ export function AppStoreScrapeForm() {
     });
   };
 
-  const addSelected = (searched: { keyword: string; apps: AppStoreCandidate[] }) => {
-    const ids = searched.apps.filter(app => selectedIds.has(app.app_store_id)).map(app => app.app_store_id);
+  const addSelected = (apps: AppStoreCandidate[]) => {
+    const ids = apps.filter(app => selectedIds.has(app.app_store_id)).map(app => app.app_store_id);
     startAdding(async () => {
-      const result = await addAppStoreApps({ keyword: searched.keyword, ids });
+      const result = await addAppStoreApps({ ids });
       setAddResult(result);
       if (result.status === 'success') {
         setDismissedPreview(preview);
@@ -180,7 +180,7 @@ export function AppStoreScrapeForm() {
             <Button
               className="min-h-10"
               disabled={isBusy || selectedIds.size === 0 || unsavedMemoCount > 0}
-              onClick={() => addSelected(results)}
+              onClick={() => addSelected(results.apps)}
             >
               {isAdding ? '추가 중…' : `선택한 ${selectedIds.size}개 추가`}
             </Button>

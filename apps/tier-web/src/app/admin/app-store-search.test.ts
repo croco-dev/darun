@@ -83,3 +83,11 @@ describe('rows an App Store result can become', () => {
     ]);
   });
 });
+
+test('does not split an emoji when the description is cut to the stored length', () => {
+  const description = `${'가'.repeat(9_999)}😀😀`;
+  const [app] = parseAppleSearchResponse({ results: [{ trackId: 7, trackName: 'emoji', description }] }) ?? [];
+  expect(Array.from(app.description)).toHaveLength(10_000);
+  expect(app.description.endsWith('😀')).toBe(true);
+  expect(app.description.isWellFormed()).toBe(true);
+});

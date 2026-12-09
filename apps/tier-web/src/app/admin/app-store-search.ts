@@ -16,7 +16,11 @@ const appleSearchResultSchema = z.object({
   description: z
     .string()
     .nullish()
-    .transform(value => (value ?? '').slice(0, APP_DESCRIPTION_MAX_LENGTH)),
+    .transform(value =>
+      Array.from(value ?? '')
+        .slice(0, APP_DESCRIPTION_MAX_LENGTH)
+        .join('')
+    ),
   artworkUrl512: z
     .string()
     .nullish()
@@ -34,11 +38,10 @@ export type AppStoreApp = {
   icon_url: string;
 };
 
-export type AppStoreAddRequest = { keyword: string; ids: string[] };
+export type AppStoreAddRequest = { ids: string[] };
 
-// The add step trusts only the keyword and the chosen IDs; the rows come from a fresh App Store search on the server.
+// The add step trusts only the chosen IDs; the rows come from an App Store lookup on the server.
 const appStoreAddRequestSchema = z.object({
-  keyword: z.string().trim().min(1).max(100),
   ids: z
     .array(z.string().regex(/^id[1-9]\d*$/))
     .min(1)
@@ -73,13 +76,25 @@ export function parseAppleSearchResponse(value: unknown): AppStoreApp[] | null {
   });
 }
 
-export async function fetchAppStoreApps(keyword: string): Promise<AppStoreApp[] | null> {
+export function fetchAppStoreApps(keyword: string): Promise<AppStoreApp[] | null> {
   const url = new URL('https://itunes.apple.com/search');
   url.searchParams.set('term', keyword);
   url.searchParams.set('country', 'kr');
   url.searchParams.set('entity', 'software');
   url.searchParams.set('limit', String(APP_STORE_MAX_RESULTS));
+  return fetchAppStoreResponse(url);
+}
 
+/** Looks the chosen apps up by ID, so adding them does not depend on their search ranking. */
+export function fetchAppStoreAppsById(appStoreIds: string[]): Promise<AppStoreApp[] | null> {
+  const url = new URL('https://itunes.apple.com/lookup');
+  url.searchParams.set('id', appStoreIds.map(id => id.replace(/^id/, '')).join(','));
+  url.searchParams.set('country', 'kr');
+  url.searchParams.set('entity', 'software');
+  return fetchAppStoreResponse(url);
+}
+
+async function fetchAppStoreResponse(url: URL): Promise<AppStoreApp[] | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), APP_STORE_TIMEOUT_MS);
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;

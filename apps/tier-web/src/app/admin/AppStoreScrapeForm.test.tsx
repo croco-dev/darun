@@ -77,7 +77,7 @@ it('adds only the apps the admin selected and links to unassigned apps afterward
   const added = Promise.withResolvers<AddAppStoreAppsResult>();
   addAppStoreApps.mockReturnValueOnce(added.promise);
   await act(async () => button('선택한 1개 추가').click());
-  expect(addAppStoreApps).toHaveBeenCalledExactlyOnceWith({ keyword: '생산성 앱', ids: ['id3'] });
+  expect(addAppStoreApps).toHaveBeenCalledExactlyOnceWith({ ids: ['id3'] });
   expect(input().disabled).toBe(true);
 
   await act(async () => added.resolve({ status: 'success', added: 1, skipped: 0 }));
