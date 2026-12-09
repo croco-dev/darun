@@ -2,7 +2,7 @@
 
 import { AppCard } from '@/components/AppCard';
 import { createClient } from '@/utils/supabase/client';
-import { Button, Loader2 } from '@darun/ui';
+import { Button, EmptyState, Loader2 } from '@darun/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage } from './apps/app-list';
 
@@ -162,9 +162,7 @@ export default function HomeAppsClient({
           />
         ))}
       </div>
-      {!readFailed && apps.length === 0 && (
-        <p className="text-sm text-muted-foreground">이 티어에 배치된 앱이 아직 없습니다.</p>
-      )}
+      {!readFailed && apps.length === 0 && <EmptyState size="inline" title="이 티어에 배치된 앱이 아직 없습니다." />}
       {readFailed && (
         <div role="alert" className="flex flex-col items-start gap-3">
           <div className="space-y-1 text-sm">

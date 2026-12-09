@@ -1,6 +1,6 @@
 import { AppCard } from '@/components/AppCard';
 import { supabase } from '@/lib/supabase';
-import { ContentArea, PageHeading } from '@darun/ui';
+import { ContentArea, EmptyState, PageHeading } from '@darun/ui';
 import type { AppListRow } from '../apps/app-list';
 
 export const revalidate = 0;
@@ -51,7 +51,7 @@ export default async function NewArrivalsPage() {
 
       <section className="pt-6 md:pt-8">
         {apps.length === 0 ? (
-          <p className="text-sm text-muted-foreground">새로 추가된 앱이 없습니다.</p>
+          <EmptyState size="inline" title="새로 추가된 앱이 없습니다." />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {apps.map(app => (

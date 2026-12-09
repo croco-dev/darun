@@ -1,6 +1,6 @@
 import { gql } from '@apollo/client';
 import { Button, ChevronRight, ExternalLink } from '@darun/ui';
-import { PageShell } from '@darun/ui-admin';
+import { AdminPanel, AdminSectionHeader, PageShell } from '@darun/ui-admin';
 import { getClient } from '@darun/utils-apollo-client/server';
 import { Link } from '@darun/utils-router';
 import { DashboardRetryButton } from '../features/dashboard/DashboardRetryButton';
@@ -48,33 +48,34 @@ export default async function HomePage() {
         </section>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <section aria-labelledby="catalog-heading" className="rounded-xl border border-border bg-background">
-            <div className="border-b border-border px-5 py-4">
-              <h2 id="catalog-heading" className="text-base font-semibold text-foreground">
-                카탈로그
-              </h2>
-            </div>
-            <div className="flex items-baseline justify-between gap-4 px-5 py-4">
-              <span className="text-sm text-muted-foreground">등록된 서비스</span>
-              <span className="text-2xl font-semibold tabular-nums text-foreground">
-                {productsCount !== null ? productsCount.toLocaleString() : '—'}
-              </span>
-            </div>
-            {productsCount === null && (
-              <div role="status" className="flex items-center justify-between gap-3 px-5 pb-4 text-sm text-destructive">
-                상품 수를 확인하지 못했습니다.
-                <DashboardRetryButton />
+          <section aria-label="카탈로그">
+            <AdminPanel>
+              <AdminSectionHeader title="카탈로그" />
+              <div className="flex items-baseline justify-between gap-4 px-5 py-4">
+                <span className="text-sm text-muted-foreground">등록된 서비스</span>
+                <span className="text-2xl font-semibold tabular-nums text-foreground">
+                  {productsCount !== null ? productsCount.toLocaleString() : '—'}
+                </span>
               </div>
-            )}
-            <div className="border-t border-border px-5 py-3">
-              <Link
-                href="/products"
-                className="inline-flex items-center gap-0.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                서비스 목록
-                <ChevronRight size={16} aria-hidden="true" />
-              </Link>
-            </div>
+              {productsCount === null && (
+                <div
+                  role="status"
+                  className="flex items-center justify-between gap-3 px-5 pb-4 text-sm text-destructive"
+                >
+                  상품 수를 확인하지 못했습니다.
+                  <DashboardRetryButton />
+                </div>
+              )}
+              <div className="border-t border-border px-5 py-3">
+                <Link
+                  href="/products"
+                  className="inline-flex items-center gap-0.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  서비스 목록
+                  <ChevronRight size={16} aria-hidden="true" />
+                </Link>
+              </div>
+            </AdminPanel>
           </section>
 
           <FailedJobsSummary />

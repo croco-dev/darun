@@ -41,7 +41,7 @@ alwaysApply: false
 | 버튼 | `Button` (`variant`: base·contained·text·shadow, `color`: primary·secondary·danger, `size`: sm·md·lg) |
 | 칩·상태 배지 | `Chip` (`color`: filledGray·filledDark·outlineGray·success·warning·danger·info) |
 | 로딩 자리 | `Skeleton` (`tone`: light·dark) |
-| 빈 상태 | `EmptyState` (`title`, `description`, `icon`, `action`, `size`: sm·md) |
+| 빈 상태 | `EmptyState` (`title`, `description`, `icon`, `action`, `size`: sm·md·inline — 페이지 안 섹션의 한 줄 빈 상태는 `inline`) |
 | 대화상자 | `Dialog` |
 | 알림 | `Toast` |
 | 제목 | `PageHeading`(h1), `SectionHeader`(h2) |

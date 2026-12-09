@@ -42,7 +42,7 @@ export const RankedProductList = bind(useRankedProductList, ({ products, locale 
         return (
           <div
             key={product.id}
-            className={`group ${productCardClassName} transition-all duration-200 ease-out hover:border-border-strong hover:shadow-card-hover has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 motion-reduce:transform-none motion-reduce:transition-none`}
+            className={`group ${productCardClassName} transition-colors duration-150 hover:border-border-strong hover:bg-muted/40 has-[a:focus-visible]:border-border-strong has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 motion-reduce:transition-none`}
           >
             <Link
               href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}

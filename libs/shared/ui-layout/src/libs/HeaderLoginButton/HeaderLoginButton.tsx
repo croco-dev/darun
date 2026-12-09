@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@darun/ui';
+import { Button, Skeleton } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { useHeaderLoginButton } from './useHeaderLoginButton';
@@ -24,9 +24,7 @@ export const HeaderLoginButton = bind(
     }
 
     if (isLoading) {
-      return (
-        <div className="h-8 w-14 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" aria-hidden="true" />
-      );
+      return <Skeleton className="h-8 w-14 rounded-xl" />;
     }
 
     let label = t(isLoggedIn ? 'logout' : 'login');

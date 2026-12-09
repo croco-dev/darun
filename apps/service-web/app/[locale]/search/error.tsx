@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Button, Search } from '@darun/ui';
+import { Button } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import * as Sentry from '@sentry/nextjs';
 import { useParams } from 'next/navigation';
@@ -20,27 +20,20 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
 
   return (
     <Layout>
-      <main className="flex min-h-[70vh] flex-col items-center justify-center p-6" data-testid="error-search">
-        <div className="flex w-full max-w-lg flex-col items-center gap-6 rounded-card-xl border border-border/80 bg-background/95 p-8 text-center shadow-card backdrop-blur-xs md:p-10">
-          <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
-            <Search size={26} className="shrink-0 stroke-[2]" aria-hidden="true" />
-            <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-background bg-destructive text-destructive-foreground">
-              <AlertCircle size={12} className="shrink-0 stroke-[2.5]" aria-hidden="true" />
-            </div>
-          </div>
-
+      <main className="flex min-h-[70vh] flex-col justify-center p-6" data-testid="error-search">
+        <div className="mx-auto flex w-full max-w-lg flex-col items-start gap-6">
           <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground break-words [word-break:keep-all]">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground [word-break:keep-all] sm:text-3xl">
               {isKo ? '검색 중 문제가 발생했습니다' : 'Error searching products'}
             </h1>
-            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground break-words [word-break:keep-all] sm:text-base">
+            <p className="max-w-md text-base leading-relaxed text-muted-foreground [word-break:keep-all]">
               {isKo
                 ? '검색 결과를 불러오는 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해주세요.'
                 : 'An error occurred while loading search results. Please try again shortly.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               onClick={() => startRetry(retry)}
               disabled={isRetrying}
@@ -70,7 +63,7 @@ export default function ErrorPage({ error, retry }: { error: Error & { digest?: 
 
           {isDev && (
             <div className="mt-4 w-full max-h-60 overflow-y-auto rounded-card border border-border bg-muted p-4 text-left font-mono text-xs text-foreground">
-              <p className="mb-2 font-bold text-cherry-700">
+              <p className="mb-2 font-bold text-destructive">
                 {error.name}: {error.message}
               </p>
               <pre className="overflow-x-auto text-2xs leading-normal">{error.stack}</pre>

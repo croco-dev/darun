@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductCard } from '../ProductCard';
@@ -19,7 +20,7 @@ function RecentProductListContent({
   const t = useTranslations('home');
 
   if (products.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t('recent.empty')}</p>;
+    return <EmptyState size="inline" title={t('recent.empty')} />;
   }
 
   return (

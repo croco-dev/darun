@@ -3,7 +3,7 @@
 import { AppCard } from '@/components/AppCard';
 import { inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
-import { Button, Loader2, PageHeading, Search } from '@darun/ui';
+import { Button, EmptyState, Loader2, PageHeading, Search } from '@darun/ui';
 import { useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
@@ -323,7 +323,7 @@ export default function AppsClient({
           </div>
         )}
         {!queryError && !isRefreshing && apps.length === 0 && (
-          <p className="text-sm text-muted-foreground">검색 결과가 없습니다.</p>
+          <EmptyState size="inline" title="검색 결과가 없습니다." />
         )}
 
         {isRefreshing && (

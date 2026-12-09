@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@darun/ui';
 import { useRouter } from '@darun/utils-router';
 import { useTransition } from 'react';
 
@@ -8,13 +9,15 @@ export function DashboardRetryButton() {
   const [isPending, startTransition] = useTransition();
 
   return (
-    <button
+    <Button
       type="button"
+      variant="contained"
+      color="secondary"
+      size="sm"
       disabled={isPending}
       onClick={() => startTransition(() => router.refresh())}
-      className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50"
     >
       {isPending ? '확인 중…' : '다시 시도'}
-    </button>
+    </Button>
   );
 }

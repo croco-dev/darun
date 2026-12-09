@@ -2,7 +2,8 @@
 
 import { useQuery } from '@apollo/client/react';
 import { GetProductDescriptionJobsOnAdminDocument, GetTranslationJobsOnAdminDocument } from '@darun/provider-graphql';
-import { ChevronRight, Skeleton } from '@darun/ui';
+import { Button, ChevronRight, Skeleton } from '@darun/ui';
+import { AdminPanel, AdminSectionHeader } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 
 const PAGE_SIZE = 20;
@@ -16,7 +17,6 @@ type FailedCountState = {
   error: unknown;
   retry: () => void;
   count: string | null;
-  hasFailures: boolean;
 };
 
 function summarize(
@@ -28,7 +28,6 @@ function summarize(
     error: query.error,
     retry: () => void query.refetch().catch(() => {}),
     count: page ? formatCount(page.jobs.length, Boolean(page.nextCursor)) : null,
-    hasFailures: Boolean(page && page.jobs.length > 0),
   };
 }
 
@@ -41,20 +40,12 @@ function Row({ label, state }: { label: string; state: FailedCountState }) {
       ) : state.error ? (
         <span className="flex items-center gap-2 text-sm text-destructive">
           불러오지 못했습니다
-          <button
-            type="button"
-            onClick={state.retry}
-            className="rounded-md px-2 py-1 font-medium text-foreground underline underline-offset-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
+          <Button type="button" variant="text" color="secondary" size="sm" onClick={state.retry}>
             다시 시도
-          </button>
+          </Button>
         </span>
       ) : (
-        <span
-          className={`text-sm font-semibold tabular-nums ${state.hasFailures ? 'text-destructive' : 'text-muted-foreground'}`}
-        >
-          {state.count}건
-        </span>
+        <span className="text-sm font-semibold tabular-nums text-foreground">{state.count}건</span>
       )}
     </li>
   );
@@ -68,23 +59,28 @@ export function FailedJobsSummary() {
   const description = summarize(descriptionQuery.data?.productDescriptionJobPage, descriptionQuery);
 
   return (
-    <section aria-labelledby="failed-jobs-heading" className="rounded-xl border border-border bg-background">
-      <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
-        <h2 id="failed-jobs-heading" className="text-base font-semibold text-foreground">
-          실패한 LLM 작업
-        </h2>
-        <Link
-          href="/llm-jobs"
-          className="inline-flex items-center gap-0.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
-          작업 목록
-          <ChevronRight size={16} aria-hidden="true" />
-        </Link>
-      </div>
-      <ul className="divide-y divide-border">
-        <Row label="영문 번역" state={translation} />
-        <Row label="AI 소개 작성" state={description} />
-      </ul>
+    <section aria-label="LLM 작업 실패 기록">
+      <AdminPanel>
+        <AdminSectionHeader
+          title="LLM 작업 실패 기록"
+          rightSide={
+            <Link
+              href="/llm-jobs"
+              className="inline-flex items-center gap-0.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              작업 목록
+              <ChevronRight size={16} aria-hidden="true" />
+            </Link>
+          }
+        />
+        <p className="px-5 pt-3 text-xs text-muted-foreground">
+          재시도해 성공한 작업의 실패 기록도 함께 셉니다. 아직 처리할 작업인지는 작업 목록에서 확인하세요.
+        </p>
+        <ul className="divide-y divide-border">
+          <Row label="영문 번역" state={translation} />
+          <Row label="AI 소개 작성" state={description} />
+        </ul>
+      </AdminPanel>
     </section>
   );
 }

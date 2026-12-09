@@ -84,24 +84,18 @@ export const ArticleCard = ({
   );
 
   const baseClassName =
-    'group flex h-full flex-col overflow-hidden rounded-card-lg border border-dark-150/80 bg-white shadow-card transition-all duration-200 ease-out hover:border-dark-300 hover:shadow-card-hover motion-reduce:transform-none motion-reduce:transition-none';
+    'group flex h-full flex-col overflow-hidden rounded-card-lg border border-border bg-background transition-colors duration-150 hover:border-border-strong motion-reduce:transition-none';
 
   if (href) {
     return (
       <Link
         href={href}
-        className={`${baseClassName} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2`}
+        className={`${baseClassName} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2`}
       >
         {content}
       </Link>
     );
   }
 
-  return (
-    <article
-      className={`${baseClassName} focus-within:-translate-y-0.5 focus-within:border-dark-300 focus-within:shadow-card-hover`}
-    >
-      {content}
-    </article>
-  );
+  return <article className={`${baseClassName} focus-within:border-border-strong`}>{content}</article>;
 };

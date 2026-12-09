@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, cn, Maximize2 } from '@darun/ui';
+import { Button, cn, EmptyState, Maximize2 } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
@@ -98,9 +98,9 @@ function ProductPhotosContent({ photos }: ProductPhotosViewProps) {
 
   if (photos.length === 0) {
     return (
-      <p data-testid="product-photos-empty" className="text-sm text-muted-foreground">
-        {t('photo.empty')}
-      </p>
+      <div data-testid="product-photos-empty">
+        <EmptyState size="inline" title={t('photo.empty')} />
+      </div>
     );
   }
   return (

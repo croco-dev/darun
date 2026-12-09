@@ -1,4 +1,7 @@
+'use client';
+
 import { cn } from '@darun/ui';
+import { useEffect, useRef, useState } from 'react';
 
 const sizeClassNames = {
   md: 'size-12 text-lg',
@@ -7,7 +10,7 @@ const sizeClassNames = {
 
 interface AppIconProps {
   src: string | null;
-  /** Shown as a first-letter monogram when the App Store icon is missing. */
+  /** Shown as a first-letter monogram when the App Store icon is missing or fails to load. */
   name: string;
   /** Accessible name; omit when the app name is already next to the icon. */
   alt?: string;
@@ -19,9 +22,21 @@ interface AppIconProps {
 const iconShapeClassName = 'shrink-0 rounded-[22%] outline -outline-offset-1 outline-border';
 
 export function AppIcon({ src, name, alt = '', size = 'md', lazy = false }: AppIconProps) {
-  if (src) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const image = imageRef.current;
+    // An error that fired before hydration has no listener yet, so check the finished image once mounted.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reads the browser's load result for this source.
+    if (src && image?.complete && image.naturalWidth === 0) setFailedSrc(src);
+  }, [src]);
+
+  if (src && failedSrc !== src) {
     return (
       <img
+        ref={imageRef}
+        onError={() => setFailedSrc(src)}
         src={src}
         alt={alt}
         width={120}

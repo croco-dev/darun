@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { ChevronRight, SectionHeader, SectionWrapper } from '@darun/ui';
+import { ChevronRight, EmptyState, SectionHeader, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { ProductSectionContent } from '../../components/ProductSectionContent';
@@ -74,7 +74,7 @@ export const CategoryNavigationSection = () => {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">{t('home.category.empty')}</p>
+            <EmptyState size="inline" title={t('home.category.empty')} />
           )}
         </ProductSectionContent>
       </div>

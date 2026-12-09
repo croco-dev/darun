@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { FeatureItem } from '../../uis';
@@ -17,9 +18,9 @@ function ProductFeatureListContent({ features }: Pick<ReturnType<typeof useProdu
 
   if (features.length === 0) {
     return (
-      <p data-testid="product-features-empty" className="text-sm text-muted-foreground">
-        {t('empty')}
-      </p>
+      <div data-testid="product-features-empty">
+        <EmptyState size="inline" title={t('empty')} />
+      </div>
     );
   }
 
