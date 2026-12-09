@@ -42,8 +42,10 @@ export function ToastProvider({
 }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>[]>>(new Map());
+  const closingRef = useRef<Set<string>>(new Set());
 
   const removeToast = useCallback((id: string) => {
+    closingRef.current.add(id);
     const timers = toastTimersRef.current.get(id);
     if (timers) {
       timers.forEach(clearTimeout);
@@ -53,11 +55,13 @@ export function ToastProvider({
     const cleanupTimer = setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
       toastTimersRef.current.delete(id);
+      closingRef.current.delete(id);
     }, 250);
     toastTimersRef.current.set(id, [cleanupTimer]);
   }, []);
 
   const scheduleRemoval = useCallback((id: string, duration: number) => {
+    if (closingRef.current.has(id)) return;
     toastTimersRef.current.get(id)?.forEach(clearTimeout);
     const exitTimerId = setTimeout(() => {
       setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: true } : t)));
@@ -72,6 +76,7 @@ export function ToastProvider({
   // A toast with an action waits while the reader points at it or moves focus into it,
   // so keyboard and screen reader users can reach the action before it disappears.
   const holdToast = useCallback((id: string) => {
+    if (closingRef.current.has(id)) return;
     toastTimersRef.current.get(id)?.forEach(clearTimeout);
     toastTimersRef.current.delete(id);
     setToasts(prev => prev.map(t => (t.id === id ? { ...t, exiting: false } : t)));
@@ -119,7 +124,7 @@ export function ToastProvider({
               },
             })}
             className={`pointer-events-auto select-none flex items-center gap-3 rounded-2xl border border-white/12 bg-dark-900/95 px-4 py-3 text-white shadow-elevated backdrop-blur-md transition-all motion-reduce:animate-none ${
-              toast.exiting ? 'animate-fade-out-down' : 'animate-fade-in-up'
+              toast.exiting ? 'pointer-events-none animate-fade-out-down' : 'animate-fade-in-up'
             }`}
           >
             <div

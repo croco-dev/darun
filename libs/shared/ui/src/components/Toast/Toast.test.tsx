@@ -1,4 +1,4 @@
-import { render, screen, act, fireEvent } from '@testing-library/react';
+import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider, useToast } from './Toast';
@@ -137,6 +137,36 @@ describe('ToastProvider', () => {
     fireEvent.mouseLeave(toast);
     act(() => {
       vi.advanceTimersByTime(8000);
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
+  it('does not bring back an action toast the reader closed when the pointer leaves it', () => {
+    vi.useFakeTimers();
+
+    function ActionConsumer() {
+      const { addToast } = useToast();
+      useEffect(() => {
+        addToast('항목을 뺐어요.', 'success', { action: { label: '되돌리기', onClick: () => {} } });
+      }, [addToast]);
+      return null;
+    }
+
+    render(
+      <ToastProvider>
+        <ActionConsumer />
+      </ToastProvider>
+    );
+
+    const toast = screen.getByRole('status');
+    fireEvent.mouseEnter(toast);
+    fireEvent.click(within(toast).getByRole('button', { name: '알림 닫기' }));
+    fireEvent.mouseLeave(toast);
+    fireEvent.mouseEnter(toast);
+    act(() => {
+      vi.advanceTimersByTime(300);
     });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 

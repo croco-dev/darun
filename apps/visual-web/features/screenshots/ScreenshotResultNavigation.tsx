@@ -214,7 +214,7 @@ export function ScreenshotResultBar({
 }) {
   const { page, scope } = context;
   return (
-    <nav aria-label="검색 결과 탐색" className="flex flex-wrap items-center gap-2" aria-busy={links === null}>
+    <nav aria-label="목록 탐색" className="flex flex-wrap items-center gap-2" aria-busy={links === null}>
       <Link
         href={screenshotResultListHref(page.search, id)}
         className={linkClassName}
@@ -222,7 +222,7 @@ export function ScreenshotResultBar({
         scroll={false}
         data-sentry-block=""
       >
-        결과로 돌아가기
+        목록으로 돌아가기
       </Link>
       {links?.previous && <ResultLink target={links.previous} label="이전 화면" scope={scope} />}
       {links?.next && <ResultLink target={links.next} label="다음 화면" scope={scope} />}

@@ -1250,7 +1250,7 @@ it('서로 다른 앱의 검색 결과를 목록 순서대로 양방향 이동�
   expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-25');
   expect(screen.queryByRole('link', { name: '다음 화면' })).toBeNull();
 
-  const back = await resultLink('결과로 돌아가기');
+  const back = await resultLink('목록으로 돌아가기');
   expect(Object.fromEntries(new URL(back.href).searchParams)).toMatchObject({
     q: '결제',
     platform: 'IOS',
@@ -1291,14 +1291,14 @@ it('결과 수와 현재 페이지가 그대로여도 다음 페이지 첫 화�
   const detail = await resultLink('결제 화면 pay-24');
   keys = [...screenshotResultIds.slice(0, 24), 'new-25', 'pay-26'];
   fireEvent.click(detail);
-  const navigation = await screen.findByRole('navigation', { name: '검색 결과 탐색' });
+  const navigation = await screen.findByRole('navigation', { name: '목록 탐색' });
   await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
   expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
   expect(screen.queryByRole('link', { name: '다음 화면' })).toBeNull();
-  expect(await resultLink('결과로 돌아가기')).toBeTruthy();
+  expect(await resultLink('목록으로 돌아가기')).toBeTruthy();
 
   await go('/screenshots/pay-24');
-  expect(screen.queryByRole('navigation', { name: '검색 결과 탐색' })).toBeNull();
+  expect(screen.queryByRole('navigation', { name: '목록 탐색' })).toBeNull();
 });
 
 it('페이지 경계를 건너는 동안 이미 확인한 페이지가 바뀌면 이전 링크로 새 순서를 받아들이지 않는다', async () => {
@@ -1315,10 +1315,10 @@ it('페이지 경계를 건너는 동안 이미 확인한 페이지가 바뀌면
   expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
 
   await go(originalDetail);
-  const navigation = await screen.findByRole('navigation', { name: '검색 결과 탐색' });
+  const navigation = await screen.findByRole('navigation', { name: '목록 탐색' });
   await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
   expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
-  expect(await resultLink('결과로 돌아가기')).toBeTruthy();
+  expect(await resultLink('목록으로 돌아가기')).toBeTruthy();
 });
 
 it('목록 2페이지에서 연 화면도 페이지 경계를 넘어 검색 결과 순서를 잇고, 결과 목록의 페이지 위치를 지킨다', async () => {
@@ -1326,16 +1326,29 @@ it('목록 2페이지에서 연 화면도 페이지 경계를 넘어 검색 결�
   fireEvent.click(await resultLink('결제 화면 pay-25'));
   const previous = await resultLink('이전 화면');
   expect(previous.pathname).toBe('/screenshots/pay-24');
-  const back = await resultLink('결과로 돌아가기');
+  const back = await resultLink('목록으로 돌아가기');
   expect(new URL(back.href).searchParams.getAll('trail')).toEqual(['']);
   expect(new URL(back.href).searchParams.get('after')).toBe('pay-24');
 
   fireEvent.click(previous);
   expect(window.location.pathname).toBe('/screenshots/pay-24');
   expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-25');
-  const firstPageBack = new URL((await resultLink('결과로 돌아가기')).href).searchParams;
+  const firstPageBack = new URL((await resultLink('목록으로 돌아가기')).href).searchParams;
   expect(firstPageBack.has('trail')).toBe(false);
   expect(firstPageBack.has('after')).toBe(false);
+});
+
+it('아주 깊은 페이지에서 연 화면도 지난 페이지 커서를 덜어 검색 결과 순서를 잇는다', async () => {
+  const longCursor = (index: number) => `${index}-${'c'.repeat(180)}`;
+  const deepTrail = ['', ...Array.from({ length: 24 }, (_, index) => longCursor(index))]
+    .map(cursor => `trail=${cursor}`)
+    .join('&');
+  mountScreenshotResults(resultClient(), `${filteredScreenshots}&${deepTrail}&after=pay-24`);
+  fireEvent.click(await resultLink('결제 화면 pay-25'));
+  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-24');
+  const back = new URL((await resultLink('목록으로 돌아가기')).href).searchParams;
+  expect(back.get('after')).toBe('pay-24');
+  expect(back.has('trail')).toBe(false);
 });
 
 it('페이지 커서가 달라져도 이전에 본 카드의 원래 페이지를 확인한다', async () => {
@@ -1396,5 +1409,5 @@ it('검색 결과에서 연 화면은 옆 화살표와 방향키도 검색 결�
   expect(screen.getByRole('link', { name: '다음 화면: 같은 앱 다음' }).getAttribute('href')).toBe(
     '/screenshots/same-app-next'
   );
-  expect(screen.queryByRole('navigation', { name: '검색 결과 탐색' })).toBeNull();
+  expect(screen.queryByRole('navigation', { name: '목록 탐색' })).toBeNull();
 });
