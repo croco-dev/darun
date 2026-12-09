@@ -95,7 +95,7 @@ const whatIsDarunFeatures = [
     titleKo: '상세 정보와 대안',
     titleEn: 'Details and alternatives',
     descKo:
-      '서비스마다 핵심 기능, 태그, 운영사 정보와 함께 고려할 대안 서비스를 보여 줍니다. 등록된 대안에는 추천 이유와 차이점을 적어 둡니다.',
+      '서비스마다 핵심 기능, 태그, 운영사 정보와 함께 고려할 대안 서비스를 보여 줍니다. 추천 이유와 차이점이 등록된 대안은 그 내용을 함께 보여 줍니다.',
     descEn:
       'Each service lists its key features, tags, operating company, and alternatives worth considering, with the reason and the difference noted where they have been added.',
   },

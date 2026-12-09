@@ -1,7 +1,7 @@
 'use client';
 
 import { ArticleCard } from '@darun/magazines-feature';
-import { Button, SectionHeader, SectionWrapper } from '@darun/ui';
+import { Button, EmptyState, SectionHeader, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -26,22 +26,20 @@ export const MagazineFeatureSection = ({ articles = [] }: MagazineFeatureSection
 
   if (articles.length === 0) {
     return (
-      <SectionWrapper background="white" spacing="md" className="border-t border-dark-100/70">
+      <SectionWrapper background="white" spacing="md" className="border-t border-border">
         <div className="flex w-full flex-col gap-5 md:gap-6">
           <SectionHeader title={t('home.magazine.title')} subtitle={t('home.magazine.description')} />
-          <div data-testid="magazine-empty" className="flex flex-col items-start gap-1">
-            <p className="text-sm font-semibold text-foreground [word-break:keep-all]">{t('Magazine.empty.title')}</p>
-            <p className="max-w-md text-sm text-muted-foreground [word-break:keep-all]">
-              {t('Magazine.empty.description')}
-            </p>
-            <Link
-              href={`/${locale}/ranking`}
-              className="mt-3 inline-flex rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
-            >
-              <Button as="span" variant="shadow" color="primary">
-                {t('Magazine.empty.cta')}
-              </Button>
-            </Link>
+          <div data-testid="magazine-empty">
+            <EmptyState
+              size="inline"
+              title={t('Magazine.empty.title')}
+              description={t('Magazine.empty.description')}
+              action={
+                <Button as={Link} href={`/${locale}/ranking`} variant="contained" color="secondary" size="md">
+                  {t('Magazine.empty.cta')}
+                </Button>
+              }
+            />
           </div>
         </div>
       </SectionWrapper>
@@ -49,7 +47,7 @@ export const MagazineFeatureSection = ({ articles = [] }: MagazineFeatureSection
   }
 
   return (
-    <SectionWrapper background="white" spacing="md" className="border-t border-dark-100/70">
+    <SectionWrapper background="white" spacing="md" className="border-t border-border">
       <div className="flex w-full flex-col gap-5 md:gap-6">
         <SectionHeader title={t('home.magazine.title')} subtitle={t('home.magazine.description')} />
         <div role="group" aria-label={t('home.magazine.title')} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
