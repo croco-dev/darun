@@ -372,18 +372,22 @@ export class ProductQueryResolver {
     const [translated, categories] = await Promise.all([
       this.translateProducts(published, locale, selectsProductDescription(info, ['product'])),
       published.some(product => evidenceById.get(product.id)?.field === ProductSearchMatchField.CATEGORY)
-        ? this.getCategoriesUseCase.execute()
+        ? this.getCategoriesUseCase.execute().catch(() => this.reportSearchEnrichmentFailure('categories'))
         : [],
     ]);
     const categoryTexts = new Map(
-      categories.map(category => [category.id, [category.labelKo, category.labelEn, category.slug]])
+      (categories ?? []).map(category => [category.id, [category.labelKo, category.labelEn, category.slug]])
     );
     return Promise.all(
       translated.map(async product => {
         const evidence = evidenceById.get(product.id);
         const [match, coverScreenshot] = await Promise.all([
           this.confirmSearchMatch(currentSources.get(product.id), evidence, categoryTexts),
-          includeCover ? this.productRepository.findVisualAppCover(product.id, { editorSelected: true }) : null,
+          includeCover
+            ? this.productRepository
+                .findVisualAppCover(product.id, { editorSelected: true })
+                .catch(() => this.reportSearchEnrichmentFailure('coverScreenshot'))
+            : null,
         ]);
         return { product, match, coverScreenshot };
       })
@@ -408,14 +412,21 @@ export class ProductQueryResolver {
       case ProductSearchMatchField.DESCRIPTION:
         sources = [product.description];
         break;
-      case ProductSearchMatchField.TAG:
-        sources = (await this.tags(product)).map(tag => tag.name);
+      case ProductSearchMatchField.TAG: {
+        const tags = await this.tags(product).catch(() => this.reportSearchEnrichmentFailure('tags'));
+        sources = tags?.map(tag => tag.name) ?? [];
         break;
+      }
       case ProductSearchMatchField.CATEGORY:
         sources = product.categoryIds.flatMap(id => categoryTexts.get(id) ?? []);
         break;
     }
     return sources.some(source => source?.includes(passage)) ? { field, excerpt } : null;
+  }
+
+  private reportSearchEnrichmentFailure(field: 'categories' | 'tags' | 'coverScreenshot'): null {
+    console.error('Public product search enrichment unavailable', field);
+    return null;
   }
 
   private async findPublishedSearchProducts(query: string, includeMatch = false) {

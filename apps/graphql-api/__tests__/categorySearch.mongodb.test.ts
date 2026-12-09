@@ -552,6 +552,24 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
         match: bySlug.get(described.slug)?.match,
       });
 
+      await connection`alter table categories rename to unavailable_test_categories`;
+      try {
+        const degraded = (await execute(evidenceQuery))?.productSearchResults as typeof evidence;
+        expect(degraded).toEqual(
+          reordered.map(hit => (hit.product.slug === categorized.slug ? { ...hit, match: null } : hit))
+        );
+      } finally {
+        await connection`alter table unavailable_test_categories rename to categories`;
+      }
+
+      await connection`alter table product_screenshots rename to unavailable_test_screenshots`;
+      try {
+        const degraded = (await execute(evidenceQuery))?.productSearchResults as typeof evidence;
+        expect(degraded).toEqual(reordered.map(hit => ({ ...hit, coverScreenshot: null })));
+      } finally {
+        await connection`alter table unavailable_test_screenshots rename to product_screenshots`;
+      }
+
       await db
         .update(products)
         .set({ contentRevision: BigInt(1), description: 'New text' })
