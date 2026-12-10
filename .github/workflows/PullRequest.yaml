@@ -261,7 +261,7 @@ jobs:
           path: .turbo/cache
           key: turbo-unit-${{ hashFiles('pnpm-lock.yaml', 'turbo.json', 'apps/*/turbo.json', 'libs/*/*/turbo.json', 'libs/shared/*/*/turbo.json', 'tsconfig.json', 'vitest.config.ts', 'vitest.workspace.ts') }}-${{ github.sha }}
       - name: Upload coverage reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
