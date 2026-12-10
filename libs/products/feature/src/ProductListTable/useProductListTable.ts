@@ -1,140 +1,64 @@
 import { gql } from '@apollo/client';
-import { useSuspenseQuery } from '@apollo/client/react';
-import {
-  AllProductsOnProductListTableDocument,
-  PausedProductsOnProductListTableDocument,
-} from '@darun/provider-graphql';
-import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@apollo/client/react';
+import { AdminProductsOnProductListTableDocument } from '@darun/provider-graphql';
+import { ADMIN_LIST_PAGE_SIZE, useAdminListParams } from '@darun/ui-admin';
 
 gql`
-  query AllProductsOnProductListTable($first: Int, $after: String, $last: Int, $before: String) {
-    allProducts(first: $first, after: $after, last: $last, before: $before) {
+  query AdminProductsOnProductListTable(
+    $first: Int
+    $after: String
+    $query: String
+    $status: AdminProductStatus
+    $sort: AdminListSort
+  ) {
+    adminProducts(first: $first, after: $after, query: $query, status: $status, sort: $sort) {
       edges {
-        cursor
         node {
           id
           logoUrl
           slug
           name
           summary
+          publishedAt
+          updatedAt
         }
       }
       pageInfo {
         endCursor
         hasNextPage
-        startCursor
-        hasPreviousPage
       }
       totalCount
     }
   }
 `;
 
-gql`
-  query PausedProductsOnProductListTable($first: Int, $after: String, $last: Int, $before: String) {
-    allProducts(first: $first, after: $after, last: $last, before: $before, pausedOnly: true) {
-      edges {
-        cursor
-        node {
-          id
-          logoUrl
-          slug
-          name
-          summary
-        }
-      }
-      pageInfo {
-        endCursor
-        hasNextPage
-        startCursor
-        hasPreviousPage
-      }
-      totalCount
-    }
-  }
-`;
+export const productStatusFilters = ['ALL', 'DRAFT', 'PUBLISHED', 'PAUSED'] as const;
+export const productSorts = ['NEWEST', 'RECENTLY_UPDATED'] as const;
 
-const defaultViewCount = 50;
-
-export function useProductListTable(pausedOnly = false) {
-  const [pageCount, setPageCount] = useState(1);
-  const [isNavigating, setIsNavigating] = useState(false);
-  const { data, error, refetch } = useSuspenseQuery(
-    pausedOnly ? PausedProductsOnProductListTableDocument : AllProductsOnProductListTableDocument,
-    pausedOnly
-      ? { variables: { first: defaultViewCount }, fetchPolicy: 'network-only', errorPolicy: 'all' }
-      : {
-          variables: { first: defaultViewCount },
-        }
-  );
-
-  // Refs to prevent stale closure in callbacks
-  const endCursorRef = useRef(data?.allProducts?.pageInfo?.endCursor);
-  const startCursorRef = useRef(data?.allProducts?.pageInfo?.startCursor);
-
-  useEffect(() => {
-    endCursorRef.current = data?.allProducts?.pageInfo?.endCursor;
-    startCursorRef.current = data?.allProducts?.pageInfo?.startCursor;
-  }, [data]);
-
-  const loadFirstPage = () => {
-    setIsNavigating(true);
-    setPageCount(1);
-    void refetch({ first: defaultViewCount, after: undefined, last: undefined, before: undefined })
-      .catch(() => {})
-      .finally(() => setIsNavigating(false));
-  };
-
-  const loadNextPage = () => {
-    if (!data?.allProducts?.pageInfo?.hasNextPage || !endCursorRef.current) {
-      return;
-    }
-    setIsNavigating(true);
-    setPageCount(prev => prev + defaultViewCount);
-    refetch({
-      first: defaultViewCount,
-      after: endCursorRef.current,
-      last: undefined,
-      before: undefined,
-    })
-      .catch(() => {
-        setPageCount(prev => Math.max(1, prev - defaultViewCount));
-      })
-      .finally(() => {
-        setIsNavigating(false);
-      });
-  };
-
-  const loadPreviousPage = () => {
-    if (!data?.allProducts?.pageInfo?.hasPreviousPage || !startCursorRef.current) {
-      return;
-    }
-    setIsNavigating(true);
-    setPageCount(prev => Math.max(1, prev - defaultViewCount));
-    refetch({
-      first: undefined,
-      after: undefined,
-      last: defaultViewCount,
-      before: startCursorRef.current,
-    })
-      .catch(() => {
-        setPageCount(prev => prev + defaultViewCount);
-      })
-      .finally(() => {
-        setIsNavigating(false);
-      });
-  };
+export function useProductListTable() {
+  const list = useAdminListParams({ filters: productStatusFilters, sorts: productSorts });
+  const status = list.filter === 'ALL' ? undefined : list.filter;
+  const { data, previousData, loading, error, refetch } = useQuery(AdminProductsOnProductListTableDocument, {
+    variables: {
+      first: ADMIN_LIST_PAGE_SIZE,
+      after: list.after,
+      query: list.query || undefined,
+      status,
+      sort: list.sort,
+    },
+    fetchPolicy: 'cache-and-network',
+  });
+  const page = (data ?? previousData)?.adminProducts;
 
   return {
-    error,
-    products: data?.allProducts?.edges ?? [],
-    totalCount: data?.allProducts?.totalCount,
-    hasNextPage: data?.allProducts?.pageInfo?.hasNextPage,
-    hasPreviousPage: data?.allProducts?.pageInfo?.hasPreviousPage,
-    pageCount,
-    isNavigating,
-    loadFirstPage,
-    loadNextPage,
-    loadPreviousPage,
+    list,
+    products: page?.edges.map(edge => edge.node) ?? [],
+    totalCount: page?.totalCount ?? 0,
+    endCursor: page?.pageInfo.endCursor,
+    hasNextPage: page?.pageInfo.hasNextPage ?? false,
+    loading: loading && !page,
+    refreshing: loading && !!page,
+    error: loading ? undefined : error,
+    retry: () => void refetch().catch(() => {}),
   };
 }

@@ -1,10 +1,9 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider, useQuery } from '@apollo/client/react';
 import {
-  AllProductsOnProductListTableDocument,
-  PausedProductsOnProductListTableDocument,
-  type AllProductsOnProductListTableQuery,
-  type AllProductsOnProductListTableQueryVariables,
+  AdminProductsOnProductListTableDocument,
+  type AdminProductsOnProductListTableQuery,
+  type AdminProductsOnProductListTableQueryVariables,
 } from '@darun/provider-graphql';
 import { notifications } from '@mantine/notifications';
 import { act, cleanup, renderHook } from '@testing-library/react';
@@ -14,35 +13,34 @@ import { useProductListRefreshButton } from '../useProductListRefreshButton';
 
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 
-function productList(name: string): AllProductsOnProductListTableQuery {
+function productList(name: string): AdminProductsOnProductListTableQuery {
   return {
-    allProducts: {
+    adminProducts: {
       totalCount: 120,
       edges: [
         {
-          cursor: 'cursor-51',
           node: {
             id: 'product-51',
             name,
             slug: 'sample',
             summary: '',
             logoUrl: '',
+            publishedAt: null,
+            updatedAt: null,
           },
         },
       ],
       pageInfo: {
-        startCursor: 'cursor-51',
         endCursor: 'cursor-100',
-        hasPreviousPage: true,
         hasNextPage: true,
       },
     },
   };
 }
 
-function setup(variables: AllProductsOnProductListTableQueryVariables, secondPage = false, pausedOnly = false) {
+function setup(variables: AdminProductsOnProductListTableQueryVariables, secondPage = false) {
   const requests: {
-    variables: AllProductsOnProductListTableQueryVariables;
+    variables: AdminProductsOnProductListTableQueryVariables;
     succeed: (name: string) => void;
     fail: (kind: 'network' | 'graphql') => void;
   }[] = [];
@@ -72,17 +70,14 @@ function setup(variables: AllProductsOnProductListTableQueryVariables, secondPag
   const hook = renderHook(
     () => ({
       ...useProductListRefreshButton(),
-      list: useQuery(pausedOnly ? PausedProductsOnProductListTableDocument : AllProductsOnProductListTableDocument, {
-        variables,
-        errorPolicy: pausedOnly ? 'all' : 'none',
-      }),
+      list: useQuery(AdminProductsOnProductListTableDocument, { variables }),
     }),
     { wrapper }
   );
   const other = secondPage
     ? renderHook(
         () =>
-          useQuery(AllProductsOnProductListTableDocument, {
+          useQuery(AdminProductsOnProductListTableDocument, {
             variables: { first: 50 },
           }),
         { wrapper }
@@ -110,11 +105,11 @@ describe('product list refresh through real Apollo client and link', () => {
 
   it.each([
     { first: 50, after: 'cursor-50' },
-    { last: 50, before: 'cursor-101' },
+    { first: 50, after: 'cursor-50', query: 'fig', status: 'PAUSED' as const, sort: 'RECENTLY_UPDATED' as const },
   ])('refetches the current page once with %j and waits for updated rows before success', async variables => {
     const { result, requests, client } = setup(variables);
     await flush(() => requests[0].succeed('기존 서비스'));
-    expect(result.current.list.data?.allProducts.edges[0].node.name).toBe('기존 서비스');
+    expect(result.current.list.data?.adminProducts.edges[0].node.name).toBe('기존 서비스');
     let pending!: Promise<void>;
     await flush(() => {
       pending = result.current.refresh();
@@ -131,7 +126,7 @@ describe('product list refresh through real Apollo client and link', () => {
       await pending;
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(result.current.list.data?.allProducts.edges[0].node.name).toBe('갱신된 서비스');
+    expect(result.current.list.data?.adminProducts.edges[0].node.name).toBe('갱신된 서비스');
     expect(result.current.isRefreshing).toBe(false);
     expect(notifications.show).toHaveBeenCalledExactlyOnceWith({
       message: '서비스 목록을 새로 불러왔어요.',
@@ -140,14 +135,9 @@ describe('product list refresh through real Apollo client and link', () => {
     client.stop();
   });
 
-  it.each([
-    ['network', false],
-    ['graphql', false],
-    ['network', true],
-    ['graphql', true],
-  ] as const)('reports %s failure and allows retry (paused only: %s)', async (kind, pausedOnly) => {
+  it.each(['network', 'graphql'] as const)('reports %s failure and allows retry', async kind => {
     const variables = { first: 50, after: 'cursor-50' };
-    const { result, requests, client } = setup(variables, false, pausedOnly);
+    const { result, requests, client } = setup(variables);
     await flush(() => requests[0].succeed('기존 서비스'));
     let pending!: Promise<void>;
     await flush(() => {
@@ -177,7 +167,7 @@ describe('product list refresh through real Apollo client and link', () => {
       await pending;
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(result.current.list.data?.allProducts.edges[0].node.name).toBe('복구된 서비스');
+    expect(result.current.list.data?.adminProducts.edges[0].node.name).toBe('복구된 서비스');
     expect(result.current.isRefreshing).toBe(false);
     expect(notifications.show).toHaveBeenCalledTimes(2);
     expect(notifications.show).toHaveBeenLastCalledWith({
@@ -206,8 +196,8 @@ describe('product list refresh through real Apollo client and link', () => {
       await pending;
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(result.current.list.data?.allProducts.edges[0].node.name).toBe('현재 페이지 갱신');
-    expect(other?.result.current.data?.allProducts.edges[0].node.name).toBe('다른 페이지 갱신');
+    expect(result.current.list.data?.adminProducts.edges[0].node.name).toBe('현재 페이지 갱신');
+    expect(other?.result.current.data?.adminProducts.edges[0].node.name).toBe('다른 페이지 갱신');
     expect(result.current.isRefreshing).toBe(false);
     expect(notifications.show).toHaveBeenCalledTimes(1);
     client.stop();

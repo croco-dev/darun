@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
-import { AllCompaniesOnAllCompanyListTableDocument } from '@darun/provider-graphql';
+import { AdminCompaniesOnAllCompanyListTableDocument } from '@darun/provider-graphql';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AllCompanyListTable } from '../AllCompanyListTable/AllCompanyListTable';
+
+vi.mock('@darun/utils-router', () => ({
+  Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+  useSearchParams: () => new URLSearchParams(),
+  useReplaceSearchParams: () => () => {},
+}));
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -18,19 +24,22 @@ it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])(
       link: ApolloLink.empty(),
     });
     client.cache.writeQuery({
-      query: AllCompaniesOnAllCompanyListTableDocument,
-      variables: { page: 1 },
+      query: AdminCompaniesOnAllCompanyListTableDocument,
+      variables: { first: 50, after: null },
       data: {
-        allCompanies: {
+        adminCompanies: {
           totalCount: 4,
-          totalPages: 1,
-          companies: ['2026-01-01T00:00:00.000Z', '2024-02-29T00:00:00.000Z', '2025-12-31T23:30:00.000Z', null].map(
+          pageInfo: { endCursor: 'company-3', hasNextPage: false },
+          edges: ['2026-01-01T00:00:00.000Z', '2024-02-29T00:00:00.000Z', '2025-12-31T23:30:00.000Z', null].map(
             (startAt, index) => ({
-              id: `company-${index}`,
-              name: `회사 ${index}`,
-              type: '법인',
-              address: '서울',
-              startAt,
+              node: {
+                __typename: 'Company' as const,
+                id: `company-${index}`,
+                name: `회사 ${index}`,
+                type: '법인',
+                address: '서울',
+                startAt,
+              },
             })
           ),
         },
@@ -43,7 +52,7 @@ it.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])(
           <AllCompanyListTable />
         </ApolloProvider>
       );
-      expect(Array.from(host.querySelectorAll('tbody tr'), row => row.lastElementChild?.textContent)).toEqual([
+      expect(Array.from(host.querySelectorAll('tbody tr'), row => row.children[3]?.textContent)).toEqual([
         '2026. 01. 01.',
         '2024. 02. 29.',
         '2025. 12. 31.',

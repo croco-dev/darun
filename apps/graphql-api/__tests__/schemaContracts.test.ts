@@ -52,9 +52,15 @@ describe('stored SDL and generated consumer contracts', () => {
     };
     const list = await execute({
       schema,
-      document: consumers.TempAllMagazinesOnMagazinesListDocument,
-      variableValues: { page: 1 },
-      rootValue: { tempAllMagazines: { totalCount: 1, totalPages: 1, magazines: [magazine] } },
+      document: consumers.AdminMagazinesOnMagazinesListDocument,
+      variableValues: { first: 50 },
+      rootValue: {
+        adminMagazines: {
+          totalCount: 1,
+          edges: [{ cursor: 'cursor', node: magazine }],
+          pageInfo: { hasNextPage: false, hasPreviousPage: false, endCursor: 'cursor' },
+        },
+      },
     });
     const editor = await execute({
       schema,
@@ -64,12 +70,11 @@ describe('stored SDL and generated consumer contracts', () => {
     });
 
     expect(list.errors).toBeUndefined();
-    expect(list.data?.tempAllMagazines).toMatchObject({
+    expect(list.data?.adminMagazines).toMatchObject({
       totalCount: 1,
-      totalPages: 1,
-      magazines: [{ id: magazine.id, summary: magazine.summary }],
+      edges: [{ node: { id: magazine.id, summary: magazine.summary } }],
     });
-    expect(list.data?.tempAllMagazines).not.toHaveProperty(['magazines', '0', 'content']);
+    expect(list.data?.adminMagazines).not.toHaveProperty(['edges', '0', 'node', 'content']);
     expect(editor.errors).toBeUndefined();
     expect(editor.data?.tempMagazineBySlug).toMatchObject({ content: magazine.content });
   });

@@ -1,6 +1,7 @@
 import { Button } from '@darun/ui';
 import { PageShell } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
+import { Suspense } from 'react';
 import { VisualGuideIndex } from '../../features/visual-guides/VisualGuideIndex';
 
 export default function AdminVisualGuidesPage() {
@@ -13,7 +14,9 @@ export default function AdminVisualGuidesPage() {
         </Button>
       }
     >
-      <VisualGuideIndex />
+      <Suspense>
+        <VisualGuideIndex />
+      </Suspense>
     </PageShell>
   );
 }

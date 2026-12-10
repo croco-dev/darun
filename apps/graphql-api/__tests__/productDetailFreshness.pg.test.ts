@@ -71,9 +71,6 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import {
-  AllProductsOnProductListTableDocument,
-  type AllProductsOnProductListTableQuery,
-  type AllProductsOnProductListTableQueryVariables,
   AdminProductCategorySelectionOnProductDetailCategorySectionDocument,
   AdminProductPublishReviewOnProductPublishReviewDocument,
   EditProductOnEditProductInfoDocument,
@@ -1209,14 +1206,34 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       await writer`delete from products where slug like 'pagination-%'`;
       vi.unstubAllEnvs();
     });
-    const run = async (variables: AllProductsOnProductListTableQueryVariables) => {
+    // The legacy allProducts list stays in the schema until the admin list query replaces every caller.
+    const legacyProductListQuery = `
+      query LegacyProductList($first: Int, $after: String, $last: Int, $before: String) {
+        allProducts(first: $first, after: $after, last: $last, before: $before) {
+          edges { cursor node { id logoUrl slug name summary } }
+          pageInfo { endCursor hasNextPage startCursor hasPreviousPage }
+          totalCount
+        }
+      }
+    `;
+    type LegacyProductListPage = {
+      edges: { cursor: string; node: { id: string } }[];
+      pageInfo: {
+        endCursor: string | null;
+        hasNextPage: boolean;
+        startCursor: string | null;
+        hasPreviousPage: boolean;
+      };
+      totalCount: number;
+    };
+    const run = async (variables: { first?: number; after?: string | null; last?: number; before?: string | null }) => {
       const result = await server.executeOperation(
-        { query: print(AllProductsOnProductListTableDocument), variables },
+        { query: legacyProductListQuery, variables },
         { contextValue: { getRoles: async () => ['admin'] } }
       );
       if (result.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
       expect(result.body.singleResult.errors).toBeUndefined();
-      return (result.body.singleResult.data as AllProductsOnProductListTableQuery).allProducts;
+      return (result.body.singleResult.data as { allProducts: LegacyProductListPage }).allProducts;
     };
     it.each([0, 1, 49, 50, 51, 100, 101])(
       '%i개를 실제 목록 operation으로 누락·중복 없이 앞뒤로 조회한다',
