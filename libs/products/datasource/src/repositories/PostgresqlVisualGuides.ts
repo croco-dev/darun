@@ -1,5 +1,12 @@
-import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, eq, exists, gt, inArray, sql } from 'drizzle-orm';
+import {
+  afterTimestampPosition,
+  containsPattern,
+  Drizzle,
+  DrizzleToken,
+  timestampPosition,
+  type TimestampPosition,
+} from '@darun/provider-database';
+import { and, asc, count, desc, eq, exists, gt, ilike, inArray, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
@@ -12,6 +19,14 @@ type GuideItem = Pick<typeof visualGuideItems.$inferSelect, 'screenshotId' | 'im
 export type VisualGuideDraft = Pick<Guide, 'slug' | 'title' | 'introduction'> & {
   expectedRevision: number;
   items: GuideItem[];
+};
+
+export type AdminVisualGuidePageQuery = {
+  readonly first: number;
+  readonly after?: TimestampPosition;
+  readonly query?: string;
+  readonly published?: boolean;
+  readonly sort: 'NEWEST' | 'RECENTLY_UPDATED';
 };
 
 export class VisualGuideError extends Error {
@@ -133,6 +148,32 @@ export class PostgresqlVisualGuides {
     return toPage(rows);
   }
 
+  async listAdminPage({ first, after, query, published, sort }: AdminVisualGuidePageQuery) {
+    const at = sort === 'RECENTLY_UPDATED' ? visualGuides.updatedAt : visualGuides.createdAt;
+    const pattern = query === undefined ? undefined : containsPattern(query);
+    const filter = and(
+      pattern ? or(ilike(visualGuides.title, pattern), ilike(visualGuides.slug, pattern)) : undefined,
+      published === undefined ? undefined : eq(visualGuides.published, published)
+    );
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select({ guide: visualGuides, position: timestampPosition(at) })
+        .from(visualGuides)
+        .where(and(filter, after ? afterTimestampPosition(at, visualGuides.slug, after) : undefined))
+        .orderBy(desc(at), desc(visualGuides.slug))
+        .limit(first + 1),
+      this.db.select({ value: count() }).from(visualGuides).where(filter),
+    ]);
+    return {
+      items: rows.slice(0, first).map(({ guide, position }) => ({
+        node: guide,
+        position: { at: position, id: guide.slug },
+      })),
+      hasNextPage: rows.length > first,
+      totalCount: Number(totals[0]?.value ?? 0),
+    };
+  }
+
   async readAdmin(slug: string) {
     const rows = await this.db
       .select({
@@ -170,7 +211,7 @@ export class PostgresqlVisualGuides {
     }
     const [guide] = await this.db
       .update(visualGuides)
-      .set({ published: false, revision: sql`${visualGuides.revision} + 1` })
+      .set({ published: false, revision: sql`${visualGuides.revision} + 1`, updatedAt: sql`CURRENT_TIMESTAMP` })
       .where(
         and(eq(visualGuides.slug, slug), eq(visualGuides.revision, expectedRevision), eq(visualGuides.published, true))
       )
@@ -196,6 +237,7 @@ export class PostgresqlVisualGuides {
                 introduction,
                 published: publish ? true : undefined,
                 revision: sql`${visualGuides.revision} + 1`,
+                updatedAt: sql`CURRENT_TIMESTAMP`,
               })
               .where(and(eq(visualGuides.slug, slug), eq(visualGuides.revision, expectedRevision)))
       ).returning();

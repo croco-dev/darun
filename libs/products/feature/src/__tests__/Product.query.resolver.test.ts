@@ -3,6 +3,7 @@ import 'reflect-metadata';
 vi.mock('@darun/utils-apollo-server', async importOriginal => {
   const actual = await importOriginal<typeof ApolloServer>();
   return {
+    AdminListSort: actual.AdminListSort,
     AuthRole: { Admin: 'Admin' },
     Connection: class Connection {},
     ConnectionArgs: class ConnectionArgs {},
@@ -103,6 +104,7 @@ const createProductRepository = (overrides: Partial<ProductRepository> = {}): Pr
   replaceCategoryIds: vi.fn<ProductRepository['replaceCategoryIds']>(),
   findAllByBeforeIdAndLimit: vi.fn<ProductRepository['findAllByBeforeIdAndLimit']>().mockResolvedValue([]),
   findAllByAfterIdAndLimit: vi.fn<ProductRepository['findAllByAfterIdAndLimit']>().mockResolvedValue([]),
+  findAdminPage: vi.fn<ProductRepository['findAdminPage']>(),
   findPublishedByAfterIdAndLimit: vi.fn<ProductRepository['findPublishedByAfterIdAndLimit']>().mockResolvedValue([]),
   findTopNSortByPublishedAtDesc: vi.fn<ProductRepository['findTopNSortByPublishedAtDesc']>().mockResolvedValue([]),
   findRecentPublishedPage: vi.fn(),
@@ -205,6 +207,7 @@ const createProductScreenshotRepository = (): ProductScreenshotRepository => ({
 const createCompanyRepository = (): CompanyRepository => ({
   findById: vi.fn<CompanyRepository['findById']>().mockResolvedValue(null),
   findAllWithPagination: vi.fn<CompanyRepository['findAllWithPagination']>().mockResolvedValue({ data: [], total: 0 }),
+  findAdminPage: vi.fn<CompanyRepository['findAdminPage']>(),
   findByName: vi.fn<CompanyRepository['findByName']>().mockResolvedValue([]),
   insert: vi.fn<CompanyRepository['insert']>().mockResolvedValue(null),
 });

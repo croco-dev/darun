@@ -1,4 +1,10 @@
-export type { MagazineRepository } from './repositories/MagazineRepository';
+export type {
+  AdminMagazinePage,
+  AdminMagazinePageQuery,
+  AdminMagazinePosition,
+  AdminMagazineStatus,
+  MagazineRepository,
+} from './repositories/MagazineRepository';
 export { MagazineRepositoryToken } from './repositories/MagazineRepository';
 
 export { Magazine } from './entities/Magazine';
@@ -15,6 +21,7 @@ export {
 export { CreateMagazine } from './usecases/CreateMagazine';
 export { EditMagazine } from './usecases/EditMagazine';
 export { GetMagazine } from './usecases/GetMagazine';
+export { GetAdminMagazinePage } from './usecases/GetAdminMagazinePage';
 export { GetMagazineList } from './usecases/GetMagazineList';
 export type { MagazineReading, MagazineReadingLink } from './repositories/MagazineReading';
 export { GetPublishedMagazine } from './usecases/GetPublishedMagazine';

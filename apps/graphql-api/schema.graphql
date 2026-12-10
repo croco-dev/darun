@@ -128,10 +128,28 @@ type AdminFeatureScreenshotEditor {
   selectedScreenshotIds: [ID!]!
 }
 
+"""관리자 목록의 정렬 순서. 같은 시각이면 ID 내림차순으로 이어집니다."""
+enum AdminListSort {
+  """처음 등록한 시각이 최근인 순서."""
+  NEWEST
+
+  """마지막으로 저장한 시각이 최근인 순서."""
+  RECENTLY_UPDATED
+}
+
 type AdminMagazineProductReference {
   isPublished: Boolean!
   name: String
   productId: ID!
+}
+
+"""관리자 매거진 목록의 발행 상태 필터."""
+enum AdminMagazineStatus {
+  """한 번도 발행하지 않은 매거진."""
+  DRAFT
+
+  """발행한 매거진. 발행 뒤 저장한 수정분이 있어도 포함합니다."""
+  PUBLISHED
 }
 
 type AdminProductCategorySelection {
@@ -191,6 +209,14 @@ type AdminProductContentHistoryPage {
   productId: ID!
 }
 
+type AdminProductContentReviewConnection {
+  edges: [AdminProductContentReviewEdge!]!
+  pageInfo: PageInfo!
+
+  """검토 상태 필터와 검색어를 적용한 전체 서비스 수."""
+  totalCount: Int!
+}
+
 type AdminProductContentReviewDetail {
   description: String
   due: Boolean!
@@ -200,6 +226,11 @@ type AdminProductContentReviewDetail {
   revision: String!
   status: AdminProductContentReviewStatus!
   summary: String!
+}
+
+type AdminProductContentReviewEdge {
+  cursor: String!
+  node: AdminProductContentReviewListItem!
 }
 
 type AdminProductContentReviewFeature {
@@ -356,6 +387,18 @@ type AdminProductResearchJobSummary {
   id: ID!
   officialUrl: String!
   status: String!
+}
+
+"""관리자 서비스 목록의 공개 상태 필터."""
+enum AdminProductStatus {
+  """아직 발행하지 않은 서비스."""
+  DRAFT
+
+  """발행했지만 공개를 중지해 방문자에게 보이지 않는 서비스."""
+  PAUSED
+
+  """발행했고 공개를 중지하지 않아 방문자에게 보이는 서비스."""
+  PUBLISHED
 }
 
 type AdminProductTagAlias {
@@ -527,12 +570,30 @@ type AdminSearchSynonymPreviewResult {
 }
 
 type AdminVisualGuide {
+  """자료집을 처음 저장한 시각. 시각 기록을 시작하기 전에 만든 자료집은 기록을 시작한 시각입니다."""
+  createdAt: DateTimeISO!
   introduction: String!
   items: [AdminVisualGuideItem!]!
   published: Boolean!
   revision: Int!
   slug: String!
   title: String!
+
+  """제목·소개·화면 구성이나 공개 상태를 마지막으로 저장한 시각."""
+  updatedAt: DateTimeISO!
+}
+
+type AdminVisualGuideConnection {
+  edges: [AdminVisualGuideEdge!]!
+  pageInfo: PageInfo!
+
+  """검색어와 공개 상태 필터를 적용한 전체 자료집 수."""
+  totalCount: Int!
+}
+
+type AdminVisualGuideEdge {
+  cursor: String!
+  node: AdminVisualGuideSummary!
 }
 
 type AdminVisualGuideItem {
@@ -562,11 +623,16 @@ type AdminVisualGuideScreenshotPage {
 }
 
 type AdminVisualGuideSummary {
+  """자료집을 처음 저장한 시각. 시각 기록을 시작하기 전에 만든 자료집은 기록을 시작한 시각입니다."""
+  createdAt: DateTimeISO!
   introduction: String!
   published: Boolean!
   revision: Int!
   slug: String!
   title: String!
+
+  """제목·소개·화면 구성이나 공개 상태를 마지막으로 저장한 시각."""
+  updatedAt: DateTimeISO!
 }
 
 type ApplyProductDescriptionCandidatePayload {
@@ -600,6 +666,19 @@ type Company {
   name: String!
   startAt: DateTimeISO
   type: String!
+}
+
+type CompanyConnection {
+  edges: [CompanyEdge!]!
+  pageInfo: PageInfo!
+
+  """검색어를 적용한 전체 기업 수."""
+  totalCount: Int!
+}
+
+type CompanyEdge {
+  cursor: String!
+  node: Company!
 }
 
 type CompanyPagination {
@@ -872,6 +951,19 @@ type Magazine {
   summary: String
   title: String!
   updatedAt: DateTimeISO
+}
+
+type MagazineConnection {
+  edges: [MagazineEdge!]!
+  pageInfo: PageInfo!
+
+  """검색어와 상태 필터를 적용한 전체 매거진 수."""
+  totalCount: Int!
+}
+
+type MagazineEdge {
+  cursor: String!
+  node: Magazine!
 }
 
 type MagazineFeaturedProduct {
@@ -1437,6 +1529,20 @@ type PublishedMagazineEdge {
 
 type Query {
   adminCategoryDictionary: [AdminCategoryDictionaryEntry!]!
+
+  """
+  관리자 기업 목록. 최근 등록순이며 다른 기업에 병합된 기업도 포함합니다. `totalCount`는 검색어를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. cursor는 같은 검색어에서만 쓸 수 있습니다.
+  """
+  adminCompanies(
+    """이전 응답의 `pageInfo.endCursor`."""
+    after: String
+
+    """한 번에 가져올 개수. 기본 50, 최대 100."""
+    first: Int
+
+    """기업 이름 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자."""
+    query: String
+  ): CompanyConnection!
   adminCompanyDetail(id: ID!): AdminCompanyDetail
   adminCompanyMergePreview(sourceId: ID!, targetId: ID!): AdminCompanyMergePreview!
   adminCompanyMergeReceipt(id: ID!): AdminCompanyMergeReceipt
@@ -1444,6 +1550,23 @@ type Query {
   adminComparisonCriteria: [ComparisonCriterion!]!
   adminFeatureComparisonLink(featureId: ID!, productId: ID!): FeatureComparisonLink!
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
+
+  """
+  관리자 매거진 목록. 최근 작성순이며 초안을 포함합니다. `totalCount`는 검색어와 상태 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. 본문 `content`는 요청했을 때만 읽습니다. cursor는 같은 검색어·필터에서만 쓸 수 있습니다.
+  """
+  adminMagazines(
+    """이전 응답의 `pageInfo.endCursor`."""
+    after: String
+
+    """한 번에 가져올 개수. 기본 50, 최대 100."""
+    first: Int
+
+    """제목 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자."""
+    query: String
+
+    """없으면 모든 상태를 조회합니다."""
+    status: AdminMagazineStatus
+  ): MagazineConnection!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection
   adminProductContentDraft(slug: String!): AdminProductContentDraftState
   adminProductContentHistory(before: String, slug: String!): AdminProductContentHistoryPage
@@ -1451,6 +1574,21 @@ type Query {
   adminProductContentReview(slug: String!): AdminProductContentReviewDetail
   adminProductContentReviewHistory(before: String, productId: ID!): AdminProductContentReviewHistory!
   adminProductContentReviewPage(after: String, filter: AdminProductContentReviewFilter!): AdminProductContentReviewPage!
+
+  """
+  서비스 원문 검토 목록. 초안과 공개 중지 서비스를 포함하며 서비스 ID 오름차순입니다. `totalCount`는 필터와 검색어를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. cursor는 같은 필터·검색어에서만 쓸 수 있습니다.
+  """
+  adminProductContentReviews(
+    """이전 응답의 `pageInfo.endCursor`."""
+    after: String
+    filter: AdminProductContentReviewFilter! = ALL
+
+    """한 번에 가져올 개수. 기본 50, 최대 100."""
+    first: Int
+
+    """서비스 이름 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자."""
+    query: String
+  ): AdminProductContentReviewConnection!
   adminProductContentSnapshot(before: Boolean! = false, productId: ID!, sourceRevision: String): AdminProductContentSnapshot
   adminProductFeatureAdoptedEvidence(featureId: ID!, jobId: ID!, slug: String!): ProductFeatureResearchAdoptedEvidence
   adminProductFeatureResearch(jobId: ID, slug: String!): ProductFeatureResearchWorkspace
@@ -1466,6 +1604,24 @@ type Query {
   adminProductTranslationReview(productId: String!): [AdminProductTranslationField!]!
   adminProductUsageConditions(slug: String!): AdminProductUsageConditions
   adminProductVisibility(slug: String!): AdminProductVisibility
+
+  """
+  관리자 서비스 목록. 초안과 공개 중지 서비스를 포함하며 이름·slug 부분 일치 검색과 공개 상태 필터를 함께 적용합니다. `totalCount`는 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. cursor는 같은 검색어·필터·정렬에서만 쓸 수 있습니다.
+  """
+  adminProducts(
+    """이전 응답의 `pageInfo.endCursor`."""
+    after: String
+
+    """한 번에 가져올 개수. 기본 50, 최대 100."""
+    first: Int
+
+    """이름 또는 slug 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자."""
+    query: String
+    sort: AdminListSort! = NEWEST
+
+    """없으면 모든 상태를 조회합니다."""
+    status: AdminProductStatus
+  ): ProductConnection!
   adminScreenshotComparisonEditor(productId: ID!): AdminScreenshotComparisonEditor!
   adminScreenshotComparisonReferences(screenshotId: ID!): [String!]!
   adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
@@ -1473,6 +1629,24 @@ type Query {
   adminSearchSynonymPreview(draft: SaveAdminSearchSynonymGroupInput!, queries: [String!]!): AdminSearchSynonymPreview!
   adminVisualGuide(slug: String!): AdminVisualGuide
   adminVisualGuideScreenshots(after: String, query: String!): AdminVisualGuideScreenshotPage!
+
+  """
+  관리자 화면 자료집 목록. 비공개 자료집을 포함합니다. 같은 시각이면 주소 내림차순으로 이어집니다. `totalCount`는 검색어와 공개 상태 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. cursor는 같은 검색어·필터·정렬에서만 쓸 수 있습니다.
+  """
+  adminVisualGuideSummaries(
+    """이전 응답의 `pageInfo.endCursor`."""
+    after: String
+
+    """한 번에 가져올 개수. 기본 50, 최대 100."""
+    first: Int
+
+    """true면 공개, false면 비공개 자료집만. 없으면 모두."""
+    published: Boolean
+
+    """제목 또는 주소 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자."""
+    query: String
+    sort: AdminListSort! = NEWEST
+  ): AdminVisualGuideConnection!
   adminVisualGuides(after: String): AdminVisualGuidePage!
   allCompanies(page: Int!): CompanyPagination!
   allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!

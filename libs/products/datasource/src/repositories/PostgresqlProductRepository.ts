@@ -1,5 +1,8 @@
 import { companies, companyMerges } from '@darun/companies-datasource';
 import {
+  type AdminProductPage,
+  type AdminProductPageQuery,
+  type AdminProductStatus,
   PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS,
   type ProductRepository,
   type Product,
@@ -16,8 +19,13 @@ import {
 } from '@darun/products-domain';
 import { splitProductUsageConditions } from '@darun/products-domain/info';
 import { ProductLinkRole } from '@darun/products-domain/link';
-import { Drizzle } from '@darun/provider-database';
-import { DrizzleToken } from '@darun/provider-database';
+import {
+  afterTimestampPosition,
+  containsPattern,
+  Drizzle,
+  DrizzleToken,
+  timestampPosition,
+} from '@darun/provider-database';
 import DataLoader from 'dataloader';
 import {
   and,
@@ -30,6 +38,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNull,
   lt,
   lte,
   ne,
@@ -60,6 +69,12 @@ const newestProductsFirst = [desc(products.publishedAt), asc(products.id)];
 function matchesCategoryIds(currentIds: ReadonlySet<string>, ids: readonly string[]) {
   return currentIds.size === ids.length && ids.every(id => currentIds.has(id));
 }
+
+const adminProductStatus: Record<AdminProductStatus, SQLWrapper> = {
+  DRAFT: isNull(products.publishedAt),
+  PUBLISHED: publicProduct,
+  PAUSED: eq(products.visibilityPaused, true),
+};
 
 const visualAppEligibility = and(
   publicProduct,
@@ -355,6 +370,33 @@ export class PostgresqlProductRepository implements ProductRepository {
       .then(rows => rows.map(productFromRow));
   }
 
+  async findAdminPage({ first, after, query, status, sort }: AdminProductPageQuery): Promise<AdminProductPage> {
+    const at =
+      sort === 'RECENTLY_UPDATED' ? sql`coalesce(${products.updatedAt}, ${products.createdAt})` : products.createdAt;
+    const pattern = query === undefined ? undefined : containsPattern(query);
+    const filter = and(
+      pattern ? or(ilike(products.name, pattern), ilike(products.slug, pattern)) : undefined,
+      status ? adminProductStatus[status] : undefined
+    );
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select({ product: products, position: timestampPosition(at) })
+        .from(products)
+        .where(and(filter, after ? afterTimestampPosition(at, products.id, after) : undefined))
+        .orderBy(desc(at), desc(products.id))
+        .limit(first + 1),
+      this.db.select({ value: count() }).from(products).where(filter),
+    ]);
+    return {
+      items: rows.slice(0, first).map(row => ({
+        node: productFromRow(row.product),
+        position: { at: row.position, id: row.product.id },
+      })),
+      hasNextPage: rows.length > first,
+      totalCount: Number(totals[0]?.value ?? 0),
+    };
+  }
+
   async findPublishedByAfterIdAndLimit(
     limit: number,
     id?: string,
@@ -598,7 +640,7 @@ export class PostgresqlProductRepository implements ProductRepository {
     query?: string;
     productSlug?: string;
   }) {
-    const pattern = query ? `%${query.replace(/[\\%_]/g, '\\$&')}%` : undefined;
+    const pattern = query ? containsPattern(query) : undefined;
     const filter = and(
       visualAppEligibility,
       pattern ? or(ilike(products.name, pattern), ilike(products.slug, pattern)) : undefined,

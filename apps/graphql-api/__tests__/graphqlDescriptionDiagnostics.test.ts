@@ -126,9 +126,17 @@ it('관리자 작업의 이어 읽기 커서를 Sentry 이벤트에 남기지 �
     typeDefs: `type Query {
       translationJobPage(after: String): String
       productDescriptionJobPage(after: String): String
+      adminVisualGuideSummaries(after: String): String
       otherPage(after: String): String
     }`,
-    resolvers: { Query: { translationJobPage: read, productDescriptionJobPage: read, otherPage: read } },
+    resolvers: {
+      Query: {
+        translationJobPage: read,
+        productDescriptionJobPage: read,
+        adminVisualGuideSummaries: read,
+        otherPage: read,
+      },
+    },
     plugins: [createGraphQLDiagnostics()],
     formatError: (formatted, error) => formatServerError(formatted, error, false),
   });
@@ -138,17 +146,19 @@ it('관리자 작업의 이어 읽기 커서를 Sentry 이벤트에 남기지 �
       query: `query Continuations($boundary: String) {
         translations: translationJobPage(after: $boundary)
         descriptions: productDescriptionJobPage(after: "private-description-position")
+        adminVisualGuideSummaries(after: "private-guide-position")
         otherPage(after: "public-position")
       }`,
       variables: { boundary: 'private-translation-position' },
     });
     if (output.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
-    expect(output.body.singleResult.errors).toHaveLength(3);
+    expect(output.body.singleResult.errors).toHaveLength(4);
     expect(await Sentry.flush(2000)).toBe(true);
-    expect(sent).toHaveBeenCalledTimes(3);
+    expect(sent).toHaveBeenCalledTimes(4);
     const envelopes = JSON.stringify(sent.mock.calls);
     expect(envelopes).not.toContain('private-translation-position');
     expect(envelopes).not.toContain('private-description-position');
+    expect(envelopes).not.toContain('private-guide-position');
     expect(envelopes).toContain('public-position');
     expect(envelopes).toContain('[REDACTED]');
   } finally {

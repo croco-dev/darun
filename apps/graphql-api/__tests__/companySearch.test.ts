@@ -9,6 +9,7 @@ describe('회사 검색의 운영 GraphQL 응답 계약', () => {
   const repository: CompanyRepository = {
     findById: vi.fn(),
     findAllWithPagination: vi.fn(),
+    findAdminPage: vi.fn(),
     findByName: vi.fn().mockResolvedValue([]),
     insert: vi.fn(),
   };

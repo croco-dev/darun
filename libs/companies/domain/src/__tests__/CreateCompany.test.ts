@@ -8,6 +8,7 @@ function createMockRepository(): CompanyRepository {
   return {
     findById: vi.fn(),
     findAllWithPagination: vi.fn(),
+    findAdminPage: vi.fn(),
     findByName: vi.fn(),
     insert: vi.fn(),
   };

@@ -1,6 +1,16 @@
 import { isVisualGuideSlug, PostgresqlVisualGuides, VisualGuideError } from '@darun/products-datasource';
 import { GetVisualScreenshots, VISUAL_QUERY_MAX_LENGTH } from '@darun/products-domain';
-import { AuthRole, Cursor } from '@darun/utils-apollo-server';
+import {
+  AdminListSort,
+  adminListPageSize,
+  adminListQuery,
+  adminListScope,
+  AuthRole,
+  createAdminListConnection,
+  Cursor,
+  decodeAdminListCursor,
+  PageInfo,
+} from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
 import { Arg, Authorized, Field, ID, InputType, Int, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
@@ -66,6 +76,35 @@ class AdminSummary extends Summary {
 
   @Field(() => Int)
   revision: number;
+
+  @Field(() => Date, {
+    description: '자료집을 처음 저장한 시각. 시각 기록을 시작하기 전에 만든 자료집은 기록을 시작한 시각입니다.',
+  })
+  createdAt: Date;
+
+  @Field(() => Date, { description: '제목·소개·화면 구성이나 공개 상태를 마지막으로 저장한 시각.' })
+  updatedAt: Date;
+}
+
+@ObjectType('AdminVisualGuideEdge')
+class AdminEdge {
+  @Field(() => String)
+  cursor: string;
+
+  @Field(() => AdminSummary)
+  node: AdminSummary;
+}
+
+@ObjectType('AdminVisualGuideConnection')
+class AdminConnection {
+  @Field(() => Int, { description: '검색어와 공개 상태 필터를 적용한 전체 자료집 수.' })
+  totalCount: number;
+
+  @Field(() => PageInfo)
+  pageInfo: PageInfo;
+
+  @Field(() => [AdminEdge])
+  edges: AdminEdge[];
 }
 
 @ObjectType('AdminVisualGuideScreenshot')
@@ -182,6 +221,40 @@ export class VisualGuidesResolver {
   listAdmin(@Arg('after', () => String, { nullable: true }) after?: string | null): Promise<AdminPage> {
     checkAfter(after ?? null);
     return this.guides.listAdmin(after ?? null);
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => AdminConnection, {
+    name: 'adminVisualGuideSummaries',
+    description:
+      '관리자 화면 자료집 목록. 비공개 자료집을 포함합니다. 같은 시각이면 주소 내림차순으로 이어집니다. `totalCount`는 검색어와 공개 상태 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. cursor는 같은 검색어·필터·정렬에서만 쓸 수 있습니다.',
+  })
+  async listAdminPage(
+    @Arg('first', () => Int, { nullable: true, description: '한 번에 가져올 개수. 기본 50, 최대 100.' })
+    first?: number,
+    @Arg('after', () => String, { nullable: true, description: '이전 응답의 `pageInfo.endCursor`.' })
+    after?: string,
+    @Arg('query', () => String, {
+      nullable: true,
+      description: '제목 또는 주소 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자.',
+    })
+    query?: string,
+    @Arg('published', () => Boolean, {
+      nullable: true,
+      description: 'true면 공개, false면 비공개 자료집만. 없으면 모두.',
+    })
+    published?: boolean,
+    @Arg('sort', () => AdminListSort, { defaultValue: AdminListSort.NEWEST })
+    sort: AdminListSort = AdminListSort.NEWEST
+  ): Promise<AdminConnection> {
+    const filters = { query: adminListQuery(query), published: published ?? undefined, sort };
+    const scope = adminListScope('adminVisualGuideSummaries', filters);
+    const page = await this.guides.listAdminPage({
+      ...filters,
+      first: adminListPageSize(first),
+      after: decodeAdminListCursor(scope, after),
+    });
+    return createAdminListConnection(scope, page);
   }
 
   @Authorized([AuthRole.Admin])

@@ -1,6 +1,6 @@
 import { productIdempotencyKeyConflict } from '@darun/products-domain';
-import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, desc, eq, gt, lt, sql } from 'drizzle-orm';
+import { containsPattern, Drizzle, DrizzleToken } from '@darun/provider-database';
+import { and, asc, count, desc, eq, gt, ilike, lt, sql, type SQL } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { productContentReviews } from '../entities/ProductContentReviewSchema';
 import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
@@ -17,6 +17,13 @@ const pageSize = 20;
 const reviews = productContentReviews;
 
 export type ProductContentReviewFilter = 'ALL' | 'UNREVIEWED' | 'CHANGED' | 'DUE';
+
+export type ProductContentReviewPageQuery = {
+  readonly first: number;
+  readonly after?: string;
+  readonly filter: ProductContentReviewFilter;
+  readonly query?: string;
+};
 
 type RecordReview = Pick<
   typeof reviews.$inferInsert,
@@ -94,6 +101,45 @@ export class PostgresqlProductContentReviews {
   }
 
   async list(filter: ProductContentReviewFilter, after: string | null) {
+    const { latest, due, condition } = this.listFilter(filter);
+    const rows = await this.db
+      .select(this.listColumns(latest, due))
+      .from(products)
+      .leftJoinLateral(latest, sql`true`)
+      .where(and(condition, after === null ? undefined : gt(products.id, after)))
+      .orderBy(asc(products.id))
+      .limit(pageSize + 1);
+    const items = rows.slice(0, pageSize);
+    return {
+      items,
+      nextCursor: rows.length > pageSize ? items[items.length - 1]!.id : null,
+    };
+  }
+
+  async listPage({ first, after, filter, query }: ProductContentReviewPageQuery) {
+    const { latest, due, condition } = this.listFilter(filter, query);
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select(this.listColumns(latest, due))
+        .from(products)
+        .leftJoinLateral(latest, sql`true`)
+        .where(and(condition, after === undefined ? undefined : gt(products.id, after)))
+        .orderBy(asc(products.id))
+        .limit(first + 1),
+      this.db
+        .select({ value: count() })
+        .from(products)
+        .leftJoinLateral(latest, sql`true`)
+        .where(condition),
+    ]);
+    return {
+      items: rows.slice(0, first),
+      hasNextPage: rows.length > first,
+      totalCount: Number(totals[0]?.value ?? 0),
+    };
+  }
+
+  private listFilter(filter: ProductContentReviewFilter, query?: string) {
     const latest = this.db
       .select({
         revision: reviews.reviewedRevision,
@@ -111,25 +157,19 @@ export class PostgresqlProductContentReviews {
       CHANGED: sql`${latest.revision} <> ${products.contentRevision}`,
       DUE: due,
     };
-    const rows = await this.db
-      .select({
-        id: products.id,
-        name: products.name,
-        slug: products.slug,
-        revision: products.contentRevision,
-        reviewedRevision: latest.revision,
-        nextReviewOn: latest.nextReviewOn,
-        due,
-      })
-      .from(products)
-      .leftJoinLateral(latest, sql`true`)
-      .where(and(predicates[filter], after === null ? undefined : gt(products.id, after)))
-      .orderBy(asc(products.id))
-      .limit(pageSize + 1);
-    const items = rows.slice(0, pageSize);
+    const matches = query === undefined ? undefined : ilike(products.name, containsPattern(query));
+    return { latest, due, condition: and(predicates[filter], matches) };
+  }
+
+  private listColumns(latest: ReturnType<typeof this.listFilter>['latest'], due: SQL<boolean>) {
     return {
-      items,
-      nextCursor: rows.length > pageSize ? items[items.length - 1]!.id : null,
+      id: products.id,
+      name: products.name,
+      slug: products.slug,
+      revision: products.contentRevision,
+      reviewedRevision: latest.revision,
+      nextReviewOn: latest.nextReviewOn,
+      due,
     };
   }
 

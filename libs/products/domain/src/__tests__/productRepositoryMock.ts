@@ -9,6 +9,7 @@ export function createMockRepository(): ProductRepository {
     replaceCategoryIds: vi.fn(),
     findAllByBeforeIdAndLimit: vi.fn(),
     findAllByAfterIdAndLimit: vi.fn(),
+    findAdminPage: vi.fn(),
     findPublishedByAfterIdAndLimit: vi.fn(),
     findTopNSortByPublishedAtDesc: vi.fn(),
     findRecentPublishedPage: vi.fn(),

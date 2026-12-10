@@ -29,6 +29,7 @@ vi.mock('type-graphql', () => {
     Root: () => () => vi.fn(),
     ID: class ID {},
     Int: class Int {},
+    registerEnumType: () => {},
   };
 });
 

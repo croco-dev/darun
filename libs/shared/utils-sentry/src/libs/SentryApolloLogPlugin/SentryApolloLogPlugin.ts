@@ -49,7 +49,16 @@ const IDENTIFIER_REDACTION_CHARACTER_BUDGET = 8192;
 const GUIDE_DRAFT_REDACTION_NODE_BUDGET = 512;
 const GUIDE_DRAFT_REDACTION_CHARACTER_BUDGET = 70_000;
 const GUIDE_DRAFT_REDACTION_VALUE_BUDGET = 4_000;
-const ADMIN_JOB_PAGE_FIELDS = new Set(['translationJobPage', 'productDescriptionJobPage']);
+// Admin list cursors carry row ids and guide slugs in their signed payload.
+const ADMIN_PAGE_CURSOR_FIELDS = new Set([
+  'translationJobPage',
+  'productDescriptionJobPage',
+  'adminProducts',
+  'adminCompanies',
+  'adminMagazines',
+  'adminVisualGuideSummaries',
+  'adminProductContentReviews',
+]);
 const REDACTED = '[REDACTED]';
 // Sentry names its protocol identity fields exactly where it uses them, so
 // redaction knows them by path instead of by leaf key: `event.type`, the trace
@@ -324,7 +333,7 @@ function redactSensitiveArguments(
     Argument(node, _key, _parent, _path, ancestors) {
       const field = ancestors[ancestors.length - 1];
       const fieldName = field && 'kind' in field && field.kind === Kind.FIELD ? field.name.value : undefined;
-      const privateJobCursor = node.name.value === 'after' && fieldName && ADMIN_JOB_PAGE_FIELDS.has(fieldName);
+      const privateJobCursor = node.name.value === 'after' && fieldName && ADMIN_PAGE_CURSOR_FIELDS.has(fieldName);
       const privateSynonymDraft =
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');

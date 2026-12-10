@@ -8,6 +8,7 @@ import { SearchCompany } from '../usecases/SearchCompany';
 const createRepository = (): CompanyRepository => ({
   findById: vi.fn(),
   findAllWithPagination: vi.fn(),
+  findAdminPage: vi.fn(),
   findByName: vi.fn().mockResolvedValue([]),
   insert: vi.fn(),
 });

@@ -4,6 +4,21 @@ import type { ProductScreenshot } from '../entities/ProductScreenshot';
 
 export type RecentProductPosition = { publishedAt: string; id: string };
 
+export type AdminProductStatus = 'DRAFT' | 'PUBLISHED' | 'PAUSED';
+export type AdminProductPosition = { readonly at: string; readonly id: string };
+export type AdminProductPageQuery = {
+  readonly first: number;
+  readonly after?: AdminProductPosition;
+  readonly query?: string;
+  readonly status?: AdminProductStatus;
+  readonly sort: 'NEWEST' | 'RECENTLY_UPDATED';
+};
+export type AdminProductPage = {
+  readonly items: readonly { readonly node: Product; readonly position: AdminProductPosition }[];
+  readonly hasNextPage: boolean;
+  readonly totalCount: number;
+};
+
 export interface ProductRepository {
   publishById(id: string, reviewToken?: string): Promise<Product>;
   /** Company association is not canonical content; preserve other fields without collecting evidence. */
@@ -12,6 +27,7 @@ export interface ProductRepository {
   replaceCategoryIds(id: string, categoryIds: string[], expectedCategoryIds: string[]): Promise<string[]>;
   findAllByBeforeIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]>;
   findAllByAfterIdAndLimit(limit: number, id?: string, pausedOnly?: boolean): Promise<Product[]>;
+  findAdminPage(query: AdminProductPageQuery): Promise<AdminProductPage>;
   findPublishedByAfterIdAndLimit(
     limit: number,
     id?: string,

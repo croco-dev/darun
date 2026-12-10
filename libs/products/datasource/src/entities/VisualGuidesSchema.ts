@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgTable, primaryKey, text, unique, varchar } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, pgTable, primaryKey, text, timestamp, unique, varchar } from 'drizzle-orm/pg-core';
 
 export const visualGuideItemLimit = 30;
 
@@ -11,6 +11,12 @@ export const visualGuides = pgTable(
     introduction: text('introduction').notNull(),
     published: boolean('published').notNull().default(false),
     revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updatedAt: timestamp('updated_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
   },
   table => [
     check('visual_guides_title_check', sql`char_length(${table.title}) >= 1`),
