@@ -127,6 +127,10 @@ it('관리자 작업의 이어 읽기 커서를 Sentry 이벤트에 남기지 �
       translationJobPage(after: String): String
       productDescriptionJobPage(after: String): String
       adminVisualGuideSummaries(after: String): String
+      adminProducts(after: String): String
+      adminCompanies(after: String): String
+      adminMagazines(after: String): String
+      adminProductContentReviews(after: String): String
       otherPage(after: String): String
     }`,
     resolvers: {
@@ -134,6 +138,10 @@ it('관리자 작업의 이어 읽기 커서를 Sentry 이벤트에 남기지 �
         translationJobPage: read,
         productDescriptionJobPage: read,
         adminVisualGuideSummaries: read,
+        adminProducts: read,
+        adminCompanies: read,
+        adminMagazines: read,
+        adminProductContentReviews: read,
         otherPage: read,
       },
     },
@@ -147,18 +155,25 @@ it('관리자 작업의 이어 읽기 커서를 Sentry 이벤트에 남기지 �
         translations: translationJobPage(after: $boundary)
         descriptions: productDescriptionJobPage(after: "private-description-position")
         adminVisualGuideSummaries(after: "private-guide-position")
+        adminProducts(after: "private-product-position")
+        adminCompanies(after: "private-company-position")
+        adminMagazines(after: "private-magazine-position")
+        adminProductContentReviews(after: "private-review-position")
         otherPage(after: "public-position")
       }`,
       variables: { boundary: 'private-translation-position' },
     });
     if (output.body.kind !== 'single') throw new Error('Expected a single GraphQL response');
-    expect(output.body.singleResult.errors).toHaveLength(4);
+    expect(output.body.singleResult.errors).toHaveLength(8);
     expect(await Sentry.flush(2000)).toBe(true);
-    expect(sent).toHaveBeenCalledTimes(4);
+    expect(sent).toHaveBeenCalledTimes(8);
     const envelopes = JSON.stringify(sent.mock.calls);
     expect(envelopes).not.toContain('private-translation-position');
     expect(envelopes).not.toContain('private-description-position');
     expect(envelopes).not.toContain('private-guide-position');
+    for (const list of ['product', 'company', 'magazine', 'review']) {
+      expect(envelopes).not.toContain(`private-${list}-position`);
+    }
     expect(envelopes).toContain('public-position');
     expect(envelopes).toContain('[REDACTED]');
   } finally {

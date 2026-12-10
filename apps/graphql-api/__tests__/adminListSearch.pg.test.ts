@@ -71,10 +71,10 @@ suite('관리자 서비스·기업·매거진 목록의 검색·필터·정렬 (
       getAdminProductPageUseCase: new GetAdminProductPage(new PostgresqlProductRepository(db)),
     });
     const companies = Object.assign(Object.create(CompanyQueryResolver.prototype), {
-      getAdminCompanyPage: new GetAdminCompanyPage(new PostgresqlCompanyRepository(db)),
+      getAdminCompanyPageUseCase: new GetAdminCompanyPage(new PostgresqlCompanyRepository(db)),
     });
     const magazines = Object.assign(Object.create(MagazineQueryResolver.prototype), {
-      getAdminMagazinePage: new GetAdminMagazinePage(
+      getAdminMagazinePageUseCase: new GetAdminMagazinePage(
         new PostgresqlMagazineRepository(db, postgresqlMagazineProductCatalog)
       ),
     });

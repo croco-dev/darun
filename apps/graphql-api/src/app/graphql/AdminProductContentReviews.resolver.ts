@@ -5,7 +5,8 @@ import {
   adminListQuery,
   adminListScope,
   AuthRole,
-  Cursor,
+  decodeAdminListIdCursor,
+  encodeAdminListIdCursor,
   PageInfo,
 } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
@@ -191,20 +192,6 @@ function status(revision: bigint, reviewedRevision: bigint | null) {
   return reviewedRevision === revision ? ReviewStatus.CURRENT : ReviewStatus.CHANGED;
 }
 
-function decodeReviewCursor(scope: string, after: string) {
-  let decoded: { scope: string; id: string };
-  try {
-    decoded = Cursor.decode(after, ['scope', 'id'] as const, { allowLegacy: false });
-  } catch (error) {
-    if (error instanceof Error && error.message === 'pagination/invalid-cursor') {
-      throw badInput('검토 목록 위치가 올바르지 않습니다.');
-    }
-    throw error;
-  }
-  if (decoded.scope !== scope || !decoded.id) throw badInput('검토 목록 위치가 올바르지 않습니다.');
-  return decoded.id;
-}
-
 function badInput(message: string) {
   return new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
 }
@@ -316,10 +303,10 @@ export class AdminProductContentReviewsResolver {
     const page = await this.reviews.listPage({
       ...filters,
       first: adminListPageSize(first),
-      after: after == null ? undefined : decodeReviewCursor(scope, after),
+      after: decodeAdminListIdCursor(scope, after),
     });
     const edges = page.items.map(item => ({
-      cursor: Cursor.encode({ scope, id: item.id }, ['scope', 'id']),
+      cursor: encodeAdminListIdCursor(scope, item.id),
       node: { ...item, status: status(item.revision, item.reviewedRevision) },
     }));
     return {

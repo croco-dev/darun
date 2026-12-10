@@ -468,7 +468,11 @@ export class ProductQueryResolver {
     query?: string,
     @Arg('status', () => AdminProductStatusGraph, { nullable: true, description: '없으면 모든 상태를 조회합니다.' })
     status?: AdminProductStatusGraph,
-    @Arg('sort', () => AdminListSort, { defaultValue: AdminListSort.NEWEST })
+    @Arg('sort', () => AdminListSort, {
+      defaultValue: AdminListSort.NEWEST,
+      description:
+        '`RECENTLY_UPDATED`는 서비스 정보(이름·주소·요약·설명·카테고리·기능 이름과 요약)나 발행·공개 중지 상태를 바꾼 시각 기준입니다. 로고·화면·이용 조건만 바꾼 저장은 순서를 바꾸지 않고, 바꾼 적 없는 서비스는 등록 시각을 씁니다.',
+    })
     sort: AdminListSort = AdminListSort.NEWEST
   ): Promise<ProductConnection> {
     const filters = { query: adminListQuery(query), status: status ?? undefined, sort };

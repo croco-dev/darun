@@ -10,6 +10,8 @@ export {
   adminListScope,
   createAdminListConnection,
   decodeAdminListCursor,
+  decodeAdminListIdCursor,
+  encodeAdminListIdCursor,
   type AdminListPage,
   type AdminListPosition,
 } from './AdminList';

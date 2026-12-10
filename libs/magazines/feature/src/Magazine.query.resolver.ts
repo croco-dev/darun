@@ -43,7 +43,7 @@ export class MagazineQueryResolver {
   ) {}
 
   @Inject(() => GetAdminMagazinePage)
-  private readonly getAdminMagazinePage!: GetAdminMagazinePage;
+  private readonly getAdminMagazinePageUseCase!: GetAdminMagazinePage;
 
   private readonly requestLoaders = new WeakMap<
     GraphQLContext,
@@ -159,7 +159,7 @@ export class MagazineQueryResolver {
   ): Promise<MagazineConnection> {
     const filters = { query: adminListQuery(query), status: status ?? undefined };
     const scope = adminListScope('adminMagazines', filters);
-    const page = await this.getAdminMagazinePage.execute({
+    const page = await this.getAdminMagazinePageUseCase.execute({
       ...filters,
       first: adminListPageSize(first),
       after: decodeAdminListCursor(scope, after),

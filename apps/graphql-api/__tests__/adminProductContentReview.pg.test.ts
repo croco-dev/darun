@@ -362,7 +362,7 @@ suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => 
       expect(second.page.pageInfo.hasNextPage).toBe(false);
 
       const replayed = await run(connectionQuery, { filter: 'ALL', after: first.page.pageInfo.endCursor });
-      expect(replayed.errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
+      expect(replayed.errors?.[0]?.extensions?.code).toBe('pagination/invalid-cursor');
       const tooLong = await run(connectionQuery, { query: 'x'.repeat(101) });
       expect(tooLong.errors?.[0]?.message).toContain('100자');
     } finally {

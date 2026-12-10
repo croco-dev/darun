@@ -22,7 +22,7 @@ export class CompanyQueryResolver {
   ) {}
 
   @Inject(() => GetAdminCompanyPage)
-  private readonly getAdminCompanyPage!: GetAdminCompanyPage;
+  private readonly getAdminCompanyPageUseCase!: GetAdminCompanyPage;
 
   @Authorized([AuthRole.Admin])
   @Query(() => CompanyConnection, {
@@ -42,7 +42,7 @@ export class CompanyQueryResolver {
   ): Promise<CompanyConnection> {
     const filters = { query: adminListQuery(query) };
     const scope = adminListScope('adminCompanies', filters);
-    const page = await this.getAdminCompanyPage.execute({
+    const page = await this.getAdminCompanyPageUseCase.execute({
       ...filters,
       first: adminListPageSize(first),
       after: decodeAdminListCursor(scope, after),

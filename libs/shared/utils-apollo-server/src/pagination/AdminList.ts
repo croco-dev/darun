@@ -2,6 +2,7 @@ import { createDomainError } from '@darun/utils-error';
 import { registerEnumType } from 'type-graphql';
 import { createHash } from 'node:crypto';
 import { MAX_PAGE_SIZE } from './Connection';
+import { Cursor } from './Cursor';
 import { decodeTimestampCursor, encodeTimestampCursor } from './TimestampCursor';
 
 export enum AdminListSort {
@@ -58,6 +59,26 @@ export function decodeAdminListCursor(scope: string, after?: string | null): Adm
   if (after == null) return undefined;
   const { createdAt, id } = decodeTimestampCursor(scope, after);
   return { at: createdAt, id };
+}
+
+const invalidCursor = () => createDomainError('pagination/invalid-cursor', '목록 커서가 올바르지 않습니다.');
+
+/** For lists ordered by id alone; rejected the same way as the timestamp-ordered admin lists. */
+export function encodeAdminListIdCursor(scope: string, id: string): string {
+  return Cursor.encode({ scope, id }, ['scope', 'id']);
+}
+
+export function decodeAdminListIdCursor(scope: string, after?: string | null): string | undefined {
+  if (after == null) return undefined;
+  let decoded: { scope: string; id: string };
+  try {
+    decoded = Cursor.decode(after, ['scope', 'id'] as const, { allowLegacy: false });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'pagination/invalid-cursor') throw invalidCursor();
+    throw error;
+  }
+  if (decoded.scope !== scope || !decoded.id) throw invalidCursor();
+  return decoded.id;
 }
 
 export function createAdminListConnection<Node>(scope: string, page: AdminListPage<Node>) {
