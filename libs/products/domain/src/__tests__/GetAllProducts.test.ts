@@ -9,6 +9,7 @@ function repository(): ProductRepository {
     ...createMockRepository(),
     findAllByBeforeIdAndLimit: vi.fn().mockResolvedValue([]),
     findAllByAfterIdAndLimit: vi.fn().mockResolvedValue([]),
+    findAdminPage: vi.fn(),
     countAll: vi.fn().mockResolvedValue(42),
   };
 }

@@ -1,4 +1,4 @@
-import { MagazineRepository } from '@darun/magazines-domain';
+import type { AdminMagazinePage, AdminMagazinePageQuery, MagazineRepository } from '@darun/magazines-domain';
 import {
   Magazine,
   validatePublishedMagazinePage,
@@ -13,9 +13,29 @@ import {
   magazineInvalidArgs,
   magazineProductReferenceUnavailable,
 } from '@darun/magazines-domain';
-import { Drizzle } from '@darun/provider-database';
-import { DrizzleToken } from '@darun/provider-database';
-import { and, count, desc, eq, exists, getTableColumns, isNotNull, lt, ne, or, sql, inArray } from 'drizzle-orm';
+import {
+  afterTimestampPosition,
+  containsPattern,
+  Drizzle,
+  DrizzleToken,
+  timestampPosition,
+} from '@darun/provider-database';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { magazineProductReferences, magazines } from '../entities/MagazineSchema';
 import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
@@ -146,6 +166,45 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       .where(and(eq(magazines.id, id), isNotNull(magazines.publishedAt)))
       .limit(1)
       .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
+  }
+
+  async findAdminPage({
+    first,
+    after,
+    query,
+    status,
+    includeContent,
+  }: AdminMagazinePageQuery): Promise<AdminMagazinePage> {
+    const columns = getTableColumns(magazines);
+    const filter = and(
+      query === undefined ? undefined : ilike(magazines.title, containsPattern(query)),
+      status === undefined
+        ? undefined
+        : status === 'DRAFT'
+          ? isNull(magazines.publishedAt)
+          : isNotNull(magazines.publishedAt)
+    );
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select({
+          ...columns,
+          content: includeContent ? columns.content : sql<null>`null`,
+          position: timestampPosition(magazines.createdAt),
+        })
+        .from(magazines)
+        .where(and(filter, after ? afterTimestampPosition(magazines.createdAt, magazines.id, after) : undefined))
+        .orderBy(desc(magazines.createdAt), desc(magazines.id))
+        .limit(first + 1),
+      this.db.select({ value: count() }).from(magazines).where(filter),
+    ]);
+    return {
+      items: rows.slice(0, first).map(({ position, ...row }) => ({
+        node: this.mapper(row),
+        position: { at: position, id: row.id },
+      })),
+      hasNextPage: rows.length > first,
+      totalCount: Number(totals[0]?.value ?? 0),
+    };
   }
 
   async findAllWithPagination(

@@ -1,6 +1,14 @@
 import { PostgresqlProductContentReviews } from '@darun/products-datasource';
 import { isProductLinkUrl } from '@darun/products-domain/link';
-import { AuthRole } from '@darun/utils-apollo-server';
+import {
+  adminListPageSize,
+  adminListQuery,
+  adminListScope,
+  AuthRole,
+  decodeAdminListIdCursor,
+  encodeAdminListIdCursor,
+  PageInfo,
+} from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
 import {
   Arg,
@@ -9,6 +17,7 @@ import {
   Field,
   ID,
   InputType,
+  Int,
   Mutation,
   ObjectType,
   Query,
@@ -125,6 +134,27 @@ class ReviewListItem {
 
   @Field(() => String, { nullable: true })
   nextReviewOn: string | null;
+}
+
+@ObjectType('AdminProductContentReviewEdge')
+class ReviewEdge {
+  @Field(() => String)
+  cursor: string;
+
+  @Field(() => ReviewListItem)
+  node: ReviewListItem;
+}
+
+@ObjectType('AdminProductContentReviewConnection')
+class ReviewConnection {
+  @Field(() => Int, { description: '검토 상태 필터와 검색어를 적용한 전체 서비스 수.' })
+  totalCount: number;
+
+  @Field(() => PageInfo)
+  pageInfo: PageInfo;
+
+  @Field(() => [ReviewEdge])
+  edges: ReviewEdge[];
 }
 
 @ObjectType('AdminProductContentReviewPage')
@@ -247,6 +277,48 @@ export class AdminProductContentReviewsResolver {
       before == null ? null : parseRevision(before)
     );
     return { records: records.map(recordResponse), nextCursor };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => ReviewConnection, {
+    name: 'adminProductContentReviews',
+    description:
+      '서비스 원문 검토 목록. 초안과 공개 중지 서비스를 포함하며 서비스 ID 오름차순입니다. `totalCount`는 필터와 검색어를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. cursor는 같은 필터·검색어에서만 쓸 수 있습니다.',
+  })
+  async connection(
+    @Arg('first', () => Int, { nullable: true, description: '한 번에 가져올 개수. 기본 50, 최대 100.' })
+    first?: number,
+    @Arg('after', () => String, { nullable: true, description: '이전 응답의 `pageInfo.endCursor`.' })
+    after?: string,
+    @Arg('filter', () => ReviewFilter, { defaultValue: ReviewFilter.ALL })
+    filter: ReviewFilter = ReviewFilter.ALL,
+    @Arg('query', () => String, {
+      nullable: true,
+      description: '서비스 이름 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자.',
+    })
+    query?: string
+  ): Promise<ReviewConnection> {
+    const filters = { filter, query: adminListQuery(query) };
+    const scope = adminListScope('adminProductContentReviews', filters);
+    const page = await this.reviews.listPage({
+      ...filters,
+      first: adminListPageSize(first),
+      after: decodeAdminListIdCursor(scope, after),
+    });
+    const edges = page.items.map(item => ({
+      cursor: encodeAdminListIdCursor(scope, item.id),
+      node: { ...item, status: status(item.revision, item.reviewedRevision) },
+    }));
+    return {
+      edges,
+      totalCount: page.totalCount,
+      pageInfo: {
+        hasNextPage: page.hasNextPage,
+        hasPreviousPage: false,
+        startCursor: edges[0]?.cursor,
+        endCursor: edges[edges.length - 1]?.cursor,
+      },
+    };
   }
 
   @Authorized([AuthRole.Admin])

@@ -482,4 +482,60 @@ suite('공개 화면 자료집의 GraphQL 및 PostgreSQL 계약', () => {
       errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
     });
   });
+  it('관리자 목록은 제목·주소 검색과 공개 필터를 적용하고, 저장한 자료집을 최근 수정순 맨 앞에 둔다', async () => {
+    const summaries = `
+      query($query: String, $published: Boolean, $sort: AdminListSort, $first: Int, $after: String) {
+        list: adminVisualGuideSummaries(query: $query, published: $published, sort: $sort, first: $first, after: $after) {
+          totalCount
+          edges { node { slug published revision createdAt updatedAt } }
+          pageInfo { hasNextPage hasPreviousPage endCursor }
+        }
+      }
+    `;
+    type List = {
+      list: {
+        totalCount: number;
+        edges: { node: { slug: string; published: boolean; revision: number } }[];
+        pageInfo: { hasNextPage: boolean; hasPreviousPage: boolean; endCursor: string | null };
+      };
+    };
+    await sql`insert into visual_guides (slug, title, introduction, published, revision, created_at, updated_at)
+      values
+        ('signup-a', '가입 화면', '소개', true, 1, '2026-01-01 00:00:00.000001', '2026-01-05'),
+        ('signup-b', '가입 화면 모음', '소개', false, 1, '2026-01-01 00:00:00.000002', '2026-01-02'),
+        ('checkout', '결제 100%', '소개', true, 1, '2026-01-03', '2026-01-03')`;
+    const slugs = (result: { data?: List | null }) => result.data!.list.edges.map(edge => edge.node.slug);
+
+    expect(await run(summaries, {}, 'user')).toMatchObject({ errors: expect.any(Array) });
+    expect(slugs(await run<List>(summaries, {}, 'admin'))).toEqual(['checkout', 'signup-b', 'signup-a']);
+    expect(slugs(await run<List>(summaries, { sort: 'RECENTLY_UPDATED' }, 'admin'))).toEqual([
+      'signup-a',
+      'checkout',
+      'signup-b',
+    ]);
+    expect(slugs(await run<List>(summaries, { query: 'signup' }, 'admin'))).toEqual(['signup-b', 'signup-a']);
+    expect(slugs(await run<List>(summaries, { query: '100%' }, 'admin'))).toEqual(['checkout']);
+    expect(slugs(await run<List>(summaries, { published: false }, 'admin'))).toEqual(['signup-b']);
+
+    const first = await run<List>(summaries, { query: '가입', first: 1 }, 'admin');
+    expect(first.data!.list).toMatchObject({
+      totalCount: 2,
+      pageInfo: { hasNextPage: true, hasPreviousPage: false },
+    });
+    const next = await run<List>(
+      summaries,
+      { query: '가입', first: 1, after: first.data!.list.pageInfo.endCursor },
+      'admin'
+    );
+    expect(slugs(next)).toEqual(['signup-a']);
+    expect(next.data!.list.pageInfo.hasNextPage).toBe(false);
+    expect(await run(summaries, { first: 1, after: first.data!.list.pageInfo.endCursor }, 'admin')).toMatchObject({
+      errors: [{ extensions: { code: 'pagination/invalid-cursor' } }],
+    });
+
+    expect(await run(unpublishGuide, { slug: 'checkout', expectedRevision: 1 }, 'admin')).toMatchObject({
+      data: { unpublishVisualGuide: 2 },
+    });
+    expect(slugs(await run<List>(summaries, { sort: 'RECENTLY_UPDATED' }, 'admin'))[0]).toBe('checkout');
+  });
 });

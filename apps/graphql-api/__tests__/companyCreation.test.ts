@@ -22,6 +22,7 @@ const repository: CompanyRepository = {
   findById: id => activeRepository.findById(id),
   findByName: (name, first) => activeRepository.findByName(name, first),
   findAllWithPagination: (page, limit) => activeRepository.findAllWithPagination(page, limit),
+  findAdminPage: query => activeRepository.findAdminPage(query),
 };
 const mutation = new CompanyMutationResolver(new CreateCompany(repository));
 const query = new CompanyQueryResolver(new GetAllCompanies(repository), new SearchCompany(repository));
@@ -61,6 +62,7 @@ for (const mode of ['memory', 'postgres'] as const) {
           findById: vi.fn(),
           findByName: vi.fn(),
           findAllWithPagination: vi.fn(),
+          findAdminPage: vi.fn(),
         };
       }
     }, 30000);

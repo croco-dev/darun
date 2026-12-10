@@ -43,6 +43,16 @@ const listQuery = `
   }
 `;
 
+const connectionQuery = `
+  query($filter: AdminProductContentReviewFilter, $query: String, $first: Int, $after: String) {
+    page: adminProductContentReviews(filter: $filter, query: $query, first: $first, after: $after) {
+      totalCount
+      edges { cursor node { id name status } }
+      pageInfo { hasNextPage hasPreviousPage endCursor }
+    }
+  }
+`;
+
 suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => {
   let sql: ReturnType<typeof postgres>;
   let server: ReturnType<typeof createServer>;
@@ -132,6 +142,7 @@ suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => 
       [recordMutation, { input: submission() }],
       [historyQuery, { id: productId }],
       [listQuery, { filter: 'DUE' }],
+      [connectionQuery, { filter: 'DUE' }],
     ] as const) {
       expect((await run(query, variables, 'user')).errors).toHaveLength(1);
     }
@@ -322,6 +333,41 @@ suite('관리자 소개·기능 검토의 GraphQL 및 PostgreSQL 계약', () => 
     });
     expect(second.page.items.map(item => Number(item.id))).toEqual([21, 22, 23, 24]);
     expect(second.page.nextCursor).toBeNull();
+  });
+
+  it('서비스 이름 검색과 검토 상태 필터를 함께 적용하고 같은 조건의 다음 페이지만 이어 준다', async () => {
+    vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'review-connection-fixture-only');
+    try {
+      await sql`insert into products (id, slug, name, summary, logo_url)
+        select lpad(i::text, 26, '0'), 'fixture-' || i, 'Notion 100%_' || i, '', '' from generate_series(2, 6) i`;
+      await sql`insert into products (id, slug, name, summary, logo_url)
+        values (lpad('7', 26, '0'), 'other', 'Notion 100X', '', '')`;
+      await data(recordMutation, { input: submission() });
+      type Page = {
+        page: {
+          totalCount: number;
+          edges: { cursor: string; node: { id: string; name: string; status: string } }[];
+          pageInfo: { hasNextPage: boolean; hasPreviousPage: boolean; endCursor: string | null };
+        };
+      };
+      const filters = { filter: 'UNREVIEWED', query: '  100%_  ' };
+      const first = await data<Page>(connectionQuery, { ...filters, first: 3 });
+      expect(first.page.totalCount).toBe(5);
+      expect(first.page.edges.map(edge => Number(edge.node.id))).toEqual([2, 3, 4]);
+      expect(first.page.edges.every(edge => edge.node.status === 'UNREVIEWED')).toBe(true);
+      expect(first.page.pageInfo).toMatchObject({ hasNextPage: true, hasPreviousPage: false });
+
+      const second = await data<Page>(connectionQuery, { ...filters, first: 3, after: first.page.pageInfo.endCursor });
+      expect(second.page.edges.map(edge => Number(edge.node.id))).toEqual([5, 6]);
+      expect(second.page.pageInfo.hasNextPage).toBe(false);
+
+      const replayed = await run(connectionQuery, { filter: 'ALL', after: first.page.pageInfo.endCursor });
+      expect(replayed.errors?.[0]?.extensions?.code).toBe('pagination/invalid-cursor');
+      const tooLong = await run(connectionQuery, { query: 'x'.repeat(101) });
+      expect(tooLong.errors?.[0]?.message).toContain('100자');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('빈 메모, 실제 달력에 없는 날짜와 웹 링크가 아닌 참고 주소를 저장하지 않는다', async () => {

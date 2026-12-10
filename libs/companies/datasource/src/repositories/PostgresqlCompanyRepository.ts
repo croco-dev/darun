@@ -1,7 +1,12 @@
-import { CompanyRepository } from '@darun/companies-domain';
+import type { AdminCompanyPage, AdminCompanyPageQuery, CompanyRepository } from '@darun/companies-domain';
 import { Company, CompanyRepositoryToken, companySearchArgs } from '@darun/companies-domain';
-import { Drizzle } from '@darun/provider-database';
-import { DrizzleToken } from '@darun/provider-database';
+import {
+  afterTimestampPosition,
+  containsPattern,
+  Drizzle,
+  DrizzleToken,
+  timestampPosition,
+} from '@darun/provider-database';
 import DataLoader from 'dataloader';
 import { and, asc, count, desc, eq, exists, ilike, inArray, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -50,7 +55,7 @@ export class PostgresqlCompanyRepository implements CompanyRepository {
   async findByName(name: string, first?: number | null): Promise<Company[]> {
     const { query, first: limit } = companySearchArgs({ query: name, first });
     if (!query) return [];
-    const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+    const pattern = containsPattern(query);
     const originalNames = (condition: SQL) =>
       this.db
         .select({ id: companyMerges.sourceId })
@@ -78,6 +83,27 @@ export class PostgresqlCompanyRepository implements CompanyRepository {
       )
       .limit(limit)
       .then(res => res.map(row => this.mapper(row)));
+  }
+
+  async findAdminPage({ first, after, query }: AdminCompanyPageQuery): Promise<AdminCompanyPage> {
+    const filter = query === undefined ? undefined : ilike(companies.name, containsPattern(query));
+    const [rows, totals] = await Promise.all([
+      this.db
+        .select({ company: companies, position: timestampPosition(companies.createdAt) })
+        .from(companies)
+        .where(and(filter, after ? afterTimestampPosition(companies.createdAt, companies.id, after) : undefined))
+        .orderBy(desc(companies.createdAt), desc(companies.id))
+        .limit(first + 1),
+      this.db.select({ value: count() }).from(companies).where(filter),
+    ]);
+    return {
+      items: rows.slice(0, first).map(row => ({
+        node: this.mapper(row.company),
+        position: { at: row.position, id: row.company.id },
+      })),
+      hasNextPage: rows.length > first,
+      totalCount: Number(totals[0]?.value ?? 0),
+    };
   }
 
   async findAllWithPagination(page: number = 1, limit: number = 50): Promise<{ data: Company[]; total: number }> {

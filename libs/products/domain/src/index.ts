@@ -95,7 +95,14 @@ export { ProductLinkRepositoryToken } from './repositories/ProductLinkRepository
 export type { CategoryRepository } from './repositories/CategoryRepository';
 export { CategoryRepositoryToken } from './repositories/CategoryRepository';
 export { ManageCategoryDictionary } from './usecases/ManageCategoryDictionary';
-export type { ProductRepository, RecentProductPosition } from './repositories/ProductRepository';
+export type {
+  AdminProductPage,
+  AdminProductPageQuery,
+  AdminProductPosition,
+  AdminProductStatus,
+  ProductRepository,
+  RecentProductPosition,
+} from './repositories/ProductRepository';
 export { PRODUCT_ALTERNATIVE_CANDIDATE_LIMITS, ProductRepositoryToken } from './repositories/ProductRepository';
 export type {
   ProductScreenshotRepository,
@@ -258,6 +265,7 @@ export {
 export { GetCategories } from './usecases/GetCategories';
 export { GetCategoryBySlug } from './usecases/GetCategoryBySlug';
 export { GetAllProducts } from './usecases/GetAllProducts';
+export { GetAdminProductPage } from './usecases/GetAdminProductPage';
 export { GetProduct } from './usecases/GetProduct';
 export { GetProductFeature } from './usecases/GetProductFeature';
 export { GetProductFeatureScreenshots } from './usecases/GetProductFeatureScreenshots';

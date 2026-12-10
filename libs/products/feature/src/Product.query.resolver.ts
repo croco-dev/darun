@@ -2,6 +2,7 @@ import { GetCompany } from '@darun/companies-domain';
 import { Company } from '@darun/companies-feature/server';
 import type { ProductRepository } from '@darun/products-domain';
 import {
+  GetAdminProductPage,
   GetAllProducts,
   GetCategories,
   GetProduct,
@@ -25,9 +26,15 @@ import { ProductSearchMatchField, SearchProduct, type ProductSearchMatch } from 
 import { TranslationService } from '@darun/translation-domain';
 import { ConnectionArgs, type GraphQLContext } from '@darun/utils-apollo-server';
 import {
+  AdminListSort,
+  adminListPageSize,
+  adminListQuery,
+  adminListScope,
   AuthRole,
   Connection,
+  createAdminListConnection,
   Cursor,
+  decodeAdminListCursor,
   decodeTimestampCursor,
   encodeTimestampCursor,
   selectsFieldPath,
@@ -36,6 +43,7 @@ import { GetVoteCount } from '@darun/voting-domain';
 import type { GraphQLResolveInfo } from 'graphql';
 import { Arg, Args, Authorized, Ctx, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
 import { Inject, Service } from 'typedi';
+import { AdminProductStatusGraph } from './graphs/AdminProductStatus';
 import { Feature } from './graphs/Feature';
 import { Link } from './graphs/Link';
 import { Product } from './graphs/Product';
@@ -88,6 +96,9 @@ export class ProductQueryResolver {
 
   @Inject(() => GetCategories)
   private readonly getCategoriesUseCase!: GetCategories;
+
+  @Inject(() => GetAdminProductPage)
+  private readonly getAdminProductPageUseCase!: GetAdminProductPage;
 
   constructor(
     private readonly getRecentProductsUseCase: GetRecentProducts,
@@ -438,6 +449,40 @@ export class ProductQueryResolver {
       .filter((product): product is PublishedProduct => Boolean(product))
       .slice(0, MAX_SEARCH_RESULTS);
     return { published, searchable };
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => ProductConnection, {
+    description:
+      '관리자 서비스 목록. 초안과 공개 중지 서비스를 포함하며 이름·slug 부분 일치 검색과 공개 상태 필터를 함께 적용합니다. `totalCount`는 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. cursor는 같은 검색어·필터·정렬에서만 쓸 수 있습니다.',
+  })
+  public async adminProducts(
+    @Arg('first', () => Int, { nullable: true, description: '한 번에 가져올 개수. 기본 50, 최대 100.' })
+    first?: number,
+    @Arg('after', () => String, { nullable: true, description: '이전 응답의 `pageInfo.endCursor`.' })
+    after?: string,
+    @Arg('query', () => String, {
+      nullable: true,
+      description: '이름 또는 slug 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자.',
+    })
+    query?: string,
+    @Arg('status', () => AdminProductStatusGraph, { nullable: true, description: '없으면 모든 상태를 조회합니다.' })
+    status?: AdminProductStatusGraph,
+    @Arg('sort', () => AdminListSort, {
+      defaultValue: AdminListSort.NEWEST,
+      description:
+        '`RECENTLY_UPDATED`는 서비스 정보(이름·주소·요약·설명·카테고리·기능 이름과 요약)나 발행·공개 중지 상태를 바꾼 시각 기준입니다. 로고·화면·이용 조건만 바꾼 저장은 순서를 바꾸지 않고, 바꾼 적 없는 서비스는 등록 시각을 씁니다.',
+    })
+    sort: AdminListSort = AdminListSort.NEWEST
+  ): Promise<ProductConnection> {
+    const filters = { query: adminListQuery(query), status: status ?? undefined, sort };
+    const scope = adminListScope('adminProducts', filters);
+    const page = await this.getAdminProductPageUseCase.execute({
+      ...filters,
+      first: adminListPageSize(first),
+      after: decodeAdminListCursor(scope, after),
+    });
+    return createAdminListConnection(scope, page);
   }
 
   @Authorized([AuthRole.Admin])

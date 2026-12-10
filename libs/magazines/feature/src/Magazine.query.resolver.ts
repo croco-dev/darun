@@ -1,5 +1,6 @@
 import { GetProfile, type Profile } from '@darun/accounts-domain';
 import {
+  GetAdminMagazinePage,
   GetMagazine,
   GetMagazineList,
   GetPublishedMagazine,
@@ -7,14 +8,25 @@ import {
   magazineInvalidArgs,
   type PublishedMagazineCursor,
 } from '@darun/magazines-domain';
-import { AuthRole, Cursor, selectsFieldPath, type GraphQLContext } from '@darun/utils-apollo-server';
+import {
+  adminListPageSize,
+  adminListQuery,
+  adminListScope,
+  AuthRole,
+  createAdminListConnection,
+  Cursor,
+  decodeAdminListCursor,
+  selectsFieldPath,
+  type GraphQLContext,
+} from '@darun/utils-apollo-server';
 import DataLoader from 'dataloader';
 import type { GraphQLResolveInfo } from 'graphql';
 import { Arg, Authorized, Ctx, FieldResolver, ID, Info, Int, Query, Resolver, Root } from 'type-graphql';
-import { Service } from 'typedi';
+import { Inject, Service } from 'typedi';
 import { createHash } from 'node:crypto';
 import { Author } from './graphs/Author';
 import { Magazine } from './graphs/Magazine';
+import { AdminMagazineStatusGraph, MagazineConnection } from './graphs/MagazineConnection';
 import { MagazinePagination } from './graphs/MagazinePagination';
 import { MagazineReading, MagazineSeriesSettings } from './graphs/MagazineReading';
 import { PublishedMagazineConnection } from './graphs/PublishedMagazineConnection';
@@ -29,6 +41,9 @@ export class MagazineQueryResolver {
     private readonly getMagazineListUseCase: GetMagazineList,
     private readonly getPublishedMagazineListUseCase: GetPublishedMagazineList
   ) {}
+
+  @Inject(() => GetAdminMagazinePage)
+  private readonly getAdminMagazinePageUseCase!: GetAdminMagazinePage;
 
   private readonly requestLoaders = new WeakMap<
     GraphQLContext,
@@ -121,6 +136,36 @@ export class MagazineQueryResolver {
   @Query(() => Magazine, { nullable: true })
   public tempMagazineBySlug(@Arg('slug', () => String) slug: string) {
     return this.getMagazineUseCase.execute({ slug });
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => MagazineConnection, {
+    description:
+      '관리자 매거진 목록. 최근 작성순이며 초안을 포함합니다. `totalCount`는 검색어와 상태 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. 본문 `content`는 요청했을 때만 읽습니다. cursor는 같은 검색어·필터에서만 쓸 수 있습니다.',
+  })
+  public async adminMagazines(
+    @Info() info: GraphQLResolveInfo,
+    @Arg('first', () => Int, { nullable: true, description: '한 번에 가져올 개수. 기본 50, 최대 100.' })
+    first?: number,
+    @Arg('after', () => String, { nullable: true, description: '이전 응답의 `pageInfo.endCursor`.' })
+    after?: string,
+    @Arg('query', () => String, {
+      nullable: true,
+      description: '제목 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자.',
+    })
+    query?: string,
+    @Arg('status', () => AdminMagazineStatusGraph, { nullable: true, description: '없으면 모든 상태를 조회합니다.' })
+    status?: AdminMagazineStatusGraph
+  ): Promise<MagazineConnection> {
+    const filters = { query: adminListQuery(query), status: status ?? undefined };
+    const scope = adminListScope('adminMagazines', filters);
+    const page = await this.getAdminMagazinePageUseCase.execute({
+      ...filters,
+      first: adminListPageSize(first),
+      after: decodeAdminListCursor(scope, after),
+      includeContent: selectsFieldPath(info, ['edges', 'node', 'content']),
+    });
+    return createAdminListConnection(scope, page);
   }
 
   @Authorized([AuthRole.Admin])
