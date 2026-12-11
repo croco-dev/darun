@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Chip, RefreshCw } from '@darun/ui';
+import { Button, ChevronRight, Chip, RefreshCw } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useIndexProductButton } from './useIndexProductButton';
 
@@ -26,8 +26,13 @@ export const IndexProductButton = bind(
         {syncStatus && (
           <Chip color={search?.color ?? 'filledGray'}>{search?.label ?? `검색 ${syncStatus.searchStatus}`}</Chip>
         )}
-        <details className="text-xs" open={syncFailed || Boolean(error) || undefined}>
-          <summary className="flex min-h-10 cursor-pointer items-center text-muted-foreground hover:text-foreground xl:min-h-6">
+        <details className="group text-xs" open={syncFailed || Boolean(error) || undefined}>
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground xl:min-h-6 [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              size={14}
+              aria-hidden="true"
+              className="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+            />
             검색 관리
           </summary>
           <div className="mt-1 space-y-2">

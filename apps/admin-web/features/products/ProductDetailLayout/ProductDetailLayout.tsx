@@ -30,18 +30,20 @@ export function DetailRailSection({
   );
 }
 
-/** px; the collapsed frame below uses the same height as `max-h-56`. */
-const collapsedHeight = 224;
-
 /** Long content shows its first lines so the sections after it stay within reach. */
 export function CollapsibleBlock({ children, label }: { children: ReactNode; label: string }) {
+  const frame = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const expandedRef = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   useEffect(() => {
     const element = content.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setOverflowing(element.offsetHeight > collapsedHeight + 1));
+    // Measured only while collapsed: expanded, the frame grows with the content.
+    const observer = new ResizeObserver(() => {
+      if (!expandedRef.current && frame.current) setOverflowing(element.offsetHeight > frame.current.clientHeight + 1);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -50,6 +52,7 @@ export function CollapsibleBlock({ children, label }: { children: ReactNode; lab
   return (
     <div>
       <div
+        ref={frame}
         className={cn(
           !expanded && 'max-h-56 overflow-hidden',
           clipped && '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]'
@@ -66,7 +69,10 @@ export function CollapsibleBlock({ children, label }: { children: ReactNode; lab
             'mt-1 inline-flex min-h-10 items-center text-sm font-medium text-foreground underline underline-offset-4 xl:min-h-8',
             focusRingClassName
           )}
-          onClick={() => setExpanded(value => !value)}
+          onClick={() => {
+            expandedRef.current = !expanded;
+            setExpanded(!expanded);
+          }}
         >
           {expanded ? '접기' : '전체 보기'}
         </button>

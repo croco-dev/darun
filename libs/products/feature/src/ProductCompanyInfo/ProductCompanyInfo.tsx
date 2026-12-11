@@ -58,7 +58,7 @@ export const ProductCompanyInfo = bind(useProductCompanyInfo, ({ company, loadin
     <div className="flex min-w-0 flex-col gap-0.5">
       <Link
         href={`/companies/${encodeURIComponent(company.id)}`}
-        className="break-words text-sm font-medium text-foreground underline-offset-4 hover:underline"
+        className="inline-flex min-h-10 items-center break-words text-sm font-medium text-foreground underline-offset-4 hover:underline xl:min-h-0"
       >
         {company.name.trim() || `이름 없는 회사 (${company.id})`}
       </Link>

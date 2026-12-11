@@ -13,8 +13,13 @@ export function AdminMoreMenu({ label, children }: { label: string; children: Re
     document.addEventListener('pointerdown', closeOutside);
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, []);
+  // A closed menu hides its items, so focus inside it moves to the trigger before closing.
+  // Dialogs opened from an item then record the trigger as the element to return focus to.
   const close = () => {
-    if (menu.current) menu.current.open = false;
+    const details = menu.current;
+    if (!details) return;
+    if (details.contains(document.activeElement)) details.querySelector('summary')?.focus();
+    details.open = false;
   };
 
   return (
@@ -24,7 +29,6 @@ export function AdminMoreMenu({ label, children }: { label: string; children: Re
       onKeyDown={event => {
         if (event.key !== 'Escape' || !menu.current?.open) return;
         close();
-        menu.current.querySelector('summary')?.focus();
       }}
     >
       <summary

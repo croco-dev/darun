@@ -117,6 +117,7 @@ export function GenerateProductDescriptionButton({
       variant="text"
       color="secondary"
       size="sm"
+      className="min-h-10 justify-start xl:min-h-9"
       onClick={() => setEvidencePicker({ address, open: true })}
       disabled={isGenerating || isApplying}
     >

@@ -10,7 +10,7 @@ import {
   TranslationJobOnAdminRecoveryDocument,
   ProductOnAdminTranslationRecoveryDocument,
 } from '@darun/provider-graphql';
-import { Button, Chip } from '@darun/ui';
+import { Button, ChevronRight, Chip } from '@darun/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ProductTranslationReview } from './ProductTranslationReview';
 import { refreshFreshnessQuery, refreshProductTranslationReview } from './useRefreshTranslationFreshness';
@@ -291,8 +291,15 @@ function TranslationRecoveryControls({
     return (
       <div role="group" aria-label="영어 번역" className="min-w-0 space-y-1">
         {summary}
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">번역 관리</summary>
+        <details className="group text-xs">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground xl:min-h-6 [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              size={14}
+              aria-hidden="true"
+              className="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+            />
+            번역 관리
+          </summary>
           <div className="mt-1 space-y-1">{detail}</div>
         </details>
       </div>
