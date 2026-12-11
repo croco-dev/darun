@@ -1,14 +1,21 @@
 import { gql } from '@apollo/client';
 
 gql`
-  query AdminVisualGuideIndex($after: String) {
-    adminVisualGuides(after: $after) {
-      nodes {
-        slug
-        title
-        published
+  query AdminVisualGuideIndex($first: Int, $after: String, $query: String, $published: Boolean, $sort: AdminListSort) {
+    adminVisualGuideSummaries(first: $first, after: $after, query: $query, published: $published, sort: $sort) {
+      edges {
+        node {
+          slug
+          title
+          published
+          updatedAt
+        }
       }
-      next
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+      totalCount
     }
   }
 `;

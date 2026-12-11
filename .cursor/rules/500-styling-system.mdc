@@ -49,7 +49,7 @@ alwaysApply: false
 | 아이콘 | `@darun/ui`에서 다시 export한 lucide 아이콘 |
 
 - 같은 역할을 화면 안에서 직접 마크업하지 않습니다. 없는 variant가 필요하면 공통 컴포넌트에 variant를 추가합니다.
-- admin은 `@darun/ui-admin`의 `PageShell`, `AdminPanel`, `AdminSection`, `AdminField`, `AdminInput`, `AdminSelect`, `AdminModal`, `AdminConfirmDialog`, `AdminLoadingState`·`AdminEmptyState`·`AdminErrorState`를 씁니다.
+- admin은 `@darun/ui-admin`의 `PageShell`, `AdminPanel`, `AdminSection`, `AdminField`, `AdminInput`, `AdminSelect`, `AdminModal`, `AdminConfirmDialog`, `AdminLoadingState`·`AdminEmptyState`·`AdminErrorState`를 씁니다. 검색·상태·정렬과 페이지가 있는 목록은 `useAdminListParams`(URL 상태)와 `AdminListToolbar`·`AdminListSearch`·`AdminListFilter`·`AdminListSortSelect`·`AdminListBody`·`AdminListPager`로 만듭니다.
 - 되돌릴 수 없는 admin 동작(삭제, 공개 데이터 지우기, 연결 해제)은 `AdminConfirmDialog`로 지워질 내용을 보여 준 뒤 실행합니다. `window.confirm`은 쓰지 않습니다. 지우지 않고 공개하는 동작(발행 등)은 `tone="primary"`로 엽니다.
 - tier-web의 `/admin`은 `@darun/ui-admin`(Apollo·Mantine·tiptap 의존)을 쓰지 않습니다. 앱 삭제는 `@darun/ui`의 `Dialog`·`Button`으로 지워질 대상을 보여 준 뒤 실행하고(`window.confirm` 금지), 입력 요소는 tier-web의 `src/components/styles.ts` class를 씁니다. 공개 메모를 비워 저장하면 확인 없이 지우는 동작은 아직 이 규칙을 따르지 않습니다.
 

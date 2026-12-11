@@ -2,7 +2,7 @@ import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { getCompanyInfoLengthError } from '@darun/companies-domain/info';
 import {
-  AllCompaniesOnAllCompanyListTableDocument,
+  AdminCompaniesOnAllCompanyListTableDocument,
   CreateCompanyOnNewCompanyFormDocument,
 } from '@darun/provider-graphql';
 import { notifySavedWithRefresh } from '@darun/ui-admin';
@@ -67,7 +67,7 @@ export function useNewCompanyForm() {
   const [mutate, { loading }] = useMutation(CreateCompanyOnNewCompanyFormDocument, {
     onCompleted: ({ createCompany }) => {
       if (createCompany?.company?.id) {
-        const queries = [...client.getObservableQueries([AllCompaniesOnAllCompanyListTableDocument])];
+        const queries = [...client.getObservableQueries([AdminCompaniesOnAllCompanyListTableDocument])];
         notifySavedWithRefresh(() => Promise.all(queries.map(query => query.refetch())));
         form.reset();
         navigate('/companies');

@@ -122,7 +122,7 @@ describe('Admin RSC Pages', () => {
   it('CompanyListPage renders PageShell with title and Suspense boundary', () => {
     const element = CompanyListPage();
     expect(React.isValidElement(element)).toBe(true);
-    expect(element.props.title).toBe('기업(업체) 목록');
+    expect(element.props.title).toBe('기업 목록');
   });
 
   it('ProductListPage renders PageShell with title and Suspense boundary', () => {

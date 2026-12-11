@@ -2,21 +2,43 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, useSyncExternalStore } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MagazinesList } from '../features/magazines/MagazinesList/MagazinesList';
 
-vi.mock('@darun/utils-router', () => ({ Link: (props: ComponentProps<'a'>) => <a {...props} /> }));
+const url = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    search: new URLSearchParams(),
+    listeners,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+});
+
+vi.mock('@darun/utils-router', () => ({
+  Link: (props: ComponentProps<'a'>) => <a {...props} />,
+  useSearchParams: () => useSyncExternalStore(url.subscribe, () => url.search),
+  useReplaceSearchParams: () => (update: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(url.search.toString());
+    update(next);
+    url.search = next;
+    url.listeners.forEach(listener => listener());
+  },
+}));
 
 const clients: ApolloClient[] = [];
 afterEach(() => {
   cleanup();
   clients.splice(0).forEach(client => client.stop());
+  url.search = new URLSearchParams();
 });
 
 type Request = {
   operationName: string;
-  variables: { page?: number; entityIds?: string[]; entityId?: string; id?: string };
+  variables: { after?: string | null; entityIds?: string[]; entityId?: string; id?: string };
 };
 
 function fixture(firstPageSize: number) {
@@ -48,21 +70,24 @@ function fixture(firstPageSize: number) {
             field: 'title',
             status: refreshed.has(entityId) ? 'current' : entityId === 'first-0' ? 'stale' : 'missing',
           }));
-        if (operationName === 'TempAllMagazinesOnMagazinesList') {
+        if (operationName === 'AdminMagazinesOnMagazinesList') {
+          const page = variables.after ? 1 : 0;
           return json({
             data: {
-              tempAllMagazines: {
+              adminMagazines: {
                 totalCount: firstPageSize + 1,
-                totalPages: 2,
-                magazines: pageIds[variables.page! - 1]!.map(id => ({
-                  id,
-                  title: id,
-                  slug: id,
-                  summary: null,
-                  backgroundImageUrl: null,
-                  updatedAt: '2026-12-01T00:00:00Z',
-                  publishedAt: null,
-                  author: null,
+                pageInfo: { endCursor: page ? null : 'first-page-end', hasNextPage: !page },
+                edges: pageIds[page]!.map(id => ({
+                  node: {
+                    id,
+                    title: id,
+                    slug: id,
+                    summary: null,
+                    backgroundImageUrl: null,
+                    updatedAt: '2026-12-01T00:00:00Z',
+                    publishedAt: null,
+                    author: null,
+                  },
                 })),
               },
             },
@@ -118,7 +143,7 @@ function fixture(firstPageSize: number) {
       </ApolloProvider>
     );
   const reads = () => operations.filter(operation => operation.operationName.includes('Freshness'));
-  const card = (id: string) => within(screen.getByRole('heading', { name: id }).parentElement!);
+  const card = (id: string) => within(screen.getByRole('heading', { name: id }).closest('li')!);
   return { mount, reads, card, pageIds, replies, deferred, failed, legacyPages, refreshed, completeJobs };
 }
 
@@ -133,14 +158,14 @@ it.each([1, 50])('reads the initial translation statuses in one HTTP request for
 
 async function cardAfterLoad(id: string) {
   const heading = await screen.findByRole('heading', { name: id });
-  return within(heading.parentElement!).findByText('제목 이전 원문');
+  return within(heading.closest('li')!).findByText('제목 이전 원문');
 }
 
 it('loads the new page while ignoring a late response from the previous page', async () => {
   const { mount, reads, card, deferred, replies } = fixture(2);
   deferred.add('first-0');
   mount();
-  await screen.findByText('first-0', { selector: 'h3' });
+  await screen.findByRole('heading', { name: 'first-0' });
   expect(await card('first-0').findByText('번역 최신 여부 확인 중...')).toBeTruthy();
   await waitFor(() => expect(replies.has('first-0')).toBe(true));
   fireEvent.click(screen.getByRole('button', { name: '다음' }));

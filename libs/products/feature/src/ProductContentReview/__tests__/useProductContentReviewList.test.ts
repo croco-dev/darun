@@ -16,10 +16,19 @@ vi.mock('@darun/utils-router', () => ({
   },
 }));
 
-function render(search: string, nextCursor: string | null = 'cursor-next') {
+const page = (endCursor: string | null) => ({
+  adminProductContentReviews: {
+    totalCount: 120,
+    edges: [{ node: { id: '1', name: 'Figma', slug: 'figma', status: 'UNREVIEWED', due: false, nextReviewOn: null } }],
+    pageInfo: { endCursor, hasNextPage: !!endCursor },
+  },
+});
+
+function render(search: string, endCursor: string | null = 'cursor-next') {
   url.search = new URLSearchParams(search);
   vi.mocked(useQuery).mockReturnValue({
-    data: { adminProductContentReviewPage: { items: [], nextCursor } },
+    data: page(endCursor),
+    previousData: undefined,
     loading: false,
     error: undefined,
     refetch: vi.fn(),
@@ -30,25 +39,32 @@ function render(search: string, nextCursor: string | null = 'cursor-next') {
 describe('useProductContentReviewList', () => {
   afterEach(() => vi.clearAllMocks());
 
-  it('restores the filter and page from the URL after returning from a detail page', () => {
-    const list = render('filter=DUE&after=c1&after=c2');
-    expect(list.filter).toBe('DUE');
-    expect(list.pageNumber).toBe(3);
-    expect(vi.mocked(useQuery).mock.calls[0]?.[1]).toMatchObject({ variables: { filter: 'DUE', after: 'c2' } });
+  it('restores the filter, search and page from the URL after returning from a detail page', () => {
+    const review = render('filter=DUE&q=fig&after=c1&after=c2');
+    expect(review.list).toMatchObject({ filter: 'DUE', query: 'fig', pageNumber: 3 });
+    expect(vi.mocked(useQuery).mock.calls[0]?.[1]).toMatchObject({
+      variables: { first: 50, filter: 'DUE', query: 'fig', after: 'c2' },
+    });
   });
 
-  it('keeps each visited cursor in the URL and drops them when the filter changes', () => {
-    render('filter=CHANGED&after=c1').next();
+  it('moves to the next page with the cursor the server returned and drops cursors when the filter changes', () => {
+    const review = render('filter=CHANGED&after=c1');
+    review.list.goNext(review.endCursor);
     expect(url.search.toString()).toBe('filter=CHANGED&after=c1&after=cursor-next');
 
-    render(url.search.toString()).previous();
+    render(url.search.toString()).list.goPrevious();
     expect(url.search.toString()).toBe('filter=CHANGED&after=c1');
 
-    render(url.search.toString()).selectFilter('ALL');
+    render(url.search.toString()).list.setFilter('ALL');
     expect(url.search.toString()).toBe('');
   });
 
   it('falls back to all items for an unknown filter value', () => {
-    expect(render('filter=UNKNOWN').filter).toBe('ALL');
+    expect(render('filter=UNKNOWN').list.filter).toBe('ALL');
+    expect(vi.mocked(useQuery).mock.calls[0]?.[1]).toMatchObject({ variables: { filter: 'ALL' } });
+  });
+
+  it('shows the total and the rows of the current page', () => {
+    expect(render('')).toMatchObject({ totalCount: 120, hasNextPage: true, items: [{ name: 'Figma' }] });
   });
 });

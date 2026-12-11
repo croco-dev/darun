@@ -1999,6 +1999,9 @@ importers:
       '@darun/utils-image-upload':
         specifier: workspace:*
         version: link:../utils-image-upload
+      '@darun/utils-router':
+        specifier: workspace:*
+        version: link:../utils-router
       '@mantine/notifications':
         specifier: 'catalog:'
         version: 9.8.2(@mantine/core@9.8.2(@mantine/hooks@9.8.2(react@19.3.1))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@mantine/hooks@9.8.2(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

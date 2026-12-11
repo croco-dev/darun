@@ -20,7 +20,7 @@ export default function ProductListPage() {
             className="flex items-center gap-2"
           >
             <Plus size={16} />
-            추가하기
+            서비스 추가
           </Button>
         </div>
       }

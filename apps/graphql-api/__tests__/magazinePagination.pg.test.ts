@@ -24,7 +24,6 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import {
   PublishedMagazinesForRssDocument,
-  TempAllMagazinesOnMagazinesListDocument,
   type PublishedMagazinesForRssQuery,
 } from '../../../libs/__generated__/graphql';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
@@ -138,7 +137,17 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
 
   it('관리자 카드 목록은 초안과 발행 글을 정렬해 반환하고 본문 열을 읽지 않는다', async () => {
     queries = [];
-    const result = await executeListOperation(TempAllMagazinesOnMagazinesListDocument, { page: 1 });
+    // The legacy tempAllMagazines list stays in the schema until the admin list query replaces every caller.
+    const result = await executeListOperation(
+      `query LegacyMagazineList($page: Int!) {
+        tempAllMagazines(page: $page) {
+          totalCount
+          totalPages
+          magazines { id slug title summary backgroundImageUrl updatedAt publishedAt author { id name } }
+        }
+      }`,
+      { page: 1 }
+    );
     expect(result.errors).toBeUndefined();
     expect(result.data?.tempAllMagazines).toMatchObject({ totalCount: 263, totalPages: 6 });
     const { magazines } = result.data!.tempAllMagazines as { magazines: { id: string; publishedAt: string | null }[] };

@@ -1,6 +1,7 @@
 import { Button, Plus } from '@darun/ui';
-import { PageShell } from '@darun/ui-admin';
+import { AdminLoadingState, PageShell } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
+import { Suspense } from 'react';
 import { MagazinesList } from '../../features/magazines/MagazinesList/MagazinesList';
 
 export default function MagazineListPage() {
@@ -21,7 +22,9 @@ export default function MagazineListPage() {
         </div>
       }
     >
-      <MagazinesList />
+      <Suspense fallback={<AdminLoadingState />}>
+        <MagazinesList />
+      </Suspense>
     </PageShell>
   );
 }
