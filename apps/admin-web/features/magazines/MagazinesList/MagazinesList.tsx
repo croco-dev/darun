@@ -77,7 +77,7 @@ export const MagazinesList = bind(
                       <Link
                         href={`/magazines/edit?slug=${encodeURIComponent(item.slug)}`}
                         className={cn(
-                          'min-w-0 break-words rounded-md font-semibold text-foreground [word-break:keep-all] hover:underline',
+                          'inline-flex min-h-10 min-w-0 items-center break-words rounded-md font-semibold text-foreground [word-break:keep-all] hover:underline md:min-h-8',
                           focusRingClassName
                         )}
                       >
@@ -103,7 +103,7 @@ export const MagazinesList = bind(
                         target="_blank"
                         rel="noreferrer noopener"
                         className={cn(
-                          'inline-flex items-center gap-0.5 rounded-sm text-foreground hover:underline',
+                          'inline-flex min-h-10 items-center gap-0.5 rounded-sm px-1 text-foreground hover:underline md:min-h-8',
                           focusRingClassName
                         )}
                         aria-label={`${item.title} 서비스 웹에서 보기 (새 창)`}

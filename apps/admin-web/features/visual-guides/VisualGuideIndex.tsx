@@ -11,6 +11,7 @@ import {
   AdminListSearch,
   AdminListSortSelect,
   AdminListToolbar,
+  listButtonTouchClassName,
   useAdminListParams,
 } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
@@ -70,18 +71,28 @@ export function VisualGuideIndex() {
         onFirstPage={list.goFirst}
         emptyDescription="공개 화면을 골라 선정 이유와 함께 묶어 보세요."
         emptyAction={
-          <Button as={Link} href="/visual-guides/new" variant="contained" color="primary" size="sm">
+          <Button
+            as={Link}
+            href="/visual-guides/new"
+            variant="contained"
+            color="primary"
+            size="sm"
+            className={listButtonTouchClassName}
+          >
             새 자료집
           </Button>
         }
       >
         <ul aria-label="자료집 목록" className="divide-y divide-border">
           {guides.map(guide => (
-            <li key={guide.slug} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+            <li
+              key={guide.slug}
+              className="relative flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-muted/60"
+            >
               <Link
                 href={`/visual-guides/${encodeURIComponent(guide.slug)}`}
                 className={cn(
-                  'min-w-0 break-words rounded-md font-semibold text-foreground [word-break:keep-all] hover:underline',
+                  'min-w-0 break-words rounded-md font-semibold text-foreground [word-break:keep-all] after:absolute after:inset-0 hover:underline',
                   focusRingClassName
                 )}
               >
