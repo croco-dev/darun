@@ -51,12 +51,12 @@ export const AllCompanyListTable = bind(
           </thead>
           <tbody>
             {companies.map(company => (
-              <tr key={company.id} className="border-b border-border last:border-b-0 hover:bg-muted/60">
+              <tr key={company.id} className="relative border-b border-border last:border-b-0 hover:bg-muted/60">
                 <td className={bodyCell}>
                   <Link
                     href={`/companies/${encodeURIComponent(company.id)}`}
                     className={cn(
-                      'block truncate rounded-md font-medium text-foreground hover:underline',
+                      'block truncate rounded-md font-medium text-foreground after:absolute after:inset-0 hover:underline',
                       focusRingClassName
                     )}
                     title={company.name}

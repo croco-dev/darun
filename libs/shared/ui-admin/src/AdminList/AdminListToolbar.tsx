@@ -130,14 +130,14 @@ export function AdminListFilter<Value extends string>({ legend, options, value, 
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{legend}</legend>
-      <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
+      <div className="flex flex-wrap gap-0.5 rounded-lg border border-dark-200 bg-white p-[3px]">
         {options.map(option => (
           <label
             key={option.value}
             className={cn(
               'inline-flex min-h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:text-foreground',
               'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60',
-              option.value === value && 'bg-background text-foreground shadow-2xs'
+              option.value === value && 'bg-dark-900 text-white hover:text-white'
             )}
           >
             <input

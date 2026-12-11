@@ -166,6 +166,34 @@ describe('AdminListPager', () => {
     pager({ pageNumber: 1, itemCount: 0, totalCount: 0 });
     expect(screen.queryByRole('navigation')).toBeNull();
   });
+
+  it('shows only the total when every row fits on one page', () => {
+    pager({ pageNumber: 1, itemCount: 1, totalCount: 1 });
+    expect(screen.getByText('1개')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '다음' })).toBeNull();
+  });
+
+  it('brings the list start back into view when the page turns', () => {
+    const onNext = vi.fn();
+    const scrollIntoView = vi.fn();
+    const { container } = render(
+      <div>
+        <AdminListPager
+          noun="기업"
+          totalCount={120}
+          pageNumber={1}
+          itemCount={50}
+          hasNextPage
+          onPrevious={vi.fn()}
+          onNext={onNext}
+        />
+      </div>
+    );
+    (container.firstElementChild as HTMLElement).scrollIntoView = scrollIntoView;
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    expect(onNext).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('AdminListBody', () => {

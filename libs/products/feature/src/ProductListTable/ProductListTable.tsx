@@ -53,7 +53,7 @@ export function ProductListTable() {
         onClearNarrowing={list.clearSearchAndFilter}
         pageNumber={list.pageNumber}
         onFirstPage={list.goFirst}
-        emptyDescription="오른쪽 위 '추가하기'로 첫 서비스를 등록해 보세요."
+        emptyDescription="오른쪽 위 '서비스 추가'로 첫 서비스를 등록해 보세요."
       >
         <table className="w-full table-fixed border-collapse" aria-label="서비스 목록">
           <thead>
@@ -74,12 +74,12 @@ export function ProductListTable() {
           </thead>
           <tbody>
             {products.map(product => (
-              <tr key={product.id} className="border-b border-border last:border-b-0 hover:bg-muted/60">
+              <tr key={product.id} className="relative border-b border-border last:border-b-0 hover:bg-muted/60">
                 <td className="px-4 py-2.5 text-sm">
                   <Link
                     href={`/products/${encodeURIComponent(product.slug)}`}
                     className={cn(
-                      'flex min-w-0 items-center gap-3 rounded-md font-medium text-foreground',
+                      'flex min-w-0 items-center gap-3 rounded-md font-medium text-foreground after:absolute after:inset-0',
                       focusRingClassName
                     )}
                   >

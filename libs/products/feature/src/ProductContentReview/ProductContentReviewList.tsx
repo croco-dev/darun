@@ -1,18 +1,24 @@
 'use client';
 
-import { cn, focusRingClassName } from '@darun/ui';
+import { Chip, cn, focusRingClassName } from '@darun/ui';
 import { AdminListBody, AdminListFilter, AdminListPager, AdminListSearch, AdminListToolbar } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
-import { ReviewStatus } from './ReviewStatus';
+import { reviewStatusLabels } from './ReviewStatus';
 import { useProductContentReviewList } from './useProductContentReviewList';
 
 const filterOptions = [
   { value: 'ALL', label: '전체' },
-  { value: 'UNREVIEWED', label: '검토 기록 없음' },
-  { value: 'CHANGED', label: '검토 후 변경' },
-  { value: 'DUE', label: '확인일 도래' },
+  { value: 'UNREVIEWED', label: reviewStatusLabels.UNREVIEWED },
+  { value: 'CHANGED', label: reviewStatusLabels.CHANGED },
+  { value: 'DUE', label: '다음 확인일 도래' },
 ] as const;
+
+const statusChipColors = {
+  UNREVIEWED: 'filledGray',
+  CHANGED: 'warning',
+  CURRENT: 'success',
+} as const;
 
 export const ProductContentReviewList = bind(useProductContentReviewList, ProductContentReviewListView, {
   displayName: 'ProductContentReviewList',
@@ -58,18 +64,18 @@ function ProductContentReviewListView({
               <Link
                 href={`/products/${encodeURIComponent(item.slug)}#product-content-review`}
                 className={cn(
-                  'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/60 [overflow-wrap:anywhere]',
+                  'flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 text-sm hover:bg-muted/60 [overflow-wrap:anywhere]',
                   focusRingClassName
                 )}
               >
-                <span className="font-medium text-foreground">{item.name}</span>
-                <span className="text-sm text-muted-foreground">
-                  <ReviewStatus status={item.status} due={item.due} />
+                <span className="min-w-0 font-medium text-foreground">{item.name}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Chip color={statusChipColors[item.status]}>{reviewStatusLabels[item.status]}</Chip>
+                  {item.due && <Chip color="info">다음 확인일 도래</Chip>}
                   {item.nextReviewOn && (
-                    <>
-                      {' '}
-                      · 다음 확인일 <time dateTime={item.nextReviewOn}>{item.nextReviewOn}</time>
-                    </>
+                    <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                      다음 확인 <time dateTime={item.nextReviewOn}>{item.nextReviewOn}</time>
+                    </span>
                   )}
                 </span>
               </Link>

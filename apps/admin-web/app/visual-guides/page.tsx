@@ -1,4 +1,4 @@
-import { Button } from '@darun/ui';
+import { Button, Plus } from '@darun/ui';
 import { PageShell } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { Suspense } from 'react';
@@ -9,8 +9,14 @@ export default function AdminVisualGuidesPage() {
     <PageShell
       title="화면 자료집"
       rightSide={
-        <Button as={Link} href="/visual-guides/new" variant="contained">
-          새 자료집
+        <Button
+          as={Link}
+          href="/visual-guides/new"
+          variant="contained"
+          color="primary"
+          className="flex items-center gap-2"
+        >
+          <Plus size={16} />새 자료집
         </Button>
       }
     >

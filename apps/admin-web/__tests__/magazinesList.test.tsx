@@ -100,7 +100,7 @@ describe('MagazinesList', () => {
     );
     expect(screen.getByText('매거진 요약 설명')).toBeTruthy();
     expect(screen.getByText('발행', { selector: 'div' })).toBeTruthy();
-    expect(screen.getByText('1개 중 1–1번째')).toBeTruthy();
+    expect(screen.getByText('1개')).toBeTruthy();
 
     fireEvent.error(thumbnail()!);
     expect(thumbnail()).toBeNull();

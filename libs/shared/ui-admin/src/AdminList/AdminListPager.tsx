@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, ChevronLeft, ChevronRight } from '@darun/ui';
+import { type MouseEvent } from 'react';
 import { ADMIN_LIST_PAGE_SIZE } from './useAdminListParams';
 
 type Props = {
@@ -29,19 +30,25 @@ export function AdminListPager({
   const start = (pageNumber - 1) * ADMIN_LIST_PAGE_SIZE + 1;
   const end = start + itemCount - 1;
   const hasPreviousPage = pageNumber > 1;
+  const paged = hasPreviousPage || hasNextPage;
   // An empty first page already says so in the list body.
   if (itemCount === 0 && !hasPreviousPage) return null;
+  // The pager sits under up to a page of rows; the new page must start at its search and filters, not its last row.
+  const turnPage = (turn: () => void) => (event: MouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.closest('nav')?.parentElement?.scrollIntoView?.({ block: 'start' });
+    turn();
+  };
   return (
     <nav
       aria-label={`${noun} 목록 페이지`}
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1"
     >
       <p className="text-sm text-muted-foreground tabular-nums">
-        {itemCount > 0 && !loading
+        {paged && itemCount > 0 && !loading
           ? `${totalCount.toLocaleString()}개 중 ${start}–${end}번째`
           : `${totalCount.toLocaleString()}개`}
       </p>
-      {(hasPreviousPage || hasNextPage) && (
+      {paged && (
         <div className="flex items-center gap-2">
           <Button
             type="button"
@@ -49,7 +56,7 @@ export function AdminListPager({
             color="secondary"
             size="sm"
             disabled={loading || !hasPreviousPage}
-            onClick={onPrevious}
+            onClick={turnPage(onPrevious)}
           >
             <ChevronLeft size={16} aria-hidden="true" />
             이전
@@ -63,7 +70,7 @@ export function AdminListPager({
             color="secondary"
             size="sm"
             disabled={loading || !hasNextPage}
-            onClick={onNext}
+            onClick={turnPage(onNext)}
           >
             다음
             <ChevronRight size={16} aria-hidden="true" />
