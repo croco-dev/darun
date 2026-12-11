@@ -103,7 +103,7 @@ export function AdminListSearch({ value, onSearch, label, placeholder }: SearchP
           type="button"
           aria-label="검색어 지우기"
           className={cn(
-            'absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground',
+            'absolute right-0 top-1/2 inline-flex size-10 -translate-y-1/2 md:right-1 md:size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground',
             focusRingClassName
           )}
           onClick={() => {
@@ -130,14 +130,14 @@ export function AdminListFilter<Value extends string>({ legend, options, value, 
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{legend}</legend>
-      <div className="flex flex-wrap gap-0.5 rounded-lg border border-dark-200 bg-white p-0.75">
+      <div className="flex flex-wrap gap-0.5 rounded-lg border border-border-strong bg-background p-0.75">
         {options.map(option => (
           <label
             key={option.value}
             className={cn(
-              'inline-flex min-h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:text-foreground',
+              'inline-flex min-h-10 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors motion-reduce:transition-none hover:text-foreground md:min-h-8',
               'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60',
-              option.value === value && 'bg-dark-900 text-white hover:text-white'
+              option.value === value && 'bg-primary text-primary-foreground hover:text-primary-foreground'
             )}
           >
             <input

@@ -232,6 +232,17 @@ describe('AdminListBody', () => {
     expect(onFirstPage).toHaveBeenCalled();
   });
 
+  it('lets a later page that failed to load go back to the first page instead of only retrying', () => {
+    const onFirstPage = vi.fn();
+    body({ pageNumber: 3, onFirstPage, error: new Error('pagination/invalid-cursor') });
+    expect(screen.getByRole('button', { name: '다시 불러오기' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '첫 페이지로' }));
+    expect(onFirstPage).toHaveBeenCalled();
+    cleanup();
+    body({ error: new Error('network') });
+    expect(screen.queryByRole('button', { name: '첫 페이지로' })).toBeNull();
+  });
+
   it('keeps the previous rows on screen while a new search loads', () => {
     body({ itemCount: 3, refreshing: true });
     expect(screen.getByText('rows').parentElement?.getAttribute('aria-busy')).toBe('true');

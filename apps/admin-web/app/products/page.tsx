@@ -1,6 +1,6 @@
 import { ProductListRefreshButton } from '@darun/products-feature';
 import { Button, Plus } from '@darun/ui';
-import { PageShell } from '@darun/ui-admin';
+import { AdminLoadingState, PageShell } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { Suspense } from 'react';
 import { ProductListSection } from '../../features/products/ProductListSection';
@@ -25,7 +25,7 @@ export default function ProductListPage() {
         </div>
       }
     >
-      <Suspense>
+      <Suspense fallback={<AdminLoadingState />}>
         <ProductListSection />
       </Suspense>
     </PageShell>

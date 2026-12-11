@@ -98,7 +98,7 @@ createServer(async (request, response) => {
         data: { publishedMagazines: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } },
       };
     }
-    if (operation.operationName === 'AllProductsOnProductListTable') {
+    if (operation.operationName === 'AdminProductsOnProductListTable') {
       const refreshedProduct =
         request.url === '/graphql?refreshed-logos=1'
           ? {
@@ -108,14 +108,11 @@ createServer(async (request, response) => {
           : brokenLogoProduct;
       return {
         data: {
-          allProducts: {
-            edges: [product, cloudinaryProduct, refreshedProduct].map(node => ({ cursor: node.id, node })),
-            pageInfo: {
-              endCursor: null,
-              startCursor: null,
-              hasNextPage: false,
-              hasPreviousPage: false,
-            },
+          adminProducts: {
+            edges: [product, cloudinaryProduct, refreshedProduct].map(node => ({
+              node: { ...node, publishedAt: '2026-01-01T00:00:00.000Z', updatedAt: null },
+            })),
+            pageInfo: { endCursor: null, hasNextPage: false },
             totalCount: 3,
           },
         },

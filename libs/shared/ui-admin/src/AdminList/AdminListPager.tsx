@@ -2,6 +2,7 @@
 
 import { Button, ChevronLeft, ChevronRight } from '@darun/ui';
 import { type MouseEvent } from 'react';
+import { listButtonTouchClassName } from './touchTarget';
 import { ADMIN_LIST_PAGE_SIZE } from './useAdminListParams';
 
 type Props = {
@@ -55,6 +56,7 @@ export function AdminListPager({
             variant="contained"
             color="secondary"
             size="sm"
+            className={listButtonTouchClassName}
             disabled={loading || !hasPreviousPage}
             onClick={turnPage(onPrevious)}
           >
@@ -69,6 +71,7 @@ export function AdminListPager({
             variant="contained"
             color="secondary"
             size="sm"
+            className={listButtonTouchClassName}
             disabled={loading || !hasNextPage}
             onClick={turnPage(onNext)}
           >

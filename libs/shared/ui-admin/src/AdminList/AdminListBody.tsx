@@ -4,6 +4,7 @@ import { Button, cn, withSubjectParticle } from '@darun/ui';
 import type { ReactNode } from 'react';
 import { AdminPanel } from '../AdminPanel';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState } from '../AdminState';
+import { listButtonTouchClassName } from './touchTarget';
 
 type Props = {
   /** What the list counts, e.g. "서비스". */
@@ -41,7 +42,14 @@ function Empty({
       <AdminEmptyState
         title={`이 페이지에 표시할 ${withSubjectParticle(noun)} 없습니다.`}
         action={
-          <Button type="button" variant="contained" color="secondary" size="sm" onClick={onFirstPage}>
+          <Button
+            type="button"
+            variant="contained"
+            color="secondary"
+            size="sm"
+            className={listButtonTouchClassName}
+            onClick={onFirstPage}
+          >
             첫 페이지로
           </Button>
         }
@@ -54,7 +62,14 @@ function Empty({
         title={`조건에 맞는 ${withSubjectParticle(noun)} 없습니다.`}
         description="검색어나 상태를 바꿔 보세요."
         action={
-          <Button type="button" variant="contained" color="secondary" size="sm" onClick={onClearNarrowing}>
+          <Button
+            type="button"
+            variant="contained"
+            color="secondary"
+            size="sm"
+            className={listButtonTouchClassName}
+            onClick={onClearNarrowing}
+          >
             조건 지우기
           </Button>
         }
@@ -85,9 +100,31 @@ export function AdminListBody({ loading, refreshing, error, onRetry, itemCount, 
           title={`${empty.noun} 목록을 불러오지 못했습니다.`}
           error={error}
           action={
-            <Button type="button" variant="contained" color="secondary" size="sm" onClick={onRetry}>
-              다시 불러오기
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {/* A cursor the API rejects fails again on retry; the first page needs no cursor. */}
+              {empty.pageNumber > 1 && (
+                <Button
+                  type="button"
+                  variant="contained"
+                  color="secondary"
+                  size="sm"
+                  className={listButtonTouchClassName}
+                  onClick={empty.onFirstPage}
+                >
+                  첫 페이지로
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="contained"
+                color="secondary"
+                size="sm"
+                className={listButtonTouchClassName}
+                onClick={onRetry}
+              >
+                다시 불러오기
+              </Button>
+            </div>
           }
         />
       </AdminPanel>
