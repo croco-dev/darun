@@ -130,7 +130,7 @@ export function AdminListFilter<Value extends string>({ legend, options, value, 
   return (
     <fieldset className="min-w-0">
       <legend className="sr-only">{legend}</legend>
-      <div className="flex flex-wrap gap-0.5 rounded-lg border border-dark-200 bg-white p-[3px]">
+      <div className="flex flex-wrap gap-0.5 rounded-lg border border-dark-200 bg-white p-0.75">
         {options.map(option => (
           <label
             key={option.value}

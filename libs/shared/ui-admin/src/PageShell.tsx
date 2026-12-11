@@ -30,7 +30,7 @@ export function PageShell({ title, description, rightSide, children, onBack, bac
 
   return (
     <div className="w-full p-5">
-      <div className="mb-5 flex min-h-[42px] flex-wrap items-center justify-between gap-4">
+      <div className="mb-5 flex min-h-10.5 flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           {backHref ? (
             <Link href={backHref} className={backButtonClasses} aria-label="뒤로가기">
