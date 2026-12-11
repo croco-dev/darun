@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { skipToken, useQuery } from '@apollo/client/react';
 import { AdminProductTagAliasesDocument } from '@darun/provider-graphql';
-import { Button, Tag, X } from '@darun/ui';
+import { Button, X } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminInput, AdminLoadingState } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
 import { useId, useState } from 'react';
@@ -59,10 +59,6 @@ export const ProductTagsForm = bind(
         ) : isNotFound ? (
           <AdminEmptyState title="상품을 찾을 수 없습니다." />
         ) : null}
-        <div className="flex items-center gap-1 text-xs text-dark-500 font-medium">
-          <Tag size={13} className="text-dark-400 shrink-0" aria-hidden="true" />
-          태그
-        </div>
         <p id={hintId} className="text-xs text-dark-500">
           태그를 하나씩 입력하세요. 쉼표도 이름에 포함됩니다. 등록된 별칭은 대표 태그로 저장됩니다.
         </p>

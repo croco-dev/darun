@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
+import { AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useProductCompanyInfo } from './useProductCompanyInfo';
@@ -28,70 +28,44 @@ function formatStartAt(startAt: unknown) {
   return `${year}. ${month}. ${day}`;
 }
 
-export const ProductCompanyInfo = bind(
-  useProductCompanyInfo,
-  ({ company, loading, error, refetch, onConnectCompany }) => {
-    if (loading) {
-      return <AdminLoadingState title="회사 정보를 불러오는 중..." />;
-    }
+export const ProductCompanyInfo = bind(useProductCompanyInfo, ({ company, loading, error, refetch }) => {
+  if (loading) {
+    return <AdminLoadingState title="회사 정보를 불러오는 중..." />;
+  }
 
-    if (error) {
-      return (
-        <AdminErrorState
-          error={error}
-          title="회사 정보를 불러오지 못했습니다."
-          action={
-            <Button type="button" onClick={() => refetch()} variant="contained" color="primary">
-              다시 시도
-            </Button>
-          }
-        />
-      );
-    }
-
-    if (!company) {
-      return (
-        <AdminEmptyState
-          title="회사 정보가 없습니다."
-          description="회사를 연결해 보세요."
-          action={
-            onConnectCompany ? (
-              <Button type="button" variant="contained" color="primary" onClick={onConnectCompany}>
-                회사 연결
-              </Button>
-            ) : undefined
-          }
-        />
-      );
-    }
-
+  if (error) {
     return (
-      <div>
-        <div className="flex flex-col gap-1">
-          <p className="text-xs font-bold uppercase tracking-[0.08em] text-dark-500">기본 정보</p>
-          <Link
-            href={`/companies/${encodeURIComponent(company.id)}`}
-            className="text-lg font-medium text-dark-900 break-words underline"
-          >
-            {company.name.trim() || `이름 없는 회사 (${company.id})`}
-          </Link>
-
-          <div className="mt-1 flex flex-wrap items-baseline gap-2.5 text-xs">
-            <span className="font-bold text-dark-900 shrink-0">유형</span>
-            <span className="text-dark-500">{company.type || '-'}</span>
-          </div>
-
-          <div className="mt-1 flex flex-wrap items-baseline gap-2.5 text-xs">
-            <span className="font-bold text-dark-900 shrink-0">주소</span>
-            <span className="text-dark-500 break-words [word-break:keep-all]">{company.address || '-'}</span>
-          </div>
-
-          <div className="mt-1 flex flex-wrap items-baseline gap-2.5 text-xs">
-            <span className="font-bold text-dark-900 shrink-0">설립일</span>
-            <span className="text-dark-500 tabular-nums">{formatStartAt(company.startAt)}</span>
-          </div>
-        </div>
-      </div>
+      <AdminErrorState
+        error={error}
+        title="회사 정보를 불러오지 못했습니다."
+        action={
+          <Button type="button" onClick={() => refetch()} variant="contained" color="primary">
+            다시 시도
+          </Button>
+        }
+      />
     );
   }
-);
+
+  if (!company) {
+    return <p className="text-sm text-muted-foreground">연결된 회사가 없습니다.</p>;
+  }
+
+  const details = [company.type, formatStartAt(company.startAt) === '-' ? '' : `${formatStartAt(company.startAt)} 설립`]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <Link
+        href={`/companies/${encodeURIComponent(company.id)}`}
+        className="inline-flex min-h-10 items-center break-words text-sm font-medium text-foreground underline-offset-4 hover:underline xl:min-h-0"
+      >
+        {company.name.trim() || `이름 없는 회사 (${company.id})`}
+      </Link>
+      {details && <p className="text-xs text-muted-foreground">{details}</p>}
+      {company.address && (
+        <p className="break-words text-xs text-muted-foreground [word-break:keep-all]">{company.address}</p>
+      )}
+    </div>
+  );
+});

@@ -18,6 +18,7 @@ export {
   type ParsedErrorInfo,
 } from './AdminState';
 export { AdminActions } from './AdminActions';
+export { AdminMoreMenu, AdminMoreMenuItem } from './AdminMoreMenu';
 export { AdminCheckbox } from './AdminCheckbox';
 export { AdminSelect } from './AdminSelect';
 export { AdminModal, type AdminModalProps } from './AdminModal';

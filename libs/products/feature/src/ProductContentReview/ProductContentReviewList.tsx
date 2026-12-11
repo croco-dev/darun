@@ -4,6 +4,7 @@ import { Chip, cn, focusRingClassName } from '@darun/ui';
 import { AdminListBody, AdminListFilter, AdminListPager, AdminListSearch, AdminListToolbar } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
+import { contentReviewAnchor } from './ProductContentReviewPanel';
 import { reviewStatusLabels } from './ReviewStatus';
 import { useProductContentReviewList } from './useProductContentReviewList';
 
@@ -62,7 +63,7 @@ function ProductContentReviewListView({
           {items.map(item => (
             <li key={item.id}>
               <Link
-                href={`/products/${encodeURIComponent(item.slug)}#product-content-review`}
+                href={`/products/${encodeURIComponent(item.slug)}#${contentReviewAnchor}`}
                 className={cn(
                   'flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 text-sm hover:bg-muted/60 [overflow-wrap:anywhere]',
                   focusRingClassName

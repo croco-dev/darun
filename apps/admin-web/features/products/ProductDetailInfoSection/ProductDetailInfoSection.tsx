@@ -1,112 +1,63 @@
 'use client';
 
 import {
+  contentReviewAnchor,
   EditProductInfo,
   IndexProductButton,
-  ProductInfo,
+  ProductContentReviewPanel,
   PublishProductButton,
   useProductContentDraft,
 } from '@darun/products-feature';
 import { Button, ExternalLink } from '@darun/ui';
-import { AdminModal, AdminPanel } from '@darun/ui-admin';
+import { AdminModal } from '@darun/ui-admin';
 import { useRouter } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ProductTranslationRecovery, ProductTranslationReviewSection } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { ProductVisibilityControl } from './ProductVisibilityControl';
 
-type ProductDetailInfoSectionProps = {
-  slug: string;
-};
+type SlugProps = { slug: string };
 
-export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps) => {
+export function ProductDetailHeaderActions({ slug }: SlugProps) {
   const router = useRouter();
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
   const refreshTranslation = useRefreshTranslationFreshness();
-  const [searchStatusVersion, setSearchStatusVersion] = useState(0);
-  const { state, refetch } = useProductContentDraft(slug);
+  const { state } = useProductContentDraft(slug);
   const logoOnly = state?.enabled === true;
 
   return (
     <>
-      <AdminPanel>
-        <div className="p-5 border-b border-border">
-          <div className="flex justify-between items-center">
-            <ProductInfo slug={slug} />
-          </div>
-        </div>
-        <div className="px-5 py-3 flex flex-wrap justify-between items-center gap-3">
-          <Button
-            as="a"
-            href={`https://darun.io/ko/products/${encodeURIComponent(slug)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="text"
-            color="secondary"
-            size="sm"
-            className="inline-flex items-center gap-1.5"
-          >
-            <span className="whitespace-nowrap">공개 페이지 열기</span>
-            <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
-          </Button>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {logoOnly && (
-              <Button as="a" href="#product-edit-description" variant="text" color="secondary" size="sm">
-                이름·요약 수정본
-              </Button>
-            )}
-            <Button
-              id="product-edit-basic"
-              onClick={openEditModal}
-              disabled={!state}
-              variant="contained"
-              color="secondary"
-              size="sm"
-            >
-              <span className="whitespace-nowrap">{logoOnly ? '로고 수정' : '기본 정보 수정'}</span>
-            </Button>
-            <PublishProductButton
-              slug={slug}
-              onPublished={productId => {
-                refreshTranslation({ productId });
-                void refetch().catch(() => {});
-              }}
-            />
-          </div>
-        </div>
-        <section
-          id="product-edit-translation"
-          tabIndex={-1}
-          aria-labelledby="product-sync-heading"
-          className="scroll-mt-20 border-t border-border px-5 py-3"
+      <div className="flex flex-wrap items-center justify-end gap-1">
+        <Button
+          as="a"
+          href={`https://darun.io/ko/products/${encodeURIComponent(slug)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="text"
+          color="secondary"
+          size="sm"
+          className="inline-flex items-center gap-1.5"
         >
-          <h2 id="product-sync-heading" className="text-sm font-medium text-foreground">
-            검색·번역 동기화
-          </h2>
-          <div className="mt-2 grid gap-4 md:grid-cols-2">
-            <section aria-label="영어 번역 상태" className="min-w-0 space-y-2">
-              <h3 className="text-xs font-semibold text-muted-foreground">영어 번역</h3>
-              <ProductTranslationRecovery slug={slug} />
-            </section>
-            <section aria-label="검색 색인 상태" className="min-w-0 space-y-2">
-              <h3 className="text-xs font-semibold text-muted-foreground">검색 색인</h3>
-              <IndexProductButton key={searchStatusVersion} slug={slug} />
-            </section>
-          </div>
-        </section>
-        <div className="border-t border-border px-5 py-3">
-          <ProductTranslationReviewSection slug={slug} />
-        </div>
-        <ProductVisibilityControl
-          key={slug}
-          slug={slug}
-          onChanged={productId => {
-            setSearchStatusVersion(value => value + 1);
-            refreshTranslation({ productId });
-          }}
-        />
-      </AdminPanel>
+          <span className="whitespace-nowrap">공개 페이지</span>
+          <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
+        </Button>
+        {logoOnly && (
+          <Button as="a" href="#product-edit-description" variant="text" color="secondary" size="sm">
+            이름·요약 수정본
+          </Button>
+        )}
+        <Button
+          id="product-edit-basic"
+          onClick={openEditModal}
+          disabled={!state}
+          variant="contained"
+          color="secondary"
+          size="sm"
+        >
+          <span className="whitespace-nowrap">{logoOnly ? '로고 수정' : '기본 정보 수정'}</span>
+        </Button>
+      </div>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title={logoOnly ? '로고 수정' : '기본 정보 수정'}>
         {logoOnly && <p className="mb-3 text-sm text-muted-foreground">로고는 저장하면 공개 화면에 바로 반영됩니다.</p>}
         <EditProductInfo
@@ -115,7 +66,7 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
           onSaved={productId => refreshTranslation({ productId })}
           onSubmit={() => {
             closeEditModal();
-            // The page header shows the service name rendered on the server.
+            // The page header shows the name, summary and logo rendered on the server.
             router.refresh();
           }}
           onCancel={closeEditModal}
@@ -123,4 +74,62 @@ export const ProductDetailInfoSection = ({ slug }: ProductDetailInfoSectionProps
       </AdminModal>
     </>
   );
-};
+}
+
+export function ProductDetailPublishPrompt({ slug }: SlugProps) {
+  const refreshTranslation = useRefreshTranslationFreshness();
+  const { refetch } = useProductContentDraft(slug);
+  return (
+    <PublishProductButton
+      slug={slug}
+      onPublished={productId => {
+        refreshTranslation({ productId });
+        void refetch().catch(() => {});
+      }}
+    />
+  );
+}
+
+function StatusRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-3 py-1.5">
+      <dt className="pt-0.5 text-sm text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  );
+}
+
+/** Publication, translation, search and review state live here once instead of beside every section. */
+export function ProductDetailStatus({ slug }: SlugProps) {
+  const refreshTranslation = useRefreshTranslationFreshness();
+  const [searchStatusVersion, setSearchStatusVersion] = useState(0);
+
+  return (
+    <dl className="-my-1.5">
+      <StatusRow label="공개">
+        <ProductVisibilityControl
+          key={slug}
+          slug={slug}
+          onChanged={productId => {
+            setSearchStatusVersion(value => value + 1);
+            refreshTranslation({ productId });
+          }}
+        />
+      </StatusRow>
+      <StatusRow label="영어 번역">
+        <div id="product-edit-translation" tabIndex={-1} className="scroll-mt-20 space-y-1 focus:outline-none">
+          <ProductTranslationRecovery slug={slug} compact />
+          <ProductTranslationReviewSection slug={slug} />
+        </div>
+      </StatusRow>
+      <StatusRow label="검색">
+        <IndexProductButton key={searchStatusVersion} slug={slug} />
+      </StatusRow>
+      <StatusRow label="검토">
+        <div id={contentReviewAnchor} tabIndex={-1} className="scroll-mt-20 focus:outline-none">
+          <ProductContentReviewPanel slug={slug} />
+        </div>
+      </StatusRow>
+    </dl>
+  );
+}

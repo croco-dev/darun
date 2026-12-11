@@ -82,7 +82,7 @@ export function ProductAlternativeManagement({ slug }: { slug: string }) {
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3 border-t border-dark-200 pt-4">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h3 id={headingId} ref={heading} tabIndex={-1} className="text-sm font-semibold text-dark-900">
         자동 추천 대안
       </h3>

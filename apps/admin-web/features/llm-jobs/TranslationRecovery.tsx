@@ -10,7 +10,7 @@ import {
   TranslationJobOnAdminRecoveryDocument,
   ProductOnAdminTranslationRecoveryDocument,
 } from '@darun/provider-graphql';
-import { Button, Chip } from '@darun/ui';
+import { Button, ChevronRight, Chip } from '@darun/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ProductTranslationReview } from './ProductTranslationReview';
 import { refreshFreshnessQuery, refreshProductTranslationReview } from './useRefreshTranslationFreshness';
@@ -85,8 +85,27 @@ const jobStatusLabels: Record<string, string> = {
   superseded: '폐기',
 };
 
+type FreshnessRow = NonNullable<Freshness['rows']>[number];
+
+/** A product's own fields read one by one; its features are summarized so they are not mistaken for the product's name or summary. */
+function describeFreshness(entityType: RecoveryTarget['entityType'], rows: ReadonlyArray<FreshnessRow>) {
+  const isFeature = (row: FreshnessRow) => entityType === 'Product' && row.entityType === 'ProductFeature';
+  const own = rows
+    .filter(row => !isFeature(row))
+    .map(row => `${fieldLabels[row.field] ?? row.field} ${freshnessLabels[row.status] ?? row.status}`);
+  const featureRows = rows.filter(isFeature);
+  const features = new Set(featureRows.map(row => row.entityId));
+  const outdated = new Set(featureRows.filter(row => row.status !== 'current').map(row => row.entityId));
+  const summary = features.size
+    ? outdated.size
+      ? `기능 ${features.size}개 중 ${outdated.size}개 확인 필요`
+      : `기능 ${features.size}개 최신`
+    : null;
+  return [...own, ...(summary ? [summary] : [])].join(' · ');
+}
+
 type Freshness = {
-  rows?: ReadonlyArray<{ field: string; status: string }>;
+  rows?: ReadonlyArray<{ entityType?: string; entityId?: string; field: string; status: string }>;
   loading: boolean;
   error: boolean;
 };
@@ -222,9 +241,7 @@ function TranslationRecoveryControls({
     <>
       <p className="break-words text-xs text-muted-foreground" aria-live="polite">
         {freshness.loading && '번역 최신 여부 확인 중...'}
-        {rows
-          .map(row => `${fieldLabels[row.field] ?? row.field} ${freshnessLabels[row.status] ?? row.status}`)
-          .join(' · ')}
+        {describeFreshness(entityType, rows)}
       </p>
       {freshness.error && (
         <p role="alert" className="text-xs text-destructive">
@@ -257,18 +274,10 @@ function TranslationRecoveryControls({
         </Button>
       </div>
       {id && (
-        <div className="text-xs text-muted-foreground" aria-live="polite">
-          <p>
-            영어 번역 작업 {currentJob ? (jobStatusLabels[currentJob.status] ?? currentJob.status) : '확인 중'}
-            {currentJob?.status !== 'completed' && ' · 작업이 등록돼도 번역이 끝난 것은 아닙니다.'}
-          </p>
-          <details>
-            <summary className="cursor-pointer">작업 정보</summary>
-            <p className="break-all">
-              {id} / {currentJob?.status ?? '조회 중'}
-            </p>
-          </details>
-        </div>
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          영어 번역 작업 {currentJob ? (jobStatusLabels[currentJob.status] ?? currentJob.status) : '확인 중'}
+          {currentJob?.status !== 'completed' && ' · 작업이 등록돼도 번역이 끝난 것은 아닙니다.'}
+        </p>
       )}
       {(failure || jobError || currentJob?.error) && (
         <p role="alert" className="text-xs text-destructive">
@@ -282,8 +291,15 @@ function TranslationRecoveryControls({
     return (
       <div role="group" aria-label="영어 번역" className="min-w-0 space-y-1">
         {summary}
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">번역 관리</summary>
+        <details className="group text-xs">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground xl:min-h-6 [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              size={14}
+              aria-hidden="true"
+              className="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+            />
+            번역 관리
+          </summary>
           <div className="mt-1 space-y-1">{detail}</div>
         </details>
       </div>
@@ -298,7 +314,7 @@ function TranslationRecoveryControls({
   );
 }
 
-export function ProductTranslationRecovery({ slug }: { slug: string }) {
+export function ProductTranslationRecovery({ slug, compact }: { slug: string; compact?: boolean }) {
   const product = useQuery(ProductOnAdminTranslationRecoveryDocument, { variables: { slug } });
   if (product.error)
     return (
@@ -313,6 +329,7 @@ export function ProductTranslationRecovery({ slug }: { slug: string }) {
       entityType="Product"
       entityId={productId}
       fields={['name', 'summary', 'description', 'features']}
+      compact={compact}
     />
   );
 }

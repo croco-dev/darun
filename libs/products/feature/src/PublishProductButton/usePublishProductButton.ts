@@ -34,7 +34,11 @@ type PublishConfirmation = { kind: 'review'; reviewToken: string } | { kind: 'le
 
 export function usePublishProductButton({ slug, onPublished }: PublishProductButtonProps) {
   const [reviewChanged, setReviewChanged] = useState(false);
-  const { data, loading: isQueryLoading } = useQuery(TempProductOnPublishProductButtonDocument, {
+  const {
+    data,
+    loading: isQueryLoading,
+    error: queryError,
+  } = useQuery(TempProductOnPublishProductButtonDocument, {
     variables: {
       slug,
     },
@@ -95,6 +99,7 @@ export function usePublishProductButton({ slug, onPublished }: PublishProductBut
   return {
     loading: isQueryLoading || isPublishing,
     isPublished: Boolean(data?.tempProductBySlug?.publishedAt),
+    statusUnknown: Boolean(queryError) && !data?.tempProductBySlug,
     publishProduct,
     reviewChanged,
     clearReviewChanged: () => setReviewChanged(false),

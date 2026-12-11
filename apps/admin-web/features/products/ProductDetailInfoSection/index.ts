@@ -1,1 +1,5 @@
-export { ProductDetailInfoSection } from './ProductDetailInfoSection';
+export {
+  ProductDetailHeaderActions,
+  ProductDetailPublishPrompt,
+  ProductDetailStatus,
+} from './ProductDetailInfoSection';

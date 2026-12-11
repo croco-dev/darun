@@ -74,15 +74,16 @@ export function ProductLinkCheckButton({
     <>
       <Button
         type="button"
-        variant="contained"
+        variant="text"
         color="secondary"
         size="sm"
-        className="w-full whitespace-nowrap px-1"
+        className="min-h-10 whitespace-nowrap px-2 py-1.5 font-medium xl:min-h-8"
         disabled={checking}
+        title="HTTPS 주소의 HEAD 응답을 기록합니다."
         onClick={onCheck}
         aria-label={`${label} ${checking ? '점검 중' : '링크 점검'}`}
       >
-        {checking ? '점검 중' : '링크 점검'}
+        {checking ? '점검 중' : '점검'}
       </Button>
       {failed && (
         <div role="alert" className="px-1 text-xs break-keep text-destructive">

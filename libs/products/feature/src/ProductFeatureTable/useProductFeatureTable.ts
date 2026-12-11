@@ -1,7 +1,6 @@
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
-import type { ReactNode } from 'react';
 
 gql`
   query TempProductBySlugOnProductFeatureTable($slug: String!) {
@@ -32,7 +31,6 @@ type ProductFeatureTableProps = {
   slug: string;
   editFeature: (id: string, productId: string) => void;
   editScreenshots?: (id: string) => void;
-  translationAction?: (id: string) => ReactNode;
   editComparison?: (feature: Omit<ProductFeatureArchiveTarget, 'archived'>) => void;
   changeArchive?: (feature: ProductFeatureArchiveTarget) => void;
 };
@@ -41,7 +39,6 @@ export function useProductFeatureTable({
   slug,
   editFeature,
   editScreenshots,
-  translationAction,
   editComparison,
   changeArchive,
 }: ProductFeatureTableProps) {
@@ -58,7 +55,6 @@ export function useProductFeatureTable({
     editFeature,
     editScreenshots,
     refetch,
-    translationAction,
     editComparison,
     changeArchive,
   };

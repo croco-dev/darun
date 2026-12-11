@@ -14,24 +14,32 @@ function ProductPublishControl({ slug, onPublished }: PublishProductButtonProps)
   const [open, setOpen] = useState(false);
   const reviewId = useId();
   const publish = usePublishProductButton({ slug, onPublished });
-  const showReview = open && !publish.isPublished;
+  // Published products show their state in the visibility row, so only unpublished ones need this prompt.
+  if (publish.isPublished || (publish.loading && !open)) return null;
 
   return (
-    <>
-      <Button
-        type="button"
-        variant="contained"
-        color={publish.isPublished ? 'secondary' : 'primary'}
-        size="sm"
-        disabled={publish.isPublished || publish.loading}
-        aria-expanded={showReview}
-        aria-controls={showReview ? reviewId : undefined}
-        onClick={() => setOpen(value => !value)}
-      >
-        {publish.isPublished ? '발행 완료' : '발행 전 확인'}
-      </Button>
-      {showReview && <ProductPublishReview id={reviewId} slug={slug} publication={publish} />}
-    </>
+    <section aria-label="서비스 발행" className="rounded-card border border-border bg-background px-4 py-3 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm">
+          <span className="font-medium">
+            {publish.statusUnknown ? '발행 상태를 확인하지 못했습니다.' : '아직 발행하지 않은 서비스입니다.'}
+          </span>{' '}
+          <span className="text-muted-foreground">준비 상태를 확인한 뒤 발행할 수 있습니다.</span>
+        </p>
+        <Button
+          type="button"
+          variant="contained"
+          color="primary"
+          size="sm"
+          aria-expanded={open}
+          aria-controls={open ? reviewId : undefined}
+          onClick={() => setOpen(value => !value)}
+        >
+          발행 전 확인
+        </Button>
+      </div>
+      {open && <ProductPublishReview id={reviewId} slug={slug} publication={publish} />}
+    </section>
   );
 }
 
@@ -131,11 +139,7 @@ function ProductPublishReviewView({
     : [];
 
   return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-heading`}
-      className="basis-full min-w-0 rounded-lg border border-border bg-background p-4"
-    >
+    <section id={id} aria-labelledby={`${id}-heading`} className="mt-3 min-w-0 border-t border-border pt-3">
       <h2 id={`${id}-heading`} className="text-sm font-semibold">
         발행 준비 상태
       </h2>
@@ -178,16 +182,6 @@ function ProductPublishReviewView({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {observationTime.format(new Date(translation.observedAt))} 기준
                   </p>
-                  <details className="mt-1 text-xs">
-                    <summary>비교한 원문 해시</summary>
-                    <ul className="mt-1 space-y-1">
-                      {translationFields.map(([field, label]) => (
-                        <li key={field}>
-                          {label} · <code className="break-all">{translation[field].sourceHash ?? '없음'}</code>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
                 </>
               ) : (
                 '확인 실패'

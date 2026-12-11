@@ -234,7 +234,7 @@ function writeFlowScreenshot(client: ApolloClient, imageUrl: string) {
 }
 
 function card(id: string) {
-  return screen.getByText(`Saved alt ${id}`, { selector: 'span[title]' }).closest('.group') as HTMLElement;
+  return screen.getByText(`Saved alt ${id}`, { selector: 'p[title]' }).closest('.group') as HTMLElement;
 }
 
 function visibleOrder() {
@@ -436,7 +436,7 @@ it.each([false, true])('rejects older gallery metadata after replacement (refres
     fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
     await finishQuery(queries);
   }
-  const updated = (await screen.findByText('Replacement alt', { selector: 'span[title]' })).closest('li')!;
+  const updated = (await screen.findByText('Replacement alt', { selector: 'p[title]' })).closest('li')!;
   fireEvent.click(within(updated).getByRole('button', { name: '메타데이터 수정' }));
   expect(within(updated).getByRole('img').getAttribute('src')).toBe('https://fixture.invalid/replacement.png');
   expect(within(updated).getByLabelText<HTMLInputElement>('앱 버전 (선택)').value).toBe('');
@@ -601,7 +601,7 @@ it('refreshes the saved order after reopening a gallery with a retained metadata
 
   view.unmount();
   render(section());
-  await screen.findByText('Saved alt B', { selector: 'span[title]' });
+  await screen.findByText('Saved alt B', { selector: 'p[title]' });
   fireEvent.click(within(card('B')).getByRole('button', { name: '첫 화면으로' }));
   fireEvent.click(screen.getByRole('button', { name: '순서 저장' }));
   await waitFor(() => expect(pendingOrderSaves).toHaveLength(1));
@@ -659,7 +659,7 @@ it('refreshes the reopened gallery if an earlier retained read of the saved orde
 
   view.unmount();
   render(section());
-  await screen.findByText('Saved alt B', { selector: 'span[title]' });
+  await screen.findByText('Saved alt B', { selector: 'p[title]' });
   expect(visibleOrder()).toEqual(['Saved alt A', 'Saved alt B', 'Saved alt C']);
   await finishQuery(queries, true);
   await finishQuery(queries);
@@ -750,7 +750,7 @@ it.each([false, true])('preserves draft A while deletion B refreshes, including 
     expectDraft();
     await finishQuery(queries);
   }
-  expect(screen.queryByText('Saved alt B', { selector: 'span[title]' })).toBeNull();
+  expect(screen.queryByText('Saved alt B', { selector: 'p[title]' })).toBeNull();
   expectDraft();
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await waitFor(() =>
@@ -766,7 +766,7 @@ it.each([false, true])('preserves draft A while deletion B refreshes, including 
     ])
   );
   await finishQuery(queries);
-  await screen.findByText('Unsaved alt A', { selector: 'span[title]' });
+  await screen.findByText('Unsaved alt A', { selector: 'p[title]' });
   expect(screen.queryByLabelText('제목')).toBeNull();
 });
 
@@ -843,7 +843,7 @@ it('closes a saved screenshot edit and retries only the list after a GraphQL rea
   expect(screen.queryByLabelText('이미지 alt')).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
   await finishQuery(queries);
-  await screen.findByText('Unsaved alt A', { selector: 'span[title]' });
+  await screen.findByText('Unsaved alt A', { selector: 'p[title]' });
   expect(writes).toHaveLength(1);
 });
 

@@ -19,10 +19,9 @@ gql`
 
 export type UseProductCompanyInfoProps = {
   slug: string;
-  onConnectCompany?: () => void;
 };
 
-export function useProductCompanyInfo({ slug, onConnectCompany }: UseProductCompanyInfoProps) {
+export function useProductCompanyInfo({ slug }: UseProductCompanyInfoProps) {
   const { data, loading, error, refetch } = useQuery(TempProductBySlugOnProductCompanyInfoDocument, {
     variables: { slug },
     fetchPolicy: 'cache-and-network',
@@ -32,6 +31,5 @@ export function useProductCompanyInfo({ slug, onConnectCompany }: UseProductComp
     loading,
     error,
     refetch,
-    onConnectCompany,
   };
 }

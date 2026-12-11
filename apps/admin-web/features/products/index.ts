@@ -6,6 +6,10 @@ export { ProductDetailCompanySection } from './ProductDetailCompanySection';
 export { ProductDetailDescriptionSection } from './ProductDetailDescriptionSection';
 export { ProductDetailFeatureSection } from './ProductDetailFeatureSection';
 export { ProductDetailFlowSection } from './ProductDetailFlowSection';
-export { ProductDetailInfoSection } from './ProductDetailInfoSection';
+export {
+  ProductDetailHeaderActions,
+  ProductDetailPublishPrompt,
+  ProductDetailStatus,
+} from './ProductDetailInfoSection';
 export { ProductDetailLinkSection } from './ProductDetailLinkSection';
 export { ProductDetailScreenshotSection } from './ProductDetailScreenshotSection';

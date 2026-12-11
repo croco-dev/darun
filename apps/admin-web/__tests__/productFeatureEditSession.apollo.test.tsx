@@ -2,7 +2,7 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { notifications } from '@mantine/notifications';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ProductDetailFeatureSection } from '../features/products/ProductDetailFeatureSection/ProductDetailFeatureSection';
@@ -108,8 +108,7 @@ function mountSection() {
 
 const nameInput = () => screen.getByLabelText('기능 이름 (name)') as HTMLTextAreaElement;
 async function open(id: string) {
-  const row = (await screen.findByText(`Name ${id}`, { selector: 'div[title]' })).closest('tr')!;
-  fireEvent.click(within(row).getByRole('button', { name: '정보 수정' }));
+  fireEvent.click(await screen.findByRole('button', { name: `Name ${id} 정보 수정` }));
   await waitFor(() => expect(nameInput().value).toBe(`Name ${id}`));
 }
 function changeName(value: string) {
@@ -138,7 +137,7 @@ it.each(['X', 'Escape', 'backdrop'])(
     await open('B');
     changeName('Draft B');
     await act(async () => fixture.pending[0](true));
-    await waitFor(() => expect(screen.getByText('Saved A', { selector: 'div[title]' })).toBeDefined());
+    await waitFor(() => expect(screen.getByText('Saved A', { selector: 'li span' })).toBeDefined());
     expect(screen.getByRole('dialog')).toBeDefined();
     expect(nameInput().value).toBe('Draft B');
     expect(nameInput().disabled).toBe(false);
@@ -147,7 +146,7 @@ it.each(['X', 'Escape', 'backdrop'])(
     await waitFor(() => expect(fixture.pending).toHaveLength(2));
     await act(async () => fixture.pending[1](true));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByText('Draft B', { selector: 'div[title]' })).toBeDefined();
+    expect(screen.getByText('Draft B', { selector: 'li span' })).toBeDefined();
     expect(notifications.show).toHaveBeenCalledExactlyOnceWith({
       message: '수정되었습니다.',
       color: 'teal',
@@ -180,7 +179,7 @@ it('keeps a new session of the same feature open when its old request succeeds',
   await open('A');
   changeName('New A draft');
   await act(async () => fixture.pending[0](true));
-  await waitFor(() => expect(screen.getByText('Saved A', { selector: 'div[title]' })).toBeDefined());
+  await waitFor(() => expect(screen.getByText('Saved A', { selector: 'li span' })).toBeDefined());
   expect(screen.getByRole('dialog')).toBeDefined();
   expect(nameInput().value).toBe('New A draft');
   expect(notifications.show).not.toHaveBeenCalled();
@@ -201,6 +200,6 @@ it('closes a saved feature edit and retries only the list after a GraphQL read f
 
   fixture.setListUnavailable(false);
   fireEvent.click(retry);
-  await screen.findByText('Saved A', { selector: 'div[title]' });
+  await screen.findByText('Saved A', { selector: 'li span' });
   expect(fixture.pending).toHaveLength(1);
 });

@@ -60,6 +60,7 @@ function mountReview(
         slug: 'test',
         publication: {
           isPublished: false,
+          statusUnknown: false,
           loading: false,
           publishProduct,
           reviewChanged,
