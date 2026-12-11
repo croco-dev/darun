@@ -9,14 +9,14 @@ export const ProductListRefreshButton = bind(useProductListRefreshButton, ({ ref
     onClick={refresh}
     variant="contained"
     color="secondary"
-    className="gap-2 motion-reduce:transform-none"
+    className="inline-flex items-center gap-2 motion-reduce:transform-none"
     disabled={isRefreshing}
   >
-    <span className="whitespace-nowrap">{isRefreshing ? '불러오는 중...' : '새로고침'}</span>
     <RefreshCw
       size={16}
       className={`shrink-0 ${isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
       aria-hidden="true"
     />
+    <span className="whitespace-nowrap">{isRefreshing ? '불러오는 중...' : '새로고침'}</span>
   </Button>
 ));

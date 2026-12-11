@@ -1,2 +1,2 @@
 export { ProductListTable } from './ProductListTable';
-export { AllProductsOnProductListTableDocument } from '@darun/provider-graphql';
+export { AdminProductsOnProductListTableDocument } from '@darun/provider-graphql';

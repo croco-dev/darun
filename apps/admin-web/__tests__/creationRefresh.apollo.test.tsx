@@ -51,9 +51,9 @@ const cases = [
       address: '서울',
       startAtIsDisabled: false,
     },
-    query: documents.AllCompaniesOnAllCompanyListTableDocument,
-    variables: { page: 3 },
-    read: { allCompanies: { totalCount: 0, totalPages: 0, companies: [] } },
+    query: documents.AdminCompaniesOnAllCompanyListTableDocument,
+    variables: { first: 50, after: 'page-three' },
+    read: { adminCompanies: { edges: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 } },
     write: { createCompany: { company: { id: 'saved-company' } } },
     path: '/companies',
   },
@@ -65,17 +65,12 @@ const cases = [
       return { ...state, setInput: () => state.form.setFieldValue('name', '편집 입력') };
     },
     values: { name: '앱 A', slug: 'requested-app', summary: '설명 A', file },
-    query: documents.AllProductsOnProductListTableDocument,
-    variables: { first: 7, after: 'page-two' },
+    query: documents.AdminProductsOnProductListTableDocument,
+    variables: { first: 50, after: 'page-two', status: 'DRAFT' },
     read: {
-      allProducts: {
+      adminProducts: {
         edges: [],
-        pageInfo: {
-          endCursor: null,
-          startCursor: null,
-          hasNextPage: false,
-          hasPreviousPage: false,
-        },
+        pageInfo: { endCursor: null, hasNextPage: false },
         totalCount: 0,
       },
     },

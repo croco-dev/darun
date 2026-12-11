@@ -8,7 +8,7 @@ import { AllCompaniesList } from '../../features/companies/AllCompaniesList/AllC
 export default function CompanyListPage() {
   return (
     <PageShell
-      title={'기업(업체) 목록'}
+      title="기업 목록"
       rightSide={
         <div className="flex gap-2">
           <CompanyListRefreshButton />

@@ -1,9 +1,8 @@
 'use client';
 
-import { Bookmark, Button, cn, focusRingClassName, useToast } from '@darun/ui';
+import { Bookmark, Button, cn, focusRingClassName, useToast, withObjectParticle } from '@darun/ui';
 import { useNavigate } from '@darun/utils-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { withObjectParticle } from '../text/particle';
 import { LoginPromptDialog } from './LoginPromptDialog';
 import { useVisualSaveButton } from './useVisualSaveButton';
 

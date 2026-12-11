@@ -19,6 +19,7 @@
     "@apollo/client": "catalog:",
     "@darun/ui": "workspace:*",
     "@darun/utils-image-upload": "workspace:*",
+    "@darun/utils-router": "workspace:*",
     "@mantine/notifications": "catalog:",
     "@tiptap/extension-image": "^2.7.4",
     "@tiptap/extension-link": "^2.7.4",

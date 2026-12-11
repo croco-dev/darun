@@ -1,124 +1,101 @@
 'use client';
 
-import type { AdminProductContentReviewFilter } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel, AdminSectionBody } from '@darun/ui-admin';
+import { Chip, cn, focusRingClassName } from '@darun/ui';
+import { AdminListBody, AdminListFilter, AdminListPager, AdminListSearch, AdminListToolbar } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { contentReviewAnchor } from './ProductContentReviewPanel';
-import { ReviewStatus } from './ReviewStatus';
+import { reviewStatusLabels } from './ReviewStatus';
 import { useProductContentReviewList } from './useProductContentReviewList';
 
-const filters: Record<AdminProductContentReviewFilter, string> = {
-  ALL: '전체',
-  UNREVIEWED: '검토 기록 없음',
-  CHANGED: '검토 후 변경',
-  DUE: '확인일 도래',
-};
+const filterOptions = [
+  { value: 'ALL', label: '전체' },
+  { value: 'UNREVIEWED', label: reviewStatusLabels.UNREVIEWED },
+  { value: 'CHANGED', label: reviewStatusLabels.CHANGED },
+  { value: 'DUE', label: '다음 확인일 도래' },
+] as const;
+
+const statusChipColors = {
+  UNREVIEWED: 'filledGray',
+  CHANGED: 'warning',
+  CURRENT: 'success',
+} as const;
 
 export const ProductContentReviewList = bind(useProductContentReviewList, ProductContentReviewListView, {
   displayName: 'ProductContentReviewList',
 });
 
 function ProductContentReviewListView({
-  filter,
-  page,
+  list,
+  items,
+  totalCount,
+  endCursor,
+  hasNextPage,
   loading,
+  refreshing,
   error,
-  pageNumber,
-  selectFilter,
   retry,
-  previous,
-  next,
 }: ReturnType<typeof useProductContentReviewList>) {
   return (
-    <AdminPanel>
-      <AdminSectionBody>
-        <fieldset className="flex flex-wrap gap-x-4 gap-y-2 border-b border-border pb-4">
-          <legend className="mb-2 text-sm font-semibold text-foreground">검토 상태 필터</legend>
-          {(Object.keys(filters) as AdminProductContentReviewFilter[]).map(value => (
-            <label key={value} className="flex min-h-10 items-center gap-1.5 text-sm">
-              <input
-                type="radio"
-                name="review-filter"
-                checked={filter === value}
-                onChange={() => selectFilter(value)}
-              />
-              {filters[value]}
-            </label>
+    <div className="flex min-w-0 flex-col gap-3">
+      <AdminListToolbar>
+        <AdminListSearch value={list.query} onSearch={list.setQuery} label="서비스 이름으로 검색" />
+        <AdminListFilter
+          legend="검토 상태"
+          options={filterOptions}
+          value={list.filter ?? 'ALL'}
+          onChange={list.setFilter}
+        />
+      </AdminListToolbar>
+      <AdminListBody
+        noun="서비스"
+        loading={loading}
+        refreshing={refreshing}
+        error={error}
+        onRetry={retry}
+        itemCount={items.length}
+        narrowed={!!list.query || list.filter !== 'ALL'}
+        onClearNarrowing={list.clearSearchAndFilter}
+        pageNumber={list.pageNumber}
+        onFirstPage={list.goFirst}
+      >
+        <ul aria-label="서비스 검토 목록" className="divide-y divide-border">
+          {items.map(item => (
+            <li key={item.id}>
+              <Link
+                href={`/products/${encodeURIComponent(item.slug)}#${contentReviewAnchor}`}
+                className={cn(
+                  'flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 text-sm hover:bg-muted/60 [overflow-wrap:anywhere]',
+                  focusRingClassName
+                )}
+              >
+                <span className="min-w-0 font-medium text-foreground">{item.name}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Chip color={statusChipColors[item.status]}>{reviewStatusLabels[item.status]}</Chip>
+                  {item.due && <Chip color="info">다음 확인일 도래</Chip>}
+                  {item.nextReviewOn && (
+                    <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                      다음 확인 <time dateTime={item.nextReviewOn}>{item.nextReviewOn}</time>
+                    </span>
+                  )}
+                </span>
+              </Link>
+            </li>
           ))}
-        </fieldset>
-        <div aria-live="polite">
-          {loading ? (
-            <AdminLoadingState title="검토 대상을 확인하는 중입니다." description="" />
-          ) : error ? (
-            <AdminErrorState
-              title="검토 대상을 불러오지 못했습니다."
-              error={error}
-              action={
-                <Button type="button" variant="contained" color="secondary" size="sm" onClick={retry}>
-                  다시 조회
-                </Button>
-              }
-            />
-          ) : page?.items.length ? (
-            <ul aria-label="서비스 검토 목록" className="divide-y divide-border">
-              {page.items.map(item => (
-                <li key={item.id}>
-                  <Link
-                    href={`/products/${encodeURIComponent(item.slug)}#${contentReviewAnchor}`}
-                    className="block rounded-lg px-2 py-3 hover:bg-muted [overflow-wrap:anywhere]"
-                  >
-                    <span className="block font-semibold text-foreground underline-offset-2 hover:underline">
-                      {item.name}
-                    </span>
-                    <span className="block text-sm text-muted-foreground">
-                      <ReviewStatus status={item.status} due={item.due} />
-                      {item.nextReviewOn && (
-                        <>
-                          {' '}
-                          · 다음 확인일 <time dateTime={item.nextReviewOn}>{item.nextReviewOn}</time>
-                        </>
-                      )}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <AdminEmptyState
-              title="이 조건에 맞는 서비스가 없습니다."
-              description={filter === 'ALL' ? undefined : '다른 검토 상태를 골라 보세요.'}
-            />
-          )}
-        </div>
-        <nav
-          aria-label="서비스 검토 목록 페이지"
-          className="flex flex-wrap items-center gap-3 border-t border-border pt-3"
-        >
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            size="sm"
-            disabled={loading || pageNumber === 1}
-            onClick={previous}
-          >
-            이전 페이지
-          </Button>
-          <span className="text-sm text-muted-foreground tabular-nums">{pageNumber} 페이지</span>
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            size="sm"
-            disabled={loading || Boolean(error) || !page?.nextCursor}
-            onClick={next}
-          >
-            다음 페이지
-          </Button>
-        </nav>
-      </AdminSectionBody>
-    </AdminPanel>
+        </ul>
+      </AdminListBody>
+      {!loading && !error && (
+        <AdminListPager
+          noun="서비스 검토"
+          totalCount={totalCount}
+          pageNumber={list.pageNumber}
+          itemCount={items.length}
+          hasNextPage={hasNextPage}
+          loading={refreshing}
+          onPrevious={list.goPrevious}
+          onNext={() => list.goNext(endCursor)}
+        />
+      )}
+    </div>
   );
 }

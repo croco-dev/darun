@@ -3,30 +3,35 @@
 import { gql } from '@apollo/client';
 import { skipToken, useQuery } from '@apollo/client/react';
 import {
+  AdminMagazinesOnMagazinesListDocument,
   MagazineTranslationFreshnessOnMagazinesListDocument,
-  TempAllMagazinesOnMagazinesListDocument,
 } from '@darun/provider-graphql';
+import { ADMIN_LIST_PAGE_SIZE, useAdminListParams } from '@darun/ui-admin';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
-import { useState } from 'react';
 
 gql`
-  query TempAllMagazinesOnMagazinesList($page: Int!) {
-    tempAllMagazines(page: $page) {
-      totalCount
-      totalPages
-      magazines {
-        id
-        slug
-        title
-        summary
-        backgroundImageUrl
-        updatedAt
-        publishedAt
-        author {
+  query AdminMagazinesOnMagazinesList($first: Int, $after: String, $query: String, $status: AdminMagazineStatus) {
+    adminMagazines(first: $first, after: $after, query: $query, status: $status) {
+      edges {
+        node {
           id
-          name
+          slug
+          title
+          summary
+          backgroundImageUrl
+          updatedAt
+          publishedAt
+          author {
+            id
+            name
+          }
         }
       }
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+      totalCount
     }
   }
 
@@ -40,17 +45,21 @@ gql`
 `;
 
 const batchFields = new Set(['magazineTranslationFreshness']);
+export const magazineStatusFilters = ['ALL', 'DRAFT', 'PUBLISHED'] as const;
 
 export function useMagazinesList() {
-  const [page, setPage] = useState(1);
-  const { data, loading, error, refetch } = useQuery(TempAllMagazinesOnMagazinesListDocument, {
-    variables: { page },
+  const list = useAdminListParams({ filters: magazineStatusFilters });
+  const status = list.filter === 'ALL' ? undefined : list.filter;
+  const { data, previousData, loading, error, refetch } = useQuery(AdminMagazinesOnMagazinesListDocument, {
+    variables: { first: ADMIN_LIST_PAGE_SIZE, after: list.after, query: list.query || undefined, status },
+    fetchPolicy: 'cache-and-network',
   });
+  const page = (data ?? previousData)?.adminMagazines;
+  const magazines = page?.edges.map(edge => edge.node) ?? [];
 
-  const magazines = data?.tempAllMagazines?.magazines ?? [];
   const freshness = useQuery(
     MagazineTranslationFreshnessOnMagazinesListDocument,
-    !loading && !error && magazines.length
+    data && magazines.length
       ? { variables: { entityIds: magazines.map(magazine => magazine.id) }, fetchPolicy: 'no-cache' }
       : skipToken
   );
@@ -62,17 +71,18 @@ export function useMagazinesList() {
   }
 
   return {
+    list,
     magazines,
+    totalCount: page?.totalCount ?? 0,
+    endCursor: page?.pageInfo.endCursor,
+    hasNextPage: page?.pageInfo.hasNextPage ?? false,
+    loading: loading && !page,
+    refreshing: loading && !!page,
+    error: loading ? undefined : error,
+    retry: () => void refetch().catch(() => {}),
     freshnessById,
     freshnessLoading: freshness.loading,
     freshnessError: Boolean(freshness.error),
     batchFieldMissing: Boolean(getMissingGraphQLFields(freshness.error, 'Query', batchFields)),
-    page,
-    setPage,
-    totalCount: data?.tempAllMagazines?.totalCount ?? 0,
-    totalPages: data?.tempAllMagazines?.totalPages ?? 1,
-    loading,
-    error,
-    refetch,
   };
 }

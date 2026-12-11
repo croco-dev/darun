@@ -1,9 +1,8 @@
 'use client';
 
-import { Button, EmptyState, ImageOff, RefreshCw, Search } from '@darun/ui';
+import { Button, EmptyState, ImageOff, RefreshCw, Search, withObjectParticle } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import type { ReactNode } from 'react';
-import { withObjectParticle } from '../text/particle';
 import { ListPagination } from './ListPagination';
 import type { ExplorerPagination } from './useExplorerQuery';
 

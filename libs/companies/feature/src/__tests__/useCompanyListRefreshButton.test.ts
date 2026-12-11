@@ -13,6 +13,16 @@ vi.mock('@mantine/notifications', () => ({
   notifications: { show: vi.fn() },
 }));
 
+const url = vi.hoisted(() => ({ search: new URLSearchParams() }));
+vi.mock('@darun/utils-router', () => ({
+  useSearchParams: () => url.search,
+  useReplaceSearchParams: () => (update: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(url.search.toString());
+    update(next);
+    url.search = next;
+  },
+}));
+
 const clients: ApolloClient[] = [];
 afterEach(() => {
   cleanup();
@@ -21,6 +31,8 @@ afterEach(() => {
 });
 
 function setup() {
+  // The admin is on the third page, reached through the cursors kept in the URL.
+  url.search = new URLSearchParams('after=c50&after=c100');
   const pages: number[] = [];
   const pending: Array<{ succeed: (name: string) => void; fail: () => void }> = [];
   const client = new ApolloClient({
@@ -28,21 +40,21 @@ function setup() {
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
-          const page = operation.variables.page as number;
+          const page = { c50: 2, c100: 3 }[operation.variables.after as string] ?? 1;
           pages.push(page);
           const succeed = (name: string) => {
             observer.next({
               data: {
-                allCompanies: {
+                adminCompanies: {
                   totalCount: 150,
-                  totalPages: 3,
-                  companies: [{ id: `company-${page}`, name, type: '법인', address: '서울', startAt: null }],
+                  pageInfo: { endCursor: `c${page * 50}`, hasNextPage: page < 3 },
+                  edges: [{ node: { id: `company-${page}`, name, type: '법인', address: '서울', startAt: null } }],
                 },
               },
             });
             observer.complete();
           };
-          if (pages.length <= 2) succeed(`기존 기업 ${page}`);
+          if (pages.length <= 1) succeed(`기존 기업 ${page}`);
           else pending.push({ succeed, fail: () => observer.error(new Error('Network error')) });
         })
     ),
@@ -55,9 +67,7 @@ function setup() {
 }
 
 async function openThirdPage(fixture: ReturnType<typeof setup>) {
-  await waitFor(() => expect(fixture.result.current.list.companies?.[0]?.name).toBe('기존 기업 1'));
-  act(() => fixture.result.current.list.handlePage(3));
-  await waitFor(() => expect(fixture.result.current.list.companies?.[0]?.name).toBe('기존 기업 3'));
+  await waitFor(() => expect(fixture.result.current.list.companies[0]?.name).toBe('기존 기업 3'));
 }
 
 describe('useCompanyListRefreshButton with the active Apollo list', () => {
@@ -69,15 +79,15 @@ describe('useCompanyListRefreshButton with the active Apollo list', () => {
     act(() => {
       refresh = fixture.result.current.refresh.refresh();
     });
-    await waitFor(() => expect(fixture.pages).toEqual([1, 3, 3]));
+    await waitFor(() => expect(fixture.pages).toEqual([3, 3]));
     expect(fixture.result.current.refresh.isRefreshing).toBe(true);
-    expect(fixture.result.current.list.companies?.[0]?.name).toBe('기존 기업 3');
+    expect(fixture.result.current.list.companies[0]?.name).toBe('기존 기업 3');
     expect(notifications.show).not.toHaveBeenCalled();
 
     await act(async () => {
       await fixture.result.current.refresh.refresh();
     });
-    expect(fixture.pages).toEqual([1, 3, 3]);
+    expect(fixture.pages).toEqual([3, 3]);
 
     if (failFirst) {
       await act(async () => {
@@ -85,7 +95,7 @@ describe('useCompanyListRefreshButton with the active Apollo list', () => {
         await refresh;
       });
       expect(fixture.result.current.refresh.isRefreshing).toBe(false);
-      expect(fixture.result.current.list.page).toBe(3);
+      expect(fixture.result.current.list.list.pageNumber).toBe(3);
       expect(notifications.show).toHaveBeenCalledExactlyOnceWith({
         title: '새로고침 실패',
         message: 'Network error',
@@ -96,7 +106,7 @@ describe('useCompanyListRefreshButton with the active Apollo list', () => {
       act(() => {
         refresh = fixture.result.current.refresh.refresh();
       });
-      await waitFor(() => expect(fixture.pages).toEqual([1, 3, 3, 3]));
+      await waitFor(() => expect(fixture.pages).toEqual([3, 3, 3]));
       expect(fixture.result.current.refresh.isRefreshing).toBe(true);
       expect(notifications.show).not.toHaveBeenCalled();
     }
@@ -106,8 +116,8 @@ describe('useCompanyListRefreshButton with the active Apollo list', () => {
       fixture.pending.shift()!.succeed(name);
       await refresh;
     });
-    await waitFor(() => expect(fixture.result.current.list.companies?.[0]?.name).toBe(name));
-    expect(fixture.result.current.list.page).toBe(3);
+    await waitFor(() => expect(fixture.result.current.list.companies[0]?.name).toBe(name));
+    expect(fixture.result.current.list.list.pageNumber).toBe(3);
     expect(fixture.result.current.refresh.isRefreshing).toBe(false);
     expect(notifications.show).toHaveBeenCalledExactlyOnceWith({
       message: '기업 목록을 새로 불러왔어요.',

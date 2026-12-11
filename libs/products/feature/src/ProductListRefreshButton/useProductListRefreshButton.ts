@@ -1,10 +1,9 @@
 'use client';
 
 import { useApolloClient } from '@apollo/client/react';
-import { PausedProductsOnProductListTableDocument } from '@darun/provider-graphql';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useState } from 'react';
-import { AllProductsOnProductListTableDocument } from '../ProductListTable';
+import { AdminProductsOnProductListTableDocument } from '../ProductListTable';
 
 export function useProductListRefreshButton() {
   const apolloClient = useApolloClient();
@@ -15,7 +14,7 @@ export function useProductListRefreshButton() {
     setIsRefreshing(true);
     try {
       const results = await apolloClient.refetchQueries({
-        include: [AllProductsOnProductListTableDocument, PausedProductsOnProductListTableDocument],
+        include: [AdminProductsOnProductListTableDocument],
       });
       const failure = results.find(result => result.error)?.error;
       if (failure) throw failure;

@@ -9,7 +9,7 @@ import { ProductCompanyInfo } from '@darun/products-feature';
 import {
   AdminCompanyDetailOnCompanyDetailDocument,
   AdminCompanyMergeReceiptOnCompanyDetailDocument,
-  AllCompaniesOnAllCompanyListTableDocument,
+  AdminCompaniesOnAllCompanyListTableDocument,
   CompanyCorrectionFieldsFragmentDoc,
   CorrectAdminCompanyOnCompanyDetailDocument,
   makeFragmentData,
@@ -24,6 +24,8 @@ const refreshPage = vi.hoisted(() => vi.fn());
 vi.mock('@darun/utils-router', async importOriginal => ({
   ...(await importOriginal<typeof import('@darun/utils-router')>()),
   useRouter: () => ({ refresh: refreshPage }),
+  useSearchParams: () => new URLSearchParams(),
+  useReplaceSearchParams: () => () => {},
 }));
 
 afterEach(cleanup);
@@ -653,14 +655,19 @@ it('회사 목록과 서비스 운영사 패널을 다시 열면 기존 Apollo �
     startAt: null,
   } as const;
   const newCompany = { ...company, name: '새 회사' };
-  const page = { __typename: 'CompanyPagination', totalCount: 1, totalPages: 1, companies: [company] } as const;
+  const page = (node: typeof company | typeof newCompany) => ({
+    __typename: 'CompanyConnection',
+    totalCount: 1,
+    pageInfo: { __typename: 'PageInfo', endCursor: 'cursor', hasNextPage: false },
+    edges: [{ __typename: 'CompanyEdge', node }],
+  });
   const product = { __typename: 'Product', id: 'product', ownedCompany: company } as const;
   const cache = new InMemoryCache();
   cache.writeQuery({
-    query: AllCompaniesOnAllCompanyListTableDocument,
-    variables: { page: 1 },
+    query: AdminCompaniesOnAllCompanyListTableDocument,
+    variables: { first: 50, after: null },
     data: {
-      allCompanies: { ...page, companies: [company] },
+      adminCompanies: page(company),
     },
   });
   cache.writeQuery({
@@ -679,8 +686,8 @@ it('회사 목록과 서비스 운영사 패널을 다시 열면 기존 Apollo �
           const name = operation.operationName ?? '';
           requests.push(name);
           const data =
-            name === 'AllCompaniesOnAllCompanyListTable'
-              ? { allCompanies: { ...page, companies: [newCompany] } }
+            name === 'AdminCompaniesOnAllCompanyListTable'
+              ? { adminCompanies: page(newCompany) }
               : { tempProductBySlug: { ...product, ownedCompany: newCompany } };
           observer.next({ data });
           observer.complete();
@@ -696,7 +703,7 @@ it('회사 목록과 서비스 운영사 패널을 다시 열면 기존 Apollo �
   try {
     await waitFor(() => expect(screen.getAllByRole('link', { name: '새 회사' })).toHaveLength(2));
     expect(requests).toEqual(
-      expect.arrayContaining(['AllCompaniesOnAllCompanyListTable', 'TempProductBySlugOnProductCompanyInfo'])
+      expect.arrayContaining(['AdminCompaniesOnAllCompanyListTable', 'TempProductBySlugOnProductCompanyInfo'])
     );
   } finally {
     view.unmount();

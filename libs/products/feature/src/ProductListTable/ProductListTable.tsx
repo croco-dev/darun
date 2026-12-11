@@ -1,179 +1,138 @@
 'use client';
 
-import { Button, ChevronLeft, ChevronRight, LogoImage } from '@darun/ui';
-import { AdminPanel, AdminEmptyState, AdminErrorState } from '@darun/ui-admin';
-import { useReactTable, getCoreRowModel, createColumnHelper, flexRender } from '@tanstack/react-table';
-import { useMemo } from 'react';
+import { Chip, LogoImage, cn, focusRingClassName, formatDate } from '@darun/ui';
+import {
+  AdminListBody,
+  AdminListFilter,
+  AdminListPager,
+  AdminListSearch,
+  AdminListSortSelect,
+  AdminListToolbar,
+} from '@darun/ui-admin';
+import { Link } from '@darun/utils-router';
 import { useProductListTable } from './useProductListTable';
 
-type Product = {
-  id: string;
-  logoUrl: string;
-  name: string;
-  summary: string;
-  slug: string;
-};
+const statusOptions = [
+  { value: 'ALL', label: '전체' },
+  { value: 'DRAFT', label: '초안' },
+  { value: 'PUBLISHED', label: '공개' },
+  { value: 'PAUSED', label: '공개 중지' },
+] as const;
 
-const columnHelper = createColumnHelper<Product>();
+const sortOptions = [
+  { value: 'NEWEST', label: '최근 등록순' },
+  { value: 'RECENTLY_UPDATED', label: '최근 수정순' },
+] as const;
 
-const columns = [
-  columnHelper.accessor('name', {
-    header: '서비스',
-    size: 260,
-    cell: info => (
-      <a
-        className="flex min-w-0 items-center gap-3 rounded-md font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        href={`/products/${encodeURIComponent(info.row.original.slug)}`}
-        title={info.getValue()}
-      >
-        <LogoImage
-          src={info.row.original.logoUrl}
-          fallbackSrc="/images/default-product-icon.svg"
-          fallbackLabel={info.getValue()}
-          alt=""
-          aria-hidden
-          width={28}
-          height={28}
-          className="h-7 w-7 shrink-0 rounded-lg object-contain ring-1 ring-inset ring-black/[0.06]"
-        />
-        <span className="truncate">{info.getValue()}</span>
-      </a>
-    ),
-  }),
-  columnHelper.accessor('summary', {
-    header: '요약',
-    cell: info => (
-      <div className="truncate text-muted-foreground" title={info.getValue()}>
-        {info.getValue()}
-      </div>
-    ),
-  }),
-  columnHelper.accessor('slug', {
-    header: '슬러그',
-    size: 170,
-    cell: info => (
-      <div className="truncate font-mono text-xs text-muted-foreground" title={info.getValue()}>
-        {info.getValue()}
-      </div>
-    ),
-  }),
-];
+const headerCell = 'px-4 py-2.5 text-left text-xs font-medium text-muted-foreground';
 
-export function ProductListTable({ pausedOnly = false }: { pausedOnly?: boolean }) {
-  const {
-    error,
-    products,
-    totalCount,
-    hasPreviousPage,
-    hasNextPage,
-    pageCount,
-    isNavigating,
-    loadFirstPage,
-    loadNextPage,
-    loadPreviousPage,
-  } = useProductListTable(pausedOnly);
-
-  const rows = useMemo(() => products.map(product => product.node), [products]);
-  const table = useReactTable({
-    data: rows,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
-
-  if (error) {
-    return <AdminErrorState title="서비스 목록을 불러오지 못했습니다." />;
-  }
-
-  if (products.length === 0) {
-    return (
-      <AdminPanel className="p-8">
-        {pausedOnly && !!totalCount ? (
-          <AdminEmptyState
-            title="현재 페이지에 표시할 서비스가 없습니다."
-            action={
-              <Button type="button" size="sm" onClick={loadFirstPage} disabled={isNavigating}>
-                첫 페이지로
-              </Button>
-            }
-          />
-        ) : pausedOnly ? (
-          <AdminEmptyState title="공개 중지된 서비스가 없습니다." />
-        ) : (
-          <AdminEmptyState title="등록된 서비스가 없습니다." description="새로운 서비스를 추가해보세요." />
-        )}
-      </AdminPanel>
-    );
-  }
+export function ProductListTable() {
+  const { list, products, totalCount, endCursor, hasNextPage, loading, refreshing, error, retry } =
+    useProductListTable();
 
   return (
-    <div className="flex flex-col gap-3">
-      <AdminPanel className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse table-fixed" aria-label="서비스 목록">
-            <thead>
-              {table.getHeaderGroups().map(headerGroup => (
-                <tr key={headerGroup.id}>
-                  {headerGroup.headers.map(header => (
-                    <th
-                      key={header.id}
-                      className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
-                      style={{ width: header.column.columnDef.size }}
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                    </th>
-                  ))}
-                </tr>
-              ))}
-            </thead>
-            <tbody>
-              {table.getRowModel().rows.map(row => (
-                <tr key={row.id} className="border-b border-border transition-colors last:border-b-0 hover:bg-muted/60">
-                  {row.getVisibleCells().map(cell => (
-                    <td key={cell.id} className="px-4 py-2.5 text-sm text-foreground">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </AdminPanel>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <p className="text-sm text-muted-foreground tabular-nums break-words [word-break:keep-all]">
-          총 {totalCount}개의 서비스 중 {products.length > 0 ? pageCount : 0}-
-          {products.length > 0 ? Math.min(totalCount, pageCount + products.length - 1) : 0}
-          번째 항목을 표시하고 있습니다.
-        </p>
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            size="sm"
-            disabled={!hasPreviousPage || isNavigating}
-            onClick={loadPreviousPage}
-          >
-            <span className="inline-flex items-center gap-2 select-none whitespace-nowrap">
-              <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-              이전
-            </span>
-          </Button>
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            size="sm"
-            disabled={!hasNextPage || isNavigating}
-            onClick={loadNextPage}
-          >
-            <span className="inline-flex items-center gap-2 select-none whitespace-nowrap">
-              <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-              다음
-            </span>
-          </Button>
-        </div>
-      </div>
+    <div className="flex min-w-0 flex-col gap-3">
+      <AdminListToolbar>
+        <AdminListSearch value={list.query} onSearch={list.setQuery} label="서비스 이름이나 슬러그로 검색" />
+        <AdminListFilter
+          legend="공개 상태"
+          options={statusOptions}
+          value={list.filter ?? 'ALL'}
+          onChange={list.setFilter}
+        />
+        <AdminListSortSelect options={sortOptions} value={list.sort ?? 'NEWEST'} onChange={list.setSort} />
+      </AdminListToolbar>
+      <AdminListBody
+        noun="서비스"
+        loading={loading}
+        refreshing={refreshing}
+        error={error}
+        onRetry={retry}
+        itemCount={products.length}
+        narrowed={!!list.query || list.filter !== 'ALL'}
+        onClearNarrowing={list.clearSearchAndFilter}
+        pageNumber={list.pageNumber}
+        onFirstPage={list.goFirst}
+        emptyDescription="오른쪽 위 '서비스 추가'로 첫 서비스를 등록해 보세요."
+      >
+        <table className="w-full table-fixed border-collapse" aria-label="서비스 목록">
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className={headerCell}>
+                서비스
+              </th>
+              <th scope="col" className={cn(headerCell, 'hidden md:table-cell')}>
+                요약
+              </th>
+              <th scope="col" className={cn(headerCell, 'hidden w-44 lg:table-cell')}>
+                슬러그
+              </th>
+              <th scope="col" className={cn(headerCell, 'w-32 text-right')}>
+                최근 수정
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {products.map(product => (
+              <tr key={product.id} className="relative border-b border-border last:border-b-0 hover:bg-muted/60">
+                <td className="px-4 py-2.5 text-sm">
+                  <Link
+                    href={`/products/${encodeURIComponent(product.slug)}`}
+                    className={cn(
+                      'flex min-w-0 items-center gap-3 rounded-md font-medium text-foreground after:absolute after:inset-0',
+                      focusRingClassName
+                    )}
+                  >
+                    <LogoImage
+                      src={product.logoUrl}
+                      fallbackSrc="/images/default-product-icon.svg"
+                      fallbackLabel={product.name}
+                      alt=""
+                      aria-hidden
+                      width={28}
+                      height={28}
+                      className="h-7 w-7 shrink-0 rounded-lg object-contain ring-1 ring-inset ring-black/[0.06]"
+                    />
+                    <span className="truncate hover:underline" title={product.name}>
+                      {product.name}
+                    </span>
+                    {!product.publishedAt && (
+                      <Chip color="filledGray" className="shrink-0">
+                        초안
+                      </Chip>
+                    )}
+                  </Link>
+                </td>
+                <td className="hidden px-4 py-2.5 text-sm text-muted-foreground md:table-cell">
+                  <div className="truncate" title={product.summary}>
+                    {product.summary}
+                  </div>
+                </td>
+                <td className="hidden px-4 py-2.5 lg:table-cell">
+                  <div className="truncate font-mono text-xs text-muted-foreground" title={product.slug}>
+                    {product.slug}
+                  </div>
+                </td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-right text-sm tabular-nums text-muted-foreground">
+                  {formatDate(product.updatedAt)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </AdminListBody>
+      {!loading && !error && (
+        <AdminListPager
+          noun="서비스"
+          totalCount={totalCount}
+          pageNumber={list.pageNumber}
+          itemCount={products.length}
+          hasNextPage={hasNextPage}
+          loading={refreshing}
+          onPrevious={list.goPrevious}
+          onNext={() => list.goNext(endCursor)}
+        />
+      )}
     </div>
   );
 }

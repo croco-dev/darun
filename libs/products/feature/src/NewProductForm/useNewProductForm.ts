@@ -4,7 +4,10 @@ import { gql } from '@apollo/client';
 import { useApolloClient, useMutation } from '@apollo/client/react';
 import { getProductInfoLengthError, getProductSlugError } from '@darun/products-domain/info';
 import { parseProductOfficialSite } from '@darun/products-domain/link';
-import { AllProductsOnProductListTableDocument, CreateProductOnNewProductFormDocument } from '@darun/provider-graphql';
+import {
+  AdminProductsOnProductListTableDocument,
+  CreateProductOnNewProductFormDocument,
+} from '@darun/provider-graphql';
 import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
 import { useNavigate } from '@darun/utils-router';
@@ -93,7 +96,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
   const [createProduct, { loading: isCreating }] = useMutation(CreateProductOnNewProductFormDocument, {
     onCompleted: ({ createProduct }) => {
       if (mounted.current && createProduct?.product?.slug) {
-        const queries = [...client.getObservableQueries([AllProductsOnProductListTableDocument])];
+        const queries = [...client.getObservableQueries([AdminProductsOnProductListTableDocument])];
         notifySavedWithRefresh(() => Promise.all(queries.map(query => query.refetch())));
         completedUpload.current = null;
         form.reset();
