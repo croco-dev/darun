@@ -78,7 +78,7 @@ function ProductContentReviewView({
           variant="text"
           color="secondary"
           size="sm"
-          className="shrink-0 px-2 py-1 font-medium text-muted-foreground hover:text-foreground"
+          className="min-h-10 shrink-0 px-2 py-1 font-medium xl:min-h-8 text-muted-foreground hover:text-foreground"
           onClick={() => setOpened(true)}
         >
           검토 기록

@@ -129,7 +129,7 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
     <>
       <button
         type="button"
-        className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-10 cursor-pointer items-center text-xs text-muted-foreground hover:text-foreground xl:min-h-6"
         onClick={() => setOpen(true)}
       >
         영어 번역 확인 및 교정

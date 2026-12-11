@@ -111,7 +111,7 @@ function ProductLinkRow({ link, check, request, onCheck, onEdit }: ProductLinkRo
           size="sm"
           onClick={() => onEdit(link)}
           aria-label={`${label} 정보 수정`}
-          className="gap-1.5 px-2 py-1.5 font-medium"
+          className="min-h-10 gap-1.5 px-2 py-1.5 font-medium xl:min-h-8"
         >
           <Pencil size={14} className="shrink-0" aria-hidden="true" />
           수정

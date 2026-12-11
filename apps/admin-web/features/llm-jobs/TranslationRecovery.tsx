@@ -85,8 +85,27 @@ const jobStatusLabels: Record<string, string> = {
   superseded: '폐기',
 };
 
+type FreshnessRow = NonNullable<Freshness['rows']>[number];
+
+/** A product's own fields read one by one; its features are summarized so they are not mistaken for the product's name or summary. */
+function describeFreshness(entityType: RecoveryTarget['entityType'], rows: ReadonlyArray<FreshnessRow>) {
+  const isFeature = (row: FreshnessRow) => entityType === 'Product' && row.entityType === 'ProductFeature';
+  const own = rows
+    .filter(row => !isFeature(row))
+    .map(row => `${fieldLabels[row.field] ?? row.field} ${freshnessLabels[row.status] ?? row.status}`);
+  const featureRows = rows.filter(isFeature);
+  const features = new Set(featureRows.map(row => row.entityId));
+  const outdated = new Set(featureRows.filter(row => row.status !== 'current').map(row => row.entityId));
+  const summary = features.size
+    ? outdated.size
+      ? `기능 ${features.size}개 중 ${outdated.size}개 확인 필요`
+      : `기능 ${features.size}개 최신`
+    : null;
+  return [...own, ...(summary ? [summary] : [])].join(' · ');
+}
+
 type Freshness = {
-  rows?: ReadonlyArray<{ field: string; status: string }>;
+  rows?: ReadonlyArray<{ entityType?: string; entityId?: string; field: string; status: string }>;
   loading: boolean;
   error: boolean;
 };
@@ -222,9 +241,7 @@ function TranslationRecoveryControls({
     <>
       <p className="break-words text-xs text-muted-foreground" aria-live="polite">
         {freshness.loading && '번역 최신 여부 확인 중...'}
-        {rows
-          .map(row => `${fieldLabels[row.field] ?? row.field} ${freshnessLabels[row.status] ?? row.status}`)
-          .join(' · ')}
+        {describeFreshness(entityType, rows)}
       </p>
       {freshness.error && (
         <p role="alert" className="text-xs text-destructive">

@@ -21,7 +21,9 @@ function ProductPublishControl({ slug, onPublished }: PublishProductButtonProps)
     <section aria-label="서비스 발행" className="rounded-card border border-border bg-background px-4 py-3 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm">
-          <span className="font-medium">아직 발행하지 않은 서비스입니다.</span>{' '}
+          <span className="font-medium">
+            {publish.statusUnknown ? '발행 상태를 확인하지 못했습니다.' : '아직 발행하지 않은 서비스입니다.'}
+          </span>{' '}
           <span className="text-muted-foreground">준비 상태를 확인한 뒤 발행할 수 있습니다.</span>
         </p>
         <Button

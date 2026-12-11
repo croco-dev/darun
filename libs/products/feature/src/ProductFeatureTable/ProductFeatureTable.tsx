@@ -74,7 +74,7 @@ export const ProductFeatureTable = bind(
                       color="secondary"
                       size="sm"
                       aria-label={`${feature.name} 정보 수정`}
-                      className="gap-1.5 px-2 py-1.5 font-medium"
+                      className="min-h-10 gap-1.5 px-2 py-1.5 font-medium xl:min-h-8"
                     >
                       <Pencil size={14} className="shrink-0" aria-hidden="true" />
                       수정
@@ -86,7 +86,7 @@ export const ProductFeatureTable = bind(
                       variant="text"
                       color="secondary"
                       size="sm"
-                      className="px-2 py-1.5 font-medium"
+                      className="min-h-10 px-2 py-1.5 font-medium xl:min-h-8"
                       aria-label={`${feature.name} 복원`}
                       onClick={() =>
                         changeArchive({
@@ -151,7 +151,7 @@ export const ProductFeatureTable = bind(
               color="secondary"
               size="sm"
               aria-pressed={showArchived}
-              className="px-2 py-1 font-medium text-muted-foreground hover:text-foreground"
+              className="min-h-10 px-2 py-1 font-medium text-muted-foreground hover:text-foreground xl:min-h-8"
               onClick={() => setShowArchived(value => !value)}
             >
               {showArchived ? '현재 기능 보기' : `보관된 기능 ${archivedCount}개 보기`}

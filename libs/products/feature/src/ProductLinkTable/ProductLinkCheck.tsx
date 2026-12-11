@@ -77,7 +77,7 @@ export function ProductLinkCheckButton({
         variant="text"
         color="secondary"
         size="sm"
-        className="whitespace-nowrap px-2 py-1.5 font-medium"
+        className="min-h-10 whitespace-nowrap px-2 py-1.5 font-medium xl:min-h-8"
         disabled={checking}
         title="HTTPS 주소의 HEAD 응답을 기록합니다."
         onClick={onCheck}

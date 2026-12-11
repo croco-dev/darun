@@ -27,7 +27,9 @@ export const IndexProductButton = bind(
           <Chip color={search?.color ?? 'filledGray'}>{search?.label ?? `검색 ${syncStatus.searchStatus}`}</Chip>
         )}
         <details className="text-xs" open={syncFailed || Boolean(error) || undefined}>
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">검색 관리</summary>
+          <summary className="flex min-h-10 cursor-pointer items-center text-muted-foreground hover:text-foreground xl:min-h-6">
+            검색 관리
+          </summary>
           <div className="mt-1 space-y-2">
             <div className="flex flex-wrap items-center gap-1">
               <Button

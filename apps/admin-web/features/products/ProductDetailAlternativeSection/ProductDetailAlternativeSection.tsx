@@ -83,7 +83,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
                     type="button"
                     aria-label={`${alt.name} 대안 설명 편집`}
                     onClick={() => setDescriptionTarget({ slug, id: alt.id, name: alt.name })}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 transition hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 motion-reduce:transition-none"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 xl:min-h-8 transition hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 motion-reduce:transition-none"
                   >
                     <span className="text-sm font-medium text-foreground">{alt.name}</span>
                     <Pencil size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -95,7 +95,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
         </AdminSectionBody>
         {data?.tempProductBySlug?.id && !error && (
           <details className="group px-5 pb-4">
-            <summary className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+            <summary className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 text-sm font-medium xl:min-h-8 text-muted-foreground hover:text-foreground">
               <ChevronRight
                 size={16}
                 aria-hidden="true"

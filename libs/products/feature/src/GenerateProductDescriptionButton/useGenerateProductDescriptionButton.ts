@@ -456,7 +456,7 @@ export function useGenerateProductDescriptionButton(
           notifications.show({
             title: '화면 대기 종료',
             message:
-              '작업 실패가 아닙니다. 소개 생성은 백그라운드에서 진행됩니다. 이 주소나 후보 작업 ID로 다시 방문해 주세요.',
+              '작업 실패가 아닙니다. 소개 생성은 백그라운드에서 진행됩니다. 끝나면 이 주소나 LLM 작업 목록의 후보 링크에서 후보를 다시 열 수 있습니다.',
             color: 'blue',
           });
           break;

@@ -30,7 +30,7 @@ export function AdminMoreMenu({ label, children }: { label: string; children: Re
       <summary
         aria-label={label}
         className={cn(
-          'inline-flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground hover:bg-dark-100 hover:text-foreground [&::-webkit-details-marker]:hidden',
+          'inline-flex h-10 w-10 xl:h-9 xl:w-9 cursor-pointer list-none items-center justify-center rounded-lg text-muted-foreground hover:bg-dark-100 hover:text-foreground [&::-webkit-details-marker]:hidden',
           focusRingClassName
         )}
       >
@@ -62,7 +62,7 @@ export function AdminMoreMenuItem({
       type="button"
       {...props}
       className={cn(
-        'flex min-h-9 w-full items-center whitespace-nowrap rounded-md px-3 text-left text-sm hover:bg-dark-100 disabled:cursor-not-allowed disabled:text-dark-400',
+        'flex min-h-10 xl:min-h-9 w-full items-center whitespace-nowrap rounded-md px-3 text-left text-sm hover:bg-dark-100 disabled:cursor-not-allowed disabled:text-dark-400',
         tone === 'danger' ? 'text-destructive' : 'text-foreground',
         focusRingClassName,
         className

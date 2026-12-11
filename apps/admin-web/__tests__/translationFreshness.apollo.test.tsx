@@ -360,7 +360,7 @@ it('refreshes the parent aggregate after a feature edit', async () => {
   fireEvent.change(screen.getByLabelText('요약 (summary)'), { target: { value: 'Updated feature summary' } });
   save();
   await screen.findByRole('listitem', { name: /Updated feature summary/ });
-  await waitFor(() => expect(productStatuses().textContent).toContain('이름 최신 · 요약 이전 원문'));
+  await waitFor(() => expect(productStatuses().textContent).toContain('기능 2개 중 1개 확인 필요'));
   expect(fixture.reads).toEqual(['product-a']);
   expect(fixture.writes).toEqual(['UpdateProductFeatureOnEditProductFeatureItem']);
 });

@@ -177,7 +177,7 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
         color="secondary"
         type="button"
         size="sm"
-        className="-ml-2 px-2 py-1 font-medium text-muted-foreground hover:text-foreground"
+        className="-ml-2 min-h-10 px-2 py-1 font-medium xl:min-h-8 text-muted-foreground hover:text-foreground"
         aria-expanded={active}
         aria-controls={sectionId}
         onClick={() => setActive(value => !value)}

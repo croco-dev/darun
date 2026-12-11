@@ -210,7 +210,7 @@ type ScreenshotOrderDraft = {
 };
 
 const screenshotIconButtonClass =
-  'inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-dark-100 hover:text-foreground disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60';
+  'inline-flex h-10 w-10 xl:h-9 xl:w-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-dark-100 hover:text-foreground disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60';
 
 const orderControlClass =
   'inline-flex min-h-8 items-center justify-center gap-1 rounded px-2 text-dark-700 hover:bg-surface-200 aria-disabled:opacity-40 focus-visible:outline-offset-2';
@@ -591,7 +591,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const [orderFailure, setOrderFailure] = useState<{ draft: ScreenshotOrderDraft; conflict: boolean } | null>(null);
   const [savingOrder, setSavingOrder] = useState(false);
   const [unreadGalleryProductId, setUnreadGalleryProductId] = useState<string | null>(null);
-  const moveFocus = useRef<HTMLButtonElement | null>(null);
+  const moveFocus = useRef<HTMLElement | null>(null);
   const restoreReplacementFocus = useRef<{ id: string; slug: string } | null>(null);
   const galleryRef = useRef<HTMLOListElement>(null);
   const addScreenshotId = useId();
@@ -779,7 +779,9 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   const moveScreenshot = (from: number, to: number, button: HTMLButtonElement) => {
     if (!product?.id || orderControlsDisabled || to < 0 || to >= displayedScreenshots.length) return;
     if (from === to && displayedScreenshots[to].id === coverId) return;
-    if (document.activeElement === button) moveFocus.current = button;
+    // A closed menu hides its items, so focus returns to the menu trigger instead.
+    if (document.activeElement === button)
+      moveFocus.current = button.closest('details')?.querySelector('summary') ?? button;
     const rows = [...displayedScreenshots];
     const [moved] = rows.splice(from, 1);
     rows.splice(to, 0, moved);

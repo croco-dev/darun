@@ -7,25 +7,20 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 export const detailSectionHeaderClassName = 'border-b-0 pt-4 pb-0';
 
 /** Rail actions stay quieter than the values they edit. */
-export const railActionClassName = 'px-2 py-1 font-medium text-muted-foreground hover:text-foreground';
+export const railActionClassName =
+  'min-h-10 px-2 py-1 font-medium text-muted-foreground hover:text-foreground xl:min-h-8';
 
 export function DetailRailSection({
   title,
   action,
-  id,
   children,
 }: {
   title: string;
   action?: ReactNode;
-  id?: string;
   children: ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      tabIndex={id ? -1 : undefined}
-      className="scroll-mt-16 px-4 py-3.5 focus:outline-none xl:scroll-mt-5"
-    >
+    <section className="px-4 py-3.5">
       <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-foreground">{title}</h2>
         {action}
@@ -35,6 +30,7 @@ export function DetailRailSection({
   );
 }
 
+/** px; the collapsed frame below uses the same height as `max-h-56`. */
 const collapsedHeight = 224;
 
 /** Long content shows its first lines so the sections after it stay within reach. */
@@ -54,9 +50,8 @@ export function CollapsibleBlock({ children, label }: { children: ReactNode; lab
   return (
     <div>
       <div
-        style={expanded ? undefined : { maxHeight: collapsedHeight }}
         className={cn(
-          !expanded && 'overflow-hidden',
+          !expanded && 'max-h-56 overflow-hidden',
           clipped && '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]'
         )}
       >
@@ -67,7 +62,10 @@ export function CollapsibleBlock({ children, label }: { children: ReactNode; lab
           type="button"
           aria-expanded={expanded}
           aria-label={`${label} ${expanded ? '접기' : '전체 보기'}`}
-          className={cn('mt-1 text-sm font-medium text-foreground underline underline-offset-4', focusRingClassName)}
+          className={cn(
+            'mt-1 inline-flex min-h-10 items-center text-sm font-medium text-foreground underline underline-offset-4 xl:min-h-8',
+            focusRingClassName
+          )}
           onClick={() => setExpanded(value => !value)}
         >
           {expanded ? '접기' : '전체 보기'}
