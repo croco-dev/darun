@@ -2,12 +2,12 @@
 
 import { EditProductFeatureItem, ProductFeatureTable, type ProductFeatureArchiveTarget } from '@darun/products-feature';
 import { Button } from '@darun/ui';
-import { AdminModal, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
-import { TranslationRecovery } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import {
   ComparisonDictionaryDialog,
   FeatureComparisonLinkDialog,
@@ -39,20 +39,12 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
 
   return (
     <>
-      <AdminPanel>
+      <div>
         <AdminSectionHeader
           title="기능"
+          className={detailSectionHeaderClassName}
           rightSide={
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button
-                type="button"
-                variant="contained"
-                color="secondary"
-                size="sm"
-                onClick={() => setDictionaryOpened(true)}
-              >
-                비교 기준 사전
-              </Button>
+            <div className="flex flex-wrap items-center justify-end gap-1">
               <Button
                 as={Link}
                 href={`/products/${encodeURIComponent(slug)}/features/new`}
@@ -62,6 +54,9 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
               >
                 <span className="whitespace-nowrap">새 기능 추가</span>
               </Button>
+              <AdminMoreMenu label="기능 도구 더보기">
+                <AdminMoreMenuItem onClick={() => setDictionaryOpened(true)}>비교 기준 사전</AdminMoreMenuItem>
+              </AdminMoreMenu>
             </div>
           }
         />
@@ -72,12 +67,9 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
             editScreenshots={setScreenshotFeatureId}
             editComparison={setComparisonTarget}
             changeArchive={setArchiveTarget}
-            translationAction={id => (
-              <TranslationRecovery compact entityType="ProductFeature" entityId={id} fields={['name', 'summary']} />
-            )}
           />
         </AdminSectionBody>
-      </AdminPanel>
+      </div>
       <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="기능 정보 수정">
         {isEditModalOpened && editTarget ? (
           <EditProductFeatureItem

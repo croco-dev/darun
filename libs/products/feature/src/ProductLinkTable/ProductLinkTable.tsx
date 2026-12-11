@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import type { EditProductLinkItemFragment } from '@darun/provider-graphql';
 import { Button, Chip, cn, Globe, Link2, Pencil } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
+import { AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
 import { useState } from 'react';
 import { EditProductLinkItem } from '../EditProductLinkItem';
@@ -67,73 +67,63 @@ function ProductLinkRow({ link, check, request, onCheck, onEdit }: ProductLinkRo
   const roleLabel = link.role ? productLinkRoleLabels[link.role].ko : '미분류';
   const iconSrc = getProductLinkIconSource(link.iconUrl);
   return (
-    <tr className="border-b border-dark-200 hover:bg-surface-100 transition last:border-b-0">
-      <td className="hidden border-r border-dark-200 px-4 py-3 sm:table-cell">
-        <div className="flex justify-center">
-          <div
-            className={cn(
-              'flex items-center justify-center rounded-xl p-2 text-center h-10 w-10 shrink-0 border',
-              link.isPrimary ? 'bg-black border-black text-white' : 'bg-white border-dark-200 text-dark-800'
-            )}
-          >
-            <LinkIcon key={iconSrc} src={iconSrc} role={link.role} isPrimary={link.isPrimary} />
-          </div>
+    <li className="flex items-start gap-3 px-5 py-2.5 transition-colors hover:bg-surface-100 motion-reduce:transition-none">
+      <div
+        className={cn(
+          'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border p-1.5',
+          link.isPrimary ? 'border-black bg-black text-white' : 'border-dark-200 bg-white text-dark-800'
+        )}
+      >
+        <LinkIcon key={iconSrc} src={iconSrc} role={link.role} isPrimary={link.isPrimary} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="truncate font-medium text-foreground" title={label}>
+            {label}
+          </span>
+          {label !== roleLabel && <span className="shrink-0 text-xs text-muted-foreground">{roleLabel}</span>}
+          {link.isPrimary && <Chip color="filledDark">대표 링크</Chip>}
         </div>
-      </td>
-      <td className="border-r border-dark-200 px-2 py-3 sm:px-4">
-        <div className="truncate text-sm font-medium text-dark-900" title={label}>
-          {label}
-        </div>
-        {label !== roleLabel && <div className="text-xs text-dark-500">{roleLabel}</div>}
-        {link.isPrimary && <div className="text-xs font-semibold text-foreground sm:hidden">대표 링크</div>}
-      </td>
-      <td className="border-r border-dark-200 px-2 py-3 sm:px-4">
-        <div className="truncate text-sm text-dark-900">
+        <div className="truncate text-sm">
           {link.link?.startsWith('http://') || link.link?.startsWith('https://') ? (
             <a
               href={link.link}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-info underline-offset-2 hover:underline hover:text-foreground"
-              title={`${link.displayLink} (${link.link})`}
+              className="text-info underline-offset-2 hover:text-foreground hover:underline"
+              title={link.link}
             >
-              {link.displayLink} ({link.link})
+              {link.displayLink || link.link}
             </a>
           ) : (
-            <span className="text-dark-500" title={link.link}>
+            <span className="text-muted-foreground" title={link.link}>
               {link.displayLink || link.link || '-'}
             </span>
           )}
         </div>
         <ProductLinkCheckResult check={check} url={link.link} />
-      </td>
-      <td className="hidden border-r border-dark-200 px-4 py-3 text-center sm:table-cell">
-        {link.isPrimary ? <Chip color="filledDark">대표 링크</Chip> : <Chip color="outlineGray">일반</Chip>}
-      </td>
-      <td className="px-1 py-3 sm:px-4">
-        <div className="flex flex-col gap-1">
-          <Button
-            type="button"
-            variant="text"
-            color="secondary"
-            size="sm"
-            onClick={() => onEdit(link)}
-            className="w-full whitespace-nowrap px-1"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
-              정보 수정
-            </span>
-          </Button>
-          <ProductLinkCheckButton
-            label={label}
-            checking={request === 'pending' || check?.state === 'InProgress'}
-            failed={request === 'failed'}
-            onCheck={() => onCheck(link.id)}
-          />
-        </div>
-      </td>
-    </tr>
+      </div>
+      <div className="flex shrink-0 items-start gap-0.5">
+        <Button
+          type="button"
+          variant="text"
+          color="secondary"
+          size="sm"
+          onClick={() => onEdit(link)}
+          aria-label={`${label} 정보 수정`}
+          className="gap-1.5 px-2 py-1.5 font-medium"
+        >
+          <Pencil size={14} className="shrink-0" aria-hidden="true" />
+          수정
+        </Button>
+        <ProductLinkCheckButton
+          label={label}
+          checking={request === 'pending' || check?.state === 'InProgress'}
+          failed={request === 'failed'}
+          onCheck={() => onCheck(link.id)}
+        />
+      </div>
+    </li>
   );
 }
 
@@ -179,11 +169,11 @@ function ProductLinkRows({
   }
 
   if (!links || links.length === 0) {
-    return <AdminEmptyState title="등록된 링크가 없습니다." description="우측 상단 버튼으로 등록해보세요." />;
+    return <p className="px-5 pb-4 text-sm text-muted-foreground">등록된 링크가 없습니다.</p>;
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div className="pb-2">
       {checksError && (
         <div className="flex items-center gap-2 px-4 py-2 text-sm" role="status">
           링크 점검 기록을 불러오지 못했습니다.
@@ -192,39 +182,18 @@ function ProductLinkRows({
           </Button>
         </div>
       )}
-      <table className="w-full border-collapse table-fixed" aria-label="링크 목록">
-        <thead className="bg-surface-100 text-left text-dark-900">
-          <tr>
-            <th className="hidden w-[80px] border-b border-r border-dark-200 px-4 py-3 text-center text-sm font-medium text-dark-900 sm:table-cell">
-              아이콘
-            </th>
-            <th className="w-[30%] border-b border-r border-dark-200 px-2 py-3 text-sm font-medium text-dark-900 sm:w-[150px] sm:px-4">
-              이름
-            </th>
-            <th className="border-b border-r border-dark-200 px-2 py-3 text-sm font-medium text-dark-900 sm:px-4">
-              링크
-            </th>
-            <th className="hidden w-[120px] border-b border-r border-dark-200 px-4 py-3 text-center text-sm font-medium text-dark-900 sm:table-cell">
-              대표 링크
-            </th>
-            <th className="w-[108px] border-b border-dark-200 px-2 py-3 text-sm font-medium text-dark-900 sm:w-[120px] sm:px-4">
-              <span className="sr-only">수정 및 점검</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="bg-white">
-          {links.map(link => (
-            <ProductLinkRow
-              key={link.id}
-              link={link}
-              check={checks?.find(check => check.linkId === link.id)}
-              request={requests[link.id]}
-              onCheck={checkLink}
-              onEdit={editLink}
-            />
-          ))}
-        </tbody>
-      </table>
+      <ul aria-label="링크 목록">
+        {links.map(link => (
+          <ProductLinkRow
+            key={link.id}
+            link={link}
+            check={checks?.find(check => check.linkId === link.id)}
+            request={requests[link.id]}
+            onCheck={checkLink}
+            onEdit={editLink}
+          />
+        ))}
+      </ul>
     </div>
   );
 }

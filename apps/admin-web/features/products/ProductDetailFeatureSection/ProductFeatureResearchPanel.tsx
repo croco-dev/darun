@@ -5,7 +5,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
 import { Button, ChevronRight } from '@darun/ui';
-import { AdminField, AdminInput, AdminPanel, AdminSectionBody, AdminSectionHeader } from '@darun/ui-admin';
+import { AdminField, AdminInput, AdminSectionBody } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
@@ -517,89 +517,86 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
   const officialUrl = url ?? job?.officialUrl ?? '';
   const busy = startState.loading || applying;
   return (
-    <AdminPanel>
-      <AdminSectionHeader title="기능 재조사" />
-      <AdminSectionBody className="grid gap-5">
-        {loading && !workspace && <p role="status">조사 내역을 불러오는 중입니다.</p>}
-        {error && (
-          <div className="flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-sm text-destructive">
-              기능 재조사 내역을 불러오지 못했습니다.
-            </p>
-            <Button
-              variant="contained"
-              color="secondary"
-              type="button"
-              size="sm"
-              disabled={busy || loading}
-              onClick={() => void reloadWorkspace()}
-            >
-              다시 불러오기
-            </Button>
-          </div>
-        )}
-        {workspace && (
-          <>
-            <details className="group" open={job?.status === 'failed' || undefined}>
-              <summary className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md text-sm font-medium text-foreground hover:text-muted-foreground">
-                <ChevronRight
-                  size={16}
-                  aria-hidden="true"
-                  className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
-                />
-                공식 사이트 주소로 기능 다시 조사하기
-              </summary>
-              <form
-                onSubmit={event => void startResearch(event, workspace.productId, officialUrl)}
-                className="mt-2 grid max-w-2xl gap-2"
-              >
-                <AdminField label="확인한 공식 사이트 주소">
-                  <AdminInput type="url" required value={officialUrl} onChange={event => setUrl(event.target.value)} />
-                </AdminField>
-                <div>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    variant="contained"
-                    color="primary"
-                    disabled={busy || comparing || Boolean(error)}
-                  >
-                    {startState.loading ? '요청 중' : '기능 재조사 요청'}
-                  </Button>
-                </div>
-              </form>
-            </details>
-            {comparing && <p role="status">기능을 조사하고 있습니다.</p>}
-            {job?.status === 'failed' && (
-              <p role="alert" className="text-sm text-destructive">
-                조사를 완료하지 못했습니다. 공식 주소를 확인한 뒤 다시 요청할 수 있습니다.
-              </p>
-            )}
-            {job?.status === 'completed' && !workspace.canApply && !applied && feedback?.text !== staleMessage && (
-              <p role="alert" className="text-sm text-warning">
-                {staleMessage}
-              </p>
-            )}
-            {job?.status === 'completed' && !applied && (
-              <FeatureComparison
-                key={job.id}
-                slug={slug}
-                job={job}
-                features={workspace.features}
-                canApply={workspace.canApply && !error}
-                busy={busy}
-                onApply={selections => void applySelections(selections)}
+    <AdminSectionBody className="grid gap-5 pt-0">
+      {loading && !workspace && <p role="status">조사 내역을 불러오는 중입니다.</p>}
+      {error && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">
+            기능 재조사 내역을 불러오지 못했습니다.
+          </p>
+          <Button
+            variant="contained"
+            color="secondary"
+            type="button"
+            size="sm"
+            disabled={busy || loading}
+            onClick={() => void reloadWorkspace()}
+          >
+            다시 불러오기
+          </Button>
+        </div>
+      )}
+      {workspace && (
+        <>
+          <details className="group" open={job?.status === 'failed' || undefined}>
+            <summary className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md text-sm font-medium text-foreground hover:text-muted-foreground">
+              <ChevronRight
+                size={16}
+                aria-hidden="true"
+                className="shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
               />
-            )}
-            <HeldResearchFeatures
-              features={job?.result?.heldFeatures}
-              sources={new Map(job?.result?.sources.map(source => [source.id, source]))}
+              공식 사이트 주소로 기능 다시 조사하기
+            </summary>
+            <form
+              onSubmit={event => void startResearch(event, workspace.productId, officialUrl)}
+              className="mt-2 grid max-w-2xl gap-2"
+            >
+              <AdminField label="확인한 공식 사이트 주소">
+                <AdminInput type="url" required value={officialUrl} onChange={event => setUrl(event.target.value)} />
+              </AdminField>
+              <div>
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="contained"
+                  color="primary"
+                  disabled={busy || comparing || Boolean(error)}
+                >
+                  {startState.loading ? '요청 중' : '기능 재조사 요청'}
+                </Button>
+              </div>
+            </form>
+          </details>
+          {comparing && <p role="status">기능을 조사하고 있습니다.</p>}
+          {job?.status === 'failed' && (
+            <p role="alert" className="text-sm text-destructive">
+              조사를 완료하지 못했습니다. 공식 주소를 확인한 뒤 다시 요청할 수 있습니다.
+            </p>
+          )}
+          {job?.status === 'completed' && !workspace.canApply && !applied && feedback?.text !== staleMessage && (
+            <p role="alert" className="text-sm text-warning">
+              {staleMessage}
+            </p>
+          )}
+          {job?.status === 'completed' && !applied && (
+            <FeatureComparison
+              key={job.id}
+              slug={slug}
+              job={job}
+              features={workspace.features}
+              canApply={workspace.canApply && !error}
+              busy={busy}
+              onApply={selections => void applySelections(selections)}
             />
-            {workspace.latestApplied && <AppliedEvidence applied={workspace.latestApplied} />}
-          </>
-        )}
-        {feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.text}</p>}
-      </AdminSectionBody>
-    </AdminPanel>
+          )}
+          <HeldResearchFeatures
+            features={job?.result?.heldFeatures}
+            sources={new Map(job?.result?.sources.map(source => [source.id, source]))}
+          />
+          {workspace.latestApplied && <AppliedEvidence applied={workspace.latestApplied} />}
+        </>
+      )}
+      {feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.text}</p>}
+    </AdminSectionBody>
   );
 }

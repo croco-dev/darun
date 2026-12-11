@@ -85,7 +85,7 @@ describe('Admin RSC Pages', () => {
     });
     expect(React.isValidElement(element)).toBe(true);
     expect(element.props.title).toBe('테스트 서비스');
-    expect(element.props.description).toBe('서비스 상세');
+    expect(element.props.description).toBe('한 줄 소개가 없습니다. · test-product');
     expect(element.props.backHref).toBe('/products');
     // The detail query is admin-only, so the lookup must send the signed-in admin's token.
     expect(vi.mocked(getClient).mock.calls.every(([options]) => !options?.static)).toBe(true);

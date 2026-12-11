@@ -1,9 +1,9 @@
 'use client';
 
 import { Button, buttonVariants } from '@darun/ui';
-import { AdminPanel, AdminSectionBody, AdminSectionHeader } from '@darun/ui-admin';
+import { AdminModal } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
-import { useState, type FormEvent } from 'react';
+import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { SavedProductDescription } from '../ProductDescription/ProductDescription';
 import { ReviewStatus } from './ReviewStatus';
 import { useProductContentReview, type Draft, type Snapshot } from './useProductContentReview';
@@ -13,6 +13,11 @@ const reviewTime = new Intl.DateTimeFormat('ko-KR', {
   timeStyle: 'short',
   timeZone: 'Asia/Seoul',
 });
+
+/** The review list links here; arriving through it opens the review dialog directly. */
+export const contentReviewAnchor = 'product-content-review';
+
+const subscribeToNothing = () => () => {};
 
 export function ProductContentReviewPanel({ slug }: { slug: string }) {
   return <ProductContentReview key={slug} slug={slug} />;
@@ -45,20 +50,43 @@ function ProductContentReviewView({
   retryHistory,
   cancel,
 }: ReturnType<typeof useProductContentReview>) {
+  const arrivedForReview = useSyncExternalStore(
+    subscribeToNothing,
+    () => window.location.hash === `#${contentReviewAnchor}`,
+    () => false
+  );
+  const [choice, setChoice] = useState<'arrival' | 'open' | 'closed'>('arrival');
+  const opened = choice === 'open' || (choice === 'arrival' && arrivedForReview);
+  const setOpened = (value: boolean) => setChoice(value ? 'open' : 'closed');
+  const status = (
+    <p role="status" className="text-sm">
+      {loading || statusNeedsRefresh ? (
+        '검토 상태 확인 중…'
+      ) : product ? (
+        <ReviewStatus status={product.status} due={product.due} />
+      ) : (
+        '검토 상태를 불러오지 못했습니다.'
+      )}
+    </p>
+  );
   return (
-    <AdminPanel>
-      <AdminSectionHeader title="소개·기능 검토" />
-      <AdminSectionBody>
+    <>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        {status}
+        <Button
+          type="button"
+          variant="text"
+          color="secondary"
+          size="sm"
+          className="shrink-0 px-2 py-1 font-medium text-muted-foreground hover:text-foreground"
+          onClick={() => setOpened(true)}
+        >
+          검토 기록
+        </Button>
+      </div>
+      <AdminModal opened={opened} onClose={() => setOpened(false)} title="소개·기능 검토" maxWidth="max-w-3xl">
         <div className="flex flex-wrap items-center gap-3">
-          <p role="status">
-            {loading || statusNeedsRefresh ? (
-              '검토 상태 확인 중…'
-            ) : product ? (
-              <ReviewStatus status={product.status} due={product.due} />
-            ) : (
-              '검토 상태를 불러오지 못했습니다.'
-            )}
-          </p>
+          {status}
           {error && (
             <Button
               type="button"
@@ -164,8 +192,8 @@ function ProductContentReviewView({
             )}
           </div>
         </section>
-      </AdminSectionBody>
-    </AdminPanel>
+      </AdminModal>
+    </>
   );
 }
 

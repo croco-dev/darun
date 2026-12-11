@@ -8,16 +8,10 @@ import {
   UpdateProductCategoriesOnProductDetailCategorySectionDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import {
-  AdminEmptyState,
-  AdminErrorState,
-  AdminLoadingState,
-  AdminPanel,
-  AdminSectionBody,
-  AdminSectionHeader,
-} from '@darun/ui-admin';
+import { AdminEmptyState, AdminErrorState, AdminLoadingState } from '@darun/ui-admin';
 import { useEffect, useRef, useState } from 'react';
 import { refreshProductAlternativeManagement } from './ProductDetailAlternativeSection/refreshProductAlternativeManagement';
+import { DetailRailSection, railActionClassName } from './ProductDetailLayout';
 
 gql`
   query AdminProductCategorySelectionOnProductDetailCategorySection($slug: String!) {
@@ -173,173 +167,173 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
   }
 
   return (
-    <AdminPanel>
-      <AdminSectionHeader
-        title="카테고리"
-        rightSide={
-          !draft && (
-            <div ref={editAction}>
-              <Button
-                type="button"
-                variant="contained"
-                color="secondary"
-                size="sm"
-                disabled={loading || refreshing || !!error || !selection}
-                onClick={() => {
-                  if (!selection) return;
-                  setDraft({
-                    productId: selection.productId,
-                    expectedCategoryIds: selection.categoryIds,
-                    categoryIds: current,
-                  });
-                  setSaved(false);
-                  if (!conflict) setSaveError('');
-                }}
-              >
-                카테고리 편집
-              </Button>
-            </div>
-          )
-        }
-      />
-      <AdminSectionBody>
-        <div className="space-y-4">
-          {error && (!conflict || !draft) && (
-            <AdminErrorState
-              error={error}
-              action={
-                <div ref={retryAction}>
-                  <Button
-                    variant="contained"
-                    color="secondary"
-                    type="button"
-                    size="sm"
-                    disabled={refreshing}
-                    onClick={() => {
-                      if (conflict) void refreshSelection();
-                      else void refetch().catch(() => undefined);
-                    }}
-                  >
-                    다시 시도
-                  </Button>
-                </div>
-              }
-            />
-          )}
-          {loading && <AdminLoadingState title="카테고리를 불러오는 중..." />}
-          {!selection && !loading && !error && <AdminEmptyState title="상품을 찾을 수 없습니다." />}
-          {selection && (
-            <div className="space-y-2">
-              <p ref={currentHeading} tabIndex={-1} className="text-sm font-medium">
-                {conflict ? '마지막으로 확인한 카테고리' : '현재 연결된 카테고리'}
-              </p>
-              {current.size ? (
-                <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                  {[...current].map(id => {
-                    const category = byId.get(id);
-                    return (
-                      <li key={id} className="break-all">
-                        {category ? (
-                          <a
-                            className="underline underline-offset-4"
-                            href={`https://darun.io/ko/categories/${encodeURIComponent(category.slug)}`}
-                          >
-                            {category.labelKo}
-                          </a>
-                        ) : (
-                          label(id)
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <p className="text-sm text-dark-500">연결된 카테고리가 없습니다.</p>
-              )}
-            </div>
-          )}
-          {draftIds && (
-            <form
-              className="space-y-3"
-              onSubmit={event => {
-                event.preventDefault();
-                void save();
+    <DetailRailSection
+      title="카테고리"
+      action={
+        !draft && (
+          <div ref={editAction}>
+            <Button
+              type="button"
+              variant="text"
+              color="secondary"
+              size="sm"
+              aria-label="카테고리 편집"
+              className={railActionClassName}
+              disabled={loading || refreshing || !!error || !selection}
+              onClick={() => {
+                if (!selection) return;
+                setDraft({
+                  productId: selection.productId,
+                  expectedCategoryIds: selection.categoryIds,
+                  categoryIds: current,
+                });
+                setSaved(false);
+                if (!conflict) setSaveError('');
               }}
             >
-              <fieldset
-                ref={categoryFields}
-                tabIndex={-1}
-                className="space-y-2"
-                disabled={saving || refreshing || loading || !!error}
-              >
-                <legend className="text-sm font-medium">카테고리 선택</legend>
-                <div className="grid max-w-lg gap-2 sm:grid-cols-2">
-                  {categories.map(category => (
-                    <label key={category.id} className="flex items-start gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        className="shrink-0"
-                        checked={draftIds.has(category.id)}
-                        onChange={event => toggle(category.id, event.target.checked)}
-                      />
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{category.labelKo}</span>
-                    </label>
-                  ))}
-                  {missing.map(id => (
-                    <label key={id} className="flex items-start gap-2 break-all text-sm">
-                      <input type="checkbox" checked onChange={() => toggle(id, false)} />
-                      {label(id)}
-                    </label>
-                  ))}
-                </div>
-                {categories.length === 0 && <p className="text-sm text-dark-500">선택 가능한 카테고리가 없습니다.</p>}
-              </fieldset>
-              <div className="space-y-1 text-sm">
-                <p className="font-medium">저장 후 카테고리</p>
-                <p className="break-words">
-                  {draftIds.size ? [...draftIds].map(label).join(', ') : '연결된 카테고리 없음'}
-                </p>
-              </div>
-              {missing.length > 0 && (
-                <output className="block text-sm">선택할 수 없는 카테고리를 해제해 주세요.</output>
-              )}
-              {saveError && (
-                <p className="text-sm text-destructive" role="alert">
-                  {saveError}
-                </p>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {conflict && (
-                  <Button
-                    variant="contained"
-                    color="secondary"
-                    type="button"
-                    size="sm"
-                    disabled={saving || refreshing}
-                    onClick={() => void refreshSelection()}
-                  >
-                    {refreshing ? '불러오는 중…' : '최신 카테고리 불러오기'}
-                  </Button>
-                )}
-                <Button type="submit" variant="contained" color="primary" size="sm" disabled={!canSave}>
-                  {saving ? '저장 중…' : '카테고리 저장'}
-                </Button>
+              편집
+            </Button>
+          </div>
+        )
+      }
+    >
+      <div className="space-y-4">
+        {error && (!conflict || !draft) && (
+          <AdminErrorState
+            error={error}
+            action={
+              <div ref={retryAction}>
                 <Button
-                  type="button"
-                  variant="base"
+                  variant="contained"
                   color="secondary"
+                  type="button"
+                  size="sm"
+                  disabled={refreshing}
+                  onClick={() => {
+                    if (conflict) void refreshSelection();
+                    else void refetch().catch(() => undefined);
+                  }}
+                >
+                  다시 시도
+                </Button>
+              </div>
+            }
+          />
+        )}
+        {loading && <AdminLoadingState title="카테고리를 불러오는 중..." />}
+        {!selection && !loading && !error && <AdminEmptyState title="상품을 찾을 수 없습니다." />}
+        {selection && (
+          <div className="space-y-2">
+            <p ref={currentHeading} tabIndex={-1} className={conflict ? 'text-sm font-medium' : 'sr-only'}>
+              {conflict ? '마지막으로 확인한 카테고리' : '현재 연결된 카테고리'}
+            </p>
+            {current.size ? (
+              <ul className="flex flex-wrap gap-1 text-xs">
+                {[...current].map(id => {
+                  const category = byId.get(id);
+                  return (
+                    <li
+                      key={id}
+                      className="break-all rounded-md bg-surface-100 px-2 py-0.5 font-semibold text-dark-700"
+                    >
+                      {category ? (
+                        <a
+                          className="hover:underline underline-offset-2"
+                          href={`https://darun.io/ko/categories/${encodeURIComponent(category.slug)}`}
+                        >
+                          {category.labelKo}
+                        </a>
+                      ) : (
+                        label(id)
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">연결된 카테고리가 없습니다.</p>
+            )}
+          </div>
+        )}
+        {draftIds && (
+          <form
+            className="space-y-3"
+            onSubmit={event => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <fieldset
+              ref={categoryFields}
+              tabIndex={-1}
+              className="space-y-2"
+              disabled={saving || refreshing || loading || !!error}
+            >
+              <legend className="text-sm font-medium">카테고리 선택</legend>
+              <div className="grid gap-2">
+                {categories.map(category => (
+                  <label key={category.id} className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="shrink-0"
+                      checked={draftIds.has(category.id)}
+                      onChange={event => toggle(category.id, event.target.checked)}
+                    />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{category.labelKo}</span>
+                  </label>
+                ))}
+                {missing.map(id => (
+                  <label key={id} className="flex items-start gap-2 break-all text-sm">
+                    <input type="checkbox" checked onChange={() => toggle(id, false)} />
+                    {label(id)}
+                  </label>
+                ))}
+              </div>
+              {categories.length === 0 && <p className="text-sm text-dark-500">선택 가능한 카테고리가 없습니다.</p>}
+            </fieldset>
+            <div className="space-y-1 text-sm">
+              <p className="font-medium">저장 후 카테고리</p>
+              <p className="break-words">
+                {draftIds.size ? [...draftIds].map(label).join(', ') : '연결된 카테고리 없음'}
+              </p>
+            </div>
+            {missing.length > 0 && <output className="block text-sm">선택할 수 없는 카테고리를 해제해 주세요.</output>}
+            {saveError && (
+              <p className="text-sm text-destructive" role="alert">
+                {saveError}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {conflict && (
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  type="button"
                   size="sm"
                   disabled={saving || refreshing}
-                  onClick={() => setDraft(null)}
+                  onClick={() => void refreshSelection()}
                 >
-                  취소
+                  {refreshing ? '불러오는 중…' : '최신 카테고리 불러오기'}
                 </Button>
-              </div>
-            </form>
-          )}
-          {saved && <output className="block text-sm">카테고리를 저장했습니다.</output>}
-        </div>
-      </AdminSectionBody>
-    </AdminPanel>
+              )}
+              <Button type="submit" variant="contained" color="primary" size="sm" disabled={!canSave}>
+                {saving ? '저장 중…' : '카테고리 저장'}
+              </Button>
+              <Button
+                type="button"
+                variant="base"
+                color="secondary"
+                size="sm"
+                disabled={saving || refreshing}
+                onClick={() => setDraft(null)}
+              >
+                취소
+              </Button>
+            </div>
+          </form>
+        )}
+        {saved && <output className="block text-sm">카테고리를 저장했습니다.</output>}
+      </div>
+    </DetailRailSection>
   );
 }

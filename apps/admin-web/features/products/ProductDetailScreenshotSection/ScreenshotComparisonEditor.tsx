@@ -171,12 +171,13 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
   }
 
   return (
-    <div className="mb-4 rounded-lg border border-dark-150 p-4">
+    <div className={active ? 'mb-4 rounded-lg border border-dark-150 p-4' : '-mt-2 mb-2'}>
       <Button
-        variant="contained"
+        variant="text"
         color="secondary"
         type="button"
         size="sm"
+        className="-ml-2 px-2 py-1 font-medium text-muted-foreground hover:text-foreground"
         aria-expanded={active}
         aria-controls={sectionId}
         onClick={() => setActive(value => !value)}

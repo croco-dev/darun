@@ -168,15 +168,19 @@ export function ProductVisibilityControl({
   }
 
   return (
-    <section className="border-t border-dark-200 px-5 py-3 text-sm" aria-label="상품 공개 상태">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p>
-          <strong>{visibility.publishedAt ? (visibility.paused ? '공개 중지' : '공개 중') : '미발행'}</strong>
-          {visibility.pauseReason && <span className="ml-2 break-words">{visibility.pauseReason}</span>}
+    <section className="text-sm" aria-label="상품 공개 상태">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <p className="pt-0.5">
+          <strong className={visibility.paused ? 'text-destructive' : undefined}>
+            {visibility.publishedAt ? (visibility.paused ? '공개 중지' : '공개 중') : '미발행'}
+          </strong>
+          {visibility.pauseReason && (
+            <span className="block break-words text-xs text-muted-foreground">{visibility.pauseReason}</span>
+          )}
         </p>
         {visibility.canChange && (
           <Button
-            variant="base"
+            variant="text"
             color="secondary"
             size="sm"
             onClick={() =>
@@ -193,10 +197,11 @@ export function ProductVisibilityControl({
           </Button>
         )}
       </div>
-      <p aria-live="polite">
+      <p aria-live="polite" className="text-xs text-muted-foreground empty:hidden">
         {notice}
-        {searchPending && ' 검색 색인 반영을 기다리고 있습니다.'}
-        {searchFailed && ' 검색 색인 반영에 실패했습니다. 검색 색인을 다시 요청할 수 있습니다.'}
+        {/* The search row shows the steady state; this line only follows a change made here. */}
+        {notice && searchPending && ' 검색 색인 반영을 기다리고 있습니다.'}
+        {notice && searchFailed && ' 검색 색인 반영에 실패했습니다. 검색 색인을 다시 요청할 수 있습니다.'}
       </p>
       <AdminModal opened={draft !== null} onClose={close} title={draft?.visible ? '상품 다시 공개' : '상품 공개 중지'}>
         {draft && (

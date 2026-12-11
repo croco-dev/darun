@@ -5,15 +5,14 @@ import { AdminProductFlowCardFragmentDoc } from '@darun/provider-graphql';
 import { Button, ImageOff, Layers, Loader2, Pencil, Plus, Trash2 } from '@darun/ui';
 import {
   AdminConfirmDialog,
-  AdminEmptyState,
   AdminErrorState,
   AdminLoadingState,
-  AdminPanel,
   AdminSectionBody,
   AdminSectionHeader,
 } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useRef, useState } from 'react';
+import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import { useProductFlowPages } from './useProductFlowPages';
 
 type ProductDetailFlowSectionProps = {
@@ -92,8 +91,9 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
   };
 
   return (
-    <AdminPanel>
+    <div>
       <AdminSectionHeader
+        className={detailSectionHeaderClassName}
         title="UX 플로"
         rightSide={
           <Button
@@ -122,23 +122,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
             }
           />
         ) : ids.length === 0 ? (
-          <AdminEmptyState
-            title="등록된 UX 플로가 없습니다."
-            description="사용 흐름을 단계별 스크린샷으로 구성해 Visual에 공개해 보세요."
-            action={
-              <Button
-                as={Link}
-                href={`/products/${encodeURIComponent(slug)}/flows/new`}
-                variant="contained"
-                color="secondary"
-                size="sm"
-                className="flex items-center gap-1.5 motion-reduce:transform-none"
-              >
-                <Plus size={16} className="shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">플로 추가</span>
-              </Button>
-            }
-          />
+          <p className="text-sm text-muted-foreground">등록된 UX 플로가 없습니다.</p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {ids.map(id => (
@@ -196,7 +180,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
       >
         <p>삭제한 플로는 되돌릴 수 없고 Visual에서도 사라집니다. 플로에 쓴 스크린샷은 그대로 남습니다.</p>
       </AdminConfirmDialog>
-    </AdminPanel>
+    </div>
   );
 }
 

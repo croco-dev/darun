@@ -3,18 +3,18 @@
 import { useApolloClient, useQuery } from '@apollo/client/react';
 import { EditAlternativeProducts } from '@darun/products-feature';
 import { TempProductBySlugOnEditAlternativeProductsDocument } from '@darun/provider-graphql';
-import { Button, Layers } from '@darun/ui';
+import { Button, ChevronRight, Pencil } from '@darun/ui';
 import {
   AdminEmptyState,
   AdminErrorState,
   AdminLoadingState,
   AdminModal,
-  AdminPanel,
   AdminSectionBody,
   AdminSectionHeader,
 } from '@darun/ui-admin';
 import { useDisclosure } from '@mantine/hooks';
 import { useState } from 'react';
+import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import { EditManualAlternativeDescription } from './EditManualAlternativeDescription';
 import { ProductAlternativeManagement } from './ProductAlternativeManagement';
 import { refreshProductAlternativeManagement } from './refreshProductAlternativeManagement';
@@ -37,8 +37,9 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
 
   return (
     <>
-      <AdminPanel>
+      <div>
         <AdminSectionHeader
+          className={detailSectionHeaderClassName}
           title="다른 서비스(대안)"
           rightSide={
             <Button
@@ -68,39 +69,24 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
           ) : !data?.tempProductBySlug ? (
             <AdminEmptyState title="상품을 찾을 수 없습니다." />
           ) : alternatives.length === 0 ? (
-            <AdminEmptyState
-              title="등록된 대안 서비스가 없습니다."
-              description="상단의 '대안 서비스 수정/추가' 버튼을 눌러 이 서비스와 유사하거나 비교 가능한 대안 서비스를 연결하세요."
-              action={
-                <Button
-                  type="button"
-                  onClick={openEditModal}
-                  disabled={!canEdit}
-                  variant="contained"
-                  color="secondary"
-                  size="sm"
-                >
-                  <span className="whitespace-nowrap">대안 서비스 연결</span>
-                </Button>
-              }
-            />
+            <p className="text-sm text-muted-foreground">등록된 대안 서비스가 없습니다.</p>
           ) : (
             <div className="flex flex-col gap-3">
-              <p className="text-xs font-medium text-dark-500 tabular-nums">
-                현재 연결된 대안 서비스 ({alternatives.length}개):
-              </p>
-              <div className="flex flex-wrap gap-2.5">
+              <div
+                role="group"
+                className="flex flex-wrap gap-2"
+                aria-label={`연결된 대안 서비스 ${alternatives.length}개`}
+              >
                 {alternatives.map(alt => (
                   <button
                     key={alt.id}
                     type="button"
                     aria-label={`${alt.name} 대안 설명 편집`}
                     onClick={() => setDescriptionTarget({ slug, id: alt.id, name: alt.name })}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-dark-200 bg-surface-100/50 hover:bg-surface-100 hover:border-dark-300 transition shadow-sm focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 transition hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 motion-reduce:transition-none"
                   >
-                    <Layers size={14} className="text-brown-500" />
-                    <span className="text-sm font-semibold text-dark-900">{alt.name}</span>
-                    <span className="text-xs text-dark-600">설명 편집</span>
+                    <span className="text-sm font-medium text-foreground">{alt.name}</span>
+                    <Pencil size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                   </button>
                 ))}
               </div>
@@ -108,11 +94,21 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
           )}
         </AdminSectionBody>
         {data?.tempProductBySlug?.id && !error && (
-          <AdminSectionBody>
-            <ProductAlternativeManagement key={slug} slug={slug} />
-          </AdminSectionBody>
+          <details className="group px-5 pb-4">
+            <summary className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+              <ChevronRight
+                size={16}
+                aria-hidden="true"
+                className="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+              />
+              자동 추천 대안 관리
+            </summary>
+            <div className="mt-3">
+              <ProductAlternativeManagement key={slug} slug={slug} />
+            </div>
+          </details>
         )}
-      </AdminPanel>
+      </div>
       <AdminModal
         opened={isEditModalOpened}
         onClose={() => {

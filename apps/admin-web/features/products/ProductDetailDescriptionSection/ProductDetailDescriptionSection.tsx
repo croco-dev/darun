@@ -10,12 +10,13 @@ import {
 } from '@darun/products-feature';
 import { ProductDescriptionContent } from '@darun/products-shell';
 import { Button, Pencil } from '@darun/ui';
-import { AdminModal, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
 import { useRouter, usePathname, useSearchParams } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import { CollapsibleBlock, detailSectionHeaderClassName } from '../ProductDetailLayout';
 import { ProductUsageConditionsModal } from './ProductUsageConditionsModal';
 
 type ProductDetailDescriptionSectionProps = {
@@ -46,7 +47,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
 
   return (
     <>
-      <AdminPanel>
+      <div>
         <GenerateProductDescriptionButton
           slug={slug}
           descriptionJobId={descriptionJobId}
@@ -66,46 +67,34 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
             !draftState || Boolean(draftState.draft && draftState.draft.baseRevision !== draftState.revision)
           }
         >
-          {({ generate, chooseEvidence, reopenJob }) => (
-            <>
-              <AdminSectionHeader
-                title="설명"
-                className="flex-wrap"
-                rightSide={
-                  <div className="flex flex-wrap items-center gap-2">
-                    {generate}
-                    <Button
-                      type="button"
-                      onClick={openEditModal}
-                      disabled={!draftState}
-                      variant="contained"
-                      color="secondary"
-                      size="sm"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span className="whitespace-nowrap">{draftState?.enabled ? '공개 소개 수정본' : '수정'}</span>
-                      </span>
-                    </Button>
-                  </div>
-                }
-              />
-              <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/40 px-5 py-1.5">
-                {chooseEvidence}
-                <Button type="button" onClick={openConditionsModal} variant="text" color="secondary" size="sm">
-                  사용 조건 편집
-                </Button>
-                <Button type="button" onClick={openHistory} variant="text" color="secondary" size="sm">
-                  변경 이력
-                </Button>
-                <details className="group basis-full sm:basis-auto">
-                  <summary className="inline-flex min-h-10 cursor-pointer items-center rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-dark-100">
-                    작업 ID로 후보 열기
-                  </summary>
-                  <div className="pb-2">{reopenJob}</div>
-                </details>
-              </div>
-            </>
+          {({ generate, chooseEvidence }) => (
+            <AdminSectionHeader
+              title="소개"
+              className={`flex-wrap ${detailSectionHeaderClassName}`}
+              rightSide={
+                <div className="flex flex-wrap items-center gap-1">
+                  {generate}
+                  <Button
+                    type="button"
+                    onClick={openEditModal}
+                    disabled={!draftState}
+                    variant="contained"
+                    color="secondary"
+                    size="sm"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Pencil className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="whitespace-nowrap">{draftState?.enabled ? '공개 소개 수정본' : '수정'}</span>
+                    </span>
+                  </Button>
+                  <AdminMoreMenu label="소개 도구 더보기">
+                    {chooseEvidence}
+                    <AdminMoreMenuItem onClick={openConditionsModal}>사용 조건 편집</AdminMoreMenuItem>
+                    <AdminMoreMenuItem onClick={openHistory}>변경 이력</AdminMoreMenuItem>
+                  </AdminMoreMenu>
+                </div>
+              }
+            />
           )}
         </GenerateProductDescriptionButton>
         <AdminSectionBody>
@@ -123,9 +112,11 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
               </Button>
             </div>
           )}
-          <ProductDescription slug={slug} />
+          <CollapsibleBlock label="소개">
+            <ProductDescription slug={slug} />
+          </CollapsibleBlock>
         </AdminSectionBody>
-      </AdminPanel>
+      </div>
       {isConditionsModalOpened && (
         <ProductUsageConditionsModal
           slug={slug}

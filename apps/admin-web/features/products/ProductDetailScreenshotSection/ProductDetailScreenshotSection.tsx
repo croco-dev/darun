@@ -21,14 +21,14 @@ import {
   type VisualScreenType,
   type VisualUiElement,
 } from '@darun/provider-graphql';
-import { ArrowDown, ArrowUp, Button, ImageOff, Loader2, Pencil, Plus, Trash2 } from '@darun/ui';
+import { ArrowDown, ArrowUp, Button, ImageOff, Pencil, Plus } from '@darun/ui';
 import {
   AdminConfirmDialog,
-  AdminEmptyState,
   AdminErrorState,
   AdminInput,
   AdminLoadingState,
-  AdminPanel,
+  AdminMoreMenu,
+  AdminMoreMenuItem,
   AdminSectionBody,
   AdminSectionHeader,
   AdminSelect,
@@ -37,6 +37,7 @@ import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { detailSectionHeaderClassName } from '../ProductDetailLayout';
 import { SCREENSHOT_CAPTURE_FIELDS, type ScreenshotCaptureField } from '../screenshotCaptureFields';
 import { ScreenshotComparisonEditor } from './ScreenshotComparisonEditor';
 import { ScreenshotImageReplacementEditor } from './ScreenshotImageReplacementEditor';
@@ -207,6 +208,9 @@ type ScreenshotOrderDraft = {
   expectedOrderIds: string[];
   rows: ScreenshotCardFields[];
 };
+
+const screenshotIconButtonClass =
+  'inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-dark-100 hover:text-foreground disabled:opacity-50 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60';
 
 const orderControlClass =
   'inline-flex min-h-8 items-center justify-center gap-1 rounded px-2 text-dark-700 hover:bg-surface-200 aria-disabled:opacity-40 focus-visible:outline-offset-2';
@@ -768,7 +772,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         ? Array.from(gallery.querySelectorAll<HTMLButtonElement>('button[data-replace-image]:enabled'))
         : [];
     const action = controls.find(button => button.dataset.replaceImage === target.id) ?? controls[0];
-    (action ?? document.getElementById(addScreenshotId))?.focus();
+    const visibleTarget = action?.closest('details')?.querySelector('summary') ?? action;
+    (visibleTarget ?? document.getElementById(addScreenshotId))?.focus();
   });
 
   const moveScreenshot = (from: number, to: number, button: HTMLButtonElement) => {
@@ -829,8 +834,9 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   };
 
   return (
-    <AdminPanel>
+    <div>
       <AdminSectionHeader
+        className={detailSectionHeaderClassName}
         title="스크린샷"
         rightSide={
           <Button
@@ -908,169 +914,148 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
         {loading && !data ? (
           <AdminLoadingState />
         ) : (!data || (error && screenshots.length === 0)) && !draft ? null : displayedScreenshots.length === 0 ? (
-          <AdminEmptyState
-            title="등록된 스크린샷이 없습니다."
-            description="서비스의 주요 기능 및 화면을 보여주는 스크린샷을 등록해 보세요."
-            action={
-              <Button
-                as={Link}
-                href={`/products/${encodeURIComponent(slug)}/screenshots/new`}
-                variant="contained"
-                color="secondary"
-                size="sm"
-                className="flex items-center gap-1.5 motion-reduce:transform-none"
-              >
-                <Plus size={16} className="shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">스크린샷 추가</span>
-              </Button>
-            }
-          />
+          <p className="text-sm text-muted-foreground">등록된 스크린샷이 없습니다.</p>
         ) : (
           <ol
             ref={galleryRef}
             hidden={hideUnverifiedGallery}
-            className={hideUnverifiedGallery ? 'hidden' : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3'}
+            className={
+              hideUnverifiedGallery ? 'hidden' : 'grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 xl:grid-cols-4'
+            }
             aria-label="스크린샷 순서"
           >
-            {screenshotCards.map(({ screenshot, editor, preview }, index) => (
-              <li
-                key={screenshot.id}
-                className="group relative flex flex-col overflow-hidden rounded-lg border border-dark-200 bg-surface-100/30 p-2 transition hover:border-dark-300 hover:shadow-card"
-              >
-                <a
-                  href={preview.imageUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="aspect-video w-full overflow-hidden rounded-md bg-dark-100 block cursor-zoom-in group/img relative"
-                  title="원본 이미지 보기 (새 창)"
-                >
-                  <ScreenshotImage
-                    key={preview.imageUrl}
-                    src={preview.imageUrl}
-                    alt={preview.imageAlt || '서비스 스크린샷'}
-                  />
-                </a>
-                <div className="mt-2.5 flex items-center justify-between gap-2 px-1">
-                  <span className="truncate text-xs font-medium text-dark-700" title={preview.imageAlt}>
-                    {preview.imageAlt || '(대체 텍스트 없음)'}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => void toggleMetadataEditor(screenshot)}
-                      disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-dark-400 transition hover:bg-surface-100 hover:text-dark-900 disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
-                      title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
-                      aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
-                      aria-expanded={editingId === screenshot.id}
-                    >
-                      <Pencil size={16} className="shrink-0" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingDelete({ id: screenshot.id, slug })}
-                      disabled={deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)}
-                      className="inline-flex min-h-10 min-w-10 xl:min-h-8 xl:min-w-8 items-center justify-center rounded p-1 text-muted-foreground transition hover:bg-destructive-subtle hover:text-destructive disabled:opacity-50 motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
-                      title={deletingId === screenshot.id ? '삭제 중...' : '스크린샷 삭제'}
-                      aria-label={deletingId === screenshot.id ? '삭제 중' : '스크린샷 삭제'}
-                    >
-                      {deletingId === screenshot.id ? (
-                        <Loader2 size={16} className="animate-spin text-destructive motion-reduce:animate-none" />
-                      ) : (
-                        <Trash2 size={16} className="shrink-0" aria-hidden="true" />
-                      )}
-                    </button>
-                  </span>
-                </div>
-                <p className="px-1 text-2xs text-dark-600 [overflow-wrap:anywhere]">
-                  {screenshot.uiElements.length
-                    ? screenshot.uiElements.map(value => UI_ELEMENT_LABELS[value]).join(', ')
-                    : 'UI 요소 미분류'}
-                </p>
-                {coverId === screenshot.id && (
-                  <p className="px-1 text-xs font-medium text-dark-800">
-                    {orderChanged ? '대표 화면 예정' : '대표 화면'}
-                  </p>
-                )}
-                {displayedScreenshots.length > 1 && (
-                  <div
-                    role="group"
-                    aria-label={`${index + 1}번 스크린샷 순서 조정`}
-                    className="mt-1 flex flex-wrap items-center gap-1 text-xs"
+            {screenshotCards.map(({ screenshot, editor, preview }, index) => {
+              const editable = Boolean(product?.id) && currentRows.has(screenshot.id);
+              const canReplace = editable && editingId !== screenshot.id && replacingId !== screenshot.id;
+              return (
+                <li key={screenshot.id} className="group relative flex min-w-0 flex-col">
+                  <a
+                    href={preview.imageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group/img relative block aspect-video w-full cursor-zoom-in overflow-hidden rounded-lg border border-border bg-dark-100 transition hover:border-dark-300 motion-reduce:transition-none"
+                    title="원본 이미지 보기 (새 창)"
                   >
-                    <button
-                      type="button"
-                      className={orderControlClass}
-                      aria-label="위로 이동"
-                      aria-disabled={orderControlsDisabled || index === 0}
-                      onClick={event => moveScreenshot(index, index - 1, event.currentTarget)}
-                    >
-                      <ArrowUp size={14} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className={orderControlClass}
-                      aria-label="아래로 이동"
-                      aria-disabled={orderControlsDisabled || index === displayedScreenshots.length - 1}
-                      onClick={event => moveScreenshot(index, index + 1, event.currentTarget)}
-                    >
-                      <ArrowDown size={14} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className={orderControlClass}
-                      aria-disabled={orderControlsDisabled || (index === 0 && coverId === screenshot.id)}
-                      onClick={event => moveScreenshot(index, 0, event.currentTarget)}
-                    >
-                      첫 화면으로
-                    </button>
-                  </div>
-                )}
-                {editor && currentRows.has(screenshot.id) && (
-                  <ScreenshotMetadataEditor
-                    screenshot={editor}
-                    currentUiElements={screenshot.uiElements}
-                    refreshScreenshots={() => refreshScreenshots(true)}
-                    onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
-                  />
-                )}
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {product?.id &&
-                    currentRows.has(screenshot.id) &&
-                    editingId !== screenshot.id &&
-                    replacingId !== screenshot.id && (
-                      <Button
-                        type="button"
-                        disabled={replacingId !== null || deletingId !== null}
-                        data-replace-image={screenshot.id}
-                        onClick={() => setReplacement({ id: screenshot.id, productId: product.id, slug })}
-                        variant="text"
-                        color="secondary"
-                        size="sm"
-                        className="text-xs"
-                      >
-                        이미지 교체 및 기록
-                      </Button>
+                    <ScreenshotImage
+                      key={preview.imageUrl}
+                      src={preview.imageUrl}
+                      alt={preview.imageAlt || '서비스 스크린샷'}
+                    />
+                    <span className="absolute left-1.5 top-1.5 rounded bg-background/90 px-1.5 text-2xs font-semibold tabular-nums text-foreground">
+                      {index + 1}
+                    </span>
+                    {coverId === screenshot.id && (
+                      <span className="absolute bottom-1.5 left-1.5 rounded bg-dark-900 px-1.5 text-2xs font-semibold text-white">
+                        {orderChanged ? '대표 화면 예정' : '대표 화면'}
+                      </span>
                     )}
-                  {product?.id && currentRows.has(screenshot.id) && (
-                    <Button
-                      type="button"
-                      disabled={textEdit?.slug === slug || deletingId !== null}
-                      onClick={event => {
-                        textEditTrigger.current = event.currentTarget;
-                        setTextEdit({ id: screenshot.id, productId: product.id, slug });
-                      }}
-                      variant="text"
-                      color="secondary"
-                      size="sm"
-                      className="text-xs"
+                  </a>
+                  <div className="mt-1 flex items-start gap-1">
+                    <div className="min-w-0 flex-1 pt-1">
+                      <p className="truncate text-xs font-medium text-foreground" title={preview.imageAlt}>
+                        {preview.imageAlt || '(대체 텍스트 없음)'}
+                      </p>
+                      <p className="truncate text-2xs text-muted-foreground">
+                        {screenshot.uiElements.length
+                          ? screenshot.uiElements.map(value => UI_ELEMENT_LABELS[value]).join(', ')
+                          : 'UI 요소 미분류'}
+                      </p>
+                    </div>
+                    <span className="flex shrink-0 items-center">
+                      <button
+                        type="button"
+                        onClick={() => void toggleMetadataEditor(screenshot)}
+                        disabled={
+                          deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)
+                        }
+                        className={screenshotIconButtonClass}
+                        title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
+                        aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
+                        aria-expanded={editingId === screenshot.id}
+                      >
+                        <Pencil size={15} className="shrink-0" aria-hidden="true" />
+                      </button>
+                      {editable && (
+                        <AdminMoreMenu label={`${index + 1}번 스크린샷 작업 더보기`}>
+                          {displayedScreenshots.length > 1 && (
+                            <AdminMoreMenuItem
+                              aria-disabled={orderControlsDisabled || (index === 0 && coverId === screenshot.id)}
+                              className="aria-disabled:text-dark-400"
+                              onClick={event => moveScreenshot(index, 0, event.currentTarget)}
+                            >
+                              첫 화면으로
+                            </AdminMoreMenuItem>
+                          )}
+                          {canReplace && (
+                            <AdminMoreMenuItem
+                              disabled={replacingId !== null || deletingId !== null}
+                              data-replace-image={screenshot.id}
+                              onClick={() =>
+                                product?.id && setReplacement({ id: screenshot.id, productId: product.id, slug })
+                              }
+                            >
+                              이미지 교체 및 기록
+                            </AdminMoreMenuItem>
+                          )}
+                          <AdminMoreMenuItem
+                            disabled={textEdit?.slug === slug || deletingId !== null}
+                            onClick={event => {
+                              if (!product?.id) return;
+                              textEditTrigger.current = event.currentTarget;
+                              setTextEdit({ id: screenshot.id, productId: product.id, slug });
+                            }}
+                          >
+                            화면 속 문구 편집
+                          </AdminMoreMenuItem>
+                          <AdminMoreMenuItem
+                            tone="danger"
+                            onClick={() => setPendingDelete({ id: screenshot.id, slug })}
+                            disabled={deletingId !== null || replacingId === screenshot.id}
+                            aria-label={deletingId === screenshot.id ? '삭제 중' : '스크린샷 삭제'}
+                          >
+                            {deletingId === screenshot.id ? '삭제 중...' : '스크린샷 삭제'}
+                          </AdminMoreMenuItem>
+                        </AdminMoreMenu>
+                      )}
+                    </span>
+                  </div>
+                  {displayedScreenshots.length > 1 && (
+                    <div
+                      role="group"
+                      aria-label={`${index + 1}번 스크린샷 순서 조정`}
+                      className="flex items-center gap-0.5 text-xs"
                     >
-                      화면 속 문구 편집
-                    </Button>
+                      <button
+                        type="button"
+                        className={orderControlClass}
+                        aria-label="위로 이동"
+                        aria-disabled={orderControlsDisabled || index === 0}
+                        onClick={event => moveScreenshot(index, index - 1, event.currentTarget)}
+                      >
+                        <ArrowUp size={14} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className={orderControlClass}
+                        aria-label="아래로 이동"
+                        aria-disabled={orderControlsDisabled || index === displayedScreenshots.length - 1}
+                        onClick={event => moveScreenshot(index, index + 1, event.currentTarget)}
+                      >
+                        <ArrowDown size={14} aria-hidden="true" />
+                      </button>
+                    </div>
                   )}
-                </div>
-              </li>
-            ))}
+                  {editor && currentRows.has(screenshot.id) && (
+                    <ScreenshotMetadataEditor
+                      screenshot={editor}
+                      currentUiElements={screenshot.uiElements}
+                      refreshScreenshots={() => refreshScreenshots(true)}
+                      onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
+                    />
+                  )}
+                </li>
+              );
+            })}
           </ol>
         )}
         {textEdit?.slug === slug && (
@@ -1080,7 +1065,10 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
             productId={textEdit.productId}
             onClose={() => {
               setTextEdit(null);
-              requestAnimationFrame(() => textEditTrigger.current?.focus());
+              requestAnimationFrame(() => {
+                const trigger = textEditTrigger.current;
+                (trigger?.closest('details')?.querySelector('summary') ?? trigger)?.focus();
+              });
             }}
           />
         )}
@@ -1115,6 +1103,6 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
           묶음에 연결된 스크린샷은 묶음에서 먼저 해제해야 삭제할 수 있습니다.
         </p>
       </AdminConfirmDialog>
-    </AdminPanel>
+    </div>
   );
 };

@@ -175,7 +175,7 @@ describe('저장한 링크의 점검 결과', () => {
     await fixture.resolveRead();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Original title 점검 중' }).disabled).toBe(true);
     await fixture.resolveCheck();
-    const row = screen.getByText('Original title').closest('tr')!;
+    const row = screen.getByText('Original title').closest('li')!;
     expect(within(row).getByText('현재 주소 미확인')).toBeTruthy();
     expect(await within(row).findByText('이전 주소 · 요청 오류 (404)')).toBeTruthy();
     expect(within(row).getByText(initialLink.link)).toBeTruthy();
@@ -212,8 +212,7 @@ describe('저장한 링크의 점검 결과', () => {
 });
 
 function edit(title: string) {
-  const row = screen.getByText(title).closest('tr')!;
-  fireEvent.click(within(row).getByText('정보 수정'));
+  fireEvent.click(screen.getByRole('button', { name: `${title} 정보 수정` }));
 }
 
 const titleInput = () => screen.getByPlaceholderText<HTMLInputElement>('ex) 공식 홈페이지');
@@ -339,7 +338,7 @@ describe('상품 링크 재편집', () => {
   it('한국어와 영어의 공개 문구 및 변경된 대표 순서를 저장 전에 미리 본다', async () => {
     const fixture = setup({ firstTitle: '공식 홈페이지' });
     await fixture.resolveRead();
-    const researchIcon = screen.getByText('공식 홈페이지').closest('tr')?.querySelector('img');
+    const researchIcon = screen.getByText('공식 홈페이지').closest('li')?.querySelector('img');
     expect(researchIcon?.getAttribute('src')).toBe(researchLogo);
     expect(researchIcon?.getAttribute('referrerpolicy')).toBe('no-referrer');
     edit('공식 홈페이지');
@@ -373,8 +372,8 @@ describe('상품 링크 재편집', () => {
       id: 'link-b',
       input: { title: '', role: 'official', makePrimary: true },
     });
-    const primary = screen.getByText('공식 사이트').closest('tr')!;
-    expect(within(primary).getAllByText('대표 링크')).toHaveLength(2);
+    const primary = screen.getByText('공식 사이트').closest('li')!;
+    expect(within(primary).getByText('대표 링크')).toBeTruthy();
     expect(primary.querySelector('img')?.getAttribute('src')).toBe('/images/second-link.svg');
   });
 

@@ -5,6 +5,7 @@ import { Button } from '@darun/ui';
 import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel, AdminSectionBody } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
+import { contentReviewAnchor } from './ProductContentReviewPanel';
 import { ReviewStatus } from './ReviewStatus';
 import { useProductContentReviewList } from './useProductContentReviewList';
 
@@ -65,7 +66,7 @@ function ProductContentReviewListView({
               {page.items.map(item => (
                 <li key={item.id}>
                   <Link
-                    href={`/products/${encodeURIComponent(item.slug)}#product-content-review`}
+                    href={`/products/${encodeURIComponent(item.slug)}#${contentReviewAnchor}`}
                     className="block rounded-lg px-2 py-3 hover:bg-muted [overflow-wrap:anywhere]"
                   >
                     <span className="block font-semibold text-foreground underline-offset-2 hover:underline">

@@ -22,70 +22,80 @@ export const IndexProductButton = bind(
     const search = syncStatus ? searchStatuses[syncStatus.searchStatus] : undefined;
     const syncFailed = syncStatus?.searchStatus === 'failed' || syncStatus?.translationIntent?.status === 'failed';
     return (
-      <div className="min-w-0 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {syncStatus && (
-            <Chip color={search?.color ?? 'filledGray'}>{search?.label ?? `검색 ${syncStatus.searchStatus}`}</Chip>
-          )}
-          <Button
-            onClick={() => {
-              indexProduct().catch(() => {});
-            }}
-            disabled={loading}
-            aria-busy={loading}
-            title={error}
-            variant="contained"
-            color="secondary"
-            size="sm"
-            className="gap-2"
-          >
-            {loading ? (
-              <RefreshCw size={14} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            ) : null}
-            <span className="whitespace-nowrap" aria-live="polite">
-              {loading ? '동기화 대기 중...' : error ? '검색 동기화 재시도' : '검색 색인 갱신'}
-            </span>
-          </Button>
-          {syncFailed && (
-            <Button
-              type="button"
-              size="sm"
-              variant="contained"
-              color="secondary"
-              disabled={retrying}
-              onClick={() => void retrySync()}
-            >
-              {retrying ? '재예약 중...' : '실패한 동기화 재시도'}
-            </Button>
-          )}
-        </div>
+      <div role="group" aria-label="검색 색인" className="min-w-0 space-y-1">
         {syncStatus && (
-          <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer hover:text-foreground">동기화 세부 정보</summary>
-            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 break-all" aria-live="polite">
-              <dt>저장된 원문 revision</dt>
-              <dd>{syncStatus.sourceRevision}</dd>
-              <dt>검색 요청 revision</dt>
-              <dd>{syncStatus.searchIntent?.sourceRevision ?? '-'}</dd>
-              <dt>번역 등록</dt>
-              <dd>
-                {translationDispatchStatuses[syncStatus.translationDispatchStatus] ??
-                  syncStatus.translationDispatchStatus}{' '}
-                (revision {syncStatus.translationIntent?.sourceRevision ?? '-'})
-              </dd>
-              <dt>영어 번역 작업</dt>
-              <dd>
-                {syncStatus.translationJobStatus ?? '없음'} / 전달 {syncStatus.translationJobDispatchStatus ?? '-'}
-              </dd>
-              {syncStatus.translationJobId && (
-                <>
-                  <dt>번역 작업 ID</dt>
-                  <dd>{syncStatus.translationJobId}</dd>
-                </>
-              )}
-            </dl>
-          </details>
+          <Chip color={search?.color ?? 'filledGray'}>{search?.label ?? `검색 ${syncStatus.searchStatus}`}</Chip>
         )}
+        <details className="text-xs" open={syncFailed || Boolean(error) || undefined}>
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">검색 관리</summary>
+          <div className="mt-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                onClick={() => {
+                  indexProduct().catch(() => {});
+                }}
+                disabled={loading}
+                aria-busy={loading}
+                title={error}
+                variant="contained"
+                color="secondary"
+                size="sm"
+                className="gap-2"
+              >
+                {loading ? (
+                  <RefreshCw
+                    size={14}
+                    className="shrink-0 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="whitespace-nowrap" aria-live="polite">
+                  {loading ? '동기화 대기 중...' : error ? '검색 동기화 재시도' : '검색 색인 갱신'}
+                </span>
+              </Button>
+              {syncFailed && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="contained"
+                  color="secondary"
+                  disabled={retrying}
+                  onClick={() => void retrySync()}
+                >
+                  {retrying ? '재예약 중...' : '실패한 동기화 재시도'}
+                </Button>
+              )}
+            </div>
+            {syncStatus && (
+              <dl
+                className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 break-all text-muted-foreground"
+                aria-label="동기화 세부 정보"
+                aria-live="polite"
+              >
+                <dt>저장된 원문 revision</dt>
+                <dd>{syncStatus.sourceRevision}</dd>
+                <dt>검색 요청 revision</dt>
+                <dd>{syncStatus.searchIntent?.sourceRevision ?? '-'}</dd>
+                <dt>번역 등록</dt>
+                <dd>
+                  {translationDispatchStatuses[syncStatus.translationDispatchStatus] ??
+                    syncStatus.translationDispatchStatus}{' '}
+                  (revision {syncStatus.translationIntent?.sourceRevision ?? '-'})
+                </dd>
+                <dt>영어 번역 작업</dt>
+                <dd>
+                  {syncStatus.translationJobStatus ?? '없음'} / 전달 {syncStatus.translationJobDispatchStatus ?? '-'}
+                </dd>
+                {syncStatus.translationJobId && (
+                  <>
+                    <dt>번역 작업 ID</dt>
+                    <dd>{syncStatus.translationJobId}</dd>
+                  </>
+                )}
+              </dl>
+            )}
+          </div>
+        </details>
         {error && (
           <p role="alert" className="text-xs text-destructive">
             {error}

@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { usePublishProductButton } from '../../../libs/products/feature/src/PublishProductButton/usePublishProductButton';
 import { ProductTranslationReview } from '../features/llm-jobs/ProductTranslationReview';
 import { useRefreshTranslationFreshness } from '../features/llm-jobs/useRefreshTranslationFreshness';
-import { ProductDetailInfoSection } from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
+import { ProductDetailStatus } from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
 import { ProductVisibilityControl } from '../features/products/ProductDetailInfoSection/ProductVisibilityControl';
 
 vi.mock('@darun/utils-router', async importOriginal => ({
@@ -19,6 +19,8 @@ vi.mock('@darun/products-feature', async () => ({
   EditProductInfo: () => null,
   ProductInfo: () => null,
   PublishProductButton: () => null,
+  ProductContentReviewPanel: () => null,
+  contentReviewAnchor: 'product-content-review',
 }));
 vi.mock('../features/llm-jobs/TranslationRecovery', async importOriginal => ({
   ...(await importOriginal<typeof import('../features/llm-jobs/TranslationRecovery')>()),
@@ -229,7 +231,7 @@ it.each(['local', 'remote', 'after-save'] as const)(
     try {
       render(
         <ApolloProvider client={client}>
-          <ProductDetailInfoSection slug="fixture" />
+          <ProductDetailStatus slug="fixture" />
         </ApolloProvider>
       );
       await screen.findByText('검색 반영됨');
@@ -259,7 +261,7 @@ it.each(['local', 'remote', 'after-save'] as const)(
       expect(screen.queryByText('영어 페이지 적용값 · 자동 번역')).toBeNull();
       if (origin === 'after-save') {
         expect(screen.getByText('교정본을 저장했습니다.')).toBeTruthy();
-        expect(translationDisclosure.closest('details')?.querySelector('[role="alert"]')).toBeNull();
+        expect(within(screen.getByRole('dialog', { name: '영어 번역 확인 및 교정' })).queryByRole('alert')).toBeNull();
       } else {
         expect(screen.getByRole('textbox', { name: '이름 영어 교정문' })).toHaveProperty('value', 'Draft editor name');
       }

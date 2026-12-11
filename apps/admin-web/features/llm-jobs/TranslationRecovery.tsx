@@ -257,18 +257,10 @@ function TranslationRecoveryControls({
         </Button>
       </div>
       {id && (
-        <div className="text-xs text-muted-foreground" aria-live="polite">
-          <p>
-            영어 번역 작업 {currentJob ? (jobStatusLabels[currentJob.status] ?? currentJob.status) : '확인 중'}
-            {currentJob?.status !== 'completed' && ' · 작업이 등록돼도 번역이 끝난 것은 아닙니다.'}
-          </p>
-          <details>
-            <summary className="cursor-pointer">작업 정보</summary>
-            <p className="break-all">
-              {id} / {currentJob?.status ?? '조회 중'}
-            </p>
-          </details>
-        </div>
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          영어 번역 작업 {currentJob ? (jobStatusLabels[currentJob.status] ?? currentJob.status) : '확인 중'}
+          {currentJob?.status !== 'completed' && ' · 작업이 등록돼도 번역이 끝난 것은 아닙니다.'}
+        </p>
       )}
       {(failure || jobError || currentJob?.error) && (
         <p role="alert" className="text-xs text-destructive">
@@ -298,7 +290,7 @@ function TranslationRecoveryControls({
   );
 }
 
-export function ProductTranslationRecovery({ slug }: { slug: string }) {
+export function ProductTranslationRecovery({ slug, compact }: { slug: string; compact?: boolean }) {
   const product = useQuery(ProductOnAdminTranslationRecoveryDocument, { variables: { slug } });
   if (product.error)
     return (
@@ -313,6 +305,7 @@ export function ProductTranslationRecovery({ slug }: { slug: string }) {
       entityType="Product"
       entityId={productId}
       fields={['name', 'summary', 'description', 'features']}
+      compact={compact}
     />
   );
 }

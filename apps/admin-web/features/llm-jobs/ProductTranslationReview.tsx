@@ -11,7 +11,7 @@ import {
   type ProductTranslationReviewOnAdminQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminConfirmDialog } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminModal } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState } from 'react';
 
 gql`
@@ -126,196 +126,208 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
   };
 
   return (
-    <details className="min-w-0" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="w-fit cursor-pointer text-sm font-medium">영어 번역 확인 및 교정</summary>
-      {open && (
-        <div className="mt-3 space-y-4">
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            size="sm"
-            disabled={busy || query.loading}
-            onClick={refresh}
-          >
-            최신 번역 불러오기
-          </Button>
-          {query.loading && <p role="status">번역을 불러오는 중입니다.</p>}
-          {query.error && (
-            <p role="alert" className="text-sm text-destructive">
-              번역을 불러오지 못했습니다.
-            </p>
-          )}
-          {query.data?.adminProductTranslationReview[0]?.publishedOrigin === null && (
-            <p className="text-sm">현재 공개된 영어 페이지가 없습니다.</p>
-          )}
-          {notification && <p role={notification.kind === 'success' ? 'status' : 'alert'}>{notification.message}</p>}
-          {query.data?.adminProductTranslationReview.map(field => {
-            const label = fieldNames[field.field] ?? field.field;
-            const edit = draft?.field === field.field ? draft : undefined;
-            const outdated =
-              edit &&
-              (edit.sourceHash !== field.sourceHash ||
-                edit.sourceRevision !== field.sourceRevision ||
-                edit.revision !== field.revision);
-            const lengthError =
-              edit && (field.field === 'name' || field.field === 'summary')
-                ? getProductInfoLengthError(field.field, edit.value.trim())
-                : null;
-            const disabled = busy || query.loading || Boolean(query.error);
-            return (
-              <section key={field.field} aria-label={label} className="space-y-2 rounded-md border border-dark-200 p-3">
-                <h3 className="text-sm font-medium">{label}</h3>
-                <dl className="grid min-w-0 gap-3 text-sm md:grid-cols-2">
-                  <div className="min-w-0">
-                    <dt className="font-medium">한국어 원문</dt>
-                    <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{field.source || '없음'}</dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="font-medium">
-                      자동 번역{field.machineValue ? ` · ${versionNames[field.machineStatus]}` : ''}
-                    </dt>
-                    <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
-                      {field.machineValue || '없음'}
-                    </dd>
-                  </div>
-                  <div className="min-w-0">
-                    <dt className="font-medium">
-                      수동 교정{field.manualValue ? ` · ${versionNames[field.manualStatus]}` : ''}
-                    </dt>
-                    <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
-                      {field.manualValue || '없음'}
-                    </dd>
-                  </div>
-                  {field.publishedOrigin && (
+    <>
+      <button
+        type="button"
+        className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen(true)}
+      >
+        영어 번역 확인 및 교정
+      </button>
+      <AdminModal opened={open} onClose={() => setOpen(false)} title="영어 번역 확인 및 교정" maxWidth="max-w-4xl">
+        {open && (
+          <div className="space-y-4">
+            <Button
+              type="button"
+              variant="contained"
+              color="secondary"
+              size="sm"
+              disabled={busy || query.loading}
+              onClick={refresh}
+            >
+              최신 번역 불러오기
+            </Button>
+            {query.loading && <p role="status">번역을 불러오는 중입니다.</p>}
+            {query.error && (
+              <p role="alert" className="text-sm text-destructive">
+                번역을 불러오지 못했습니다.
+              </p>
+            )}
+            {query.data?.adminProductTranslationReview[0]?.publishedOrigin === null && (
+              <p className="text-sm">현재 공개된 영어 페이지가 없습니다.</p>
+            )}
+            {notification && <p role={notification.kind === 'success' ? 'status' : 'alert'}>{notification.message}</p>}
+            {query.data?.adminProductTranslationReview.map(field => {
+              const label = fieldNames[field.field] ?? field.field;
+              const edit = draft?.field === field.field ? draft : undefined;
+              const outdated =
+                edit &&
+                (edit.sourceHash !== field.sourceHash ||
+                  edit.sourceRevision !== field.sourceRevision ||
+                  edit.revision !== field.revision);
+              const lengthError =
+                edit && (field.field === 'name' || field.field === 'summary')
+                  ? getProductInfoLengthError(field.field, edit.value.trim())
+                  : null;
+              const disabled = busy || query.loading || Boolean(query.error);
+              return (
+                <section
+                  key={field.field}
+                  aria-label={label}
+                  className="space-y-2 rounded-md border border-dark-200 p-3"
+                >
+                  <h3 className="text-sm font-medium">{label}</h3>
+                  <dl className="grid min-w-0 gap-3 text-sm md:grid-cols-2">
                     <div className="min-w-0">
-                      <dt className="font-medium">영어 페이지 적용값 · {originNames[field.publishedOrigin]}</dt>
-                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
-                        {field.publishedValue || '없음'}
-                      </dd>
-                      {field.fallbackReason && <dd>{fallbackReasons[field.fallbackReason]}</dd>}
+                      <dt className="font-medium">한국어 원문</dt>
+                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{field.source || '없음'}</dd>
                     </div>
-                  )}
-                </dl>
-                {edit ? (
-                  <form
-                    className="space-y-2"
-                    onSubmit={event => {
-                      event.preventDefault();
-                      void update(field, edit);
-                    }}
-                  >
-                    <label className="block text-sm font-medium" htmlFor={editorId}>
-                      {label} 영어 교정문
-                    </label>
-                    {field.field === 'description' && (
-                      <p className="text-sm text-dark-600" id={`${editorId}-hint`}>
-                        원문의 본문 서식과 링크를 유지해 주세요.
-                      </p>
+                    <div className="min-w-0">
+                      <dt className="font-medium">
+                        자동 번역{field.machineValue ? ` · ${versionNames[field.machineStatus]}` : ''}
+                      </dt>
+                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                        {field.machineValue || '없음'}
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="font-medium">
+                        수동 교정{field.manualValue ? ` · ${versionNames[field.manualStatus]}` : ''}
+                      </dt>
+                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                        {field.manualValue || '없음'}
+                      </dd>
+                    </div>
+                    {field.publishedOrigin && (
+                      <div className="min-w-0">
+                        <dt className="font-medium">영어 페이지 적용값 · {originNames[field.publishedOrigin]}</dt>
+                        <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                          {field.publishedValue || '없음'}
+                        </dd>
+                        {field.fallbackReason && <dd>{fallbackReasons[field.fallbackReason]}</dd>}
+                      </div>
                     )}
-                    {lengthError && (
-                      <p className="text-sm text-destructive" id={`${editorId}-hint`} role="alert">
-                        {lengthError}
-                      </p>
-                    )}
-                    <textarea
-                      className="block w-full rounded-md border border-dark-300 bg-white p-2 text-sm"
-                      ref={editor}
-                      id={editorId}
-                      aria-describedby={field.field === 'description' || lengthError ? `${editorId}-hint` : undefined}
-                      aria-invalid={Boolean(lengthError)}
-                      rows={field.field === 'description' ? 7 : 2}
-                      maxLength={100_000}
-                      disabled={busy}
-                      value={edit.value}
-                      onChange={event => setDraft({ ...edit, value: event.target.value })}
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={
-                          disabled ||
-                          Boolean(outdated || lengthError) ||
-                          notification?.kind === 'conflict' ||
-                          !edit.value.trim()
-                        }
-                      >
-                        교정 저장
-                      </Button>
-                      {outdated && (
+                  </dl>
+                  {edit ? (
+                    <form
+                      className="space-y-2"
+                      onSubmit={event => {
+                        event.preventDefault();
+                        void update(field, edit);
+                      }}
+                    >
+                      <label className="block text-sm font-medium" htmlFor={editorId}>
+                        {label} 영어 교정문
+                      </label>
+                      {field.field === 'description' && (
+                        <p className="text-sm text-dark-600" id={`${editorId}-hint`}>
+                          원문의 본문 서식과 링크를 유지해 주세요.
+                        </p>
+                      )}
+                      {lengthError && (
+                        <p className="text-sm text-destructive" id={`${editorId}-hint`} role="alert">
+                          {lengthError}
+                        </p>
+                      )}
+                      <textarea
+                        className="block w-full rounded-md border border-dark-300 bg-white p-2 text-sm"
+                        ref={editor}
+                        id={editorId}
+                        aria-describedby={field.field === 'description' || lengthError ? `${editorId}-hint` : undefined}
+                        aria-invalid={Boolean(lengthError)}
+                        rows={field.field === 'description' ? 7 : 2}
+                        maxLength={100_000}
+                        disabled={busy}
+                        value={edit.value}
+                        onChange={event => setDraft({ ...edit, value: event.target.value })}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={
+                            disabled ||
+                            Boolean(outdated || lengthError) ||
+                            notification?.kind === 'conflict' ||
+                            !edit.value.trim()
+                          }
+                        >
+                          교정 저장
+                        </Button>
+                        {outdated && (
+                          <Button
+                            type="button"
+                            variant="contained"
+                            color="secondary"
+                            size="sm"
+                            disabled={disabled}
+                            onClick={() => {
+                              setDraft({
+                                ...edit,
+                                sourceHash: field.sourceHash,
+                                sourceRevision: field.sourceRevision,
+                                revision: field.revision,
+                              });
+                              setNotification(undefined);
+                            }}
+                          >
+                            최신 원문과 교정본 확인 완료
+                          </Button>
+                        )}
                         <Button
                           type="button"
-                          variant="contained"
-                          color="secondary"
+                          variant="text"
                           size="sm"
-                          disabled={disabled}
+                          disabled={busy}
                           onClick={() => {
-                            setDraft({
-                              ...edit,
-                              sourceHash: field.sourceHash,
-                              sourceRevision: field.sourceRevision,
-                              revision: field.revision,
-                            });
+                            setDraft(undefined);
                             setNotification(undefined);
                           }}
                         >
-                          최신 원문과 교정본 확인 완료
+                          편집 취소
                         </Button>
-                      )}
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
-                        variant="text"
                         size="sm"
-                        disabled={busy}
+                        variant="contained"
+                        color="secondary"
+                        disabled={disabled || Boolean(draft) || !field.source.trim()}
                         onClick={() => {
-                          setDraft(undefined);
                           setNotification(undefined);
+                          setDraft({
+                            field: field.field,
+                            sourceHash: field.sourceHash,
+                            sourceRevision: field.sourceRevision,
+                            revision: field.revision,
+                            value: field.manualValue ?? field.machineValue ?? field.source,
+                          });
                         }}
                       >
-                        편집 취소
+                        {label} 교정하기
                       </Button>
+                      {field.manualValue && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="text"
+                          disabled={disabled || Boolean(draft)}
+                          onClick={() => setRemoving(field)}
+                        >
+                          {label} 수동 교정 해제
+                        </Button>
+                      )}
                     </div>
-                  </form>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="contained"
-                      color="secondary"
-                      disabled={disabled || Boolean(draft) || !field.source.trim()}
-                      onClick={() => {
-                        setNotification(undefined);
-                        setDraft({
-                          field: field.field,
-                          sourceHash: field.sourceHash,
-                          sourceRevision: field.sourceRevision,
-                          revision: field.revision,
-                          value: field.manualValue ?? field.machineValue ?? field.source,
-                        });
-                      }}
-                    >
-                      {label} 교정하기
-                    </Button>
-                    {field.manualValue && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="text"
-                        disabled={disabled || Boolean(draft)}
-                        onClick={() => setRemoving(field)}
-                      >
-                        {label} 수동 교정 해제
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-      )}
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </AdminModal>
       <AdminConfirmDialog
         opened={Boolean(removing)}
         title={`${removing ? (fieldNames[removing.field] ?? removing.field) : ''} 수동 교정을 해제할까요?`}
@@ -333,6 +345,6 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
           {removing?.manualValue}
         </blockquote>
       </AdminConfirmDialog>
-    </details>
+    </>
   );
 }

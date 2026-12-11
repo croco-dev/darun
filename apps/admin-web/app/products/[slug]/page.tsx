@@ -1,5 +1,5 @@
-import { ProductContentReviewPanel, ProductTagsForm } from '@darun/products-feature';
-import { PageShell, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import { LogoImage } from '@darun/ui';
+import { PageShell } from '@darun/ui-admin';
 import type { ReactNode } from 'react';
 import {
   ProductDetailAlternativeSection,
@@ -7,14 +7,18 @@ import {
   ProductDetailCompanySection,
   ProductDetailDescriptionSection,
   ProductDetailFeatureSection,
-  ProductDetailInfoSection,
+  ProductDetailHeaderActions,
   ProductDetailLinkSection,
+  ProductDetailPublishPrompt,
   ProductDetailScreenshotSection,
   ProductDetailFlowSection,
+  ProductDetailStatus,
 } from '../../../features/products';
 import { getProductBasic } from '../../../features/products/productBasic';
 import { ProductFeatureResearchPanel } from '../../../features/products/ProductDetailFeatureSection/ProductFeatureResearchPanel';
+import { DetailRailSection } from '../../../features/products/ProductDetailLayout';
 import { ProductDetailSectionNav } from '../../../features/products/ProductDetailSectionNav';
+import { ProductDetailTagsSection } from '../../../features/products/ProductDetailTagsSection';
 
 type PageProps = {
   params: Promise<{
@@ -34,80 +38,78 @@ export default async function ProductDetailPage({ params }: PageProps) {
   const { slug } = await params;
   const product = await getProductBasic(slug);
   const productName = product?.name.trim() || null;
+  const summary = product?.summary?.trim();
   return (
     <PageShell
       title={productName ?? '서비스 상세'}
-      description={productName ? '서비스 상세' : undefined}
+      description={[summary || (productName ? '한 줄 소개가 없습니다.' : null), slug].filter(Boolean).join(' · ')}
+      leading={
+        productName ? (
+          <LogoImage
+            src={product?.logoUrl}
+            fallbackSrc="/images/default-product-icon.svg"
+            fallbackLabel={productName}
+            alt={`${productName} 서비스 로고`}
+            width={48}
+            height={48}
+            className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-border bg-background object-contain"
+          />
+        ) : undefined
+      }
+      rightSide={<ProductDetailHeaderActions slug={slug} />}
       backHref="/products"
     >
-      <ProductDetailInfoSection slug={slug} />
-      <div className="mt-6 flex flex-col gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_10rem]">
-        <ProductDetailSectionNav className="sticky top-0 z-10 -mx-5 border-b border-border bg-muted/95 px-5 py-1.5 backdrop-blur-sm xl:top-5 xl:col-start-2 xl:row-start-1 xl:mx-0 xl:self-start xl:border-0 xl:bg-transparent xl:p-0 xl:backdrop-blur-none" />
-        <div className="flex min-w-0 flex-col gap-10 xl:col-start-1 xl:row-start-1">
-          <SectionGroup label="콘텐츠">
-            <Anchor id="product-content-review">
-              <ProductContentReviewPanel slug={slug} />
-            </Anchor>
+      <ProductDetailPublishPrompt slug={slug} />
+      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 rounded-card border border-border bg-background shadow-card">
+          <ProductDetailSectionNav className="sticky top-0 z-10 rounded-t-card border-b border-border bg-background/95 px-3 backdrop-blur-sm" />
+          <div className="divide-y divide-border">
             <Anchor id="product-edit-description">
               <ProductDetailDescriptionSection slug={slug} />
             </Anchor>
             <Anchor id="product-edit-features">
               <ProductDetailFeatureSection slug={slug} />
-            </Anchor>
-            <Anchor id="product-edit-feature-research">
               <ProductFeatureResearchPanel key={slug} slug={slug} />
             </Anchor>
-          </SectionGroup>
-          <SectionGroup label="분류">
-            <Anchor id="product-edit-category">
-              <ProductDetailCategorySection key={slug} slug={slug} />
-            </Anchor>
-            <Anchor id="product-edit-tags">
-              <AdminPanel>
-                <AdminSectionHeader title="태그" />
-                <AdminSectionBody>
-                  <ProductTagsForm slug={slug} />
-                </AdminSectionBody>
-              </AdminPanel>
-            </Anchor>
-            <Anchor id="product-edit-company">
-              <ProductDetailCompanySection slug={slug} />
-            </Anchor>
-          </SectionGroup>
-          <SectionGroup label="미디어">
             <Anchor id="product-edit-screenshots">
               <ProductDetailScreenshotSection slug={slug} />
             </Anchor>
             <Anchor id="product-edit-flows">
               <ProductDetailFlowSection slug={slug} />
             </Anchor>
-          </SectionGroup>
-          <SectionGroup label="연결">
             <Anchor id="product-edit-links">
               <ProductDetailLinkSection slug={slug} />
             </Anchor>
             <Anchor id="product-edit-alternatives">
               <ProductDetailAlternativeSection slug={slug} />
             </Anchor>
-          </SectionGroup>
+          </div>
         </div>
+        <aside
+          aria-label="서비스 상태와 분류"
+          className="min-w-0 divide-y divide-border self-start rounded-card border border-border bg-background shadow-card"
+        >
+          <DetailRailSection title="상태">
+            <ProductDetailStatus slug={slug} />
+          </DetailRailSection>
+          <Anchor id="product-edit-category">
+            <ProductDetailCategorySection key={slug} slug={slug} />
+          </Anchor>
+          <Anchor id="product-edit-tags">
+            <ProductDetailTagsSection slug={slug} />
+          </Anchor>
+          <Anchor id="product-edit-company">
+            <ProductDetailCompanySection slug={slug} />
+          </Anchor>
+        </aside>
       </div>
     </PageShell>
   );
 }
 
-function SectionGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-6">
-      <p className="border-b border-border pb-2 text-sm font-semibold text-muted-foreground">{label}</p>
-      {children}
-    </div>
-  );
-}
-
 function Anchor({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <div id={id} tabIndex={-1} className="scroll-mt-16 focus:outline-none xl:scroll-mt-5">
+    <div id={id} tabIndex={-1} className="scroll-mt-14 focus:outline-none">
       {children}
     </div>
   );

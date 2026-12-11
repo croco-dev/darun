@@ -1,0 +1,1 @@
+export { ProductDetailTagsSection } from './ProductDetailTagsSection';

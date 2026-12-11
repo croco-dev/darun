@@ -9,7 +9,10 @@ import { webcrypto } from 'node:crypto';
 import { TranslationRecovery } from '../features/llm-jobs/TranslationRecovery';
 import { ProductDetailDescriptionSection } from '../features/products/ProductDetailDescriptionSection/ProductDetailDescriptionSection';
 import { ProductDetailFeatureSection } from '../features/products/ProductDetailFeatureSection/ProductDetailFeatureSection';
-import { ProductDetailInfoSection } from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
+import {
+  ProductDetailHeaderActions,
+  ProductDetailStatus,
+} from '../features/products/ProductDetailInfoSection/ProductDetailInfoSection';
 import { installPreviewDialog, openDraftPreview } from './fixtures/draftPreview';
 
 vi.stubGlobal('crypto', webcrypto);
@@ -25,6 +28,8 @@ vi.mock('@darun/products-feature', async () => ({
   ProductDescription: () => null,
   IndexProductButton: () => null,
   PublishProductButton: () => null,
+  ProductContentReviewPanel: () => null,
+  contentReviewAnchor: 'product-content-review',
 }));
 vi.mock('@darun/ui-admin', async importOriginal => ({
   ...(await importOriginal<typeof import('@darun/ui-admin')>()),
@@ -36,13 +41,15 @@ vi.mock('@darun/utils-router', () => ({
   Link: (props: ComponentProps<'a'>) => <a {...props} />,
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/products/sample',
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => searchParams,
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@emoji-mart/react', () => ({ default: () => null }));
 
+let searchParams = new URLSearchParams();
 const clients: ApolloClient[] = [];
 afterEach(() => {
+  searchParams = new URLSearchParams();
   cleanup();
   clients.splice(0).forEach(client => client.stop());
 });
@@ -204,7 +211,8 @@ function mount() {
   render(
     <ApolloProvider client={client}>
       <section aria-label="상품 A">
-        <ProductDetailInfoSection slug="sample" />
+        <ProductDetailHeaderActions slug="sample" />
+        <ProductDetailStatus slug="sample" />
         <ProductDetailDescriptionSection slug="sample" />
         <ProductDetailFeatureSection slug="sample" />
       </section>
@@ -234,9 +242,7 @@ const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole(
 async function start() {
   const fixture = mount();
   await waitFor(() => expect(productStatuses().textContent).toContain('본문 최신'));
-  await waitFor(() =>
-    expect(fixture.reads).toEqual(expect.arrayContaining(['product-a', 'product-b', 'feature-a', 'feature-b']))
-  );
+  await waitFor(() => expect(fixture.reads).toEqual(expect.arrayContaining(['product-a', 'product-b'])));
   fixture.reads.length = 0;
   return fixture;
 }
@@ -330,7 +336,7 @@ it('refreshes the product after description save and again when a requested tran
       fireEvent.click(within(productStatuses()).getByRole('button', { name: '영어 번역 요청' }));
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(productSection().getByText(/job-a \/ pending/)).toBeDefined();
+    expect(productSection().getByText(/영어 번역 작업 대기 중/)).toBeDefined();
     expect(productStatuses().textContent).toContain('본문 이전 원문');
     expect(fixture.reads).toEqual(['product-a']);
     fixture.finishRequestedTranslation();
@@ -340,33 +346,28 @@ it('refreshes the product after description save and again when a requested tran
   } finally {
     vi.useRealTimers();
   }
-  await productSection().findByText(/job-a \/ completed/);
+  await productSection().findByText(/영어 번역 작업 완료/);
   await waitFor(() => expect(productStatuses().textContent).toContain('본문 최신'));
   expect(fixture.reads).toEqual(['product-a', 'product-a']);
   expect(fixture.writes).toEqual(['EditProductOnEditProductDescription', 'RequestProductTranslationOnAdminRecovery']);
 });
 
-it('refreshes an edited feature and its parent aggregate without refreshing sibling features', async () => {
+it('refreshes the parent aggregate after a feature edit', async () => {
   const fixture = await start();
-  const row = within(screen.getByRole('row', { name: /Lookup/ }));
-  fireEvent.click(row.getByRole('button', { name: '정보 수정' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Lookup 정보 수정' }));
   const name = () => screen.getByLabelText('기능 이름 (name)') as HTMLTextAreaElement;
   await waitFor(() => expect(name().value).toBe('Lookup'));
   fireEvent.change(screen.getByLabelText('요약 (summary)'), { target: { value: 'Updated feature summary' } });
   save();
-  const updatedRow = await screen.findByRole('row', { name: /Updated feature summary/ });
-  await within(updatedRow).findByText('이름 최신 · 요약 이전 원문');
+  await screen.findByRole('listitem', { name: /Updated feature summary/ });
   await waitFor(() => expect(productStatuses().textContent).toContain('이름 최신 · 요약 이전 원문'));
-  expect(fixture.reads.slice().sort()).toEqual(['feature-a', 'product-a']);
+  expect(fixture.reads).toEqual(['product-a']);
   expect(fixture.writes).toEqual(['UpdateProductFeatureOnEditProductFeatureItem']);
 });
 
 it('refreshes published source status after applying a description candidate', async () => {
+  searchParams = new URLSearchParams({ descriptionJobId: 'candidate-a' });
   const fixture = await start();
-  fireEvent.change(screen.getByRole('textbox', { name: '후보 작업 ID로 다시 열기' }), {
-    target: { value: 'candidate-a' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: '후보 다시 열기' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'AI 소개 초안 검토' }));
   fireEvent.click(dialog.getByRole('button', { name: '적용하기' }));
   await waitFor(() => expect(productStatuses().textContent).toContain('본문 이전 원문'));

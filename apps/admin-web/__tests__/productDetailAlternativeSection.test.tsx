@@ -134,7 +134,7 @@ describe('ProductDetailAlternativeSection', () => {
 
     render(<ProductDetailAlternativeSection slug="test-slug" />);
 
-    expect(screen.getByText('현재 연결된 대안 서비스 (2개):')).toBeTruthy();
+    expect(screen.getByRole('group', { name: '연결된 대안 서비스 2개' })).toBeTruthy();
     expect(screen.getByText('쿠팡')).toBeTruthy();
     expect(screen.getByText('11번가')).toBeTruthy();
     expect(screen.queryByText('자동 추천')).toBeNull();

@@ -5,13 +5,15 @@ type PageShellProps = {
   title: string;
   /** One line under the title naming what the page acts on, e.g. the target service. */
   description?: ReactNode;
+  /** Identifies the target at a glance, e.g. the service logo beside its name. */
+  leading?: ReactNode;
   rightSide?: ReactNode;
   children: ReactNode;
   onBack?: () => void;
   backHref?: string;
 };
 
-export function PageShell({ title, description, rightSide, children, onBack, backHref }: PageShellProps) {
+export function PageShell({ title, description, leading, rightSide, children, onBack, backHref }: PageShellProps) {
   const backIcon = (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -41,6 +43,7 @@ export function PageShell({ title, description, rightSide, children, onBack, bac
               {backIcon}
             </button>
           ) : null}
+          {leading}
           <div className="min-w-0">
             <h1 className="text-xl font-bold tracking-tight text-foreground break-words [word-break:keep-all]">
               {title}
