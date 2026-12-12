@@ -26,8 +26,8 @@ export function savedFilter(href: string) {
     params.set(key, value);
     labels.push(label ?? value);
   }
-  add('q');
-  add('product');
+  add('q', `검색어 ‘${input.get('q')?.trim()}’`);
+  add('product', `지정 앱 ${input.get('product')?.trim()}`);
   const platform = input.get('platform');
   if (path !== '/apps' && isVisualPlatformValue(platform)) add('platform', VISUAL_PLATFORM_LABELS[platform]);
   const flow = input.get('flowType');
