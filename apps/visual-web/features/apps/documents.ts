@@ -10,6 +10,7 @@ gql`
       edges {
         node {
           id
+          publishedAt
           name
           slug
           summary

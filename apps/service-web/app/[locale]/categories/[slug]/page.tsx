@@ -1,4 +1,3 @@
-import { CategoryProductSection } from '@darun/products-shell';
 import { Layout } from '@darun/ui-layout';
 import { Metadata } from 'next';
 import { JsonLd } from '../../../../lib/seo/json-ld';
@@ -6,6 +5,7 @@ import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { requireCategory } from '../../../getCategory';
 import { CategoryDiscovery } from './CategoryDiscovery';
+import { SavedCategoryResults } from './SavedCategoryResults';
 
 type Props = {
   params: Promise<{ slug: string; locale: string }>;
@@ -93,7 +93,15 @@ export default async function CategoryPage({ params }: Props) {
       <JsonLd data={breadcrumbList} />
       <JsonLd data={collectionPageJsonLd} />
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
-        <CategoryProductSection slug={slug} discovery={<CategoryDiscovery slug={slug} />} />
+        <SavedCategoryResults
+          key={slug}
+          locale={currentLocale}
+          slug={slug}
+          labelKo={category.labelKo}
+          labelEn={category.labelEn}
+        >
+          <CategoryDiscovery slug={slug} />
+        </SavedCategoryResults>
       </main>
     </Layout>
   );

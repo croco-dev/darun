@@ -10,6 +10,7 @@ const screenshots = Array.from({ length: 3 }, (_, index) => ({
 const nativeTouchProduct = {
   __typename: 'Product',
   id: 'touch-product',
+  publishedAt: '2025-01-01T00:00:00.000Z',
   slug: 'figma-e2e',
   name: 'Figma E2E',
   summary: 'Native touch scrolling fixture',

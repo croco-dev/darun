@@ -2,6 +2,8 @@
 
 import { cn, focusRingClassName, LogoImage, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
+import { useContext } from 'react';
+import { PublicationWindow } from '../explorer/SavedFilters';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
@@ -13,6 +15,7 @@ const PREVIEW_SIZES = '(min-width: 1440px) 140px, (min-width: 1280px) 10vw, (min
 
 export type AppCard = {
   id: string;
+  publishedAt?: string | null;
   name: string;
   slug: string;
   screenshots: ScreenshotCard[];
@@ -21,12 +24,20 @@ export type AppCard = {
 };
 
 export function toAppCards(
-  apps: ReadonlyArray<{ id: string; name: string; slug: string; logoUrl?: string | null; screenshotCount: number }>,
+  apps: ReadonlyArray<{
+    id: string;
+    publishedAt?: string | null;
+    name: string;
+    slug: string;
+    logoUrl?: string | null;
+    screenshotCount: number;
+  }>,
   cards: readonly ScreenshotCard[]
 ): AppCard[] {
   return apps.map(app => ({
     id: app.id,
     name: app.name,
+    publishedAt: app.publishedAt,
     slug: app.slug,
     logoUrl: app.logoUrl ?? '',
     screenshots: cards.filter(card => card.product.id === app.id).slice(0, 3),
@@ -35,6 +46,7 @@ export function toAppCards(
 }
 
 export function AppCardGrid({ cards }: { cards: readonly AppCard[] }) {
+  const period = useContext(PublicationWindow);
   return (
     <ul className={APP_GRID_CLASS_NAME}>
       {cards.map(card => {
@@ -58,6 +70,12 @@ export function AppCardGrid({ cards }: { cards: readonly AppCard[] }) {
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-foreground group-hover:underline">
                   {card.name}
+                  {period &&
+                    card.publishedAt &&
+                    Date.parse(card.publishedAt) > period.since &&
+                    Date.parse(card.publishedAt) <= period.openedAt && (
+                      <span className="ml-2 text-primary">새로 공개</span>
+                    )}
                 </span>
                 <span className="block text-xs text-muted-foreground tabular-nums">화면 {card.screenshotCount}개</span>
               </span>

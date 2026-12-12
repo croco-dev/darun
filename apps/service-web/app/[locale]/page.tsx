@@ -11,6 +11,7 @@ import {
 import { SectionHeader, SectionWrapper } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { captureException } from '@sentry/nextjs';
+import { ResumeDiscovery } from '../ResumeDiscovery';
 
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -153,6 +154,7 @@ export default async function HomePage({ params }: HomePageProps) {
             </nav>
           </div>
         </SectionWrapper>
+        <ResumeDiscovery />
         <Suspense fallback={<TrendingProductSkeleton />}>
           <TrendingProductSection />
         </Suspense>

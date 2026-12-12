@@ -4,6 +4,7 @@ import { Button, EmptyState, ImageOff, RefreshCw, Search, withObjectParticle } f
 import { Link } from '@darun/utils-router';
 import type { ReactNode } from 'react';
 import { ListPagination } from './ListPagination';
+import { SavedFilters } from './SavedFilters';
 import type { ExplorerPagination } from './useExplorerQuery';
 
 export type ExplorerShellState = {
@@ -159,7 +160,13 @@ export function ExplorerShell({
       {hero}
       {searchForm}
       {filterDescription}
-      {body}
+      <SavedFilters
+        key={pagination.firstHref}
+        ready={!state.loading && !state.networkError}
+        href={state.hasAppliedFilters && !state.queryLengthError && !filterError ? pagination.firstHref : undefined}
+      >
+        {body}
+      </SavedFilters>
       {children}
     </div>
   );

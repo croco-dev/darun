@@ -6,6 +6,7 @@ export default defineConfig({
   testMatch: [
     'home-product-count.spec.ts',
     'category-discovery.spec.ts',
+    'resume-discovery.spec.ts',
     'action-discovery.spec.ts',
     'feature-discovery.spec.ts',
     'search-match-view.spec.ts',
