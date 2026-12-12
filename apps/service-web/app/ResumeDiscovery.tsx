@@ -24,6 +24,9 @@ function readCategories() {
       entry &&
       typeof entry.slug === 'string' &&
       entry.slug &&
+      !/[\uD800-\uDFFF]/u.test(entry.slug) &&
+      entry.slug !== '.' &&
+      entry.slug !== '..' &&
       typeof entry.labelKo === 'string' &&
       typeof entry.labelEn === 'string' &&
       Number.isSafeInteger(entry.checked) &&
@@ -175,12 +178,17 @@ export function ResumeDiscovery() {
 export function useSavedCategory(category: Omit<Category, 'checked'>, locale: string) {
   const ko = locale === 'ko';
   const { items, failed, update } = useDeviceList(categoryKey, readCategories);
+  const [openedAt] = useState(Date.now);
   const saved = items.find(item => item.slug === category.slug);
   function save() {
-    update(list => [{ ...category, checked: Date.now() }, ...list.filter(c => c.slug !== category.slug)]);
+    update(list => [
+      { ...category, checked: Math.max(openedAt, list.find(item => item.slug === category.slug)?.checked ?? 0) },
+      ...list.filter(c => c.slug !== category.slug),
+    ]);
   }
   return {
     since: saved?.checked,
+    openedAt,
     controls: (
       <div className="flex flex-wrap items-center gap-x-4 text-sm">
         <button type="button" className="min-h-11 font-semibold underline" onClick={save}>

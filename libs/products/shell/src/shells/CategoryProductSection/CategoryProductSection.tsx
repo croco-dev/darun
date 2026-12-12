@@ -101,21 +101,32 @@ type CollectionQueryData = {
 };
 
 type Collection =
-  | { kind: 'category'; slug: string; discovery?: ReactNode; checkedAt?: number; savedControls?: ReactNode }
+  | {
+      kind: 'category';
+      slug: string;
+      discovery?: ReactNode;
+      publishedWindow?: { since: number; openedAt: number };
+      savedControls?: ReactNode;
+    }
   | { kind: 'tag'; id: string; label: string };
 
 export function CategoryProductSection({
   slug,
   discovery,
-  checkedAt,
+  publishedWindow,
   savedControls,
-}: Readonly<{ slug: string; discovery?: ReactNode; checkedAt?: number; savedControls?: ReactNode }>) {
+}: Readonly<{
+  slug: string;
+  discovery?: ReactNode;
+  publishedWindow?: { since: number; openedAt: number };
+  savedControls?: ReactNode;
+}>) {
   const locale = useLocale();
   return (
     <CollectionProducts
       key={`${locale}:${slug}`}
       locale={locale}
-      collection={{ kind: 'category', slug, discovery, checkedAt, savedControls }}
+      collection={{ kind: 'category', slug, discovery, publishedWindow, savedControls }}
     />
   );
 }
@@ -190,7 +201,6 @@ function useCollectionProducts(locale: string, collection: Collection) {
 function CollectionProducts({ locale, collection }: Readonly<{ locale: string; collection: Collection }>) {
   const t = useTranslations('category');
   const { page, category, loadMore, loadingMore, pageError } = useCollectionProducts(locale, collection);
-  const [openedAt] = useState(Date.now);
   const products = page.edges.map(edge => edge.node);
   const isKorean = locale === 'ko';
   const categoryLabel = (isKorean ? category?.labelKo : category?.labelEn) ?? '';
@@ -261,10 +271,10 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
             {products.map(product => (
               <div key={product.id} className="min-w-0">
                 {collection.kind === 'category' &&
-                  collection.checkedAt !== undefined &&
+                  collection.publishedWindow !== undefined &&
                   product.publishedAt &&
-                  Date.parse(product.publishedAt) > collection.checkedAt &&
-                  Date.parse(product.publishedAt) <= openedAt && (
+                  Date.parse(product.publishedAt) > collection.publishedWindow.since &&
+                  Date.parse(product.publishedAt) <= collection.publishedWindow.openedAt && (
                     <span className="text-sm font-semibold text-primary">
                       {isKorean ? '새로 공개' : 'Newly published'}
                     </span>

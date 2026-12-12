@@ -161,9 +161,12 @@ export function ExplorerShell({
       {searchForm}
       {filterDescription}
       <SavedFilters
+        key={pagination.firstHref}
+        ready={!state.loading && !state.networkError}
         href={state.hasAppliedFilters && !state.queryLengthError && !filterError ? pagination.firstHref : undefined}
-      />
-      {body}
+      >
+        {body}
+      </SavedFilters>
       {children}
     </div>
   );

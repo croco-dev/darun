@@ -14,8 +14,13 @@ export function SavedCategoryResults({
   labelEn: string;
   children: ReactNode;
 }) {
-  const { since, controls } = useSavedCategory(category, locale);
+  const { since, openedAt, controls } = useSavedCategory(category, locale);
   return (
-    <CategoryProductSection slug={category.slug} discovery={children} savedControls={controls} checkedAt={since} />
+    <CategoryProductSection
+      slug={category.slug}
+      discovery={children}
+      savedControls={controls}
+      publishedWindow={since === undefined ? undefined : { since, openedAt }}
+    />
   );
 }

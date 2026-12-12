@@ -93,7 +93,13 @@ export default async function CategoryPage({ params }: Props) {
       <JsonLd data={breadcrumbList} />
       <JsonLd data={collectionPageJsonLd} />
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
-        <SavedCategoryResults locale={currentLocale} slug={slug} labelKo={category.labelKo} labelEn={category.labelEn}>
+        <SavedCategoryResults
+          key={slug}
+          locale={currentLocale}
+          slug={slug}
+          labelKo={category.labelKo}
+          labelEn={category.labelEn}
+        >
           <CategoryDiscovery slug={slug} />
         </SavedCategoryResults>
       </main>
