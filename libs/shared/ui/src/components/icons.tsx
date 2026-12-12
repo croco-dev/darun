@@ -3,6 +3,7 @@ export {
   AlertTriangle,
   Archive,
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
   ArrowUp,
   BookOpen,

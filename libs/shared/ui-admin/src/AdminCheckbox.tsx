@@ -11,7 +11,7 @@ export const AdminCheckbox = forwardRef<HTMLInputElement, AdminCheckboxProps>(
     const inputId = id ?? generatedId;
 
     return (
-      <div className="flex min-h-[32px] sm:min-h-0 items-center gap-2">
+      <div className="flex min-h-10 pointer-fine:min-h-0 items-center gap-2">
         <input
           ref={ref}
           type="checkbox"

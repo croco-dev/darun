@@ -1,6 +1,6 @@
 'use client';
 
-import { X, cn, lockBodyScroll } from '@darun/ui';
+import { X, cn, focusRingClassName, lockBodyScroll } from '@darun/ui';
 import { createContext, ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 
 export const AdminModalOpenContext = createContext(true);
@@ -130,7 +130,10 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
+            className={cn(
+              'flex size-10 pointer-fine:size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground motion-reduce:transition-none',
+              focusRingClassName
+            )}
             aria-label="닫기"
           >
             <X size={18} aria-hidden="true" className="shrink-0 stroke-[2]" />

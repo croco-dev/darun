@@ -1,2 +1,2 @@
-// Small list buttons keep the 40px mobile touch height from the styling rules; wider screens keep the compact size.
-export const listButtonTouchClassName = 'min-h-10 md:min-h-0';
+// Small list controls keep the 40px touch height from the styling rules; only a fine pointer keeps the compact size.
+export const listButtonTouchClassName = 'min-h-10 pointer-fine:min-h-0';

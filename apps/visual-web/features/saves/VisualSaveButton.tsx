@@ -104,7 +104,7 @@ export function VisualSaveButton({ kind, id, enabled, appearance = 'detail' }: V
           aria-label={status === 'error' && !needsLogin ? `${kindLabel} 저장 상태 다시 확인` : `${kindLabel} 저장`}
           title={label}
           className={cn(
-            'inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-card backdrop-blur transition hover:bg-background disabled:cursor-wait disabled:opacity-60',
+            'inline-flex size-10 pointer-fine:size-9 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-card backdrop-blur transition hover:bg-background disabled:cursor-wait disabled:opacity-60',
             focusRingClassName
           )}
         >

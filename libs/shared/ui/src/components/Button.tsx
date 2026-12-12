@@ -127,6 +127,11 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   kind?: ButtonKind;
 };
 
+// Touch screens get a 40px floor; a fine pointer keeps the compact size.
+const touchHeightClassName = 'min-h-10 pointer-fine:min-h-0';
+// A caller that sizes the button itself (min-h-11, h-10, size-8) keeps that size on every pointer.
+const ownHeightPattern = /(?:^|\s)(?:min-h|h|size)-/;
+
 const buttonColorByVariant: Record<ButtonVariant, ButtonColor> = {
   base: 'primary',
   contained: 'primary',
@@ -212,6 +217,7 @@ export function Button({
           color: resolvedColor,
           active: resolvedActive,
         }),
+        !ownHeightPattern.test(className ?? '') && touchHeightClassName,
         className
       )}
       {...props}

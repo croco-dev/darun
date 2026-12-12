@@ -39,7 +39,6 @@ export const ProductDetailPage = ({
           <div className="border-b border-border bg-background">
             <ContentArea className="flex flex-col gap-4 pt-5 pb-6 sm:gap-5 sm:pt-6 sm:pb-7 md:pt-8 md:pb-8">
               <Breadcrumb
-                touchTarget
                 data-testid="breadcrumb-product-detail"
                 ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
                 items={[

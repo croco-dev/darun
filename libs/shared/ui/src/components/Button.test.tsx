@@ -99,4 +99,19 @@ describe('Button', () => {
 
     expect(container.querySelector('button')).toHaveClass('border-dark-900', 'bg-dark-900', 'text-white');
   });
+
+  it('gives every size a 40px touch height that only a fine pointer shrinks', () => {
+    const { container } = render(<Button size="sm">작게</Button>);
+
+    expect(container.querySelector('button')).toHaveClass('min-h-10', 'pointer-fine:min-h-0');
+  });
+
+  it('keeps a caller-chosen height on every pointer', () => {
+    const { container, rerender } = render(<Button className="min-h-11">크게</Button>);
+    expect(container.querySelector('button')).toHaveClass('min-h-11');
+    expect(container.querySelector('button')).not.toHaveClass('pointer-fine:min-h-0');
+
+    rerender(<Button className="size-8 p-0">아이콘</Button>);
+    expect(container.querySelector('button')).not.toHaveClass('min-h-10');
+  });
 });

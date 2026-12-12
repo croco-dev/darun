@@ -1,3 +1,4 @@
+import { ArrowLeft, cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { ReactNode } from 'react';
 
@@ -14,21 +15,12 @@ type PageShellProps = {
 };
 
 export function PageShell({ title, description, leading, rightSide, children, onBack, backHref }: PageShellProps) {
-  const backIcon = (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      fill="none"
-      viewBox="0 0 24 24"
-      strokeWidth={2}
-      stroke="currentColor"
-      className="h-5 w-5 shrink-0"
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
-    </svg>
-  );
+  const backIcon = <ArrowLeft size={20} aria-hidden="true" className="shrink-0" />;
 
-  const backButtonClasses =
-    'inline-flex shrink-0 min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40';
+  const backButtonClasses = cn(
+    'inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground motion-reduce:transition-none',
+    focusRingClassName
+  );
 
   return (
     <div className="w-full p-5 sm:p-6 lg:px-8">
