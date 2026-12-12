@@ -9,6 +9,11 @@ const THUMBNAIL_WIDTHS = [96, 192];
 const PUBLIC_UPLOAD =
   /^(https:\/\/res\.cloudinary\.com\/[\w-]+\/image\/upload\/)(v\d+\/[^?#\s,]+\.(?:png|jpe?g|webp))$/i;
 
+export function comparisonThumbnail(src: string) {
+  const upload = PUBLIC_UPLOAD.exec(src);
+  return upload ? `${upload[1]}c_limit,w_96/f_auto/q_auto/${upload[2]}` : src;
+}
+
 type Props = Readonly<
   Omit<ComponentProps<'img'>, 'src' | 'srcSet' | 'sizes' | 'alt'> & {
     src: string;
