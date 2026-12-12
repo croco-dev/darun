@@ -9,6 +9,9 @@ import type { GraphQLContext } from '../../functions/context';
 @ObjectType('AdminProductUsageCondition')
 @InputType('AdminProductUsageConditionInput')
 class UsageCondition {
+  @Field(() => Boolean, { nullable: true })
+  freeExport?: boolean | null;
+
   @Field(() => String)
   statement: string;
 
@@ -49,10 +52,40 @@ class UsageConditions {
   items: UsageCondition[];
 }
 
+@ObjectType('FreeExportProduct')
+class FreeExportProduct {
+  @Field(() => ID)
+  id: string;
+  @Field(() => String)
+  name: string;
+  @Field(() => String)
+  slug: string;
+  @Field(() => String)
+  sourceUrl: string;
+  @Field(() => String)
+  checkedOn: string;
+}
+
+@ObjectType('FreeExportPage')
+class FreeExportPage {
+  @Field(() => [FreeExportProduct])
+  products: FreeExportProduct[];
+  @Field(() => ID, { nullable: true })
+  nextAfter: string | null;
+}
+
 @Resolver()
 @Service()
 export class AdminProductUsageConditionsResolver {
   constructor(private readonly conditions: PostgresqlProductUsageConditions) {}
+
+  @Query(() => FreeExportPage, { name: 'productsWithFreeExport' })
+  productsWithFreeExport(@Arg('after', () => ID, { nullable: true }) after?: string | null) {
+    if (after != null && (after.length > 26 || after.includes('\0'))) {
+      throw new GraphQLError('Invalid cursor', { extensions: { code: 'BAD_USER_INPUT' } });
+    }
+    return this.conditions.productsWithFreeExport(after);
+  }
 
   @Authorized([AuthRole.Admin])
   @Query(() => UsageConditions, {

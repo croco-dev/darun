@@ -37,6 +37,7 @@ gql`
         sourceUrl
         excerpt
         checkedOn
+        freeExport
       }
     }
   }
@@ -49,12 +50,13 @@ gql`
 `;
 
 type SavedConditions = NonNullable<AdminProductUsageConditionsQuery['adminProductUsageConditions']>;
-type Item = Pick<SavedConditions['items'][number], 'statement' | 'sourceUrl' | 'excerpt' | 'checkedOn'>;
+type Item = Pick<SavedConditions['items'][number], 'statement' | 'sourceUrl' | 'excerpt' | 'checkedOn' | 'freeExport'>;
 const emptyItem: Item = {
   statement: '',
   sourceUrl: '',
   excerpt: '',
   checkedOn: '',
+  freeExport: false,
 };
 
 const failureMessages = {
@@ -145,18 +147,19 @@ function UsageConditionsForm({
   onSave: (items: Item[]) => Promise<void>;
 }>) {
   const [rows, setRows] = useState(() =>
-    conditions.items.map(({ statement, sourceUrl, excerpt, checkedOn }, id) => ({
+    conditions.items.map(({ statement, sourceUrl, excerpt, checkedOn, freeExport }, id) => ({
       id,
       statement,
       sourceUrl,
       excerpt,
       checkedOn,
+      freeExport,
     }))
   );
   const nextId = useRef(rows.length);
   const [failure, setFailure] = useState<keyof typeof failureMessages | null>(null);
-  const change = (id: number, field: keyof Item, value: string) => {
-    setRows(current => current.map(row => (row.id === id ? { ...row, [field]: value } : row)));
+  const change = (id: number, field: keyof Item, value: string | boolean) => {
+    setRows(current => current.map(row => (row.id === id ? { ...row, freeExport: false, [field]: value } : row)));
     if (failure !== 'stale') setFailure(null);
   };
 
@@ -166,11 +169,12 @@ function UsageConditionsForm({
     setFailure(null);
     try {
       await onSave(
-        rows.map(({ statement, sourceUrl, excerpt, checkedOn }) => ({
+        rows.map(({ statement, sourceUrl, excerpt, checkedOn, freeExport }) => ({
           statement,
           sourceUrl,
           excerpt,
           checkedOn,
+          freeExport,
         }))
       );
     } catch (error) {
@@ -187,7 +191,7 @@ function UsageConditionsForm({
         저장한 문구는 다음 생성 후보에 그대로 들어갑니다. 소개에는 후보를 적용할 때 반영됩니다.
       </p>
       {rows.length === 0 && <p className="text-sm text-dark-600">저장할 사용 조건이 없습니다.</p>}
-      {rows.map(({ id, statement, sourceUrl, excerpt, checkedOn }, index) => (
+      {rows.map(({ id, statement, sourceUrl, excerpt, checkedOn, freeExport }, index) => (
         <fieldset key={id} disabled={saving} className="min-w-0 space-y-3 rounded-lg border border-dark-200 p-3">
           <legend className="px-1 text-sm font-medium text-dark-900">사용 조건 {index + 1}</legend>
           <AdminField label="사용 조건 문장" help={`최대 ${MAX_PRODUCT_USAGE_STATEMENT_LENGTH}자`}>
@@ -218,6 +222,19 @@ function UsageConditionsForm({
               onChange={event => change(id, 'checkedOn', event.target.value)}
             />
           </AdminField>
+          <label className="flex items-start gap-2 text-sm text-dark-800">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={freeExport === true}
+              onChange={event => change(id, 'freeExport', event.target.checked)}
+            />
+            이 출처에서 무료 플랜의 내보내기 지원을 확인했습니다.
+          </label>
+          <p className="text-xs text-dark-600">
+            선택하고 저장하면 공개 서비스의 출처와 확인 날짜가 기능 탐색에 표시됩니다. 조건을 수정하면 다시 선택해
+            주세요.
+          </p>
           <Button
             type="button"
             variant="base"

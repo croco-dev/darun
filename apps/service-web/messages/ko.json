@@ -43,6 +43,12 @@
     }
   },
   "FeatureDiscovery": {
+    "freeExport": "무료 플랜에서 내보내기 가능",
+    "verifiedOnly": "편집자가 출처를 확인한 서비스만 표시합니다. 목록에 없는 서비스도 지원할 수 있습니다.",
+    "noVerified": "지원이 확인된 서비스가 없습니다.",
+    "checkedOn": "{date} 확인",
+    "source": "출처 보기",
+    "nextPage": "다음 페이지",
     "title": "기능으로 서비스 찾기",
     "choose": "비교 기준",
     "placeholder": "필요한 기능 선택",

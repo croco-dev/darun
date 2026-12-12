@@ -51,6 +51,12 @@
     }
   },
   "FeatureDiscovery": {
+    "freeExport": "Export on the free plan",
+    "verifiedOnly": "Only services verified by an editor are listed. Other services may also support free exports.",
+    "noVerified": "No services have been verified yet.",
+    "checkedOn": "Checked {date}",
+    "source": "View source",
+    "nextPage": "Next page",
     "title": "Find services by feature",
     "choose": "Comparison criterion",
     "placeholder": "Choose a feature",

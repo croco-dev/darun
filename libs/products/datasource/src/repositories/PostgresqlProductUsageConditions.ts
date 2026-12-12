@@ -1,14 +1,39 @@
 import type { ProductUsageCondition, ProductUsageConditionsSnapshot } from '@darun/products-domain';
+import { normalizeProductUsageConditions } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { eq } from 'drizzle-orm';
+import { and, eq, gt, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { randomUUID } from 'node:crypto';
 import { products } from '../entities/ProductSchema';
 import { lockProductSource } from './productSourceMutex';
+import { publicProduct } from './publicProduct';
 
 @Service()
 export class PostgresqlProductUsageConditions {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
+
+  async productsWithFreeExport(after?: string | null) {
+    const rows = await this.db
+      .select({ id: products.id, name: products.name, slug: products.slug, conditions: products.usageConditions })
+      .from(products)
+      .where(
+        and(
+          publicProduct,
+          after == null ? undefined : gt(products.id, after),
+          sql`${products.usageConditions} @> '{"version":1,"items":[{"freeExport":true}]}'::jsonb`
+        )
+      )
+      .orderBy(products.id)
+      .limit(25);
+    return {
+      products: rows.slice(0, 24).map(({ id, name, slug, conditions }) => {
+        const evidence = conditions && normalizeProductUsageConditions(conditions.items)?.find(item => item.freeExport);
+        if (!evidence) throw new Error('Invalid free export evidence');
+        return { id, name, slug, sourceUrl: evidence.sourceUrl, checkedOn: evidence.checkedOn };
+      }),
+      nextAfter: rows.length > 24 ? rows[23].id : null,
+    };
+  }
 
   async findBySlug(slug: string) {
     const [row] = await this.db
