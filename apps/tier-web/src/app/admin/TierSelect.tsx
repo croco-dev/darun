@@ -101,6 +101,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
           </label>
           <div className="flex gap-3 text-sm">
             <button
+              type="submit"
               className="font-semibold disabled:opacity-50"
               disabled={isSaving || blockedByMemo || !draft.reason.trim()}
             >

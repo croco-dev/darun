@@ -20,10 +20,18 @@ const dateFormat = new Intl.DateTimeFormat('ko-KR', {
 });
 const pageSize = 30;
 
+function parseCursor(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const [time, id, extra] = value.split('_');
+  if (extra !== undefined || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(time)) return null;
+  return Number.isFinite(Date.parse(time)) ? { time, id } : null;
+}
+
 export default async function ChangesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; before?: string }>;
+  readonly searchParams: Promise<{ month?: string; before?: string }>;
 }) {
   const params = await searchParams;
   const current = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
@@ -31,12 +39,7 @@ export default async function ChangesPage({
     typeof params.month === 'string' && /^20\d\d-(0[1-9]|1[012])$/.test(params.month) && params.month <= current
       ? params.month
       : current;
-  const cursor =
-    typeof params.before === 'string'
-      ? /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}))_([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.exec(
-          params.before
-        )
-      : null;
+  const cursor = parseCursor(params.before);
   const [year, number] = month.split('-').map(Number);
   const adjacent = (delta: number) => new Date(Date.UTC(year, number - 1 + delta, 1)).toISOString().slice(0, 7);
   const next = adjacent(1);
@@ -48,8 +51,8 @@ export default async function ChangesPage({
     .order('changed_at', { ascending: false })
     .order('id', { ascending: false })
     .limit(pageSize + 1);
-  if (cursor && Number.isFinite(Date.parse(cursor[1]))) {
-    query.or(`changed_at.lt.${cursor[1]},and(changed_at.eq.${cursor[1]},id.lt.${cursor[2]})`);
+  if (cursor) {
+    query.or(`changed_at.lt.${cursor.time},and(changed_at.eq.${cursor.time},id.lt.${cursor.id})`);
   }
   const { data, error } = await query.overrideTypes<Change[], { merge: false }>();
   if (error) throw new Error('티어 변경 내역을 불러오지 못했습니다.');
