@@ -19,6 +19,7 @@ const PRODUCTS_BY_CATEGORY_QUERY = gql`
       edges {
         node {
           id
+          publishedAt
           name
           slug
           logoUrl
@@ -67,6 +68,7 @@ const PRODUCTS_BY_TAG_QUERY = gql`
 `;
 
 type Product = {
+  publishedAt?: string | null;
   id: string;
   name: string;
   slug: string;
@@ -99,13 +101,22 @@ type CollectionQueryData = {
 };
 
 type Collection =
-  | { kind: 'category'; slug: string; discovery?: ReactNode }
+  | { kind: 'category'; slug: string; discovery?: ReactNode; checkedAt?: number; savedControls?: ReactNode }
   | { kind: 'tag'; id: string; label: string };
 
-export function CategoryProductSection({ slug, discovery }: Readonly<{ slug: string; discovery?: ReactNode }>) {
+export function CategoryProductSection({
+  slug,
+  discovery,
+  checkedAt,
+  savedControls,
+}: Readonly<{ slug: string; discovery?: ReactNode; checkedAt?: number; savedControls?: ReactNode }>) {
   const locale = useLocale();
   return (
-    <CollectionProducts key={`${locale}:${slug}`} locale={locale} collection={{ kind: 'category', slug, discovery }} />
+    <CollectionProducts
+      key={`${locale}:${slug}`}
+      locale={locale}
+      collection={{ kind: 'category', slug, discovery, checkedAt, savedControls }}
+    />
   );
 }
 
@@ -179,6 +190,7 @@ function useCollectionProducts(locale: string, collection: Collection) {
 function CollectionProducts({ locale, collection }: Readonly<{ locale: string; collection: Collection }>) {
   const t = useTranslations('category');
   const { page, category, loadMore, loadingMore, pageError } = useCollectionProducts(locale, collection);
+  const [openedAt] = useState(Date.now);
   const products = page.edges.map(edge => edge.node);
   const isKorean = locale === 'ko';
   const categoryLabel = (isKorean ? category?.labelKo : category?.labelEn) ?? '';
@@ -226,6 +238,7 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
           )}
         </div>
 
+        {collection.kind === 'category' && collection.savedControls}
         {products.length > 0 && discovery}
         {products.length === 0 ? (
           <EmptyState
@@ -246,12 +259,22 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
             className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5"
           >
             {products.map(product => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=${source}`}
-                source={source}
-              />
+              <div key={product.id} className="min-w-0">
+                {collection.kind === 'category' &&
+                  collection.checkedAt !== undefined &&
+                  product.publishedAt &&
+                  Date.parse(product.publishedAt) > collection.checkedAt &&
+                  Date.parse(product.publishedAt) <= openedAt && (
+                    <span className="text-sm font-semibold text-primary">
+                      {isKorean ? '새로 공개' : 'Newly published'}
+                    </span>
+                  )}
+                <ProductCard
+                  product={product}
+                  href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=${source}`}
+                  source={source}
+                />
+              </div>
             ))}
           </div>
         )}

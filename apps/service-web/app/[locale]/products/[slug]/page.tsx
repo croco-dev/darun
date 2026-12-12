@@ -8,6 +8,7 @@ import { JsonLd } from '../../../../lib/seo/json-ld';
 import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { RecordView } from '../../../ResumeDiscovery';
 import { ProductMagazineSection } from './ProductMagazineSection';
 
 const productQuery = gql`
@@ -207,6 +208,7 @@ async function ProductDetailPageWithJsonLd({ params }: Props) {
   return (
     <>
       <JsonLd data={breadcrumbList} />
+      <RecordView id={product.id} />
       <ProductDetailPage
         params={resolvedParams}
         productName={product.name}
