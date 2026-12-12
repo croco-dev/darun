@@ -52,7 +52,7 @@ export default async function FeatureDiscoveryPage({ params, searchParams }: Pro
               <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
             </>
           ) : page.products.length === 0 ? (
-            <EmptyState titleAs="p" title={t('noVerified')} />
+            <EmptyState titleAs="p" title={typeof after === 'string' && after ? t('noMore') : t('noVerified')} />
           ) : (
             <ul className="w-full divide-y divide-dark-150">
               {page.products.map(product => (
