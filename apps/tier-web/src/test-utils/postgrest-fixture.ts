@@ -81,7 +81,10 @@ export function createTierPostgrestFixture(
     },
     async close() {
       try {
-        if (ownsTables) await sql`drop table if exists memos, tiers, apps, users cascade`;
+        if (ownsTables) {
+          await sql`drop function if exists public.assign_app_tier(uuid,uuid,integer,integer,timestamp,text)`;
+          await sql`drop table if exists tier_changes, memos, tiers, apps, users cascade`;
+        }
       } finally {
         await sql.end();
       }

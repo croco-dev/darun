@@ -183,3 +183,11 @@ pnpm --filter tier-web preview
 ## 원본 및 라이선스
 
 `croco-dev/darun-tier`의 `03f7094310a84a061ff4b1c4829a735d86925ca5` 리비전에서 가져왔다. 원본 README의 MIT 라이선스 표기를 유지한다.
+
+## 티어 변경 내역
+
+관리자가 기존 티어를 바꾸면 공개 이유(1~160자)를 입력합니다. ‘티어 없음’(0)도 저장된 값이면 변경 전후에 표시합니다. 최초 지정과 같은 값 저장은 이력에 남지 않습니다. `/changes`에서 한국 시간 기준 월별로 볼 수 있습니다. 앱을 삭제하면 그 앱의 변경 내역도 삭제됩니다.
+
+배포 전에 관리자 편집을 잠시 중지하고, 0003까지 적용한 별도 Tier Supabase에서 `drizzle/0004_tier_changes.sql` 전체를 한 트랜잭션으로 실행한 뒤 새 웹을 배포합니다. 과거 이력을 추정하지 않습니다. 기존 웹의 직접 쓰기는 차단되므로 이전 버전으로 돌아가도 관리자 편집은 중지하고 새 저장 경로를 복구합니다. 서버의 service role로만 `assign_app_tier`를 호출하며 사용자 세션의 관리자 확인과 DB의 관리자 검사를 모두 거칩니다. 공개 목록에는 앱 이름과 ID, 변경 전후 티어, 공개 이유와 시각만 사용합니다.
+
+빈 로컬 PostgreSQL DB `darun_history`의 127.0.0.1 연결 주소를 `TIER_HISTORY_DATABASE_URL`로 지정하고 `pnpm --filter tier-web exec vitest run src/app/admin/tier-changes.pg.test.ts`를 실행합니다. 테스트 전용 클러스터에 anon, authenticated, service_role이 있으면 권한까지 검사합니다.

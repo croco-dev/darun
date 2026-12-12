@@ -165,6 +165,8 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
 
   it.each([false, true])('rolls back a failed journal write and retries (fresh database: %s)', async fresh => {
     await sql`alter table public.memos drop constraint memos_app_id_unique`;
+    await sql`drop function public.assign_app_tier(uuid,uuid,integer,integer,timestamp,text)`;
+    await sql`drop table public.tier_changes`;
     if (fresh) await sql`drop table public.memos, public.tiers, public.apps, public.users cascade`;
     const [schema] = await sql`select to_regnamespace('memo_test_migrations') as name`;
     if (schema.name !== null) throw new Error('Memo migration journal fixture already exists');
@@ -174,20 +176,24 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
       (id serial primary key, hash text not null, created_at bigint)`;
     const migrationsFolder = new URL('../../../drizzle/', import.meta.url).pathname;
     const migrations = readMigrationFiles({ migrationsFolder });
-    for (const migration of fresh ? [] : migrations.slice(0, -1)) {
+    const memoIndex = migrations.findIndex(migration =>
+      migration.sql.some(statement => statement.includes('ADD CONSTRAINT "memos_app_id_unique"'))
+    );
+    expect(memoIndex).toBe(3);
+    for (const migration of fresh ? [] : migrations.slice(0, memoIndex)) {
       await sql`insert into memo_test_migrations.__drizzle_migrations (hash, created_at)
         values (${migration.hash}, ${migration.folderMillis})`;
     }
     const before = await sql`select * from memo_test_migrations.__drizzle_migrations order by id`;
     await sql.unsafe(`create function memo_test_migrations.reject_journal() returns trigger language plpgsql as $$
-      begin if new.created_at = ${migrations.at(-1)!.folderMillis} then
+      begin if new.created_at = ${migrations[memoIndex].folderMillis} then
         raise exception 'injected journal write failure'; end if; return new; end $$`);
     await sql`create trigger reject_journal before insert on memo_test_migrations.__drizzle_migrations
       for each row execute function memo_test_migrations.reject_journal()`;
     const apply = () => migrateDrizzle(drizzle(sql), { migrationsFolder, migrationsSchema: 'memo_test_migrations' });
     await expect(apply()).rejects.toThrow();
     const prefix = migrations
-      .slice(0, -1)
+      .slice(0, memoIndex)
       .map(({ hash, folderMillis }) => ({ hash, created_at: String(folderMillis) }));
     expect(await sql`select hash, created_at from memo_test_migrations.__drizzle_migrations order by id`).toEqual(
       prefix
@@ -205,7 +211,7 @@ describe.skipIf(!databaseUrl)('app memo actions with PostgreSQL and PostgREST', 
     ).toHaveLength(1);
     expect(await sql`select hash, created_at from memo_test_migrations.__drizzle_migrations order by id`).toEqual([
       ...prefix,
-      { hash: migrations.at(-1)!.hash, created_at: String(migrations.at(-1)!.folderMillis) },
+      ...migrations.slice(memoIndex).map(({ hash, folderMillis }) => ({ hash, created_at: String(folderMillis) })),
     ]);
     await apply();
     expect(await sql`select * from memo_test_migrations.__drizzle_migrations`).toHaveLength(migrations.length);

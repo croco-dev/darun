@@ -29,6 +29,13 @@
       "when": 1793349528978,
       "tag": "0003_atomic_memos",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797104317215,
+      "tag": "0004_tier_changes",
+      "breakpoints": true
     }
   ]
 }

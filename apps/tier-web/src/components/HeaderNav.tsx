@@ -10,6 +10,7 @@ const navItems = [
   { name: '랭킹', href: '/' },
   { name: '모두 보기', href: '/apps' },
   { name: '새로운 앱', href: '/new' },
+  { name: '티어 변경', href: '/changes' },
   { name: '평가 기준', href: TIER_CRITERIA_URL, external: true },
 ];
 

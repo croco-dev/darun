@@ -10,7 +10,7 @@ import { updateTier } from './actions';
 interface TierSelectProps {
   appId: string;
   appName: string;
-  initialTier: number;
+  assignment: { tier: number; assigned_at: string | null } | null;
   /** True in the unassigned view, where a saved tier removes the row and everything shown inside it. */
   leavesListOnSave?: boolean;
 }
@@ -24,7 +24,11 @@ const TIER_OPTIONS = [
 
 type SaveResult = 'idle' | 'saved' | 'failed';
 
-export function TierSelect({ appId, appName, initialTier, leavesListOnSave = false }: TierSelectProps) {
+export function TierSelect({ appId, appName, assignment, leavesListOnSave = false }: TierSelectProps) {
+  const initialTier = assignment?.tier ?? 0;
+  const [draft, setDraft] = useState<{ tier: number; reason: string; previous: TierSelectProps['assignment'] } | null>(
+    null
+  );
   // Shows the chosen tier while saving; once the save settles the latest server tier wins again.
   const [displayedTier, setDisplayedTier] = useOptimistic(initialTier);
   const [isSaving, startSaving] = useTransition();
@@ -33,12 +37,13 @@ export function TierSelect({ appId, appName, initialTier, leavesListOnSave = fal
   const hasUnsavedMemo = useIsMemoDirty(appId);
   const blockedByMemo = leavesListOnSave && hasUnsavedMemo;
 
-  const handleChange = (tier: number) => {
+  const save = (tier: number, reason: string) => {
     setResult('idle');
     startSaving(async () => {
       setDisplayedTier(tier);
       try {
-        await updateTier(appId, tier);
+        await updateTier(appId, tier, draft ? draft.previous : assignment, reason);
+        setDraft(null);
         setResult('saved');
         if (leavesListOnSave && tier !== 0)
           addToast(`‘${appName}’ 앱을 ${getTierLabel(tier)}로 정했습니다.`, 'success');
@@ -53,10 +58,15 @@ export function TierSelect({ appId, appName, initialTier, leavesListOnSave = fal
       <div className="relative w-36">
         <select
           aria-label={`${appName} 티어`}
-          value={String(displayedTier)}
+          value={String(result === 'failed' ? displayedTier : (draft?.tier ?? displayedTier))}
           disabled={isSaving || blockedByMemo}
           aria-describedby={blockedByMemo ? `${appId}-tier-blocked` : undefined}
-          onChange={event => handleChange(Number(event.target.value))}
+          onChange={event => {
+            const tier = Number(event.target.value);
+            setResult('idle');
+            if (!assignment) save(tier, '');
+            else setDraft(tier === initialTier ? null : { tier, reason: '', previous: assignment });
+          }}
           className={selectClassName}
         >
           {TIER_OPTIONS.map(option => (
@@ -70,6 +80,45 @@ export function TierSelect({ appId, appName, initialTier, leavesListOnSave = fal
           aria-hidden="true"
         />
       </div>
+      {draft && (
+        <form
+          className="space-y-2 w-48"
+          onSubmit={event => {
+            event.preventDefault();
+            if (!blockedByMemo && !isSaving && draft.reason.trim()) save(draft.tier, draft.reason);
+          }}
+        >
+          <label className="block text-xs">
+            {getTierLabel(draft.tier)} 변경 이유 (전체 공개)
+            <textarea
+              required
+              maxLength={160}
+              disabled={isSaving}
+              className="mt-1 w-full rounded-md border border-border p-2 text-sm"
+              value={draft.reason}
+              onChange={event => setDraft({ ...draft, reason: event.target.value })}
+            />
+          </label>
+          <div className="flex gap-3 text-sm">
+            <button
+              className="font-semibold disabled:opacity-50"
+              disabled={isSaving || blockedByMemo || !draft.reason.trim()}
+            >
+              변경 저장
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => {
+                setDraft(null);
+                setResult('idle');
+              }}
+            >
+              취소
+            </button>
+          </div>
+        </form>
+      )}
       <p role="status" className="flex min-h-5 items-center gap-1 text-xs text-muted-foreground">
         {isSaving && (
           <>
@@ -91,7 +140,7 @@ export function TierSelect({ appId, appName, initialTier, leavesListOnSave = fal
       )}
       {!isSaving && result === 'failed' && (
         <p role="alert" className="max-w-xs text-sm text-destructive">
-          티어를 저장하지 못했습니다. 이전 티어를 유지합니다. 다시 시도해 주세요.
+          티어를 저장하지 못했습니다. 다시 시도하거나 새로고침해 현재 티어를 확인해 주세요.
         </p>
       )}
     </div>
