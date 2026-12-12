@@ -28,7 +28,11 @@ export async function GET(request: Request) {
       cache: 'no-store',
       signal,
       body: JSON.stringify({
-        query: 'query AppStoreProduct($id: String!) { productSlugByAppStoreId(appStoreId: $id) }',
+        query: /* GraphQL */ `
+          query AppStoreProduct($id: String!) {
+            productSlugByAppStoreId(appStoreId: $id)
+          }
+        `,
         variables: { id: appStoreId },
       }),
     });

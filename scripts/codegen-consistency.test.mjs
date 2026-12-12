@@ -18,6 +18,7 @@ test('check-only generation detects source and output drift without writing repo
     'libs/example/feature/src/query.ts',
     'apps/admin-web/features/query.ts',
     'apps/service-web/features/query.tsx',
+    'apps/tier-web/src/query.ts',
     'apps/visual-web/features/query.ts',
   ];
   const snapshot = () =>

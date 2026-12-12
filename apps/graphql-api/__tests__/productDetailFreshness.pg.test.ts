@@ -71,6 +71,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import {
+  AppStoreProductDocument,
   AdminProductCategorySelectionOnProductDetailCategorySectionDocument,
   AdminProductPublishReviewOnProductPublishReviewDocument,
   EditProductOnEditProductInfoDocument,
@@ -2757,24 +2758,29 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
         container: { get: () => resolver },
       });
       const read = async () => {
-        const result = await graphql({ schema, source: '{ productSlugByAppStoreId(appStoreId: "id123") }' });
+        const result = await graphql({
+          schema,
+          source: print(AppStoreProductDocument),
+          variableValues: { id: 'id123' },
+        });
         expect(result.errors).toBeUndefined();
         return result.data?.productSlugByAppStoreId;
       };
       await writer`update products set name = 'Same' where id in ('link-parent-a','link-parent-b')`;
+      await writer`update products set slug = 'paper-notes' where id = 'link-parent-a'`;
       await writer`update product_links set link = 'https://apps.apple.com/kr/app/first/id123?mt=8' where id = 'a-new'`;
       await writer`update product_links set link = 'https://apps.apple.com/us/app/second/id123' where id in ('a-tie-a','b-new')`;
       expect(await read()).toBeNull();
       await writer`update products set published_at = now() where id = 'link-parent-a'`;
-      expect(await read()).toBe('link-parent-a');
+      expect(await read()).toBe('paper-notes');
       await writer`update products set published_at = now() where id = 'link-parent-b'`;
       expect(await read()).toBeNull();
       await writer`update product_links set link = 'https://apps.apple.com/app/id1234' where id = 'b-new'`;
-      expect(await read()).toBe('link-parent-a');
+      expect(await read()).toBe('paper-notes');
       await writer`update product_links set link = 'https://apps.apple.com/app/id456' where id = 'a-tie-a'`;
       expect(await read()).toBeNull();
       await writer`update product_links set link = 'https://apps.apple.com.fake.example/app/id456' where id = 'a-tie-a'`;
-      expect(await read()).toBe('link-parent-a');
+      expect(await read()).toBe('paper-notes');
       await writer`update products set visibility_paused = true where id = 'link-parent-a'`;
       expect(await read()).toBeNull();
     });
