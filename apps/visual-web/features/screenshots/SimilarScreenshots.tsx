@@ -62,7 +62,10 @@ export function SimilarScreenshots() {
           const batch = await Promise.all(
             cards.slice(i, i + 4).map(async card => {
               try {
-                const image = await fetch(comparisonThumbnail(card.imageUrl), { signal, credentials: 'omit' });
+                const image = await fetch(comparisonThumbnail(card.imageUrl), {
+                  signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+                  credentials: 'omit',
+                });
                 if (!image.ok) return null;
                 const layout = await readLayout(await image.blob());
                 return { card, score: similarity(reference, layout) };
