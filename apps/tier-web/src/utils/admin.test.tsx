@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
   getUser: vi.fn(),
   profile: vi.fn(),
   write: vi.fn(),
-  upsert: vi.fn(),
+  rpc: vi.fn(),
   apple: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`REDIRECT:${path}`);
@@ -36,11 +36,12 @@ vi.mock('@/components/UserMenu', () => ({
 }));
 vi.mock('@/utils/supabase/server', () => {
   const client = {
+    rpc: fixture.rpc,
     auth: { getUser: fixture.getUser },
     from: (table: string) => {
       if (table !== 'users') {
         fixture.write(table);
-        return { upsert: fixture.upsert };
+        return {};
       }
       return {
         select: () => ({
@@ -55,14 +56,14 @@ vi.mock('@/utils/supabase/server', () => {
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.getUser.mockResolvedValue({
-    data: { user: { id: 'auth-user', email: 'admin@example.invalid' } },
+    data: { user: { id: 'verified-admin', email: 'admin@example.invalid' } },
     error: null,
   });
   fixture.profile.mockResolvedValue({
     data: { id: 'verified-admin', is_admin: true },
     error: null,
   });
-  fixture.upsert.mockResolvedValue({ error: null });
+  fixture.rpc.mockResolvedValue({ error: null });
 });
 
 const providerFailure = { message: 'private SQL/token fixture', status: 503 };
@@ -77,6 +78,7 @@ describe('관리자 권한 조회와 장애 복구', () => {
         target === 'guard' ? checkIsAdmin() : target === 'header' ? Header() : AdminLayout({ children: null });
       await expect(request).rejects.toBe(signal);
       expect(fixture.write).not.toHaveBeenCalled();
+      expect(fixture.rpc).not.toHaveBeenCalled();
       expect(fixture.redirect).not.toHaveBeenCalled();
     }
   );
@@ -118,6 +120,7 @@ describe('관리자 권한 조회와 장애 복구', () => {
     await expect(requireAdmin()).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
     expect(fixture.redirect).not.toHaveBeenCalled();
     expect(fixture.write).not.toHaveBeenCalled();
+    expect(fixture.rpc).not.toHaveBeenCalled();
   });
 
   it('관리자 route는 원문 오류와 콘텐츠 대신 재시도를 표시하고 복구 후 같은 콘텐츠를 연다', async () => {
@@ -148,7 +151,9 @@ describe('관리자 권한 조회와 장애 복구', () => {
 
   it('모든 쓰기 action은 권한 조회 장애에서 업무 쓰기와 외부 검색을 실행하지 않는다', async () => {
     fixture.profile.mockResolvedValue({ data: null, error: providerFailure });
-    await expect(updateTier('app-1', 2)).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
+    await expect(updateTier('app-1', 2, { tier: 1, assigned_at: null }, '개편')).rejects.toThrow(
+      '관리자 권한을 확인하지 못했습니다'
+    );
     await expect(updateAppMemo('app-1', '보존할 초안')).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
     await expect(deleteApp('app-1')).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
     const form = new FormData();
@@ -159,7 +164,14 @@ describe('관리자 권한 조회와 장애 복구', () => {
     ).resolves.toMatchObject({ status: 'error' });
     expect(fixture.apple).not.toHaveBeenCalled();
     expect(fixture.write).not.toHaveBeenCalled();
+    expect(fixture.rpc).not.toHaveBeenCalled();
     expect(fixture.redirect).not.toHaveBeenCalled();
+  });
+
+  it('같은 이메일의 다른 UID에는 관리자 티어 변경 권한을 주지 않는다', async () => {
+    fixture.getUser.mockResolvedValue({ data: { user: { id: 'other', email: 'admin@example.invalid' } }, error: null });
+    await expect(updateTier('app-1', 2, null, '')).rejects.toThrow('REDIRECT:/');
+    expect(fixture.rpc).not.toHaveBeenCalled();
   });
 
   it('장애 복구 후 같은 티어 변경은 확인된 관리자로 한 번만 저장한다', async () => {
@@ -167,16 +179,18 @@ describe('관리자 권한 조회와 장애 복구', () => {
       data: null,
       error: providerFailure,
     });
-    await expect(updateTier('app-1', 2)).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
-    await updateTier('app-1', 2);
-    expect(fixture.upsert).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        app_id: 'app-1',
-        assigned_by: 'verified-admin',
-        tier: 2,
-      }),
-      { onConflict: 'app_id' }
+    await expect(updateTier('app-1', 2, { tier: 1, assigned_at: null }, '개편')).rejects.toThrow(
+      '관리자 권한을 확인하지 못했습니다'
     );
+    await updateTier('app-1', 2, { tier: 1, assigned_at: null }, '개편');
+    expect(fixture.rpc).toHaveBeenCalledExactlyOnceWith('assign_app_tier', {
+      p_app: 'app-1',
+      p_admin: 'verified-admin',
+      p_tier: 2,
+      p_previous: 1,
+      p_assigned_at: null,
+      p_reason: '개편',
+    });
   });
 
   it('관리자 데이터가 함께 와도 조회 오류를 무시해 쓰기를 허용하지 않는다', async () => {
@@ -184,7 +198,10 @@ describe('관리자 권한 조회와 장애 복구', () => {
       data: { id: 'verified-admin', is_admin: true },
       error: providerFailure,
     });
-    await expect(updateTier('app-1', 2)).rejects.toThrow('관리자 권한을 확인하지 못했습니다');
+    await expect(updateTier('app-1', 2, { tier: 1, assigned_at: null }, '개편')).rejects.toThrow(
+      '관리자 권한을 확인하지 못했습니다'
+    );
     expect(fixture.write).not.toHaveBeenCalled();
+    expect(fixture.rpc).not.toHaveBeenCalled();
   });
 });

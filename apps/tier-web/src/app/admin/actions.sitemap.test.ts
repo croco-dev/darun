@@ -61,7 +61,7 @@ describe('app writes invalidate the sitemap', () => {
   it('invalidates the sitemap after assigning a new tier', async () => {
     fixture.fetch.mockResolvedValue(new Response(null, { status: 204 }));
 
-    await updateTier('changed-app', 2);
+    await updateTier('changed-app', 2, null, '');
 
     expect(revalidatePath).toHaveBeenCalledWith('/sitemap.xml');
   });
@@ -69,7 +69,7 @@ describe('app writes invalidate the sitemap', () => {
   it('keeps the sitemap cache when the tier assignment fails', async () => {
     fixture.fetch.mockResolvedValue(new Response(JSON.stringify({ message: 'fixture rejected' }), { status: 403 }));
 
-    await expect(updateTier('unchanged-app', 2)).rejects.toThrow('fixture rejected');
+    await expect(updateTier('unchanged-app', 2, null, '')).rejects.toThrow('티어를 저장하지 못했습니다.');
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 });

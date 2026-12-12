@@ -76,12 +76,18 @@ export function createTierPostgrestFixture(
       const [existing] = await sql`select count(*)::integer as count from information_schema.tables
         where table_schema = 'public'`;
       if (existing.count !== 0) throw new Error('PostgREST tests require an empty dedicated database');
+      const functions =
+        await sql`select proname from pg_proc where pronamespace='public'::regnamespace and proname='assign_app_tier'`;
+      if (functions.length) throw new Error('Tier assignment function already exists');
       ownsTables = true;
       await migrateTierPostgrestFixture(sql, restUrl!);
     },
     async close() {
       try {
-        if (ownsTables) await sql`drop table if exists memos, tiers, apps, users cascade`;
+        if (ownsTables) {
+          await sql`drop function if exists public.assign_app_tier(uuid,uuid,integer,integer,timestamp,text)`;
+          await sql`drop table if exists tier_changes, memos, tiers, apps, users cascade`;
+        }
       } finally {
         await sql.end();
       }

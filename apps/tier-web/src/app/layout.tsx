@@ -83,6 +83,7 @@ const footerLinks = [
   { label: '랭킹', href: '/' },
   { label: '모두 보기', href: '/apps' },
   { label: '새로운 앱', href: '/new' },
+  { label: '티어 변경', href: '/changes' },
   { label: '평가 기준', href: TIER_CRITERIA_URL, external: true },
 ];
 

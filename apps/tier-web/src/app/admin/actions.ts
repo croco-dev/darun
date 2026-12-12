@@ -11,28 +11,35 @@ import {
   parseAppStoreKeyword,
 } from './app-store-search';
 
-export async function updateTier(appId: string, tier: number) {
+export async function updateTier(
+  appId: string,
+  tier: number,
+  previous: { tier: number; assigned_at: string | null } | null,
+  reason: string
+) {
   if (!Number.isInteger(tier) || tier < 0 || tier > 3) {
     throw new Error('티어는 0부터 3까지의 정수여야 합니다.');
   }
   const admin = await requireAdmin();
-  const supabase = await createClient();
-
-  const { error } = await supabase.from('tiers').upsert(
-    {
-      app_id: appId,
-      assigned_by: admin.id,
-      tier,
-      assigned_at: new Date().toISOString(),
-    },
-    { onConflict: 'app_id' }
-  );
-
-  if (error) throw new Error(error.message);
+  const trimmed = reason.trim();
+  if (previous && previous.tier !== tier && (!trimmed || trimmed.length > 160)) {
+    throw new Error('공개할 변경 이유를 160자 이내로 입력해 주세요.');
+  }
+  const supabase = await createAdminClient();
+  const { error } = await supabase.rpc('assign_app_tier', {
+    p_app: appId,
+    p_admin: admin.id,
+    p_tier: tier,
+    p_previous: previous?.tier ?? null,
+    p_assigned_at: previous?.assigned_at ?? null,
+    p_reason: trimmed,
+  });
+  if (error) throw new Error('티어를 저장하지 못했습니다.');
 
   revalidatePath('/sitemap.xml');
   revalidatePath('/admin');
   revalidatePath('/admin/tiers');
+  revalidatePath('/changes');
   revalidatePath('/');
   revalidatePath('/apps');
   revalidatePath('/apps/[id]', 'page');

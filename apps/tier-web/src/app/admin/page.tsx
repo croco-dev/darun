@@ -28,7 +28,8 @@ interface AdminAppRecord {
   id: string;
   name: string;
   tiers: {
-    tier: number | null;
+    tier: number;
+    assigned_at: string | null;
   } | null;
   // The schema cache can retain the previous to-many shape until it reloads.
   memos: AdminMemoRecord | AdminMemoRecord[] | null;
@@ -81,7 +82,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       id,
       name,
       tiers (
-        tier
+        tier, assigned_at
       ),
       memos (
         content
@@ -127,7 +128,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     data?.map(app => ({
       id: app.id,
       name: app.name,
-      tier: app.tiers?.tier ?? 0,
+      assignment: app.tiers,
       memo: (Array.isArray(app.memos) ? app.memos[0]?.content : app.memos?.content) ?? '',
     })) || [];
 
@@ -217,7 +218,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                       <TierSelect
                         appId={app.id}
                         appName={app.name}
-                        initialTier={app.tier}
+                        assignment={app.assignment}
                         leavesListOnSave={pageState.unassignedOnly}
                       />
                     </td>

@@ -55,3 +55,29 @@ export const memos = pgTable('memos', {
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
+
+export const tierChanges = pgTable(
+  'tier_changes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    appId: uuid('app_id')
+      .notNull()
+      .references(() => apps.id, { onDelete: 'cascade' }),
+    previousTier: integer('previous_tier').notNull(),
+    nextTier: integer('next_tier').notNull(),
+    reason: text('reason').notNull(),
+    changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+  },
+  table => [
+    index('tier_changes_period_idx').on(table.changedAt, table.id),
+    index('tier_changes_app_idx').on(table.appId),
+    check(
+      'tier_changes_transition',
+      sql`${table.previousTier} between 0 and 3 and ${table.nextTier} between 0 and 3 and ${table.previousTier} <> ${table.nextTier}`
+    ),
+    check(
+      'tier_changes_reason',
+      sql`char_length(${table.reason}) between 1 and 160 and ${table.reason} ~ '[^[:space:]]'`
+    ),
+  ]
+).enableRLS();

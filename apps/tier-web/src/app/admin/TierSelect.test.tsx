@@ -19,7 +19,14 @@ vi.mock('@/utils/supabase/server', () => ({
       order: () => query,
       range: () => query,
       overrideTypes: () => ({
-        data: [{ id: 'calendar-app', name: 'Calendar', tiers: { tier: fixture.tier }, memos: null }],
+        data: [
+          {
+            id: 'calendar-app',
+            name: 'Calendar',
+            tiers: fixture.tier ? { tier: fixture.tier, assigned_at: null } : null,
+            memos: null,
+          },
+        ],
         count: 1,
         error: null,
       }),
@@ -69,6 +76,16 @@ async function choose(tier: number) {
     trigger().value = String(tier);
     trigger().dispatchEvent(new Event('change', { bubbles: true }));
   });
+  const reason = container.querySelector('textarea');
+  if (reason) {
+    const form = reason.form!;
+    expect(form.querySelector('button')!.disabled).toBe(true);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, '검색 개선');
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => form.requestSubmit());
+  }
 }
 
 describe('관리자 티어 선택값', () => {
@@ -83,7 +100,12 @@ describe('관리자 티어 선택값', () => {
     const request = Promise.withResolvers<void>();
     fixture.updateTier.mockReturnValueOnce(request.promise);
     await choose(1);
-    expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith('calendar-app', 1);
+    expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith(
+      'calendar-app',
+      1,
+      { tier: 2, assigned_at: null },
+      '검색 개선'
+    );
     expectTier(1);
     expect(trigger().disabled).toBe(true);
     expect(status()).toBe('저장 중…');
@@ -117,7 +139,12 @@ describe('관리자 티어 선택값', () => {
     expect(status()).toBe('저장됨');
     await render(0);
     expectTier(0);
-    expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith('calendar-app', 3);
+    expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith(
+      'calendar-app',
+      3,
+      { tier: 1, assigned_at: null },
+      '검색 개선'
+    );
   });
 
   it('실패하면 최신 서버 티어와 오류를 유지하고 다시 선택할 수 있다', async () => {
@@ -139,8 +166,8 @@ describe('관리자 티어 선택값', () => {
     expectTier(1);
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(fixture.updateTier.mock.calls).toEqual([
-      ['calendar-app', 3],
-      ['calendar-app', 1],
+      ['calendar-app', 3, { tier: 1, assigned_at: null }, '검색 개선'],
+      ['calendar-app', 1, { tier: 2, assigned_at: null }, '검색 개선'],
     ]);
   });
 
