@@ -196,7 +196,14 @@ function View(
   const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
   return (
     <ExplorerShell
-      hero={<ExplorerHeading title="화면" description="서비스의 실제 화면을 앱, 화면 유형, UI 요소로 찾아보세요." />}
+      hero={
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <ExplorerHeading title="화면" description="서비스의 실제 화면을 앱, 화면 유형, UI 요소로 찾아보세요." />
+          <Button as={Link} href="/similar" variant="shadow" color="secondary" size="sm" className="min-h-11">
+            이미지로 찾기
+          </Button>
+        </div>
+      }
       state={{
         ...props,
         hasFilters,
