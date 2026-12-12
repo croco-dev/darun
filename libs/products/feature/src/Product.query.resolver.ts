@@ -513,6 +513,12 @@ export class ProductQueryResolver {
     });
   }
 
+  @Query(() => String, { nullable: true })
+  public productSlugByAppStoreId(@Arg('appStoreId', () => String) appStoreId: string) {
+    if (!/^id[1-9]\d{0,18}$/.test(appStoreId)) return null;
+    return this.productRepository.findPublicSlugByAppStoreId(appStoreId);
+  }
+
   @Query(() => [Product])
   public async publishedProductsForSitemap(
     @Arg('first', () => Int, { defaultValue: 100 }) first: number,

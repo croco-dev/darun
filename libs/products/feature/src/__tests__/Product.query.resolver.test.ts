@@ -117,6 +117,7 @@ const createProductRepository = (overrides: Partial<ProductRepository> = {}): Pr
   findOtherPublishedByCompany: vi.fn<ProductRepository['findOtherPublishedByCompany']>().mockResolvedValue([]),
   findPublishedByCategoryId: vi.fn<ProductRepository['findPublishedByCategoryId']>().mockResolvedValue([]),
   countPublishedByCategoryId: vi.fn().mockResolvedValue(0),
+  findPublicSlugByAppStoreId: vi.fn(),
   findPublicProductTag: vi.fn(),
   findPublishedByTagId: vi.fn(),
   findVisualApps: vi.fn().mockResolvedValue({ products: [], total: 0 }),

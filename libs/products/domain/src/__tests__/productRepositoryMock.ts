@@ -22,6 +22,7 @@ export function createMockRepository(): ProductRepository {
     findOtherPublishedByCompany: vi.fn(),
     findPublishedByCategoryId: vi.fn(),
     countPublishedByCategoryId: vi.fn(),
+    findPublicSlugByAppStoreId: vi.fn(),
     findPublicProductTag: vi.fn(),
     findPublishedByTagId: vi.fn(),
     findVisualApps: vi.fn(),

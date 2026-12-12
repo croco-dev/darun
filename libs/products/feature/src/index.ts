@@ -46,3 +46,4 @@ export { ProductContentReviewPanel, contentReviewAnchor } from './ProductContent
 export { ProductContentReviewList } from './ProductContentReview/ProductContentReviewList';
 export { ProductContentHistory } from './ProductContentHistory';
 export { ProductContentDraftEditor, useProductContentDraft } from './ProductContentDraft';
+export { appStoreIdFromLink } from '@darun/products-domain/link';

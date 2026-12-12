@@ -2747,6 +2747,38 @@ suite('상품 상세의 요청 간 최신성 (PRODUCT_DETAIL_TEST_DATABASE_URL �
       expect(selectCount).toBe(1);
     });
 
+    it('App Store ID와 공개 상품이 서로 하나로 확정되는 동안에만 연결한다', async () => {
+      const resolver = Object.assign(Object.create(ProductQueryResolver.prototype) as ProductQueryResolver, {
+        productRepository: new PostgresqlProductRepository(db),
+      });
+      const schema = buildSchemaSync({
+        resolvers: [ProductQueryResolver],
+        authChecker: () => false,
+        container: { get: () => resolver },
+      });
+      const read = async () => {
+        const result = await graphql({ schema, source: '{ productSlugByAppStoreId(appStoreId: "id123") }' });
+        expect(result.errors).toBeUndefined();
+        return result.data?.productSlugByAppStoreId;
+      };
+      await writer`update products set name = 'Same' where id in ('link-parent-a','link-parent-b')`;
+      await writer`update product_links set link = 'https://apps.apple.com/kr/app/first/id123?mt=8' where id = 'a-new'`;
+      await writer`update product_links set link = 'https://apps.apple.com/us/app/second/id123' where id in ('a-tie-a','b-new')`;
+      expect(await read()).toBeNull();
+      await writer`update products set published_at = now() where id = 'link-parent-a'`;
+      expect(await read()).toBe('link-parent-a');
+      await writer`update products set published_at = now() where id = 'link-parent-b'`;
+      expect(await read()).toBeNull();
+      await writer`update product_links set link = 'https://apps.apple.com/app/id1234' where id = 'b-new'`;
+      expect(await read()).toBe('link-parent-a');
+      await writer`update product_links set link = 'https://apps.apple.com/app/id456' where id = 'a-tie-a'`;
+      expect(await read()).toBeNull();
+      await writer`update product_links set link = 'https://apps.apple.com.fake.example/app/id456' where id = 'a-tie-a'`;
+      expect(await read()).toBe('link-parent-a');
+      await writer`update products set visibility_paused = true where id = 'link-parent-a'`;
+      expect(await read()).toBeNull();
+    });
+
     it('관리자와 공개 GraphQL 조회가 같은 첫 링크만 대표로 반환한다', async () => {
       await writer`update products set published_at = '2026-01-01' where id in ('link-parent-a', 'link-parent-b')`;
       const productRepository = new PostgresqlProductRepository(db);

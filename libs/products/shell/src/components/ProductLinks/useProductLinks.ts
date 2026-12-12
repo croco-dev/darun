@@ -29,5 +29,5 @@ export function useProductLinks({ slug }: ProductLinksProps) {
     ...productSectionQueryOptions,
     variables: { slug, locale },
   });
-  return { links: data?.productBySlug?.links ?? [], error, refetch };
+  return { slug, links: data?.productBySlug?.links ?? [], error, refetch };
 }
