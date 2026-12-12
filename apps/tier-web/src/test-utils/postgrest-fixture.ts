@@ -76,6 +76,9 @@ export function createTierPostgrestFixture(
       const [existing] = await sql`select count(*)::integer as count from information_schema.tables
         where table_schema = 'public'`;
       if (existing.count !== 0) throw new Error('PostgREST tests require an empty dedicated database');
+      const functions =
+        await sql`select proname from pg_proc where pronamespace='public'::regnamespace and proname='assign_app_tier'`;
+      if (functions.length) throw new Error('Tier assignment function already exists');
       ownsTables = true;
       await migrateTierPostgrestFixture(sql, restUrl!);
     },

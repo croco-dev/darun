@@ -23,7 +23,7 @@ const pageSize = 30;
 export default async function ChangesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; page?: string }>;
+  searchParams: Promise<{ month?: string; before?: string }>;
 }) {
   const params = await searchParams;
   const current = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
@@ -31,22 +31,30 @@ export default async function ChangesPage({
     typeof params.month === 'string' && /^20\d\d-(0[1-9]|1[012])$/.test(params.month) && params.month <= current
       ? params.month
       : current;
-  const page = Number(params.page);
-  const offset = Number.isInteger(page) && page > 0 && page <= 1000000 ? (page - 1) * pageSize : 0;
+  const cursor =
+    typeof params.before === 'string'
+      ? /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2}))_([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.exec(
+          params.before
+        )
+      : null;
   const [year, number] = month.split('-').map(Number);
   const adjacent = (delta: number) => new Date(Date.UTC(year, number - 1 + delta, 1)).toISOString().slice(0, 7);
   const next = adjacent(1);
-  const { data, error } = await supabase
+  const query = supabase
     .from('tier_changes')
     .select('id,app_id,apps!inner(name),changed_at,previous_tier,next_tier,reason')
     .gte('changed_at', month + '-01T00:00:00+09:00')
     .lt('changed_at', next + '-01T00:00:00+09:00')
     .order('changed_at', { ascending: false })
     .order('id', { ascending: false })
-    .range(offset, offset + pageSize)
-    .overrideTypes<Change[], { merge: false }>();
+    .limit(pageSize + 1);
+  if (cursor && Number.isFinite(Date.parse(cursor[1]))) {
+    query.or(`changed_at.lt.${cursor[1]},and(changed_at.eq.${cursor[1]},id.lt.${cursor[2]})`);
+  }
+  const { data, error } = await query.overrideTypes<Change[], { merge: false }>();
   if (error) throw new Error('티어 변경 내역을 불러오지 못했습니다.');
   const changes = data ?? [];
+  const last = changes[pageSize - 1];
   const linkClass = 'rounded-md py-2 text-sm font-medium hover:underline ' + focusRingClassName;
 
   return (
@@ -100,13 +108,16 @@ export default async function ChangesPage({
         </ul>
       )}
       <nav aria-label="변경 내역 페이지" className="flex justify-between">
-        {offset > 0 && (
-          <Link className={linkClass} href={`/changes?month=${month}&page=${page - 1}`}>
-            이전 페이지
+        {cursor && (
+          <Link className={linkClass} href={`/changes?month=${month}`}>
+            이달 첫 페이지
           </Link>
         )}
         {changes.length > pageSize && (
-          <Link className={linkClass + ' ml-auto'} href={`/changes?month=${month}&page=${offset / pageSize + 2}`}>
+          <Link
+            className={linkClass + ' ml-auto'}
+            href={`/changes?month=${month}&before=${encodeURIComponent(last.changed_at)}_${last.id}`}
+          >
             다음 페이지
           </Link>
         )}

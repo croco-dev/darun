@@ -56,7 +56,7 @@ vi.mock('@/utils/supabase/server', () => {
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.getUser.mockResolvedValue({
-    data: { user: { id: 'auth-user', email: 'admin@example.invalid' } },
+    data: { user: { id: 'verified-admin', email: 'admin@example.invalid' } },
     error: null,
   });
   fixture.profile.mockResolvedValue({
@@ -166,6 +166,12 @@ describe('관리자 권한 조회와 장애 복구', () => {
     expect(fixture.write).not.toHaveBeenCalled();
     expect(fixture.rpc).not.toHaveBeenCalled();
     expect(fixture.redirect).not.toHaveBeenCalled();
+  });
+
+  it('같은 이메일의 다른 UID에는 관리자 티어 변경 권한을 주지 않는다', async () => {
+    fixture.getUser.mockResolvedValue({ data: { user: { id: 'other', email: 'admin@example.invalid' } }, error: null });
+    await expect(updateTier('app-1', 2, null, '')).rejects.toThrow('REDIRECT:/');
+    expect(fixture.rpc).not.toHaveBeenCalled();
   });
 
   it('장애 복구 후 같은 티어 변경은 확인된 관리자로 한 번만 저장한다', async () => {

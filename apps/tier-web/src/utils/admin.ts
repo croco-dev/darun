@@ -24,7 +24,7 @@ async function getAdminUser() {
 
     const { data, error } = await supabase.from('users').select('id,is_admin').eq('email', user.email).maybeSingle();
     if (error) throw error;
-    return data?.is_admin === true ? data : null;
+    return data?.is_admin === true && data.id === user.id ? data : null;
   } catch (error) {
     unstable_rethrow(error);
     throw new AdminAccessError();
