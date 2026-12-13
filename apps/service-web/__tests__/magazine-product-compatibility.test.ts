@@ -51,6 +51,25 @@ function fixture(fields: string | string[], result: object, mediaType = 'applica
 }
 
 describe('magazine references against an API from before the schema change', () => {
+  it('keeps articles readable and hides citation editing when the API lacks citations', async () => {
+    const page = fixture('citations', { magazineBySlug: { ...magazine, featuredProducts: [] } });
+    const editor = fixture('citations', {
+      tempMagazineBySlug: { ...magazine, prerequisites: [], adminProductReferences: [], seriesSettings: null },
+    });
+    try {
+      const variables = { slug: 'article' };
+      const article = await page.client.query({ query: MagazineBySlugOnInfoSectionDocument, variables });
+      const draft = await editor.client.query({ query: MagazineOnAdminEditorDocument, variables });
+      expect(article.data?.magazineBySlug).toMatchObject({ content: magazine.content, citations: [] });
+      expect(draft.data?.tempMagazineBySlug).toMatchObject({ content: magazine.content, citations: null });
+      expect(page.fetch).toHaveBeenCalledTimes(2);
+      expect(editor.fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      page.client.stop();
+      editor.client.stop();
+    }
+  });
+
   it.each(['application/json', 'application/graphql-response+json'])(
     'keeps the public article and Markdown readable over %s',
     async mediaType => {
