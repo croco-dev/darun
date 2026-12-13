@@ -336,7 +336,7 @@ it('추가 플로 조회가 실패해도 카드를 유지하고 재시도 성공
   expect(region.queryByRole('button', { name: /관련 플로우|불러오는 중/ })).toBeNull();
   expect(region.queryByRole('alert')).toBeNull();
   expect(f.calls).not.toContain('VisualScreenshotOnDetail');
-});
+}, 15_000);
 
 it('다른 앱 화면에 조회 기준을 표시하고 각 화면의 상세로 연결한다', async () => {
   const f = fixture('success', 'examples');

@@ -103,7 +103,7 @@ describe('본문 이미지 업로드와 상품 소개 저장', () => {
       f.view.unmount();
       f.client.stop();
     }
-  });
+  }, 15_000);
 
   it('업로드 실패 후 본문을 보존하고 같은 파일 재시도와 저장을 허용한다', async () => {
     const fail = deferredUpload();

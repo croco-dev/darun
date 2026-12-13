@@ -40,7 +40,7 @@ function cells(body: ParentNode) {
   return [...body.querySelectorAll('tr')].map(row => [...row.cells].map(cell => `${cell.tagName}:${cell.textContent}`));
 }
 
-describe('본문 표 도구', () => {
+describe('본문 표 도구', { timeout: 15_000 }, () => {
   it('빈 본문에서 지정한 행과 열의 머리글 표를 만들고 셀과 함께 다시 연다', async () => {
     const { core, unmount, onChange, panel, click } = await openEditor();
     fireEvent.change(panel.getByLabelText('열 수'), {

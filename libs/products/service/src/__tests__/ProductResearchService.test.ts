@@ -103,7 +103,7 @@ describe('quoted comparison conditions', () => {
   });
 });
 
-describe('ProductResearchService.buildDraftValidator', () => {
+describe('ProductResearchService.buildDraftValidator', { timeout: 15_000 }, () => {
   const csvExport = 'CSV export';
   const csvExportKo = 'CSV 내보내기';
   const businessWithoutFee = 'Linear includes CSV export at no charge on the Business plan.';

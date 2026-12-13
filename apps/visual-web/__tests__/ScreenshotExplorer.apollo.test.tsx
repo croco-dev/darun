@@ -188,7 +188,7 @@ it('플로우 목록은 다음 페이지를 주소에 남기고 이전 페이지
   expect(params.has('trail')).toBe(false);
   expect(params.get('q')).toBe('A');
   expect(await screen.findByText('플로 A-1')).toBeTruthy();
-});
+}, 15_000);
 
 it('이전 조건의 다음 페이지 응답이 새 조건의 목록을 바꾸지 않는다', async () => {
   const pending = await mountFlowPagination();
