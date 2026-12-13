@@ -30,7 +30,7 @@ export const WriteMagazine = bind(
             <AdminInput
               id="magazine-title"
               type="text"
-              placeholder="ex) 다른의 서비스 종료 발표, 대안 서비스는 뭐가 있을까?"
+              placeholder="예: 협업 도구 비교 가이드"
               key={form.key('title')}
               disabled={isSubmitting}
               {...form.getInputProps('title')}
@@ -38,14 +38,15 @@ export const WriteMagazine = bind(
           </AdminField>
 
           <AdminField
-            label="슬러그(slug) (선택, 미입력시 자동생성)"
-            help="링크로 뒤에 표시될 내용입니다. 띄어쓰기가 있어서는 안됩니다. / 사용 예: darun-io → https://darun.io/magazines/darun-io"
+            label="주소 (slug, 선택)"
+            help="비워두면 자동 생성됩니다. 영문 소문자·숫자·하이픈만 사용 (예: darun-guide)"
             error={form.errors.slug}
           >
             <AdminInput
               id="magazine-slug"
               type="text"
-              placeholder="ex) darun-io-service-jongryo"
+              placeholder="예: collaboration-tools-guide"
+              className="font-mono"
               key={form.key('slug')}
               disabled={isSubmitting}
               {...form.getInputProps('slug')}
@@ -56,14 +57,14 @@ export const WriteMagazine = bind(
             <AdminInput
               id="magazine-summary"
               type="text"
-              placeholder="ex) 사용자가 없기에 종료의 영향이 없지만, 제가 슬프니 정리해봤습니다."
+              placeholder="예: 팀 규모별 협업 도구의 장단점을 정리했습니다."
               key={form.key('summary')}
               disabled={isSubmitting}
               {...form.getInputProps('summary')}
             />
           </AdminField>
 
-          <AdminField label="뒷 배경 이미지">
+          <AdminField label="배경 이미지">
             <input
               ref={fileInputRef}
               type="file"
@@ -97,11 +98,11 @@ export const WriteMagazine = bind(
                   if (isSubmitting) return;
                   fileInputRef.current?.click();
                 }}
-                className="flex min-h-56 w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-dark-200 bg-white transition hover:border-dark-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex min-h-40 w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-border-strong bg-muted/30 transition hover:border-foreground/50 hover:bg-muted/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <div className="flex flex-col items-center gap-4 p-8">
+                <div className="flex flex-col items-center gap-2.5 p-6">
                   <svg
-                    className="h-12 w-12 text-dark-400"
+                    className="h-9 w-9 text-muted-foreground"
                     fill="none"
                     stroke="currentColor"
                     viewBox="0 0 24 24"
@@ -116,10 +117,8 @@ export const WriteMagazine = bind(
                     />
                   </svg>
                   <div className="text-center">
-                    <p className="text-lg font-medium text-dark-900">이미지 끌어오거나 클릭하여 첨부</p>
-                    <p className="mt-2 text-sm text-dark-500">
-                      한개만 첨부해주세요. png, jpg, jpeg, webp, bmp, avif 등 지원
-                    </p>
+                    <p className="text-sm font-medium text-foreground">이미지를 끌어오거나 클릭해 첨부</p>
+                    <p className="mt-1 text-xs text-muted-foreground">PNG, JPG, WebP, AVIF 등 1개</p>
                   </div>
                 </div>
               </button>

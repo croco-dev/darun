@@ -1,12 +1,11 @@
 'use client';
 
 import { EditProductCompany } from '@darun/products-feature';
-import { AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import { AdminPanel, AdminSectionBody } from '@darun/ui-admin';
 
 export function ProductCompanyEditSection({ slug }: { slug: string }) {
   return (
-    <AdminPanel>
-      <AdminSectionHeader title="회사 수정" />
+    <AdminPanel className="max-w-2xl">
       <AdminSectionBody>
         <EditProductCompany slug={slug} />
       </AdminSectionBody>

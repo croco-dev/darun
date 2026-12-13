@@ -232,10 +232,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                 {[...current].map(id => {
                   const category = byId.get(id);
                   return (
-                    <li
-                      key={id}
-                      className="break-all rounded-md bg-surface-100 px-2 py-0.5 font-semibold text-dark-700"
-                    >
+                    <li key={id} className="break-all rounded-md bg-muted px-2 py-0.5 font-medium text-foreground">
                       {category ? (
                         <a
                           className="hover:underline underline-offset-2"
@@ -270,12 +267,12 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
               disabled={saving || refreshing || loading || !!error}
             >
               <legend className="text-sm font-medium">카테고리 선택</legend>
-              <div className="grid gap-2">
+              <div className="grid gap-1.5">
                 {categories.map(category => (
-                  <label key={category.id} className="flex items-start gap-2 text-sm">
+                  <label key={category.id} className="flex cursor-pointer items-start gap-2 text-sm text-foreground">
                     <input
                       type="checkbox"
-                      className="shrink-0"
+                      className="mt-0.5 shrink-0 accent-foreground"
                       checked={draftIds.has(category.id)}
                       onChange={event => toggle(category.id, event.target.checked)}
                     />
@@ -283,21 +280,30 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                   </label>
                 ))}
                 {missing.map(id => (
-                  <label key={id} className="flex items-start gap-2 break-all text-sm">
-                    <input type="checkbox" checked onChange={() => toggle(id, false)} />
+                  <label key={id} className="flex cursor-pointer items-start gap-2 break-all text-sm text-foreground">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 shrink-0 accent-foreground"
+                      checked
+                      onChange={() => toggle(id, false)}
+                    />
                     {label(id)}
                   </label>
                 ))}
               </div>
-              {categories.length === 0 && <p className="text-sm text-dark-500">선택 가능한 카테고리가 없습니다.</p>}
+              {categories.length === 0 && (
+                <p className="text-sm text-muted-foreground">선택 가능한 카테고리가 없습니다.</p>
+              )}
             </fieldset>
-            <div className="space-y-1 text-sm">
-              <p className="font-medium">저장 후 카테고리</p>
-              <p className="break-words">
+            <div className="space-y-0.5 rounded-lg bg-muted/60 px-3 py-2 text-xs">
+              <p className="font-medium text-muted-foreground">저장 후 카테고리</p>
+              <p className="break-words text-foreground">
                 {draftIds.size ? [...draftIds].map(label).join(', ') : '연결된 카테고리 없음'}
               </p>
             </div>
-            {missing.length > 0 && <output className="block text-sm">선택할 수 없는 카테고리를 해제해 주세요.</output>}
+            {missing.length > 0 && (
+              <output className="block text-xs text-warning">선택할 수 없는 카테고리를 해제해 주세요.</output>
+            )}
             {saveError && (
               <p className="text-sm text-destructive" role="alert">
                 {saveError}
@@ -321,7 +327,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
               </Button>
               <Button
                 type="button"
-                variant="base"
+                variant="contained"
                 color="secondary"
                 size="sm"
                 disabled={saving || refreshing}
@@ -332,7 +338,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
             </div>
           </form>
         )}
-        {saved && <output className="block text-sm">카테고리를 저장했습니다.</output>}
+        {saved && <output className="block text-xs text-success">카테고리를 저장했습니다.</output>}
       </div>
     </DetailRailSection>
   );

@@ -16,8 +16,8 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
   }, [error]);
 
   return (
-    <main role="main" className="p-4 sm:p-6 md:p-8">
-      <AdminPanel>
+    <div className="p-5 sm:p-6 lg:px-8">
+      <AdminPanel className="max-w-2xl">
         <AdminErrorState
           title="문제가 발생했습니다."
           error={error}
@@ -33,6 +33,6 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
           }
         />
       </AdminPanel>
-    </main>
+    </div>
   );
 }

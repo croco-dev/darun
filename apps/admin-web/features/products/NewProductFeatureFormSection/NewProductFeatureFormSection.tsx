@@ -36,7 +36,7 @@ export const NewProductFeatureFormSection = ({ productSlug }: NewProductFeatureF
               key={form.key('name')}
               name="name"
               disabled={loading}
-              placeholder={'ex) 검색'}
+              placeholder="예: 실시간 검색"
               {...form.getInputProps('name')}
             />
           </AdminField>
@@ -51,16 +51,16 @@ export const NewProductFeatureFormSection = ({ productSlug }: NewProductFeatureF
               />
               <details
                 ref={detailsRef}
-                className={`absolute right-2 top-1/2 -translate-y-1/2 ${loading ? 'pointer-events-none opacity-50' : ''}`}
+                className={`absolute right-1.5 top-1/2 -translate-y-1/2 ${loading ? 'pointer-events-none opacity-50' : ''}`}
               >
                 <summary
-                  className="list-none inline-flex items-center gap-1.5 justify-center cursor-pointer rounded-lg border border-dark-200 bg-dark-100 hover:bg-dark-150 px-2.5 py-1 text-xs font-medium text-dark-800 select-none min-h-[32px] motion-reduce:transform-none focus:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40"
+                  className="list-none inline-flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border bg-muted px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary select-none motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                   aria-label="이모지 선택기 열기"
                 >
-                  <Smile size={13} className="shrink-0 text-dark-500" aria-hidden="true" />
+                  <Smile size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="whitespace-nowrap">이모지 선택</span>
                 </summary>
-                <div className="absolute right-0 top-full z-10 mt-2 overflow-hidden rounded-xl border border-dark-200 bg-white shadow-lg">
+                <div className="absolute right-0 top-full z-10 mt-2 overflow-hidden rounded-xl border border-border bg-background shadow-elevated">
                   <Picker
                     data={data}
                     onEmojiSelect={(emoji: { native: string }) => {
@@ -79,7 +79,7 @@ export const NewProductFeatureFormSection = ({ productSlug }: NewProductFeatureF
               key={form.key('summary')}
               name="summary"
               disabled={loading}
-              placeholder={'ex) 이러이러해서 이러이러한 기능'}
+              placeholder="예: 서비스의 핵심 기능을 한 문장으로 설명해 주세요."
               rows={4}
               {...form.getInputProps('summary')}
             />

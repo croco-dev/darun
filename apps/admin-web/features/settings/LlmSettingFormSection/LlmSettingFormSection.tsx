@@ -9,6 +9,7 @@ import {
 import { Button, Search } from '@darun/ui';
 import {
   AdminErrorState,
+  AdminField,
   AdminInput,
   AdminLoadingState,
   AdminPanel,
@@ -86,30 +87,9 @@ export function LlmSettingFormSection() {
   const currentSetting = data?.llmSetting;
 
   return (
-    <AdminPanel>
-      <AdminSectionHeader title="LLM API 연동 및 모델 설정" />
+    <AdminPanel className="max-w-3xl">
+      <AdminSectionHeader title="API 연동 및 기본 모델" />
       <AdminSectionBody>
-        <p className="text-sm text-dark-500 mb-2">
-          번역 및 콘텐츠 자동 생성에 사용할 LLM 엔드포인트, API 키, 기본 모델을 데이터베이스에 동적으로 설정합니다.
-        </p>
-        {currentSetting && (
-          <div className="flex flex-wrap items-center gap-2 mb-4 text-xs">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-100 border border-dark-200 text-dark-700 font-mono max-w-full">
-              <span className="text-dark-400 font-sans shrink-0">현재 모델:</span>
-              <span className="truncate">{currentSetting.model}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-100 border border-dark-200 text-dark-700 font-mono max-w-full">
-              <span className="text-dark-400 font-sans shrink-0">엔드포인트:</span>
-              <span className="truncate">{currentSetting.endpoint}</span>
-            </span>
-            {currentSetting.thinkingLevel && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-100 border border-dark-200 text-dark-700 font-mono">
-                <span className="text-dark-400 font-sans">추론 강도:</span>
-                {currentSetting.thinkingLevel}
-              </span>
-            )}
-          </div>
-        )}
         <LlmSettingForm
           key={currentSetting?.updatedAt ?? 'default'}
           currentSetting={currentSetting}
@@ -227,11 +207,12 @@ function LlmSettingForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6 max-w-2xl">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="endpoint" className="text-sm font-medium text-dark-800">
-          API 엔드포인트 URL
-        </label>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <AdminField
+        label="API 엔드포인트 URL"
+        htmlFor="endpoint"
+        help="OpenAI 호환 API 주소 (기본값: https://openrouter.ai/api/v1)"
+      >
         <AdminInput
           id="endpoint"
           type="text"
@@ -239,18 +220,15 @@ function LlmSettingForm({
           disabled={isUpdating}
           onChange={e => setEndpoint(e.target.value)}
           placeholder="https://openrouter.ai/api/v1"
-          aria-describedby="endpoint-help"
+          className="font-mono"
           required
         />
-        <p id="endpoint-help" className="text-xs text-dark-500">
-          OpenAI 호환 API 엔드포인트입니다. (기본값: https://openrouter.ai/api/v1)
-        </p>
-      </div>
+      </AdminField>
 
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <label htmlFor="apiKey" className="text-sm font-medium text-dark-800">
-            API 키 (Secret Key)
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="apiKey" className="text-sm font-medium text-foreground">
+            API 키
           </label>
           {currentSetting?.apiKeyMasked && !clearApiKey && (
             <button
@@ -260,9 +238,9 @@ function LlmSettingForm({
                 setClearApiKey(true);
                 setApiKey('');
               }}
-              className="text-xs text-cherry-700 hover:text-cherry-800 underline disabled:opacity-50"
+              className="text-xs font-medium text-destructive hover:underline disabled:opacity-50"
             >
-              DB 등록 키 삭제
+              등록된 키 삭제
             </button>
           )}
           {clearApiKey && (
@@ -270,15 +248,15 @@ function LlmSettingForm({
               type="button"
               disabled={isUpdating}
               onClick={() => setClearApiKey(false)}
-              className="text-xs text-dark-600 hover:text-dark-800 underline disabled:opacity-50"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline disabled:opacity-50"
             >
               삭제 취소
             </button>
           )}
         </div>
         {clearApiKey ? (
-          <div className="rounded-lg border border-destructive-border bg-destructive-subtle p-2.5 text-xs text-destructive">
-            DB에 등록된 API 키가 저장 시 삭제됩니다.
+          <div className="rounded-lg border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive">
+            저장 시 등록된 API 키가 삭제됩니다.
           </div>
         ) : (
           <AdminInput
@@ -290,20 +268,19 @@ function LlmSettingForm({
             aria-describedby="apiKey-help"
             placeholder={
               currentSetting?.apiKeyMasked
-                ? `현재 등록됨 (${currentSetting.apiKeyMasked}) - 변경 시에만 입력`
-                : '등록된 키 없음 (입력하지 않으면 기본 OpenRouter 엔드포인트에서 환경변수 OPEN_ROUTER_API_KEY 사용)'
+                ? `등록됨 (${currentSetting.apiKeyMasked}) · 변경 시에만 입력`
+                : '비워두면 기본 환경변수(OPEN_ROUTER_API_KEY) 사용'
             }
           />
         )}
-        <p id="apiKey-help" className="text-xs text-dark-500">
-          새 API 키를 입력하면 DB에 갱신됩니다. 기본 OpenRouter 엔드포인트가 아니면 해당 공급자 전용 키를 입력해야 하고,
-          엔드포인트를 변경할 때 키를 비워두면 기존 키가 삭제됩니다.
+        <p id="apiKey-help" className="text-xs text-muted-foreground">
+          커스텀 엔드포인트는 해당 공급자 키가 필요하며, 엔드포인트 변경 시 비워두면 기존 키가 삭제됩니다.
         </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <label htmlFor="braveApiKey" className="text-sm font-medium text-dark-800">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="braveApiKey" className="text-sm font-medium text-foreground">
             Brave Search 키
           </label>
           {currentSetting?.braveApiKeyMasked && !clearBraveApiKey && (
@@ -314,9 +291,9 @@ function LlmSettingForm({
                 setClearBraveApiKey(true);
                 setBraveApiKey('');
               }}
-              className="text-xs text-cherry-700 hover:text-cherry-800 underline disabled:opacity-50"
+              className="text-xs font-medium text-destructive hover:underline disabled:opacity-50"
             >
-              DB 등록 키 삭제
+              등록된 키 삭제
             </button>
           )}
           {clearBraveApiKey && (
@@ -324,15 +301,15 @@ function LlmSettingForm({
               type="button"
               disabled={isUpdating}
               onClick={() => setClearBraveApiKey(false)}
-              className="text-xs text-dark-600 hover:text-dark-800 underline disabled:opacity-50"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline disabled:opacity-50"
             >
               삭제 취소
             </button>
           )}
         </div>
         {clearBraveApiKey ? (
-          <div className="rounded-lg border border-destructive-border bg-destructive-subtle p-2.5 text-xs text-destructive">
-            DB에 등록된 Brave 키가 저장 시 삭제됩니다. (기본 환경변수 BRAVE_API_KEY 로 복원됨)
+          <div className="rounded-lg border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive">
+            저장 시 등록된 Brave 키가 삭제되고 기본 환경변수(BRAVE_API_KEY)로 복원됩니다.
           </div>
         ) : (
           <AdminInput
@@ -344,31 +321,20 @@ function LlmSettingForm({
             aria-describedby="braveApiKey-help"
             placeholder={
               currentSetting?.braveApiKeyMasked
-                ? `현재 등록됨 (${currentSetting.braveApiKeyMasked}) - 변경 시에만 입력`
-                : '등록된 키 없음 (입력하지 않으면 환경변수 BRAVE_API_KEY 사용)'
+                ? `등록됨 (${currentSetting.braveApiKeyMasked}) · 변경 시에만 입력`
+                : '비워두면 환경변수(BRAVE_API_KEY) 사용'
             }
           />
         )}
-        <p id="braveApiKey-help" className="text-xs text-dark-500">
-          웹 검색 근거 수집에 사용합니다. 비워두면 기존 등록된 키 또는 환경변수가 유지됩니다.
+        <p id="braveApiKey-help" className="text-xs text-muted-foreground">
+          웹 검색 근거 수집용 키입니다.
         </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <label htmlFor="model" className="text-sm font-medium text-dark-800">
-            사용할 LLM 모델명
-          </label>
-          <button
-            type="button"
-            onClick={openModelModal}
-            disabled={isUpdating}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-dark-800 hover:text-dark-950 px-2 py-0.5 rounded bg-dark-100 hover:bg-dark-200 transition disabled:opacity-50 select-none motion-reduce:transform-none"
-          >
-            <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            /v1/models 검색 및 선택
-          </button>
-        </div>
+        <label htmlFor="model" className="text-sm font-medium text-foreground">
+          기본 모델
+        </label>
         <div className="flex gap-2">
           <AdminInput
             id="model"
@@ -376,48 +342,52 @@ function LlmSettingForm({
             value={model}
             disabled={isUpdating}
             onChange={e => setModel(e.target.value)}
-            placeholder="nvidia/nemotron-3-super-120b-a12b:free"
+            placeholder="google/gemini-2.5-flash"
             className="flex-1 font-mono"
-            aria-describedby="model-help"
             required
           />
-          <button
+          <Button
             type="button"
+            variant="contained"
+            color="secondary"
             onClick={openModelModal}
             disabled={isUpdating}
-            className="px-3.5 py-2 rounded-lg bg-dark-900 hover:bg-dark-800 text-white text-sm font-medium transition whitespace-nowrap flex items-center gap-1.5 disabled:opacity-60 motion-reduce:transform-none"
+            className="inline-flex shrink-0 items-center gap-1.5"
           >
-            <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
-            목록에서 찾기
-          </button>
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap">모델 목록</span>
+          </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-          <span className="text-xs text-dark-500 select-none">빠른 선택:</span>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {[
-            { label: 'gemini-2.5-flash (빠름)', value: 'google/gemini-2.5-flash' },
-            { label: 'grok-4-fast (빠름)', value: 'x-ai/grok-4-fast' },
-            { label: 'gpt-4o-mini (빠름)', value: 'openai/gpt-4o-mini' },
-            { label: 'Nemotron Super (무료)', value: 'nvidia/nemotron-3-super-120b-a12b:free' },
-          ].map(opt => (
-            <button
-              key={opt.value}
-              type="button"
-              disabled={isUpdating}
-              onClick={() => setModel(opt.value)}
-              className="text-xs px-2 py-0.5 rounded bg-dark-100 hover:bg-dark-200 disabled:opacity-50 text-dark-800 font-mono transition select-none motion-reduce:transform-none"
-            >
-              {opt.label}
-            </button>
-          ))}
+            { label: 'gemini-2.5-flash', value: 'google/gemini-2.5-flash' },
+            { label: 'grok-4-fast', value: 'x-ai/grok-4-fast' },
+            { label: 'gpt-4o-mini', value: 'openai/gpt-4o-mini' },
+            { label: 'nemotron-super (무료)', value: 'nvidia/nemotron-3-super-120b-a12b:free' },
+          ].map(opt => {
+            const active = model === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={isUpdating}
+                onClick={() => setModel(opt.value)}
+                className={`rounded-md border px-2.5 py-1 text-xs font-mono transition disabled:opacity-50 select-none motion-reduce:transition-none ${
+                  active
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-muted/60 text-foreground hover:border-border-strong hover:bg-muted'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
-        <p id="model-help" className="sr-only">
-          OpenRouter 등에서 지원하는 LLM 모델 식별자입니다.
-        </p>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="thinkingLevel" className="text-sm font-medium text-dark-800">
-          추론 강도 (Thinking Level / Reasoning Effort)
+        <label htmlFor="thinkingLevel" className="text-sm font-medium text-foreground">
+          추론 강도
         </label>
         <AdminInput
           id="thinkingLevel"
@@ -425,14 +395,13 @@ function LlmSettingForm({
           value={thinkingLevel}
           disabled={isUpdating}
           onChange={e => setThinkingLevel(e.target.value)}
-          placeholder="예: low, medium, high, none (비워두면 모델 기본값)"
+          placeholder="비워두면 모델 기본값"
           aria-describedby="thinkingLevel-help"
         />
-        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-          <span className="text-xs text-dark-500 select-none">빠른 선택:</span>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {[
             { label: '기본값', value: '' },
-            { label: 'none (추론 끄기)', value: 'none' },
+            { label: 'none', value: 'none' },
             { label: 'minimal', value: 'minimal' },
             { label: 'low', value: 'low' },
             { label: 'medium', value: 'medium' },
@@ -444,26 +413,25 @@ function LlmSettingForm({
               type="button"
               disabled={isUpdating}
               onClick={() => setThinkingLevel(opt.value)}
-              className={`text-xs px-2 py-0.5 rounded font-mono transition border disabled:opacity-50 select-none motion-reduce:transform-none ${
+              className={`rounded-md border px-2.5 py-1 text-xs font-mono transition disabled:opacity-50 select-none motion-reduce:transition-none ${
                 thinkingLevel === opt.value
-                  ? 'bg-dark-900 text-white border-dark-900'
-                  : 'bg-surface-50 hover:bg-surface-100 text-dark-700 border-dark-200'
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-muted/60 text-foreground hover:border-border-strong hover:bg-muted'
               }`}
             >
               {opt.label}
             </button>
           ))}
         </div>
-        <p id="thinkingLevel-help" className="text-xs text-dark-500">
-          OpenRouter/Gemini/OpenAI 추론 모델(o-series, Claude thinking, Gemini 3 thinkingLevel, Nemotron 등)에 적용되는
-          추론 강도입니다.
+        <p id="thinkingLevel-help" className="text-xs text-muted-foreground">
+          추론 지원 모델(Gemini, OpenAI o-series, Claude 등)에 전달하는 reasoning effort 값입니다.
         </p>
       </div>
 
-      <div className="flex items-center justify-between pt-4 border-t border-dark-100">
-        <div className="text-xs text-dark-400">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+        <div className="text-xs text-muted-foreground">
           {formatUpdatedAt(currentSetting?.updatedAt) && (
-            <span className="tabular-nums">마지막 변경: {formatUpdatedAt(currentSetting?.updatedAt)}</span>
+            <span className="tabular-nums">마지막 변경 {formatUpdatedAt(currentSetting?.updatedAt)}</span>
           )}
         </div>
         <Button type="submit" variant="contained" color="primary" disabled={isUpdating}>

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, buttonVariants } from '@darun/ui';
-import { AdminModal } from '@darun/ui-admin';
+import { AdminField, AdminInput, AdminModal, AdminTextarea } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
 import { useState, useSyncExternalStore, type FormEvent } from 'react';
 import { SavedProductDescription } from '../ProductDescription/ProductDescription';
@@ -103,7 +103,7 @@ function ProductContentReviewView({
             <button
               ref={openButton}
               type="button"
-              className={buttonVariants({ size: 'sm', variant: 'base', color: 'primary' })}
+              className={buttonVariants({ size: 'sm', variant: 'contained', color: 'primary' })}
               disabled={opening}
               onClick={() => void openReview()}
             >
@@ -240,50 +240,42 @@ function ReviewForm({
         {!snapshot.features.length && <p>등록된 기능이 없습니다.</p>}
       </div>
       <form onSubmit={event => void submit(event, { memo, referenceUrl, nextReviewOn })}>
-        <fieldset disabled={busy} className="space-y-3">
-          <label className="block text-sm">
-            검토 메모
-            <textarea
+        <fieldset disabled={busy} className="space-y-3.5">
+          <AdminField label="검토 메모">
+            <AdminTextarea
               required
               value={memo}
               maxLength={2000}
               onChange={event => setMemo(event.target.value)}
-              className="mt-1 block w-full rounded border border-dark-300 p-2"
               rows={3}
             />
-          </label>
-          <label className="block text-sm">
-            참고 링크 (선택)
-            <input
-              type="url"
-              value={referenceUrl}
-              maxLength={2048}
-              onChange={event => setReferenceUrl(event.target.value)}
-              className="mt-1 block w-full rounded border border-dark-300 p-2"
-            />
-          </label>
-          <label className="block text-sm">
-            다음 확인일 (선택, 한국 시간 기준)
-            <input
-              type="date"
-              value={nextReviewOn}
-              onChange={event => setNextReviewOn(event.target.value)}
-              className="mt-1 block rounded border border-dark-300 p-2"
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
+          </AdminField>
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <AdminField label="참고 링크 (선택)">
+              <AdminInput
+                type="url"
+                value={referenceUrl}
+                maxLength={2048}
+                onChange={event => setReferenceUrl(event.target.value)}
+              />
+            </AdminField>
+            <AdminField label="다음 확인일 (선택, 한국 시간 기준)">
+              <AdminInput type="date" value={nextReviewOn} onChange={event => setNextReviewOn(event.target.value)} />
+            </AdminField>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button variant="contained" color="secondary" type="button" onClick={cancel}>
+              취소
+            </Button>
             {stale ? (
               <Button variant="contained" color="secondary" type="button" onClick={() => void refresh()}>
                 최신 내용 불러오기
               </Button>
             ) : (
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" variant="contained" color="primary" disabled={busy}>
                 {busy ? '처리 중…' : '검토 저장'}
               </Button>
             )}
-            <Button variant="contained" color="secondary" type="button" onClick={cancel}>
-              취소
-            </Button>
           </div>
         </fieldset>
       </form>

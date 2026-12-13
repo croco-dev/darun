@@ -132,19 +132,20 @@ function rejectsFlowRequestIdBeforeExecution(error: unknown) {
   );
 }
 
-function StepImage({ src, alt }: { src: string; alt: string }) {
+function StepImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = Boolean(src && failedSrc === src);
+  const sizeClasses = className ?? 'h-20 w-32 shrink-0';
 
   if (failed) {
     return (
-      <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <div className={cn('flex items-center justify-center rounded-md bg-muted text-muted-foreground', sizeClasses)}>
         <ImageOff size={18} aria-hidden />
       </div>
     );
   }
   return (
-    <img src={src} alt={alt} className="h-20 w-32 shrink-0 rounded-md object-cover" onError={() => setFailedSrc(src)} />
+    <img src={src} alt={alt} className={cn('rounded-md object-cover', sizeClasses)} onError={() => setFailedSrc(src)} />
   );
 }
 
@@ -249,13 +250,15 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   };
 
   const addStep = (screenshotId: string) => {
-    if (saving) return;
-    setSteps(current =>
-      current.some(step => step.screenshotId === screenshotId) || current.length >= MAX_STEPS
-        ? current
-        : [...current, { screenshotId, caption: '' }]
-    );
-    setPickMode(false);
+    if (saving || steps.some(step => step.screenshotId === screenshotId) || steps.length >= MAX_STEPS) return;
+    const nextSteps = [...steps, { screenshotId, caption: '' }];
+    setSteps(nextSteps);
+    if (
+      nextSteps.length >= MAX_STEPS ||
+      usableScreenshots.every(shot => nextSteps.some(step => step.screenshotId === shot.id))
+    ) {
+      setPickMode(false);
+    }
   };
 
   const stepsOnPlatform = (nextPlatform: VisualPlatform) =>
@@ -264,6 +267,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const applyPlatformChange = (nextPlatform: VisualPlatform) => {
     setPlatform(nextPlatform);
     setSteps(stepsOnPlatform(nextPlatform));
+    setPickMode(false);
     setPendingPlatform(null);
   };
 
@@ -475,9 +479,8 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
               className="bg-background"
             />
           </AdminField>
-          <div className="flex flex-wrap gap-4">
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
-              플랫폼
+          <div className="grid gap-4 sm:grid-cols-2">
+            <AdminField label="플랫폼">
               <AdminSelect value={platform} onChange={e => requestPlatformChange(e.target.value as VisualPlatform)}>
                 {PLATFORM_OPTIONS.map(option => (
                   <option key={option.value} value={option.value}>
@@ -485,9 +488,8 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                   </option>
                 ))}
               </AdminSelect>
-            </label>
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
-              플로 유형
+            </AdminField>
+            <AdminField label="플로 유형">
               <AdminSelect value={flowType} onChange={e => setFlowType(e.target.value as VisualFlowType)}>
                 {FLOW_TYPE_OPTIONS.map(option => (
                   <option key={option.value} value={option.value}>
@@ -495,56 +497,65 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                   </option>
                 ))}
               </AdminSelect>
-            </label>
+            </AdminField>
           </div>
         </div>
 
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">
               단계{' '}
-              <span className="font-normal text-muted-foreground">
+              <span className="font-normal tabular-nums text-muted-foreground">
                 ({steps.length}/{MAX_STEPS})
               </span>
             </h2>
-            <Button
-              type="button"
-              variant="base"
-              color="primary"
-              size="sm"
-              onClick={() => setPickMode(current => !current)}
-              className="flex items-center gap-1.5 motion-reduce:transform-none"
-              disabled={
-                screenshotsResult.loading ||
-                Boolean(screenshotsResult.error) ||
-                steps.length >= MAX_STEPS ||
-                selectableScreenshots.length === 0
-              }
-            >
-              <Plus size={16} className="shrink-0" aria-hidden="true" />
-              단계 추가
-            </Button>
+            <div className="flex items-center gap-1.5">
+              {pickMode && (
+                <Button type="button" variant="text" color="secondary" size="sm" onClick={() => setPickMode(false)}>
+                  선택 닫기
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="contained"
+                color="secondary"
+                size="sm"
+                onClick={() => setPickMode(true)}
+                className="inline-flex items-center gap-1.5 motion-reduce:transform-none"
+                disabled={
+                  screenshotsResult.loading ||
+                  Boolean(screenshotsResult.error) ||
+                  steps.length >= MAX_STEPS ||
+                  selectableScreenshots.length === 0
+                }
+              >
+                <Plus size={16} className="shrink-0" aria-hidden="true" />
+                단계 추가
+              </Button>
+            </div>
           </div>
           {steps.length < MIN_STEPS && (
-            <p className="text-sm text-muted-foreground break-words [word-break:keep-all]" role="status">
+            <p className="text-xs text-muted-foreground break-words [word-break:keep-all]" role="status">
               플로는 {MIN_STEPS}단계 이상으로 구성해 주세요.
             </p>
           )}
           {screenshotListStatus}
           {pickMode && !screenshotsResult.loading && !screenshotsResult.error && (
-            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-muted p-3 sm:grid-cols-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-muted/60 p-3 sm:grid-cols-3 md:grid-cols-4">
               {selectableScreenshots.map(shot => (
                 <button
                   key={shot.id}
                   type="button"
                   onClick={() => addStep(shot.id)}
                   className={cn(
-                    'group flex flex-col gap-1 rounded-md border border-border bg-background p-1.5 text-left transition hover:border-foreground motion-reduce:transition-none',
+                    'group flex flex-col gap-1.5 rounded-lg border border-border bg-background p-1.5 text-left transition hover:border-foreground motion-reduce:transition-none',
                     focusRingClassName
                   )}
                 >
-                  <StepImage src={shot.imageUrl} alt={shot.imageAlt || '스크린샷'} />
-                  <span className="truncate text-xs font-medium text-foreground">{shot.title ?? shot.imageAlt}</span>
+                  <StepImage src={shot.imageUrl} alt={shot.imageAlt || '스크린샷'} className="aspect-video w-full" />
+                  <span className="truncate px-0.5 text-xs font-medium text-foreground">
+                    {shot.title ?? shot.imageAlt}
+                  </span>
                 </button>
               ))}
               {selectableScreenshots.length === 0 && (
@@ -622,8 +633,8 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             플로 등록 결과를 확인할 수 없습니다. 다시 등록하기 전에 상품 상세의 플로 목록을 확인해 주세요.
           </p>
         )}
-        <div className="flex items-center justify-end gap-2">
-          <Button type="button" variant="text" color="secondary" onClick={onCancel} disabled={saving}>
+        <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="contained" color="secondary" onClick={onCancel} disabled={saving}>
             취소
           </Button>
           <Button

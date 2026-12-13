@@ -13,12 +13,17 @@ import {
 } from '@darun/provider-graphql';
 import { ArrowDown, ArrowUp, Button, Chip } from '@darun/ui';
 import {
+  AdminActions,
   AdminConfirmDialog,
+  AdminEmptyState,
+  AdminErrorState,
   AdminField,
   AdminInput,
   AdminLoadingState,
   AdminModal,
   AdminPanel,
+  AdminSectionBody,
+  AdminSectionHeader,
   AdminTextarea,
 } from '@darun/ui-admin';
 import { useRouter } from '@darun/utils-router';
@@ -47,15 +52,26 @@ function SavedVisualGuide({ slug }: { slug: string }) {
   if (loading) return <AdminLoadingState />;
   if (error) {
     return (
-      <AdminPanel className="space-y-3 p-4 sm:p-6">
-        <p role="alert">자료집을 불러오지 못했습니다.</p>
-        <Button variant="contained" color="secondary" onClick={() => void refetch()}>
-          다시 불러오기
-        </Button>
+      <AdminPanel className="max-w-3xl">
+        <AdminErrorState
+          title="자료집을 불러오지 못했습니다."
+          error={error}
+          action={
+            <Button variant="contained" color="secondary" onClick={() => void refetch()}>
+              다시 불러오기
+            </Button>
+          }
+        />
       </AdminPanel>
     );
   }
-  if (!data?.adminVisualGuide) return <p>자료집을 찾을 수 없습니다.</p>;
+  if (!data?.adminVisualGuide) {
+    return (
+      <AdminPanel className="max-w-3xl">
+        <AdminEmptyState title="자료집을 찾을 수 없습니다." />
+      </AdminPanel>
+    );
+  }
   return <GuideForm key={slug} guide={data.adminVisualGuide} />;
 }
 
@@ -186,34 +202,87 @@ function GuideForm({ guide }: { guide?: Guide }) {
   );
 
   return (
-    <div className="space-y-4">
-      <AdminPanel className="max-w-4xl space-y-4 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Chip color={published ? 'success' : 'filledGray'}>{published ? '발행됨' : '초안'}</Chip>
-          <span>
-            {published ? '변경 내용을 저장하면 공개 자료집에 바로 반영됩니다.' : '미리보기에서 발행할 수 있습니다.'}
-          </span>
+    <div className="max-w-6xl space-y-5">
+      <AdminPanel className="space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <Chip color={published ? 'success' : 'filledGray'}>{published ? '발행됨' : '초안'}</Chip>
+            <span className="text-xs">
+              {published ? '저장하면 공개 자료집에 바로 반영됩니다.' : '미리보기에서 발행할 수 있습니다.'}
+            </span>
+            {published && (
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">/guides/{slug}</code>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="contained"
+              color="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => setPreview(current => !current)}
+            >
+              {preview ? '편집으로 돌아가기' : '미리보기'}
+            </Button>
+            {!preview && (
+              <Button
+                type="button"
+                variant="contained"
+                color="primary"
+                size="sm"
+                disabled={busy || !canSave}
+                onClick={() => void submit(false)}
+              >
+                {saving ? '저장 중' : published ? '변경 내용 저장' : '초안 저장'}
+              </Button>
+            )}
+            {preview && !published && (
+              <Button
+                type="button"
+                variant="contained"
+                color="primary"
+                size="sm"
+                disabled={busy || !canSave || !previewItems.length}
+                onClick={() => setConfirmingPublish(true)}
+              >
+                {saving ? '발행 중' : '자료집 발행'}
+              </Button>
+            )}
+            {published && (
+              <Button
+                type="button"
+                variant="text"
+                color="danger"
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  clearFeedback();
+                  setConfirmingUnpublish(true);
+                }}
+              >
+                공개 중지
+              </Button>
+            )}
+          </div>
         </div>
-        {published && (
-          <p className="break-words text-sm">
-            공개 주소 경로 <code>/guides/{slug}</code>
-          </p>
-        )}
         {preview ? (
-          <section className="space-y-4" aria-label="공개 자료집 미리보기">
-            <h2 className="break-words text-2xl font-bold">{title || '제목 없음'}</h2>
-            <p className="break-words whitespace-pre-wrap">{introduction}</p>
+          <section className="space-y-4 border-t border-border pt-4" aria-label="공개 자료집 미리보기">
+            <h2 className="break-words text-2xl font-bold text-foreground">{title || '제목 없음'}</h2>
+            <p className="break-words whitespace-pre-wrap text-sm text-muted-foreground">{introduction}</p>
             {previewItems.length ? (
               <ol className="divide-y divide-border">
                 {previewItems.map(({ screenshot, reason }) => (
                   <li key={screenshot.id} className="grid min-w-0 gap-3 py-4 sm:grid-cols-2">
                     <div className="min-w-0 break-words">
-                      <p className="text-sm text-muted-foreground">{screenshot.productName}</p>
-                      <h3 className="text-lg font-semibold">{screenshot.title || screenshot.imageAlt}</h3>
-                      <p className="mt-2 whitespace-pre-wrap">{reason}</p>
+                      <p className="text-xs text-muted-foreground">{screenshot.productName}</p>
+                      <h3 className="text-base font-semibold text-foreground">
+                        {screenshot.title || screenshot.imageAlt}
+                      </h3>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{reason}</p>
                     </div>
                     <img
-                      className="max-h-72 max-w-full rounded object-contain"
+                      className="max-h-72 max-w-full rounded-lg border border-border bg-muted object-contain"
                       src={screenshot.imageUrl}
                       alt={screenshot.imageAlt}
                     />
@@ -221,12 +290,14 @@ function GuideForm({ guide }: { guide?: Guide }) {
                 ))}
               </ol>
             ) : (
-              <p>현재 공개할 수 있는 화면이 없습니다.</p>
+              <p className="text-sm text-muted-foreground">현재 공개할 수 있는 화면이 없습니다.</p>
             )}
-            {previewItems.length !== items.length && <p>공개할 수 없는 화면은 미리보기에서 제외됩니다.</p>}
+            {previewItems.length !== items.length && (
+              <p className="text-xs text-warning">공개할 수 없는 화면은 미리보기에서 제외됩니다.</p>
+            )}
           </section>
         ) : (
-          <>
+          <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-2">
             <AdminField label="제목">
               <AdminInput
                 value={title}
@@ -235,16 +306,17 @@ function GuideForm({ guide }: { guide?: Guide }) {
                 onChange={event => setTitle(event.currentTarget.value)}
               />
             </AdminField>
-            <AdminField label="주소" help="영문 소문자, 숫자, 하이픈. 처음 저장한 뒤에는 주소를 바꿀 수 없습니다.">
+            <AdminField label="주소" help="영문 소문자·숫자·하이픈 (최초 저장 후 변경 불가)">
               <AdminInput
                 placeholder="signup-examples"
+                className="font-mono"
                 value={slug}
                 maxLength={80}
                 readOnly={revision !== 0 || busy}
                 onChange={event => setSlug(event.currentTarget.value)}
               />
             </AdminField>
-            <AdminField label="소개">
+            <AdminField label="소개" className="sm:col-span-2">
               <AdminTextarea
                 value={introduction}
                 maxLength={2000}
@@ -253,40 +325,8 @@ function GuideForm({ guide }: { guide?: Guide }) {
                 onChange={event => setIntroduction(event.currentTarget.value)}
               />
             </AdminField>
-          </>
+          </div>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="contained" color="secondary" disabled={busy} onClick={() => setPreview(current => !current)}>
-            {preview ? '편집으로 돌아가기' : '미리보기'}
-          </Button>
-          {!preview && (
-            <Button variant="contained" disabled={busy || !canSave} onClick={() => void submit(false)}>
-              {saving ? '저장 중' : published ? '변경 내용 저장' : '초안 저장'}
-            </Button>
-          )}
-          {preview && !published && (
-            <Button
-              variant="contained"
-              disabled={busy || !canSave || !previewItems.length}
-              onClick={() => setConfirmingPublish(true)}
-            >
-              {saving ? '발행 중' : '자료집 발행'}
-            </Button>
-          )}
-          {published && (
-            <Button
-              variant="text"
-              color="danger"
-              disabled={busy}
-              onClick={() => {
-                clearFeedback();
-                setConfirmingUnpublish(true);
-              }}
-            >
-              공개 중지
-            </Button>
-          )}
-        </div>
         {notice && (
           <output ref={statusMessage} className="block text-sm text-success" tabIndex={-1}>
             {notice}
@@ -314,132 +354,167 @@ function GuideForm({ guide }: { guide?: Guide }) {
       <AdminModal
         opened={confirmingUnpublish}
         title="자료집 공개 중지"
+        maxWidth="max-w-md"
         onClose={() => {
           if (!unpublishing) setConfirmingUnpublish(false);
         }}
       >
-        <div className="space-y-4">
+        <div className="space-y-4 text-sm text-muted-foreground">
           <p>공개 목록과 상세에서 자료집을 숨깁니다. 저장된 내용은 유지되며 같은 주소로 다시 발행할 수 있습니다.</p>
           {confirmingUnpublish && writeError}
-          <div className="flex flex-wrap justify-end gap-2">
+          <AdminActions className="pt-2">
             <Button
-              variant="base"
+              type="button"
+              variant="contained"
               color="secondary"
+              size="sm"
               disabled={unpublishing}
               onClick={() => setConfirmingUnpublish(false)}
             >
               취소
             </Button>
-            <Button variant="contained" disabled={busy || conflict} onClick={() => void stopPublishing()}>
+            <Button
+              type="button"
+              color="danger"
+              size="sm"
+              disabled={busy || conflict}
+              onClick={() => void stopPublishing()}
+            >
               {unpublishing ? '공개 중지 중' : '공개 중지'}
             </Button>
-          </div>
+          </AdminActions>
         </div>
       </AdminModal>
       {!preview && (
-        <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-          <AdminPanel className="min-w-0 space-y-4 p-4 sm:p-6">
-            <h2 className="text-lg font-semibold">
-              선택한 화면 ({items.length}/{itemLimit})
-            </h2>
-            {!items.length && <p>공개 화면을 검색해 자료집에 추가하세요.</p>}
-            <ol className="divide-y divide-border">
-              {items.map((item, index) => {
-                const { screenshot } = item;
-                const label = screenshot?.title || screenshot?.imageAlt || item.screenshotId;
-                return (
-                  <li key={item.screenshotId} className="flex gap-3 py-4">
-                    {screenshot && (
-                      <img
-                        className="h-40 w-28 shrink-0 rounded-lg border border-border bg-muted object-contain"
-                        src={screenshot.imageUrl}
-                        alt={screenshot.imageAlt}
-                        loading="lazy"
-                      />
-                    )}
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <p className="break-words font-semibold">
-                        {index + 1}. {label}
-                      </p>
-                      {screenshot && (
-                        <p className="break-words text-sm text-muted-foreground">{screenshot.productName}</p>
-                      )}
-                      {!screenshot && <p>삭제됐거나 비공개 상태입니다. 공개 자료집에서 제외됩니다.</p>}
-                      {screenshot && screenshot.imageRevision !== item.imageRevision && (
-                        <div className="space-y-2">
-                          <p>
-                            이미지가 교체됐습니다. 최신 화면과 선정 이유를 확인할 때까지 공개 자료집에서 제외됩니다.
-                          </p>
-                          <Button
-                            variant="contained"
-                            color="secondary"
-                            disabled={busy}
-                            onClick={() => patchItem(item.screenshotId, { imageRevision: screenshot.imageRevision })}
-                          >
-                            최신 화면 확인
-                          </Button>
+        <div className="grid max-w-6xl items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+          <AdminPanel className="min-w-0">
+            <AdminSectionHeader title={`선택한 화면 (${items.length}/${itemLimit})`} />
+            <AdminSectionBody>
+              {!items.length && (
+                <AdminEmptyState
+                  size="sm"
+                  title="선택한 화면이 없습니다."
+                  description="오른쪽 공개 화면 찾기에서 화면을 검색해 추가해 보세요."
+                />
+              )}
+              {items.length > 0 && (
+                <ol className="divide-y divide-border">
+                  {items.map((item, index) => {
+                    const { screenshot } = item;
+                    const label = screenshot?.title || screenshot?.imageAlt || item.screenshotId;
+                    return (
+                      <li key={item.screenshotId} className="flex gap-3.5 py-4 first:pt-0 last:pb-0">
+                        {screenshot && (
+                          <img
+                            className="h-40 w-28 shrink-0 rounded-lg border border-border bg-muted object-contain"
+                            src={screenshot.imageUrl}
+                            alt={screenshot.imageAlt}
+                            loading="lazy"
+                          />
+                        )}
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-semibold text-foreground">
+                                {index + 1}. {label}
+                              </p>
+                              {screenshot && (
+                                <p className="break-words text-xs text-muted-foreground">{screenshot.productName}</p>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <Button
+                                type="button"
+                                variant="text"
+                                color="secondary"
+                                size="sm"
+                                aria-label={`${label} 위로 이동`}
+                                title="위로 이동"
+                                disabled={busy || index === 0}
+                                onClick={() => move(index, -1)}
+                              >
+                                <ArrowUp size={15} aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="text"
+                                color="secondary"
+                                size="sm"
+                                aria-label={`${label} 아래로 이동`}
+                                title="아래로 이동"
+                                disabled={busy || index === items.length - 1}
+                                onClick={() => move(index, 1)}
+                              >
+                                <ArrowDown size={15} aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="text"
+                                color="danger"
+                                size="sm"
+                                aria-label={`${label} 제외`}
+                                disabled={busy}
+                                onClick={() =>
+                                  setItems(current =>
+                                    current.filter(candidate => candidate.screenshotId !== item.screenshotId)
+                                  )
+                                }
+                              >
+                                제외
+                              </Button>
+                            </div>
+                          </div>
+                          {!screenshot && (
+                            <p className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning">
+                              삭제됐거나 비공개 상태입니다. 공개 자료집에서 제외됩니다.
+                            </p>
+                          )}
+                          {screenshot && screenshot.imageRevision !== item.imageRevision && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning-border bg-warning-subtle px-3 py-2">
+                              <p className="text-xs text-warning">
+                                이미지가 교체됐습니다. 최신 화면을 확인할 때까지 공개 자료집에서 제외됩니다.
+                              </p>
+                              <Button
+                                type="button"
+                                variant="contained"
+                                color="secondary"
+                                size="sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  patchItem(item.screenshotId, { imageRevision: screenshot.imageRevision })
+                                }
+                              >
+                                최신 화면 확인
+                              </Button>
+                            </div>
+                          )}
+                          <AdminField label={`${index + 1}번 화면 선정 이유`}>
+                            <AdminTextarea
+                              maxLength={1000}
+                              rows={2}
+                              readOnly={busy}
+                              value={item.reason}
+                              onChange={event => patchItem(item.screenshotId, { reason: event.currentTarget.value })}
+                            />
+                          </AdminField>
                         </div>
-                      )}
-                      <AdminField label={`${index + 1}번 화면 선정 이유`}>
-                        <AdminTextarea
-                          maxLength={1000}
-                          rows={3}
-                          readOnly={busy}
-                          value={item.reason}
-                          onChange={event => patchItem(item.screenshotId, { reason: event.currentTarget.value })}
-                        />
-                      </AdminField>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant="text"
-                          color="secondary"
-                          size="sm"
-                          aria-label={`${label} 위로 이동`}
-                          title="위로 이동"
-                          disabled={busy || index === 0}
-                          onClick={() => move(index, -1)}
-                        >
-                          <ArrowUp size={16} aria-hidden="true" />
-                        </Button>
-                        <Button
-                          variant="text"
-                          color="secondary"
-                          size="sm"
-                          aria-label={`${label} 아래로 이동`}
-                          title="아래로 이동"
-                          disabled={busy || index === items.length - 1}
-                          onClick={() => move(index, 1)}
-                        >
-                          <ArrowDown size={16} aria-hidden="true" />
-                        </Button>
-                        <Button
-                          variant="text"
-                          color="danger"
-                          size="sm"
-                          aria-label={`${label} 제외`}
-                          disabled={busy}
-                          onClick={() =>
-                            setItems(current =>
-                              current.filter(candidate => candidate.screenshotId !== item.screenshotId)
-                            )
-                          }
-                        >
-                          제외
-                        </Button>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </AdminSectionBody>
           </AdminPanel>
-          <AdminPanel className="min-w-0 p-4 sm:p-6">
-            <VisualGuideScreenshotPicker
-              selected={new Set(items.map(item => item.screenshotId))}
-              full={items.length >= itemLimit}
-              disabled={busy}
-              onSelect={add}
-            />
+          <AdminPanel className="min-w-0 xl:sticky xl:top-5">
+            <AdminSectionHeader title="공개 화면 찾기" />
+            <AdminSectionBody>
+              <VisualGuideScreenshotPicker
+                selected={new Set(items.map(item => item.screenshotId))}
+                full={items.length >= itemLimit}
+                disabled={busy}
+                onSelect={add}
+              />
+            </AdminSectionBody>
           </AdminPanel>
         </div>
       )}

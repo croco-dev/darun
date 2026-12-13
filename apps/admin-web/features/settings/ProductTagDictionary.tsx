@@ -8,8 +8,17 @@ import {
   MergeAdminProductTagsDocument,
   type AdminProductTagDictionaryPreviewQuery,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminInput, AdminLoadingState } from '@darun/ui-admin';
+import { Button, Chip, X } from '@darun/ui';
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminField,
+  AdminInput,
+  AdminLoadingState,
+  AdminPanel,
+  AdminSectionBody,
+  AdminSectionHeader,
+} from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useDeferredValue, useState } from 'react';
 
@@ -70,23 +79,25 @@ function LinkedProducts({
   overlappingProductIds?: string[];
 }) {
   return (
-    <details className="min-w-0 rounded-md border border-dark-200 p-3">
-      <summary className="cursor-pointer break-words">
-        <TagSpelling name={name} /> 연결 상품 {count}개
+    <details className="min-w-0 rounded-lg border border-border bg-muted/40 p-3">
+      <summary className="cursor-pointer break-words text-sm font-medium text-foreground">
+        <TagSpelling name={name} /> 연결 서비스 <span className="tabular-nums">{count}</span>개
       </summary>
-      <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto">
+      <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto text-sm">
         {products.map(product => (
           <li key={product.id} className="break-words">
-            <Link href={`/products/${product.slug}`} className="underline">
+            <Link href={`/products/${product.slug}`} className="text-foreground underline-offset-2 hover:underline">
               {product.name}
             </Link>
             {overlappingProductIds.includes(product.id) && (
-              <span className="ml-2 text-sm text-dark-500">대표 태그 연결 있음</span>
+              <span className="ml-2 text-xs text-muted-foreground">대표 태그 중복</span>
             )}
           </li>
         ))}
       </ul>
-      {count > products.length && <p className="text-sm text-dark-500">처음 {products.length}개를 표시합니다.</p>}
+      {count > products.length && (
+        <p className="mt-1.5 text-xs text-muted-foreground">처음 {products.length}개를 표시합니다.</p>
+      )}
     </details>
   );
 }
@@ -155,147 +166,247 @@ export function ProductTagDictionary() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <section aria-label="통합할 태그 선택" className="space-y-3 rounded-lg border border-border p-4">
-        <label className="block text-sm font-medium" htmlFor="product-tag-dictionary-search">
-          태그 이름 또는 별칭 검색
-        </label>
-        <AdminInput
-          id="product-tag-dictionary-search"
-          value={query}
-          onChange={event => setQuery(Array.from(event.target.value).slice(0, 100).join(''))}
-          className="w-full"
-        />
-        {loading || searchTerm !== query.trim() ? (
-          <AdminLoadingState title="태그 검색 중" />
-        ) : error ? (
-          <AdminErrorState
-            error={error}
-            action={<Button onClick={() => void refetch().catch(() => undefined)}>다시 검색</Button>}
-          />
-        ) : matches.length === 0 ? (
-          <AdminEmptyState title="일치하는 태그가 없습니다." />
-        ) : (
-          <ul className="max-h-72 divide-y divide-dark-100 overflow-y-auto" aria-label="태그 검색 결과">
-            {matches.map(tag => (
-              <li key={tag.id} className="flex flex-wrap items-center justify-between gap-2 py-2 pr-2">
-                <p className="min-w-0 break-words">
-                  <TagSpelling name={tag.name} />
-                  {tag.representativeName && (
-                    <span className="text-muted-foreground">
-                      {' '}
-                      → <TagSpelling name={tag.representativeName} />의 별칭
-                    </span>
-                  )}
-                </p>
-                <div className="flex flex-wrap gap-2">
+    <div className="flex w-full max-w-4xl flex-col gap-5">
+      <AdminPanel>
+        <AdminSectionHeader title="태그 통합" />
+        <AdminSectionBody>
+          <section aria-label="통합할 태그 선택" className="space-y-4">
+            <AdminField label="태그 이름 또는 별칭 검색" htmlFor="product-tag-dictionary-search">
+              <AdminInput
+                id="product-tag-dictionary-search"
+                type="search"
+                placeholder="통합할 태그나 대표 태그 검색..."
+                value={query}
+                onChange={event => setQuery(Array.from(event.target.value).slice(0, 100).join(''))}
+                className="w-full"
+              />
+            </AdminField>
+
+            {loading || searchTerm !== query.trim() ? (
+              <AdminLoadingState title="태그 검색 중" description="" className="min-h-32 p-4" />
+            ) : error ? (
+              <AdminErrorState
+                error={error}
+                action={
                   <Button
+                    type="button"
                     variant="contained"
                     color="secondary"
-                    size="sm"
-                    disabled={busy}
-                    aria-label={`${tag.name} 검색 결과의 대표 태그 선택`}
-                    onClick={() => {
-                      setRepresentative({
-                        id: tag.representativeId ?? tag.id,
-                        name: tag.representativeName ?? tag.name,
-                      });
-                      clearPreview();
-                    }}
+                    onClick={() => void refetch().catch(() => undefined)}
                   >
-                    대표로 선택
+                    다시 검색
                   </Button>
-                  {!tag.representativeId && (
-                    <Button
-                      variant="contained"
-                      color="secondary"
-                      size="sm"
-                      disabled={busy}
-                      aria-label={`${tag.name}을(를) 통합할 태그로 선택`}
-                      onClick={() => {
-                        setSource({ id: tag.id, name: tag.name });
-                        clearPreview();
-                      }}
+                }
+              />
+            ) : matches.length === 0 ? (
+              <AdminEmptyState title="일치하는 태그가 없습니다." size="sm" />
+            ) : (
+              <ul
+                className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border"
+                aria-label="태그 검색 결과"
+              >
+                {matches.map(tag => {
+                  const isRep = representative?.id === (tag.representativeId ?? tag.id);
+                  const isSource = source?.id === tag.id;
+                  return (
+                    <li
+                      key={tag.id}
+                      className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 transition-colors ${
+                        isRep || isSource ? 'bg-muted/70' : 'hover:bg-muted/40'
+                      }`}
                     >
-                      통합할 태그로 선택
-                    </Button>
+                      <p className="min-w-0 break-words text-sm text-foreground">
+                        <span className="font-medium">
+                          <TagSpelling name={tag.name} />
+                        </span>
+                        {tag.representativeName && (
+                          <span className="text-muted-foreground">
+                            {' '}
+                            → <TagSpelling name={tag.representativeName} />의 별칭
+                          </span>
+                        )}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button
+                          type="button"
+                          variant="contained"
+                          color={isRep ? 'primary' : 'secondary'}
+                          size="sm"
+                          disabled={busy}
+                          aria-pressed={isRep}
+                          aria-label={`${tag.name} 검색 결과의 대표 태그 선택`}
+                          onClick={() => {
+                            setRepresentative({
+                              id: tag.representativeId ?? tag.id,
+                              name: tag.representativeName ?? tag.name,
+                            });
+                            clearPreview();
+                          }}
+                        >
+                          {isRep ? '대표 선택됨' : '대표로 선택'}
+                        </Button>
+                        {!tag.representativeId && (
+                          <Button
+                            type="button"
+                            variant="contained"
+                            color={isSource ? 'primary' : 'secondary'}
+                            size="sm"
+                            disabled={busy}
+                            aria-pressed={isSource}
+                            aria-label={`${tag.name}을(를) 통합할 태그로 선택`}
+                            onClick={() => {
+                              setSource({ id: tag.id, name: tag.name });
+                              clearPreview();
+                            }}
+                          >
+                            {isSource ? '통합 대상 선택됨' : '통합할 태그로 선택'}
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <dl
+              className="grid gap-3 rounded-lg border border-border bg-muted/40 p-3.5 sm:grid-cols-2"
+              aria-live="polite"
+            >
+              <div className="min-w-0 space-y-1">
+                <dt className="text-xs font-medium text-muted-foreground">통합할 태그 (별칭으로 흡수됨)</dt>
+                <dd className="flex items-center justify-between gap-2 break-words text-sm font-medium text-foreground">
+                  {source ? (
+                    <>
+                      <TagSpelling name={source.name} />
+                      <button
+                        type="button"
+                        aria-label="통합할 태그 선택 해제"
+                        disabled={busy}
+                        onClick={() => {
+                          setSource(undefined);
+                          clearPreview();
+                        }}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </>
+                  ) : (
+                    <span className="font-normal text-muted-foreground">선택하세요</span>
                   )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <dl className="grid gap-2 sm:grid-cols-2" aria-live="polite">
-          <div className="min-w-0">
-            <dt className="text-sm font-medium">대표 태그</dt>
-            <dd className="break-words">
-              {representative ? <TagSpelling name={representative.name} /> : '선택하세요'}
-            </dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-sm font-medium">통합할 태그</dt>
-            <dd className="break-words">{source ? <TagSpelling name={source.name} /> : '선택하세요'}</dd>
-          </div>
-        </dl>
-        {representative && representative.id === source?.id && <p role="status">서로 다른 태그를 선택해 주세요.</p>}
-        <Button
-          variant="contained"
-          color="primary"
-          disabled={busy || !pair || pair.representativeId === pair.sourceId}
-          onClick={() => void showPreview()}
-        >
-          {isChecking ? '확인 중…' : '통합 미리보기'}
-        </Button>
-      </section>
-      {preview && (
-        <section aria-labelledby="product-tag-merge-preview" className="space-y-3 rounded-lg border border-border p-4">
-          <h2 id="product-tag-merge-preview" className="break-words text-lg font-semibold">
-            대표 표기 <TagSpelling name={preview.representativeName} />
-          </h2>
-          <p className="break-words">
-            대표 태그로 옮길 별칭{' '}
-            {preview.aliases.map((name, index) => (
-              <span key={name}>
-                {index > 0 && ', '}
-                <TagSpelling name={name} />
-              </span>
-            ))}
-          </p>
-          <p>중복 연결 {preview.overlapCount}개는 상품별로 하나만 남습니다.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <LinkedProducts
-              name={preview.representativeName}
-              count={preview.representativeCount}
-              products={preview.representativeProducts}
-            />
-            <LinkedProducts
-              name={preview.sourceName}
-              count={preview.sourceCount}
-              products={preview.sourceProducts}
-              overlappingProductIds={preview.overlappingProductIds}
-            />
-          </div>
-          {preview.previewKey ? (
-            <>
-              <p className="text-sm text-warning">
-                통합하면 통합할 태그가 대표 태그의 별칭이 되고, 관리 화면에서 되돌릴 수 없습니다.
+                </dd>
+              </div>
+              <div className="min-w-0 space-y-1">
+                <dt className="text-xs font-medium text-muted-foreground">대표 태그 (유지됨)</dt>
+                <dd className="flex items-center justify-between gap-2 break-words text-sm font-medium text-foreground">
+                  {representative ? (
+                    <>
+                      <TagSpelling name={representative.name} />
+                      <button
+                        type="button"
+                        aria-label="대표 태그 선택 해제"
+                        disabled={busy}
+                        onClick={() => {
+                          setRepresentative(undefined);
+                          clearPreview();
+                        }}
+                        className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </>
+                  ) : (
+                    <span className="font-normal text-muted-foreground">선택하세요</span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+
+            {representative && representative.id === source?.id && (
+              <p role="status" className="text-sm text-warning">
+                서로 다른 태그를 선택해 주세요.
               </p>
-              <Button color="danger" disabled={busy} onClick={() => void confirmMerge()}>
-                {isMerging ? '통합 중…' : '태그 통합 확정'}
+            )}
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="contained"
+                color="primary"
+                disabled={busy || !pair || pair.representativeId === pair.sourceId}
+                onClick={() => void showPreview()}
+              >
+                {isChecking ? '확인 중…' : '통합 미리보기'}
               </Button>
-            </>
-          ) : (
-            <p role="status">한 번에 상품 100개까지 통합할 수 있습니다.</p>
-          )}
-        </section>
+            </div>
+          </section>
+        </AdminSectionBody>
+      </AdminPanel>
+
+      {preview && (
+        <AdminPanel>
+          <AdminSectionBody>
+            <section aria-labelledby="product-tag-merge-preview" className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 id="product-tag-merge-preview" className="break-words text-base font-semibold text-foreground">
+                  대표 표기 <TagSpelling name={preview.representativeName} />
+                </h2>
+                <Chip color="filledGray">중복 연결 {preview.overlapCount}개 정리</Chip>
+              </div>
+              <p className="break-words text-sm text-muted-foreground">
+                별칭으로 옮겨질 태그:{' '}
+                <span className="font-medium text-foreground">
+                  {preview.aliases.map((name, index) => (
+                    <span key={name}>
+                      {index > 0 && ', '}
+                      <TagSpelling name={name} />
+                    </span>
+                  ))}
+                </span>
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <LinkedProducts
+                  name={preview.representativeName}
+                  count={preview.representativeCount}
+                  products={preview.representativeProducts}
+                />
+                <LinkedProducts
+                  name={preview.sourceName}
+                  count={preview.sourceCount}
+                  products={preview.sourceProducts}
+                  overlappingProductIds={preview.overlappingProductIds}
+                />
+              </div>
+              {preview.previewKey ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-subtle px-3.5 py-2.5">
+                  <p className="text-xs text-warning">
+                    통합하면 통합할 태그가 대표 태그의 별칭이 되며 관리 화면에서 되돌릴 수 없습니다.
+                  </p>
+                  <Button type="button" color="danger" size="sm" disabled={busy} onClick={() => void confirmMerge()}>
+                    {isMerging ? '통합 중…' : '태그 통합 확정'}
+                  </Button>
+                </div>
+              ) : (
+                <p role="status" className="text-sm text-warning">
+                  한 번에 서비스 100개까지 통합할 수 있습니다.
+                </p>
+              )}
+            </section>
+          </AdminSectionBody>
+        </AdminPanel>
       )}
+
       {problem && (
         <p role="alert" className="text-sm text-destructive">
           {problem}
         </p>
       )}
       {message && (
-        <p role="status" className="break-words text-sm">
+        <p
+          role="status"
+          className="break-words rounded-lg border border-success-border bg-success-subtle px-4 py-2.5 text-sm text-success"
+        >
           {message}
         </p>
       )}

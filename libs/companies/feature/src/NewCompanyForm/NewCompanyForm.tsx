@@ -20,37 +20,38 @@ export const NewCompanyForm = bind(
             {...form.getInputProps('name')}
           />
         </AdminField>
-        <AdminField label="유형" error={form.errors.type}>
-          <AdminInput
-            type="text"
-            placeholder="ex) 비상장 법인"
-            disabled={loading}
-            key={form.key('type')}
-            {...form.getInputProps('type')}
-          />
-        </AdminField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AdminField label="유형" error={form.errors.type}>
+            <AdminInput
+              type="text"
+              placeholder="예: 비상장 법인"
+              disabled={loading}
+              key={form.key('type')}
+              {...form.getInputProps('type')}
+            />
+          </AdminField>
+          <AdminField label="개업일">
+            <AdminInput
+              type="date"
+              key={form.key('startAt')}
+              {...form.getInputProps('startAt')}
+              className="font-mono tabular-nums"
+              disabled={loading || startAtIsDisabled}
+            />
+          </AdminField>
+        </div>
         <AdminField label="주소" error={form.errors.address}>
           <AdminInput
             type="text"
-            placeholder="ex) 서울 강남"
+            placeholder="예: 서울특별시 강남구"
             disabled={loading}
             key={form.key('address')}
             {...form.getInputProps('address')}
           />
         </AdminField>
-        <AdminField label="개업일">
-          <AdminInput
-            type="date"
-            key={form.key('startAt')}
-            {...form.getInputProps('startAt')}
-            placeholder="눌러서 선택해주세요."
-            className="font-mono tabular-nums"
-            disabled={loading || startAtIsDisabled}
-          />
-        </AdminField>
         <AdminCheckbox
           id="startAtIsDisabled"
-          label="개업일 미상 (체크 시 위 개업일은 무시됨)"
+          label="개업일 미상"
           checked={startAtIsDisabled}
           disabled={loading}
           onChange={event => handleToggleStartAtDisabled(event.currentTarget.checked)}

@@ -5,7 +5,7 @@ type AdminPanelProps = HTMLAttributes<HTMLDivElement> & { children: ReactNode };
 
 export function AdminPanel({ children, className, ...props }: AdminPanelProps) {
   return (
-    <div className={cn('rounded-card border border-dark-200 bg-white shadow-card', className)} {...props}>
+    <div className={cn('rounded-card border border-border bg-background shadow-card', className)} {...props}>
       {children}
     </div>
   );

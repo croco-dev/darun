@@ -59,8 +59,8 @@ export function FailedJobsSummary() {
   const description = summarize(descriptionQuery.data?.productDescriptionJobPage, descriptionQuery);
 
   return (
-    <section aria-label="LLM 작업 실패 기록">
-      <AdminPanel>
+    <section aria-label="LLM 작업 실패 기록" className="flex">
+      <AdminPanel className="flex flex-1 flex-col">
         <AdminSectionHeader
           title="LLM 작업 실패 기록"
           rightSide={
@@ -73,13 +73,13 @@ export function FailedJobsSummary() {
             </Link>
           }
         />
-        <p className="px-5 pt-3 text-xs text-muted-foreground">
-          재시도해 성공한 작업의 실패 기록도 함께 셉니다. 아직 처리할 작업인지는 작업 목록에서 확인하세요.
-        </p>
-        <ul className="divide-y divide-border">
+        <ul className="flex-1 divide-y divide-border">
           <Row label="영문 번역" state={translation} />
           <Row label="AI 소개 작성" state={description} />
         </ul>
+        <p className="mt-auto border-t border-border px-5 py-3 text-xs text-muted-foreground">
+          재시도해 성공한 작업의 실패 기록도 함께 셉니다.
+        </p>
       </AdminPanel>
     </section>
   );

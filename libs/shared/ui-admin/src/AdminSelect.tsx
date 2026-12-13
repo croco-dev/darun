@@ -13,7 +13,7 @@ export const AdminSelect = forwardRef<HTMLSelectElement, AdminSelectProps>(
       <select
         ref={ref}
         id={selectId}
-        className={cn(`${adminInputBaseClasses} bg-white cursor-pointer disabled:cursor-not-allowed`, className)}
+        className={cn(`${adminInputBaseClasses} bg-background cursor-pointer disabled:cursor-not-allowed`, className)}
         {...props}
       >
         {children}

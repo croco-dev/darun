@@ -1,4 +1,4 @@
-import { PageShell, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import { PageShell, AdminPanel, AdminSectionBody } from '@darun/ui-admin';
 import { NewProductFeatureFormSection } from '../../../../../features/products/NewProductFeatureFormSection';
 import { getProductSubpage } from '../../../../../features/products/productBasic';
 
@@ -18,8 +18,7 @@ export default async function NewProductFeaturePage({ params }: PageProps) {
   const page = await getProductSubpage(slug, '기능 추가');
   return (
     <PageShell title={page.title} description={page.description} backHref={`/products/${slug}`}>
-      <AdminPanel>
-        <AdminSectionHeader title="기능" />
+      <AdminPanel className="max-w-2xl">
         <AdminSectionBody>
           <NewProductFeatureFormSection productSlug={slug} />
         </AdminSectionBody>

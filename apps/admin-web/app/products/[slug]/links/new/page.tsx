@@ -1,4 +1,4 @@
-import { PageShell, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import { PageShell, AdminPanel, AdminSectionBody } from '@darun/ui-admin';
 import { NewProductLinkSection } from '../../../../../features/products/NewProductLinkSection';
 import { getProductSubpage } from '../../../../../features/products/productBasic';
 
@@ -18,8 +18,7 @@ export default async function NewProductLinkPage({ params }: PageProps) {
   const page = await getProductSubpage(slug, '링크 추가');
   return (
     <PageShell title={page.title} description={page.description} backHref={`/products/${slug}`}>
-      <AdminPanel>
-        <AdminSectionHeader title="링크" />
+      <AdminPanel className="max-w-2xl">
         <AdminSectionBody>
           <NewProductLinkSection productSlug={slug} />
         </AdminSectionBody>
