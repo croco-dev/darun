@@ -80,8 +80,10 @@ function setup() {
 }
 
 async function chooseB() {
-  fireEvent.change(screen.getByPlaceholderText('회사 이름을 검색하세요'), {
-    target: { value: '회사' },
+  await act(async () => {
+    fireEvent.change(screen.getByPlaceholderText('회사 이름을 검색하세요'), {
+      target: { value: '회사' },
+    });
   });
   await screen.findByRole('option', { name: '회사 b' });
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'b' } });
