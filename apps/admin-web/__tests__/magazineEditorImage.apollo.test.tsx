@@ -172,7 +172,7 @@ it('saves and reopens distinct service links alongside an external link and tabl
       .update(JSON.stringify(['published-sections', id]))
       .digest('hex');
   const { show, writes } = publishedEditor(
-    '<p>동명과 동명 <a href="https://example.org/">출처</a></p><table><tbody><tr><td><p>표</p></td></tr></tbody></table>',
+    '<p>동명과 동명 <a href="https://example.org/">출처</a></p><p><a href="#darun-product-setup">이동</a></p><h2 id="darun-product-setup">설정</h2><table><tbody><tr><td><p>표</p></td></tr></tbody></table>',
     ['a', 'b']
   );
   const view = show();
@@ -209,7 +209,9 @@ it('saves and reopens distinct service links alongside an external link and tabl
       ['동명', marker('b')],
       ['동명', marker('a')],
       ['출처', 'https://example.org/'],
+      ['이동', '#darun-product-setup'],
     ]);
+    expect(root.querySelector('h2#darun-product-setup')?.textContent).toBe('설정');
     expect(root.querySelector('td')?.textContent).toBe('표');
   }
 });

@@ -17,7 +17,7 @@ function stripPastedIds(fragment: Fragment): Fragment {
     const content = stripPastedIds(node.content);
     nodes.push(
       node.type.name === 'heading'
-        ? node.type.create({ ...node.attrs, sectionId: null }, content, node.marks)
+        ? node.type.create({ ...node.attrs, sectionId: null, id: null }, content, node.marks)
         : node.copy(content)
     );
   });
@@ -99,6 +99,12 @@ export const HeadingAnchors = Extension.create<{ prepareContent: (html: string) 
       {
         types: ['heading'],
         attributes: {
+          id: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: element => element.getAttribute('id'),
+            renderHTML: ({ id }) => (id ? { id } : {}),
+          },
           sectionId: {
             default: null,
             parseHTML: element => element.getAttribute(attribute),
@@ -169,6 +175,7 @@ export const HeadingAnchors = Extension.create<{ prepareContent: (html: string) 
             if (sectionId && !seen.has(sectionId) && !isCopyBeforeOriginal) {
               seen.add(sectionId);
             } else {
+              if (sectionId && node.attrs.id) tr.setNodeAttribute(pos, 'id', null);
               tr.setNodeAttribute(pos, 'sectionId', crypto.randomUUID());
             }
           });
