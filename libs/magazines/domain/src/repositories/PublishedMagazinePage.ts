@@ -18,6 +18,8 @@ export type MagazineSummary = Pick<
   | 'seriesName'
   | 'seriesPosition'
   | 'publishedAt'
+  | 'changeReason'
+  | 'changedAt'
   | 'updatedAt'
 >;
 

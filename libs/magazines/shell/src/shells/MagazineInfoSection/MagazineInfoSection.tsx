@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { formatDate, LogoImage } from '@darun/ui';
+import { formatCalendarDate, LogoImage } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { productMentionHref } from '../../mentions';
@@ -17,6 +17,8 @@ const MAGAZINE_QUERY = gql`
       content
       backgroundImageUrl
       publishedAt
+      changeReason
+      changedAt
       author {
         name
       }
@@ -43,6 +45,8 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
       summary?: string | null;
       content?: string | null;
       backgroundImageUrl?: string | null;
+      changedAt?: string | null;
+      changeReason?: string | null;
       publishedAt?: string | null;
       author?: { name?: string | null } | null;
       featuredProducts: { id: string; name: string; slug: string; summary: string; logoUrl: string }[];
@@ -63,6 +67,15 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
   }));
   return (
     <>
+      {magazine.changeReason && magazine.changedAt && (
+        <aside className="rounded-card border border-dark-150 bg-surface-50 p-4 text-sm text-dark-900">
+          <strong>
+            {t('index.changedLabel')} ·{' '}
+            <time dateTime={magazine.changedAt}>{formatCalendarDate(magazine.changedAt, '', locale)}</time>
+          </strong>
+          <p className="mt-1 break-words">{magazine.changeReason}</p>
+        </aside>
+      )}
       <MagazineArticle
         title={title}
         summary={magazine.summary ?? t('info.summary')}
@@ -75,7 +88,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         backgroundImageUrl={magazine.backgroundImageUrl}
         publication={{
           authorName: magazine.author?.name,
-          formattedDate: formatDate(magazine.publishedAt, '', locale),
+          formattedDate: formatCalendarDate(magazine.publishedAt, '', locale),
           publishedAt: magazine.publishedAt,
         }}
       />

@@ -111,6 +111,25 @@ const flush = async (fn: () => void) => {
 };
 
 describe('magazine draft editor with real Apollo operations', () => {
+  it('발행 글의 변경 이유를 본문과 함께 한 번만 전송한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    const article = { ...draft, publishedAt: '2026-01-01T00:00:00Z', revision: 1 };
+    await flush(() => query.resolve({ tempMagazineBySlug: article }));
+    const reason = screen.getByLabelText<HTMLInputElement>(/공개할 변경 이유/);
+    const content = screen.getByRole('textbox', { name: '본문' });
+    const save = screen.getByRole('button', { name: '저장' });
+    fireEvent.change(reason, { target: { value: ' 요금제 변경 ' } });
+    fireEvent.change(content, { target: { value: '수정' } });
+    fireEvent.click(save);
+    const edit = await fixture.take('EditMagazineOnAdminEditor');
+    expect(edit.variables.input).toMatchObject({ expectedRevision: 1, content: '수정', changeReason: '요금제 변경' });
+    await flush(() => edit.resolve({ editMagazine: { magazine: { ...article, revision: 2, content: '수정' } } }));
+    expect(reason.value).toBe('');
+    fireEvent.change(content, { target: { value: '수정.' } });
+    fireEvent.click(save);
+    expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).not.toHaveProperty('changeReason');
+  });
   it('연재 이름과 순서를 함께 저장하고 두 칸을 비우면 연결을 해제한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');

@@ -1,9 +1,10 @@
 import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { MagazineArticleGrid } from '@darun/magazines-shell';
-import { ContentArea } from '@darun/ui';
+import { ContentArea, formatCalendarDate } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import NextLink from 'next/link';
 import { graphql } from '../../../../../libs/__generated__/gql';
 import { Link } from '../../../i18n/navigation';
 import {
@@ -62,7 +63,29 @@ const publishedMagazinesByAuthorQuery = graphql(`
   }
 `);
 
-function isMissingAuthorFilter(error: unknown): boolean {
+const changedMagazinesQuery = graphql(`
+  query ChangedMagazines($first: Int!, $after: String) {
+    publishedMagazines(changedOnly: true, first: $first, after: $after) {
+      edges {
+        node {
+          id
+          slug
+          title
+          summary
+          backgroundImageUrl
+          changeReason
+          changedAt
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+`);
+
+function isMissingFilter(error: unknown, changed = false): boolean {
   let errors: unknown;
   if (CombinedGraphQLErrors.is(error)) errors = error.errors;
   else if (ServerError.is(error) && error.statusCode === 400) {
@@ -74,24 +97,33 @@ function isMissingAuthorFilter(error: unknown): boolean {
   }
   return (
     Array.isArray(errors) &&
-    errors.length === 1 &&
-    errors[0]?.extensions?.code === 'GRAPHQL_VALIDATION_FAILED' &&
-    errors[0]?.message === 'Unknown argument "authorId" on field "Query.publishedMagazines".'
+    errors.length > 0 &&
+    errors.every(
+      error =>
+        error?.extensions?.code === 'GRAPHQL_VALIDATION_FAILED' &&
+        (changed
+          ? [
+              'Unknown argument "changedOnly" on field "Query.publishedMagazines".',
+              'Cannot query field "changeReason" on type "Magazine".',
+              'Cannot query field "changedAt" on type "Magazine".',
+            ].includes(error.message)
+          : error.message === 'Unknown argument "authorId" on field "Query.publishedMagazines".')
+    )
   );
 }
 
 type Props = {
   params: Promise<{ locale: string }>;
-  searchParams?: Promise<{ after?: string | string[]; author?: string | string[] }>;
+  searchParams?: Promise<{ changed?: string | string[]; after?: string | string[]; author?: string | string[] }>;
 };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
-  const author = (await searchParams)?.author;
+  const { author, changed } = (await searchParams) ?? {};
 
   return {
-    title: t(author ? 'byAuthor' : 'title'),
+    title: t(author ? 'byAuthor' : changed === '1' ? 'changed' : 'title'),
     alternates: {
       canonical: absolutePublicUrl('ko', '/magazines'),
       types: {
@@ -99,32 +131,44 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
         [MAGAZINE_FEED_TYPE]: [{ url: MAGAZINE_FEED_URL, title: MAGAZINE_FEED_TITLE }],
       },
     },
-    robots: locale === 'en' || author ? NO_INDEX_ROBOTS : undefined,
+    robots: locale === 'en' || author || changed === '1' ? NO_INDEX_ROBOTS : undefined,
   };
 }
 
 export default async function MagazineIndexPage({ params, searchParams }: Props) {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
-  const { after, author } = (await searchParams) ?? {};
+  const { after, author, changed } = (await searchParams) ?? {};
   if (Array.isArray(after)) throw new Error('Invalid magazine cursor');
   if (Array.isArray(author) || (author !== undefined && (!author.trim() || author.length > 50))) {
     throw new Error('Invalid magazine author');
   }
   const client = getClient({ static: true });
-  const authorQuery = author ? { author } : {};
-  const result = author
+  const showChanges = !author && changed === '1';
+  const authorQuery = author ? { author } : showChanges ? { changed: '1' } : {};
+  const changes = showChanges
     ? await client
-        .query({
-          query: publishedMagazinesByAuthorQuery,
-          variables: { author, first: 24, after },
-          fetchPolicy: 'no-cache',
-        })
+        .query({ query: changedMagazinesQuery, variables: { first: 24, after }, fetchPolicy: 'no-cache' })
         .catch(error => {
-          if (isMissingAuthorFilter(error)) return null;
+          if (isMissingFilter(error, true)) return null;
           throw error;
         })
-    : await client.query({ query: publishedMagazinesQuery, variables: { first: 24, after } });
+    : undefined;
+  const result =
+    changes !== undefined
+      ? changes
+      : author
+        ? await client
+            .query({
+              query: publishedMagazinesByAuthorQuery,
+              variables: { author, first: 24, after },
+              fetchPolicy: 'no-cache',
+            })
+            .catch(error => {
+              if (isMissingFilter(error)) return null;
+              throw error;
+            })
+        : await client.query({ query: publishedMagazinesQuery, variables: { first: 24, after } });
   if (result && !result.data) throw new Error('Missing published magazine list');
 
   const edges = result?.data?.publishedMagazines.edges ?? [];
@@ -137,20 +181,45 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
       <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:gap-8 sm:py-12">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
           <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">
-            {t(author ? 'byAuthor' : 'title')}
+            {t(author ? 'byAuthor' : changed === '1' ? 'changed' : 'title')}
           </h1>
-          {author ? (
+          {author || showChanges ? (
             <Link href="/magazines" className="text-sm font-semibold text-dark-700 underline underline-offset-4">
               {t('allMagazines')}
             </Link>
           ) : (
-            <a href={MAGAZINE_FEED_PATH} className="text-sm font-semibold text-dark-700 underline underline-offset-4">
-              {t('subscribeRss')}
-            </a>
+            <div className="flex flex-wrap gap-4">
+              <Link
+                href={{ pathname: '/magazines', query: { changed: '1' } }}
+                className="text-sm font-semibold text-dark-700 underline underline-offset-4"
+              >
+                {t('changed')}
+              </Link>
+              <a href={MAGAZINE_FEED_PATH} className="text-sm font-semibold text-dark-700 underline underline-offset-4">
+                {t('subscribeRss')}
+              </a>
+            </div>
           )}
         </div>
         {result === null ? (
-          <p className="text-sm text-dark-700">{t('authorUnavailable')}</p>
+          <p className="text-sm text-dark-700">{t(showChanges ? 'changesUnavailable' : 'authorUnavailable')}</p>
+        ) : changes?.data?.publishedMagazines.edges.length ? (
+          <ul className="divide-y divide-dark-150">
+            {changes.data.publishedMagazines.edges.map(({ node }) => (
+              <li key={node.id} className="py-4 break-words">
+                <NextLink
+                  href={publicPath(locale, magazineArticlePath(node.slug))}
+                  className="text-lg font-bold text-dark-900 underline underline-offset-4"
+                >
+                  {node.title}
+                </NextLink>
+                <p className="mt-2 text-sm text-dark-700">
+                  <time dateTime={node.changedAt ?? undefined}>{formatCalendarDate(node.changedAt, '', locale)}</time> ·{' '}
+                  {node.changeReason}
+                </p>
+              </li>
+            ))}
+          </ul>
         ) : edges.length > 0 ? (
           <MagazineArticleGrid
             articles={edges.map(({ node: { slug, ...article } }) => ({
@@ -160,7 +229,9 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
           />
         ) : (
           <div className="flex flex-col items-center gap-4 rounded-card-lg border border-dashed border-dark-200 bg-white px-6 py-12 text-center">
-            <p className="text-base font-semibold text-dark-900">{t(after ? 'emptyPage' : 'empty')}</p>
+            <p className="text-base font-semibold text-dark-900">
+              {t(after ? 'emptyPage' : showChanges ? 'emptyChanges' : 'empty')}
+            </p>
             <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-semibold text-dark-700">
               <Link href="/" className="underline underline-offset-4">
                 {t('home')}

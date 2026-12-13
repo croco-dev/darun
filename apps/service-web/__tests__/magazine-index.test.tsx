@@ -56,6 +56,26 @@ function mockPublishedList(publishedMagazines: (args: { first: number; after?: s
 }
 
 describe('public magazine index', () => {
+  it('변경 목록은 최초 발행일과 별도로 변경일과 이유, 원문 주소를 보여 준다', async () => {
+    mockPublishedList(args => {
+      expect(args).toMatchObject({ changedOnly: true });
+      return [
+        {
+          id: 'one',
+          slug: 'guide',
+          title: 'Guide',
+          summary: null,
+          backgroundImageUrl: '',
+          changedAt: '2026-10-11T15:20:00Z',
+          changeReason: '가격 변경',
+        },
+      ];
+    });
+    const html = renderToStaticMarkup(await Page({ ...props('ko'), searchParams: Promise.resolve({ changed: '1' }) }));
+    expect(html).toContain('가격 변경');
+    expect(html).toContain('2026. 10. 11.');
+    expect(html).toContain('href="/ko/magazines/guide"');
+  });
   it.each(['ko', 'en'])('links to all published entries in %s without reading article bodies', async locale => {
     const articles = ['design%2Bnotes', '비교', 'workflow.md', 'tools'].map((slug, index) => ({
       id: String(index),

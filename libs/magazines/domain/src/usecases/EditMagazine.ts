@@ -24,6 +24,7 @@ export class EditMagazine {
     logoImageUrl,
     productIds,
     series,
+    changeReason,
   }: {
     id: string;
     expectedRevision: number;
@@ -34,6 +35,7 @@ export class EditMagazine {
     backgroundImageUrl?: string;
     logoImageUrl?: string;
     productIds?: string[] | null;
+    changeReason?: string | null;
     series?: { name: string; position: number } | null;
   }): Promise<Magazine> {
     const [lengthError] = Object.values(getMagazineLengthErrors({ title, summary, slug }));
@@ -66,6 +68,14 @@ export class EditMagazine {
       magazine => {
         if (!isValidMagazineSlug(slug ?? magazine.slug)) {
           throw magazineInvalidArgs('상세 주소로 사용할 수 없는 슬러그입니다.');
+        }
+        const reason = changeReason?.trim();
+        if (reason) {
+          if (!magazine.publishedAt || reason.length > 200 || /[\r\n\u2028\u2029]/u.test(reason)) {
+            throw magazineInvalidArgs('발행한 글의 변경 이유를 200자 이내 한 줄로 입력해 주세요.');
+          }
+          magazine.changeReason = reason;
+          magazine.changedAt = new Date();
         }
         magazine.update({
           slug,

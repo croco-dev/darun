@@ -302,6 +302,10 @@
   "Magazine": {
     "index": {
       "title": "매거진",
+      "changed": "내용이 달라진 글",
+      "changedLabel": "변경일",
+      "emptyChanges": "변경 이유가 등록된 글이 아직 없어요.",
+      "changesUnavailable": "지금은 변경 내역을 불러올 수 없어요.",
       "byAuthor": "작성자의 글",
       "authorUnavailable": "작성자의 글을 지금 불러올 수 없습니다.",
       "allMagazines": "전체 매거진",

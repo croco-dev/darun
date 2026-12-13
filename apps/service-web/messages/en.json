@@ -310,6 +310,10 @@
   "Magazine": {
     "index": {
       "title": "Magazines",
+      "changed": "Updated articles",
+      "changedLabel": "Updated",
+      "emptyChanges": "No articles have a change note yet.",
+      "changesUnavailable": "Updates are currently unavailable.",
       "byAuthor": "Articles by this author",
       "authorUnavailable": "Articles by this author are temporarily unavailable.",
       "allMagazines": "All magazine articles",

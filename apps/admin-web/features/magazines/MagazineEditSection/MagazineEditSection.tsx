@@ -120,6 +120,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [conflict, setConflict] = useState(false);
   const [latest, setLatest] = useState<Magazine | null>(null);
   const [saved, setSaved] = useState(values);
+  const [changeReason, setChangeReason] = useState('');
   const [publishedAt, setPublishedAt] = useState(magazine.publishedAt);
   const [busy, setBusy] = useState<'save' | 'publish' | 'reload' | null>(null);
   const [publishConfirmOpened, setPublishConfirmOpened] = useState(false);
@@ -220,6 +221,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             ...(textDirty && { title: title.trim(), summary, content }),
             ...(backgroundDirty && { backgroundImageUrl }),
             ...(productsDirty && { productIds: values.productReferences.map(reference => reference.productId) }),
+            ...(changeReason.trim() && { changeReason: changeReason.trim() }),
             ...(seriesDirty && { series }),
             expectedRevision: revision,
           },
@@ -236,6 +238,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setValues(next);
       if (next.title !== saved.title) router.refresh();
       setSaved(next);
+      setChangeReason('');
       setMessage('매거진을 저장했습니다.');
     } catch (cause) {
       if (isRevisionConflict(cause)) {
@@ -332,6 +335,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     setSaved(next);
     setPublishedAt(latest.publishedAt);
     if (!keepDraft) {
+      setChangeReason('');
       setValues(next);
       setBackgroundError(null);
     } else {
@@ -466,6 +470,19 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           }}
         />
       </section>
+      {publishedAt && (
+        <AdminField
+          label="공개할 변경 이유 (선택)"
+          help="추천이 달라졌다면 이유를 한 줄로 적어 주세요. 저장하면 글과 ‘내용이 달라진 글’ 목록에 공개됩니다. 비워 두면 기존 안내가 유지됩니다."
+        >
+          <AdminInput
+            value={changeReason}
+            maxLength={200}
+            disabled={!!busy || conflict}
+            onChange={event => setChangeReason(event.currentTarget.value)}
+          />
+        </AdminField>
+      )}
       {seriesAvailable && (
         <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
           <legend className="text-sm font-medium">연재</legend>

@@ -428,6 +428,13 @@
       "when": 1796855099413,
       "tag": "0060_visual_guide_timestamps",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797151411910,
+      "tag": "0061_living_masque",
+      "breakpoints": true
     }
   ]
 }

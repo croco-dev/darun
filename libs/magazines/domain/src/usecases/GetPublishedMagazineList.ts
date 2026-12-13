@@ -20,14 +20,16 @@ export class GetPublishedMagazineList {
     after,
     featuredProductId,
     authorId,
+    changedOnly,
   }: {
     first?: number;
     after?: PublishedMagazineCursor;
     featuredProductId?: string;
     authorId?: string;
+    changedOnly?: boolean;
   } = {}): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
     if (authorId !== undefined && (!authorId.trim() || authorId.length > 50)) throw magazineInvalidArgs();
-    return this.magazineRepository.findPublishedPage(first, after, featuredProductId, authorId);
+    return this.magazineRepository.findPublishedPage(first, after, featuredProductId, authorId, changedOnly);
   }
 }
