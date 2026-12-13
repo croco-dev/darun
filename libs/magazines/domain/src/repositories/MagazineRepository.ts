@@ -18,7 +18,10 @@ export type AdminMagazinePage = {
   readonly totalCount: number;
 };
 
+export type PrerequisiteInput = { concept: string; slug: string; articleId?: string | null };
+export type PrerequisiteArticle = PrerequisiteInput & { title: string; articleId: string };
 export interface MagazineRepository {
+  findPrerequisites(ids: readonly string[]): Promise<PrerequisiteArticle[][]>;
   publishById(id: string, expectedRevision: number): Promise<Magazine>;
   findPublishedOneBySlug(slug: string): Promise<Magazine | null>;
   findPublishedOneById(id: string): Promise<Magazine | null>;
@@ -44,7 +47,8 @@ export interface MagazineRepository {
     id: string,
     modifier: (magazine: Magazine) => Magazine,
     expectedRevision: number,
-    productIds?: readonly string[]
+    productIds?: readonly string[],
+    prerequisites?: readonly PrerequisiteInput[]
   ): Promise<Magazine>;
 }
 

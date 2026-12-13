@@ -63,3 +63,25 @@ export const magazineProductReferences = pgTable(
   },
   table => [primaryKey({ columns: [table.magazineId, table.position] }), unique().on(table.magazineId, table.productId)]
 );
+
+export const magazinePrerequisites = pgTable(
+  'magazine_prerequisites',
+  {
+    magazineId: varchar('magazine_id', { length: 26 })
+      .notNull()
+      .references(() => magazines.id, { onDelete: 'cascade' }),
+    articleId: varchar('article_id', { length: 26 })
+      .notNull()
+      .references(() => magazines.id, { onDelete: 'cascade' }),
+    concept: varchar('concept', { length: 120 }).notNull(),
+    position: integer('position').notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.magazineId, table.position] }),
+    unique().on(table.magazineId, table.concept),
+    check(
+      'magazine_prerequisite_valid',
+      sql`${table.magazineId} <> ${table.articleId} and length(trim(${table.concept})) > 0`
+    ),
+  ]
+);

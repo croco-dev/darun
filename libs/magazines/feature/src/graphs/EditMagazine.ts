@@ -16,6 +16,12 @@ class MagazineSeriesInput {
   position: number;
 }
 
+@InputType('MagazinePrerequisiteInput')
+class MagazinePrerequisiteInput {
+  @Field(() => ID, { nullable: true }) articleId?: string | null;
+  @Field(() => String) concept: string;
+  @Field(() => String) slug: string;
+}
 @InputType('EditMagazineInput')
 export class EditMagazineInput {
   @Field(() => Int)
@@ -42,6 +48,7 @@ export class EditMagazineInput {
   @Field(() => [ID], { nullable: true })
   productIds?: string[] | null;
 
+  @Field(() => [MagazinePrerequisiteInput], { nullable: true }) prerequisites?: MagazinePrerequisiteInput[] | null;
   @Field(() => MagazineSeriesInput, { nullable: true })
   series?: MagazineSeriesInput | null;
   @Field(() => String, { nullable: true })

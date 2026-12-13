@@ -808,6 +808,7 @@ input EditMagazineInput {
   content: String
   expectedRevision: Int!
   logoImageUrl: String
+  prerequisites: [MagazinePrerequisiteInput!]
   productIds: [ID!]
   series: MagazineSeriesInput
   slug: String
@@ -962,6 +963,7 @@ type Magazine {
   content: String
   featuredProducts: [MagazineFeaturedProduct!]!
   id: ID!
+  prerequisites: [MagazinePrerequisite!]
   publishedAt: DateTimeISO
   revision: Int!
   seriesSettings: MagazineSeriesSettings
@@ -996,6 +998,19 @@ type MagazinePagination {
   magazines: [Magazine!]!
   totalCount: Int!
   totalPages: Int!
+}
+
+type MagazinePrerequisite {
+  articleId: ID!
+  concept: String!
+  slug: String!
+  title: String!
+}
+
+input MagazinePrerequisiteInput {
+  articleId: ID
+  concept: String!
+  slug: String!
 }
 
 type MagazineReading {

@@ -13,6 +13,7 @@ import { isProductMention, productMentionHref } from '@darun/magazines-shell/men
 import {
   MagazineOnAdminEditorDocument,
   EditMagazineOnAdminEditorDocument,
+  EditMagazineLinksOnAdminEditorDocument,
   PublishMagazineOnAdminEditorDocument,
   type MagazineOnAdminEditorQuery,
 } from '@darun/provider-graphql';
@@ -47,6 +48,11 @@ gql`
       content
       backgroundImageUrl
       publishedAt
+      prerequisites {
+        articleId
+        concept
+        slug
+      }
       seriesSettings {
         name
         position
@@ -69,6 +75,25 @@ gql`
         content
         backgroundImageUrl
         publishedAt
+      }
+    }
+  }
+  mutation EditMagazineLinksOnAdminEditor($slug: String!, $input: EditMagazineInput!) {
+    editMagazine(slug: $slug, input: $input) {
+      magazine {
+        id
+        revision
+        slug
+        title
+        summary
+        content
+        backgroundImageUrl
+        publishedAt
+        prerequisites {
+          articleId
+          concept
+          slug
+        }
       }
     }
   }
@@ -95,7 +120,8 @@ type Magazine = NonNullable<MagazineOnAdminEditorQuery['tempMagazineBySlug']>;
 function getEditorValues(
   magazine: Pick<Magazine, 'title' | 'summary' | 'content' | 'backgroundImageUrl'>,
   productReferences: NonNullable<Magazine['adminProductReferences']>,
-  seriesSettings: Magazine['seriesSettings']
+  seriesSettings: Magazine['seriesSettings'],
+  prerequisites: readonly { concept: string; slug: string; articleId?: string }[] | null | undefined
 ) {
   return {
     title: magazine.title,
@@ -104,6 +130,7 @@ function getEditorValues(
     backgroundImageUrl: magazine.backgroundImageUrl,
     seriesName: seriesSettings?.name ?? '',
     seriesPosition: seriesSettings?.position?.toString() ?? '',
+    prerequisites: prerequisites?.map(({ concept, slug, articleId }) => ({ concept, slug, articleId })) ?? [],
     productReferences,
   };
 }
@@ -111,8 +138,9 @@ function getEditorValues(
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const router = useRouter();
   const [values, setValues] = useState(() =>
-    getEditorValues(magazine, magazine.adminProductReferences ?? [], magazine.seriesSettings)
+    getEditorValues(magazine, magazine.adminProductReferences ?? [], magazine.seriesSettings, magazine.prerequisites)
   );
+  const [linksAvailable, setLinksAvailable] = useState(magazine.prerequisites != null);
   const [seriesAvailable, setSeriesAvailable] = useState(magazine.seriesSettings != null);
   const [referencesAvailable, setReferencesAvailable] = useState(magazine.adminProductReferences != null);
   const client = useApolloClient();
@@ -156,10 +184,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     seriesEnabled && (!/^\d+$/.test(seriesPosition) || seriesPositionNumber < 1 || seriesPositionNumber > 2147483647)
       ? '1 이상의 회차 순서를 숫자로 입력해주세요.'
       : null;
-  const dirty = textDirty || backgroundDirty || productsDirty || seriesDirty;
+  const linksDirty = JSON.stringify(values.prerequisites) !== JSON.stringify(saved.prerequisites);
+  const dirty = linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty;
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
   const coverControlsDisabled = !!busy || backgroundUploading || conflict;
+  const [editLinks] = useMutation(EditMagazineLinksOnAdminEditorDocument);
   const [edit] = useMutation(EditMagazineOnAdminEditorDocument);
   const [publish] = useMutation(PublishMagazineOnAdminEditorDocument);
 
@@ -209,12 +239,30 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setError(tableError);
       return;
     }
+    const prerequisites = values.prerequisites.map(({ concept, slug, articleId }) => ({
+      concept: concept.trim(),
+      slug,
+      articleId,
+    }));
+    if (linksDirty && prerequisites.some(item => getMagazineLengthErrors({ slug: item.slug }).slug)) {
+      setError('보충 글 슬러그를 150자 이내로 입력해주세요.');
+      return;
+    }
+    if (
+      linksDirty &&
+      (prerequisites.some(item => !item.concept || !item.slug.trim() || item.slug === magazine.slug) ||
+        new Set(prerequisites.map(item => item.concept)).size !== prerequisites.length)
+    ) {
+      setError('개념을 중복 없이 입력하고 다른 공개 글의 슬러그를 적어주세요.');
+      return;
+    }
     const series = seriesEnabled ? { name: seriesName, position: seriesPositionNumber } : null;
     pending.current = true;
     setBusy('save');
     setError(null);
     try {
-      const { data } = await edit({
+      const persist = linksDirty ? editLinks : edit;
+      const { data } = await persist({
         variables: {
           slug: magazine.slug,
           input: {
@@ -222,6 +270,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             ...(backgroundDirty && { backgroundImageUrl }),
             ...(productsDirty && { productIds: values.productReferences.map(reference => reference.productId) }),
             ...(changeReason.trim() && { changeReason: changeReason.trim() }),
+            ...(linksDirty && { prerequisites }),
             ...(seriesDirty && { series }),
             expectedRevision: revision,
           },
@@ -230,9 +279,19 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           cache.evict({ id: 'ROOT_QUERY', fieldName: 'tempAllMagazines' });
         },
       });
-      const result = data?.editMagazine.magazine;
+      const result:
+        | (Pick<
+            Magazine,
+            'id' | 'title' | 'summary' | 'content' | 'backgroundImageUrl' | 'publishedAt' | 'revision' | 'slug'
+          > & { prerequisites?: Magazine['prerequisites'] })
+        | undefined = data?.editMagazine.magazine;
       if (!result) throw new Error('Missing saved magazine');
-      const next = getEditorValues(result, values.productReferences, series);
+      const next = getEditorValues(
+        result,
+        values.productReferences,
+        series,
+        'prerequisites' in result ? result.prerequisites : prerequisites
+      );
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setValues(next);
@@ -251,6 +310,14 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         cause.errors.some(item => item.extensions?.code === 'magazine/product-reference-unavailable')
       ) {
         setError('서비스 목록을 저장하지 못했습니다. 선택한 서비스가 모두 등록되어 있는지 확인해주세요.');
+      } else if (
+        linksDirty &&
+        CombinedGraphQLErrors.is(cause) &&
+        cause.errors.some(item => item.extensions?.code === 'magazine/invalid-args')
+      ) {
+        setError(
+          '저장하지 못했습니다. 보충 글의 공개 상태와 슬러그를 확인하세요. 주소가 바뀌었다면 글을 다시 불러와 주세요.'
+        );
       } else setError('저장하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해주세요.');
     } finally {
       pending.current = false;
@@ -320,6 +387,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setError('최신 소개 서비스 목록을 확인하지 못했습니다. 최신 저장본을 다시 확인해주세요.');
       return;
     }
+    if (keepDraft && linksDirty && latest.prerequisites == null) {
+      setError('최신 배경지식 목록을 불러오지 못했습니다. 최신 저장본을 다시 확인해주세요.');
+      return;
+    }
     if (keepDraft && seriesDirty && latest.seriesSettings == null) {
       setError('최신 연재 설정을 읽지 못했습니다. 최신 저장본을 다시 확인해주세요.');
       return;
@@ -327,8 +398,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     const next = getEditorValues(
       latest,
       latest.adminProductReferences ?? saved.productReferences,
-      latest.seriesSettings
+      latest.seriesSettings,
+      latest.prerequisites
     );
+    setLinksAvailable(latest.prerequisites != null);
     setSeriesAvailable(latest.seriesSettings != null);
     setRevision(latest.revision);
     setReferencesAvailable(latest.adminProductReferences != null);
@@ -342,6 +415,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setValues(current => ({
         ...(textDirty ? current : next),
         backgroundImageUrl: backgroundDirty ? current.backgroundImageUrl : next.backgroundImageUrl,
+        prerequisites: linksDirty ? current.prerequisites : next.prerequisites,
         seriesName: seriesDirty ? current.seriesName : next.seriesName,
         seriesPosition: seriesDirty ? current.seriesPosition : next.seriesPosition,
         productReferences: productsDirty ? current.productReferences : next.productReferences,
@@ -483,6 +557,68 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           />
         </AdminField>
       )}
+      {linksAvailable && (
+        <fieldset disabled={!!busy || conflict} className="grid min-w-0 gap-3">
+          <legend className="text-sm font-medium">배경지식</legend>
+          <p className="text-sm text-muted-foreground">
+            관리자 매거진 목록에서 보충할 공개 글을 찾고, 표시된 슬러그에서 맨 앞의 / 하나만 빼고 입력하세요.
+          </p>
+          {values.prerequisites.map((item, index) => (
+            <div key={index} className="grid min-w-0 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              {(['concept', 'slug'] as const).map(field => (
+                <AdminField key={field} label={field === 'concept' ? '개념' : '보충 글 슬러그'}>
+                  <AdminInput
+                    maxLength={field === 'concept' ? 120 : undefined}
+                    value={item[field]}
+                    onChange={event => {
+                      const value = event.currentTarget.value;
+                      setValues(current => ({
+                        ...current,
+                        prerequisites: current.prerequisites.map((link, i) =>
+                          i === index
+                            ? {
+                                ...link,
+                                [field]: value,
+                                ...(field === 'slug' && {
+                                  articleId: saved.prerequisites.find(original => original.slug === value)?.articleId,
+                                }),
+                              }
+                            : link
+                        ),
+                      }));
+                    }}
+                  />
+                </AdminField>
+              ))}
+              <button
+                type="button"
+                className="min-h-10 px-3 text-sm underline"
+                aria-label={`${item.concept || index + 1} 연결 해제`}
+                onClick={() =>
+                  setValues(current => ({
+                    ...current,
+                    prerequisites: current.prerequisites.filter((_, i) => i !== index),
+                  }))
+                }
+              >
+                연결 해제
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="min-h-10 justify-self-start rounded border border-border px-3 text-sm"
+            onClick={() =>
+              setValues(current => ({
+                ...current,
+                prerequisites: [...current.prerequisites, { concept: '', slug: '', articleId: undefined }],
+              }))
+            }
+          >
+            보충 글 추가
+          </button>
+        </fieldset>
+      )}
       {seriesAvailable && (
         <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2">
           <legend className="text-sm font-medium">연재</legend>
@@ -565,6 +701,18 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               )}
               <p className="break-words">제목: {latest.title}</p>
               <p className="break-words">요약: {latest.summary || '없음'}</p>
+              {linksDirty && latest.prerequisites == null && (
+                <p className="text-sm">
+                  최신 배경지식 목록을 불러오지 못했습니다. 내 입력을 유지하려면 최신 저장본을 다시 확인해주세요.
+                </p>
+              )}
+              {linksDirty && latest.prerequisites != null && (
+                <p className="text-sm [overflow-wrap:anywhere]">
+                  최신 배경지식 목록은{' '}
+                  {latest.prerequisites.map(item => item.concept + ' (' + item.slug + ')').join(', ') || '없음'}입니다.
+                  내 입력을 유지하면 이 목록을 덮어씁니다.
+                </p>
+              )}
               {latest.seriesSettings && (
                 <p className="break-words">
                   연재:{' '}

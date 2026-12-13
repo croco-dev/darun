@@ -14,6 +14,9 @@ export class GetPublishedMagazine {
     return this.magazineRepository.findPublishedReading(slug);
   }
 
+  prerequisites(ids: readonly string[]) {
+    return this.magazineRepository.findPrerequisites(ids);
+  }
   contents(ids: readonly string[]) {
     return this.magazineRepository.findPublishedContentsByIds(ids);
   }

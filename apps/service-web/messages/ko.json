@@ -319,6 +319,8 @@
       "next": "다음 글 보기"
     },
     "reading": {
+      "background": "낯선 개념만 골라 읽어보세요",
+      "returnToArticle": "원래 글로 돌아가기",
       "series": "연재 탐색",
       "position": "전체 {total, number}편 중 {position, number}번째",
       "first": "첫 편",

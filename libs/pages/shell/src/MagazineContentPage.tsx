@@ -9,10 +9,12 @@ import type { ReactNode } from 'react';
 export const MagazineContentPage = ({
   params: { slug },
   title,
+  beforeArticle,
   children,
 }: {
   params: { slug: string; locale?: string };
   title?: string;
+  beforeArticle?: ReactNode;
   children?: ReactNode;
 }) => {
   const locale = useLocale();
@@ -32,6 +34,7 @@ export const MagazineContentPage = ({
               { label: title ?? slug, ariaCurrent: 'page' },
             ]}
           />
+          {beforeArticle}
           <MagazineInfoSection slug={slug} />
           {children}
         </ContentArea>

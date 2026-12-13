@@ -19,6 +19,11 @@ vi.mock('@darun/utils-router', () => ({
     throw new Error('NEXT_NOT_FOUND');
   },
 }));
+import { MagazineBackground } from '../app/[locale]/magazines/[slug]/MagazineBackground';
+import ko from '../messages/ko.json';
+vi.mock('next-intl/server', () => ({
+  getTranslations: async () => (key: keyof typeof ko.Magazine.reading) => ko.Magazine.reading[key],
+}));
 import Page, { generateMetadata } from '../app/[locale]/magazines/[slug]/page';
 
 const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
@@ -46,6 +51,14 @@ beforeEach(() => {
         rootValue: {
           magazineBySlug: ({ slug }: { slug: string }) => {
             if (slug === 'outage') throw new Error('fixture query unavailable');
+            if (slug === 'deep/guide' || slug === 'a'.repeat(149) + '🙂')
+              return {
+                title: 'Deep',
+                prerequisites: [
+                  { concept: '설계', slug: 'review.md', title: 'Design' },
+                  { concept: '조사', slug: '한글', title: 'Research' },
+                ],
+              };
             return storedSlugs.includes(slug) ? magazine : null;
           },
         },
@@ -55,6 +68,21 @@ beforeEach(() => {
 });
 
 describe('magazine route and metadata', () => {
+  it('개념별 링크를 구분하고 실제로 연결된 원문만 복귀 링크로 표시한다', async () => {
+    const render = async (slug: string, fromArticle?: string) =>
+      renderToStaticMarkup(
+        await MagazineBackground({ slug, locale: 'ko', searchParams: Promise.resolve({ fromArticle }) })
+      );
+    const html = await render('deep/guide');
+    expect(html).toContain('/magazines/review%2Emd?fromArticle=deep%2Fguide');
+    expect(html).toContain('/magazines/%ED%95%9C%EA%B8%80?fromArticle=deep%2Fguide');
+    expect(await render('한글', 'deep/guide')).toContain('/magazines/deep%2Fguide#background-reading');
+    expect(await render('stored', 'deep/guide')).toBe('');
+    expect(await render('한글', 'outage')).toBe('');
+    expect(await render('stored')).toBe('');
+    const longSlug = 'a'.repeat(149) + '🙂';
+    expect(await render('한글', longSlug)).toContain(encodeURIComponent(longSlug) + '#background-reading');
+  });
   it.each(['ko', 'en'])(
     'preserves %s title, author, dates and canonical independently of body rendering',
     async locale => {
