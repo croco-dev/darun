@@ -23,6 +23,7 @@ import { Container } from 'typedi';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { FlowMatchesDocument, VisualFlowsOnExplorerDocument } from '../../../libs/__generated__/graphql';
 import { ProductContentSyncRegistrarToken } from '../../../libs/products/datasource/src/repositories/productContentSync';
 import { registerProductContentSync } from '../src/adapters/PostgresqlProductContentSync';
 
@@ -122,31 +123,34 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
   }
 
   it('익명 플로 검색은 공개된 제목과 단계만 세 건까지 반환한다', async () => {
-    async function search(query: string) {
+    async function search(query: string, explorer = false) {
       const result = await server.executeOperation(
-        {
-          query:
-            'query($query:String!){visualFlows(query:$query,first:3,titleOrCaptionOnly:true){totalCount edges{node{id matchedStep}}}}',
-          variables: { query },
-        },
+        explorer
+          ? { query: VisualFlowsOnExplorerDocument, variables: { query, first: 24 } }
+          : { query: FlowMatchesDocument, variables: { query } },
         { contextValue: contextValue(false) }
       );
       if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
       expect(result.body.singleResult.errors).toBeUndefined();
       return result.body.singleResult.data?.visualFlows;
     }
-    expect(await search('Second')).toEqual({ totalCount: 0, edges: [] });
+    expect(await search('Second')).toEqual({ edges: [] });
     await client`update products set published_at=now() where id='admin-draft'`;
     try {
-      expect(await search('Second')).toEqual({
-        totalCount: 103,
+      expect(await search('Second')).toMatchObject({
         edges: [103, 102, 101].map(i => ({ node: { id: flowId(i), matchedStep: 2 } })),
       });
-      expect(await search('Flow 103')).toEqual({
-        totalCount: 1,
+      expect(await search('Flow 103')).toMatchObject({
         edges: [{ node: { id: flowId(103), matchedStep: null } }],
       });
-      expect(await search('unselected body')).toEqual({ totalCount: 0, edges: [] });
+      expect(await search('unselected body')).toEqual({ edges: [] });
+      expect(await search('unselected body', true)).toMatchObject({ totalCount: 103 });
+      expect(await search('Second', true)).toMatchObject({
+        totalCount: 103,
+        edges: expect.arrayContaining([
+          { node: expect.objectContaining({ id: flowId(103), matchedStep: 2 }), cursor: expect.any(String) },
+        ]),
+      });
     } finally {
       await client`update products set published_at=null where id='admin-draft'`;
     }
