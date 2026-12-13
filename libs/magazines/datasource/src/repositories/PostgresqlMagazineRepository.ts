@@ -3,6 +3,8 @@ import {
   Magazine,
   validatePublishedMagazinePage,
   type MagazineReading,
+  type PrerequisiteInput,
+  type PrerequisiteArticle,
   type MagazineReadingLink,
   type PublishedMagazineCursor,
   type PublishedMagazinePage,
@@ -37,7 +39,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
-import { magazineProductReferences, magazines } from '../entities/MagazineSchema';
+import { magazinePrerequisites, magazineProductReferences, magazines } from '../entities/MagazineSchema';
 import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
 
 @Service(MagazineRepositoryToken)
@@ -72,7 +74,8 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     id: string,
     modifier: (magazine: Magazine) => Magazine,
     expectedRevision: number,
-    productIds?: readonly string[]
+    productIds?: readonly string[],
+    prerequisites?: readonly PrerequisiteInput[]
   ): Promise<Magazine> {
     return this.db.transaction(async tx => {
       const prev = await tx
@@ -104,6 +107,32 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       if (!updated[0]) {
         throw magazineUpdateFailed();
       }
+      if (prerequisites) {
+        await tx.delete(magazinePrerequisites).where(eq(magazinePrerequisites.magazineId, id));
+        if (prerequisites.length) {
+          const targets = await tx
+            .select({ id: magazines.id, slug: magazines.slug })
+            .from(magazines)
+            .where(
+              and(
+                inArray(
+                  magazines.slug,
+                  prerequisites.map(item => item.slug)
+                ),
+                isNotNull(magazines.publishedAt),
+                ne(magazines.id, id)
+              )
+            );
+          const bySlug = new Map(targets.map(target => [target.slug, target.id]));
+          await tx.insert(magazinePrerequisites).values(
+            prerequisites.map(({ concept, slug }, position) => {
+              const articleId = bySlug.get(slug);
+              if (!articleId) throw magazineInvalidArgs('다른 공개 글의 주소를 입력해주세요.');
+              return { magazineId: id, articleId, concept, position };
+            })
+          );
+        }
+      }
       if (productIds !== undefined) {
         await tx.delete(magazineProductReferences).where(eq(magazineProductReferences.magazineId, id));
         if (productIds.length) {
@@ -117,6 +146,22 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     });
   }
 
+  async findPrerequisites(ids: readonly string[]): Promise<PrerequisiteArticle[][]> {
+    const links = magazinePrerequisites;
+    const rows = await this.db
+      .select({ source: links.magazineId, concept: links.concept, slug: magazines.slug, title: magazines.title })
+      .from(links)
+      .innerJoin(magazines, eq(links.articleId, magazines.id))
+      .where(and(inArray(links.magazineId, [...ids]), isNotNull(magazines.publishedAt)))
+      .orderBy(links.magazineId, links.position);
+    const groups = new Map<string, PrerequisiteArticle[]>();
+    for (const { source, ...article } of rows) {
+      const group = groups.get(source) ?? [];
+      group.push(article);
+      groups.set(source, group);
+    }
+    return ids.map(id => groups.get(id) ?? []);
+  }
   async findProductReferenceIds(magazineIds: readonly string[]): Promise<string[][]> {
     if (!magazineIds.length) return [];
     const rows = await this.db

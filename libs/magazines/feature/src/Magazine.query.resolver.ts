@@ -28,7 +28,7 @@ import { Author } from './graphs/Author';
 import { Magazine } from './graphs/Magazine';
 import { AdminMagazineStatusGraph, MagazineConnection } from './graphs/MagazineConnection';
 import { MagazinePagination } from './graphs/MagazinePagination';
-import { MagazineReading, MagazineSeriesSettings } from './graphs/MagazineReading';
+import { MagazinePrerequisite, MagazineReading, MagazineSeriesSettings } from './graphs/MagazineReading';
 import { PublishedMagazineConnection } from './graphs/PublishedMagazineConnection';
 
 @Resolver(() => Magazine)
@@ -48,6 +48,7 @@ export class MagazineQueryResolver {
   private readonly requestLoaders = new WeakMap<
     GraphQLContext,
     {
+      prerequisites: DataLoader<string, MagazinePrerequisite[]>;
       content: DataLoader<string, string | null>;
       author: DataLoader<string, Profile | null>;
     }
@@ -57,6 +58,9 @@ export class MagazineQueryResolver {
     let loaders = this.requestLoaders.get(context);
     if (!loaders) {
       loaders = {
+        prerequisites: new DataLoader(ids => this.getPublishedMagazineUseCase.prerequisites(ids), {
+          maxBatchSize: 100,
+        }),
         content: new DataLoader(ids => this.getPublishedMagazineUseCase.contents(ids), { maxBatchSize: 100 }),
         author: new DataLoader(ids => this.getProfileUseCase.executeMany(ids), { maxBatchSize: 100 }),
       };
@@ -199,6 +203,10 @@ export class MagazineQueryResolver {
     return { name: magazine.seriesName ?? null, position: magazine.seriesPosition ?? null };
   }
 
+  @FieldResolver(() => [MagazinePrerequisite], { nullable: true })
+  public prerequisites(@Root() magazine: Magazine, @Ctx() context: GraphQLContext) {
+    return this.loaders(context).prerequisites.load(magazine.id);
+  }
   @FieldResolver(() => Author, { nullable: true })
   public async author(@Root() magazine: Magazine, @Ctx() context: GraphQLContext): Promise<Author | null> {
     const profile = await this.loaders(context).author.load(magazine.authorId);

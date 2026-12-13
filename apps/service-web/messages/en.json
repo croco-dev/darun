@@ -327,6 +327,8 @@
       "next": "Older articles"
     },
     "reading": {
+      "background": "Explore unfamiliar concepts",
+      "returnToArticle": "Return to the original article",
       "series": "Series navigation",
       "position": "Part {position, number} of {total, number}",
       "first": "First article",

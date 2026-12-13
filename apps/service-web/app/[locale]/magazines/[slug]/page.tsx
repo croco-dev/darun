@@ -8,6 +8,7 @@ import { JsonLd } from '../../../../lib/seo/json-ld';
 import { getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, magazineCanonicalUrl, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { MagazineBackground } from './MagazineBackground';
 import { MagazineReadingNavigation } from './MagazineReadingNavigation';
 
 const magazineQuery = gql`
@@ -39,6 +40,7 @@ type MagazineQueryData = {
 };
 
 type Props = {
+  searchParams?: Promise<{ fromArticle?: string | string[] }>;
   params: Promise<{ locale: string; slug: string }>;
 };
 
@@ -103,7 +105,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-async function MagazineContentPageWithJsonLd({ params }: Props) {
+async function MagazineContentPageWithJsonLd({ params, searchParams }: Props) {
   const { locale, slug: encodedSlug } = await params;
   const currentLocale = normalizeLocale(locale);
   // Next encodes page component params, while generateMetadata receives the matched slug.
@@ -159,7 +161,15 @@ async function MagazineContentPageWithJsonLd({ params }: Props) {
     <>
       {articleJsonLd && <JsonLd data={articleJsonLd} />}
       {breadcrumbList && <JsonLd data={breadcrumbList} />}
-      <MagazineContentPage params={{ locale, slug }} title={magazine.title}>
+      <MagazineContentPage
+        beforeArticle={
+          <Suspense fallback={null}>
+            <MagazineBackground locale={currentLocale} slug={slug} searchParams={searchParams} />
+          </Suspense>
+        }
+        params={{ locale, slug }}
+        title={magazine.title}
+      >
         <Suspense fallback={null}>
           <MagazineReadingNavigation locale={currentLocale} slug={slug} />
         </Suspense>

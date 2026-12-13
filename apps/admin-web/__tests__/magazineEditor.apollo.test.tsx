@@ -42,6 +42,7 @@ afterEach(() => {
 });
 const draft = {
   __typename: 'Magazine',
+  prerequisites: [],
   seriesSettings: { name: null, position: null },
   adminProductReferences: [],
   id: 'draft-a',
@@ -129,6 +130,25 @@ describe('magazine draft editor with real Apollo operations', () => {
     fireEvent.change(content, { target: { value: '수정.' } });
     fireEvent.click(save);
     expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).not.toHaveProperty('changeReason');
+  });
+  it('배경지식의 개념과 글을 저장하고 연결을 해제한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    click('보충 글 추가');
+    fireEvent.change(screen.getByLabelText('개념'), { target: { value: ' 설계 ' } });
+    fireEvent.change(screen.getByLabelText('보충 글 슬러그'), { target: { value: 'design' } });
+    click('저장');
+    const save = await fixture.take('EditMagazineOnAdminEditor');
+    expect(save.variables.input).toEqual({ expectedRevision: 0, prerequisites: [{ concept: '설계', slug: 'design' }] });
+    await flush(() => save.resolve({ editMagazine: { magazine: { ...draft, revision: 1 } } }));
+    click('설계 연결 해제');
+    click('저장');
+    expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).toEqual({
+      expectedRevision: 1,
+      prerequisites: [],
+    });
   });
   it('연재 이름과 순서를 함께 저장하고 두 칸을 비우면 연결을 해제한다', async () => {
     const fixture = setup();

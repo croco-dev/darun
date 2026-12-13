@@ -5,7 +5,7 @@ import { ErrorLink } from '@apollo/client/link/error';
 const operations = new Map([
   [
     'MagazineOnAdminEditor',
-    { root: 'tempMagazineBySlug', fields: { adminProductReferences: null, seriesSettings: null } },
+    { root: 'tempMagazineBySlug', fields: { adminProductReferences: null, seriesSettings: null, prerequisites: null } },
   ],
   [
     'MagazineBySlugOnInfoSection',

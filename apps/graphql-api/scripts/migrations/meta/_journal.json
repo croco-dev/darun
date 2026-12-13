@@ -435,6 +435,13 @@
       "when": 1797151411910,
       "tag": "0061_living_masque",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797168281632,
+      "tag": "0062_chemical_junta",
+      "breakpoints": true
     }
   ]
 }

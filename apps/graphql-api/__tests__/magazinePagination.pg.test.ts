@@ -61,7 +61,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     await migrate(drizzle(client), {
       migrationsFolder: resolve(__dirname, '../scripts/migrations'),
     });
-    await client`truncate magazine_product_references, magazines, profiles`;
+    await client`truncate magazine_prerequisites, magazine_product_references, magazines, profiles`;
     await client`insert into profiles (id,user_id,display_name) values ('author-a','user-a','작성자 A'), ('author-b','user-b','작성자 B')`;
     await client`insert into magazines (id,slug,title,author_id,background_image_url,content,published_at,created_at)
       select 'm-' || lpad(i::text,4,'0'), 'article-' || i, 'Article ' || i,
@@ -840,6 +840,55 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     });
     expect(result.errors?.length).toBeGreaterThan(0);
     expect(queries).toHaveLength(0);
+  });
+  it('배경지식 연결을 글과 함께 저장하고 공개 글만 순서대로 반환한다', async () => {
+    await client`insert into magazines(id,slug,title,author_id,background_image_url,series_name,series_position,published_at) values
+('source','deep','Deep','writer','',null,null,now()),
+('one','first','Basics','writer','','Design',1,now()),
+('two','second','Terms','writer','','Research',1,now()),
+('private','draft-only','Draft','writer','',null,null,null)`;
+    const read = async () =>
+      (
+        await executeListOperation(
+          '{ magazineBySlug(slug:"deep"){revision prerequisites{concept slug title}} }',
+          {},
+          []
+        )
+      ).data?.magazineBySlug;
+    const edit = (
+      expectedRevision: number,
+      prerequisites: { concept: string; slug: string }[],
+      roles = [AuthRole.Admin]
+    ) =>
+      executeListOperation(
+        'mutation($input:EditMagazineInput!){editMagazine(slug:"deep",input:$input){magazine{revision}}}',
+        { input: { expectedRevision, prerequisites } },
+        roles
+      );
+    const links = [
+      { concept: '조사', slug: 'second' },
+      { concept: '설계', slug: 'first' },
+    ];
+    expect(await read()).toEqual({ revision: 0, prerequisites: [] });
+    expect((await edit(0, links, [])).errors).toHaveLength(1);
+    expect((await edit(0, links)).errors).toBeUndefined();
+    for (const slug of ['deep', 'draft-only', 'missing']) {
+      expect((await edit(1, [{ concept: '공개 불가', slug }])).errors?.[0].extensions?.code).toBe(
+        'magazine/invalid-args'
+      );
+    }
+    expect((await edit(0, [])).errors?.[0].extensions?.code).toBe('magazine/revision-conflict');
+    expect(await read()).toEqual({
+      revision: 1,
+      prerequisites: [
+        { concept: '조사', slug: 'second', title: 'Terms' },
+        { concept: '설계', slug: 'first', title: 'Basics' },
+      ],
+    });
+    await client`update magazines set published_at=null where id='two'`;
+    expect(await read()).toEqual({ revision: 1, prerequisites: [{ concept: '설계', slug: 'first', title: 'Basics' }] });
+    expect((await edit(1, [])).errors).toBeUndefined();
+    expect(await read()).toEqual({ revision: 2, prerequisites: [] });
   });
   it.each([{ first: 101 }, { after: 'untrusted' }])(
     '운영 Apollo 오류 포맷에서도 잘못된 페이지 입력 %j를 공개 오류 코드로 거절한다',

@@ -2,7 +2,7 @@ import { Inject, Service } from 'typedi';
 import { Magazine } from '../entities/Magazine';
 import { magazineInvalidArgs } from '../errors/magazineError';
 import { getMagazineLengthErrors } from '../fields/magazineFieldLengths';
-import type { MagazineRepository } from '../repositories/MagazineRepository';
+import type { MagazineRepository, PrerequisiteInput } from '../repositories/MagazineRepository';
 import { MagazineRepositoryToken } from '../repositories/MagazineRepository';
 import { isValidMagazineSlug } from '../slug/isValidMagazineSlug';
 
@@ -23,6 +23,7 @@ export class EditMagazine {
     backgroundImageUrl,
     logoImageUrl,
     productIds,
+    prerequisites,
     series,
     changeReason,
   }: {
@@ -34,6 +35,7 @@ export class EditMagazine {
     content?: string;
     backgroundImageUrl?: string;
     logoImageUrl?: string;
+    prerequisites?: PrerequisiteInput[] | null;
     productIds?: string[] | null;
     changeReason?: string | null;
     series?: { name: string; position: number } | null;
@@ -50,6 +52,16 @@ export class EditMagazine {
         new Set(productIds).size !== productIds.length)
     ) {
       throw magazineInvalidArgs('소개할 서비스를 중복 없이 선택해주세요.');
+    }
+    const links = prerequisites?.map(({ concept, slug }) => ({ concept: concept.trim(), slug }));
+    if (
+      links &&
+      (links.some(
+        link => !link.concept || link.concept.length > 120 || !isValidMagazineSlug(link.slug) || link.slug.length > 150
+      ) ||
+        new Set(links.map(link => link.concept)).size !== links.length)
+    ) {
+      throw magazineInvalidArgs('개념을 120자 이내로 중복 없이 입력하고 보충 글 주소를 확인해주세요.');
     }
     const seriesName = series?.name.trim();
     if (
@@ -94,7 +106,8 @@ export class EditMagazine {
         return magazine;
       },
       expectedRevision,
-      productIds ?? undefined
+      productIds ?? undefined,
+      links
     );
   }
 }

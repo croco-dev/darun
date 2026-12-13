@@ -53,3 +53,8 @@ export class MagazineSeriesSettings {
   @Field(() => Int, { nullable: true })
   position: number | null;
 }
+
+@ObjectType('MagazinePrerequisite')
+export class MagazinePrerequisite extends MagazineReadingLink {
+  @Field(() => String) concept: string;
+}

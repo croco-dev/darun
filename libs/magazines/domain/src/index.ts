@@ -4,6 +4,8 @@ export type {
   AdminMagazinePosition,
   AdminMagazineStatus,
   MagazineRepository,
+  PrerequisiteArticle,
+  PrerequisiteInput,
 } from './repositories/MagazineRepository';
 export { MagazineRepositoryToken } from './repositories/MagazineRepository';
 
