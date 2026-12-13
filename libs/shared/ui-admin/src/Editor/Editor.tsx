@@ -4,11 +4,11 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { type MouseEvent, useEffect, useState } from 'react';
 import { createAdminEditorExtensions } from './extensions';
 import { imageInsertionKey } from './imageInsertion';
-import { MenuBar } from './MenuBar';
+import { MenuBar, type ServiceLinks } from './MenuBar';
 import { getEditorTableError, getEditorTablePasteError } from './tableLimits';
 
 type EditorProps = {
-  serviceLinks?: readonly { label: string; href: string }[];
+  serviceLinks?: ServiceLinks;
   value?: string;
   defaultValue?: string;
   onChange?: (content: string) => void;

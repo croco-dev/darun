@@ -16,8 +16,10 @@ import { applyLink, getCurrentLinkSelection, getLinkSelection, type LinkSelectio
 import { MenuItem, menuItemVariants } from './MenuItem';
 import { TableTools } from './TableTools';
 
+export type ServiceLinks = (currentHref?: string) => readonly { label: string; href: string }[] | undefined;
+
 type MenuBarProps = {
-  serviceLinks?: readonly { label: string; href: string }[];
+  serviceLinks?: ServiceLinks;
   editor: Editor;
   disabled?: boolean;
   descriptionSections?: boolean;
@@ -395,7 +397,7 @@ export function MenuBar({
       </div>
       {linkDraft && (
         <LinkFields
-          serviceLinks={serviceLinks}
+          serviceLinks={serviceLinks?.(linkDraft.mark?.attrs.href)}
           initialText={linkDraft.text}
           initialHref={linkDraft.mark?.attrs.href ?? undefined}
           disabled={disabled}

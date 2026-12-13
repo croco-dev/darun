@@ -216,6 +216,26 @@ it('saves and reopens distinct service links alongside an external link and tabl
   }
 });
 
+it('keeps an existing mention when editing its text after the service was removed', async () => {
+  const href = '#darun-product-' + 'a'.repeat(64);
+  const { show, writes } = publishedEditor(`<p><a href="${href}">이전 이름</a></p>`);
+  const view = show();
+  const link = await screen.findByText('이전 이름');
+  const editor = (link.closest('.ProseMirror') as HTMLElement & { editor: CoreEditor }).editor;
+  vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+  act(() => void editor.commands.setTextSelection(2));
+  fireEvent.click(screen.getByRole('button', { name: '본문 링크 편집' }));
+  expect(screen.queryByLabelText('링크 주소')).toBeNull();
+  fireEvent.change(screen.getByLabelText('표시 문구'), { target: { value: '새 문구' } });
+  fireEvent.click(screen.getByRole('button', { name: '링크 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await screen.findByText('매거진을 저장했습니다.');
+  const saved = new DOMParser().parseFromString(writes[0], 'text/html').querySelector('a');
+  expect(saved?.textContent).toBe('새 문구');
+  expect(saved?.getAttribute('href')).toBe(href);
+  view.unmount();
+});
+
 it('keeps published section IDs after inserting a pasted heading and deleting the original', async () => {
   const { show, writes } = publishedEditor(
     '<p>도입</p><svg><foreignObject><h2>공개 본문에서 제외되는 제목</h2></foreignObject></svg>' +
