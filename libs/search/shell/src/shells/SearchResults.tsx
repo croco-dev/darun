@@ -95,46 +95,62 @@ function Matches({
   );
 }
 
-export function SearchResults({ query }: { query: string }) {
+function ContentResults({ query }: { query: string }) {
   const locale = useLocale();
   const ko = locale === 'ko';
   const options = { variables: { query }, fetchPolicy: 'no-cache', ssr: false } as const;
   const magazines = useQuery(MagazineMatchesDocument, options);
   const flows = useQuery(FlowMatchesDocument, options);
   return (
+    <div className="flex flex-col gap-5 empty:hidden md:flex-row">
+      <Matches
+        title={ko ? '매거진' : 'Magazines'}
+        loading={magazines.loading}
+        error={magazines.error}
+        retry={() => void magazines.refetch()}
+        items={
+          magazines.data?.searchMagazineTitles.map(article => ({
+            href: `/${locale}/magazines/${encodeURIComponent(article.slug)}`,
+            label: article.title,
+          })) ?? []
+        }
+      />
+      <Matches
+        title={ko ? 'UX 플로' : 'UX flows'}
+        loading={flows.loading}
+        error={flows.error}
+        retry={() => void flows.refetch()}
+        items={
+          flows.data?.visualFlows.edges.map(({ node }) => ({
+            href: `https://visual.darun.io/flows/${encodeURIComponent(node.id)}${node.matchedStep ? `?step=${node.matchedStep}` : ''}`,
+            label: [
+              node.product.name,
+              node.title,
+              node.matchedStep && (ko ? `${node.matchedStep}단계` : `Step ${node.matchedStep}`),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          })) ?? []
+        }
+      />
+    </div>
+  );
+}
+
+export function SearchResults({ query }: { query: string }) {
+  const locale = useLocale();
+  const ko = locale === 'ko';
+  return (
     <>
-      <div className="flex flex-col gap-5 empty:hidden md:flex-row">
-        <Matches
-          title={ko ? '매거진' : 'Magazines'}
-          loading={magazines.loading}
-          error={magazines.error}
-          retry={() => void magazines.refetch()}
-          items={
-            magazines.data?.searchMagazineTitles.map(article => ({
-              href: `/${locale}/magazines/${encodeURIComponent(article.slug)}`,
-              label: article.title,
-            })) ?? []
-          }
-        />
-        <Matches
-          title={ko ? 'UX 플로' : 'UX flows'}
-          loading={flows.loading}
-          error={flows.error}
-          retry={() => void flows.refetch()}
-          items={
-            flows.data?.visualFlows.edges.map(({ node }) => ({
-              href: `https://visual.darun.io/flows/${encodeURIComponent(node.id)}${node.matchedStep ? `?step=${node.matchedStep}` : ''}`,
-              label: [
-                node.product.name,
-                node.title,
-                node.matchedStep && (ko ? `${node.matchedStep}단계` : `Step ${node.matchedStep}`),
-              ]
-                .filter(Boolean)
-                .join(' · '),
-            })) ?? []
-          }
-        />
-      </div>
+      {query.length > 100 ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {ko
+            ? '매거진과 UX 플로를 검색하려면 검색어를 100자 이하로 줄여 주세요.'
+            : 'Use 100 characters or fewer to search magazines and UX flows.'}
+        </p>
+      ) : (
+        <ContentResults query={query} />
+      )}
       <section className="space-y-4">
         <SectionHeader size="sm" title={ko ? '서비스' : 'Services'} />
         <ProductBoundary key={JSON.stringify([query, locale])}>
