@@ -355,7 +355,7 @@ it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])
             }
             observer.next({
               data: {
-                searchMagazineTitles: [{ slug: 'guide', title: '결제 안내' }],
+                searchMagazineTitles: [{ slug: 'workflow.md', title: '결제 안내' }],
                 visualFlows: {
                   edges: [
                     { node: { id: 'a', product: { name: '노트' }, title: '구독 관리', matchedStep: 2 } },
@@ -394,7 +394,7 @@ it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])
       await act(async () => {
         fireEvent.click(retry);
       });
-      expect((await screen.findByText('결제 안내')).getAttribute('href')).toBe('/ko/magazines/guide');
+      expect((await screen.findByText('결제 안내')).getAttribute('href')).toBe('/ko/magazines/workflow%2Emd');
       expect((await screen.findByText('노트 · 구독 관리 · 2단계')).getAttribute('href')).toBe(
         'https://visual.darun.io/flows/a?step=2'
       );

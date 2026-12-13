@@ -112,7 +112,7 @@ function ContentResults({ query }: { query: string }) {
         retry={() => void magazines.refetch()}
         items={
           magazines.data?.searchMagazineTitles.map(article => ({
-            href: `/${locale}/magazines/${encodeURIComponent(article.slug)}`,
+            href: `/${locale}/magazines/${encodeURIComponent(article.slug).replace(/\.md$/, '%2Emd')}`,
             label: article.title,
           })) ?? []
         }
