@@ -9,6 +9,7 @@ import {
 import { safeReaderFacingUrl } from './ProductDescriptionEvidenceProjector';
 
 export type ProductUsageCondition = {
+  freeExport?: boolean | null;
   statement: string;
   sourceUrl: string;
   excerpt: string;
@@ -25,7 +26,7 @@ export type ProductUsageConditionsSnapshot = {
 export function normalizeProductUsageConditions(items: ProductUsageCondition[]): ProductUsageCondition[] | null {
   if (items.length > MAX_PRODUCT_USAGE_CONDITIONS) return null;
   const result: ProductUsageCondition[] = [];
-  for (const { statement, sourceUrl, excerpt, checkedOn } of items) {
+  for (const { freeExport, statement, sourceUrl, excerpt, checkedOn } of items) {
     if (
       !statement.trim() ||
       Array.from(statement).length > MAX_PRODUCT_USAGE_STATEMENT_LENGTH ||
@@ -40,7 +41,7 @@ export function normalizeProductUsageConditions(items: ProductUsageCondition[]):
     if (!/^\d{4}-\d{2}-\d{2}$/.test(checkedOn)) return null;
     const date = new Date(`${checkedOn}T00:00:00Z`);
     if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== checkedOn) return null;
-    result.push({ statement, sourceUrl: url, excerpt, checkedOn });
+    result.push({ ...(freeExport === true && { freeExport }), statement, sourceUrl: url, excerpt, checkedOn });
   }
   return result;
 }

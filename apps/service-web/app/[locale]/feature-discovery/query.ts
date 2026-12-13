@@ -31,3 +31,18 @@ export const productsByFeatureCriterion = graphql(`
 `);
 
 export const featureDiscoveryPageSize = 24;
+
+export const freeExportQuery = graphql(`
+  query FreeExportOnDiscovery($after: ID) {
+    productsWithFreeExport(after: $after) {
+      products {
+        id
+        name
+        slug
+        sourceUrl
+        checkedOn
+      }
+      nextAfter
+    }
+  }
+`);

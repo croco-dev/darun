@@ -122,9 +122,47 @@ suite('사용 조건의 GraphQL 및 PostgreSQL 계약', () => {
     return response.body.singleResult;
   }
 
-  function save(items = [condition], expectedRevision: string | null = null, id = productId) {
+  function save(
+    items: (typeof condition & { freeExport?: boolean })[] = [condition],
+    expectedRevision: string | null = null,
+    id = productId
+  ) {
     return run(mutation, { input: { productId: id, expectedRevision, items } });
   }
+
+  it('공개 상품에서 무료 내보내기를 확인한 근거만 조회하고 정정 즉시 제외한다', async () => {
+    const discover = () => run('{ productsWithFreeExport { products { slug sourceUrl checkedOn } } }', {}, false);
+    const confirmed = {
+      ...condition,
+      statement: '무료 내보내기',
+      sourceUrl: 'https://example.com/free',
+      checkedOn: '2026-12-01',
+      excerpt: 'Export is included on Free.',
+      freeExport: true,
+    };
+    const paid = { ...condition, statement: 'Pro 내보내기' };
+    const saved = await save([paid, confirmed]);
+    expect(saved.errors).toBeUndefined();
+    expect((await discover()).data).toEqual({ productsWithFreeExport: { products: [] } });
+    await sql`insert into products (id, slug, name, summary, logo_url) values ('unknown','unknown','자료 없음','','')`;
+    await sql`update products set published_at = now()`;
+    expect((await save([paid], null, 'another-product')).errors).toBeUndefined();
+    const reopened = await run('{ adminProductUsageConditions(slug: "conditions-test") { items { freeExport } } }');
+    expect(reopened.data).toEqual({
+      adminProductUsageConditions: { items: [{ freeExport: null }, { freeExport: true }] },
+    });
+    expect((await discover()).data).toEqual({
+      productsWithFreeExport: {
+        products: [{ slug: 'conditions-test', sourceUrl: confirmed.sourceUrl, checkedOn: confirmed.checkedOn }],
+      },
+    });
+    await sql`update products set visibility_paused = true where id = ${productId}`;
+    expect((await discover()).data).toEqual({ productsWithFreeExport: { products: [] } });
+    await sql`update products set visibility_paused = false where id = ${productId}`;
+    const corrected = await save([paid, { ...confirmed, freeExport: false }], saved.data!.conditions.revision);
+    expect(corrected.errors).toBeUndefined();
+    expect((await discover()).data).toEqual({ productsWithFreeExport: { products: [] } });
+  });
 
   async function candidate() {
     const reader = new PostgresqlProductDescriptionEvidenceAssembler(db);

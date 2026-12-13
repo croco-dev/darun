@@ -2,15 +2,16 @@ import { Button, ContentArea, EmptyState } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { Link } from '../../../i18n/navigation';
 import { buildAlternates, normalizeLocale } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
 import { FeatureDiscoveryProducts } from './FeatureDiscoveryProducts';
-import { featureDiscoveryPageSize, productsByFeatureCriterion, publicFeatureCriteria } from './query';
+import { freeExportQuery, featureDiscoveryPageSize, productsByFeatureCriterion, publicFeatureCriteria } from './query';
 
 type Props = {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ criterion?: string | string[] }>;
+  searchParams: Promise<{ criterion?: string | string[]; usage?: string | string[]; after?: string | string[] }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -21,8 +22,71 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function FeatureDiscoveryPage({ params, searchParams }: Props) {
   const locale = normalizeLocale((await params).locale);
-  const { criterion } = await searchParams;
+  const { criterion, usage, after } = await searchParams;
   const client = getClient({ static: true });
+  if (usage === 'free-export') {
+    const [t, result] = await Promise.all([
+      getTranslations({ locale, namespace: 'FeatureDiscovery' }),
+      client.query({
+        query: freeExportQuery,
+        variables: { after: typeof after === 'string' ? after : null },
+        fetchPolicy: 'no-cache',
+        errorPolicy: 'all',
+        context: { fetchOptions: { cache: 'no-store' } },
+      }),
+    ]);
+    const page = result.error ? undefined : result.data?.productsWithFreeExport;
+    return (
+      <Layout>
+        <ContentArea as="main" className="flex flex-col items-start gap-5 py-8 sm:py-12">
+          <a href="?usage=all" className="text-sm underline underline-offset-4">
+            {t('title')}
+          </a>
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight text-dark-900">{t('freeExport')}</h1>
+            <p className="mt-2 text-dark-700">{t('verifiedOnly')}</p>
+          </div>
+          {!page ? (
+            <>
+              <p role="status">{t('failed')}</p>
+              <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
+            </>
+          ) : page.products.length === 0 ? (
+            <EmptyState titleAs="p" title={typeof after === 'string' && after ? t('noMore') : t('noVerified')} />
+          ) : (
+            <ul className="w-full divide-y divide-dark-150">
+              {page.products.map(product => (
+                <li key={product.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                  <Link
+                    className="min-w-0 break-all font-bold underline underline-offset-4"
+                    href={`/products/${encodeURIComponent(product.slug)}`}
+                  >
+                    {product.name}
+                  </Link>
+                  <div className="flex flex-wrap gap-3 text-sm text-dark-700">
+                    <time dateTime={product.checkedOn}>{t('checkedOn', { date: product.checkedOn })}</time>
+                    <a
+                      className="underline underline-offset-4"
+                      href={product.sourceUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      {t('source')}
+                    </a>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {page?.nextAfter && (
+            <a className="underline" href={`?usage=free-export&after=${encodeURIComponent(page.nextAfter)}`}>
+              {t('nextPage')}
+            </a>
+          )}
+        </ContentArea>
+      </Layout>
+    );
+  }
   const [t, result] = await Promise.all([
     getTranslations({ locale, namespace: 'FeatureDiscovery' }),
     client.query({ query: publicFeatureCriteria, fetchPolicy: 'no-cache', errorPolicy: 'all' }),
@@ -52,6 +116,9 @@ export default async function FeatureDiscoveryPage({ params, searchParams }: Pro
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
         <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">{t('title')}</h1>
+        <a href="?usage=free-export" className="self-start font-semibold underline underline-offset-4">
+          {t('freeExport')}
+        </a>
         {criteria && criteria.length > 0 && (
           <form className="flex flex-wrap items-end gap-2">
             <label className="flex min-w-0 flex-col gap-1 font-semibold text-dark-800">

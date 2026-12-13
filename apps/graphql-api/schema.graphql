@@ -463,6 +463,7 @@ input AdminProductTranslationOverrideInput {
 type AdminProductUsageCondition {
   checkedOn: String!
   excerpt: String!
+  freeExport: Boolean
   sourceUrl: String!
   statement: String!
 }
@@ -470,6 +471,7 @@ type AdminProductUsageCondition {
 input AdminProductUsageConditionInput {
   checkedOn: String!
   excerpt: String!
+  freeExport: Boolean
   sourceUrl: String!
   statement: String!
 }
@@ -874,6 +876,19 @@ type FeatureScreenshot {
   id: ID!
   imageAlt: String!
   imageUrl: String!
+}
+
+type FreeExportPage {
+  nextAfter: ID
+  products: [FreeExportProduct!]!
+}
+
+type FreeExportProduct {
+  checkedOn: String!
+  id: ID!
+  name: String!
+  slug: String!
+  sourceUrl: String!
 }
 
 input GenerateProductDescriptionFromEvidenceInput {
@@ -1691,6 +1706,7 @@ type Query {
   productsByFeatureCriterion(after: ID, criterionId: ID!, first: Int!, locale: String! = "ko"): FeatureCriterionProductPage!
   productsByTag(after: String, first: Int! = 24, locale: String! = "ko", tagId: ID!): ProductConnection!
   productsCount: Int!
+  productsWithFreeExport(after: ID): FreeExportPage!
   publicFeatureCriteria: [PublicFeatureCriterion!]!
   publicProductCategories: [Category!]!
   publicProductTag(id: ID!): PublicProductTag
