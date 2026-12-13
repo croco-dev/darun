@@ -293,7 +293,7 @@ describe('route error recovery', () => {
       const expectZeroResults = () => {
         expect(screen.queryByTestId('error-search')).toBeNull();
         expect(
-          screen.getByText(locale === 'ko' ? '‘notion’에 대한 검색 결과가 없습니다.' : 'No results found for ‘notion’.')
+          screen.getByText(locale === 'ko' ? '‘notion’에 맞는 서비스가 없습니다.' : 'No services found for ‘notion’.')
         ).toBeTruthy();
         expect(screen.getByTestId('search-empty-popular-queries')).toBeTruthy();
       };

@@ -43,7 +43,7 @@ for (const width of [1280, 390]) {
     await expect(search).toHaveValue('가나다라마바사 & zzzzzzzzzzzzzzzz');
     await expect(page.getByRole('heading', { name: /가나다라마바사 & zzzzzzzzzzzzzzzz/ })).toBeVisible();
     await expect(
-      page.getByText('No results found for ‘가나다라마바사 & zzzzzzzzzzzzzzzz’.', { exact: true })
+      page.getByText('No services found for ‘가나다라마바사 & zzzzzzzzzzzzzzzz’.', { exact: true })
     ).toBeVisible();
     expect(await page.evaluate(() => new URLSearchParams(location.search).getAll('tag'))).toEqual(['ui', 'ux']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -67,7 +67,7 @@ for (const width of [1280, 390]) {
     await expect(korean).toHaveAttribute('aria-checked', 'true');
     await expect(search).toHaveValue('가나다라마바사 & zzzzzzzzzzzzzzzz');
     await expect(
-      page.getByText('‘가나다라마바사 & zzzzzzzzzzzzzzzz’에 대한 검색 결과가 없습니다.', { exact: true })
+      page.getByText('‘가나다라마바사 & zzzzzzzzzzzzzzzz’에 맞는 서비스가 없습니다.', { exact: true })
     ).toBeVisible();
 
     await page.goto('/ko/products/figma-e2e?from=search#detail-content');
