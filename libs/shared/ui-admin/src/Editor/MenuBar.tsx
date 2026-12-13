@@ -17,6 +17,7 @@ import { MenuItem, menuItemVariants } from './MenuItem';
 import { TableTools } from './TableTools';
 
 type MenuBarProps = {
+  serviceLinks?: readonly { label: string; href: string }[];
   editor: Editor;
   disabled?: boolean;
   descriptionSections?: boolean;
@@ -30,7 +31,13 @@ function getSelectedImage(editor: Editor) {
   return selection instanceof NodeSelection && selection.node.type.name === 'image' ? selection : null;
 }
 
-export function MenuBar({ editor, disabled = false, descriptionSections, onImageUploadingChange }: MenuBarProps) {
+export function MenuBar({
+  serviceLinks,
+  editor,
+  disabled = false,
+  descriptionSections,
+  onImageUploadingChange,
+}: MenuBarProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const editImageButtonRef = useRef<HTMLButtonElement | null>(null);
   const { upload } = useImageUpload();
@@ -388,6 +395,7 @@ export function MenuBar({ editor, disabled = false, descriptionSections, onImage
       </div>
       {linkDraft && (
         <LinkFields
+          serviceLinks={serviceLinks}
           initialText={linkDraft.text}
           initialHref={linkDraft.mark?.attrs.href ?? undefined}
           disabled={disabled}

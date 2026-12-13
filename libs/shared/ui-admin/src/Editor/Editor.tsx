@@ -8,6 +8,7 @@ import { MenuBar } from './MenuBar';
 import { getEditorTableError, getEditorTablePasteError } from './tableLimits';
 
 type EditorProps = {
+  serviceLinks?: readonly { label: string; href: string }[];
   value?: string;
   defaultValue?: string;
   onChange?: (content: string) => void;
@@ -32,6 +33,7 @@ export function Editor({
   editable = true,
   disabled = false,
   descriptionSections = false,
+  serviceLinks,
   prepareHeadingAnchors,
 }: EditorProps) {
   const initialContent = value !== undefined ? value : (defaultValue ?? '');
@@ -141,6 +143,7 @@ export function Editor({
         </p>
       )}
       <MenuBar
+        serviceLinks={serviceLinks}
         editor={editor}
         disabled={!isEditable}
         descriptionSections={descriptionSections}

@@ -55,13 +55,17 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
   if (!magazine) return notFound();
 
   const title = magazine.title ?? t('info.title');
-  const featuredProducts = magazine.featuredProducts ?? [];
+  const featuredProducts = (magazine.featuredProducts ?? []).map(product => ({
+    ...product,
+    href: `/${locale}/products/${encodeURIComponent(product.slug)}`,
+  }));
   return (
     <>
       <MagazineArticle
         title={title}
         summary={magazine.summary ?? t('info.summary')}
         body={magazine.content}
+        mentions={{ products: featuredProducts, details: t('info.details'), close: t('info.close') }}
         badge={t('info.badge')}
         contentLabel={t('content.label', { title })}
         emptyLabel={t('content.empty')}
@@ -80,7 +84,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
             {featuredProducts.map(product => (
               <li key={product.id} className="min-w-0">
                 <Link
-                  href={`/${locale}/products/${encodeURIComponent(product.slug)}`}
+                  href={product.href}
                   className="flex h-full items-start gap-3 rounded-card-lg border border-dark-150 bg-white p-4 hover:border-dark-400 focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
                   <LogoImage

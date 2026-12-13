@@ -736,6 +736,15 @@ test.describe('published articles on product detail', () => {
       }
       await expect(page).toHaveURL(`/${locale}/magazines/service-magazine-fixture`);
       await expect(page.getByRole('heading', { name: firstArticle.title, level: 1 })).toBeVisible();
+      const mention = page.getByRole('article').getByRole('link', { name: '협업 도구' });
+      await expect(mention).toHaveAttribute('href', productPath);
+      await mention.press('Enter');
+      const details = page.getByRole('dialog', { name: 'Figma E2E' });
+      await expect(details).toContainText('Native touch scrolling fixture');
+      await expect(details.getByRole('link')).toHaveAttribute('href', productPath);
+      await page.keyboard.press('Escape');
+      await expect(details).toBeHidden();
+      await expect(mention).toBeFocused();
       const featuredProduct = page.getByRole('link', { name: /Figma E2E/ });
       await expect(featuredProduct).toHaveAttribute('href', productPath);
       empty = true;

@@ -1,4 +1,6 @@
 import DOMPurify from 'isomorphic-dompurify';
+import { mentionedProductId } from '../../mentions';
+import type { ProductMentions } from './ProductMentionDialog';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
 const sectionIdAttribute = 'data-section-id';
@@ -49,9 +51,23 @@ function removeReservedTargets(container: HTMLElement) {
   }
 }
 
-export function renderMagazineSections(html: string, backToContents: string) {
+export function renderMagazineSections(html: string, backToContents: string, mentions?: ProductMentions) {
   const container = parseMagazineBody(html);
   removeReservedTargets(container);
+  for (const link of container.querySelectorAll('a')) {
+    link.removeAttribute('data-mention');
+    const id = mentionedProductId(link.getAttribute('href'));
+    if (id === undefined) continue;
+    const product = mentions?.products.find(item => item.id === id);
+    if (!product) {
+      link.replaceWith(...link.childNodes);
+      continue;
+    }
+    link.setAttribute('href', product.href);
+    link.removeAttribute('target');
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.dataset.mention = id;
+  }
   const headings = identifySections(container, html);
   const tokenCounts = new Map<string, number>();
   for (const heading of headings) {

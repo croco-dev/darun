@@ -276,3 +276,22 @@ describe('published magazine reading', () => {
     }
   });
 });
+
+it('resolves identical mentions by ID and leaves withdrawn mentions readable', async () => {
+  await show(
+    '<p><a href="#darun-product-b">같은 이름</a>과 <a href="#darun-product-a">같은 이름</a>, <a href="#darun-product-gone">이전 서비스</a></p>',
+    'ko',
+    undefined,
+    [
+      { id: 'a', name: '첫 서비스', slug: 'first', summary: '첫 요약', logoUrl: '' },
+      { id: 'b', name: '새 이름', slug: 'new path', summary: '두 번째 요약', logoUrl: '' },
+    ]
+  );
+  const article = await screen.findByRole('article');
+  expect(
+    within(article)
+      .getAllByRole('link')
+      .map(link => link.getAttribute('href'))
+  ).toEqual(['/ko/products/new%20path', '/ko/products/first']);
+  expect(article.textContent).toContain('같은 이름과 같은 이름, 이전 서비스');
+});

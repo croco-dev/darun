@@ -163,6 +163,7 @@ const MAGAZINE_QUERY = graphql(`
         name
       }
       featuredProducts {
+        id
         name
         slug
       }

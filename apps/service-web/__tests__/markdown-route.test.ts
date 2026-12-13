@@ -248,12 +248,12 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
                 id: slug,
                 slug,
                 title: '공개 매거진',
-                content: `<p>본문: ${slug}</p>${contentHtml}${tableHtml}${mergedTableHtml}`,
+                content: `<p>본문: ${slug}</p><p><a href="#darun-product-b">예전 이름</a>과 <a href="#darun-product-gone">삭제된 서비스</a></p>${contentHtml}${tableHtml}${mergedTableHtml}`,
                 featuredProducts:
                   slug === 'design'
                     ? [
-                        { name: 'Beta [updated] <Plan>\u00a0&copy;', slug: 'current beta' },
-                        { name: 'Alpha', slug: 'current-alpha' },
+                        { id: 'b', name: 'Beta [updated] <Plan>\u00a0&copy;', slug: 'current beta' },
+                        { id: 'a', name: 'Alpha', slug: 'current-alpha' },
                       ]
                     : [],
               };
@@ -562,6 +562,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
           `- [Alpha](https://www.darun.io/${locale}/products/current-alpha)`,
         ].join('\n')
       );
+      expect(body).toContain(`[예전 이름](https://www.darun.io/${locale}/products/current%20beta)과 삭제된 서비스`);
       expect(body.indexOf('본문')).toBeLessThan(body.indexOf(heading));
       const rendered = new MarkdownIt({ html: true }).render(body);
       expect(rendered).toContain(
