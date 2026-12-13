@@ -90,17 +90,18 @@ async function show(
 }
 
 describe('published magazine reading', () => {
-  it('한국 시간 자정 이후에도 발행일과 변경일에 같은 UTC 날짜를 사용한다', async () => {
+  it('한국 시간 자정 이후에도 발행일과 변경일에 각각의 UTC 날짜를 표시한다', async () => {
     const view = await show(body, 'ko', undefined, [], {
-      publishedAt: '2026-10-11T15:10:00Z',
+      publishedAt: '2026-10-10T15:10:00Z',
       changedAt: '2026-10-11T15:20:00Z',
       changeReason: '무료 플랜 변경',
     });
     await screen.findByText('무료 플랜 변경');
-    expect(Array.from(view.container.querySelectorAll('time'), time => time.textContent)).toEqual([
-      '2026. 10. 11.',
-      '2026. 10. 11.',
-    ]);
+    const changed = view.container.querySelector<HTMLTimeElement>('aside time');
+    expect(changed?.dateTime).toBe('2026-10-11T15:20:00Z');
+    expect(changed?.textContent).toBe('2026. 10. 11.');
+    const published = view.container.querySelector('time[datetime="2026-10-10T15:10:00Z"]');
+    expect(published?.textContent).toBe('2026. 10. 10.');
   });
   it('queries and renders stored HTML structure without changing the existing header', async () => {
     const view = await show(body);
