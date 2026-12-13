@@ -504,6 +504,7 @@ export class PostgresqlProductContentSync implements ProductContentSync {
           slug: product.slug,
           summary: product.visibilityPaused ? '' : product.summary,
           description: product.visibilityPaused ? '' : product.description,
+          previousNames: product.visibilityPaused ? [] : product.previousNames,
           tags: product.visibilityPaused ? [] : claimed.tags,
           category: product.visibilityPaused ? '' : (product.categoryIds[0] ?? ''),
           categoryText: product.visibilityPaused ? [] : claimed.categoryText,

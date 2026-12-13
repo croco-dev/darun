@@ -1,12 +1,12 @@
 import 'reflect-metadata';
 import { PostgresqlProductRepository, PostgresqlProductScreenshotRepository } from '@darun/products-datasource';
-import { GetCategories, GetPublishedProduct } from '@darun/products-domain';
+import { GetCategories, GetPublishedProduct, EditProduct } from '@darun/products-domain';
 import { ProductQueryResolver } from '@darun/products-feature/server';
 import { PostgresqlSearchSynonymDictionaryRepository } from '@darun/search-datasource';
 import { SearchableProduct, SearchProduct } from '@darun/search-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { PostgresqlVoteRepository } from '@darun/voting-datasource';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import mongoose, { mongo } from 'mongoose';
@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { categories } from '../../../libs/products/datasource/src/entities/CategorySchema';
+import { productContentHistory } from '../../../libs/products/datasource/src/entities/ProductContentHistorySchema';
 import { productContentSyncIntents } from '../../../libs/products/datasource/src/entities/ProductContentSyncIntentSchema';
 import { products } from '../../../libs/products/datasource/src/entities/ProductSchema';
 import { productScreenshots } from '../../../libs/products/datasource/src/entities/ProductScreenshotsSchema';
@@ -29,6 +30,42 @@ import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynon
 
 const databaseUrl = process.env['CATEGORY_SEARCH_TEST_DATABASE_URL'];
 const mongodbUrl = process.env['CATEGORY_SEARCH_TEST_MONGODB_URI'];
+const searchIndexName = 'searchable_products_index';
+const searchIndexMappings = {
+  dynamic: false,
+  fields: {
+    name: { type: 'string' },
+    description: { type: 'string' },
+    summary: { type: 'string' },
+    previousNames: { type: 'string' },
+    tags: { type: 'string' },
+    category: { type: 'string' },
+    categoryText: { type: 'string' },
+  },
+};
+const legacySearchIndexMappings = {
+  dynamic: false,
+  fields: Object.fromEntries(Object.entries(searchIndexMappings.fields).filter(([field]) => field !== 'previousNames')),
+};
+
+type SearchIndexState = {
+  status?: string;
+  queryable?: boolean;
+  latestDefinition?: { mappings?: { dynamic?: boolean | string; fields?: Record<string, unknown> } };
+};
+
+function includesEverySearchField(index: SearchIndexState | undefined) {
+  const mappings = index?.latestDefinition?.mappings;
+  if (!mappings) return false;
+  if (mappings.dynamic === true || mappings.dynamic === 'true') return true;
+  return Object.keys(searchIndexMappings.fields).every(field => mappings.fields?.[field]);
+}
+
+async function readSearchIndex() {
+  const [index] = await SearchableProductModel.collection.listSearchIndexes(searchIndexName).toArray();
+  return index as SearchIndexState | undefined;
+}
+
 describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 PostgreSQL → MongoDB Search 계약', () => {
   let connection: ReturnType<typeof postgres>;
   let db: ReturnType<typeof drizzle>;
@@ -85,18 +122,23 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
     });
     await mongoose.connect(mongodbUrl!);
     await SearchableProductModel.init();
-    const indexes = await SearchableProductModel.collection.listSearchIndexes('searchable_products_index').toArray();
-    if (!indexes.length)
+    const existingIndex = await readSearchIndex();
+    if (!existingIndex) {
       await SearchableProductModel.collection.createSearchIndex({
-        name: 'searchable_products_index',
-        definition: { mappings: { dynamic: true } },
+        name: searchIndexName,
+        definition: { mappings: searchIndexMappings },
       });
+    } else if (!includesEverySearchField(existingIndex)) {
+      await SearchableProductModel.collection.updateSearchIndex(searchIndexName, {
+        mappings: searchIndexMappings,
+      });
+    }
     await vi.waitFor(
       async () => {
-        const [index] = await SearchableProductModel.collection
-          .listSearchIndexes('searchable_products_index')
-          .toArray();
-        expect((index as { queryable?: boolean } | undefined)?.queryable).toBe(true);
+        const index = await readSearchIndex();
+        expect(index?.status).toBe('READY');
+        expect(index?.queryable).toBe(true);
+        expect(includesEverySearchField(index)).toBe(true);
       },
       { timeout: 120_000 }
     );
@@ -716,4 +758,175 @@ describe.skipIf(!databaseUrl || !mongodbUrl)('카테고리 검색의 실제 Post
     expect(restored?.categoryText).toEqual(['복원', 'Recovery']);
     expect(restored?.categoryTextRevision.toString()).toBe('9');
   });
+
+  it('발행된 상품의 이전 이름을 저장하면 그 이름으로 찾고, 지우면 현재 이름으로만 찾는다', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const currentTerm = `renamednow${suffix}`;
+    const aliasTerm = `renamedbefore${suffix}`;
+    const [renamed, bystander] = await db
+      .insert(products)
+      .values([
+        {
+          slug: `renamed-${suffix}`,
+          name: `Now ${currentTerm}`,
+          summary: '',
+          logoUrl: '',
+          publishedAt: new Date(),
+        },
+        {
+          slug: `renamed-bystander-${suffix}`,
+          name: `Bystander ${aliasTerm}`,
+          summary: '',
+          logoUrl: '',
+          publishedAt: new Date(),
+        },
+      ])
+      .returning();
+    const ids = [renamed.id, bystander.id];
+    const repository = new PostgresqlProductRepository(db);
+    productResolver = createProductResolver(repository);
+    const bystanderIntent = await sync.requestSearch(bystander.slug);
+    await sync.executeSearch(bystanderIntent.intentId);
+    const execute = async (term: string) => {
+      const response = await server.executeOperation({
+        query: `query($term: String!) {
+          productSearchResults(query: $term) { product { slug } match { field excerpt } }
+        }`,
+        variables: { term },
+      });
+      if (response.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(response.body.singleResult.errors).toBeUndefined();
+      return response.body.singleResult.data?.productSearchResults as Array<{
+        product: { slug: string };
+        match: { field: string; excerpt: string } | null;
+      }>;
+    };
+    const pendingSearchIntent = async () => {
+      const [intent] = await db
+        .select()
+        .from(productContentSyncIntents)
+        .where(and(eq(productContentSyncIntents.productId, renamed.id), eq(productContentSyncIntents.kind, 'search')))
+        .orderBy(desc(productContentSyncIntents.updatedAt))
+        .limit(1);
+      if (!intent) throw new Error('Expected a search sync intent');
+      return intent;
+    };
+
+    try {
+      await new EditProduct(repository).execute({ id: renamed.id, previousNames: [` ${aliasTerm} `] });
+      const [aliasedProduct] = await db.select().from(products).where(eq(products.id, renamed.id));
+      expect(aliasedProduct).toMatchObject({ previousNames: [aliasTerm], contentRevision: 1n });
+      expect(
+        await db
+          .select()
+          .from(productContentSyncIntents)
+          .where(
+            and(eq(productContentSyncIntents.productId, renamed.id), eq(productContentSyncIntents.kind, 'translation'))
+          )
+      ).toHaveLength(0);
+      expect(
+        await db.select().from(productContentHistory).where(eq(productContentHistory.productId, renamed.id))
+      ).toHaveLength(0);
+      await sync.executeSearch((await pendingSearchIntent()).id);
+      await vi.waitFor(
+        async () => {
+          expect((await search.searchProduct(aliasTerm)).map(row => row.id)).toEqual(
+            expect.arrayContaining([renamed.id, bystander.id])
+          );
+        },
+        { timeout: 60_000, interval: 250 }
+      );
+
+      const aliased = await execute(aliasTerm);
+      expect(aliased.map(row => row.product.slug).sort()).toEqual([renamed.slug, bystander.slug].sort());
+      expect(new Set(aliased.map(row => row.product.slug)).size).toBe(2);
+      expect(aliased.find(row => row.product.slug === renamed.slug)?.match).toEqual({
+        field: 'PREVIOUS_NAME',
+        excerpt: aliasTerm,
+      });
+      expect(aliased.find(row => row.product.slug === bystander.slug)?.match?.field).toBe('NAME');
+
+      await new EditProduct(repository).execute({ id: renamed.id, previousNames: [] });
+      const [clearedProduct] = await db.select().from(products).where(eq(products.id, renamed.id));
+      expect(clearedProduct).toMatchObject({ previousNames: [], contentRevision: 2n });
+      await sync.executeSearch((await pendingSearchIntent()).id);
+      await vi.waitFor(
+        async () => {
+          expect((await search.searchProduct(aliasTerm)).map(row => row.id)).not.toContain(renamed.id);
+          expect((await execute(aliasTerm)).map(row => row.product.slug)).toEqual([bystander.slug]);
+        },
+        { timeout: 60_000, interval: 250 }
+      );
+
+      await vi.waitFor(
+        async () => {
+          expect((await execute(currentTerm)).find(row => row.product.slug === renamed.slug)?.match).toEqual({
+            field: 'NAME',
+            excerpt: `Now ${currentTerm}`,
+          });
+        },
+        { timeout: 60_000, interval: 250 }
+      );
+    } finally {
+      await SearchableProductModel.collection.deleteMany({ productId: { $in: ids } });
+      await db.delete(productContentSyncIntents).where(inArray(productContentSyncIntents.productId, ids));
+      await db.delete(products).where(inArray(products.id, ids));
+    }
+  }, 90_000);
+
+  it('이전 이름 필드가 없는 기존 인덱스에서도 현재 이름 검색과 근거를 유지한다', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const currentTerm = `legacynow${suffix}`;
+    const aliasTerm = `legacybefore${suffix}`;
+    const productId = randomUUID();
+    await SearchableProductModel.collection.insertOne({
+      productId,
+      slug: `legacy-index-${suffix}`,
+      name: `Now ${currentTerm}`,
+      summary: '',
+      previousNames: [aliasTerm],
+      tags: [],
+      category: '',
+      categoryText: [],
+      votes: 0,
+    });
+    const legacySearch = new MongodbSearchableProductRepository(async () => {});
+    try {
+      await SearchableProductModel.collection.updateSearchIndex(searchIndexName, {
+        mappings: legacySearchIndexMappings,
+      });
+      await vi.waitFor(
+        async () => {
+          const index = await readSearchIndex();
+          expect(index?.status).toBe('READY');
+          expect(index?.queryable).toBe(true);
+          expect(index?.latestDefinition?.mappings?.fields?.['previousNames']).toBeUndefined();
+        },
+        { timeout: 120_000 }
+      );
+
+      await vi.waitFor(
+        async () => {
+          const [found] = await legacySearch.searchProduct(currentTerm, undefined, undefined, undefined, true);
+          expect(found).toMatchObject({ id: productId, searchMatch: { field: 'NAME' } });
+        },
+        { timeout: 60_000, interval: 500 }
+      );
+      expect(await legacySearch.searchProduct(aliasTerm, undefined, undefined, undefined, true)).toEqual([]);
+    } finally {
+      await SearchableProductModel.collection.deleteMany({ productId });
+      await SearchableProductModel.collection.updateSearchIndex(searchIndexName, {
+        mappings: searchIndexMappings,
+      });
+      await vi.waitFor(
+        async () => {
+          const index = await readSearchIndex();
+          expect(index?.status).toBe('READY');
+          expect(index?.queryable).toBe(true);
+          expect(includesEverySearchField(index)).toBe(true);
+        },
+        { timeout: 120_000 }
+      );
+    }
+  }, 300_000);
 });

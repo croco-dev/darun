@@ -7,6 +7,7 @@ export class SearchableProduct {
   public name: string;
   public summary: string;
   public description?: string;
+  public previousNames: string[] = [];
   public tags: string[] = [];
   public category: string = '';
   public categoryText: string[] = [];
@@ -23,6 +24,7 @@ export class SearchableProduct {
     name,
     summary,
     description,
+    previousNames = [],
     tags = [],
     category = '',
     categoryText = [],
@@ -38,6 +40,7 @@ export class SearchableProduct {
     name: string;
     summary: string;
     description?: string;
+    previousNames?: string[];
     tags?: string[];
     category?: string;
     categoryText?: string[];
@@ -52,6 +55,7 @@ export class SearchableProduct {
     this.name = name;
     this.summary = summary;
     this.description = description;
+    this.previousNames = previousNames;
     this.tags = tags;
     this.category = category;
     this.categoryText = categoryText;

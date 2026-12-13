@@ -1,0 +1,1 @@
+export { ProductDetailPreviousNamesSection } from './ProductDetailPreviousNamesSection';

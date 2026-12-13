@@ -169,6 +169,7 @@
       "noCoverScreenshot": "대표 화면 없음",
       "matchField": {
         "NAME": "서비스 이름 일치",
+        "PREVIOUS_NAME": "이전 이름 일치",
         "SUMMARY": "요약 일치",
         "DESCRIPTION": "상세 소개 일치",
         "TAG": "태그 일치",

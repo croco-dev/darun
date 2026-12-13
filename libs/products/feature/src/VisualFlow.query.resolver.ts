@@ -51,6 +51,7 @@ export function toGraphVisualFlow(flow: VisualFlowSummary): VisualFlow {
       slug: flow.productSlug,
       logoUrl: flow.productLogoUrl,
       summary: flow.productSummary,
+      previousNames: [],
     },
     coverScreenshot: {
       id: flow.coverScreenshot.id,
@@ -96,6 +97,7 @@ export class VisualFlowQueryResolver {
         slug: flow.productSlug,
         logoUrl: flow.productLogoUrl,
         summary: flow.productSummary,
+        previousNames: [],
       },
       coverScreenshot: withAdminScreenshotScope({
         id: cover.id,
@@ -250,6 +252,7 @@ export class VisualFlowQueryResolver {
         slug: flow.productSlug,
         logoUrl: flow.productLogoUrl,
         summary: flow.productSummary,
+        previousNames: [],
       },
       coverScreenshot: {
         id: flow.steps[0]?.screenshot.id ?? '',

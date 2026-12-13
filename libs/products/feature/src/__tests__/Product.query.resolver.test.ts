@@ -279,6 +279,7 @@ const createProductRoot = (locale: string): Product => ({
   slug: 'product-1',
   summary: 'Summary 1',
   logoUrl: 'https://example.com/logo.png',
+  previousNames: [],
   locale,
 });
 

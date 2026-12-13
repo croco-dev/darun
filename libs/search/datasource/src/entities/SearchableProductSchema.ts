@@ -27,6 +27,9 @@ export class SearchableProductSchema {
   public description?: string;
 
   @prop({ type: () => [String], default: [] })
+  public previousNames: string[];
+
+  @prop({ type: () => [String], default: [] })
   public tags: string[];
 
   @prop({ type: () => String, default: '' })

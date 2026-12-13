@@ -2,6 +2,12 @@ export { Product } from './entities/Product';
 export { FileFormatAction } from './entities/FileFormatAction';
 export { normalizeFileExtension, normalizeFileFormatSourceUrl } from './services/ProductFileFormats';
 export {
+  MAX_PRODUCT_PREVIOUS_NAME_LENGTH,
+  MAX_PRODUCT_PREVIOUS_NAMES,
+  getProductPreviousNamesError,
+  normalizeProductPreviousNames,
+} from './info/ProductPreviousNames';
+export {
   escapeHtml,
   normalizeProductUsageConditions,
   type ProductUsageCondition,

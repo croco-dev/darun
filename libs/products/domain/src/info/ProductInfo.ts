@@ -6,6 +6,12 @@ export {
   MAX_PRODUCT_USAGE_STATEMENT_LENGTH,
   splitProductUsageConditions,
 } from './ProductDescriptionConditions';
+export {
+  MAX_PRODUCT_PREVIOUS_NAME_LENGTH,
+  MAX_PRODUCT_PREVIOUS_NAMES,
+  getProductPreviousNamesError,
+  normalizeProductPreviousNames,
+} from './ProductPreviousNames';
 export const PRODUCT_DESCRIPTION_MEDIA_ELEMENTS = ['img', 'video', 'iframe', 'table', 'hr'] as const;
 
 export function getProductInfoLengthError(field: 'name' | 'summary', value: string | undefined): string | null {

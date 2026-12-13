@@ -17,6 +17,7 @@ export { NewProductScreenForm } from './NewProductScreenshotForm';
 export { queueProductScreenshotRefresh } from './queueProductScreenshotRefresh';
 export { getReusableCreationUploadUrl, type CompletedCreationUpload } from './creationUpload';
 export { ProductListRefreshButton } from './ProductListRefreshButton';
+export { ProductPreviousNamesForm } from './ProductPreviousNamesForm';
 export { ProductTagsForm } from './ProductTagsForm';
 export { PublishProductButton } from './PublishProductButton';
 export {

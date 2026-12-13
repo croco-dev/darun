@@ -4,6 +4,7 @@ export class Product {
   public slug: string;
   public summary: string;
   public description?: string | null;
+  public previousNames: string[];
   public logoUrl: string;
   public publishedAt?: Date;
   public updatedAt?: Date;
@@ -17,6 +18,7 @@ export class Product {
     summary,
     logoUrl,
     description,
+    previousNames = [],
     publishedAt,
     updatedAt,
     ownedCompanyId,
@@ -27,6 +29,7 @@ export class Product {
     name: string;
     summary: string;
     description?: string | null;
+    previousNames?: string[];
     logoUrl: string;
     publishedAt?: Date;
     updatedAt?: Date;
@@ -37,6 +40,7 @@ export class Product {
     this.name = name;
     this.summary = summary;
     this.description = description;
+    this.previousNames = previousNames;
     this.logoUrl = logoUrl;
     this.publishedAt = publishedAt;
     this.updatedAt = updatedAt;
@@ -57,11 +61,13 @@ export class Product {
     summary,
     logoUrl,
     description,
+    previousNames,
     categoryIds,
   }: {
     name?: string;
     summary?: string;
     description?: string | null;
+    previousNames?: string[];
     logoUrl?: string;
     categoryIds?: string[];
   }) {
@@ -73,6 +79,9 @@ export class Product {
     }
     if (description !== undefined) {
       this.description = description;
+    }
+    if (previousNames !== undefined) {
+      this.previousNames = previousNames;
     }
     if (logoUrl !== undefined) {
       this.logoUrl = logoUrl;

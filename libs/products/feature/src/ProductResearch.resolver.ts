@@ -264,6 +264,7 @@ export class ProductResearchMutationResolver {
       summary: product.summary,
       description: product.description,
       logoUrl: product.logoUrl,
+      previousNames: product.previousNames,
       ownedCompanyId: product.ownedCompanyId,
       updatedAt: product.updatedAt,
       publishedAt: product.publishedAt,

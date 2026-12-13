@@ -35,6 +35,7 @@ function canonical(source: ProductContentSource): string {
       slug: source.product.slug,
       summary: source.product.summary,
       description: source.product.description,
+      previousNames: [...source.product.previousNames].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       categoryIds: [...source.product.categoryIds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
       publishedAt: source.product.publishedAt,
     },

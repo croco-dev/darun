@@ -12,4 +12,5 @@ export {
   ProductDetailStatus,
 } from './ProductDetailInfoSection';
 export { ProductDetailLinkSection } from './ProductDetailLinkSection';
+export { ProductDetailPreviousNamesSection } from './ProductDetailPreviousNamesSection';
 export { ProductDetailScreenshotSection } from './ProductDetailScreenshotSection';
