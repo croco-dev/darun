@@ -5,11 +5,14 @@ import { ErrorLink } from '@apollo/client/link/error';
 const operations = new Map([
   [
     'MagazineOnAdminEditor',
-    { root: 'tempMagazineBySlug', fields: { adminProductReferences: null, seriesSettings: null, prerequisites: null } },
+    {
+      root: 'tempMagazineBySlug',
+      fields: { adminProductReferences: null, seriesSettings: null, citations: null, prerequisites: null },
+    },
   ],
   [
     'MagazineBySlugOnInfoSection',
-    { root: 'magazineBySlug', fields: { featuredProducts: [], changeReason: null, changedAt: null } },
+    { root: 'magazineBySlug', fields: { featuredProducts: [], citations: [], changeReason: null, changedAt: null } },
   ],
   ['MagazineOnMarkdown', { root: 'magazineBySlug', fields: { featuredProducts: [] } }],
 ]);

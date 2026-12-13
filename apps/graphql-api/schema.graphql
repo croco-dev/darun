@@ -805,6 +805,7 @@ type DeleteProductScreenshotPayload {
 input EditMagazineInput {
   backgroundImageUrl: String
   changeReason: String
+  citations: [MagazineCitationInput!]
   content: String
   expectedRevision: Int!
   logoImageUrl: String
@@ -960,6 +961,7 @@ type Magazine {
   backgroundImageUrl: String!
   changeReason: String
   changedAt: DateTimeISO
+  citations: [MagazineCitation!]
   content: String
   featuredProducts: [MagazineFeaturedProduct!]!
   id: ID!
@@ -971,6 +973,17 @@ type Magazine {
   summary: String
   title: String!
   updatedAt: DateTimeISO
+}
+
+type MagazineCitation {
+  relatedArticles: [MagazineReadingLink!]!
+  title: String!
+  url: String!
+}
+
+input MagazineCitationInput {
+  title: String!
+  url: String!
 }
 
 type MagazineConnection {

@@ -357,6 +357,8 @@
       "summary": "Explore noteworthy tech trends and in-depth analysis.",
       "details": "View service",
       "close": "Close",
+      "sources": "References",
+      "relatedBySource": "Other articles citing this source",
       "featuredProducts": "Services featured in this article"
     },
     "empty": {

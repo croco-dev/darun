@@ -349,6 +349,8 @@
       "summary": "주목할 만한 테크 트렌드와 심층 분석을 만나보세요.",
       "details": "서비스 상세 보기",
       "close": "닫기",
+      "sources": "참고문헌",
+      "relatedBySource": "같은 자료를 참고한 다른 글",
       "featuredProducts": "이 글에서 소개하는 서비스"
     },
     "empty": {

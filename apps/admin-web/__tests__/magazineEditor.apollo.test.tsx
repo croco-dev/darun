@@ -42,6 +42,7 @@ afterEach(() => {
 });
 const draft = {
   __typename: 'Magazine',
+  citations: [],
   prerequisites: [],
   seriesSettings: { name: null, position: null },
   adminProductReferences: [],
@@ -130,6 +131,30 @@ describe('magazine draft editor with real Apollo operations', () => {
     fireEvent.change(content, { target: { value: '수정.' } });
     fireEvent.click(save);
     expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).not.toHaveProperty('changeReason');
+  });
+  it('참고문헌을 별도로 저장하고 삭제할 때 빈 목록을 전송한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() => query.resolve({ tempMagazineBySlug: draft }));
+    fireEvent.click(screen.getByText('참고문헌 추가'));
+    const save = screen.getByText('저장').closest('button')!;
+    fireEvent.change(screen.getByLabelText('자료 제목'), { target: { value: ' 보고서 ' } });
+    const address = screen.getByLabelText('원문 주소');
+    fireEvent.change(address, { target: { value: 'javascript:alert(1)' } });
+    fireEvent.click(save);
+    expect(fixture.requests).toEqual([]);
+    const url = 'https://example.org/report?q=A';
+    fireEvent.change(address, { target: { value: url } });
+    fireEvent.click(save);
+    const request = await fixture.take('EditMagazineOnAdminEditor');
+    expect(request.variables.input).toEqual({ expectedRevision: 0, citations: [{ title: '보고서', url }] });
+    await flush(() => request.resolve({ editMagazine: { magazine: { ...draft, revision: 1 } } }));
+    fireEvent.click(screen.getByLabelText('보고서 참고문헌 삭제'));
+    fireEvent.click(save);
+    expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).toEqual({
+      expectedRevision: 1,
+      citations: [],
+    });
   });
   it('배경지식의 개념과 150자 슬러그를 저장한다', async () => {
     const fixture = setup();

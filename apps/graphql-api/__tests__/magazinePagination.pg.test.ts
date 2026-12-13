@@ -61,7 +61,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     await migrate(drizzle(client), {
       migrationsFolder: resolve(__dirname, '../scripts/migrations'),
     });
-    await client`truncate magazine_prerequisites, magazine_product_references, magazines, profiles`;
+    await client`truncate magazine_citations, magazine_prerequisites, magazine_product_references, magazines, profiles`;
     await client`insert into profiles (id,user_id,display_name) values ('author-a','user-a','작성자 A'), ('author-b','user-b','작성자 B')`;
     await client`insert into magazines (id,slug,title,author_id,background_image_url,content,published_at,created_at)
       select 'm-' || lpad(i::text,4,'0'), 'article-' || i, 'Article ' || i,
@@ -856,6 +856,51 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     });
     expect(result.errors?.length).toBeGreaterThan(0);
     expect(queries).toHaveLength(0);
+  });
+  it('명시한 원문별로 다른 발행 글만 연결하고 정정과 삭제를 양쪽에 반영한다', async () => {
+    queries = [];
+    const url = 'https://guides.example/report?v=1';
+    await client`insert into magazines(id,slug,title,author_id,background_image_url,content,published_at)
+      select slug,slug,slug,'writer','','[본문](' || ${url}::text || ')',case when slug <> 'unlisted' then now() end
+      from unnest(array['alpha','beta','other','ordinary','unlisted']) as slug`;
+    const edit = (slug: string, expectedRevision: number, urls: string[], roles = [AuthRole.Admin]) =>
+      executeListOperation(
+        'mutation($slug:String!,$input:EditMagazineInput!){editMagazine(slug:$slug,input:$input){magazine{revision}}}',
+        { slug, input: { expectedRevision, citations: urls.map(url => ({ title: ' 보고서 ', url })) } },
+        roles
+      );
+    const read = async (slug: string) => {
+      const result = await executeListOperation(
+        'query($slug:String!){magazineBySlug(slug:$slug){citations{title url relatedArticles{slug title}}}}',
+        { slug },
+        []
+      );
+      expect(result.errors).toBeUndefined();
+      return result.data?.magazineBySlug;
+    };
+    expect(await read('alpha')).toEqual({ citations: [] });
+    expect((await edit('alpha', 0, [url], [])).errors).toBeTruthy();
+    for (const invalid of [['javascript:alert(1)'], ['https://user@example.org'], [url, url]]) {
+      expect((await edit('alpha', 0, invalid)).errors).toBeTruthy();
+    }
+    for (const slug of ['alpha', 'beta', 'unlisted']) expect((await edit(slug, 0, [url])).errors).toBeUndefined();
+    const revised = url + '0';
+    expect((await edit('other', 0, [revised, url.replace('report', 'guide')])).errors).toBeUndefined();
+    const cited = (...slugs: string[]) => ({
+      citations: [{ title: '보고서', url, relatedArticles: slugs.map(slug => ({ slug, title: slug })) }],
+    });
+    expect(await read('alpha')).toEqual(cited('beta'));
+    expect(await read('beta')).toEqual(cited('alpha'));
+    expect((await edit('beta', 0, [])).errors).toBeTruthy();
+    expect(await read('alpha')).toEqual(cited('beta'));
+    expect((await edit('beta', 1, [revised])).errors).toBeUndefined();
+    expect(await read('alpha')).toEqual(cited());
+    expect(await read('beta')).toEqual({
+      citations: [{ title: '보고서', url: revised, relatedArticles: [{ slug: 'other', title: 'other' }] }],
+    });
+    expect((await edit('other', 1, [])).errors).toBeUndefined();
+    expect(await read('other')).toEqual({ citations: [] });
+    expect(await read('beta')).toEqual({ citations: [{ title: '보고서', url: revised, relatedArticles: [] }] });
   });
   it('배경지식 연결을 글과 함께 저장하고 공개 글만 순서대로 반환한다', async () => {
     queries = [];

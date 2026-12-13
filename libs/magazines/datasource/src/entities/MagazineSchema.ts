@@ -85,3 +85,16 @@ export const magazinePrerequisites = pgTable(
     ),
   ]
 );
+
+export const magazineCitations = pgTable(
+  'magazine_citations',
+  {
+    magazineId: varchar('magazine_id', { length: 26 })
+      .notNull()
+      .references(() => magazines.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    title: varchar('title', { length: 255 }).notNull(),
+    url: varchar('url', { length: 2048 }).notNull(),
+  },
+  table => [primaryKey({ columns: [table.magazineId, table.position] }), unique().on(table.url, table.magazineId)]
+);

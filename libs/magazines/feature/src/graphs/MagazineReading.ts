@@ -59,3 +59,10 @@ export class MagazinePrerequisite extends MagazineReadingLink {
   @Field(() => ID) articleId: string;
   @Field(() => String) concept: string;
 }
+
+@ObjectType('MagazineCitation')
+export class MagazineCitation {
+  @Field(() => String) title: string;
+  @Field(() => String) url: string;
+  @Field(() => [MagazineReadingLink]) relatedArticles: MagazineReadingLink[];
+}
