@@ -1,7 +1,8 @@
 'use client';
 
+import { Logo } from '@darun/ui-admin';
 import { ChevronDown } from '@darun/ui/icons';
-import { usePathname } from '@darun/utils-router';
+import { Link, usePathname } from '@darun/utils-router';
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { Navbar } from '../Navbar';
 
@@ -30,19 +31,32 @@ function AdminLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-surface-100 lg:h-screen lg:flex-row">
+    <div className="flex h-dvh flex-col overflow-hidden bg-muted lg:h-screen lg:flex-row">
       <div className="shrink-0" onKeyDown={handleMenuKeyDown}>
-        <button
-          ref={menuToggleRef}
-          type="button"
-          aria-expanded={menuOpen}
-          aria-controls={adminNavigationId}
-          className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-dark-200 bg-white px-5 py-2 text-sm font-semibold text-dark-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-dark-900 lg:hidden"
-          onClick={() => setMenuOpen(open => !open)}
-        >
-          메뉴
-          <ChevronDown aria-hidden="true" className={`size-4 ${menuOpen ? 'rotate-180' : ''}`} />
-        </button>
+        <div className="flex min-h-13 items-center justify-between gap-3 border-b border-border bg-background px-4 py-2 lg:hidden">
+          <Link
+            href="/"
+            onNavigate={() => closeMenu('main')}
+            className="flex items-center gap-2 rounded-lg px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <Logo size={24} className="shrink-0" />
+            <span className="text-sm font-bold text-foreground select-none">다른 관리자</span>
+          </Link>
+          <button
+            ref={menuToggleRef}
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls={adminNavigationId}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            onClick={() => setMenuOpen(open => !open)}
+          >
+            메뉴
+            <ChevronDown
+              aria-hidden="true"
+              className={`size-4 transition-transform motion-reduce:transition-none ${menuOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </div>
         <Navbar id={adminNavigationId} mobileOpen={menuOpen} onNavigate={() => closeMenu('main')} />
       </div>
       <main
@@ -60,7 +74,7 @@ function AdminLayout({ children }: { children: ReactNode }) {
 export const AppShell = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   if (pathname?.startsWith('/auth')) {
-    return <div className="w-full min-h-screen bg-surface-100">{children}</div>;
+    return <div className="w-full min-h-screen bg-muted">{children}</div>;
   }
 
   return <AdminLayout>{children}</AdminLayout>;

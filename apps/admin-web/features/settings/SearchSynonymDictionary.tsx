@@ -15,15 +15,19 @@ import {
   type CompareAdminSearchSynonymsQuery,
   useFragment as readFragment,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
+import { Button, ChevronRight, Plus } from '@darun/ui';
 import {
   AdminConfirmDialog,
   AdminEmptyState,
   AdminErrorState,
+  AdminField,
   AdminLoadingState,
   AdminPanel,
+  AdminSectionBody,
+  AdminSectionHeader,
   AdminTextarea,
 } from '@darun/ui-admin';
+import { Link } from '@darun/utils-router';
 import { type FormEvent, useRef, useState } from 'react';
 
 gql`
@@ -102,21 +106,24 @@ const lines = (text: string) =>
 
 function PreviewResults({ title, result }: Readonly<{ title: string; result: PreviewSide }>) {
   return (
-    <section className="min-w-0 rounded-lg border border-border p-3">
-      <h4 className="font-semibold">{title}</h4>
-      <p className="mt-1 break-words text-sm text-muted-foreground">확장 검색어 · {result.expandedQuery}</p>
+    <section className="min-w-0 rounded-lg border border-border bg-muted/40 p-3.5">
+      <h4 className="text-sm font-semibold text-foreground">{title}</h4>
+      <p className="mt-1 break-words text-xs text-muted-foreground">확장 검색어 · {result.expandedQuery}</p>
       {result.products.length ? (
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">
+        <ol className="mt-2.5 list-decimal space-y-1 pl-5 text-sm">
           {result.products.map(product => (
             <li key={product.id}>
-              <a className="break-words underline" href={`/products/${encodeURIComponent(product.slug)}`}>
+              <Link
+                className="break-words text-foreground underline-offset-2 hover:underline"
+                href={`/products/${encodeURIComponent(product.slug)}`}
+              >
                 {product.name}
-              </a>
+              </Link>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="mt-2 text-sm">검색 결과가 없습니다.</p>
+        <p className="mt-2.5 text-sm text-muted-foreground">검색 결과가 없습니다.</p>
       )}
     </section>
   );
@@ -259,9 +266,10 @@ export function SearchSynonymDictionary() {
   if (loading && !dictionary) return <AdminLoadingState />;
   if (!dictionary) {
     return (
-      <AdminPanel>
+      <AdminPanel className="max-w-4xl">
         <AdminErrorState
           title="검색 동의어 사전을 불러오지 못했습니다."
+          error={loadError}
           action={
             <Button type="button" variant="contained" color="primary" disabled={busy} onClick={() => void refresh()}>
               다시 불러오기
@@ -285,39 +293,43 @@ export function SearchSynonymDictionary() {
   }
 
   const termsEditor = (
-    <label className="block">
-      <span className="mb-1 block text-sm font-medium">동의어 (한 줄에 하나, 2~10개)</span>
+    <AdminField label="동의어" help="한 줄에 하나씩 2~10개를 입력합니다.">
       <AdminTextarea
         ref={termsField}
         rows={4}
         required
         disabled={busy}
+        placeholder={'노션\nNotion'}
         value={draft.text}
         onChange={event => {
           setDraft({ ...draft, text: event.target.value });
           clearPreview();
         }}
       />
-    </label>
+    </AdminField>
   );
 
   return (
-    <div className="grid max-w-6xl min-w-0 gap-4 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,2fr)]">
-      <AdminPanel className="min-w-0 self-start p-4 sm:p-5">
-        <div className="space-y-3">
-          <h2 className="text-lg font-semibold">
-            사전 {dictionary.revision}번 개정 · {activeGroups.length}/200그룹
-          </h2>
-          <Button
-            type="button"
-            variant="contained"
-            color="secondary"
-            size="sm"
-            disabled={busy}
-            onClick={() => select()}
-          >
-            새 그룹
-          </Button>
+    <div className="grid max-w-6xl min-w-0 items-start gap-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+      <AdminPanel className="min-w-0 overflow-hidden">
+        <AdminSectionHeader
+          title={`동의어 그룹 (${activeGroups.length}/200)`}
+          rightSide={
+            <Button
+              type="button"
+              variant="contained"
+              color="secondary"
+              size="sm"
+              disabled={busy}
+              onClick={() => select()}
+              className="inline-flex items-center gap-1"
+            >
+              <Plus size={14} aria-hidden="true" className="shrink-0" />새 그룹
+            </Button>
+          }
+        />
+        <AdminSectionBody className="gap-3">
+          <p className="text-xs text-muted-foreground tabular-nums">개정 #{dictionary.revision}</p>
           {activeGroups.length === 0 && (
             <AdminEmptyState
               size="sm"
@@ -325,30 +337,39 @@ export function SearchSynonymDictionary() {
               description="새 그룹을 만들어 같은 뜻의 검색어를 묶어 보세요."
             />
           )}
-          <ul className="max-h-80 space-y-2 overflow-y-auto p-0.5">
-            {activeGroups.map(group => (
-              <li key={group.id}>
-                <button
-                  type="button"
-                  aria-pressed={draft.group?.id === group.id}
-                  disabled={busy}
-                  className="w-full break-words rounded-lg border border-border px-3 py-2 text-left text-sm hover:border-border-strong aria-pressed:border-foreground aria-pressed:bg-muted"
-                  onClick={() => select(group)}
-                >
-                  {group.terms.join(' · ')}
-                </button>
-              </li>
-            ))}
-          </ul>
+          {activeGroups.length > 0 && (
+            <ul className="max-h-96 space-y-1.5 overflow-y-auto p-0.5">
+              {activeGroups.map(group => (
+                <li key={group.id}>
+                  <button
+                    type="button"
+                    aria-pressed={draft.group?.id === group.id}
+                    disabled={busy}
+                    className="w-full break-words rounded-lg border border-border px-3 py-2 text-left text-sm text-foreground transition hover:border-border-strong hover:bg-muted/50 aria-pressed:border-foreground aria-pressed:bg-muted aria-pressed:font-medium"
+                    onClick={() => select(group)}
+                  >
+                    {group.terms.join(' · ')}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {deletedGroups.length > 0 && (
-            <details>
-              <summary>최근 삭제한 그룹 ({deletedGroups.length})</summary>
-              <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto p-0.5">
+            <details className="group border-t border-border pt-3">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  size={14}
+                  aria-hidden="true"
+                  className="shrink-0 transition-transform group-open:rotate-90 motion-reduce:transition-none"
+                />
+                최근 삭제한 그룹 ({deletedGroups.length})
+              </summary>
+              <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto p-0.5">
                 {deletedGroups.map(group => (
                   <li key={group.id}>
                     <button
                       type="button"
-                      className="break-words text-left underline"
+                      className="w-full break-words rounded-md px-2.5 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground aria-pressed:bg-muted aria-pressed:font-medium aria-pressed:text-foreground"
                       disabled={busy}
                       aria-pressed={draft.group?.id === group.id}
                       onClick={() => select(group)}
@@ -360,20 +381,20 @@ export function SearchSynonymDictionary() {
               </ul>
             </details>
           )}
-        </div>
+        </AdminSectionBody>
       </AdminPanel>
 
-      <AdminPanel className="min-w-0 p-4 sm:p-5">
-        <div className="space-y-4">
-          <h2 className="text-lg font-semibold">{deleted ? '삭제한 그룹' : editorTitle}</h2>
+      <AdminPanel className="min-w-0">
+        <AdminSectionHeader title={deleted ? '삭제한 그룹' : editorTitle} />
+        <AdminSectionBody>
           {draft.group && !deleted && (
-            <p className="break-words text-sm text-muted-foreground">
-              저장된 표현 · {draft.group.terms.join(' · ')} (버전 {draft.group.version})
+            <p className="break-words rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+              저장됨 · <span className="text-foreground">{draft.group.terms.join(' · ')}</span> (v{draft.group.version})
             </p>
           )}
           {deleted && (
-            <p className="break-words text-sm text-muted-foreground">
-              삭제 전 표현 · {draft.group?.previousTerms?.join(' · ')}
+            <p className="break-words rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+              삭제 전 표현 · <span className="text-foreground">{draft.group?.previousTerms?.join(' · ')}</span>
             </p>
           )}
           {deleted && draft.recoveringDeletedGroup && (
@@ -383,10 +404,12 @@ export function SearchSynonymDictionary() {
             </>
           )}
           {!deleted && (
-            <form onSubmit={event => void saveDraft(event)} className="space-y-3">
+            <form onSubmit={event => void saveDraft(event)} className="space-y-4">
               {termsEditor}
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium">비교할 검색어 (한 줄에 하나, 최대 5개)</span>
+              <AdminField
+                label="비교할 검색어 (선택)"
+                help="한 줄에 하나씩 최대 5개까지 입력해 결과를 미리 비교할 수 있습니다."
+              >
                 <AdminTextarea
                   rows={3}
                   disabled={busy}
@@ -396,8 +419,8 @@ export function SearchSynonymDictionary() {
                     clearPreview();
                   }}
                 />
-              </label>
-              <div className="flex flex-wrap gap-2">
+              </AdminField>
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="contained"
@@ -415,7 +438,7 @@ export function SearchSynonymDictionary() {
           )}
 
           {draft.group && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
               {draft.group.previousTerms !== null && (
                 <Button
                   type="button"
@@ -458,7 +481,9 @@ export function SearchSynonymDictionary() {
             </p>
           </AdminConfirmDialog>
 
-          <output className={busy || notice ? 'block' : 'sr-only'}>
+          <output
+            className={busy ? 'block text-sm text-muted-foreground' : notice ? 'block text-sm text-success' : 'sr-only'}
+          >
             {busy ? '요청을 처리하고 있습니다.' : notice}
           </output>
           {(failure || loadError) && (
@@ -467,27 +492,27 @@ export function SearchSynonymDictionary() {
             </p>
           )}
           {(conflict || loadError) && (
-            <Button
-              type="button"
-              variant="contained"
-              color="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => void refresh()}
-            >
-              최신 사전 불러오기
-            </Button>
+            <div>
+              <Button
+                type="button"
+                variant="contained"
+                color="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void refresh()}
+              >
+                최신 사전 불러오기
+              </Button>
+            </div>
           )}
 
           {preview && (
-            <section className="space-y-3" aria-label="검색 결과 비교">
-              <p className="text-sm text-muted-foreground">
-                사전 {preview.baseRevision}번 개정을 기준으로 비교했습니다.
-              </p>
+            <section className="space-y-3 border-t border-border pt-4" aria-label="검색 결과 비교">
+              <p className="text-xs text-muted-foreground tabular-nums">사전 #{preview.baseRevision} 개정 기준 비교</p>
               {preview.comparisons.map(({ query, current, proposed }, index) => (
                 <section key={`${index}:${query}`} className="space-y-2">
-                  <h3 className="break-words font-semibold">{query}</h3>
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <h3 className="break-words text-sm font-semibold text-foreground">{query}</h3>
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <PreviewResults title="현재 사전" result={current} />
                     <PreviewResults title="미저장 제안" result={proposed} />
                   </div>
@@ -495,7 +520,7 @@ export function SearchSynonymDictionary() {
               ))}
             </section>
           )}
-        </div>
+        </AdminSectionBody>
       </AdminPanel>
     </div>
   );

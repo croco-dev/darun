@@ -1279,7 +1279,7 @@ export const ProductResearchSection = () => {
         </form>
 
         {jobId && (
-          <p className="text-xs text-dark-500">
+          <p className="rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs text-muted-foreground break-all">
             작업 ID: {jobId}
             {job?.status ? ` · 상태: ${job.status}` : ''}
             {job?.errorMessage ? ` · ${job.errorMessage}` : ''}
@@ -1633,7 +1633,7 @@ export const ProductResearchSection = () => {
                   />
                 </AdminField>
 
-                <AdminField label="로고 파일 (Cloudinary 고유 public_id로 업로드)">
+                <AdminField label="로고 파일">
                   <div className="flex flex-col gap-2">
                     <AdminInput
                       key={logoInputKey}
@@ -1651,16 +1651,18 @@ export const ProductResearchSection = () => {
                           width={48}
                           height={48}
                           alt="조사 로고 미리보기"
-                          className="h-12 w-12 rounded-lg border border-dark-200 bg-white object-contain p-1"
+                          className="h-12 w-12 rounded-lg border border-border bg-background object-contain p-1"
                         />
-                        <span className="text-xs text-dark-500">
+                        <span className="text-xs text-muted-foreground">
                           {logoSelection?.kind === 'file' ? logoSelection.fileName : '선택된 로고 미리보기'}
                         </span>
                       </div>
                     )}
-                    {uploadedLogoUrl && <span className="text-xs text-dark-500">업로드 완료: {uploadedLogoUrl}</span>}
+                    {uploadedLogoUrl && (
+                      <span className="break-all text-xs text-muted-foreground">업로드 완료: {uploadedLogoUrl}</span>
+                    )}
                     {logoSelection?.kind === 'missing-file' && (
-                      <output className="block text-sm text-dark-600">
+                      <output className="block text-xs text-warning">
                         선택했던 파일({logoSelection.fileName})은 복원할 수 없습니다. 로고 파일을 다시 선택해주세요.
                       </output>
                     )}
@@ -1681,24 +1683,26 @@ export const ProductResearchSection = () => {
                 </AdminField>
 
                 <AdminActions>
-                  <Button
-                    type="button"
-                    variant="contained"
-                    color="secondary"
-                    disabled={isMaterializing}
-                    onClick={() => {
-                      setLogoSelection(null);
-                      setUploadedLogoUrl(null);
-                      setReview(previous => ({ ...previous, logoUrl: '' }));
-                      if (logoPreviewUrl) {
-                        URL.revokeObjectURL(logoPreviewUrl);
-                        setLogoPreviewUrl(null);
-                      }
-                      setLogoInputKey(key => key + 1);
-                    }}
-                  >
-                    로고 선택 취소
-                  </Button>
+                  {(logoSelection || uploadedLogoUrl || review.logoUrl.trim()) && (
+                    <Button
+                      type="button"
+                      variant="contained"
+                      color="secondary"
+                      disabled={isMaterializing}
+                      onClick={() => {
+                        setLogoSelection(null);
+                        setUploadedLogoUrl(null);
+                        setReview(previous => ({ ...previous, logoUrl: '' }));
+                        if (logoPreviewUrl) {
+                          URL.revokeObjectURL(logoPreviewUrl);
+                          setLogoPreviewUrl(null);
+                        }
+                        setLogoInputKey(key => key + 1);
+                      }}
+                    >
+                      로고 선택 취소
+                    </Button>
+                  )}
                   {!materializedSlug && (
                     <Button
                       type="submit"

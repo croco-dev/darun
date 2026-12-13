@@ -11,7 +11,7 @@ import {
   type ProductTranslationReviewOnAdminQuery,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminConfirmDialog, AdminModal } from '@darun/ui-admin';
+import { AdminConfirmDialog, AdminField, AdminModal, AdminTextarea } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState } from 'react';
 
 gql`
@@ -147,16 +147,35 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
             >
               최신 번역 불러오기
             </Button>
-            {query.loading && <p role="status">번역을 불러오는 중입니다.</p>}
+            {query.loading && (
+              <p role="status" className="text-sm text-muted-foreground">
+                번역을 불러오는 중입니다.
+              </p>
+            )}
             {query.error && (
               <p role="alert" className="text-sm text-destructive">
                 번역을 불러오지 못했습니다.
               </p>
             )}
             {query.data?.adminProductTranslationReview[0]?.publishedOrigin === null && (
-              <p className="text-sm">현재 공개된 영어 페이지가 없습니다.</p>
+              <p className="rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground">
+                현재 공개된 영어 페이지가 없습니다.
+              </p>
             )}
-            {notification && <p role={notification.kind === 'success' ? 'status' : 'alert'}>{notification.message}</p>}
+            {notification && (
+              <p
+                role={notification.kind === 'success' ? 'status' : 'alert'}
+                className={`text-sm ${
+                  notification.kind === 'success'
+                    ? 'text-success'
+                    : notification.kind === 'conflict'
+                      ? 'text-warning'
+                      : 'text-destructive'
+                }`}
+              >
+                {notification.message}
+              </p>
+            )}
             {query.data?.adminProductTranslationReview.map(field => {
               const label = fieldNames[field.field] ?? field.field;
               const edit = draft?.field === field.field ? draft : undefined;
@@ -171,76 +190,69 @@ export function ProductTranslationReview({ productId }: { productId: string }) {
                   : null;
               const disabled = busy || query.loading || Boolean(query.error);
               return (
-                <section
-                  key={field.field}
-                  aria-label={label}
-                  className="space-y-2 rounded-md border border-dark-200 p-3"
-                >
-                  <h3 className="text-sm font-medium">{label}</h3>
-                  <dl className="grid min-w-0 gap-3 text-sm md:grid-cols-2">
-                    <div className="min-w-0">
-                      <dt className="font-medium">한국어 원문</dt>
-                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{field.source || '없음'}</dd>
+                <section key={field.field} aria-label={label} className="space-y-3 rounded-xl border border-border p-4">
+                  <h3 className="text-sm font-semibold text-foreground">{label}</h3>
+                  <dl className="grid min-w-0 gap-2.5 text-sm md:grid-cols-2">
+                    <div className="min-w-0 rounded-lg bg-muted/60 p-3">
+                      <dt className="text-xs font-medium text-muted-foreground">한국어 원문</dt>
+                      <dd className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-foreground">
+                        {field.source || '없음'}
+                      </dd>
                     </div>
-                    <div className="min-w-0">
-                      <dt className="font-medium">
+                    <div className="min-w-0 rounded-lg bg-muted/60 p-3">
+                      <dt className="text-xs font-medium text-muted-foreground">
                         자동 번역{field.machineValue ? ` · ${versionNames[field.machineStatus]}` : ''}
                       </dt>
-                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                      <dd className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-foreground">
                         {field.machineValue || '없음'}
                       </dd>
                     </div>
-                    <div className="min-w-0">
-                      <dt className="font-medium">
+                    <div className="min-w-0 rounded-lg bg-muted/60 p-3">
+                      <dt className="text-xs font-medium text-muted-foreground">
                         수동 교정{field.manualValue ? ` · ${versionNames[field.manualStatus]}` : ''}
                       </dt>
-                      <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                      <dd className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-foreground">
                         {field.manualValue || '없음'}
                       </dd>
                     </div>
                     {field.publishedOrigin && (
-                      <div className="min-w-0">
-                        <dt className="font-medium">영어 페이지 적용값 · {originNames[field.publishedOrigin]}</dt>
-                        <dd className="max-h-40 overflow-auto whitespace-pre-wrap break-all">
+                      <div className="min-w-0 rounded-lg border border-border bg-background p-3">
+                        <dt className="text-xs font-medium text-muted-foreground">
+                          영어 페이지 적용값 · {originNames[field.publishedOrigin]}
+                        </dt>
+                        <dd className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-foreground">
                           {field.publishedValue || '없음'}
                         </dd>
-                        {field.fallbackReason && <dd>{fallbackReasons[field.fallbackReason]}</dd>}
+                        {field.fallbackReason && (
+                          <dd className="mt-1 text-xs text-warning">{fallbackReasons[field.fallbackReason]}</dd>
+                        )}
                       </div>
                     )}
                   </dl>
                   {edit ? (
                     <form
-                      className="space-y-2"
+                      className="space-y-3 border-t border-border pt-3"
                       onSubmit={event => {
                         event.preventDefault();
                         void update(field, edit);
                       }}
                     >
-                      <label className="block text-sm font-medium" htmlFor={editorId}>
-                        {label} 영어 교정문
-                      </label>
-                      {field.field === 'description' && (
-                        <p className="text-sm text-dark-600" id={`${editorId}-hint`}>
-                          원문의 본문 서식과 링크를 유지해 주세요.
-                        </p>
-                      )}
-                      {lengthError && (
-                        <p className="text-sm text-destructive" id={`${editorId}-hint`} role="alert">
-                          {lengthError}
-                        </p>
-                      )}
-                      <textarea
-                        className="block w-full rounded-md border border-dark-300 bg-white p-2 text-sm"
-                        ref={editor}
-                        id={editorId}
-                        aria-describedby={field.field === 'description' || lengthError ? `${editorId}-hint` : undefined}
-                        aria-invalid={Boolean(lengthError)}
-                        rows={field.field === 'description' ? 7 : 2}
-                        maxLength={100_000}
-                        disabled={busy}
-                        value={edit.value}
-                        onChange={event => setDraft({ ...edit, value: event.target.value })}
-                      />
+                      <AdminField
+                        label={`${label} 영어 교정문`}
+                        htmlFor={editorId}
+                        help={field.field === 'description' ? '원문의 본문 서식과 링크를 유지해 주세요.' : undefined}
+                        error={lengthError}
+                      >
+                        <AdminTextarea
+                          ref={editor}
+                          id={editorId}
+                          rows={field.field === 'description' ? 7 : 2}
+                          maxLength={100_000}
+                          disabled={busy}
+                          value={edit.value}
+                          onChange={event => setDraft({ ...edit, value: event.target.value })}
+                        />
+                      </AdminField>
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="submit"

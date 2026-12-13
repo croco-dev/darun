@@ -23,10 +23,13 @@ import {
 } from '@darun/provider-graphql';
 import { ArrowDown, ArrowUp, Button, ImageOff, Pencil, Plus } from '@darun/ui';
 import {
+  AdminActions,
   AdminConfirmDialog,
   AdminErrorState,
+  AdminField,
   AdminInput,
   AdminLoadingState,
+  AdminModal,
   AdminMoreMenu,
   AdminMoreMenuItem,
   AdminSectionBody,
@@ -302,11 +305,13 @@ function ScreenshotMetadataEditor({
   screenshot,
   currentUiElements,
   refreshScreenshots,
+  onSavingChange,
   onClose,
 }: {
   screenshot: ScreenshotCardFields;
   currentUiElements: VisualUiElement[];
   refreshScreenshots: () => Promise<unknown>;
+  onSavingChange: (saving: boolean) => void;
   onClose: () => void;
 }) {
   const [initialDraft] = useState<ScreenshotMetadataDraft>(() => {
@@ -393,6 +398,7 @@ function ScreenshotMetadataEditor({
       return;
     }
     setIsSaving(true);
+    onSavingChange(true);
     try {
       const captureChanges: Partial<Record<ScreenshotCaptureField, string | null>> = {};
       for (const { name } of SCREENSHOT_CAPTURE_FIELDS) {
@@ -418,128 +424,150 @@ function ScreenshotMetadataEditor({
       );
       if (result.data?.updateProductScreenshot?.screenshot) {
         notifications.show({ message: '메타데이터가 저장되었습니다.', color: 'teal' });
+        onSavingChange(false);
         onClose();
       }
     } catch {
       // Handled by onError; draft stays in local state so input is preserved.
     } finally {
       setIsSaving(false);
+      onSavingChange(false);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="mt-2 flex flex-col gap-2 px-1 pb-1">
-      <label className="flex flex-col gap-1 text-2xs font-semibold text-dark-600">
-        이미지 alt
-        <input
-          value={draft.imageAlt}
-          onChange={event => {
-            const value = event.currentTarget.value;
-            setDraft(previous => ({
-              ...previous,
-              imageAlt: value,
-            }));
-          }}
-          disabled={isSaving}
-          maxLength={100}
-          className="h-9 rounded-lg border border-dark-200 bg-white px-2.5 text-xs font-normal text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/50 p-2.5">
+        <img
+          src={screenshot.imageUrl}
+          alt=""
+          aria-hidden="true"
+          className="h-16 w-24 shrink-0 rounded-md border border-border bg-background object-contain"
         />
-      </label>
-      <label className="flex flex-col gap-1 text-2xs font-semibold text-dark-600">
-        제목
-        <input
-          value={draft.title}
-          onChange={event => {
-            const value = event.currentTarget.value;
-            setDraft(previous => ({
-              ...previous,
-              title: value,
-            }));
-          }}
-          disabled={isSaving}
-          maxLength={100}
-          placeholder="ex) 회원가입 화면"
-          className="h-9 rounded-lg border border-dark-200 bg-white px-2.5 text-xs font-normal text-dark-900 focus:outline-none focus:ring-2 focus:ring-dark-900/60"
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-2xs font-semibold text-dark-600">
-        플랫폼
-        <AdminSelect
-          value={draft.platform}
-          onChange={event => {
-            const value = event.currentTarget.value;
-            setDraft(previous => ({
-              ...previous,
-              platform: selectOptionValue(PLATFORM_SELECT_OPTIONS, value),
-            }));
-          }}
-          disabled={isSaving}
-        >
-          {PLATFORM_SELECT_OPTIONS.map(option => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </AdminSelect>
-      </label>
-      <label className="flex flex-col gap-1 text-2xs font-semibold text-dark-600">
-        화면 유형
-        <AdminSelect
-          value={draft.screenType}
-          onChange={event => {
-            const value = event.currentTarget.value;
-            setDraft(previous => ({
-              ...previous,
-              screenType: selectOptionValue(SCREEN_TYPE_SELECT_OPTIONS, value),
-            }));
-          }}
-          disabled={isSaving}
-        >
-          {SCREEN_TYPE_SELECT_OPTIONS.map(option => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </AdminSelect>
-      </label>
-      {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
-        <label key={name} className="flex min-w-0 flex-col gap-1 text-2xs font-semibold text-dark-600">
-          {label} (선택)
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-foreground">{draft.title || draft.imageAlt || '스크린샷'}</p>
+          <p className="text-xs text-muted-foreground">메타데이터와 UI 요소 태그를 수정합니다.</p>
+        </div>
+      </div>
+
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        <AdminField label="이미지 alt">
           <AdminInput
-            name={name}
-            className="min-w-0 text-xs font-normal"
-            disabled={isSaving}
-            value={draft[name]}
+            value={draft.imageAlt}
             onChange={event => {
               const value = event.currentTarget.value;
-              setDraft(previous => ({ ...previous, [name]: value }));
+              setDraft(previous => ({
+                ...previous,
+                imageAlt: value,
+              }));
             }}
-            {...input}
+            disabled={isSaving}
+            maxLength={100}
           />
-        </label>
-      ))}
-      <fieldset disabled={isSaving} aria-describedby={uiElementCountId} className="@container min-w-0">
-        <legend className="text-2xs font-semibold text-dark-600">UI 요소</legend>
-        <div className="flex flex-wrap items-center justify-between gap-x-2">
-          <output id={uiElementCountId} className="block text-2xs text-dark-600">
+        </AdminField>
+        <AdminField label="제목">
+          <AdminInput
+            value={draft.title}
+            onChange={event => {
+              const value = event.currentTarget.value;
+              setDraft(previous => ({
+                ...previous,
+                title: value,
+              }));
+            }}
+            disabled={isSaving}
+            maxLength={100}
+            placeholder="예: 회원가입 화면"
+          />
+        </AdminField>
+        <AdminField label="플랫폼">
+          <AdminSelect
+            value={draft.platform}
+            onChange={event => {
+              const value = event.currentTarget.value;
+              setDraft(previous => ({
+                ...previous,
+                platform: selectOptionValue(PLATFORM_SELECT_OPTIONS, value),
+              }));
+            }}
+            disabled={isSaving}
+          >
+            {PLATFORM_SELECT_OPTIONS.map(option => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </AdminSelect>
+        </AdminField>
+        <AdminField label="화면 유형">
+          <AdminSelect
+            value={draft.screenType}
+            onChange={event => {
+              const value = event.currentTarget.value;
+              setDraft(previous => ({
+                ...previous,
+                screenType: selectOptionValue(SCREEN_TYPE_SELECT_OPTIONS, value),
+              }));
+            }}
+            disabled={isSaving}
+          >
+            {SCREEN_TYPE_SELECT_OPTIONS.map(option => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </AdminSelect>
+        </AdminField>
+      </div>
+
+      <div className="grid gap-3.5 sm:grid-cols-3">
+        {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
+          <AdminField key={name} label={`${label} (선택)`}>
+            <AdminInput
+              name={name}
+              className="min-w-0"
+              disabled={isSaving}
+              value={draft[name]}
+              onChange={event => {
+                const value = event.currentTarget.value;
+                setDraft(previous => ({ ...previous, [name]: value }));
+              }}
+              {...input}
+            />
+          </AdminField>
+        ))}
+      </div>
+
+      <fieldset
+        disabled={isSaving}
+        aria-describedby={uiElementCountId}
+        className="min-w-0 space-y-2 border-t border-border pt-3"
+      >
+        <legend className="text-sm font-medium text-foreground">UI 요소</legend>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <output id={uiElementCountId} className="text-xs tabular-nums text-muted-foreground">
             {uiElements.length}개 선택 · 최대 {VISUAL_UI_ELEMENTS_MAX_COUNT}개
           </output>
           <button
             type="button"
             onClick={() => setEditedUiElements([])}
             disabled={uiElements.length === 0}
-            className="min-h-8 max-w-full rounded px-1 text-2xs font-medium text-dark-700 underline [overflow-wrap:anywhere] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+            className="rounded px-1.5 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground underline disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           >
             전체 해제
           </button>
         </div>
-        <div className="grid grid-cols-1 gap-x-2 @min-[14rem]:grid-cols-2">
+        <div className="flex flex-wrap gap-1.5">
           {VISUAL_UI_ELEMENTS.map(value => {
             const checked = uiElements.includes(value);
             return (
               <label
                 key={value}
-                className="flex min-h-8 items-center gap-1.5 text-2xs text-dark-700 has-disabled:opacity-50"
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition has-disabled:cursor-not-allowed has-disabled:opacity-45 ${
+                  checked
+                    ? 'border-foreground bg-muted font-medium text-foreground'
+                    : 'border-border bg-background text-muted-foreground hover:border-border-strong hover:text-foreground'
+                }`}
               >
                 <input
                   type="checkbox"
@@ -554,22 +582,23 @@ function ScreenshotMetadataEditor({
                       return current.length < VISUAL_UI_ELEMENTS_MAX_COUNT ? [...current, value] : previous;
                     });
                   }}
-                  className="shrink-0 accent-dark-900 focus-visible:outline-offset-2"
+                  className="shrink-0 accent-foreground focus-visible:outline-offset-2"
                 />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{UI_ELEMENT_LABELS[value]}</span>
+                <span>{UI_ELEMENT_LABELS[value]}</span>
               </label>
             );
           })}
         </div>
       </fieldset>
-      <div className="flex items-center gap-2">
+
+      <AdminActions className="border-t border-border pt-3">
+        <Button type="button" size="sm" variant="contained" color="secondary" onClick={onClose} disabled={isSaving}>
+          취소
+        </Button>
         <Button type="submit" size="sm" variant="contained" color="primary" disabled={isSubmitDisabled}>
           {isSaving ? '저장 중...' : '저장'}
         </Button>
-        <Button type="button" size="sm" variant="text" color="primary" onClick={onClose} disabled={isSaving}>
-          취소
-        </Button>
-      </div>
+      </AdminActions>
     </form>
   );
 }
@@ -582,6 +611,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
   if (pendingDelete && pendingDelete.slug !== slug) setPendingDelete(null);
   const pendingDeleteId = pendingDelete?.id ?? null;
   const [editing, setEditing] = useState<ScreenshotEdit | null>(null);
+  const [savingMetadataId, setSavingMetadataId] = useState<string | null>(null);
   const activeEdit = editing?.slug === slug ? editing : null;
   const editingId = activeEdit?.id;
   const [replacement, setReplacement] = useState<{ id: string; productId: string; slug: string } | null>(null);
@@ -1048,12 +1078,28 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                     </div>
                   )}
                   {editor && currentRows.has(screenshot.id) && (
-                    <ScreenshotMetadataEditor
-                      screenshot={editor}
-                      currentUiElements={screenshot.uiElements}
-                      refreshScreenshots={() => refreshScreenshots(true)}
-                      onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
-                    />
+                    <AdminModal
+                      opened
+                      onClose={() => {
+                        if (savingMetadataId === screenshot.id) return;
+                        setEditing(current => (current?.snapshot === editor ? null : current));
+                      }}
+                      title="스크린샷 메타데이터 수정"
+                      maxWidth="max-w-2xl"
+                    >
+                      <ScreenshotMetadataEditor
+                        key={screenshot.id}
+                        screenshot={editor}
+                        currentUiElements={screenshot.uiElements}
+                        refreshScreenshots={() => refreshScreenshots(true)}
+                        onSavingChange={saving =>
+                          setSavingMetadataId(current =>
+                            saving ? screenshot.id : current === screenshot.id ? null : current
+                          )
+                        }
+                        onClose={() => setEditing(current => (current?.snapshot === editor ? null : current))}
+                      />
+                    </AdminModal>
                   )}
                 </li>
               );

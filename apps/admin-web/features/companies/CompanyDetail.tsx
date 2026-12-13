@@ -159,9 +159,9 @@ function formValues(company: CompanyValues): Fields {
 
 function CompanyChanges({ before, after }: { before: CompanyValues; after: CompanyValues }) {
   const changes = fields.filter(field => before[field] !== after[field]);
-  if (changes.length === 0) return <p>변경된 항목이 없습니다.</p>;
+  if (changes.length === 0) return <p className="text-muted-foreground">변경된 항목이 없습니다.</p>;
   return (
-    <dl className="space-y-2">
+    <dl className="space-y-2 text-xs">
       {changes.map(field => {
         const current = before[field] ?? '';
         const next = after[field] ?? '';
@@ -170,10 +170,10 @@ function CompanyChanges({ before, after }: { before: CompanyValues; after: Compa
             ? formatCalendarDate
             : (value: string) => value || '—';
         return (
-          <div key={field} className="rounded border border-dark-200 p-3 break-words">
-            <dt className="font-medium">{labels[field]}</dt>
-            <dd>변경 전 {format(current)}</dd>
-            <dd>변경 후 {format(next)}</dd>
+          <div key={field} className="rounded-lg border border-border bg-background p-2.5 break-words space-y-0.5">
+            <dt className="font-semibold text-foreground">{labels[field]}</dt>
+            <dd className="text-muted-foreground">변경 전 {format(current)}</dd>
+            <dd className="font-medium text-foreground">변경 후 {format(next)}</dd>
           </div>
         );
       })}
@@ -210,39 +210,45 @@ export function CompanyDetail({ id }: { id: string }) {
   const receipt = merged ?? mergeState.data?.adminCompanyMergeReceipt;
   const mergeStateError = mergeState.error && !getMissingGraphQLFields(mergeState.error, 'Query', mergeReceiptFields);
   return (
-    <div className="grid max-w-3xl gap-4">
-      {receipt ? (
-        <CompanyMergeHistory receipt={receipt} />
-      ) : (
-        <>
-          <CompanyCorrectionForm
-            detail={result.adminCompanyDetail}
-            refresh={async () => (await refetch()).data?.adminCompanyDetail}
-          />
-          {mergeState.data && !mergeState.error && <CompanyMergePanel sourceId={id} onMerged={setMerged} />}
-          {mergeStateError && (
-            <AdminPanel className="space-y-2 p-4">
-              <p role="alert" className="text-sm text-destructive">
-                회사 통합 정보를 불러오지 못했습니다.
-              </p>
-              <Button
-                variant="contained"
-                color="secondary"
-                type="button"
-                disabled={mergeState.loading}
-                onClick={() => void mergeState.refetch().catch(() => {})}
-              >
-                통합 정보 다시 확인
-              </Button>
-            </AdminPanel>
-          )}
-        </>
-      )}
-      <CompanyCorrectionHistory
-        key={result.adminCompanyDetail.company.id}
-        companyId={result.adminCompanyDetail.company.id}
-        corrections={result.adminCompanyDetail.corrections}
-      />
+    <div className="grid max-w-6xl items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid min-w-0 gap-5">
+        {receipt ? (
+          <CompanyMergeHistory receipt={receipt} />
+        ) : (
+          <>
+            <CompanyCorrectionForm
+              detail={result.adminCompanyDetail}
+              refresh={async () => (await refetch()).data?.adminCompanyDetail}
+            />
+            {mergeState.data && !mergeState.error && <CompanyMergePanel sourceId={id} onMerged={setMerged} />}
+            {mergeStateError && (
+              <AdminPanel className="space-y-2 p-4">
+                <p role="alert" className="text-sm text-destructive">
+                  회사 통합 정보를 불러오지 못했습니다.
+                </p>
+                <Button
+                  variant="contained"
+                  color="secondary"
+                  size="sm"
+                  type="button"
+                  disabled={mergeState.loading}
+                  onClick={() => void mergeState.refetch().catch(() => {})}
+                >
+                  통합 정보 다시 확인
+                </Button>
+              </AdminPanel>
+            )}
+          </>
+        )}
+      </div>
+      <aside className="grid min-w-0 gap-5">
+        {!receipt && <CompanyLinkedProductsCard linkedProducts={result.adminCompanyDetail.linkedProducts} />}
+        <CompanyCorrectionHistory
+          key={result.adminCompanyDetail.company.id}
+          companyId={result.adminCompanyDetail.company.id}
+          corrections={result.adminCompanyDetail.corrections}
+        />
+      </aside>
     </div>
   );
 }
@@ -450,17 +456,19 @@ function CompanyCorrectionForm({
                 </AdminField>
               </div>
             </fieldset>
-            <section className="grid gap-2 rounded-lg bg-muted px-4 py-3 text-sm">
-              <h3 className="font-semibold text-foreground">공개 정보 변경 미리보기</h3>
-              <CompanyChanges before={before} after={after} />
-            </section>
+            {changed && (
+              <section className="grid gap-2 rounded-lg border border-border bg-muted/60 px-4 py-3 text-sm">
+                <h3 className="text-xs font-semibold text-foreground">공개 정보 변경 미리보기</h3>
+                <CompanyChanges before={before} after={after} />
+              </section>
+            )}
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             )}
             {visibilityUnavailable && (
-              <p role="alert" className="text-sm">
+              <p role="alert" className="text-sm text-warning">
                 {visibilityUnavailableMessage}
               </p>
             )}
@@ -493,29 +501,37 @@ function CompanyCorrectionForm({
           </form>
         </AdminSectionBody>
       </AdminPanel>
-      <AdminPanel>
-        <AdminSectionHeader title={`연결된 서비스 ${detail.linkedProducts.length}개`} />
-        <AdminSectionBody>
-          {detail.linkedProducts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">연결된 서비스가 없습니다.</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {detail.linkedProducts.map(product => (
-                <li key={product.id} className="flex flex-wrap items-center justify-between gap-x-3 py-2 text-sm">
-                  <Link
-                    className="break-all font-medium text-foreground underline-offset-2 hover:underline"
-                    href={`/products/${encodeURIComponent(product.slug)}`}
-                  >
-                    {product.name}
-                  </Link>
-                  <span className="text-muted-foreground">{linkedProductVisibilityLabel(product)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </AdminSectionBody>
-      </AdminPanel>
     </div>
+  );
+}
+
+function CompanyLinkedProductsCard({ linkedProducts }: { linkedProducts: Detail['linkedProducts'] }) {
+  return (
+    <AdminPanel>
+      <AdminSectionHeader title={`연결된 서비스 ${linkedProducts.length}개`} />
+      <AdminSectionBody>
+        {linkedProducts.length === 0 ? (
+          <p className="text-sm text-muted-foreground">연결된 서비스가 없습니다.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {linkedProducts.map(product => (
+              <li
+                key={product.id}
+                className="flex flex-wrap items-center justify-between gap-x-3 py-2 text-sm first:pt-0 last:pb-0"
+              >
+                <Link
+                  className="break-all font-medium text-foreground underline-offset-2 hover:underline"
+                  href={`/products/${encodeURIComponent(product.slug)}`}
+                >
+                  {product.name}
+                </Link>
+                <span className="text-xs text-muted-foreground">{linkedProductVisibilityLabel(product)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </AdminSectionBody>
+    </AdminPanel>
   );
 }
 
@@ -606,17 +622,26 @@ function CompanyCorrectionHistory({
         {records.length === 0 ? (
           <p className="text-sm text-muted-foreground">정정 이력이 없습니다.</p>
         ) : (
-          <ol className="space-y-4" aria-busy={loading}>
+          <ol className="divide-y divide-border" aria-busy={loading}>
             {records.map(correction => (
-              <li key={correction.version} className="space-y-2 border-t border-dark-200 pt-3">
-                <p className="font-medium">
-                  {formatDate(correction.correctedAt)} · {timeFormatter.format(new Date(correction.correctedAt))}
-                </p>
-                <p className="break-all text-sm">관리자 {correction.actorId}</p>
+              <li key={correction.version} className="space-y-2 py-3.5 first:pt-0 last:pb-0">
+                <div>
+                  <p className="text-xs font-semibold tabular-nums text-foreground">
+                    {formatDate(correction.correctedAt)} · {timeFormatter.format(new Date(correction.correctedAt))}
+                  </p>
+                  <p className="break-all text-xs text-muted-foreground">관리자 {correction.actorId}</p>
+                </div>
                 <CompanyChanges before={correction.previous} after={correction.current} />
-                {correction.memo && <p className="break-words whitespace-pre-wrap">{correction.memo}</p>}
+                {correction.memo && (
+                  <p className="break-words whitespace-pre-wrap text-xs text-foreground">{correction.memo}</p>
+                )}
                 {correction.referenceUrl && (
-                  <a className="break-all underline" href={correction.referenceUrl} rel="noreferrer">
+                  <a
+                    className="inline-block break-all text-xs text-info underline-offset-2 hover:underline"
+                    href={correction.referenceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     정정 근거
                   </a>
                 )}

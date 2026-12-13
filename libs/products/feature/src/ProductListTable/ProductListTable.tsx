@@ -58,7 +58,7 @@ export function ProductListTable() {
         <table className="w-full table-fixed border-collapse" aria-label="서비스 목록">
           <thead>
             <tr className="border-b border-border">
-              <th scope="col" className={headerCell}>
+              <th scope="col" className={cn(headerCell, 'md:w-[34%]')}>
                 서비스
               </th>
               <th scope="col" className={cn(headerCell, 'hidden md:table-cell')}>
@@ -104,8 +104,8 @@ export function ProductListTable() {
                   </Link>
                 </td>
                 <td className="hidden px-4 py-2.5 text-sm text-muted-foreground md:table-cell">
-                  <div className="truncate" title={product.summary}>
-                    {product.summary}
+                  <div className="truncate" title={product.summary || undefined}>
+                    {product.summary || '—'}
                   </div>
                 </td>
                 <td className="hidden px-4 py-2.5 lg:table-cell">

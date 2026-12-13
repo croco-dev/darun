@@ -28,11 +28,11 @@ export function PageShell({ title, description, leading, rightSide, children, on
   );
 
   const backButtonClasses =
-    'inline-flex shrink-0 min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-2 text-dark-600 hover:bg-dark-100 hover:text-dark-900 transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40';
+    'inline-flex shrink-0 min-h-[36px] min-w-[36px] items-center justify-center rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40';
 
   return (
-    <div className="w-full p-5">
-      <div className="mb-5 flex min-h-10.5 flex-wrap items-center justify-between gap-4">
+    <div className="w-full p-5 sm:p-6 lg:px-8">
+      <div className="mb-6 flex min-h-10.5 flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           {backHref ? (
             <Link href={backHref} className={backButtonClasses} aria-label="뒤로가기">

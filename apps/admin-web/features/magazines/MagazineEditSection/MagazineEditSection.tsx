@@ -15,7 +15,7 @@ import {
   PublishMagazineOnAdminEditorDocument,
   type MagazineOnAdminEditorQuery,
 } from '@darun/provider-graphql';
-import { Button, Chip } from '@darun/ui';
+import { Button, Chip, ExternalLink } from '@darun/ui';
 import {
   AdminActions,
   AdminConfirmDialog,
@@ -359,14 +359,19 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Chip color={publishedAt ? 'success' : 'filledGray'}>{publishedAt ? '발행됨' : '초안(미발행)'}</Chip>
         {publishedAt && (
-          <a
+          <Button
+            as="a"
             href={`https://darun.io/ko/magazines/${encodeURIComponent(magazine.slug)}`}
             target="_blank"
             rel="noreferrer noopener"
-            className="text-sm underline"
+            variant="text"
+            color="secondary"
+            size="sm"
+            className="inline-flex items-center gap-1.5"
           >
-            공개 글 보기
-          </a>
+            <span>공개 글 보기</span>
+            <ExternalLink size={14} aria-hidden="true" />
+          </Button>
         )}
       </div>
       <AdminField label="글 제목" error={showFieldErrors && fieldErrors.title}>
@@ -507,7 +512,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         </p>
       )}
       {conflict && (
-        <section aria-label="저장 충돌 확인" className="flex min-w-0 flex-col gap-3 rounded border border-border p-4">
+        <section
+          aria-label="저장 충돌 확인"
+          className="flex min-w-0 flex-col gap-3 rounded-xl border border-warning-border bg-warning-subtle/40 p-4"
+        >
           <p className="text-sm">다른 곳에서 저장한 내용과 내 초안을 확인한 뒤 기준을 선택해주세요.</p>
           <Button
             variant="contained"

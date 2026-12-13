@@ -412,21 +412,26 @@ export function LlmJobListSection() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {/* Header controls: Job Types + Status Filters + Refresh */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-dark-200 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Job Type Selector */}
-          <div className="flex items-center gap-1 bg-surface-100 p-1 rounded-lg border border-dark-150">
+          <div
+            role="group"
+            aria-label="작업 유형 필터"
+            className="flex flex-wrap gap-0.5 rounded-lg border border-border-strong bg-background p-0.75"
+          >
             {JOB_TYPE_FILTERS.map(typeFilter => {
               const isActive = jobTypeFilter === typeFilter.value;
               return (
                 <button
                   key={typeFilter.value}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => setJobTypeFilter(typeFilter.value)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer select-none motion-reduce:transform-none ${
-                    isActive ? 'bg-white text-dark-900 shadow-xs' : 'text-dark-500 hover:text-dark-800'
+                  className={`inline-flex min-h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium transition-colors select-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
+                    isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {typeFilter.label}
@@ -435,21 +440,22 @@ export function LlmJobListSection() {
             })}
           </div>
 
-          <div className="h-4 w-px bg-dark-200 hidden sm:block" />
-
           {/* Status Filters */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="작업 상태 필터"
+            className="flex flex-wrap gap-0.5 rounded-lg border border-border-strong bg-background p-0.75"
+          >
             {STATUS_FILTERS.map(filter => {
               const isActive = statusFilter === filter.value;
               return (
                 <button
                   key={filter.value}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => setStatusFilter(filter.value)}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium transition cursor-pointer select-none motion-reduce:transform-none ${
-                    isActive
-                      ? 'bg-dark-900 text-white font-semibold shadow-xs'
-                      : 'text-dark-600 hover:bg-surface-100 hover:text-dark-900'
+                  className={`inline-flex min-h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium transition-colors select-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
+                    isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {filter.label}
@@ -468,10 +474,11 @@ export function LlmJobListSection() {
           )}
           <Button
             type="button"
-            variant="base"
+            variant="contained"
             color="secondary"
+            size="sm"
             onClick={() => void refetchAll()}
-            className="flex items-center gap-1.5 py-1.5 px-3 text-xs motion-reduce:transform-none"
+            className="inline-flex items-center gap-1.5 motion-reduce:transform-none"
           >
             <RefreshCw
               size={13}
@@ -484,20 +491,22 @@ export function LlmJobListSection() {
       </div>
 
       {Boolean(queryError) && jobs.length > 0 && (
-        <AdminErrorState
-          title="일부 작업 목록을 조회하지 못했습니다."
-          error={queryError}
-          action={
-            <Button type="button" onClick={() => void refetchAll()} variant="contained" color="primary">
-              <span className="whitespace-nowrap">다시 시도</span>
-            </Button>
-          }
-        />
+        <AdminPanel>
+          <AdminErrorState
+            title="일부 작업 목록을 조회하지 못했습니다."
+            error={queryError}
+            action={
+              <Button type="button" onClick={() => void refetchAll()} variant="contained" color="secondary" size="sm">
+                <span className="whitespace-nowrap">다시 시도</span>
+              </Button>
+            }
+          />
+        </AdminPanel>
       )}
 
       {/* Jobs table */}
       {jobs.length === 0 ? (
-        <AdminPanel className="p-12">
+        <AdminPanel className="p-8">
           <AdminEmptyState
             title="등록된 LLM 작업이 없습니다."
             description={
@@ -510,60 +519,60 @@ export function LlmJobListSection() {
       ) : (
         <AdminPanel className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse table-fixed">
+            <table className="w-full min-w-[920px] border-collapse table-fixed">
               <thead>
-                <tr>
+                <tr className="border-b border-border">
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-24 whitespace-nowrap"
+                    className="w-28 whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                   >
                     작업 ID
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-36 whitespace-nowrap"
+                    className="w-36 whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                   >
                     작업 유형
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-36 whitespace-nowrap"
+                    className="w-36 whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                   >
                     대상 엔티티
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-28 whitespace-nowrap"
+                    className="w-24 whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                   >
                     상태
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-44 whitespace-nowrap"
+                    className="w-44 whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                   >
                     LLM 모델
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground min-w-[200px] whitespace-nowrap"
+                    className="whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                   >
                     메시지 / 에러
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-36 whitespace-nowrap"
+                    className="w-36 whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted-foreground"
                   >
                     요청 일시
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-border px-4 py-2.5 text-left text-xs font-medium text-muted-foreground w-24 whitespace-nowrap"
+                    className="w-20 whitespace-nowrap px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
                   >
-                    소요 시간
+                    소요
                   </th>
                   <th
                     scope="col"
-                    className="border-b border-dark-200 px-4 py-3 text-center text-xs font-semibold text-dark-700 w-24 whitespace-nowrap"
+                    className="w-24 whitespace-nowrap px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
                   >
                     액션
                   </th>
@@ -580,13 +589,13 @@ export function LlmJobListSection() {
                       className="border-b border-border transition-colors last:border-b-0 hover:bg-muted/60"
                     >
                       {/* ID */}
-                      <td className="px-4 py-3 text-xs font-mono text-dark-800 tabular-nums">
+                      <td className="px-4 py-2.5 text-xs font-mono text-foreground tabular-nums">
                         <div className="flex items-center gap-1" title={job.id}>
                           <span>{job.id.slice(0, 8)}</span>
                           <button
                             type="button"
                             onClick={() => copyToClipboard(job.id, '작업 ID가')}
-                            className="rounded p-1 text-dark-400 hover:text-dark-700 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+                            className="rounded p-1 text-muted-foreground hover:text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                             title="전체 ID 복사"
                             aria-label="작업 ID 복사"
                           >
@@ -596,20 +605,18 @@ export function LlmJobListSection() {
                       </td>
 
                       {/* Type */}
-                      <td className="px-4 py-3 text-xs text-dark-800 font-medium">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate">{job.jobTypeLabel}</span>
-                        </div>
+                      <td className="px-4 py-2.5 text-xs font-medium text-foreground">
+                        <span className="block truncate">{job.jobTypeLabel}</span>
                       </td>
 
                       {/* Entity ID */}
-                      <td className="px-4 py-3 text-xs font-mono text-dark-600 truncate">
+                      <td className="px-4 py-2.5 text-xs font-mono text-muted-foreground truncate">
                         <div className="flex items-center gap-1" title={`${job.entityType}: ${job.entityId}`}>
                           <span className="truncate">{job.entityId}</span>
                           <button
                             type="button"
                             onClick={() => copyToClipboard(job.entityId, '엔티티 ID가')}
-                            className="text-dark-400 hover:text-dark-700 transition shrink-0"
+                            className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                             title="엔티티 ID 복사"
                             aria-label="엔티티 ID 복사"
                           >
@@ -619,26 +626,29 @@ export function LlmJobListSection() {
                       </td>
 
                       {/* Status */}
-                      <td className="px-4 py-3 text-xs">
+                      <td className="px-4 py-2.5 text-xs">
                         <StatusBadge status={job.status} />
                       </td>
 
                       {/* LLM Model */}
-                      <td className="px-4 py-3 text-xs font-mono text-dark-600 truncate" title={job.model ?? undefined}>
-                        <span className="truncate">{job.model || '-'}</span>
+                      <td
+                        className="px-4 py-2.5 text-xs font-mono text-muted-foreground truncate"
+                        title={job.model ?? undefined}
+                      >
+                        <span className="truncate">{job.model || '—'}</span>
                       </td>
 
                       {/* Message / Error */}
-                      <td className="px-4 py-3 text-xs">
+                      <td className="px-4 py-2.5 text-xs">
                         {job.status === 'superseded' ? (
-                          <span className="text-dark-600 line-clamp-2">
-                            원문 변경으로 폐기됨 · {job.message || '해당 상품에서 다시 생성해 주세요.'}
+                          <span className="text-muted-foreground line-clamp-2">
+                            원문 변경으로 폐기됨 · {job.message || '해당 서비스에서 다시 생성해 주세요.'}
                           </span>
                         ) : hasError ? (
                           <div className="flex items-start gap-1.5">
                             <button
                               type="button"
-                              className="text-left text-cherry-700 font-medium line-clamp-2 cursor-pointer hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cherry-500/60 focus-visible:ring-offset-1 rounded-sm"
+                              className="cursor-pointer rounded-sm text-left font-medium text-destructive line-clamp-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60 focus-visible:ring-offset-1"
                               onClick={() => setSelectedErrorJob(job)}
                               title="클릭하여 상세 에러 확인"
                               aria-label={typeof job.error === 'string' ? job.error.slice(0, 200) : 'View error detail'}
@@ -648,7 +658,7 @@ export function LlmJobListSection() {
                             <button
                               type="button"
                               onClick={() => setSelectedErrorJob(job)}
-                              className="text-cherry-500 hover:text-cherry-700 shrink-0 mt-0.5"
+                              className="mt-0.5 shrink-0 text-destructive/80 hover:text-destructive"
                               title="에러 상세 보기"
                               aria-label="에러 상세 보기"
                             >
@@ -656,53 +666,55 @@ export function LlmJobListSection() {
                             </button>
                           </div>
                         ) : (
-                          <span className="text-dark-600 line-clamp-1">{job.message || '-'}</span>
+                          <span className="text-muted-foreground line-clamp-1">{job.message || '—'}</span>
                         )}
                       </td>
 
                       {/* Requested At (KST) */}
-                      <td className="px-4 py-3 text-xs text-dark-600 whitespace-nowrap tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-xs tabular-nums text-muted-foreground">
                         {formatKst(job.createdAt)}
                       </td>
 
                       {/* Duration */}
-                      <td className="px-4 py-3 text-xs text-dark-600 whitespace-nowrap font-mono tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right text-xs font-mono tabular-nums text-muted-foreground">
                         {formatDuration(job.createdAt, job.updatedAt)}
                       </td>
 
                       {/* Actions */}
-                      <td className="px-4 py-3 text-center text-xs">
-                        {job.jobType === 'description' && job.productSlug && (
-                          <Link
-                            href={`/products/${encodeURIComponent(job.productSlug)}?descriptionJobId=${encodeURIComponent(job.id)}`}
-                            className="block underline focus-visible:ring-2"
-                            aria-label={`${job.id} 소개 후보 열기`}
-                          >
-                            후보 열기
-                          </Link>
-                        )}
-                        {job.status === 'failed' ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="base"
-                            color="secondary"
-                            onClick={() => void handleRetry(job)}
-                            disabled={isRetrying}
-                            className="inline-flex items-center gap-1 py-1 px-2.5 text-xs font-semibold"
-                          >
-                            <RotateCw
-                              size={11}
-                              className={`shrink-0 ${isRetrying ? 'animate-spin motion-reduce:animate-none' : ''}`}
-                              aria-hidden="true"
-                            />
-                            <span className="whitespace-nowrap">재시도</span>
-                          </Button>
-                        ) : job.status === 'pending' || job.status === 'in_progress' ? (
-                          <span className="text-xs text-brown-600 font-medium whitespace-nowrap">처리 중</span>
-                        ) : (
-                          <span className="text-xs text-dark-300">-</span>
-                        )}
+                      <td className="px-4 py-2.5 text-right text-xs">
+                        <div className="flex flex-col items-end gap-1">
+                          {job.jobType === 'description' && job.productSlug && (
+                            <Link
+                              href={`/products/${encodeURIComponent(job.productSlug)}?descriptionJobId=${encodeURIComponent(job.id)}`}
+                              className="font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                              aria-label={`${job.id} 소개 후보 열기`}
+                            >
+                              후보 열기
+                            </Link>
+                          )}
+                          {job.status === 'failed' ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="contained"
+                              color="secondary"
+                              onClick={() => void handleRetry(job)}
+                              disabled={isRetrying}
+                              className="inline-flex items-center gap-1 py-1 px-2.5 text-xs"
+                            >
+                              <RotateCw
+                                size={11}
+                                className={`shrink-0 ${isRetrying ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                                aria-hidden="true"
+                              />
+                              <span className="whitespace-nowrap">재시도</span>
+                            </Button>
+                          ) : job.status === 'pending' || job.status === 'in_progress' ? (
+                            <span className="whitespace-nowrap text-xs font-medium text-warning">처리 중</span>
+                          ) : !job.productSlug ? (
+                            <span className="text-xs text-muted-foreground/60">—</span>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -715,12 +727,14 @@ export function LlmJobListSection() {
 
       {/* Each job type keeps an independent continuation position. */}
       {jobs.length > 0 && (
-        <div className="flex items-center justify-center gap-3 pt-1">
-          <span className="text-xs text-dark-500 tabular-nums">현재 {jobs.length.toLocaleString()}건 표시 중</span>
+        <div className="flex items-center justify-between gap-3 px-1">
+          <span className="text-sm text-muted-foreground tabular-nums">
+            현재 {jobs.length.toLocaleString()}건 표시 중
+          </span>
           {hasMore ? (
             <Button
               type="button"
-              variant="base"
+              variant="contained"
               color="secondary"
               size="sm"
               onClick={() => void loadMore()}
@@ -729,7 +743,7 @@ export function LlmJobListSection() {
               <span className="whitespace-nowrap">더 보기 (+100건)</span>
             </Button>
           ) : (
-            <span className="text-xs text-dark-500" role="status">
+            <span className="text-xs text-muted-foreground" role="status">
               마지막 작업입니다.
             </span>
           )}
@@ -745,52 +759,52 @@ export function LlmJobListSection() {
           maxWidth="max-w-2xl"
         >
           <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between bg-surface-100 p-3 rounded-lg border border-dark-200 text-xs">
-              <div className="flex gap-4">
-                <div>
-                  <span className="text-dark-500">작업 ID: </span>
-                  <span className="font-mono font-semibold text-dark-900">{selectedErrorJob.id}</span>
-                </div>
-                <div>
-                  <span className="text-dark-500">작업 유형: </span>
-                  <span className="font-semibold text-dark-900">{selectedErrorJob.jobTypeLabel}</span>
-                </div>
+            <dl className="grid gap-3 rounded-lg border border-border bg-muted/60 p-3.5 text-xs sm:grid-cols-3">
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">작업 ID</dt>
+                <dd className="mt-0.5 break-all font-mono font-semibold text-foreground">{selectedErrorJob.id}</dd>
               </div>
-              <div>
-                <span className="text-dark-500">{selectedErrorJob.entityType} ID: </span>
-                <span className="font-mono font-semibold text-dark-900">{selectedErrorJob.entityId}</span>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">작업 유형</dt>
+                <dd className="mt-0.5 font-semibold text-foreground">{selectedErrorJob.jobTypeLabel}</dd>
               </div>
-            </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{selectedErrorJob.entityType} ID</dt>
+                <dd className="mt-0.5 break-all font-mono font-semibold text-foreground">
+                  {selectedErrorJob.entityId}
+                </dd>
+              </div>
+            </dl>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-semibold text-dark-700">에러 메시지</span>
-              <pre className="p-3 bg-muted border border-border rounded-lg text-xs text-foreground font-mono whitespace-pre-wrap break-all max-h-64 overflow-y-auto">
+              <span className="text-xs font-semibold text-foreground">에러 메시지</span>
+              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-muted p-3 font-mono text-xs text-foreground">
                 {selectedErrorJob.error || '에러 내용이 없습니다.'}
               </pre>
             </div>
 
             {selectedErrorJob.model && (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-dark-700">사용 모델</span>
-                <p className="text-xs text-dark-600 font-mono break-all">{selectedErrorJob.model}</p>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-foreground">사용 모델</span>
+                <p className="break-all font-mono text-xs text-muted-foreground">{selectedErrorJob.model}</p>
               </div>
             )}
 
             {selectedErrorJob.message && (
-              <div className="flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-dark-700">상태 메시지</span>
-                <p className="text-xs text-dark-600">{selectedErrorJob.message}</p>
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold text-foreground">상태 메시지</span>
+                <p className="text-xs text-muted-foreground">{selectedErrorJob.message}</p>
               </div>
             )}
 
-            <div className="flex justify-between items-center pt-2 border-t border-dark-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
               <Button
                 type="button"
-                variant="base"
+                variant="contained"
                 color="secondary"
                 size="sm"
                 onClick={() => copyToClipboard(selectedErrorJob.error || '', '에러 내용이')}
-                className="flex items-center gap-1.5 motion-reduce:transform-none"
+                className="inline-flex items-center gap-1.5 motion-reduce:transform-none"
               >
                 <Copy size={13} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">에러 복사</span>
@@ -799,7 +813,7 @@ export function LlmJobListSection() {
               <div className="flex gap-2">
                 <Button
                   type="button"
-                  variant="base"
+                  variant="contained"
                   color="secondary"
                   size="sm"
                   onClick={() => setSelectedErrorJob(null)}
@@ -818,7 +832,7 @@ export function LlmJobListSection() {
                       setSelectedErrorJob(null);
                       void handleRetry(job);
                     }}
-                    className="flex items-center gap-1.5 motion-reduce:transform-none"
+                    className="inline-flex items-center gap-1.5 motion-reduce:transform-none"
                   >
                     <RotateCw size={13} className="shrink-0" aria-hidden="true" />
                     <span className="whitespace-nowrap">지금 재시도</span>

@@ -71,9 +71,9 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
     document.addEventListener('keydown', handleKeyDown);
     const unlockScroll = lockBodyScroll(document.body);
 
-    // Focus the first focusable element inside the modal on next tick
+    // Focus the first focusable element inside the modal on next tick unless a child already moved focus inside it.
     const timer = setTimeout(() => {
-      if (modalContentRef.current) {
+      if (modalContentRef.current && !modalContentRef.current.contains(document.activeElement)) {
         const firstFocusable = modalContentRef.current.querySelector<HTMLElement>(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
         );
@@ -114,14 +114,14 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
       <div
         ref={modalContentRef}
         className={cn(
-          'relative w-full rounded-2xl border border-dark-200 bg-white p-6 shadow-2xl transition-all',
+          'relative w-full rounded-2xl border border-border bg-background p-6 shadow-2xl transition-all',
           maxWidth,
           className
         )}
       >
         <div className="mb-4 flex items-center justify-between gap-4">
           {title ? (
-            <h2 id={titleId} className="text-lg font-bold text-dark-900 break-words [word-break:keep-all]">
+            <h2 id={titleId} className="text-lg font-bold text-foreground break-words [word-break:keep-all]">
               {title}
             </h2>
           ) : (
@@ -130,7 +130,7 @@ export function AdminModal({ opened, onClose, title, children, className, maxWid
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-dark-400 hover:bg-dark-100 hover:text-dark-900 transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40 focus-visible:ring-offset-2"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2"
             aria-label="닫기"
           >
             <X size={18} aria-hidden="true" className="shrink-0 stroke-[2]" />

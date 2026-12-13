@@ -1,4 +1,4 @@
-import { PageShell, AdminPanel, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
+import { PageShell, AdminPanel, AdminSectionBody } from '@darun/ui-admin';
 import { NewProductScreenshotFormSection } from '../../../../../features/products/NewProductScreenshotFormSection';
 import { getProductSubpage } from '../../../../../features/products/productBasic';
 
@@ -18,8 +18,7 @@ export default async function NewProductScreenshotPage({ params }: PageProps) {
   const page = await getProductSubpage(slug, '스크린샷 추가');
   return (
     <PageShell title={page.title} description={page.description} backHref={`/products/${slug}`}>
-      <AdminPanel>
-        <AdminSectionHeader title="스크린샷" />
+      <AdminPanel className="max-w-3xl">
         <AdminSectionBody>
           <NewProductScreenshotFormSection productSlug={slug} />
         </AdminSectionBody>

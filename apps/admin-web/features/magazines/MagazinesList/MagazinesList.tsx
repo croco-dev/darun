@@ -67,17 +67,17 @@ export const MagazinesList = bind(
             const isPublished = Boolean(item.publishedAt);
             const freshnessRows = freshnessById.get(item.id);
             return (
-              <li key={item.id} className="flex items-start gap-3 p-4 sm:gap-4">
-                <div className="aspect-[16/9] w-20 shrink-0 overflow-hidden rounded-md bg-muted sm:w-32">
+              <li key={item.id} className="flex items-start gap-3 p-4 transition-colors hover:bg-muted/40 sm:gap-4">
+                <div className="aspect-[16/9] w-24 shrink-0 overflow-hidden rounded-lg border border-border bg-muted sm:w-32">
                   <MagazineThumbnail src={item.backgroundImageUrl} />
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <h3 className="min-w-0 text-base">
+                    <h3 className="min-w-0 text-base leading-snug">
                       <Link
                         href={`/magazines/edit?slug=${encodeURIComponent(item.slug)}`}
                         className={cn(
-                          'inline-flex min-h-10 min-w-0 items-center break-words rounded-md font-semibold text-foreground [word-break:keep-all] hover:underline md:min-h-8',
+                          'inline-flex min-w-0 items-center break-words rounded-md font-semibold text-foreground [word-break:keep-all] hover:underline',
                           focusRingClassName
                         )}
                       >
@@ -91,7 +91,7 @@ export const MagazinesList = bind(
                   {item.summary && (
                     <p className="line-clamp-1 text-sm text-muted-foreground [word-break:keep-all]">{item.summary}</p>
                   )}
-                  <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span className="font-mono">/{item.slug}</span>
                     {item.author?.name && <span>· {item.author.name}</span>}
                     <span className="tabular-nums">
@@ -103,7 +103,7 @@ export const MagazinesList = bind(
                         target="_blank"
                         rel="noreferrer noopener"
                         className={cn(
-                          'inline-flex min-h-10 items-center gap-0.5 rounded-sm px-1 text-foreground hover:underline md:min-h-8',
+                          'inline-flex items-center gap-0.5 rounded-sm px-1 py-0.5 font-medium text-foreground hover:underline',
                           focusRingClassName
                         )}
                         aria-label={`${item.title} 서비스 웹에서 보기 (새 창)`}
@@ -112,7 +112,7 @@ export const MagazinesList = bind(
                         <ExternalLink size={12} aria-hidden="true" />
                       </a>
                     )}
-                  </p>
+                  </div>
                   <MagazineTranslationRecovery
                     key={list.pageNumber}
                     entityId={item.id}

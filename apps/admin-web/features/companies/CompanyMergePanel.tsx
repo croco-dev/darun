@@ -322,27 +322,33 @@ export function CompanyMergePanel({
             <p role="status">선택할 수 있는 회사가 없습니다.</p>
           ))}
         {confirmation && (
-          <section className="space-y-3 border-t border-border pt-4" aria-label="통합 미리보기">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="min-w-0 space-y-2">
-                <h3 className="font-semibold">통합할 회사</h3>
+          <section className="space-y-4 border-t border-border pt-4" aria-label="통합 미리보기">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0 space-y-2 rounded-lg border border-border bg-muted/40 p-3.5">
+                <h3 className="text-sm font-semibold text-foreground">통합할 회사</h3>
                 <CompanyFacts company={confirmation.preview.source} id={confirmation.preview.source.id} />
-                <p className="font-medium">옮길 서비스 {confirmation.preview.sourceProducts.length}개</p>
+                <p className="pt-1 text-xs font-semibold text-foreground">
+                  옮길 서비스 {confirmation.preview.sourceProducts.length}개
+                </p>
                 <LinkedProducts products={confirmation.preview.sourceProducts} />
               </div>
-              <div className="min-w-0 space-y-2">
-                <h3 className="font-semibold">대표 회사</h3>
+              <div className="min-w-0 space-y-2 rounded-lg border border-border bg-muted/40 p-3.5">
+                <h3 className="text-sm font-semibold text-foreground">대표 회사</h3>
                 <CompanyFacts company={confirmation.preview.target} id={confirmation.preview.target.id} />
-                <p className="font-medium">이미 연결된 서비스 {confirmation.preview.targetProducts.length}개</p>
+                <p className="pt-1 text-xs font-semibold text-foreground">
+                  이미 연결된 서비스 {confirmation.preview.targetProducts.length}개
+                </p>
                 <LinkedProducts products={confirmation.preview.targetProducts} />
               </div>
             </div>
-            <p className="text-sm text-warning">
-              통합하면 통합할 회사의 서비스가 대표 회사로 옮겨지고, 관리 화면에서 되돌릴 수 없습니다.
-            </p>
-            <Button type="button" color="danger" disabled={Boolean(pending)} onClick={() => void confirm()}>
-              확인한 내용으로 통합
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-border bg-warning-subtle px-3.5 py-2.5">
+              <p className="text-xs text-warning">
+                통합하면 통합할 회사의 서비스가 대표 회사로 옮겨지고, 관리 화면에서 되돌릴 수 없습니다.
+              </p>
+              <Button type="button" color="danger" size="sm" disabled={Boolean(pending)} onClick={() => void confirm()}>
+                확인한 내용으로 통합
+              </Button>
+            </div>
           </section>
         )}
         {pending && (

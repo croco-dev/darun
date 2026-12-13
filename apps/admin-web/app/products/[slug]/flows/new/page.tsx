@@ -1,4 +1,4 @@
-import { AdminPanel, AdminSectionBody, AdminSectionHeader, PageShell } from '@darun/ui-admin';
+import { AdminPanel, AdminSectionBody, PageShell } from '@darun/ui-admin';
 import { getProductSubpage } from '../../../../../features/products/productBasic';
 import { NewProductFlowPanel } from '../../../../../features/products/ProductFlowEditor/NewProductFlowPanel';
 
@@ -18,8 +18,7 @@ export default async function NewProductFlowPage({ params }: PageProps) {
   const page = await getProductSubpage(slug, 'UX 플로 추가');
   return (
     <PageShell title={page.title} description={page.description} backHref={`/products/${slug}`}>
-      <AdminPanel>
-        <AdminSectionHeader title="새 플로" />
+      <AdminPanel className="max-w-4xl">
         <AdminSectionBody>
           <NewProductFlowPanel slug={slug} />
         </AdminSectionBody>

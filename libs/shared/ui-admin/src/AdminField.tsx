@@ -51,13 +51,13 @@ export function AdminField({ label, htmlFor, error, help, children, className }:
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       {label && (
-        <label htmlFor={inputId} className="block text-sm font-medium text-dark-900">
+        <label htmlFor={inputId} className="block text-sm font-medium text-foreground">
           {label}
         </label>
       )}
       {enhancedChild}
       {help && (
-        <p id={`${inputId}-help`} className="text-xs text-dark-500">
+        <p id={`${inputId}-help`} className="text-xs text-muted-foreground break-words [word-break:keep-all]">
           {help}
         </p>
       )}

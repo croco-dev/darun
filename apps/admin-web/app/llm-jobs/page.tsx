@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function LlmJobsPage() {
   return (
-    <PageShell title="LLM 작업" backHref="/">
+    <PageShell title="LLM 작업">
       <Suspense fallback={<AdminLoadingState />}>
         <LlmJobListSection />
       </Suspense>

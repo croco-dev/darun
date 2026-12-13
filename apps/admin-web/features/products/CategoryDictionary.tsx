@@ -9,8 +9,19 @@ import {
   RenameCategoryOnCategoryDictionaryDocument,
   type AdminCategoryDictionaryOnCategoryDictionaryQuery,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel } from '@darun/ui-admin';
+import { Button, Plus } from '@darun/ui';
+import {
+  AdminActions,
+  AdminEmptyState,
+  AdminErrorState,
+  AdminField,
+  AdminInput,
+  AdminLoadingState,
+  AdminModal,
+  AdminPanel,
+  AdminSectionBody,
+  AdminSectionHeader,
+} from '@darun/ui-admin';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 gql`
@@ -47,7 +58,6 @@ const saveErrors: Record<string, string> = {
   'product/category-version-conflict': '다른 편집에서 이름이 변경됐습니다. 최신 이름과 입력한 이름을 비교해 주세요.',
   'product/category-not-found': '카테고리를 찾을 수 없습니다. 목록을 다시 확인해 주세요.',
 };
-const fieldStyle = 'w-full rounded-lg border border-dark-200 bg-white px-3 py-2';
 
 export function CategoryDictionary() {
   const { data, loading, error, refetch } = useQuery(AdminCategoryDictionaryOnCategoryDictionaryDocument, {
@@ -141,138 +151,174 @@ export function CategoryDictionary() {
     setBusy(false);
   }
 
-  return (
-    <AdminPanel className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold">공개 카테고리</h2>
-        <Button type="button" disabled={busy || editing} onClick={event => open(event.currentTarget)}>
-          카테고리 추가
-        </Button>
-      </div>
+  const entries = data?.adminCategoryDictionary ?? [];
 
-      <p role="status" className={notice ? 'text-sm' : 'sr-only'}>
-        {notice}
-      </p>
-      {draft && (
-        <form
-          onSubmit={save}
-          aria-label={draft.entry ? '카테고리 이름 정정' : '새 카테고리'}
-          className="space-y-4 rounded-xl border border-dark-200 p-4"
-        >
-          <h3 className="font-semibold">{draft.entry ? '이름 정정' : '새 카테고리'}</h3>
-          {draft.entry && (
-            <div className="space-y-1 text-sm break-words">
-              <p>
-                주소 <code>{draft.entry.slug}</code> · 연결된 서비스 {draft.entry.productCount}개
-              </p>
-              <p>
-                현재 공개 이름 · 한국어 {draft.entry.labelKo} · 영어 {draft.entry.labelEn}
-              </p>
-              <p>한국어 이름에 따라 공개 탐색 목록의 순서가 달라질 수 있습니다.</p>
-            </div>
-          )}
-          <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
-            {!draft.entry && (
-              <label className="space-y-1 text-sm sm:col-span-2">
-                <span>주소 (slug)</span>
-                <input
-                  ref={firstInput}
-                  required
-                  pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-                  placeholder="developer-tools"
-                  className={fieldStyle}
-                  value={draft.slug}
-                  onChange={event => setDraft({ ...draft, slug: event.target.value })}
-                />
-              </label>
-            )}
-            <label className="space-y-1 text-sm">
-              <span>한국어 이름</span>
-              <input
-                ref={draft.entry ? firstInput : undefined}
-                required
-                className={fieldStyle}
-                value={draft.labelKo}
-                onChange={event => setDraft({ ...draft, labelKo: event.target.value })}
-              />
-            </label>
-            <label className="space-y-1 text-sm">
-              <span>영어 이름</span>
-              <input
-                required
-                className={fieldStyle}
-                value={draft.labelEn}
-                onChange={event => setDraft({ ...draft, labelEn: event.target.value })}
-              />
-            </label>
-          </fieldset>
-          {saveError && (
-            <p role="alert" className="text-sm text-destructive">
-              {saveError}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy || stale}>
-              {busy ? '처리 중…' : '저장'}
-            </Button>
-            {stale && (
-              <Button type="button" disabled={busy} onClick={refreshDraft}>
-                최신 이름 확인
-              </Button>
-            )}
+  return (
+    <div className="max-w-4xl space-y-4">
+      <AdminPanel className="overflow-hidden">
+        <AdminSectionHeader
+          title={`공개 카테고리${data ? ` (${entries.length})` : ''}`}
+          rightSide={
             <Button
               type="button"
+              size="sm"
               variant="contained"
-              color="secondary"
-              disabled={busy}
-              onClick={() => setDraft(undefined)}
+              color="primary"
+              disabled={busy || editing}
+              onClick={event => open(event.currentTarget)}
+              className="inline-flex items-center gap-1.5"
             >
-              취소
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {error ? (
-        <AdminErrorState
-          title="카테고리 목록을 불러오지 못했습니다."
-          action={
-            <Button type="button" onClick={() => void refetch().catch(() => undefined)}>
-              다시 조회
+              <Plus size={15} aria-hidden="true" className="shrink-0" />
+              카테고리 추가
             </Button>
           }
         />
-      ) : !data && loading ? (
-        <AdminLoadingState />
-      ) : !data?.adminCategoryDictionary.length ? (
-        <AdminEmptyState title="등록된 카테고리가 없습니다." />
-      ) : (
-        <ul aria-label="카테고리 목록" className="divide-y divide-dark-100">
-          {data.adminCategoryDictionary.map(entry => (
-            <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <div className="min-w-0 space-y-1 break-words">
-                <h3 className="font-semibold">
-                  {entry.labelKo} <span className="text-sm font-normal">· {entry.labelEn}</span>
-                </h3>
-                <p className="text-sm text-dark-700">
-                  <code>{entry.slug}</code> · 연결된 서비스 {entry.productCount}개
+
+        {notice && (
+          <p role="status" className="border-b border-border bg-success-subtle px-5 py-2.5 text-sm text-success">
+            {notice}
+          </p>
+        )}
+
+        {error ? (
+          <AdminSectionBody>
+            <AdminErrorState
+              title="카테고리 목록을 불러오지 못했습니다."
+              error={error}
+              action={
+                <Button
+                  type="button"
+                  variant="contained"
+                  color="secondary"
+                  onClick={() => void refetch().catch(() => undefined)}
+                >
+                  다시 조회
+                </Button>
+              }
+            />
+          </AdminSectionBody>
+        ) : !data && loading ? (
+          <AdminSectionBody>
+            <AdminLoadingState />
+          </AdminSectionBody>
+        ) : !entries.length ? (
+          <AdminSectionBody>
+            <AdminEmptyState title="등록된 카테고리가 없습니다." />
+          </AdminSectionBody>
+        ) : (
+          <ul aria-label="카테고리 목록" className="divide-y divide-border">
+            {entries.map(entry => (
+              <li
+                key={entry.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0 space-y-0.5 break-words">
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {entry.labelKo} <span className="font-normal text-muted-foreground">· {entry.labelEn}</span>
+                  </h3>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    <code className="font-mono">/{entry.slug}</code> · 연결된 서비스 {entry.productCount}개
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="contained"
+                  color="secondary"
+                  size="sm"
+                  aria-label={`${entry.labelKo} 이름 정정`}
+                  disabled={busy || editing}
+                  onClick={event => open(event.currentTarget, entry)}
+                >
+                  이름 정정
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </AdminPanel>
+
+      <AdminModal
+        opened={editing}
+        onClose={() => {
+          if (!busy) setDraft(undefined);
+        }}
+        title={draft?.entry ? '카테고리 이름 정정' : '새 카테고리'}
+      >
+        {draft && (
+          <form onSubmit={save} aria-label={draft.entry ? '카테고리 이름 정정' : '새 카테고리'} className="space-y-4">
+            {draft.entry && (
+              <div className="space-y-1 rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground break-words">
+                <p>
+                  주소 <code className="font-mono text-foreground">/{draft.entry.slug}</code> · 연결된 서비스{' '}
+                  <span className="tabular-nums text-foreground">{draft.entry.productCount}개</span>
+                </p>
+                <p>
+                  현재 공개 이름 · <span className="text-foreground">{draft.entry.labelKo}</span> /{' '}
+                  <span className="text-foreground">{draft.entry.labelEn}</span>
                 </p>
               </div>
+            )}
+            <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
+              {!draft.entry && (
+                <AdminField
+                  label="주소 (slug)"
+                  help="영문 소문자, 숫자, 하이픈만 사용할 수 있습니다."
+                  className="sm:col-span-2"
+                >
+                  <AdminInput
+                    ref={firstInput}
+                    required
+                    pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                    placeholder="developer-tools"
+                    className="font-mono"
+                    value={draft.slug}
+                    onChange={event => setDraft({ ...draft, slug: event.target.value })}
+                  />
+                </AdminField>
+              )}
+              <AdminField label="한국어 이름">
+                <AdminInput
+                  ref={draft.entry ? firstInput : undefined}
+                  required
+                  value={draft.labelKo}
+                  onChange={event => setDraft({ ...draft, labelKo: event.target.value })}
+                />
+              </AdminField>
+              <AdminField label="영어 이름">
+                <AdminInput
+                  required
+                  value={draft.labelEn}
+                  onChange={event => setDraft({ ...draft, labelEn: event.target.value })}
+                />
+              </AdminField>
+            </fieldset>
+            {saveError && (
+              <p role="alert" className="text-sm text-destructive">
+                {saveError}
+              </p>
+            )}
+            <AdminActions className="pt-2">
               <Button
                 type="button"
                 variant="contained"
                 color="secondary"
-                size="sm"
-                aria-label={`${entry.labelKo} 이름 정정`}
-                disabled={busy || editing}
-                onClick={event => open(event.currentTarget, entry)}
+                disabled={busy}
+                onClick={() => setDraft(undefined)}
               >
-                이름 정정
+                취소
               </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </AdminPanel>
+              {stale && (
+                <Button type="button" variant="contained" color="secondary" disabled={busy} onClick={refreshDraft}>
+                  최신 이름 확인
+                </Button>
+              )}
+              <Button type="submit" variant="contained" color="primary" disabled={busy || stale}>
+                {busy ? '처리 중…' : '저장'}
+              </Button>
+            </AdminActions>
+          </form>
+        )}
+      </AdminModal>
+    </div>
   );
 }

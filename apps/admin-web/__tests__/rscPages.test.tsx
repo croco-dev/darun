@@ -192,10 +192,10 @@ describe('Admin RSC Pages', () => {
     expect(element.props.backHref).toBe('/magazines');
   });
 
-  it('LlmJobsPage renders PageShell with backHref=/ and title LLM 작업', () => {
+  it('LlmJobsPage renders PageShell with title LLM 작업', () => {
     const element = LlmJobsPage();
     expect(React.isValidElement(element)).toBe(true);
     expect(element.props.title).toBe('LLM 작업');
-    expect(element.props.backHref).toBe('/');
+    expect(element.props.backHref).toBeUndefined();
   });
 });

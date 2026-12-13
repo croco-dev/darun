@@ -5,7 +5,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import { TempProductBySlugOnProductFeatureTableDocument } from '@darun/provider-graphql';
 import { Button, ChevronRight } from '@darun/ui';
-import { AdminField, AdminInput, AdminSectionBody } from '@darun/ui-admin';
+import { AdminField, AdminInput, AdminSectionBody, AdminSelect } from '@darun/ui-admin';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
 import { refreshProductContentReviewQueries } from '../productContentReviewRefreshLink';
@@ -339,11 +339,9 @@ function FeatureComparison({
                 </ul>
               </div>
             )}
-            <label className="grid gap-1 text-sm">
-              <span>반영 방법</span>
-              <select
+            <AdminField label="반영 방법">
+              <AdminSelect
                 aria-label={`${feature.name} 반영 방법`}
-                className="min-w-0 max-w-full rounded-md border border-dark-300 bg-white p-2"
                 value={choices[index] ?? ''}
                 disabled={!canApply || busy}
                 onChange={event => choose(event.target.value)}
@@ -355,8 +353,8 @@ function FeatureComparison({
                     {item.name} 수정
                   </option>
                 ))}
-              </select>
-            </label>
+              </AdminSelect>
+            </AdminField>
             {current && (
               <AdoptedFeatureEvidenceComparison
                 key={current.id}
@@ -596,7 +594,14 @@ export function ProductFeatureResearchPanel({ slug }: { slug: string }) {
           {workspace.latestApplied && <AppliedEvidence applied={workspace.latestApplied} />}
         </>
       )}
-      {feedback && <p role={feedback.kind === 'error' ? 'alert' : 'status'}>{feedback.text}</p>}
+      {feedback && (
+        <p
+          role={feedback.kind === 'error' ? 'alert' : 'status'}
+          className={`text-sm ${feedback.kind === 'error' ? 'text-destructive' : 'text-success'}`}
+        >
+          {feedback.text}
+        </p>
+      )}
     </AdminSectionBody>
   );
 }

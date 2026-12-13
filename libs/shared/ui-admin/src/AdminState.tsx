@@ -322,12 +322,12 @@ export function AdminErrorState({
       )}
 
       {technicalContent && (
-        <details className="mt-4 w-full text-left text-xs bg-surface-100 border border-dark-200 rounded-lg p-3 group">
-          <summary className="cursor-pointer font-medium text-dark-700 hover:text-dark-900 select-none flex items-center justify-between">
+        <details className="mt-4 w-full text-left text-xs bg-muted border border-border rounded-lg p-3 group">
+          <summary className="cursor-pointer font-medium text-foreground/80 hover:text-foreground select-none flex items-center justify-between">
             <span>자세한 오류 정보 확인</span>
-            <span className="text-2xs text-dark-400 group-open:rotate-180 transition-transform">▼</span>
+            <span className="text-2xs text-muted-foreground group-open:rotate-180 transition-transform">▼</span>
           </summary>
-          <div className="mt-2 pt-2 border-t border-dark-200/60 flex flex-col gap-2">
+          <div className="mt-2 pt-2 border-t border-border flex flex-col gap-2">
             {typeof technicalContent === 'string' && (
               <>
                 <div className="flex justify-end">
@@ -335,12 +335,12 @@ export function AdminErrorState({
                     type="button"
                     onClick={handleCopy}
                     aria-disabled={copy.status === 'pending'}
-                    className="text-2xs px-2 py-0.5 rounded border border-dark-200 bg-white hover:bg-surface-200 text-dark-700 transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/40"
+                    className="text-2xs px-2 py-0.5 rounded border border-border-strong bg-background hover:bg-secondary text-foreground transition motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                   >
                     {copy.status === 'copied' ? '복사 완료!' : '오류 내용 복사'}
                   </button>
                 </div>
-                <output className={copy.status === 'failed' ? 'text-cherry-700' : 'sr-only'}>
+                <output className={copy.status === 'failed' ? 'text-destructive' : 'sr-only'}>
                   {copy.status === 'failed' && (
                     <span key={copy.attempt}>복사하지 못했어요. 아래 오류 텍스트를 선택해 직접 복사해 주세요.</span>
                   )}
@@ -348,7 +348,7 @@ export function AdminErrorState({
               </>
             )}
             {typeof technicalContent === 'string' ? (
-              <pre className="max-h-48 overflow-auto font-mono text-2xs text-dark-700 p-2 bg-white rounded border border-dark-150 whitespace-pre-wrap break-all">
+              <pre className="max-h-48 overflow-auto font-mono text-2xs text-foreground/80 p-2 bg-background rounded border border-border whitespace-pre-wrap break-all">
                 {technicalContent}
               </pre>
             ) : (

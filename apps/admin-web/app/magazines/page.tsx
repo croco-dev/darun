@@ -7,19 +7,17 @@ import { MagazinesList } from '../../features/magazines/MagazinesList/MagazinesL
 export default function MagazineListPage() {
   return (
     <PageShell
-      title={'다른 매거진'}
+      title="매거진"
       rightSide={
-        <div className="flex gap-2">
-          <Button
-            as={Link}
-            href="/magazines/create"
-            variant="contained"
-            color="primary"
-            className="flex items-center gap-2"
-          >
-            <Plus size={16} />새 매거진 작성
-          </Button>
-        </div>
+        <Button
+          as={Link}
+          href="/magazines/create"
+          variant="contained"
+          color="primary"
+          className="flex items-center gap-2"
+        >
+          <Plus size={16} />새 매거진 작성
+        </Button>
       }
     >
       <Suspense fallback={<AdminLoadingState />}>

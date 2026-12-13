@@ -46,22 +46,22 @@ export function VisualGuideScreenshotPicker({
   }
 
   return (
-    <section className="space-y-4">
-      <h2 className="text-lg font-semibold text-foreground">공개 화면 찾기</h2>
+    <section aria-label="공개 화면 찾기" className="space-y-4">
       <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
         <AdminField label="화면 검색어" className="min-w-0 flex-1">
           <AdminInput
+            type="search"
             placeholder="서비스 이름 또는 화면 제목"
             maxLength={VISUAL_QUERY_MAX_LENGTH}
             value={text}
             onChange={event => setText(event.currentTarget.value)}
           />
         </AdminField>
-        <Button type="submit" variant="contained" color="primary" disabled={disabled}>
+        <Button type="submit" variant="contained" color="secondary" disabled={disabled}>
           검색
         </Button>
       </form>
-      {full && <p className="text-sm text-muted-foreground">화면 30개를 모두 선택했습니다.</p>}
+      {full && <p className="text-xs text-muted-foreground">화면 30개를 모두 선택했습니다.</p>}
       {loading && <AdminLoadingState title="화면을 불러오는 중입니다." description="" className="min-h-0 p-4" />}
       {!loading && error && (
         <p role="alert" className="text-sm text-destructive">
@@ -72,35 +72,45 @@ export function VisualGuideScreenshotPicker({
         <>
           {page.nodes.length === 0 && (
             <AdminEmptyState
+              size="sm"
               title="검색 결과가 없습니다."
               description="서비스 이름이나 화면 제목을 바꿔 검색해 보세요."
             />
           )}
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-1">
+          <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-1">
             {page.nodes.map(node => {
               const screenshot = readFragment(VisualGuideEditorScreenshotFragmentDoc, node);
               const label = screenshot.title || screenshot.imageAlt;
+              const isSelected = selected.has(screenshot.id);
               return (
-                <li key={screenshot.id} className="flex min-w-0 gap-3 rounded-lg border border-border p-3">
+                <li
+                  key={screenshot.id}
+                  className={`flex min-w-0 items-center gap-3 rounded-lg border border-border p-2.5 transition-colors ${
+                    isSelected ? 'bg-muted/60 opacity-75' : 'bg-background hover:border-border-strong'
+                  }`}
+                >
                   <img
-                    className="h-20 w-16 shrink-0 rounded object-contain"
+                    className="h-16 w-14 shrink-0 rounded-md border border-border bg-muted object-contain"
                     src={screenshot.imageUrl}
                     alt={screenshot.imageAlt}
                     loading="lazy"
                   />
-                  <div className="min-w-0">
-                    <p className="break-words text-xs text-muted-foreground">{screenshot.productName}</p>
-                    <p className="break-words text-sm font-semibold text-foreground">{label}</p>
-                    <Button
-                      variant="text"
-                      size="sm"
-                      aria-label={`${label} 추가`}
-                      onClick={() => onSelect(screenshot)}
-                      disabled={disabled || full || selected.has(screenshot.id)}
-                    >
-                      {selected.has(screenshot.id) ? '선택됨' : '추가'}
-                    </Button>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p className="truncate text-xs text-muted-foreground">{screenshot.productName}</p>
+                    <p className="line-clamp-2 break-words text-xs font-semibold text-foreground">{label}</p>
                   </div>
+                  <Button
+                    type="button"
+                    variant="contained"
+                    color="secondary"
+                    size="sm"
+                    className="shrink-0"
+                    aria-label={`${label} 추가`}
+                    onClick={() => onSelect(screenshot)}
+                    disabled={disabled || full || isSelected}
+                  >
+                    {isSelected ? '선택됨' : '추가'}
+                  </Button>
                 </li>
               );
             })}
@@ -108,6 +118,7 @@ export function VisualGuideScreenshotPicker({
           <div className="flex flex-wrap gap-2">
             {search?.after && (
               <Button
+                type="button"
                 variant="contained"
                 color="secondary"
                 size="sm"
@@ -118,6 +129,7 @@ export function VisualGuideScreenshotPicker({
             )}
             {search && page.next && (
               <Button
+                type="button"
                 variant="contained"
                 color="secondary"
                 size="sm"

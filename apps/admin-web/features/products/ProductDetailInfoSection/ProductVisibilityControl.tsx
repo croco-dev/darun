@@ -11,8 +11,8 @@ import {
   type SetAdminProductVisibilityInput,
   useFragment as readFragment,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
-import { AdminModal } from '@darun/ui-admin';
+import { Button, Chip } from '@darun/ui';
+import { AdminActions, AdminField, AdminModal, AdminTextarea } from '@darun/ui-admin';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 gql`
@@ -169,15 +169,15 @@ export function ProductVisibilityControl({
 
   return (
     <section className="text-sm" aria-label="상품 공개 상태">
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <p className="pt-0.5">
-          <strong className={visibility.paused ? 'text-destructive' : undefined}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div className="min-w-0 space-y-1">
+          <Chip color={visibility.publishedAt ? (visibility.paused ? 'danger' : 'success') : 'filledGray'}>
             {visibility.publishedAt ? (visibility.paused ? '공개 중지' : '공개 중') : '미발행'}
-          </strong>
+          </Chip>
           {visibility.pauseReason && (
             <span className="block break-words text-xs text-muted-foreground">{visibility.pauseReason}</span>
           )}
-        </p>
+        </div>
         {visibility.canChange && (
           <Button
             variant="text"
@@ -197,7 +197,7 @@ export function ProductVisibilityControl({
           </Button>
         )}
       </div>
-      <p aria-live="polite" className="text-xs text-muted-foreground empty:hidden">
+      <p aria-live="polite" className="mt-1 text-xs text-muted-foreground empty:hidden">
         {notice}
         {/* The search row shows the steady state; this line only follows a change made here. */}
         {notice && searchPending && ' 검색 색인 반영을 기다리고 있습니다.'}
@@ -206,16 +206,15 @@ export function ProductVisibilityControl({
       <AdminModal opened={draft !== null} onClose={close} title={draft?.visible ? '상품 다시 공개' : '상품 공개 중지'}>
         {draft && (
           <form onSubmit={submit} className="grid gap-4">
-            <p>
+            <p className="text-sm text-muted-foreground">
               {draft.visible
                 ? '기존 주소와 최초 발행일로 상품을 다시 공개합니다.'
                 : '공개 목록과 상세에서 상품을 숨깁니다. 상품 원문, 기능, 스크린샷과 플로는 관리자에서 계속 편집할 수 있습니다.'}
             </p>
             {!draft.visible && (
-              <label className="grid gap-1">
-                중지 사유 (선택)
-                <textarea
-                  className="w-full rounded border border-dark-200 p-2"
+              <AdminField label="중지 사유 (선택)">
+                <AdminTextarea
+                  rows={3}
                   maxLength={500}
                   value={draft.reason ?? ''}
                   disabled={loading}
@@ -223,26 +222,38 @@ export function ProductVisibilityControl({
                     replaceDraft({ ...draft, reason: event.target.value, requestId: crypto.randomUUID() })
                   }
                 />
-              </label>
+              </AdminField>
             )}
             {error && (
               <div className="grid justify-items-start gap-2">
                 <p role="alert" className="text-sm text-destructive">
                   {error}
                 </p>
-                <Button type="button" variant="base" color="secondary" size="sm" onClick={() => void refreshDraft()}>
+                <Button
+                  type="button"
+                  variant="contained"
+                  color="secondary"
+                  size="sm"
+                  onClick={() => void refreshDraft()}
+                >
                   최신 상태 확인
                 </Button>
               </div>
             )}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="base" color="secondary" disabled={loading} onClick={close}>
+            <AdminActions className="pt-2">
+              <Button type="button" variant="contained" color="secondary" size="sm" disabled={loading} onClick={close}>
                 취소
               </Button>
-              <Button type="submit" variant="contained" color="primary" disabled={loading}>
+              <Button
+                type="submit"
+                variant={draft.visible ? 'contained' : undefined}
+                color={draft.visible ? 'primary' : 'danger'}
+                size="sm"
+                disabled={loading}
+              >
                 {loading ? '저장 중…' : draft.visible ? '다시 공개' : '공개 중지'}
               </Button>
-            </div>
+            </AdminActions>
           </form>
         )}
       </AdminModal>

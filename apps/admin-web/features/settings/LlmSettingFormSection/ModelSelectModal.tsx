@@ -47,14 +47,14 @@ const FAST_RECOMMENDED_MODELS = [
 const CATEGORIES = [
   { id: 'all', label: '전체' },
   { id: 'structured', label: '구조화 응답 지원' },
-  { id: 'fast', label: '⚡ 빠른 추천 (타임아웃 방지)' },
+  { id: 'fast', label: '빠른 추천' },
   { id: 'free', label: '무료 (:free)' },
-  { id: 'google', label: 'Google (Gemini)' },
-  { id: 'openai', label: 'OpenAI (GPT)' },
-  { id: 'anthropic', label: 'Anthropic (Claude)' },
-  { id: 'xai', label: 'xAI (Grok)' },
+  { id: 'google', label: 'Google' },
+  { id: 'openai', label: 'OpenAI' },
+  { id: 'anthropic', label: 'Anthropic' },
+  { id: 'xai', label: 'xAI' },
   { id: 'deepseek', label: 'DeepSeek' },
-  { id: 'meta', label: 'Meta (Llama)' },
+  { id: 'meta', label: 'Meta' },
 ] as const;
 
 export function ModelSelectModal({
@@ -238,59 +238,49 @@ export function ModelSelectModal({
   };
 
   return (
-    <AdminModal opened={opened} onClose={onClose} title="LLM 모델 조회 및 선택 (/v1/models)" maxWidth="max-w-3xl">
-      <div className="flex flex-col gap-4">
-        {/* Endpoint Information & Timeout Notice */}
-        <div className="p-3 bg-surface-50 rounded-xl border border-dark-100 flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-xs text-dark-600">
-            <span className="font-medium truncate">
-              엔드포인트: <span className="font-mono text-dark-900">{modelEndpoint}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => void fetchModels()}
-              disabled={isLoading}
-              className="flex items-center gap-1 text-dark-700 hover:text-dark-900 font-medium px-2 py-0.5 rounded hover:bg-dark-200 transition disabled:opacity-50 select-none motion-reduce:transform-none"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
-                aria-hidden="true"
-              />
-              새로고침
-            </button>
-          </div>
-          <div className="flex items-start gap-1.5 text-xs text-warning bg-warning-subtle p-2 rounded-lg border border-warning-border">
-            <Zap className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
-            <span>
-              <strong>30초 타임아웃 방지 팁:</strong> 거대 무료 모델(`:free`)이나 추론 모델은 대기열 및 생각 시간으로
-              인해 번역 요청 시 20~30초 제한을 초과하기 쉽습니다. 빠른 속도(2~5초)를 지원하는{' '}
-              <strong>Gemini Flash, Grok Fast, GPT-4o-mini</strong> 등을 선택하시면 안정적으로 번역됩니다.
-            </span>
-          </div>
+    <AdminModal opened={opened} onClose={onClose} title="LLM 모델 선택" maxWidth="max-w-3xl">
+      <div className="flex flex-col gap-3.5">
+        {/* Endpoint & concise guidance */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+          <span className="min-w-0 truncate">
+            엔드포인트 <span className="font-mono text-foreground">{modelEndpoint}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void fetchModels()}
+            disabled={isLoading}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-foreground hover:bg-muted transition disabled:opacity-50 select-none motion-reduce:transition-none"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 shrink-0 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+              aria-hidden="true"
+            />
+            새로고침
+          </button>
         </div>
 
         {/* Search Input */}
         <div className="relative">
           <Search
-            className="w-4 h-4 text-dark-400 absolute left-3 top-1/2 -translate-y-1/2 shrink-0"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 shrink-0 text-muted-foreground"
             aria-hidden="true"
           />
           <input
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="모델명 또는 모델 ID 검색 (예: gemini, claude, gpt, grok, llama)..."
+            placeholder="모델명 또는 모델 ID 검색 (예: gemini, claude, gpt, grok)..."
             aria-label="모델 검색"
-            className="w-full pl-9 pr-9 py-2 rounded-lg border border-dark-200 bg-white text-dark-900 text-sm focus:outline-none focus:ring-2 focus:ring-dark-900/30"
+            className="w-full rounded-lg border border-border-strong bg-background py-2 pl-9 pr-9 text-sm text-foreground placeholder:text-muted-foreground/70 focus:border-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-dark-400 hover:text-dark-700"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
               aria-label="검색어 지우기"
             >
-              <X className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <X className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -305,10 +295,10 @@ export function ModelSelectModal({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`min-h-[32px] inline-flex items-center text-xs px-2.5 py-1 rounded-full border transition font-medium select-none motion-reduce:transform-none ${
+                className={`inline-flex min-h-8 items-center rounded-lg border px-2.5 py-1 text-xs font-medium transition select-none motion-reduce:transition-none ${
                   isSelected
-                    ? 'bg-dark-900 text-white border-dark-900'
-                    : 'bg-white hover:bg-surface-100 text-dark-700 border-dark-200'
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-background text-muted-foreground hover:border-border-strong hover:text-foreground'
                 }`}
               >
                 {cat.label}
@@ -317,44 +307,39 @@ export function ModelSelectModal({
           })}
         </div>
 
-        <p className="text-sm text-dark-600 leading-relaxed">
-          서비스 소개 자동 작성·검수에는 구조화 응답이 필요합니다. 실제 지원 여부는 모델 제공업체에 따라 달라질 수
-          있습니다.
-        </p>
-
         {/* Status / Count bar */}
-        <div className="flex items-center justify-between text-xs text-dark-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
             {isLoading ? (
-              <span className="flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5">
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 모델 목록을 불러오는 중...
               </span>
             ) : (
               <span className="tabular-nums">
-                검색 결과: <strong>{filteredModels.length.toLocaleString()}</strong>개{' '}
-                {models.length > 0 && <span className="text-dark-400">(전체 {models.length.toLocaleString()}개)</span>}
+                <strong className="text-foreground">{filteredModels.length.toLocaleString()}</strong>개
+                {models.length > 0 && ` / 전체 ${models.length.toLocaleString()}개`} · 구조화 응답 지원·빠른 모델 권장
               </span>
             )}
           </span>
           {selectedModel && (
-            <span className="truncate max-w-xs">
-              현재 선택: <span className="font-mono font-medium text-dark-900">{selectedModel}</span>
+            <span className="max-w-xs truncate">
+              선택됨 <span className="font-mono font-medium text-foreground">{selectedModel}</span>
             </span>
           )}
         </div>
 
         {/* Error View */}
         {error && (
-          <div className="p-4 bg-destructive-subtle border border-destructive-border rounded-xl text-destructive flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-3 rounded-xl border border-destructive-border bg-destructive-subtle p-4 text-destructive">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden="true" />
             <div className="flex-1">
               <div className="text-sm font-semibold">모델 목록 조회 실패</div>
-              <div className="text-xs text-destructive mt-0.5">{error}</div>
+              <div className="mt-0.5 text-xs text-destructive">{error}</div>
               <button
                 type="button"
                 onClick={() => void fetchModels()}
-                className="mt-2 text-xs font-medium text-destructive bg-background hover:bg-destructive-subtle border border-destructive-border px-2.5 py-1 rounded transition motion-reduce:transform-none"
+                className="mt-2 rounded-md border border-destructive-border bg-background px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive-subtle transition motion-reduce:transition-none"
               >
                 다시 시도
               </button>
@@ -366,7 +351,7 @@ export function ModelSelectModal({
         {!isLoading && !error && (
           <div className="max-h-[48vh] overflow-y-auto space-y-2 pr-1">
             {filteredModels.length === 0 ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-2 text-center text-sm text-dark-500 break-words [word-break:keep-all]">
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-muted-foreground break-words [word-break:keep-all]">
                 <p>{models.length === 0 ? '불러온 모델이 없습니다.' : '검색 조건과 일치하는 모델이 없습니다.'}</p>
                 {(searchQuery || selectedCategory !== 'all') && (
                   <button
@@ -375,7 +360,7 @@ export function ModelSelectModal({
                       setSearchQuery('');
                       setSelectedCategory('all');
                     }}
-                    className="text-xs font-medium text-dark-700 underline hover:text-dark-900 cursor-pointer"
+                    className="cursor-pointer text-xs font-medium text-foreground underline"
                   >
                     검색 및 필터 초기화
                   </button>
@@ -397,24 +382,24 @@ export function ModelSelectModal({
                     key={model.id}
                     type="button"
                     onClick={() => handleSelect(model.id)}
-                    className={`w-full text-left p-3 rounded-xl border transition flex flex-col gap-1.5 group motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-1 ${
+                    className={`group flex w-full flex-col gap-1.5 rounded-xl border p-3 text-left transition motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 ${
                       isCurrent
-                        ? 'border-dark-900 bg-surface-50/70 ring-2 ring-dark-900/10'
-                        : 'border-dark-200 bg-white hover:border-dark-400 hover:bg-surface-100/40'
+                        ? 'border-foreground bg-muted/60 ring-1 ring-foreground/10'
+                        : 'border-border bg-background hover:border-border-strong hover:bg-muted/40'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <span className="font-mono text-sm font-semibold text-foreground group-hover:underline underline-offset-2 truncate">
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="truncate font-mono text-sm font-semibold text-foreground underline-offset-2 group-hover:underline">
                           {model.id}
                         </span>
                         <span
-                          className={`text-xs font-medium px-1.5 py-0.5 rounded border select-none whitespace-nowrap ${
+                          className={`select-none whitespace-nowrap rounded border px-1.5 py-0.5 text-2xs font-medium ${
                             structuredOutputSupport === 'supported'
-                              ? 'bg-success-subtle text-success border-success-border'
+                              ? 'border-success-border bg-success-subtle text-success'
                               : structuredOutputSupport === 'unsupported'
-                                ? 'bg-destructive-subtle text-destructive border-destructive-border'
-                                : 'bg-dark-100 text-dark-600 border-dark-200'
+                                ? 'border-destructive-border bg-destructive-subtle text-destructive'
+                                : 'border-border bg-muted text-muted-foreground'
                           }`}
                         >
                           {structuredOutputSupport === 'supported'
@@ -424,32 +409,36 @@ export function ModelSelectModal({
                               : '구조화 응답 지원 여부 미확인'}
                         </span>
                         {isFast && (
-                          <span className="inline-flex items-center gap-0.5 text-2xs font-medium px-1.5 py-0.5 rounded bg-brown-50 text-brown-700 border border-brown-200 select-none whitespace-nowrap">
-                            <Zap className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span className="inline-flex select-none items-center gap-0.5 whitespace-nowrap rounded border border-warning-border bg-warning-subtle px-1.5 py-0.5 text-2xs font-medium text-warning">
+                            <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
                             빠른 응답
                           </span>
                         )}
                         {isFree && (
-                          <span className="text-2xs font-medium px-1.5 py-0.5 rounded bg-success-subtle text-success border border-success-border select-none whitespace-nowrap">
+                          <span className="select-none whitespace-nowrap rounded border border-success-border bg-success-subtle px-1.5 py-0.5 text-2xs font-medium text-success">
                             FREE
                           </span>
                         )}
                         {model.context_length && (
-                          <span className="text-2xs font-mono px-1.5 py-0.5 rounded bg-dark-100 text-dark-600 select-none whitespace-nowrap tabular-nums">
+                          <span className="select-none whitespace-nowrap rounded bg-muted px-1.5 py-0.5 font-mono text-2xs tabular-nums text-muted-foreground">
                             {Math.round(model.context_length / 1000)}k ctx
                           </span>
                         )}
                       </div>
                       {isCurrent && (
-                        <span className="shrink-0 flex items-center gap-1 text-xs font-semibold text-success select-none whitespace-nowrap">
-                          <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="flex shrink-0 select-none items-center gap-1 whitespace-nowrap text-xs font-semibold text-success">
+                          <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                           선택됨
                         </span>
                       )}
                     </div>
 
                     {structuredOutputSupport !== 'supported' && (
-                      <div className="text-sm text-destructive leading-relaxed">
+                      <div
+                        className={`text-xs leading-relaxed ${
+                          structuredOutputSupport === 'unsupported' ? 'text-destructive' : 'text-muted-foreground'
+                        }`}
+                      >
                         {structuredOutputSupport === 'unsupported'
                           ? '서비스 소개 자동 작성·검수에 필요한 구조화 응답을 지원하지 않습니다.'
                           : '지원 정보가 없어 서비스 소개 자동 작성·검수에 사용할 수 있는지 확인이 필요합니다.'}
@@ -457,11 +446,13 @@ export function ModelSelectModal({
                     )}
 
                     {model.name && model.name !== model.id && (
-                      <div className="text-xs font-medium text-dark-700">{model.name}</div>
+                      <div className="text-xs font-medium text-foreground/80">{model.name}</div>
                     )}
 
                     {model.description && (
-                      <div className="text-xs text-dark-500 line-clamp-2 leading-relaxed">{model.description}</div>
+                      <div className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        {model.description}
+                      </div>
                     )}
                   </button>
                 );
