@@ -4,6 +4,7 @@ import { ContentArea, formatCalendarDate } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import NextLink from 'next/link';
 import { graphql } from '../../../../../libs/__generated__/gql';
 import { Link } from '../../../i18n/navigation';
 import {
@@ -206,12 +207,12 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
           <ul className="divide-y divide-dark-150">
             {changes.data.publishedMagazines.edges.map(({ node }) => (
               <li key={node.id} className="py-4 break-words">
-                <a
+                <NextLink
                   href={publicPath(locale, magazineArticlePath(node.slug))}
                   className="text-lg font-bold text-dark-900 underline underline-offset-4"
                 >
                   {node.title}
-                </a>
+                </NextLink>
                 <p className="mt-2 text-sm text-dark-700">
                   <time dateTime={node.changedAt ?? undefined}>{formatCalendarDate(node.changedAt, '', locale)}</time> ·{' '}
                   {node.changeReason}
