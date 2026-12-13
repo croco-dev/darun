@@ -1289,6 +1289,9 @@ importers:
 
   libs/magazines/shell:
     dependencies:
+      '@aws-crypto/sha256-js':
+        specifier: 5.2.0
+        version: 5.2.0
       '@darun/magazines-feature':
         specifier: workspace:*
         version: link:../feature

@@ -1,7 +1,8 @@
-// @vitest-environment jsdom
 import { ApolloClient, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
 import { ApolloProvider } from '@apollo/client/react';
+// @vitest-environment jsdom
+import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { MagazineContentPage } from '@darun/pages-shell';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -216,8 +217,8 @@ describe('published magazine reading', () => {
     expect(screen.getByRole('heading', { name: 'Second section' })).toBeTruthy();
   });
 
-  it('preserves a heading fragment already linked from the article', async () => {
-    await show('<p><a href="#setup">Jump to setup</a></p><h2 id="setup">Setup</h2>');
+  it.each(['setup', 'darun-product-setup'])('preserves the existing heading fragment #%s', async id => {
+    await show(`<p><a href="#${id}">Jump to setup</a></p><h2 id="${id}">Setup</h2>`);
     const legacyLink = screen.getByRole('link', { name: 'Jump to setup' });
     const contentsLink = screen.getByRole('link', { name: 'Setup' });
     const legacyTarget = document.getElementById(legacyLink.getAttribute('href')!.slice(1));
@@ -275,4 +276,23 @@ describe('published magazine reading', () => {
       errors.mockRestore();
     }
   });
+});
+
+it('resolves identical mentions by ID and leaves withdrawn mentions readable', async () => {
+  await show(
+    `<p><a href="${productMentionHref('magazine-fixture', 'b')}">같은 이름</a>과 <a href="${productMentionHref('magazine-fixture', 'a')}">같은 이름</a>, <a href="${productMentionHref('magazine-fixture', 'gone')}">이전 서비스</a></p>`,
+    'ko',
+    undefined,
+    [
+      { id: 'a', name: '첫 서비스', slug: 'first', summary: '첫 요약', logoUrl: '' },
+      { id: 'b', name: '새 이름', slug: 'new path', summary: '두 번째 요약', logoUrl: '' },
+    ]
+  );
+  const article = await screen.findByRole('article');
+  expect(
+    within(article)
+      .getAllByRole('link')
+      .map(link => link.getAttribute('href'))
+  ).toEqual(['/ko/products/new%20path', '/ko/products/first']);
+  expect(article.textContent).toContain('같은 이름과 같은 이름, 이전 서비스');
 });

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { Editor as CoreEditor } from '@tiptap/core';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
 
 const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));
@@ -120,19 +121,17 @@ it.each(['success', 'reject', 'empty'] as const)(
   }
 );
 
-it('keeps published section IDs after inserting a pasted heading and deleting the original', async () => {
+function publishedEditor(content: string, ids: string[] = []) {
   let magazine = {
     __typename: 'Magazine',
     seriesSettings: { name: null, position: null },
-    adminProductReferences: [],
+    adminProductReferences: ids.map(productId => ({ productId, name: '동명', isPublished: true })),
     id: 'published-sections',
     revision: 3,
     slug: 'published-sections',
     title: '발행 기사',
     summary: '',
-    content:
-      '<p>도입</p><svg><foreignObject><h2>공개 본문에서 제외되는 제목</h2></foreignObject></svg>' +
-      '<h2>반복 제목</h2><p>첫 절</p><h2>반복 제목</h2><p>둘째 절</p>',
+    content,
     backgroundImageUrl: '',
     publishedAt: '2026-10-20T12:00:00.000Z',
   };
@@ -163,6 +162,85 @@ it('keeps published section IDs after inserting a pasted heading and deleting th
         <MagazineEditSection slug="published-sections" />
       </ApolloProvider>
     );
+  return { show, writes };
+}
+
+it('saves and reopens distinct service links alongside an external link and table', async () => {
+  const marker = (id: string) =>
+    '#darun-product-' +
+    createHash('sha256')
+      .update(JSON.stringify(['published-sections', id]))
+      .digest('hex');
+  const { show, writes } = publishedEditor(
+    '<p>동명과 동명 <a href="https://example.org/">출처</a></p><p><a href="#darun-product-setup">이동</a></p><h2 id="darun-product-setup">설정</h2><table><tbody><tr><td><p>표</p></td></tr></tbody></table>',
+    ['a', 'b']
+  );
+  const view = show();
+  const editor = await waitFor(() => {
+    const node = view.container.querySelector<HTMLDivElement & { editor: CoreEditor }>('.ProseMirror');
+    if (!node) throw new Error('Editor did not mount');
+    return node.editor;
+  });
+  vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+  for (const [from, id] of [
+    [1, 'b'],
+    [5, 'a'],
+  ] as const) {
+    act(() => void editor.commands.setTextSelection({ from, to: from + 2 }));
+    fireEvent.click(screen.getByRole('button', { name: '본문 링크 편집' }));
+    fireEvent.change(screen.getByRole('combobox', { name: /연결 대상/ }), {
+      target: { value: marker(id) },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '링크 적용' }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await screen.findByText('매거진을 저장했습니다.');
+  view.unmount();
+  const reopened = show();
+  for (const root of [
+    new DOMParser().parseFromString(writes[0], 'text/html'),
+    await waitFor(() => {
+      const body = reopened.container.querySelector('.ProseMirror');
+      if (!body) throw new Error('Editor did not reopen');
+      return body;
+    }),
+  ]) {
+    expect([...root.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['동명', marker('b')],
+      ['동명', marker('a')],
+      ['출처', 'https://example.org/'],
+      ['이동', '#darun-product-setup'],
+    ]);
+    expect(root.querySelector('h2#darun-product-setup')?.textContent).toBe('설정');
+    expect(root.querySelector('td')?.textContent).toBe('표');
+  }
+});
+
+it('keeps an existing mention when editing its text after the service was removed', async () => {
+  const href = '#darun-product-' + 'a'.repeat(64);
+  const { show, writes } = publishedEditor(`<p><a href="${href}">이전 이름</a></p>`);
+  const view = show();
+  const link = await screen.findByText('이전 이름');
+  const editor = (link.closest('.ProseMirror') as HTMLElement & { editor: CoreEditor }).editor;
+  vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+  act(() => void editor.commands.setTextSelection(2));
+  fireEvent.click(screen.getByRole('button', { name: '본문 링크 편집' }));
+  expect(screen.queryByLabelText('링크 주소')).toBeNull();
+  fireEvent.change(screen.getByLabelText('표시 문구'), { target: { value: '새 문구' } });
+  fireEvent.click(screen.getByRole('button', { name: '링크 적용' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await screen.findByText('매거진을 저장했습니다.');
+  const saved = new DOMParser().parseFromString(writes[0], 'text/html').querySelector('a');
+  expect(saved?.textContent).toBe('새 문구');
+  expect(saved?.getAttribute('href')).toBe(href);
+  view.unmount();
+});
+
+it('keeps published section IDs after inserting a pasted heading and deleting the original', async () => {
+  const { show, writes } = publishedEditor(
+    '<p>도입</p><svg><foreignObject><h2>공개 본문에서 제외되는 제목</h2></foreignObject></svg>' +
+      '<h2>반복 제목</h2><p>첫 절</p><h2>반복 제목</h2><p>둘째 절</p>'
+  );
   let view = show();
   const headingIds = (root: ParentNode) =>
     [...root.querySelectorAll('h2')].map(heading => heading.getAttribute('data-section-id'));

@@ -4,10 +4,11 @@ import { EditorContent, useEditor } from '@tiptap/react';
 import { type MouseEvent, useEffect, useState } from 'react';
 import { createAdminEditorExtensions } from './extensions';
 import { imageInsertionKey } from './imageInsertion';
-import { MenuBar } from './MenuBar';
+import { MenuBar, type ServiceLinks } from './MenuBar';
 import { getEditorTableError, getEditorTablePasteError } from './tableLimits';
 
 type EditorProps = {
+  serviceLinks?: ServiceLinks;
   value?: string;
   defaultValue?: string;
   onChange?: (content: string) => void;
@@ -32,6 +33,7 @@ export function Editor({
   editable = true,
   disabled = false,
   descriptionSections = false,
+  serviceLinks,
   prepareHeadingAnchors,
 }: EditorProps) {
   const initialContent = value !== undefined ? value : (defaultValue ?? '');
@@ -141,6 +143,7 @@ export function Editor({
         </p>
       )}
       <MenuBar
+        serviceLinks={serviceLinks}
         editor={editor}
         disabled={!isEditable}
         descriptionSections={descriptionSections}

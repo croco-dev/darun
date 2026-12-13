@@ -1,3 +1,4 @@
+import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import { comparisonFeatureRows, type FeatureComparison } from '../compare/featureRows';
 import { absolutePublicUrl, magazineArticlePath, magazineCanonicalUrl, PublicLocale } from './url';
@@ -48,7 +49,7 @@ type HtmlNode = DefaultTreeAdapterTypes.ChildNode;
 type HtmlParent = DefaultTreeAdapterTypes.ParentNode;
 type HtmlElement = DefaultTreeAdapterTypes.Element;
 type MarkdownPart = string | { inlineCode: string };
-type MarkdownContext = { locale: PublicLocale; mode?: 'inline' | 'table' };
+type MarkdownContext = { mentionUrls?: ReadonlyMap<string, string>; locale: PublicLocale; mode?: 'inline' | 'table' };
 
 const htmlBlockTags = new Set([
   'p',
@@ -432,7 +433,8 @@ function renderMarkdownNode(node: HtmlNode, context: MarkdownContext): MarkdownP
     case 'code':
       return { inlineCode: codeText(node) };
     case 'a': {
-      const href = attribute(node, 'href');
+      const raw = attribute(node, 'href');
+      const href = raw && (context.mentionUrls?.get(raw) ?? raw);
       if (!context.mode && containsTable(node)) {
         const body = trimMarkdownBlock(renderMarkdownChildren(node, context));
         const content = [externalMarkdownLink(href), body].filter(Boolean).join('\n\n');
@@ -862,6 +864,7 @@ export function buildMagazineIndexMarkdown({
 export function buildMagazineMarkdown(params: {
   locale: PublicLocale;
   magazine: {
+    id?: string;
     title: string;
     slug: string;
     body?: string | null;
@@ -870,7 +873,7 @@ export function buildMagazineMarkdown(params: {
   };
   featuredProducts?: {
     title: string;
-    products: readonly { name: string; slug: string }[];
+    products: readonly { id?: string; name: string; slug: string }[];
   };
 }): string {
   const { locale, magazine, featuredProducts } = params;
@@ -889,7 +892,15 @@ export function buildMagazineMarkdown(params: {
   }
 
   if (magazine.body) {
-    lines.push('', htmlToMarkdown(magazine.body, locale));
+    const mentionUrls = new Map<string, string>();
+    for (const product of featuredProducts?.products ?? []) {
+      if (magazine.id && product.id)
+        mentionUrls.set(
+          productMentionHref(magazine.id, product.id),
+          absolutePublicUrl(locale, `/products/${encodeURIComponent(product.slug)}`)
+        );
+    }
+    lines.push('', trimMarkdownBlock(renderMarkdownChildren(parseFragment(magazine.body), { locale, mentionUrls })));
   }
 
   if (featuredProducts?.products.length) {

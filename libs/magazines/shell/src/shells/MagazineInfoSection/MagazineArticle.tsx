@@ -5,8 +5,10 @@ import DOMPurify from 'isomorphic-dompurify';
 import Image from 'next/image';
 import { useEffect, useRef } from 'react';
 import { contentsId, renderMagazineSections, sectionPrefix } from './magazineSections';
+import { ProductMentionDialog, type ProductMentions } from './ProductMentionDialog';
 
 type MagazineArticleProps = {
+  mentions?: ProductMentions;
   title: string;
   summary: string;
   body?: string | null;
@@ -30,11 +32,12 @@ export function MagazineArticle({
   contentLabel,
   emptyLabel,
   sectionNavigation,
+  mentions,
   backgroundImageUrl,
   publication,
 }: MagazineArticleProps) {
   const { html: content, sections } = sectionNavigation
-    ? renderMagazineSections(body ?? '', sectionNavigation.back)
+    ? renderMagazineSections(body ?? '', sectionNavigation.back, mentions)
     : { html: DOMPurify.sanitize(body ?? '', { USE_PROFILES: { html: true } }), sections: [] };
   const articleRef = useRef<HTMLElement>(null);
   const showContents = !!sectionNavigation && sections.length > 0;
@@ -147,6 +150,7 @@ export function MagazineArticle({
           <p className="py-6 text-center text-sm text-dark-500">{emptyLabel}</p>
         )}
       </article>
+      {mentions && <ProductMentionDialog article={articleRef} mentions={mentions} />}
     </>
   );
 }

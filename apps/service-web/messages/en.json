@@ -349,6 +349,8 @@
       "badge": "Another Magazine",
       "title": "Featured article",
       "summary": "Explore noteworthy tech trends and in-depth analysis.",
+      "details": "View service",
+      "close": "Close",
       "featuredProducts": "Services featured in this article"
     },
     "empty": {

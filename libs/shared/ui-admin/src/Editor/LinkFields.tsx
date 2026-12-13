@@ -6,6 +6,7 @@ import { isCompleteLinkAddress } from './linkAddress';
 import { menuItemVariants } from './MenuItem';
 
 type LinkFieldsProps = {
+  serviceLinks?: readonly { label: string; href: string }[];
   initialText: string;
   initialHref?: string;
   disabled: boolean;
@@ -13,9 +14,18 @@ type LinkFieldsProps = {
   onCancel: () => void;
 };
 
-export function LinkFields({ initialText, initialHref, disabled, onApply, onCancel }: Readonly<LinkFieldsProps>) {
+export function LinkFields({
+  serviceLinks,
+  initialText,
+  initialHref,
+  disabled,
+  onApply,
+  onCancel,
+}: Readonly<LinkFieldsProps>) {
   const [text, setText] = useState(initialText);
   const [href, setHref] = useState(initialHref ?? '');
+  const service = serviceLinks?.find(option => option.href === href);
+  const serviceInput = useRef<HTMLSelectElement>(null);
   const [error, setError] = useState<{
     message: string;
     field?: 'text' | 'href';
@@ -27,7 +37,7 @@ export function LinkFields({ initialText, initialHref, disabled, onApply, onCanc
   const errorId = useId();
 
   useEffect(() => {
-    (initialText ? hrefInput : textInput).current?.focus();
+    (initialText ? (serviceInput.current ?? hrefInput.current) : textInput.current)?.focus();
   }, [initialText]);
 
   const cancelLink = useEffectEvent(onCancel);
@@ -59,7 +69,7 @@ export function LinkFields({ initialText, initialHref, disabled, onApply, onCanc
       return;
     }
     const address = href.trim();
-    if (!isCompleteLinkAddress(address)) {
+    if (!service && !isCompleteLinkAddress(address)) {
       setError({
         field: 'href',
         message: '프로토콜(HTTP 또는 HTTPS)과 도메인이 포함된 전체 웹 주소를 입력해 주세요.',
@@ -102,21 +112,47 @@ export function LinkFields({ initialText, initialHref, disabled, onApply, onCanc
             }}
           />
         </label>
-        <label className="grid gap-1">
-          링크 주소
-          <AdminInput
-            ref={hrefInput}
-            inputMode="url"
-            value={href}
-            onKeyDown={submitOnEnter}
-            aria-invalid={error?.field === 'href' || undefined}
-            aria-describedby={error?.field === 'href' ? errorId : undefined}
-            onChange={event => {
-              setHref(event.target.value);
-              setError(null);
-            }}
-          />
-        </label>
+        {serviceLinks && (
+          <label className="grid gap-1">
+            연결 대상
+            <select
+              ref={serviceInput}
+              value={service?.href ?? ''}
+              className="w-full min-w-0 rounded border border-dark-200 p-2"
+              onChange={event => {
+                setHref(event.target.value);
+                setError(null);
+              }}
+            >
+              <option value="">웹 주소</option>
+              {serviceLinks.map(option => (
+                <option key={option.href} value={option.href}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-dark-600">
+              아래에서 소개할 서비스를 추가하면 여기에 표시됩니다. 목록에서 빼면 본문에는 문구만 남습니다.
+            </span>
+          </label>
+        )}
+        {!service && (
+          <label className="grid gap-1">
+            링크 주소
+            <AdminInput
+              ref={hrefInput}
+              inputMode="url"
+              value={href}
+              onKeyDown={submitOnEnter}
+              aria-invalid={error?.field === 'href' || undefined}
+              aria-describedby={error?.field === 'href' ? errorId : undefined}
+              onChange={event => {
+                setHref(event.target.value);
+                setError(null);
+              }}
+            />
+          </label>
+        )}
         {error && (
           <p id={errorId} role="alert" className="text-cherry-700">
             {error.message}

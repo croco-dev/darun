@@ -9,6 +9,7 @@ import {
   MAGAZINE_BACKGROUND_FILE_ACCEPT,
 } from '@darun/magazines-feature';
 import { MagazineArticle, prepareMagazineEditorContent } from '@darun/magazines-shell';
+import { isProductMention, productMentionHref } from '@darun/magazines-shell/mentions';
 import {
   MagazineOnAdminEditorDocument,
   EditMagazineOnAdminEditorDocument,
@@ -443,6 +444,18 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         <h2 className="mb-2 text-sm font-medium text-foreground">본문</h2>
         <Editor
           value={values.content}
+          serviceLinks={currentHref => {
+            const options = referencesAvailable
+              ? values.productReferences.map(({ productId, name }, index) => ({
+                  href: productMentionHref(magazine.id, productId),
+                  label: `${index + 1}. ${name ?? '삭제된 서비스'} (${productId})`,
+                }))
+              : undefined;
+            if (currentHref && isProductMention(currentHref) && !options?.some(option => option.href === currentHref)) {
+              return [{ href: currentHref, label: '기존 연결 유지 (서비스 확인 불가)' }, ...(options ?? [])];
+            }
+            return options;
+          }}
           prepareHeadingAnchors={prepareMagazineEditorContent}
           disabled={!!busy}
           editable={!busy}
