@@ -19,6 +19,8 @@ export const magazines = pgTable(
     seriesName: varchar('series_name', { length: 120 }),
     seriesPosition: integer('series_position'),
     publishedAt: timestamp('published_at'),
+    changeReason: varchar('change_reason', { length: 200 }),
+    changedAt: timestamp('changed_at'),
     publishedFromRevision: integer('published_from_revision'),
     updatedAt: timestamp('updated_at').default(sql`CURRENT_TIMESTAMP`),
     createdAt: timestamp('created_at')
@@ -32,6 +34,14 @@ export const magazines = pgTable(
       or (${table.seriesName} is not null and length(trim(${table.seriesName})) > 0
         and ${table.seriesPosition} is not null and ${table.seriesPosition} > 0)`
     ),
+    check(
+      'magazines_change_pair',
+      sql`(${table.changeReason} is null and ${table.changedAt} is null)
+      or (${table.publishedAt} is not null and ${table.changedAt} is not null and ${table.changeReason} is not null and length(trim(${table.changeReason})) > 0)`
+    ),
+    index('magazines_changed_idx')
+      .on(table.changedAt.desc(), table.id.desc())
+      .where(sql`${table.changedAt} is not null`),
     index('magazines_published_author_idx')
       .on(table.authorId, table.publishedAt.desc(), table.id.desc())
       .where(sql`${table.publishedAt} is not null`),

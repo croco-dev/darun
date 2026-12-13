@@ -70,10 +70,14 @@ export class MagazineQueryResolver {
     @Arg('first', () => Int, { nullable: true }) first?: number,
     @Arg('after', () => String, { nullable: true }) after?: string,
     @Arg('featuredProductId', () => ID, { nullable: true }) featuredProductId?: string | null,
-    @Arg('authorId', () => ID, { nullable: true }) authorId?: string | null
+    @Arg('authorId', () => ID, { nullable: true }) authorId?: string | null,
+    @Arg('changedOnly', () => Boolean, { nullable: true }) changedOnly?: boolean | null
   ): Promise<PublishedMagazineConnection> {
-    const kind =
-      authorId != null
+    const kind = changedOnly
+      ? `changed-magazines:${createHash('sha256')
+          .update(JSON.stringify([authorId ?? null, featuredProductId ?? null]))
+          .digest('hex')}`
+      : authorId != null
         ? `published-magazines-by-author:${createHash('sha256')
             .update(JSON.stringify([authorId, featuredProductId ?? null]))
             .digest('hex')}`
@@ -94,6 +98,7 @@ export class MagazineQueryResolver {
       first: first ?? 24,
       after: position,
       featuredProductId: featuredProductId ?? undefined,
+      ...(changedOnly && { changedOnly }),
       ...(authorId != null && { authorId }),
     });
     const edges = page.items.map(({ magazine, position }) => ({

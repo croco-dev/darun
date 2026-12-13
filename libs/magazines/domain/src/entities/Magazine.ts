@@ -10,6 +10,8 @@ export class Magazine {
   public backgroundImageUrl: string;
   public logoImageUrl?: string;
   public publishedAt?: Date;
+  public changeReason?: string | null;
+  public changedAt?: Date | null;
   public updatedAt?: Date;
   public authorId: string;
   public seriesName?: string | null;
@@ -25,6 +27,8 @@ export class Magazine {
     backgroundImageUrl,
     logoImageUrl,
     publishedAt,
+    changeReason,
+    changedAt,
     updatedAt,
     authorId,
     seriesName = null,
@@ -39,6 +43,8 @@ export class Magazine {
     backgroundImageUrl: string;
     logoImageUrl?: string;
     publishedAt?: Date;
+    changeReason?: string | null;
+    changedAt?: Date | null;
     updatedAt?: Date;
     authorId: string;
     seriesName?: string | null;
@@ -52,6 +58,8 @@ export class Magazine {
     this.backgroundImageUrl = backgroundImageUrl;
     this.logoImageUrl = logoImageUrl;
     this.publishedAt = publishedAt;
+    this.changeReason = changeReason;
+    this.changedAt = changedAt;
     this.updatedAt = updatedAt;
     this.authorId = authorId;
     this.seriesName = seriesName;

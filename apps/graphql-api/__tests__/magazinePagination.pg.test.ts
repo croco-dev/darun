@@ -851,4 +851,76 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       expect(queries).toHaveLength(0);
     }
   );
+  it('발행 후 명시한 변경만 최신 한 건으로 노출하고 충돌과 일반 수정은 변경일을 보존한다', async () => {
+    queries = [];
+    await client`insert into magazines (id,slug,title,author_id,background_image_url)
+      values ('notice','notice','Original','user-a','')`;
+    const edit = (expectedRevision: number, content: string, changeReason?: string) =>
+      executeListOperation(
+        `mutation($input: EditMagazineInput!) {
+        editMagazine(slug:"notice", input:$input) { magazine { revision } }
+      }`,
+        { input: { expectedRevision, content, changeReason } }
+      );
+    const read = () =>
+      executeListOperation(
+        `{
+      magazineBySlug(slug:"notice"){ content publishedAt changeReason changedAt }
+      publishedMagazines(changedOnly:true){ edges { node { slug publishedAt changeReason changedAt } } }
+    }`,
+        {},
+        []
+      );
+    expect((await edit(0, 'draft', 'premature')).errors).toBeDefined();
+    const publication = await executeListOperation(`mutation {
+      publishMagazine(input:{slug:"notice",expectedRevision:0}){magazine{publishedAt}}
+    }`);
+    expect(publication.errors).toBeUndefined();
+    const { publishedAt } = (publication.data?.publishMagazine as { magazine: { publishedAt: string } }).magazine;
+    expect((await edit(1, 'typo')).errors).toBeUndefined();
+    const initial = await read();
+    expect(initial.errors).toBeUndefined();
+    expect(initial.data?.publishedMagazines).toEqual({ edges: [] });
+    const denied = await executeListOperation(
+      `mutation {
+      editMagazine(slug:"notice",input:{expectedRevision:2,content:"unauthorized",changeReason:"anonymous"}){ magazine {revision} }
+    }`,
+      {},
+      []
+    );
+    expect(denied.errors).toBeDefined();
+    expect((await edit(2, 'free', 'first')).errors).toBeUndefined();
+    expect((await read()).data?.magazineBySlug).toMatchObject({ changeReason: 'first' });
+    expect((await edit(3, 'paid', '  plan changed  ')).errors).toBeUndefined();
+    const changed = await read();
+    const { changedAt } = changed.data?.magazineBySlug as { changedAt: string };
+    expect(changedAt).toEqual(expect.any(String));
+    const notice = { publishedAt, changedAt, changeReason: 'plan changed' };
+    expect(changed.data?.publishedMagazines).toEqual({ edges: [{ node: { slug: 'notice', ...notice } }] });
+    expect((await edit(3, 'stale', 'conflict')).errors?.[0]?.extensions?.code).toBe('magazine/revision-conflict');
+    expect((await edit(4, 'bad', 'one\ntwo')).errors).toBeDefined();
+    expect((await edit(4, 'paid.')).errors).toBeUndefined();
+    const final = await read();
+    expect(final.data?.magazineBySlug).toEqual({ ...notice, content: 'paid.' });
+    expect(final.data?.publishedMagazines).toEqual(changed.data?.publishedMagazines);
+  });
+  it('변경순 페이지는 발행순과 다른 커서를 쓰고 같은 시각의 글도 모두 반환한다', async () => {
+    queries = [];
+    await client`insert into magazines (id,slug,title,author_id,background_image_url,published_at,changed_at,change_reason)
+      values ('new-a','new-a','A','user-a','','2021-01-01','2099-01-01','first'),
+             ('new-b','new-b','B','user-a','','2020-01-01','2099-01-01','second')`;
+    const page = (after?: string, changedOnly = true) =>
+      executeListOperation(
+        `query($after:String,$changed:Boolean!){
+      publishedMagazines(first:1,after:$after,changedOnly:$changed){ edges{ node{slug} } pageInfo{endCursor} }
+    }`,
+        { after, changed: changedOnly },
+        []
+      );
+    const first = (await page()).data?.publishedMagazines as { edges: unknown[]; pageInfo: { endCursor: string } };
+    expect(first.edges).toEqual([{ node: { slug: 'new-b' } }]);
+    const cursor = first.pageInfo.endCursor;
+    expect((await page(cursor)).data?.publishedMagazines).toMatchObject({ edges: [{ node: { slug: 'new-a' } }] });
+    expect((await page(cursor, false)).errors?.[0]?.extensions?.code).toBe('magazine/invalid-args');
+  });
 });

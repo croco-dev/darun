@@ -7,7 +7,10 @@ const operations = new Map([
     'MagazineOnAdminEditor',
     { root: 'tempMagazineBySlug', fields: { adminProductReferences: null, seriesSettings: null } },
   ],
-  ['MagazineBySlugOnInfoSection', { root: 'magazineBySlug', fields: { featuredProducts: [] } }],
+  [
+    'MagazineBySlugOnInfoSection',
+    { root: 'magazineBySlug', fields: { featuredProducts: [], changeReason: null, changedAt: null } },
+  ],
   ['MagazineOnMarkdown', { root: 'magazineBySlug', fields: { featuredProducts: [] } }],
 ]);
 

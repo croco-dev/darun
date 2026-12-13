@@ -34,7 +34,8 @@ export interface MagazineRepository {
     first: number,
     after?: PublishedMagazineCursor,
     featuredProductId?: string,
-    authorId?: string
+    authorId?: string,
+    changedOnly?: boolean
   ): Promise<PublishedMagazinePage>;
   findPublishedReading(slug: string): Promise<MagazineReading | null>;
   findPublishedContentsByIds(ids: readonly string[]): Promise<(string | null)[]>;

@@ -95,6 +95,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
         .update(magazines)
         .set({
           ...modifier(prev),
+          publishedAt: undefined,
           revision: prev.revision + 1,
           updatedAt: new Date(),
         })
@@ -238,9 +239,11 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     first: number,
     after?: PublishedMagazineCursor,
     featuredProductId?: string,
-    authorId?: string
+    authorId?: string,
+    changedOnly = false
   ): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
+    const sortTime = changedOnly ? magazines.changedAt : magazines.publishedAt;
     const rows = await this.db
       .select({
         id: magazines.id,
@@ -252,15 +255,18 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
         authorId: magazines.authorId,
         seriesName: magazines.seriesName,
         seriesPosition: magazines.seriesPosition,
+        changeReason: magazines.changeReason,
+        changedAt: magazines.changedAt,
         publishedAt: magazines.publishedAt,
         updatedAt: magazines.updatedAt,
         // Preserve PostgreSQL microseconds at page boundaries; Date only retains milliseconds.
-        positionTime: sql<string>`to_char(${magazines.publishedAt}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
+        positionTime: sql<string>`to_char(${sortTime}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`,
       })
       .from(magazines)
       .where(
         and(
           isNotNull(magazines.publishedAt),
+          changedOnly ? isNotNull(magazines.changedAt) : undefined,
           authorId === undefined ? undefined : eq(magazines.authorId, authorId),
           featuredProductId === undefined
             ? undefined
@@ -278,13 +284,13 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
               ),
           after
             ? or(
-                sql`${magazines.publishedAt} < ${after.publishedAt}::timestamp`,
-                and(sql`${magazines.publishedAt} = ${after.publishedAt}::timestamp`, lt(magazines.id, after.id))
+                sql`${sortTime} < ${after.publishedAt}::timestamp`,
+                and(sql`${sortTime} = ${after.publishedAt}::timestamp`, lt(magazines.id, after.id))
               )
             : undefined
         )
       )
-      .orderBy(desc(magazines.publishedAt), desc(magazines.id))
+      .orderBy(desc(sortTime), desc(magazines.id))
       .limit(first + 1);
     return {
       hasNextPage: rows.length > first,

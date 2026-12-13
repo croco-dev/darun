@@ -44,4 +44,6 @@ export class EditMagazineInput {
 
   @Field(() => MagazineSeriesInput, { nullable: true })
   series?: MagazineSeriesInput | null;
+  @Field(() => String, { nullable: true })
+  changeReason?: string | null;
 }

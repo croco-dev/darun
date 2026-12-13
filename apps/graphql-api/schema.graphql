@@ -804,6 +804,7 @@ type DeleteProductScreenshotPayload {
 
 input EditMagazineInput {
   backgroundImageUrl: String
+  changeReason: String
   content: String
   expectedRevision: Int!
   logoImageUrl: String
@@ -956,6 +957,8 @@ type Magazine {
   author: Author
   authorId: String!
   backgroundImageUrl: String!
+  changeReason: String
+  changedAt: DateTimeISO
   content: String
   featuredProducts: [MagazineFeaturedProduct!]!
   id: ID!
@@ -1710,7 +1713,7 @@ type Query {
   publicFeatureCriteria: [PublicFeatureCriterion!]!
   publicProductCategories: [Category!]!
   publicProductTag(id: ID!): PublicProductTag
-  publishedMagazines(after: String, authorId: ID, featuredProductId: ID, first: Int): PublishedMagazineConnection!
+  publishedMagazines(after: String, authorId: ID, changedOnly: Boolean, featuredProductId: ID, first: Int): PublishedMagazineConnection!
   publishedProductsForSitemap(after: String, first: Int! = 100, lowerBoundId: String, upperBoundId: String): [Product!]!
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentProducts(first: Int!, locale: String! = "ko"): [Product!]!

@@ -17,6 +17,10 @@ export class Magazine {
   @Field(() => String)
   authorId: string;
 
+  @Field(() => String, { nullable: true })
+  changeReason?: string | null;
+  @Field(() => GraphQLISODateTime, { nullable: true })
+  changedAt?: Date | null;
   seriesName?: string | null;
   seriesPosition?: number | null;
 
