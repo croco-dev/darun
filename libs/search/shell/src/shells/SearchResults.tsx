@@ -5,6 +5,7 @@ import { useQuery } from '@apollo/client/react';
 import { FlowMatchesDocument, MagazineMatchesDocument } from '@darun/provider-graphql';
 import { Button, SectionHeader, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
+import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale } from 'next-intl';
 import { Component, type ReactNode } from 'react';
 import { SearchProductResult } from './SearchProductResult';
@@ -112,7 +113,7 @@ function ContentResults({ query }: { query: string }) {
         retry={() => void magazines.refetch()}
         items={
           magazines.data?.searchMagazineTitles.map(article => ({
-            href: `/${locale}/magazines/${encodeURIComponent(article.slug).replace(/\.md$/, '%2Emd')}`,
+            href: `/${locale}${magazineArticlePath(article.slug)}`,
             label: article.title,
           })) ?? []
         }
