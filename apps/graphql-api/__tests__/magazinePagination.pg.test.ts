@@ -862,7 +862,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     const url = 'https://guides.example/report?v=1';
     await client`insert into magazines(id,slug,title,author_id,background_image_url,content,published_at)
       select slug,slug,slug,'writer-' || slug,'','[본문](' || ${url}::text || ')',case when slug <> 'unlisted' then now() end
-      from unnest(array['alpha','beta','other','ordinary','unlisted']) as slug`;
+      from unnest(array['alpha','beta','other','ordinary','companion','unlisted']) as slug`;
     const edit = (slug: string, expectedRevision: number, urls: string[], roles = [AuthRole.Admin]) =>
       executeListOperation(
         'mutation($slug:String!,$input:EditMagazineInput!){editMagazine(slug:$slug,input:$input){magazine{revision}}}',
@@ -891,7 +891,9 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     }
     for (const slug of ['alpha', 'beta', 'unlisted']) expect((await edit(slug, 0, [url])).errors).toBeUndefined();
     const revised = url + '0';
-    expect((await edit('other', 0, [revised, url.replace('report', 'guide')])).errors).toBeUndefined();
+    const guide = url.replace('report', 'guide');
+    expect((await edit('other', 0, [revised, guide])).errors).toBeUndefined();
+    expect((await edit('companion', 0, [guide])).errors).toBeUndefined();
     const cited = (title: string, ...slugs: string[]) => ({
       citations: [{ title, url, relatedArticles: slugs.map(slug => ({ slug, title: slug })) }],
     });
@@ -904,7 +906,17 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     expect(await read('beta')).toEqual({
       citations: [{ title: '연구 자료', url: revised, relatedArticles: [{ slug: 'other', title: 'other' }] }],
     });
+    expect(await read('other')).toEqual({
+      citations: [
+        { title: '보고서', url: revised, relatedArticles: [{ slug: 'beta', title: 'beta' }] },
+        { title: '보고서', url: guide, relatedArticles: [{ slug: 'companion', title: 'companion' }] },
+      ],
+    });
+    expect(await read('companion')).toEqual({
+      citations: [{ title: '보고서', url: guide, relatedArticles: [{ slug: 'other', title: 'other' }] }],
+    });
     expect((await edit('other', 1, [])).errors).toBeUndefined();
+    expect(await read('companion')).toEqual({ citations: [{ title: '보고서', url: guide, relatedArticles: [] }] });
     expect(await read('other')).toEqual({ citations: [] });
     expect(await read('beta')).toEqual({ citations: [{ title: '연구 자료', url: revised, relatedArticles: [] }] });
   });
