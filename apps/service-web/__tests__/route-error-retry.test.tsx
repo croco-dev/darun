@@ -157,7 +157,15 @@ describe('route error recovery', () => {
               });
               return;
             }
-            observer.next({ data: { categories: [], rankedProducts: [], productSearchResults: [] } });
+            observer.next({
+              data: {
+                categories: [],
+                rankedProducts: [],
+                productSearchResults: [],
+                searchMagazineTitles: [],
+                visualFlows: { edges: [] },
+              },
+            });
             observer.complete();
           })
       ),
@@ -328,3 +336,76 @@ describe('route error recovery', () => {
     }
   });
 });
+
+it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])(
+  '%s 실패 중에도 나머지 검색 결과를 열고 실패한 유형만 재시도한다',
+  async target => {
+    let unavailable = true;
+    const calls: (string | undefined)[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const name = operation.operationName;
+            calls.push(name);
+            if (name === target && unavailable) {
+              observer.error(new Error('temporary failure'));
+              return;
+            }
+            observer.next({
+              data: {
+                searchMagazineTitles: [{ slug: 'guide', title: '결제 안내' }],
+                visualFlows: {
+                  edges: [
+                    { node: { id: 'a', product: { name: '노트' }, title: '구독 관리', matchedStep: 2 } },
+                    { node: { id: 'b', product: { name: '기록' }, title: '결제 설정', matchedStep: null } },
+                  ],
+                },
+                productSearchResults: [
+                  {
+                    match: null,
+                    coverScreenshot: null,
+                    product: { id: 'pay', slug: 'pay', name: '결제 서비스', summary: '', logoUrl: null, tags: [] },
+                  },
+                ],
+              },
+            });
+            observer.complete();
+          })
+      ),
+    });
+    try {
+      await act(async () => {
+        render(
+          <NextIntlClientProvider locale="ko" messages={ko}>
+            <ApolloProvider client={client}>
+              <SearchProductPage searchParams={{ query: '결제' }} />
+            </ApolloProvider>
+          </NextIntlClientProvider>
+        );
+      });
+      const retry = await screen.findByRole('button', { name: '다시 시도' });
+      if (target !== 'MagazineMatches') expect(await screen.findByText('결제 안내')).toBeTruthy();
+      if (target !== 'FlowMatches') expect(await screen.findByText('노트 · 구독 관리 · 2단계')).toBeTruthy();
+      if (target !== 'SearchProductsOnSearchProductList') expect(await screen.findByText('결제 서비스')).toBeTruthy();
+      const previous = calls.length;
+      unavailable = false;
+      await act(async () => {
+        fireEvent.click(retry);
+      });
+      expect((await screen.findByText('결제 안내')).getAttribute('href')).toBe('/ko/magazines/guide');
+      expect((await screen.findByText('노트 · 구독 관리 · 2단계')).getAttribute('href')).toBe(
+        'https://visual.darun.io/flows/a?step=2'
+      );
+      expect((await screen.findByText('기록 · 결제 설정')).getAttribute('href')).toBe(
+        'https://visual.darun.io/flows/b'
+      );
+      expect(await screen.findByText('결제 서비스')).toBeTruthy();
+      expect(calls.slice(previous)).toEqual([target]);
+    } finally {
+      cleanup();
+      client.stop();
+    }
+  }
+);

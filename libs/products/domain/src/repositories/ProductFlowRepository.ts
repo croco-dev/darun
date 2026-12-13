@@ -5,6 +5,7 @@ import type { VisualSaveCursor } from './VisualSaveCursor';
 
 export type VisualFlowFilter = {
   query: string;
+  titleOrCaptionOnly?: boolean;
   platform?: string;
   flowType?: string;
   productSlug?: string;
@@ -17,6 +18,7 @@ export type VisualFlowSummary = {
   platform: string;
   flowType: string;
   stepCount: number;
+  matchedStep?: number | null;
   coverScreenshot: { id: string; imageUrl: string; imageAlt: string };
   productId: string;
   productName: string;

@@ -123,6 +123,21 @@ suite('플로 상세의 PostgreSQL 스냅샷', () => {
     });
   });
 
+  it('검색은 한 플로의 첫 일치 단계로 이동하고 제목 일치를 우선한다', async () => {
+    const search = (query: string, titleOrCaptionOnly = true) =>
+      repo.findManyVisualPublishedByFilterAndAfterIdAndLimit({ query, titleOrCaptionOnly }, 3);
+    expect(await search('second')).toMatchObject([{ id: flowId, matchedStep: 2 }]);
+    expect(await search('step')).toMatchObject([{ id: flowId, matchedStep: 1 }]);
+    expect(await repo.countVisualPublishedByFilter({ query: 'step' })).toBe(1);
+    expect(await search('description')).toEqual([]);
+    expect(await search('description', false)).toMatchObject([{ id: flowId }]);
+    expect(await search('%')).toEqual([]);
+    await db.update(productFlows).set({ title: 'Second' }).where(eq(productFlows.id, flowId));
+    expect(await search('second')).toMatchObject([{ id: flowId, matchedStep: null }]);
+    await db.update(products).set({ publishedAt: null }).where(eq(products.id, productId));
+    expect(await search('step')).toEqual([]);
+  });
+
   async function commitAfterFirstRead<T>(read: () => Promise<T>, commit: () => Promise<unknown>): Promise<T> {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- the original is called with the query as this below.
     const execute = PostgresJsPreparedQuery.prototype.execute;

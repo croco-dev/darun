@@ -65,6 +65,11 @@ export class MagazineQueryResolver {
     return loaders;
   }
 
+  @Query(() => [Magazine])
+  public searchMagazineTitles(@Arg('query', () => String) query: string) {
+    return this.getPublishedMagazineListUseCase.searchTitles(query);
+  }
+
   @Query(() => PublishedMagazineConnection)
   public async publishedMagazines(
     @Arg('first', () => Int, { nullable: true }) first?: number,

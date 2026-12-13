@@ -26,7 +26,7 @@ function FlowCardGrid({ cards }: { cards: FlowCard[] }) {
       {cards.map(card => (
         <GalleryCard
           key={card.id}
-          href={`/flows/${encodeURIComponent(card.id)}`}
+          href={`/flows/${encodeURIComponent(card.id)}${card.matchedStep ? `?step=${card.matchedStep}` : ''}`}
           imageUrl={card.coverImageUrl}
           imageAlt={card.coverImageAlt || (card.title ? `${card.title} 플로우 첫 화면` : '플로우 첫 화면')}
           title={card.title}
@@ -48,7 +48,9 @@ function FlowCardGrid({ cards }: { cards: FlowCard[] }) {
               <MetaSeparator />
               <span className="shrink-0">{VISUAL_PLATFORM_LABELS[card.platform] ?? card.platform}</span>
               <MetaSeparator />
-              <span className="shrink-0 tabular-nums">{card.stepCount}단계</span>
+              <span className="shrink-0 tabular-nums">
+                {card.matchedStep ? `${card.matchedStep}단계 일치` : `${card.stepCount}단계`}
+              </span>
             </>
           }
           action={<VisualSaveButton kind="flow" id={card.id} enabled appearance="card" />}

@@ -29,6 +29,7 @@ gql`
           platform
           flowType
           stepCount
+          matchedStep
           coverScreenshot {
             id
             imageUrl

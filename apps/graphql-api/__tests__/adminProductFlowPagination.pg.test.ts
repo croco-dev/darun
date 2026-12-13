@@ -10,6 +10,7 @@ import {
   GetAdminProductFlow,
   GetAdminProductFlows,
   GetProduct,
+  GetVisualFlows,
   GetProductScreenshots,
   UpdateProductFlow,
 } from '@darun/products-domain';
@@ -76,7 +77,7 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
     const getProduct = new GetProduct(new PostgresqlProductRepository(db));
     const getScreenshots = new GetProductScreenshots(new PostgresqlProductScreenshotRepository(db));
     const queryResolver = new VisualFlowQueryResolver(
-      undefined!,
+      new GetVisualFlows(flows),
       undefined!,
       new GetAdminProductFlows(flows, getProduct),
       new GetAdminProductFlow(flows),
@@ -119,6 +120,37 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
       getRoles: async () => (admin ? [AuthRole.Admin] : []),
     };
   }
+
+  it('익명 플로 검색은 공개된 제목과 단계만 세 건까지 반환한다', async () => {
+    async function search(query: string) {
+      const result = await server.executeOperation(
+        {
+          query:
+            'query($query:String!){visualFlows(query:$query,first:3,titleOrCaptionOnly:true){totalCount edges{node{id matchedStep}}}}',
+          variables: { query },
+        },
+        { contextValue: contextValue(false) }
+      );
+      if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      expect(result.body.singleResult.errors).toBeUndefined();
+      return result.body.singleResult.data?.visualFlows;
+    }
+    expect(await search('Second')).toEqual({ totalCount: 0, edges: [] });
+    await client`update products set published_at=now() where id='admin-draft'`;
+    try {
+      expect(await search('Second')).toEqual({
+        totalCount: 103,
+        edges: [103, 102, 101].map(i => ({ node: { id: flowId(i), matchedStep: 2 } })),
+      });
+      expect(await search('Flow 103')).toEqual({
+        totalCount: 1,
+        edges: [{ node: { id: flowId(103), matchedStep: null } }],
+      });
+      expect(await search('unselected body')).toEqual({ totalCount: 0, edges: [] });
+    } finally {
+      await client`update products set published_at=null where id='admin-draft'`;
+    }
+  });
 
   async function executePage(variables: { slug: string; after?: string | null }, admin = true, first?: number) {
     const result = await server.executeOperation<{
