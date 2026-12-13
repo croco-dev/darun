@@ -217,8 +217,8 @@ describe('published magazine reading', () => {
     expect(screen.getByRole('heading', { name: 'Second section' })).toBeTruthy();
   });
 
-  it('preserves a heading fragment already linked from the article', async () => {
-    await show('<p><a href="#setup">Jump to setup</a></p><h2 id="setup">Setup</h2>');
+  it.each(['setup', 'darun-product-setup'])('preserves the existing heading fragment #%s', async id => {
+    await show(`<p><a href="#${id}">Jump to setup</a></p><h2 id="${id}">Setup</h2>`);
     const legacyLink = screen.getByRole('link', { name: 'Jump to setup' });
     const contentsLink = screen.getByRole('link', { name: 'Setup' });
     const legacyTarget = document.getElementById(legacyLink.getAttribute('href')!.slice(1));

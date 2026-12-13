@@ -10,5 +10,5 @@ export function productMentionHref(magazineId: string, productId: string) {
 }
 
 export function isProductMention(href: string) {
-  return href.startsWith(prefix);
+  return href.startsWith(prefix) && /^[a-f0-9]{64}$/.test(href.slice(prefix.length));
 }
