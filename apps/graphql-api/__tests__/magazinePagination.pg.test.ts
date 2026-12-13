@@ -851,7 +851,14 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       expect(queries).toHaveLength(0);
     }
   );
-  it('발행 후 명시한 변경만 최신 한 건으로 노출하고 충돌과 일반 수정은 변경일을 보존한다', async () => {
+  it('발행 후 명시한 변경만 최신 한 건으로 노출하고 충돌과 일반 수정은 변경일을 보존한다', async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    vi.setSystemTime(new Date('2026-10-11T15:10:00Z'));
     queries = [];
     await client`insert into magazines (id,slug,title,author_id,background_image_url)
       values ('notice','notice','Original','user-a','')`;
@@ -889,12 +896,18 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       []
     );
     expect(denied.errors).toBeDefined();
+    vi.setSystemTime(new Date('2026-10-11T15:15:00Z'));
     expect((await edit(2, 'free', 'first')).errors).toBeUndefined();
-    expect((await read()).data?.magazineBySlug).toMatchObject({ changeReason: 'first' });
+    expect((await read()).data?.magazineBySlug).toMatchObject({
+      changeReason: 'first',
+      changedAt: '2026-10-11T15:15:00.000Z',
+    });
+    const changedAt = '2026-10-11T15:20:00.000Z';
+    vi.setSystemTime(new Date(changedAt));
     expect((await edit(3, 'paid', '  plan changed  ')).errors).toBeUndefined();
     const changed = await read();
-    const { changedAt } = changed.data?.magazineBySlug as { changedAt: string };
-    expect(changedAt).toEqual(expect.any(String));
+    expect(publishedAt).toBe('2026-10-11T15:10:00.000Z');
+    vi.setSystemTime(new Date('2026-10-12T10:00:00Z'));
     const notice = { publishedAt, changedAt, changeReason: 'plan changed' };
     expect(changed.data?.publishedMagazines).toEqual({ edges: [{ node: { slug: 'notice', ...notice } }] });
     expect((await edit(3, 'stale', 'conflict')).errors?.[0]?.extensions?.code).toBe('magazine/revision-conflict');

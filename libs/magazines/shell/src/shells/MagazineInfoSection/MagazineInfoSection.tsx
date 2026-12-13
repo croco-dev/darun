@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { formatCalendarDate, formatDate, LogoImage } from '@darun/ui';
+import { formatCalendarDate, LogoImage } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { MagazineArticle } from './MagazineArticle';
@@ -82,7 +82,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         backgroundImageUrl={magazine.backgroundImageUrl}
         publication={{
           authorName: magazine.author?.name,
-          formattedDate: formatDate(magazine.publishedAt, '', locale),
+          formattedDate: formatCalendarDate(magazine.publishedAt, '', locale),
           publishedAt: magazine.publishedAt,
         }}
       />

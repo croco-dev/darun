@@ -46,7 +46,8 @@ async function show(
   content: string | null,
   locale: 'ko' | 'en' = 'ko',
   failure?: 'missing' | 'reject',
-  featuredProducts: { id: string; name: string; slug: string; summary: string; logoUrl: string }[] = []
+  featuredProducts: { id: string; name: string; slug: string; summary: string; logoUrl: string }[] = [],
+  notice?: { publishedAt: string; changedAt: string; changeReason: string }
 ) {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -65,6 +66,7 @@ async function show(
             publishedAt: '2026-10-20T12:00:00.000Z',
             author: { id: 'writer', name: 'Ada' },
             featuredProducts,
+            ...notice,
           };
         },
       },
@@ -88,6 +90,18 @@ async function show(
 }
 
 describe('published magazine reading', () => {
+  it('한국 시간 자정 이후에도 발행일과 변경일에 같은 UTC 날짜를 사용한다', async () => {
+    const view = await show(body, 'ko', undefined, [], {
+      publishedAt: '2026-10-11T15:10:00Z',
+      changedAt: '2026-10-11T15:20:00Z',
+      changeReason: '무료 플랜 변경',
+    });
+    await screen.findByText('무료 플랜 변경');
+    expect(Array.from(view.container.querySelectorAll('time'), time => time.textContent)).toEqual([
+      '2026. 10. 11.',
+      '2026. 10. 11.',
+    ]);
+  });
   it('queries and renders stored HTML structure without changing the existing header', async () => {
     const view = await show(body);
     const article = await screen.findByRole('article');
