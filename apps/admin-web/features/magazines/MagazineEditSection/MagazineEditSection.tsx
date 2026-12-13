@@ -522,7 +522,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         <fieldset disabled={!!busy || conflict} className="grid min-w-0 gap-3">
           <legend className="text-sm font-medium">배경지식</legend>
           <p className="text-sm text-muted-foreground">
-            개념을 설명하는 공개 글의 주소에서 /magazines/ 뒤의 슬러그를 입력하세요.
+            관리자 매거진 목록에서 보충할 공개 글을 찾고, 표시된 슬러그에서 맨 앞의 / 하나만 빼고 입력하세요.
           </p>
           {values.prerequisites.map((item, index) => (
             <div key={index} className="grid min-w-0 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
