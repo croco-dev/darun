@@ -858,7 +858,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       ).data?.magazineBySlug;
     const edit = (
       expectedRevision: number,
-      prerequisites: { concept: string; slug: string }[],
+      prerequisites: { concept: string; slug: string; articleId?: string }[],
       roles = [AuthRole.Admin]
     ) =>
       executeListOperation(
@@ -903,6 +903,20 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
     await client`update magazines set slug=${slug} where id='one'`;
     expect((await edit(4, [{ concept: '설계', slug }])).errors).toBeUndefined();
     expect(await read()).toEqual({ revision: 5, prerequisites: [{ concept: '설계', slug, title: 'Basics' }] });
+    await client`update magazines set slug='moved' where id='one'`;
+    await client`update magazines set slug=${slug},published_at=now() where id='two'`;
+    expect((await edit(5, [{ concept: '설계', articleId: 'one', slug }])).errors?.[0].extensions?.code).toBe(
+      'magazine/invalid-args'
+    );
+    expect(await read()).toEqual({ revision: 5, prerequisites: [{ concept: '설계', slug: 'moved', title: 'Basics' }] });
+    const both = await Promise.all([
+      edit(5, [{ concept: '설계', articleId: 'one', slug: 'moved' }]),
+      executeListOperation(
+        `mutation { editMagazine(slug:"moved",input:{expectedRevision:0,prerequisites:[{concept:"응용",slug:"deep"}]}){magazine{prerequisites{articleId}}} }`
+      ),
+    ]);
+    expect(both.map(result => result.errors)).toEqual([undefined, undefined]);
+    expect(both[1].data).toEqual({ editMagazine: { magazine: { prerequisites: [{ articleId: 'source' }] } } });
   });
   it.each([{ first: 101 }, { after: 'untrusted' }])(
     '운영 Apollo 오류 포맷에서도 잘못된 페이지 입력 %j를 공개 오류 코드로 거절한다',

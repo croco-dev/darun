@@ -146,10 +146,22 @@ describe('magazine draft editor with real Apollo operations', () => {
     expect(screen.getByText(/보충 글 슬러그를 150자/)).toBeTruthy();
     fireEvent.change(input, { target: { value: slug } });
     fireEvent.click(save);
-    const request = await fixture.take('EditMagazineOnAdminEditor');
+    const request = await fixture.take('EditMagazineLinksOnAdminEditor');
     expect(request.variables.input).toEqual({ expectedRevision: 0, prerequisites: [{ concept: '설계', slug }] });
-    await flush(() => request.resolve({ editMagazine: { magazine: { ...draft, revision: 1 } } }));
+    await flush(() =>
+      request.resolve({
+        editMagazine: {
+          magazine: { ...draft, revision: 1, prerequisites: [{ articleId: 'one', concept: '설계', slug }] },
+        },
+      })
+    );
     expect(screen.getByLabelText('설계 연결 해제')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('개념'), { target: { value: '설계 원리' } });
+    fireEvent.click(save);
+    expect((await fixture.take('EditMagazineLinksOnAdminEditor')).variables.input).toEqual({
+      expectedRevision: 1,
+      prerequisites: [{ articleId: 'one', concept: '설계 원리', slug }],
+    });
   });
 
   it('저장된 마지막 배경지식 연결을 해제하면 빈 목록을 전송한다', async () => {
@@ -157,12 +169,16 @@ describe('magazine draft editor with real Apollo operations', () => {
     const query = await fixture.take('MagazineOnAdminEditor');
     await flush(() =>
       query.resolve({
-        tempMagazineBySlug: { ...draft, revision: 1, prerequisites: [{ concept: '설계', slug: 'design' }] },
+        tempMagazineBySlug: {
+          ...draft,
+          revision: 1,
+          prerequisites: [{ articleId: 'one', concept: '설계', slug: 'design' }],
+        },
       })
     );
     fireEvent.click(screen.getByLabelText('설계 연결 해제'));
     fireEvent.click(screen.getByText('저장').closest('button')!);
-    expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).toEqual({
+    expect((await fixture.take('EditMagazineLinksOnAdminEditor')).variables.input).toEqual({
       expectedRevision: 1,
       prerequisites: [],
     });
@@ -171,11 +187,13 @@ describe('magazine draft editor with real Apollo operations', () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');
     await flush(() =>
-      query.resolve({ tempMagazineBySlug: { ...draft, prerequisites: [{ concept: '설계', slug: 'design' }] } })
+      query.resolve({
+        tempMagazineBySlug: { ...draft, prerequisites: [{ articleId: 'one', concept: '설계', slug: 'design' }] },
+      })
     );
     fireEvent.click(screen.getByLabelText('설계 연결 해제'));
     fireEvent.click(screen.getByText('저장').closest('button')!);
-    const edit = await fixture.take('EditMagazineOnAdminEditor');
+    const edit = await fixture.take('EditMagazineLinksOnAdminEditor');
     await flush(() => edit.conflict());
     const reload = async (prerequisites: null | []) => {
       fireEvent.click(screen.getByText('최신 저장본 확인'));

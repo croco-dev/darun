@@ -53,7 +53,7 @@ export class EditMagazine {
     ) {
       throw magazineInvalidArgs('소개할 서비스를 중복 없이 선택해주세요.');
     }
-    const links = prerequisites?.map(({ concept, slug }) => ({ concept: concept.trim(), slug }));
+    const links = prerequisites?.map(({ concept, slug, articleId }) => ({ concept: concept.trim(), slug, articleId }));
     if (
       links &&
       (links.some(

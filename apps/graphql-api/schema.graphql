@@ -1001,12 +1001,14 @@ type MagazinePagination {
 }
 
 type MagazinePrerequisite {
+  articleId: ID!
   concept: String!
   slug: String!
   title: String!
 }
 
 input MagazinePrerequisiteInput {
+  articleId: ID
   concept: String!
   slug: String!
 }

@@ -78,6 +78,26 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     prerequisites?: readonly PrerequisiteInput[]
   ): Promise<Magazine> {
     return this.db.transaction(async tx => {
+      const bySlug = new Map<string, string>();
+      if (prerequisites?.length) {
+        const locked = await tx
+          .select({ id: magazines.id, slug: magazines.slug, publishedAt: magazines.publishedAt })
+          .from(magazines)
+          .where(
+            or(
+              eq(magazines.id, id),
+              inArray(
+                magazines.slug,
+                prerequisites.map(link => link.slug)
+              )
+            )
+          )
+          .orderBy(magazines.id)
+          .for('update');
+        for (const target of locked) {
+          if (target.id !== id && target.publishedAt) bySlug.set(target.slug, target.id);
+        }
+      }
       const prev = await tx
         .select()
         .from(magazines)
@@ -110,24 +130,11 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       if (prerequisites) {
         await tx.delete(magazinePrerequisites).where(eq(magazinePrerequisites.magazineId, id));
         if (prerequisites.length) {
-          const targets = await tx
-            .select({ id: magazines.id, slug: magazines.slug })
-            .from(magazines)
-            .where(
-              and(
-                inArray(
-                  magazines.slug,
-                  prerequisites.map(item => item.slug)
-                ),
-                isNotNull(magazines.publishedAt),
-                ne(magazines.id, id)
-              )
-            );
-          const bySlug = new Map(targets.map(target => [target.slug, target.id]));
           await tx.insert(magazinePrerequisites).values(
-            prerequisites.map(({ concept, slug }, position) => {
+            prerequisites.map(({ concept, slug, articleId: expectedId }, position) => {
               const articleId = bySlug.get(slug);
-              if (!articleId) throw magazineInvalidArgs('다른 공개 글의 주소를 입력해주세요.');
+              if (!articleId || (expectedId != null && expectedId !== articleId))
+                throw magazineInvalidArgs('다른 공개 글의 주소를 입력해주세요.');
               return { magazineId: id, articleId, concept, position };
             })
           );
@@ -149,7 +156,13 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
   async findPrerequisites(ids: readonly string[]): Promise<PrerequisiteArticle[][]> {
     const links = magazinePrerequisites;
     const rows = await this.db
-      .select({ source: links.magazineId, concept: links.concept, slug: magazines.slug, title: magazines.title })
+      .select({
+        source: links.magazineId,
+        articleId: links.articleId,
+        concept: links.concept,
+        slug: magazines.slug,
+        title: magazines.title,
+      })
       .from(links)
       .innerJoin(magazines, eq(links.articleId, magazines.id))
       .where(and(inArray(links.magazineId, [...ids]), isNotNull(magazines.publishedAt)))

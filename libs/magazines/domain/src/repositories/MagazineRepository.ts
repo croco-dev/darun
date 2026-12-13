@@ -18,8 +18,8 @@ export type AdminMagazinePage = {
   readonly totalCount: number;
 };
 
-export type PrerequisiteInput = { concept: string; slug: string };
-export type PrerequisiteArticle = PrerequisiteInput & { title: string };
+export type PrerequisiteInput = { concept: string; slug: string; articleId?: string | null };
+export type PrerequisiteArticle = PrerequisiteInput & { title: string; articleId: string };
 export interface MagazineRepository {
   findPrerequisites(ids: readonly string[]): Promise<PrerequisiteArticle[][]>;
   publishById(id: string, expectedRevision: number): Promise<Magazine>;

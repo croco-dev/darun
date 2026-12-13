@@ -18,6 +18,7 @@ class MagazineSeriesInput {
 
 @InputType('MagazinePrerequisiteInput')
 class MagazinePrerequisiteInput {
+  @Field(() => ID, { nullable: true }) articleId?: string | null;
   @Field(() => String) concept: string;
   @Field(() => String) slug: string;
 }

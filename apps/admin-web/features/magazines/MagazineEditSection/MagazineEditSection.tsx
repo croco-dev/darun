@@ -13,6 +13,7 @@ import { isProductMention, productMentionHref } from '@darun/magazines-shell/men
 import {
   MagazineOnAdminEditorDocument,
   EditMagazineOnAdminEditorDocument,
+  EditMagazineLinksOnAdminEditorDocument,
   PublishMagazineOnAdminEditorDocument,
   type MagazineOnAdminEditorQuery,
 } from '@darun/provider-graphql';
@@ -48,6 +49,7 @@ gql`
       backgroundImageUrl
       publishedAt
       prerequisites {
+        articleId
         concept
         slug
       }
@@ -76,6 +78,25 @@ gql`
       }
     }
   }
+  mutation EditMagazineLinksOnAdminEditor($slug: String!, $input: EditMagazineInput!) {
+    editMagazine(slug: $slug, input: $input) {
+      magazine {
+        id
+        revision
+        slug
+        title
+        summary
+        content
+        backgroundImageUrl
+        publishedAt
+        prerequisites {
+          articleId
+          concept
+          slug
+        }
+      }
+    }
+  }
   mutation PublishMagazineOnAdminEditor($input: PublishMagazineInput!) {
     publishMagazine(input: $input) {
       magazine {
@@ -100,7 +121,7 @@ function getEditorValues(
   magazine: Pick<Magazine, 'title' | 'summary' | 'content' | 'backgroundImageUrl'>,
   productReferences: NonNullable<Magazine['adminProductReferences']>,
   seriesSettings: Magazine['seriesSettings'],
-  prerequisites: Magazine['prerequisites']
+  prerequisites: readonly { concept: string; slug: string; articleId?: string }[] | null | undefined
 ) {
   return {
     title: magazine.title,
@@ -109,7 +130,7 @@ function getEditorValues(
     backgroundImageUrl: magazine.backgroundImageUrl,
     seriesName: seriesSettings?.name ?? '',
     seriesPosition: seriesSettings?.position?.toString() ?? '',
-    prerequisites: prerequisites?.map(({ concept, slug }) => ({ concept, slug })) ?? [],
+    prerequisites: prerequisites?.map(({ concept, slug, articleId }) => ({ concept, slug, articleId })) ?? [],
     productReferences,
   };
 }
@@ -168,6 +189,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
   const coverControlsDisabled = !!busy || backgroundUploading || conflict;
+  const [editLinks] = useMutation(EditMagazineLinksOnAdminEditorDocument);
   const [edit] = useMutation(EditMagazineOnAdminEditorDocument);
   const [publish] = useMutation(PublishMagazineOnAdminEditorDocument);
 
@@ -217,7 +239,11 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setError(tableError);
       return;
     }
-    const prerequisites = values.prerequisites.map(({ concept, slug }) => ({ concept: concept.trim(), slug }));
+    const prerequisites = values.prerequisites.map(({ concept, slug, articleId }) => ({
+      concept: concept.trim(),
+      slug,
+      articleId,
+    }));
     if (linksDirty && prerequisites.some(item => getMagazineLengthErrors({ slug: item.slug }).slug)) {
       setError('보충 글 슬러그를 150자 이내로 입력해주세요.');
       return;
@@ -235,7 +261,8 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     setBusy('save');
     setError(null);
     try {
-      const { data } = await edit({
+      const persist = linksDirty ? editLinks : edit;
+      const { data } = await persist({
         variables: {
           slug: magazine.slug,
           input: {
@@ -252,9 +279,19 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           cache.evict({ id: 'ROOT_QUERY', fieldName: 'tempAllMagazines' });
         },
       });
-      const result = data?.editMagazine.magazine;
+      const result:
+        | (Pick<
+            Magazine,
+            'id' | 'title' | 'summary' | 'content' | 'backgroundImageUrl' | 'publishedAt' | 'revision' | 'slug'
+          > & { prerequisites?: Magazine['prerequisites'] })
+        | undefined = data?.editMagazine.magazine;
       if (!result) throw new Error('Missing saved magazine');
-      const next = getEditorValues(result, values.productReferences, series, prerequisites);
+      const next = getEditorValues(
+        result,
+        values.productReferences,
+        series,
+        'prerequisites' in result ? result.prerequisites : prerequisites
+      );
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setValues(next);
@@ -278,7 +315,9 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         CombinedGraphQLErrors.is(cause) &&
         cause.errors.some(item => item.extensions?.code === 'magazine/invalid-args')
       ) {
-        setError('저장하지 못했습니다. 개념과 보충 글의 공개 상태, 슬러그를 확인해주세요.');
+        setError(
+          '저장하지 못했습니다. 보충 글의 공개 상태와 슬러그를 확인하세요. 주소가 바뀌었다면 글을 다시 불러와 주세요.'
+        );
       } else setError('저장하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해주세요.');
     } finally {
       pending.current = false;
@@ -536,7 +575,15 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
                       setValues(current => ({
                         ...current,
                         prerequisites: current.prerequisites.map((link, i) =>
-                          i === index ? { ...link, [field]: value } : link
+                          i === index
+                            ? {
+                                ...link,
+                                [field]: value,
+                                ...(field === 'slug' && {
+                                  articleId: saved.prerequisites.find(original => original.slug === value)?.articleId,
+                                }),
+                              }
+                            : link
                         ),
                       }));
                     }}
@@ -564,7 +611,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             onClick={() =>
               setValues(current => ({
                 ...current,
-                prerequisites: [...current.prerequisites, { concept: '', slug: '' }],
+                prerequisites: [...current.prerequisites, { concept: '', slug: '', articleId: undefined }],
               }))
             }
           >

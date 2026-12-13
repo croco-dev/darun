@@ -56,5 +56,6 @@ export class MagazineSeriesSettings {
 
 @ObjectType('MagazinePrerequisite')
 export class MagazinePrerequisite extends MagazineReadingLink {
+  @Field(() => ID) articleId: string;
   @Field(() => String) concept: string;
 }
