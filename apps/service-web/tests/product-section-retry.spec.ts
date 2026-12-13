@@ -748,6 +748,7 @@ test.describe('published articles on product detail', () => {
       await mention.press('Enter');
       await expect(details).toBeVisible();
       await mention.evaluate(link => {
+        if (!(link instanceof HTMLAnchorElement)) throw new Error('Expected a service link');
         const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
         const closed = new Promise<void>(resolve => dialog.addEventListener('close', () => resolve(), { once: true }));
         dialog.close();
