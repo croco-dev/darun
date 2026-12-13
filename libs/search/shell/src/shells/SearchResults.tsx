@@ -4,6 +4,7 @@ import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { FlowMatchesDocument, MagazineMatchesDocument } from '@darun/provider-graphql';
 import { Button, SectionHeader, Skeleton } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import { useLocale } from 'next-intl';
 import { Component, type ReactNode } from 'react';
 import { SearchProductResult } from './SearchProductResult';
@@ -81,12 +82,13 @@ function Matches({
         <ul className="divide-y divide-border rounded-card border border-border">
           {items.map(item => (
             <li key={item.href}>
-              <a
+              <Link
+                prefetch={false}
                 className="block rounded-card px-4 py-3 text-sm font-medium wrap-anywhere hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 href={item.href}
               >
                 {item.label}
-              </a>
+              </Link>
             </li>
           ))}
         </ul>
