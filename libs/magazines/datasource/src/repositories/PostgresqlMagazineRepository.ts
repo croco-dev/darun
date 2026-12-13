@@ -3,6 +3,8 @@ import {
   Magazine,
   validatePublishedMagazinePage,
   type MagazineReading,
+  type Citation,
+  type CitationInput,
   type PrerequisiteInput,
   type PrerequisiteArticle,
   type MagazineReadingLink,
@@ -38,8 +40,14 @@ import {
   or,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { Inject, Service } from 'typedi';
-import { magazinePrerequisites, magazineProductReferences, magazines } from '../entities/MagazineSchema';
+import {
+  magazineCitations,
+  magazinePrerequisites,
+  magazineProductReferences,
+  magazines,
+} from '../entities/MagazineSchema';
 import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
 
 @Service(MagazineRepositoryToken)
@@ -75,7 +83,8 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     modifier: (magazine: Magazine) => Magazine,
     expectedRevision: number,
     productIds?: readonly string[],
-    prerequisites?: readonly PrerequisiteInput[]
+    prerequisites?: readonly PrerequisiteInput[],
+    citations?: readonly CitationInput[]
   ): Promise<Magazine> {
     return this.db.transaction(async tx => {
       const bySlug = new Map<string, string>();
@@ -127,6 +136,13 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       if (!updated[0]) {
         throw magazineUpdateFailed();
       }
+      if (citations) {
+        await tx.delete(magazineCitations).where(eq(magazineCitations.magazineId, id));
+        if (citations.length)
+          await tx
+            .insert(magazineCitations)
+            .values(citations.map((item, position) => ({ ...item, magazineId: id, position })));
+      }
       if (prerequisites) {
         await tx.delete(magazinePrerequisites).where(eq(magazinePrerequisites.magazineId, id));
         if (prerequisites.length) {
@@ -151,6 +167,35 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
 
       return this.mapper(updated[0]);
     });
+  }
+
+  async findCitations(ids: readonly string[]): Promise<Citation[][]> {
+    const source = magazineCitations;
+    const peer = alias(magazineCitations, 'peer');
+    const rows = await this.db
+      .select({
+        id: source.magazineId,
+        title: source.title,
+        url: source.url,
+        article: { slug: magazines.slug, title: magazines.title },
+      })
+      .from(source)
+      .leftJoin(peer, and(eq(source.url, peer.url), ne(source.magazineId, peer.magazineId)))
+      .leftJoin(magazines, and(eq(peer.magazineId, magazines.id), isNotNull(magazines.publishedAt)))
+      .where(inArray(source.magazineId, [...ids]))
+      .orderBy(source.magazineId, source.position, desc(magazines.publishedAt), magazines.id);
+    const groups = new Map<string, Citation[]>();
+    for (const { id, title, url, article } of rows) {
+      const group = groups.get(id) ?? [];
+      let citation = group[group.length - 1];
+      if (citation?.url !== url) {
+        citation = { title, url, relatedArticles: [] };
+        group.push(citation);
+        groups.set(id, group);
+      }
+      if (article) citation.relatedArticles.push(article);
+    }
+    return ids.map(id => groups.get(id) ?? []);
   }
 
   async findPrerequisites(ids: readonly string[]): Promise<PrerequisiteArticle[][]> {

@@ -48,7 +48,8 @@ async function show(
   locale: 'ko' | 'en' = 'ko',
   failure?: 'missing' | 'reject',
   featuredProducts: { id: string; name: string; slug: string; summary: string; logoUrl: string }[] = [],
-  notice?: { publishedAt: string; changedAt: string; changeReason: string }
+  notice?: { publishedAt: string; changedAt: string; changeReason: string },
+  citations: { title: string; url: string; relatedArticles: { title: string; slug: string }[] }[] = []
 ) {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -66,6 +67,7 @@ async function show(
             backgroundImageUrl: '/cover.png',
             publishedAt: '2026-10-20T12:00:00.000Z',
             author: { id: 'writer', name: 'Ada' },
+            citations,
             featuredProducts,
             ...notice,
           };
@@ -91,6 +93,15 @@ async function show(
 }
 
 describe('published magazine reading', () => {
+  it('원문 주소를 유지하고 같은 자료를 인용한 글의 현재 언어 HTML로 연결한다', async () => {
+    const url = 'https://example.org/report?v=3';
+    await show(body, 'en', undefined, [], undefined, [
+      { title: 'Report', url, relatedArticles: [{ title: 'Peer', slug: 'design.md' }] },
+    ]);
+    const references = within(await screen.findByRole('region', { name: 'References' }));
+    expect(references.getByRole('link', { name: 'Report' }).getAttribute('href')).toBe(url);
+    expect(references.getByRole('link', { name: 'Peer' }).getAttribute('href')).toBe('/en/magazines/design%2Emd');
+  });
   it('한국 시간 자정 이후에도 발행일과 변경일에 각각의 UTC 날짜를 표시한다', async () => {
     const view = await show(body, 'ko', undefined, [], {
       publishedAt: '2026-10-10T15:10:00Z',

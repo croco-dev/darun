@@ -28,7 +28,12 @@ import { Author } from './graphs/Author';
 import { Magazine } from './graphs/Magazine';
 import { AdminMagazineStatusGraph, MagazineConnection } from './graphs/MagazineConnection';
 import { MagazinePagination } from './graphs/MagazinePagination';
-import { MagazinePrerequisite, MagazineReading, MagazineSeriesSettings } from './graphs/MagazineReading';
+import {
+  MagazineCitation,
+  MagazinePrerequisite,
+  MagazineReading,
+  MagazineSeriesSettings,
+} from './graphs/MagazineReading';
 import { PublishedMagazineConnection } from './graphs/PublishedMagazineConnection';
 
 @Resolver(() => Magazine)
@@ -48,6 +53,7 @@ export class MagazineQueryResolver {
   private readonly requestLoaders = new WeakMap<
     GraphQLContext,
     {
+      citations: DataLoader<string, MagazineCitation[]>;
       prerequisites: DataLoader<string, MagazinePrerequisite[]>;
       content: DataLoader<string, string | null>;
       author: DataLoader<string, Profile | null>;
@@ -58,6 +64,10 @@ export class MagazineQueryResolver {
     let loaders = this.requestLoaders.get(context);
     if (!loaders) {
       loaders = {
+        citations: new DataLoader(ids => this.getPublishedMagazineUseCase.citations(ids), {
+          maxBatchSize: 100,
+          cache: false,
+        }),
         prerequisites: new DataLoader(ids => this.getPublishedMagazineUseCase.prerequisites(ids), {
           maxBatchSize: 100,
           cache: false,
@@ -207,6 +217,11 @@ export class MagazineQueryResolver {
   @FieldResolver(() => MagazineSeriesSettings, { nullable: true })
   public seriesSettings(@Root() magazine: Magazine): MagazineSeriesSettings {
     return { name: magazine.seriesName ?? null, position: magazine.seriesPosition ?? null };
+  }
+
+  @FieldResolver(() => [MagazineCitation], { nullable: true })
+  public citations(@Root() magazine: Magazine, @Ctx() context: GraphQLContext) {
+    return this.loaders(context).citations.load(magazine.id);
   }
 
   @FieldResolver(() => [MagazinePrerequisite], { nullable: true })

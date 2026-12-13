@@ -4,6 +4,7 @@ import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
+  normalizeMagazineCitations,
   getMagazineLengthErrors,
   getMagazineBackgroundFileError,
   MAGAZINE_BACKGROUND_FILE_ACCEPT,
@@ -48,6 +49,10 @@ gql`
       content
       backgroundImageUrl
       publishedAt
+      citations {
+        title
+        url
+      }
       prerequisites {
         articleId
         concept
@@ -121,7 +126,8 @@ function getEditorValues(
   magazine: Pick<Magazine, 'title' | 'summary' | 'content' | 'backgroundImageUrl'>,
   productReferences: NonNullable<Magazine['adminProductReferences']>,
   seriesSettings: Magazine['seriesSettings'],
-  prerequisites: readonly { concept: string; slug: string; articleId?: string }[] | null | undefined
+  prerequisites: readonly { concept: string; slug: string; articleId?: string }[] | null | undefined,
+  citations: Magazine['citations']
 ) {
   return {
     title: magazine.title,
@@ -130,6 +136,7 @@ function getEditorValues(
     backgroundImageUrl: magazine.backgroundImageUrl,
     seriesName: seriesSettings?.name ?? '',
     seriesPosition: seriesSettings?.position?.toString() ?? '',
+    citations: citations?.map(({ title, url }) => ({ title, url })) ?? [],
     prerequisites: prerequisites?.map(({ concept, slug, articleId }) => ({ concept, slug, articleId })) ?? [],
     productReferences,
   };
@@ -138,8 +145,15 @@ function getEditorValues(
 function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const router = useRouter();
   const [values, setValues] = useState(() =>
-    getEditorValues(magazine, magazine.adminProductReferences ?? [], magazine.seriesSettings, magazine.prerequisites)
+    getEditorValues(
+      magazine,
+      magazine.adminProductReferences ?? [],
+      magazine.seriesSettings,
+      magazine.prerequisites,
+      magazine.citations
+    )
   );
+  const [citationsAvailable, setCitationsAvailable] = useState(magazine.citations != null);
   const [linksAvailable, setLinksAvailable] = useState(magazine.prerequisites != null);
   const [seriesAvailable, setSeriesAvailable] = useState(magazine.seriesSettings != null);
   const [referencesAvailable, setReferencesAvailable] = useState(magazine.adminProductReferences != null);
@@ -185,7 +199,8 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       ? '1 이상의 회차 순서를 숫자로 입력해주세요.'
       : null;
   const linksDirty = JSON.stringify(values.prerequisites) !== JSON.stringify(saved.prerequisites);
-  const dirty = linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty;
+  const citationsDirty = JSON.stringify(values.citations) !== JSON.stringify(saved.citations);
+  const dirty = citationsDirty || linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty;
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
   const coverControlsDisabled = !!busy || backgroundUploading || conflict;
@@ -239,6 +254,13 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setError(tableError);
       return;
     }
+    const citations = normalizeMagazineCitations(values.citations);
+    if (!citations) {
+      setError(
+        '자료 제목은 255자 이내로 입력하세요. 원문은 로그인 정보가 없는 HTTP 또는 HTTPS 주소로, 변환 후 2,048자 이내로 중복 없이 입력하세요.'
+      );
+      return;
+    }
     const prerequisites = values.prerequisites.map(({ concept, slug, articleId }) => ({
       concept: concept.trim(),
       slug,
@@ -270,6 +292,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             ...(backgroundDirty && { backgroundImageUrl }),
             ...(productsDirty && { productIds: values.productReferences.map(reference => reference.productId) }),
             ...(changeReason.trim() && { changeReason: changeReason.trim() }),
+            ...(citationsDirty && { citations }),
             ...(linksDirty && { prerequisites }),
             ...(seriesDirty && { series }),
             expectedRevision: revision,
@@ -290,7 +313,8 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         result,
         values.productReferences,
         series,
-        'prerequisites' in result ? result.prerequisites : prerequisites
+        'prerequisites' in result ? result.prerequisites : prerequisites,
+        citations
       );
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
@@ -387,6 +411,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setError('최신 소개 서비스 목록을 확인하지 못했습니다. 최신 저장본을 다시 확인해주세요.');
       return;
     }
+    if (keepDraft && citationsDirty && latest.citations == null) {
+      setError('최신 참고문헌을 읽지 못했습니다. 최신 저장본을 다시 확인해주세요.');
+      return;
+    }
     if (keepDraft && linksDirty && latest.prerequisites == null) {
       setError('최신 배경지식 목록을 불러오지 못했습니다. 최신 저장본을 다시 확인해주세요.');
       return;
@@ -399,8 +427,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       latest,
       latest.adminProductReferences ?? saved.productReferences,
       latest.seriesSettings,
-      latest.prerequisites
+      latest.prerequisites,
+      latest.citations
     );
+    setCitationsAvailable(latest.citations != null);
     setLinksAvailable(latest.prerequisites != null);
     setSeriesAvailable(latest.seriesSettings != null);
     setRevision(latest.revision);
@@ -415,6 +445,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setValues(current => ({
         ...(textDirty ? current : next),
         backgroundImageUrl: backgroundDirty ? current.backgroundImageUrl : next.backgroundImageUrl,
+        citations: citationsDirty ? current.citations : next.citations,
         prerequisites: linksDirty ? current.prerequisites : next.prerequisites,
         seriesName: seriesDirty ? current.seriesName : next.seriesName,
         seriesPosition: seriesDirty ? current.seriesPosition : next.seriesPosition,
@@ -556,6 +587,53 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             onChange={event => setChangeReason(event.currentTarget.value)}
           />
         </AdminField>
+      )}
+      {citationsAvailable && (
+        <fieldset disabled={!!busy || conflict} className="grid min-w-0 gap-3">
+          <legend className="text-sm font-medium">참고문헌</legend>
+          <p className="text-sm text-muted-foreground">
+            같은 원문 주소를 등록한 발행 글끼리 연결됩니다. 문서를 구분하는 주소 뒷부분도 포함하세요.
+          </p>
+          {values.citations.map((item, index) => (
+            <div key={index} className="grid min-w-0 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+              {(['title', 'url'] as const).map(field => (
+                <AdminField key={field} label={field === 'title' ? '자료 제목' : '원문 주소'}>
+                  <AdminInput
+                    value={item[field]}
+                    onChange={event => {
+                      const value = event.currentTarget.value;
+                      setValues(current => ({
+                        ...current,
+                        citations: current.citations.map((source, i) =>
+                          i === index ? { ...source, [field]: value } : source
+                        ),
+                      }));
+                    }}
+                  />
+                </AdminField>
+              ))}
+              <button
+                type="button"
+                className="min-h-10 px-3 text-sm underline"
+                aria-label={`${item.title || index + 1} 참고문헌 삭제`}
+                onClick={() =>
+                  setValues(current => ({ ...current, citations: current.citations.filter((_, i) => i !== index) }))
+                }
+              >
+                삭제
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="min-h-10 justify-self-start rounded border border-border px-3 text-sm"
+            onClick={() =>
+              setValues(current => ({ ...current, citations: [...current.citations, { title: '', url: '' }] }))
+            }
+          >
+            참고문헌 추가
+          </button>
+        </fieldset>
       )}
       {linksAvailable && (
         <fieldset disabled={!!busy || conflict} className="grid min-w-0 gap-3">
@@ -701,6 +779,14 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               )}
               <p className="break-words">제목: {latest.title}</p>
               <p className="break-words">요약: {latest.summary || '없음'}</p>
+              {citationsDirty && (
+                <p className="text-sm [overflow-wrap:anywhere]">
+                  최신 참고문헌 —{' '}
+                  {latest.citations == null
+                    ? '불러오지 못했습니다'
+                    : latest.citations.map(item => item.title + ' (' + item.url + ')').join(', ') || '없음'}
+                </p>
+              )}
               {linksDirty && latest.prerequisites == null && (
                 <p className="text-sm">
                   최신 배경지식 목록을 불러오지 못했습니다. 내 입력을 유지하려면 최신 저장본을 다시 확인해주세요.

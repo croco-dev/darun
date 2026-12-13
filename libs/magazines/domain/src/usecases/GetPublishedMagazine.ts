@@ -14,6 +14,10 @@ export class GetPublishedMagazine {
     return this.magazineRepository.findPublishedReading(slug);
   }
 
+  citations(ids: readonly string[]) {
+    return this.magazineRepository.findCitations(ids);
+  }
+
   prerequisites(ids: readonly string[]) {
     return this.magazineRepository.findPrerequisites(ids);
   }

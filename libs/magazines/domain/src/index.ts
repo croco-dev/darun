@@ -4,6 +4,8 @@ export type {
   AdminMagazinePosition,
   AdminMagazineStatus,
   MagazineRepository,
+  Citation,
+  CitationInput,
   PrerequisiteArticle,
   PrerequisiteInput,
 } from './repositories/MagazineRepository';

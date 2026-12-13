@@ -4,6 +4,7 @@ import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { formatCalendarDate, LogoImage } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
+import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale, useTranslations } from 'next-intl';
 import { productMentionHref } from '../../mentions';
 import { MagazineArticle } from './MagazineArticle';
@@ -21,6 +22,14 @@ const MAGAZINE_QUERY = gql`
       changedAt
       author {
         name
+      }
+      citations {
+        title
+        url
+        relatedArticles {
+          slug
+          title
+        }
       }
       featuredProducts {
         id
@@ -49,6 +58,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
       changeReason?: string | null;
       publishedAt?: string | null;
       author?: { name?: string | null } | null;
+      citations?: { title: string; url: string; relatedArticles: { title: string; slug: string }[] }[] | null;
       featuredProducts: { id: string; name: string; slug: string; summary: string; logoUrl: string }[];
     } | null;
   }>(MAGAZINE_QUERY, {
@@ -92,6 +102,43 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
           publishedAt: magazine.publishedAt,
         }}
       />
+      {magazine.citations && magazine.citations.length > 0 && (
+        <section aria-label={t('info.sources')} className="min-w-0">
+          <h2 className="mb-3 text-lg font-semibold text-dark-900">{t('info.sources')}</h2>
+          <ul className="divide-y divide-dark-150 rounded-card-lg border border-dark-150 bg-white px-4 [overflow-wrap:anywhere]">
+            {magazine.citations.map(source => (
+              <li key={source.url} className="py-4">
+                <a
+                  href={source.url}
+                  rel="noreferrer"
+                  target="_blank"
+                  className="font-semibold text-dark-900 underline underline-offset-4"
+                >
+                  {source.title} <span aria-hidden="true">↗</span>
+                </a>
+                <p className="mt-1 text-sm text-dark-600">{new URL(source.url).hostname}</p>
+                {source.relatedArticles.length > 0 && (
+                  <>
+                    <h3 className="mt-3 text-sm font-medium text-dark-600">{t('info.relatedBySource')}</h3>
+                    <ul>
+                      {source.relatedArticles.map(article => (
+                        <li key={article.slug}>
+                          <Link
+                            className="inline-block py-2 text-dark-900 underline underline-offset-4"
+                            href={`/${locale}${magazineArticlePath(article.slug)}`}
+                          >
+                            {article.title}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {featuredProducts.length > 0 && (
         <section aria-label={t('info.featuredProducts')} className="min-w-0">
           <h2 className="mb-3 text-lg font-semibold text-dark-900">{t('info.featuredProducts')}</h2>
