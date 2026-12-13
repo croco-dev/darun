@@ -654,10 +654,15 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               )}
               <p className="break-words">제목: {latest.title}</p>
               <p className="break-words">요약: {latest.summary || '없음'}</p>
-              {linksDirty && (
+              {linksDirty && latest.prerequisites == null && (
+                <p className="text-sm">
+                  최신 배경지식 목록을 불러오지 못했습니다. 내 입력을 유지하려면 최신 저장본을 다시 확인해주세요.
+                </p>
+              )}
+              {linksDirty && latest.prerequisites != null && (
                 <p className="text-sm [overflow-wrap:anywhere]">
                   최신 배경지식 목록은{' '}
-                  {latest.prerequisites?.map(item => item.concept + ' (' + item.slug + ')').join(', ') || '없음'}입니다.
+                  {latest.prerequisites.map(item => item.concept + ' (' + item.slug + ')').join(', ') || '없음'}입니다.
                   내 입력을 유지하면 이 목록을 덮어씁니다.
                 </p>
               )}

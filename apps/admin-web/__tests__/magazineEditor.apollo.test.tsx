@@ -167,6 +167,27 @@ describe('magazine draft editor with real Apollo operations', () => {
       prerequisites: [],
     });
   });
+  it('저장 충돌 후 읽을 수 없는 배경지식과 빈 목록을 구분한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() =>
+      query.resolve({ tempMagazineBySlug: { ...draft, prerequisites: [{ concept: '설계', slug: 'design' }] } })
+    );
+    fireEvent.click(screen.getByLabelText('설계 연결 해제'));
+    fireEvent.click(screen.getByText('저장').closest('button')!);
+    const edit = await fixture.take('EditMagazineOnAdminEditor');
+    await flush(() => edit.conflict());
+    const reload = async (prerequisites: null | []) => {
+      fireEvent.click(screen.getByText('최신 저장본 확인'));
+      const read = await fixture.take('MagazineOnAdminEditor');
+      await flush(() => read.resolve({ tempMagazineBySlug: { ...draft, revision: 1, prerequisites } }));
+    };
+    await reload(null);
+    expect(screen.getByText(/최신 배경지식 목록을 불러오지 못했습니다/)).toBeTruthy();
+    expect(screen.queryByText(/목록은 없음/)).toBeNull();
+    await reload([]);
+    expect(screen.getByText(/목록은 없음/)).toBeTruthy();
+  });
   it('연재 이름과 순서를 함께 저장하고 두 칸을 비우면 연결을 해제한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');
