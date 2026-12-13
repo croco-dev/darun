@@ -861,12 +861,18 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     queries = [];
     const url = 'https://guides.example/report?v=1';
     await client`insert into magazines(id,slug,title,author_id,background_image_url,content,published_at)
-      select slug,slug,slug,'writer','','[본문](' || ${url}::text || ')',case when slug <> 'unlisted' then now() end
+      select slug,slug,slug,'writer-' || slug,'','[본문](' || ${url}::text || ')',case when slug <> 'unlisted' then now() end
       from unnest(array['alpha','beta','other','ordinary','unlisted']) as slug`;
     const edit = (slug: string, expectedRevision: number, urls: string[], roles = [AuthRole.Admin]) =>
       executeListOperation(
         'mutation($slug:String!,$input:EditMagazineInput!){editMagazine(slug:$slug,input:$input){magazine{revision}}}',
-        { slug, input: { expectedRevision, citations: urls.map(url => ({ title: ' 보고서 ', url })) } },
+        {
+          slug,
+          input: {
+            expectedRevision,
+            citations: urls.map(url => ({ title: slug === 'beta' ? '연구 자료' : ' 보고서 ', url })),
+          },
+        },
         roles
       );
     const read = async (slug: string) => {
@@ -886,21 +892,21 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     for (const slug of ['alpha', 'beta', 'unlisted']) expect((await edit(slug, 0, [url])).errors).toBeUndefined();
     const revised = url + '0';
     expect((await edit('other', 0, [revised, url.replace('report', 'guide')])).errors).toBeUndefined();
-    const cited = (...slugs: string[]) => ({
-      citations: [{ title: '보고서', url, relatedArticles: slugs.map(slug => ({ slug, title: slug })) }],
+    const cited = (title: string, ...slugs: string[]) => ({
+      citations: [{ title, url, relatedArticles: slugs.map(slug => ({ slug, title: slug })) }],
     });
-    expect(await read('alpha')).toEqual(cited('beta'));
-    expect(await read('beta')).toEqual(cited('alpha'));
+    expect(await read('alpha')).toEqual(cited('보고서', 'beta'));
+    expect(await read('beta')).toEqual(cited('연구 자료', 'alpha'));
     expect((await edit('beta', 0, [])).errors).toBeTruthy();
-    expect(await read('alpha')).toEqual(cited('beta'));
+    expect(await read('alpha')).toEqual(cited('보고서', 'beta'));
     expect((await edit('beta', 1, [revised])).errors).toBeUndefined();
-    expect(await read('alpha')).toEqual(cited());
+    expect(await read('alpha')).toEqual(cited('보고서'));
     expect(await read('beta')).toEqual({
-      citations: [{ title: '보고서', url: revised, relatedArticles: [{ slug: 'other', title: 'other' }] }],
+      citations: [{ title: '연구 자료', url: revised, relatedArticles: [{ slug: 'other', title: 'other' }] }],
     });
     expect((await edit('other', 1, [])).errors).toBeUndefined();
     expect(await read('other')).toEqual({ citations: [] });
-    expect(await read('beta')).toEqual({ citations: [{ title: '보고서', url: revised, relatedArticles: [] }] });
+    expect(await read('beta')).toEqual({ citations: [{ title: '연구 자료', url: revised, relatedArticles: [] }] });
   });
   it('배경지식 연결을 글과 함께 저장하고 공개 글만 순서대로 반환한다', async () => {
     queries = [];

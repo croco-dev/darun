@@ -140,6 +140,11 @@ describe('magazine draft editor with real Apollo operations', () => {
     const save = screen.getByText('저장').closest('button')!;
     fireEvent.change(screen.getByLabelText('자료 제목'), { target: { value: ' 보고서 ' } });
     const address = screen.getByLabelText('원문 주소');
+    expect(address.hasAttribute('maxlength')).toBe(false);
+    fireEvent.change(address, { target: { value: 'https://example.org/?q='.padEnd(2048, 'a') + '&document=42' } });
+    fireEvent.click(save);
+    expect(screen.getByText(/2,048자/)).toBeTruthy();
+    expect(fixture.requests).toEqual([]);
     fireEvent.change(address, { target: { value: 'javascript:alert(1)' } });
     fireEvent.click(save);
     expect(fixture.requests).toEqual([]);

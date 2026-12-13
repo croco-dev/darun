@@ -257,7 +257,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     const citations = normalizeMagazineCitations(values.citations);
     if (!citations) {
       setError(
-        '참고문헌 제목과 원문 주소를 확인하세요. 로그인 정보가 없는 HTTP 또는 HTTPS 주소를 중복 없이 입력해주세요.'
+        '자료 제목은 255자 이내로 입력하세요. 원문은 로그인 정보가 없는 HTTP 또는 HTTPS 주소로, 변환 후 2,048자 이내로 중복 없이 입력하세요.'
       );
       return;
     }
@@ -600,7 +600,6 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
                 <AdminField key={field} label={field === 'title' ? '자료 제목' : '원문 주소'}>
                   <AdminInput
                     value={item[field]}
-                    maxLength={field === 'title' ? 255 : 2048}
                     onChange={event => {
                       const value = event.currentTarget.value;
                       setValues(current => ({
