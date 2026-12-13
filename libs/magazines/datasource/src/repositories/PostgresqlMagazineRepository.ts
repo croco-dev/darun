@@ -298,7 +298,8 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     after?: PublishedMagazineCursor,
     featuredProductId?: string,
     authorId?: string,
-    changedOnly = false
+    changedOnly = false,
+    titleQuery?: string
   ): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
     const sortTime = changedOnly ? magazines.changedAt : magazines.publishedAt;
@@ -324,6 +325,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       .where(
         and(
           isNotNull(magazines.publishedAt),
+          titleQuery ? ilike(magazines.title, containsPattern(titleQuery)) : undefined,
           changedOnly ? isNotNull(magazines.changedAt) : undefined,
           authorId === undefined ? undefined : eq(magazines.authorId, authorId),
           featuredProductId === undefined

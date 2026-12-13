@@ -15,6 +15,13 @@ export class GetPublishedMagazineList {
     private readonly magazineRepository: MagazineRepository
   ) {}
 
+  async searchTitles(query: string) {
+    const titleQuery = query.trim();
+    if (!titleQuery || titleQuery.length > 100) throw magazineInvalidArgs();
+    const page = await this.magazineRepository.findPublishedPage(3, undefined, undefined, undefined, false, titleQuery);
+    return page.items.map(item => item.magazine);
+  }
+
   async execute({
     first = 24,
     after,

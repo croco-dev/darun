@@ -106,6 +106,22 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     await client?.end({ timeout: 5 });
   });
 
+  it('공개 제목만 검색하고 초안과 본문은 제외한다', async () => {
+    queries = [];
+    const search = (query: string) =>
+      graphql({
+        schema,
+        source: 'query($query:String!){searchMagazineTitles(query:$query){slug}}',
+        variableValues: { query },
+        contextValue: {},
+      });
+    expect(await search('article 257')).toEqual({ data: { searchMagazineTitles: [{ slug: 'article-257' }] } });
+    for (const query of ['Article 258', 'body-', '%'])
+      expect(await search(query)).toEqual({ data: { searchMagazineTitles: [] } });
+    const many = await search('Article');
+    expect(many.data?.searchMagazineTitles).toHaveLength(3);
+  });
+
   it('첫 목록은 본문·저자를 읽지 않고 기본 24건으로 제한한다', async () => {
     queries = [];
     const result = await graphql({

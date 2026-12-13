@@ -28,6 +28,12 @@ export class VisualFlow {
   @Field(() => Screenshot)
   coverScreenshot: Screenshot;
 
+  @Field(() => Int, {
+    nullable: true,
+    description: '제목이 일치하지 않을 때 처음 일치한 캡션의 단계 번호 (1부터 시작)',
+  })
+  matchedStep?: number | null;
+
   @Field(() => Int)
   stepCount: number;
 

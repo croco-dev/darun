@@ -1,12 +1,7 @@
 'use client';
 
 import { ProductCardSkeleton } from '@darun/products-shell';
-import {
-  CategoryShortcutGrid,
-  PopularQueriesStripe,
-  SearchProductResult,
-  TrendingProductPreview,
-} from '@darun/search-shell';
+import { CategoryShortcutGrid, PopularQueriesStripe, SearchResults, TrendingProductPreview } from '@darun/search-shell';
 import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
@@ -90,7 +85,7 @@ export function SearchProductPage({ searchParams }: Props) {
             ]}
           />
           <PageHeading title={t('page.resultTitle', { query })} />
-          <SearchProductResult query={query} />
+          <SearchResults query={query} />
         </ContentArea>
       </main>
     </Layout>

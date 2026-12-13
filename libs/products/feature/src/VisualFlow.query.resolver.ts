@@ -58,6 +58,7 @@ export function toGraphVisualFlow(flow: VisualFlowSummary): VisualFlow {
       imageAlt: flow.coverScreenshot.imageAlt,
     },
     stepCount: flow.stepCount,
+    matchedStep: flow.matchedStep,
     steps: [],
   };
 }
@@ -125,7 +126,8 @@ export class VisualFlowQueryResolver {
     @Arg('sort', () => VisualSortGraph, { nullable: true }) sort?: VisualSortGraph | null,
     @Arg('first', () => Int, { defaultValue: 24 }) first?: number,
     @Arg('after', () => String, { nullable: true }) after?: string | null,
-    @Arg('page', () => Int, { nullable: true }) page?: number | null
+    @Arg('page', () => Int, { nullable: true }) page?: number | null,
+    @Arg('titleOrCaptionOnly', () => Boolean, { nullable: true }) titleOrCaptionOnly?: boolean | null
   ): Promise<VisualFlowConnection> {
     let afterId: string | undefined;
     if (after !== undefined && after !== null && after !== '') {
@@ -147,6 +149,7 @@ export class VisualFlowQueryResolver {
 
     const { flows, totalCount, hasNextPage } = await this.getVisualFlowsUseCase.execute({
       query: query ?? null,
+      ...(titleOrCaptionOnly && { titleOrCaptionOnly }),
       platform: platform ?? null,
       flowType: flowType ?? null,
       productSlug: productSlug ?? null,

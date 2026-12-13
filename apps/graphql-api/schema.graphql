@@ -1736,6 +1736,7 @@ type Query {
   recentlyVotedProducts(first: Int!, locale: String! = "ko"): RecentlyVotedProducts!
   screenshotImageReplacementReview(id: ID!, productId: ID!): ScreenshotImageReplacementReview!
   searchCompanies(first: Int, query: String!): [Company!]!
+  searchMagazineTitles(query: String!): [Magazine!]!
   searchProducts(locale: String! = "ko", query: String!): [Product!]!
   tempAllMagazines(page: Int!): MagazinePagination!
   tempMagazineBySlug(slug: String!): Magazine
@@ -1752,7 +1753,7 @@ type Query {
   visualApps(after: String, first: Int! = 24, productSlug: String, query: String): ProductConnection!
   visualFlow(id: String!): VisualFlow
   visualFlowSaveStatus(id: String!): VisualSaveStatusPayload!
-  visualFlows(after: String, first: Int! = 24, flowType: VisualFlowType, page: Int, platform: VisualPlatform, productSlug: String, query: String, sort: VisualSort): VisualFlowConnection!
+  visualFlows(after: String, first: Int! = 24, flowType: VisualFlowType, page: Int, platform: VisualPlatform, productSlug: String, query: String, sort: VisualSort, titleOrCaptionOnly: Boolean): VisualFlowConnection!
   visualGuide(slug: String!): VisualGuide
   visualGuides(after: String): VisualGuidePage!
   visualScreenshot(id: String!): VisualScreenshot
@@ -2211,6 +2212,9 @@ type VisualFlow {
   description: String!
   flowType: VisualFlowType!
   id: ID!
+
+  """제목이 일치하지 않을 때 처음 일치한 캡션의 단계 번호 (1부터 시작)"""
+  matchedStep: Int
   platform: VisualPlatform!
   product: Product!
   stepCount: Int!

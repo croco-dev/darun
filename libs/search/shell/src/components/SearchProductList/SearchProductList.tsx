@@ -187,7 +187,7 @@ function EmptySearchResults({ query }: { query: string }) {
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-700 shadow-2xs">
           <Search size={22} className="shrink-0 stroke-[2]" aria-hidden="true" />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex max-w-full flex-col gap-1.5">
           <p className="text-xl font-bold leading-tight text-dark-900 break-words [word-break:keep-all] sm:text-2xl">
             {getNoResultsMessage()}
           </p>

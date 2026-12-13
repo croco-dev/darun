@@ -12,8 +12,8 @@ import {
   productFlowNotFound,
   productIdempotencyKeyConflict,
 } from '@darun/products-domain';
-import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, count, desc, eq, gt, inArray, lt, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
+import { containsPattern, Drizzle, DrizzleToken } from '@darun/provider-database';
+import { and, asc, count, desc, eq, gt, ilike, inArray, lt, ne, or, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Inject, Service } from 'typedi';
 import { ulid } from 'ulid';
@@ -35,7 +35,17 @@ type ScreenshotRow = typeof productScreenshots.$inferSelect;
 
 type Tx = Parameters<Parameters<Drizzle['transaction']>[0]>[0];
 
-const escapeLikeLiteral = (value: string) => value.replace(/([\\%_])/g, '\\$1');
+function firstCaptionStep(query: string) {
+  return sql<number | null>`(select min(${productFlowSteps.position}) + 1 from ${productFlowSteps}
+ where ${productFlowSteps.flowId} = ${productFlows.id} and ${ilike(productFlowSteps.caption, containsPattern(query))})`;
+}
+
+function matchedStep(query: string) {
+  if (!query) return sql<null>`null`;
+  return sql<
+    number | null
+  >`case when ${ilike(productFlows.title, containsPattern(query))} then null else ${firstCaptionStep(query)} end`;
+}
 
 function toDomain(flow: FlowRow, steps: StepRow[]): ProductFlow {
   return new ProductFlow({
@@ -80,13 +90,14 @@ function buildVisualFlowFilterConditions(filter: VisualFlowFilter) {
     conditions.push(eq(products.slug, filter.productSlug));
   }
   if (filter.query.length > 0) {
-    const pattern = `%${escapeLikeLiteral(filter.query)}%`;
+    const pattern = containsPattern(filter.query);
     conditions.push(
       or(
-        sql`${products.name} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${products.slug} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${productFlows.title} ILIKE ${pattern} ESCAPE '\\'`,
-        sql`${productFlows.description} ILIKE ${pattern} ESCAPE '\\'`
+        ilike(productFlows.title, pattern),
+        filter.titleOrCaptionOnly
+          ? undefined
+          : or(ilike(products.name, pattern), ilike(products.slug, pattern), ilike(productFlows.description, pattern)),
+        sql`${firstCaptionStep(filter.query)} is not null`
       )!
     );
   }
@@ -141,6 +152,7 @@ function toVisualSummary(row: {
   platform: string;
   flowType: string;
   stepCount: number;
+  matchedStep?: number | null;
   coverId: string | null;
   coverImageUrl: string | null;
   coverImageAlt: string | null;
@@ -160,6 +172,7 @@ function toVisualSummary(row: {
     platform: row.platform,
     flowType: row.flowType,
     stepCount: row.stepCount,
+    matchedStep: row.matchedStep,
     coverScreenshot: { id: row.coverId, imageUrl: row.coverImageUrl, imageAlt: row.coverImageAlt },
     productId: row.productId,
     productName: row.productName,
@@ -444,6 +457,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         platform: productFlows.platform,
         flowType: productFlows.flowType,
         stepCount: stepCountExpr,
+        matchedStep: matchedStep(filter.query),
         coverId: sql<string | null>`${coverColumn('id')}`,
         coverImageUrl: sql<string | null>`${coverColumn('image_url')}`,
         coverImageAlt: sql<string | null>`${coverColumn('image_alt')}`,
@@ -479,6 +493,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         platform: productFlows.platform,
         flowType: productFlows.flowType,
         stepCount: stepCountExpr,
+        matchedStep: matchedStep(filter.query),
         coverId: sql<string | null>`${coverColumn('id')}`,
         coverImageUrl: sql<string | null>`${coverColumn('image_url')}`,
         coverImageAlt: sql<string | null>`${coverColumn('image_alt')}`,

@@ -24,6 +24,7 @@ export type FlowCard = {
   platform: VisualPlatform;
   flowType: VisualFlowType;
   stepCount: number;
+  matchedStep?: number | null;
   coverImageUrl: string;
   coverImageAlt: string;
   product: { id: string; name: string; slug: string; logoUrl: string };
@@ -60,6 +61,7 @@ function mapEdgeToCard(node: FlowNode): FlowCard | null {
     platform: resolveVisualPlatform(node.platform),
     flowType: resolveVisualFlowType(node.flowType),
     stepCount: node.stepCount ?? 0,
+    matchedStep: node.matchedStep,
     coverImageUrl: cover.imageUrl ?? '',
     coverImageAlt: cover.imageAlt ?? '',
     product: {

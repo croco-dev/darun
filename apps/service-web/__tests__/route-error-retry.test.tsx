@@ -157,7 +157,15 @@ describe('route error recovery', () => {
               });
               return;
             }
-            observer.next({ data: { categories: [], rankedProducts: [], productSearchResults: [] } });
+            observer.next({
+              data: {
+                categories: [],
+                rankedProducts: [],
+                productSearchResults: [],
+                searchMagazineTitles: [],
+                visualFlows: { edges: [] },
+              },
+            });
             observer.complete();
           })
       ),
@@ -285,7 +293,7 @@ describe('route error recovery', () => {
       const expectZeroResults = () => {
         expect(screen.queryByTestId('error-search')).toBeNull();
         expect(
-          screen.getByText(locale === 'ko' ? '‘notion’에 대한 검색 결과가 없습니다.' : 'No results found for ‘notion’.')
+          screen.getByText(locale === 'ko' ? '‘notion’에 맞는 서비스가 없습니다.' : 'No services found for ‘notion’.')
         ).toBeTruthy();
         expect(screen.getByTestId('search-empty-popular-queries')).toBeTruthy();
       };
@@ -328,3 +336,129 @@ describe('route error recovery', () => {
     }
   });
 });
+
+it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])(
+  '%s 실패 중에도 나머지 검색 결과를 열고 실패한 유형만 재시도한다',
+  async target => {
+    let unavailable = true;
+    const calls: (string | undefined)[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const name = operation.operationName;
+            calls.push(name);
+            if (name === target && unavailable) {
+              observer.error(new Error('temporary failure'));
+              return;
+            }
+            observer.next({
+              data: {
+                searchMagazineTitles: [{ slug: 'workflow.md', title: '결제 안내' }],
+                visualFlows: {
+                  edges: [
+                    { node: { id: 'a', product: { name: '노트' }, title: '구독 관리', matchedStep: 2 } },
+                    { node: { id: 'b', product: { name: '기록' }, title: '결제 설정', matchedStep: null } },
+                  ],
+                },
+                productSearchResults: [
+                  {
+                    match: null,
+                    coverScreenshot: null,
+                    product: { id: 'pay', slug: 'pay', name: '결제 서비스', summary: '', logoUrl: null, tags: [] },
+                  },
+                ],
+              },
+            });
+            observer.complete();
+          })
+      ),
+    });
+    try {
+      await act(async () => {
+        render(
+          <NextIntlClientProvider locale="ko" messages={ko}>
+            <ApolloProvider client={client}>
+              <SearchProductPage searchParams={{ query: '결제' }} />
+            </ApolloProvider>
+          </NextIntlClientProvider>
+        );
+      });
+      const retry = await screen.findByRole('button', { name: '다시 시도' });
+      if (target !== 'MagazineMatches') expect(await screen.findByText('결제 안내')).toBeTruthy();
+      if (target !== 'FlowMatches') expect(await screen.findByText('노트 · 구독 관리 · 2단계')).toBeTruthy();
+      if (target !== 'SearchProductsOnSearchProductList') expect(await screen.findByText('결제 서비스')).toBeTruthy();
+      const previous = calls.length;
+      unavailable = false;
+      await act(async () => {
+        fireEvent.click(retry);
+      });
+      expect((await screen.findByText('결제 안내')).getAttribute('href')).toBe('/ko/magazines/workflow%2Emd');
+      expect((await screen.findByText('노트 · 구독 관리 · 2단계')).getAttribute('href')).toBe(
+        'https://visual.darun.io/flows/a?step=2'
+      );
+      expect((await screen.findByText('기록 · 결제 설정')).getAttribute('href')).toBe(
+        'https://visual.darun.io/flows/b'
+      );
+      expect(await screen.findByText('결제 서비스')).toBeTruthy();
+      expect(calls.slice(previous)).toEqual([target]);
+    } finally {
+      cleanup();
+      client.stop();
+    }
+  }
+);
+
+it.each(['방법', '구독', '가'.repeat(100), '가'.repeat(101)])(
+  '서비스가 비어도 현재 검색어에 일치한 글이나 플로를 표시하고 제한을 안내한다 (%#)',
+  async query => {
+    const requested: (string | undefined)[] = [];
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new ApolloLink(
+        operation =>
+          new Observable(observer => {
+            const term = operation.variables.query;
+            if (term === query) requested.push(operation.operationName);
+            observer.next({
+              data: {
+                searchMagazineTitles: term === '방법' ? [{ slug: 'guide', title: '결제 방법' }] : [],
+                visualFlows: {
+                  edges:
+                    term === '구독'
+                      ? [{ node: { id: 'a', product: { name: '노트' }, title: '구독', matchedStep: null } }]
+                      : [],
+                },
+                categories: [],
+                rankedProducts: [],
+                productSearchResults: [],
+                searchProducts: [],
+              },
+            });
+            observer.complete();
+          })
+      ),
+    });
+    try {
+      await act(async () => {
+        render(
+          <NextIntlClientProvider locale="ko" messages={ko}>
+            <ApolloProvider client={client}>
+              <SearchProductPage searchParams={{ query }} />
+            </ApolloProvider>
+          </NextIntlClientProvider>
+        );
+      });
+      expect(requested).toContain('SearchProductsOnSearchProductList');
+      expect(requested.includes('MagazineMatches')).toBe(query.length <= 100);
+      expect(requested.includes('FlowMatches')).toBe(query.length <= 100);
+      expect(Boolean(screen.queryByText(/100자 이하/))).toBe(query.length > 100);
+      expect(Boolean(screen.queryByText('결제 방법'))).toBe(query === '방법');
+      expect(Boolean(screen.queryByText('노트 · 구독'))).toBe(query === '구독');
+    } finally {
+      cleanup();
+      client.stop();
+    }
+  }
+);

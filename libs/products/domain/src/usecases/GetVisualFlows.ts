@@ -10,6 +10,7 @@ import { normalizeVisualQuery } from './ProductScreenshotMetadata';
 export const VISUAL_FLOWS_MAX_FIRST = 48;
 
 type GetVisualFlowsArgs = {
+  titleOrCaptionOnly?: boolean;
   query?: string | null;
   platform?: string | null;
   flowType?: string | null;
@@ -27,7 +28,17 @@ export class GetVisualFlows {
     private readonly productFlowRepository: ProductFlowRepository
   ) {}
 
-  async execute({ query, platform, flowType, productSlug, sort, first, afterId, page }: GetVisualFlowsArgs): Promise<{
+  async execute({
+    query,
+    titleOrCaptionOnly,
+    platform,
+    flowType,
+    productSlug,
+    sort,
+    first,
+    afterId,
+    page,
+  }: GetVisualFlowsArgs): Promise<{
     flows: VisualFlowSummary[];
     totalCount: number;
     hasNextPage: boolean;
@@ -54,6 +65,7 @@ export class GetVisualFlows {
 
     const filter: VisualFlowFilter = {
       query: normalizedQuery,
+      ...(titleOrCaptionOnly && { titleOrCaptionOnly }),
       ...(platform ? { platform } : {}),
       ...(flowType ? { flowType } : {}),
       ...(trimmedProductSlug ? { productSlug: trimmedProductSlug } : {}),

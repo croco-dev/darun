@@ -47,7 +47,7 @@ test.describe('Search No Results Surface', () => {
   });
 
   test('Displays no-results view @smoke', async ({ page }) => {
-    const noResultsText = page.getByText('‘zzzzzzzzzzzzzzzz’에 대한 검색 결과가 없습니다.', { exact: true });
+    const noResultsText = page.getByText('‘zzzzzzzzzzzzzzzz’에 맞는 서비스가 없습니다.', { exact: true });
     await expect(noResultsText).toBeVisible();
   });
 
@@ -93,7 +93,7 @@ test.describe('Search No Results Surface', () => {
 
     for (const vp of viewports) {
       await page.setViewportSize(vp);
-      await expect(page.getByText('‘zzzzzzzzzzzzzzzz’에 대한 검색 결과가 없습니다.', { exact: true })).toBeVisible();
+      await expect(page.getByText('‘zzzzzzzzzzzzzzzz’에 맞는 서비스가 없습니다.', { exact: true })).toBeVisible();
 
       const isOverflowing = await page.evaluate(() => {
         return document.documentElement.scrollWidth > document.documentElement.clientWidth;
