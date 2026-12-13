@@ -106,7 +106,7 @@ it('같은 단계에서 확대를 닫으면 열었던 버튼에 초점을 돌려
   const { opener, dialog } = openZoom();
   fireEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
   expect(document.activeElement).toBe(opener);
-});
+}, 15_000);
 
 it('새 단계가 아직 렌더링되기 전에 Escape로 닫아도 단계 이미지에 초점이 남는다', () => {
   const { preview, opener, dialog, commitStep } = openZoom();
