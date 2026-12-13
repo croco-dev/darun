@@ -187,7 +187,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     const groups = new Map<string, Citation[]>();
     for (const { id, title, url, article } of rows) {
       const group = groups.get(id) ?? [];
-      let citation = group.at(-1);
+      let citation = group[group.length - 1];
       if (citation?.url !== url) {
         citation = { title, url, relatedArticles: [] };
         group.push(citation);
