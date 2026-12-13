@@ -1,5 +1,5 @@
 import DOMPurify from 'isomorphic-dompurify';
-import { mentionedProductId } from '../../mentions';
+import { isProductMention } from '../../mentions';
 import type { ProductMentions } from './ProductMentionDialog';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';
@@ -56,9 +56,9 @@ export function renderMagazineSections(html: string, backToContents: string, men
   removeReservedTargets(container);
   for (const link of container.querySelectorAll('a')) {
     link.removeAttribute('data-mention');
-    const id = mentionedProductId(link.getAttribute('href'));
-    if (id === undefined) continue;
-    const product = mentions?.products.find(item => item.id === id);
+    const href = link.getAttribute('href');
+    if (!href || !isProductMention(href)) continue;
+    const product = mentions?.products.find(item => item.marker === href);
     if (!product) {
       link.replaceWith(...link.childNodes);
       continue;
@@ -66,7 +66,7 @@ export function renderMagazineSections(html: string, backToContents: string, men
     link.setAttribute('href', product.href);
     link.removeAttribute('target');
     link.setAttribute('aria-haspopup', 'dialog');
-    link.dataset.mention = id;
+    link.dataset.mention = product.id;
   }
   const headings = identifySections(container, html);
   const tokenCounts = new Map<string, number>();

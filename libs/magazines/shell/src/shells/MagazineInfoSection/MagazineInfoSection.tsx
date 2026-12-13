@@ -5,6 +5,7 @@ import { useSuspenseQuery } from '@apollo/client/react';
 import { formatDate, LogoImage } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
+import { productMentionHref } from '../../mentions';
 import { MagazineArticle } from './MagazineArticle';
 
 const MAGAZINE_QUERY = gql`
@@ -57,6 +58,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
   const title = magazine.title ?? t('info.title');
   const featuredProducts = (magazine.featuredProducts ?? []).map(product => ({
     ...product,
+    marker: productMentionHref(magazine.id, product.id),
     href: `/${locale}/products/${encodeURIComponent(product.slug)}`,
   }));
   return (

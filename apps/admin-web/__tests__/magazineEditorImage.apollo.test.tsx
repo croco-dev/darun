@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { Editor as CoreEditor } from '@tiptap/core';
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
 
 const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));
@@ -165,6 +166,11 @@ function publishedEditor(content: string, ids: string[] = []) {
 }
 
 it('saves and reopens distinct service links alongside an external link and table', async () => {
+  const marker = (id: string) =>
+    '#darun-product-' +
+    createHash('sha256')
+      .update(JSON.stringify(['published-sections', id]))
+      .digest('hex');
   const { show, writes } = publishedEditor(
     '<p>동명과 동명 <a href="https://example.org/">출처</a></p><table><tbody><tr><td><p>표</p></td></tr></tbody></table>',
     ['a', 'b']
@@ -183,7 +189,7 @@ it('saves and reopens distinct service links alongside an external link and tabl
     act(() => void editor.commands.setTextSelection({ from, to: from + 2 }));
     fireEvent.click(screen.getByRole('button', { name: '본문 링크 편집' }));
     fireEvent.change(screen.getByRole('combobox', { name: /연결 대상/ }), {
-      target: { value: '#darun-product-' + id },
+      target: { value: marker(id) },
     });
     fireEvent.click(screen.getByRole('button', { name: '링크 적용' }));
   }
@@ -200,8 +206,8 @@ it('saves and reopens distinct service links alongside an external link and tabl
     }),
   ]) {
     expect([...root.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['동명', '#darun-product-b'],
-      ['동명', '#darun-product-a'],
+      ['동명', marker('b')],
+      ['동명', marker('a')],
       ['출처', 'https://example.org/'],
     ]);
     expect(root.querySelector('td')?.textContent).toBe('표');

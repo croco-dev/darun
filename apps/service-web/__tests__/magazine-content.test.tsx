@@ -1,7 +1,8 @@
-// @vitest-environment jsdom
 import { ApolloClient, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
 import { ApolloProvider } from '@apollo/client/react';
+// @vitest-environment jsdom
+import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { MagazineContentPage } from '@darun/pages-shell';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -279,7 +280,7 @@ describe('published magazine reading', () => {
 
 it('resolves identical mentions by ID and leaves withdrawn mentions readable', async () => {
   await show(
-    '<p><a href="#darun-product-b">같은 이름</a>과 <a href="#darun-product-a">같은 이름</a>, <a href="#darun-product-gone">이전 서비스</a></p>',
+    `<p><a href="${productMentionHref('magazine-fixture', 'b')}">같은 이름</a>과 <a href="${productMentionHref('magazine-fixture', 'a')}">같은 이름</a>, <a href="${productMentionHref('magazine-fixture', 'gone')}">이전 서비스</a></p>`,
     'ko',
     undefined,
     [

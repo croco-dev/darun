@@ -562,6 +562,7 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
       const body = buildMagazineMarkdown({
         locale,
         magazine: {
+          id: mag.id,
           title: mag.title,
           slug: mag.slug,
           body: mag.content,

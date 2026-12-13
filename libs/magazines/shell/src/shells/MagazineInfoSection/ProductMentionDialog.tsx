@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
 export type ProductMentions = {
-  products: readonly { id: string; name: string; summary: string; href: string }[];
+  products: readonly { marker: string; id: string; name: string; summary: string; href: string }[];
   details: string;
   close: string;
 };

@@ -1,5 +1,6 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
+import { productMentionHref } from '@darun/magazines-shell/mentions';
 import MarkdownIt from 'markdown-it';
 import { createTranslator } from 'next-intl';
 import { getRouteMatcher } from 'next/dist/shared/lib/router/utils/route-matcher';
@@ -248,7 +249,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
                 id: slug,
                 slug,
                 title: '공개 매거진',
-                content: `<p>본문: ${slug}</p><p><a href="#darun-product-b">예전 이름</a>과 <a href="#darun-product-gone">삭제된 서비스</a></p>${contentHtml}${tableHtml}${mergedTableHtml}`,
+                content: `<p>본문: ${slug}</p><p><a href="${productMentionHref(slug, 'b')}">예전 이름</a>과 <a href="${productMentionHref(slug, 'gone')}">삭제된 서비스</a></p>${contentHtml}${tableHtml}${mergedTableHtml}`,
                 featuredProducts:
                   slug === 'design'
                     ? [

@@ -1,3 +1,4 @@
+import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
 
@@ -331,7 +332,7 @@ createServer((request, response) => {
               backgroundImageUrl: null,
               publishedAt: '2026-12-06T00:00:00.000Z',
               updatedAt: null,
-              content: '<p><a href="#darun-product-touch-product">협업 도구</a>를 써 본 기록입니다.</p>',
+              content: `<p><a href="${productMentionHref('service-magazine-fixture', 'touch-product')}">협업 도구</a>를 써 본 기록입니다.</p>`,
               author: null,
               featuredProducts: [nativeTouchProduct],
             },

@@ -14,6 +14,7 @@
     "typecheck": "tsrs --noEmit --incremental false"
   },
   "dependencies": {
+    "@aws-crypto/sha256-js": "5.2.0",
     "@darun/magazines-feature": "workspace:*",
     "@darun/ui": "workspace:*",
     "@darun/utils-router": "workspace:*",

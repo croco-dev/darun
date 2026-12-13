@@ -442,7 +442,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           serviceLinks={
             referencesAvailable
               ? values.productReferences.map(({ productId, name }, index) => ({
-                  href: productMentionHref(productId),
+                  href: productMentionHref(magazine.id, productId),
                   label: `${index + 1}. ${name ?? '삭제된 서비스'} (${productId})`,
                 }))
               : undefined
