@@ -51,7 +51,7 @@ beforeEach(() => {
         rootValue: {
           magazineBySlug: ({ slug }: { slug: string }) => {
             if (slug === 'outage') throw new Error('fixture query unavailable');
-            if (slug === 'deep/guide')
+            if (slug === 'deep/guide' || slug === 'a'.repeat(149) + '🙂')
               return {
                 title: 'Deep',
                 prerequisites: [
@@ -80,6 +80,8 @@ describe('magazine route and metadata', () => {
     expect(await render('stored', 'deep/guide')).toBe('');
     expect(await render('한글', 'outage')).toBe('');
     expect(await render('stored')).toBe('');
+    const longSlug = 'a'.repeat(149) + '🙂';
+    expect(await render('한글', longSlug)).toContain(encodeURIComponent(longSlug) + '#background-reading');
   });
   it.each(['ko', 'en'])(
     'preserves %s title, author, dates and canonical independently of body rendering',

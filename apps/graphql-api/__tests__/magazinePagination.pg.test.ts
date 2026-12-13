@@ -842,6 +842,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     expect(queries).toHaveLength(0);
   });
   it('배경지식 연결을 글과 함께 저장하고 공개 글만 순서대로 반환한다', async () => {
+    queries = [];
     await client`insert into magazines(id,slug,title,author_id,background_image_url,series_name,series_position,published_at) values
 ('source','deep','Deep','writer','',null,null,now()),
 ('one','first','Basics','writer','','Design',1,now()),
@@ -889,6 +890,19 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     expect(await read()).toEqual({ revision: 1, prerequisites: [{ concept: '설계', slug: 'first', title: 'Basics' }] });
     expect((await edit(1, [])).errors).toBeUndefined();
     expect(await read()).toEqual({ revision: 2, prerequisites: [] });
+    const sequence = await executeListOperation(`mutation {
+add:editMagazine(slug:"deep",input:{expectedRevision:2,prerequisites:[{concept:"설계",slug:"first"}]}){magazine{prerequisites{slug}}}
+remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){magazine{prerequisites{slug}}}
+}`);
+    expect(sequence.errors).toBeUndefined();
+    expect(sequence.data).toEqual({
+      add: { magazine: { prerequisites: [{ slug: 'first' }] } },
+      remove: { magazine: { prerequisites: [] } },
+    });
+    const slug = 'a'.repeat(149) + '🙂';
+    await client`update magazines set slug=${slug} where id='one'`;
+    expect((await edit(4, [{ concept: '설계', slug }])).errors).toBeUndefined();
+    expect(await read()).toEqual({ revision: 5, prerequisites: [{ concept: '설계', slug, title: 'Basics' }] });
   });
   it.each([{ first: 101 }, { after: 'untrusted' }])(
     '운영 Apollo 오류 포맷에서도 잘못된 페이지 입력 %j를 공개 오류 코드로 거절한다',

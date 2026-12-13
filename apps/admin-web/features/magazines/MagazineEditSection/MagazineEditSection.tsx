@@ -218,6 +218,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       return;
     }
     const prerequisites = values.prerequisites.map(({ concept, slug }) => ({ concept: concept.trim(), slug }));
+    if (linksDirty && prerequisites.some(item => getMagazineLengthErrors({ slug: item.slug }).slug)) {
+      setError('보충 글 슬러그를 150자 이내로 입력해주세요.');
+      return;
+    }
     if (
       linksDirty &&
       (prerequisites.some(item => !item.concept || !item.slug.trim() || item.slug === magazine.slug) ||
@@ -525,7 +529,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               {(['concept', 'slug'] as const).map(field => (
                 <AdminField key={field} label={field === 'concept' ? '개념' : '보충 글 슬러그'}>
                   <AdminInput
-                    maxLength={field === 'concept' ? 120 : 150}
+                    maxLength={field === 'concept' ? 120 : undefined}
                     value={item[field]}
                     onChange={event => {
                       const value = event.currentTarget.value;

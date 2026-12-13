@@ -60,6 +60,7 @@ export class MagazineQueryResolver {
       loaders = {
         prerequisites: new DataLoader(ids => this.getPublishedMagazineUseCase.prerequisites(ids), {
           maxBatchSize: 100,
+          cache: false,
         }),
         content: new DataLoader(ids => this.getPublishedMagazineUseCase.contents(ids), { maxBatchSize: 100 }),
         author: new DataLoader(ids => this.getProfileUseCase.executeMany(ids), { maxBatchSize: 100 }),

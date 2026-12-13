@@ -138,10 +138,14 @@ describe('magazine draft editor with real Apollo operations', () => {
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
     click('보충 글 추가');
     fireEvent.change(screen.getByLabelText('개념'), { target: { value: ' 설계 ' } });
-    fireEvent.change(screen.getByLabelText('보충 글 슬러그'), { target: { value: 'design' } });
+    const slug = 'a'.repeat(149) + '🙂';
+    fireEvent.change(screen.getByLabelText('보충 글 슬러그'), { target: { value: slug + 'b' } });
+    click('저장');
+    expect(fixture.requests).toEqual([]);
+    fireEvent.change(screen.getByLabelText('보충 글 슬러그'), { target: { value: slug } });
     click('저장');
     const save = await fixture.take('EditMagazineOnAdminEditor');
-    expect(save.variables.input).toEqual({ expectedRevision: 0, prerequisites: [{ concept: '설계', slug: 'design' }] });
+    expect(save.variables.input).toEqual({ expectedRevision: 0, prerequisites: [{ concept: '설계', slug }] });
     await flush(() => save.resolve({ editMagazine: { magazine: { ...draft, revision: 1 } } }));
     click('설계 연결 해제');
     click('저장');

@@ -34,7 +34,10 @@ export async function MagazineBackground({
   searchParams?: Promise<{ fromArticle?: string | string[] }>;
 }) {
   const from = (await searchParams)?.fromArticle;
-  const origin = typeof from === 'string' && from && from !== slug && from.length <= 150 ? from : null;
+  const origin =
+    typeof from === 'string' && from && from !== slug && from.length <= 300 && Array.from(from).length <= 150
+      ? from
+      : null;
   const [article, source] = await Promise.all([readArticle(slug), origin ? readArticle(origin) : null]);
   const links = article?.prerequisites;
   const back = origin && source?.prerequisites?.some(item => item.slug === slug) ? source : null;

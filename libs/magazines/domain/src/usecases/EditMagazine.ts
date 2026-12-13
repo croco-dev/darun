@@ -57,7 +57,11 @@ export class EditMagazine {
     if (
       links &&
       (links.some(
-        link => !link.concept || link.concept.length > 120 || !isValidMagazineSlug(link.slug) || link.slug.length > 150
+        link =>
+          !link.concept ||
+          link.concept.length > 120 ||
+          !isValidMagazineSlug(link.slug) ||
+          getMagazineLengthErrors({ slug: link.slug }).slug
       ) ||
         new Set(links.map(link => link.concept)).size !== links.length)
     ) {
