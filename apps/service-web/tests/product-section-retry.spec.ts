@@ -745,6 +745,18 @@ test.describe('published articles on product detail', () => {
       await page.keyboard.press('Escape');
       await expect(details).toBeHidden();
       await expect(mention).toBeFocused();
+      await mention.press('Enter');
+      await expect(details).toBeVisible();
+      await mention.evaluate(link => {
+        const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+        const closed = new Promise<void>(resolve => dialog.addEventListener('close', () => resolve(), { once: true }));
+        dialog.close();
+        link.click();
+        return closed;
+      });
+      await expect(details).toBeVisible();
+      await details.getByRole('button').click();
+      await expect(mention).toBeFocused();
       const featuredProduct = page.getByRole('link', { name: /Figma E2E/ });
       await expect(featuredProduct).toHaveAttribute('href', productPath);
       empty = true;

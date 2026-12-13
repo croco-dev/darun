@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 export type ProductMentions = {
   products: readonly { marker: string; id: string; name: string; summary: string; href: string }[];
@@ -36,19 +37,21 @@ export function ProductMentionDialog({
         return;
       event.preventDefault();
       link.focus({ preventScroll: true });
-      setSelected(link.dataset.mention);
+      const id = link.dataset.mention;
+      flushSync(() => setSelected(id));
+      dialog.current?.showModal();
     }
     root.addEventListener('click', open);
     return () => root.removeEventListener('click', open);
   }, [article]);
-  useEffect(() => {
-    if (product) dialog.current?.showModal();
-  }, [product]);
   if (!product) return null;
   return (
     <dialog
       ref={dialog}
-      onClose={() => setSelected(null)}
+      onClose={event => {
+        // A queued close event can arrive after the reader has opened another mention.
+        if (!event.currentTarget.open) setSelected(null);
+      }}
       aria-label={product.name}
       className="m-auto w-[min(24rem,90vw)] rounded-card-lg bg-white p-5 text-dark-900 shadow-card [overflow-wrap:anywhere] backdrop:bg-black/40"
     >
