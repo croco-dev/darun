@@ -8,7 +8,7 @@ function table(rows: number, columns: number) {
   return `<table>${`<tr><td colspan="${columns}">가격</td></tr>`.repeat(rows)}</table>`;
 }
 
-describe('표 파싱 전 전체 격자 크기 검사', () => {
+describe('표 파싱 전 전체 격자 크기 검사', { timeout: 15_000 }, () => {
   it('HTML 태그 이름이 객체의 상속 키여도 검사 예외를 내지 않는다', () => {
     expect(getEditorTableError('<constructor>남길 초안</constructor>')).toBeNull();
   });

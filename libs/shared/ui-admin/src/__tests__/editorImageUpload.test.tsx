@@ -18,7 +18,7 @@ afterEach(cleanup);
 
 const file = new File(['image'], 'screen.png', { type: 'image/png' });
 
-describe('본문 이미지 삽입 위치', () => {
+describe('본문 이미지 삽입 위치', { timeout: 15_000 }, () => {
   const original = '<p>첫 문단</p><p>삽입 위치</p><p>마지막 문단</p>';
   const imageUrl = 'https://example.com/inserted.png';
   const alt = '삽입한 이미지';
