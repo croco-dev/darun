@@ -131,24 +131,37 @@ describe('magazine draft editor with real Apollo operations', () => {
     fireEvent.click(save);
     expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).not.toHaveProperty('changeReason');
   });
-  it('배경지식의 개념과 글을 저장하고 연결을 해제한다', async () => {
+  it('배경지식의 개념과 150자 슬러그를 저장한다', async () => {
     const fixture = setup();
     const query = await fixture.take('MagazineOnAdminEditor');
     await flush(() => query.resolve({ tempMagazineBySlug: draft }));
-    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-    click('보충 글 추가');
+    const save = screen.getByText('저장').closest('button')!;
+    fireEvent.click(screen.getByText('보충 글 추가'));
     fireEvent.change(screen.getByLabelText('개념'), { target: { value: ' 설계 ' } });
+    const input = screen.getByLabelText('보충 글 슬러그');
     const slug = 'a'.repeat(149) + '🙂';
-    fireEvent.change(screen.getByLabelText('보충 글 슬러그'), { target: { value: slug + 'b' } });
-    click('저장');
+    fireEvent.change(input, { target: { value: slug + 'b' } });
+    fireEvent.click(save);
     expect(fixture.requests).toEqual([]);
-    fireEvent.change(screen.getByLabelText('보충 글 슬러그'), { target: { value: slug } });
-    click('저장');
-    const save = await fixture.take('EditMagazineOnAdminEditor');
-    expect(save.variables.input).toEqual({ expectedRevision: 0, prerequisites: [{ concept: '설계', slug }] });
-    await flush(() => save.resolve({ editMagazine: { magazine: { ...draft, revision: 1 } } }));
-    click('설계 연결 해제');
-    click('저장');
+    expect(screen.getByText(/보충 글 슬러그를 150자/)).toBeTruthy();
+    fireEvent.change(input, { target: { value: slug } });
+    fireEvent.click(save);
+    const request = await fixture.take('EditMagazineOnAdminEditor');
+    expect(request.variables.input).toEqual({ expectedRevision: 0, prerequisites: [{ concept: '설계', slug }] });
+    await flush(() => request.resolve({ editMagazine: { magazine: { ...draft, revision: 1 } } }));
+    expect(screen.getByLabelText('설계 연결 해제')).toBeTruthy();
+  });
+
+  it('저장된 마지막 배경지식 연결을 해제하면 빈 목록을 전송한다', async () => {
+    const fixture = setup();
+    const query = await fixture.take('MagazineOnAdminEditor');
+    await flush(() =>
+      query.resolve({
+        tempMagazineBySlug: { ...draft, revision: 1, prerequisites: [{ concept: '설계', slug: 'design' }] },
+      })
+    );
+    fireEvent.click(screen.getByLabelText('설계 연결 해제'));
+    fireEvent.click(screen.getByText('저장').closest('button')!);
     expect((await fixture.take('EditMagazineOnAdminEditor')).variables.input).toEqual({
       expectedRevision: 1,
       prerequisites: [],
