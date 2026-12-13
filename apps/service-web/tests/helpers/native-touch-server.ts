@@ -735,6 +735,8 @@ createServer((request, response) => {
                 ? { ...product, ownedCompany: delayedCompany }
                 : product,
           searchProducts: searchResults,
+          searchMagazineTitles: [],
+          visualFlows: { edges: [] },
           productSearchResults:
             variables?.query === 'search-match-fixture'
               ? [
