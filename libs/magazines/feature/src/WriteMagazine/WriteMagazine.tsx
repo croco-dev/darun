@@ -38,7 +38,8 @@ export const WriteMagazine = bind(
           </AdminField>
 
           <AdminField
-            label="주소 (slug, 선택)"
+            label="주소"
+            optional
             help="비워두면 자동 생성됩니다. 영문 소문자·숫자·하이픈만 사용 (예: darun-guide)"
             error={form.errors.slug}
           >

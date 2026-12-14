@@ -91,8 +91,8 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
                   </Button>
                   <AdminMoreMenu label="소개 도구 더보기">
                     {chooseEvidence}
-                    <AdminMoreMenuItem onClick={openConditionsModal}>사용 조건 편집</AdminMoreMenuItem>
-                    <AdminMoreMenuItem onClick={openFileFormats}>파일 형식 편집</AdminMoreMenuItem>
+                    <AdminMoreMenuItem onClick={openConditionsModal}>사용 조건 수정</AdminMoreMenuItem>
+                    <AdminMoreMenuItem onClick={openFileFormats}>파일 형식 수정</AdminMoreMenuItem>
                     <AdminMoreMenuItem onClick={openHistory}>변경 이력</AdminMoreMenuItem>
                   </AdminMoreMenu>
                 </div>

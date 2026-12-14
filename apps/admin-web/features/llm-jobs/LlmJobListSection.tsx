@@ -525,7 +525,7 @@ export function LlmJobListSection() {
             description={
               statusFilter !== 'all'
                 ? `'${STATUS_FILTERS.find(f => f.value === statusFilter)?.label}' 상태인 작업이 없습니다.`
-                : '서비스 편집 페이지 등에서 영문 번역이나 AI 소개 생성을 요청하면 작업이 등록됩니다.'
+                : '서비스 상세 등에서 영문 번역이나 AI 소개 생성을 요청하면 작업이 등록됩니다.'
             }
           />
         </AdminPanel>

@@ -261,7 +261,7 @@ export function CategoryDictionary() {
             <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
               {!draft.entry && (
                 <AdminField
-                  label="주소 (slug)"
+                  label="주소"
                   help="영문 소문자, 숫자, 하이픈만 사용할 수 있습니다."
                   className="sm:col-span-2"
                 >

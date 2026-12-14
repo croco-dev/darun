@@ -1001,8 +1001,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                           deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)
                         }
                         className={screenshotIconButtonClass}
-                        title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
-                        aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
+                        title={editingId === screenshot.id ? '메타데이터 수정 닫기' : '메타데이터 수정'}
+                        aria-label={editingId === screenshot.id ? '메타데이터 수정 닫기' : '메타데이터 수정'}
                         aria-expanded={editingId === screenshot.id}
                       >
                         <Pencil size={15} className="shrink-0" aria-hidden="true" />

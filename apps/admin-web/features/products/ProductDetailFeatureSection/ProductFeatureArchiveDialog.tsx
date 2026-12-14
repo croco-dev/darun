@@ -143,7 +143,7 @@ export function ProductFeatureArchiveDialog({
               </p>
             )}
             <label className="block">
-              보관 메모 (선택)
+              보관 메모 <span className="text-xs font-normal text-muted-foreground">선택</span>
               <AdminTextarea
                 value={note}
                 maxLength={500}

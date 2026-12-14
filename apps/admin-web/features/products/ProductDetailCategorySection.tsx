@@ -177,7 +177,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
               variant="text"
               color="secondary"
               size="sm"
-              aria-label="카테고리 편집"
+              aria-label="카테고리 수정"
               className={railActionClassName}
               disabled={loading || refreshing || !!error || !selection}
               onClick={() => {

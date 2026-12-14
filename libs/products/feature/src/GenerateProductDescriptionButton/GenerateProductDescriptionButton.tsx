@@ -253,7 +253,7 @@ export function GenerateProductDescriptionButton({
                           onEditUsageConditions();
                         }}
                       >
-                        사용 조건 편집
+                        사용 조건 수정
                       </Button>
                     )}
                   </div>

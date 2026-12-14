@@ -313,7 +313,7 @@ it.each([false, true])(
     fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '1.2' } });
     fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
     await waitFor(() => expect(pendingSaves).toHaveLength(1));
-    fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
+    fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정 닫기' }));
     fireEvent.click(within(card('A')).getByRole('button', { name: '이미지 교체 및 기록' }));
     const form = within(screen.getByRole('form', { name: '스크린샷 이미지 교체' }));
     fireEvent.change(await form.findByLabelText('새 이미지 파일'), {
@@ -346,7 +346,7 @@ it.each([false, true])('keeps the last successful save during overlapping edits 
   };
   submitVersion('1.0');
   await waitFor(() => expect(pendingSaves).toHaveLength(1));
-  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
+  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정 닫기' }));
   submitVersion('2.0');
   expect(screen.getByRole('button', { name: /^저장 중/ })).toHaveProperty('disabled', true);
   expect(writes).toHaveLength(1);
@@ -371,7 +371,7 @@ it('dispatches an ordinary edit after earlier capture edits for the same screens
   const { cache, pendingSaves, queries, writes } = mountSection(['A'], true);
   await finishQuery(queries);
   const open = () => fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-  const close = () => fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
+  const close = () => fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정 닫기' }));
   const submit = () => fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   open();
   fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '1.0' } });
@@ -412,7 +412,7 @@ it.each([false, true])('rejects older gallery metadata after replacement (refres
   fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: 'Previous capture' } });
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await waitFor(() => expect(queries).toHaveLength(1));
-  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
+  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정 닫기' }));
   fireEvent.click(within(card('A')).getByRole('button', { name: '이미지 교체 및 기록' }));
   const form = within(screen.getByRole('form', { name: '스크린샷 이미지 교체' }));
   fireEvent.change(await form.findByLabelText('새 이미지 파일'), {
@@ -457,7 +457,7 @@ it('preserves a confirmed alt edit when an older gallery read precedes a queued 
   fireEvent.change(screen.getByLabelText('제목'), { target: { value: 'Corrected title' } });
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await waitFor(() => expect(pendingSaves).toHaveLength(1));
-  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
+  fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정 닫기' }));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
   fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '2.0' } });
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));

@@ -90,7 +90,7 @@ it.each([
   if (holdInitialRead) await waitFor(() => expect(deliverInitialRead).toBeDefined());
   else await screen.findByRole('button', { name: '협업 도구 자동 대안에서 제외' });
   await screen.findByRole('link', { name: '협업' });
-  fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
+  fireEvent.click(screen.getByRole('button', { name: '카테고리 수정' }));
   fireEvent.click(screen.getByRole('checkbox', { name: '협업' }));
   fireEvent.click(screen.getByRole('checkbox', { name: '디자인' }));
   fireEvent.click(screen.getByRole('button', { name: '카테고리 저장' }));
@@ -169,7 +169,7 @@ it.each([
   );
 
   await screen.findByRole('link', { name: '협업' });
-  fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
+  fireEvent.click(screen.getByRole('button', { name: '카테고리 수정' }));
   const save = screen.getByRole<HTMLButtonElement>('button', { name: '카테고리 저장' });
   const design = screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' });
   fireEvent.click(design);
@@ -181,7 +181,7 @@ it.each([
   expect(save.disabled).toBe(true);
   if (recovery === 'reopen') {
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
-    fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
+    fireEvent.click(screen.getByRole('button', { name: '카테고리 수정' }));
     const reopenedChoice = screen.getByRole<HTMLInputElement>('checkbox', { name: '디자인' });
     expect(reopenedChoice.checked).toBe(false);
     fireEvent.click(reopenedChoice);
@@ -201,7 +201,7 @@ it.each([
     expect(document.activeElement).toBe(retry);
     fireEvent.click(retry);
     await screen.findByRole('link', { name: '문서' });
-    fireEvent.click(screen.getByRole('button', { name: '카테고리 편집' }));
+    fireEvent.click(screen.getByRole('button', { name: '카테고리 수정' }));
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '문서' }).checked).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: '디자인' }));
   } else {

@@ -36,7 +36,7 @@ export const NewProductFormSection = () => {
               <AdminField label="이름" error={form.errors.name}>
                 <AdminInput name="name" disabled={loading} placeholder="예: 네이버" {...form.getInputProps('name')} />
               </AdminField>
-              <AdminField label="slug" error={form.errors.slug}>
+              <AdminField label="주소" error={form.errors.slug}>
                 <AdminInput
                   name="slug"
                   disabled={loading}

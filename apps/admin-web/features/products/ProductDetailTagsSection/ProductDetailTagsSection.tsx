@@ -22,7 +22,7 @@ export function ProductDetailTagsSection({ slug }: { slug: string }) {
           variant="text"
           color="secondary"
           size="sm"
-          aria-label="태그 편집"
+          aria-label="태그 수정"
           className={railActionClassName}
           onClick={open}
         >
@@ -47,7 +47,7 @@ export function ProductDetailTagsSection({ slug }: { slug: string }) {
       ) : (
         <p className="text-sm text-muted-foreground">연결된 태그가 없습니다.</p>
       )}
-      <AdminModal opened={opened} onClose={close} title="태그 편집">
+      <AdminModal opened={opened} onClose={close} title="태그 수정">
         <ProductTagsForm slug={slug} />
       </AdminModal>
     </DetailRailSection>

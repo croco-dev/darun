@@ -127,7 +127,7 @@ export function ProductUsageConditionsModal({ slug, onClose }: Readonly<{ slug: 
   }
 
   return (
-    <AdminModal opened onClose={close} title="사용 조건 편집" maxWidth="max-w-2xl">
+    <AdminModal opened onClose={close} title="사용 조건 수정" maxWidth="max-w-2xl">
       {content}
     </AdminModal>
   );
