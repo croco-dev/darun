@@ -99,7 +99,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 {...form.getInputProps('imageAlt')}
               />
             </AdminField>
-            <AdminField label="제목 (선택)" error={form.errors.title}>
+            <AdminField label="제목" optional error={form.errors.title}>
               <AdminInput
                 name="title"
                 disabled={loading}
@@ -108,7 +108,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 {...form.getInputProps('title')}
               />
             </AdminField>
-            <AdminField label="플랫폼 (선택)" error={form.errors.platform}>
+            <AdminField label="플랫폼" optional error={form.errors.platform}>
               <AdminSelect name="platform" disabled={loading} {...form.getInputProps('platform')}>
                 <option value="">미분류</option>
                 <option value="WEB">웹</option>
@@ -116,7 +116,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 <option value="ANDROID">Android</option>
               </AdminSelect>
             </AdminField>
-            <AdminField label="화면 유형 (선택)" error={form.errors.screenType}>
+            <AdminField label="화면 유형" optional error={form.errors.screenType}>
               <AdminSelect name="screenType" disabled={loading} {...form.getInputProps('screenType')}>
                 <option value="">미분류</option>
                 <option value="HOME">홈</option>
@@ -134,7 +134,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
             {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
-              <AdminField key={name} label={`${label} (선택)`} error={form.errors[name]}>
+              <AdminField key={name} label={label} optional error={form.errors[name]}>
                 <AdminInput name={name} disabled={loading} {...input} {...form.getInputProps(name)} />
               </AdminField>
             ))}

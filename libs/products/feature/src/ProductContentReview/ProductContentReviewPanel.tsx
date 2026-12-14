@@ -251,7 +251,7 @@ function ReviewForm({
             />
           </AdminField>
           <div className="grid gap-3.5 sm:grid-cols-2">
-            <AdminField label="참고 링크 (선택)">
+            <AdminField label="참고 링크" optional>
               <AdminInput
                 type="url"
                 value={referenceUrl}

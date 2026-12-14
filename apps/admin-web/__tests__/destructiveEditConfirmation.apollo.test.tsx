@@ -73,6 +73,12 @@ const manualTranslation = {
 
 afterEach(() => cleanup());
 
+function blocksLeaving() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 describe('되돌릴 수 없는 관리자 편집의 확인', () => {
   it('화면 속 문구 지우기는 지워질 문구를 보여 주고, 확인 전에는 서버에 쓰지 않는다', async () => {
     const inputs: unknown[] = [];
@@ -218,6 +224,31 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
         client.stop();
       }
     );
+
+    it('바꾼 설정이 있을 때만 떠나기 전에 확인하고, 저장한 뒤에는 묻지 않는다', async () => {
+      let current = llmSetting;
+      const saved: Record<string, unknown>[] = [];
+      const { client } = clientReplying((name, variables) => {
+        if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting: current };
+        saved.push(variables);
+        current = { ...llmSetting, model: variables['model'] as string };
+        return { updateLlmSetting: current };
+      });
+      render(
+        <ApolloProvider client={client}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      await screen.findByLabelText('API 엔드포인트 URL');
+      expect(blocksLeaving()).toBe(false);
+
+      fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
+      expect(blocksLeaving()).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      await waitFor(() => expect(blocksLeaving()).toBe(false));
+      client.stop();
+    });
 
     it('엔드포인트를 바꿔도 새 API 키를 입력하면 확인 없이 교체한다', async () => {
       const { client, saved } = renderLlmSetting();

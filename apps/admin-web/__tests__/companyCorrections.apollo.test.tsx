@@ -30,6 +30,12 @@ vi.mock('@darun/utils-router', async importOriginal => ({
 
 afterEach(cleanup);
 
+function blocksLeaving() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 function unmergedCompany(id: string) {
   return {
     request: { query: AdminCompanyMergeReceiptOnCompanyDetailDocument, variables: { id } },
@@ -470,9 +476,11 @@ it('공개 상태가 달라지면 작성 내용을 보존하고 바뀐 영향을
   expect(productRow('서비스 A').getByText('공개 중지', { exact: true })).toBeVisible();
   expect(productRow('서비스 B').getByText('발행', { exact: true })).toBeVisible();
   expect(productRow('서비스 C').getByText('미발행', { exact: true })).toBeVisible();
+  expect(blocksLeaving()).toBe(false);
 
   fireEvent.change(nameInput, { target: { value: companyName } });
   fireEvent.change(memoInput, { target: { value: memo } });
+  expect(blocksLeaving()).toBe(true);
   const save = screen.getByRole('button', { name: '저장' });
   fireEvent.click(save);
   expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이나 공개 상태가 바뀌었습니다');
@@ -488,6 +496,7 @@ it('공개 상태가 달라지면 작성 내용을 보존하고 바뀐 영향을
   // The server-rendered page header still shows the old company name until the page refreshes.
   expect(refreshPage).toHaveBeenCalledTimes(1);
   expect(save).toBeDisabled();
+  expect(blocksLeaving()).toBe(false);
 });
 
 it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서 표시한다', async () => {

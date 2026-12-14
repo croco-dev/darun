@@ -212,7 +212,7 @@ export function ProductVisibilityControl({
                 : '공개 목록과 상세에서 상품을 숨깁니다. 상품 원문, 기능, 스크린샷과 플로는 관리자에서 계속 편집할 수 있습니다.'}
             </p>
             {!draft.visible && (
-              <AdminField label="중지 사유 (선택)">
+              <AdminField label="중지 사유" optional>
                 <AdminTextarea
                   rows={3}
                   maxLength={500}

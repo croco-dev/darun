@@ -275,7 +275,8 @@ function WorkExampleEditor({
           <AdminInput name="exampleUrl" type="url" defaultValue={example?.exampleUrl} required disabled={pending} />
         </AdminField>
         <AdminField
-          label="공식 템플릿 주소 (선택)"
+          label="공식 템플릿 주소"
+          optional
           help="공식 템플릿임을 확인한 경우에만 https:// 주소를 입력해 주세요."
         >
           <AdminInput name="templateUrl" type="url" defaultValue={example?.templateUrl ?? ''} disabled={pending} />

@@ -310,7 +310,7 @@ it.each([false, true])(
     const { cache, client, pendingSaves, queries } = mountSection(['A'], true);
     await finishQuery(queries);
     fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-    fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: '1.2' } });
+    fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '1.2' } });
     fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
     await waitFor(() => expect(pendingSaves).toHaveLength(1));
     fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
@@ -341,7 +341,7 @@ it.each([false, true])('keeps the last successful save during overlapping edits 
   await finishQuery(queries);
   const submitVersion = (version: string) => {
     fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-    fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: version } });
+    fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: version } });
     fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   };
   submitVersion('1.0');
@@ -360,7 +360,7 @@ it.each([false, true])('keeps the last successful save during overlapping edits 
     await waitFor(() =>
       expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ message: 'Capture rejected' }))
     );
-    expect(screen.getByLabelText<HTMLInputElement>('앱 버전 (선택)').value).toBe('2.0');
+    expect(screen.getByLabelText<HTMLInputElement>('앱 버전 선택').value).toBe('2.0');
   } else {
     await finishQuery(queries, true);
   }
@@ -374,12 +374,12 @@ it('dispatches an ordinary edit after earlier capture edits for the same screens
   const close = () => fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
   const submit = () => fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   open();
-  fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: '1.0' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '1.0' } });
   submit();
   await waitFor(() => expect(pendingSaves).toHaveLength(1));
   close();
   open();
-  fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: '2.0' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '2.0' } });
   submit();
   close();
   open();
@@ -409,7 +409,7 @@ it.each([false, true])('rejects older gallery metadata after replacement (refres
   const { cache, queries } = mountSection(['A']);
   await finishQuery(queries);
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-  fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: 'Previous capture' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: 'Previous capture' } });
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await waitFor(() => expect(queries).toHaveLength(1));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
@@ -439,7 +439,7 @@ it.each([false, true])('rejects older gallery metadata after replacement (refres
   const updated = (await screen.findByText('Replacement alt', { selector: 'p[title]' })).closest('li')!;
   fireEvent.click(within(updated).getByRole('button', { name: '메타데이터 수정' }));
   expect(within(updated).getByRole('img').getAttribute('src')).toBe('https://fixture.invalid/replacement.png');
-  expect(within(updated).getByLabelText<HTMLInputElement>('앱 버전 (선택)').value).toBe('');
+  expect(within(updated).getByLabelText<HTMLInputElement>('앱 버전 선택').value).toBe('');
 });
 
 it('preserves a confirmed alt edit when an older gallery read precedes a queued capture save', async () => {
@@ -459,7 +459,7 @@ it('preserves a confirmed alt edit when an older gallery read precedes a queued 
   await waitFor(() => expect(pendingSaves).toHaveLength(1));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 편집 닫기' }));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-  fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: '2.0' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '2.0' } });
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await act(async () => pendingSaves.shift()!());
   await finishQuery(queries);
@@ -494,14 +494,14 @@ it('keeps a confirmed capture clear when an older full gallery read precedes a f
   );
   await waitFor(() => expect(queries).toHaveLength(1));
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-  fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '' } });
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await waitFor(() => expect(cache.extract()['Screenshot:A']).toMatchObject({ appVersion: null }));
   await finishQuery(queries);
   await finishQuery(queries, true);
   expect(cache.extract()['Screenshot:A']).toMatchObject({ appVersion: null });
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-  expect(screen.getByLabelText<HTMLInputElement>('앱 버전 (선택)').value).toBe('');
+  expect(screen.getByLabelText<HTMLInputElement>('앱 버전 선택').value).toBe('');
 });
 
 it('previews moves and cancellation, then saves a new order and refetches the real cover', async () => {
@@ -858,9 +858,9 @@ it.each([false, true])(
       });
     }
     fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-    fireEvent.change(screen.getByLabelText('캡처 날짜 (선택)'), { target: { value: '2024-02-29' } });
-    fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: '2.0 beta' } });
-    fireEvent.change(screen.getByLabelText('화면 언어 (선택)'), { target: { value: 'fr-CA' } });
+    fireEvent.change(screen.getByLabelText('캡처 날짜 선택'), { target: { value: '2024-02-29' } });
+    fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: '2.0 beta' } });
+    fireEvent.change(screen.getByLabelText('화면 언어 선택'), { target: { value: 'fr-CA' } });
     fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
     await finishQuery(queries, 'graphql');
 
@@ -900,11 +900,11 @@ it.each(['new image', 'previous image'])(
 
     Object.assign(original, latest);
     fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
-    expect(screen.queryByLabelText('앱 버전 (선택)')).toBeNull();
+    expect(screen.queryByLabelText('앱 버전 선택')).toBeNull();
     await finishQuery(queries);
-    expect((await screen.findByLabelText<HTMLInputElement>('앱 버전 (선택)')).value).toBe(currentCapture.appVersion);
-    expect(screen.getByLabelText<HTMLInputElement>('캡처 날짜 (선택)').value).toBe(currentCapture.capturedOn);
-    expect(screen.getByLabelText<HTMLInputElement>('화면 언어 (선택)').value).toBe(currentCapture.screenLocale);
+    expect((await screen.findByLabelText<HTMLInputElement>('앱 버전 선택')).value).toBe(currentCapture.appVersion);
+    expect(screen.getByLabelText<HTMLInputElement>('캡처 날짜 선택').value).toBe(currentCapture.capturedOn);
+    expect(screen.getByLabelText<HTMLInputElement>('화면 언어 선택').value).toBe(currentCapture.screenLocale);
   }
 );
 
@@ -916,11 +916,11 @@ it('keeps a later editor and its draft when another screenshot finishes refreshi
   fireEvent.click(within(card('A')).getByRole('button', { name: '메타데이터 수정' }));
   await waitFor(() => expect(queries).toHaveLength(1));
   fireEvent.click(within(card('B')).getByRole('button', { name: '메타데이터 수정' }));
-  fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: 'Draft B' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: 'Draft B' } });
   await finishQuery(queries);
 
-  expect(within(card('B')).getByLabelText<HTMLInputElement>('앱 버전 (선택)').value).toBe('Draft B');
-  expect(within(card('A')).queryByLabelText('앱 버전 (선택)')).toBeNull();
+  expect(within(card('B')).getByLabelText<HTMLInputElement>('앱 버전 선택').value).toBe('Draft B');
+  expect(within(card('A')).queryByLabelText('앱 버전 선택')).toBeNull();
 });
 
 it('keeps the displayed image and submission target aligned during a capture edit', async () => {
@@ -932,7 +932,7 @@ it('keeps the displayed image and submission target aligned during a capture edi
   expect(within(card('A')).getByRole('img', { name: 'Saved alt A' }).getAttribute('src')).toBe(
     'https://fixture.invalid/A.png'
   );
-  fireEvent.change(screen.getByLabelText('앱 버전 (선택)'), { target: { value: 'Matching image' } });
+  fireEvent.change(screen.getByLabelText('앱 버전 선택'), { target: { value: 'Matching image' } });
   fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
   await finishQuery(queries, true);
   expect(writes).toEqual([expect.objectContaining({ id: 'A', expectedImageUrl: 'https://fixture.invalid/A.png' })]);

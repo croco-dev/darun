@@ -407,7 +407,8 @@ export function SearchSynonymDictionary() {
             <form onSubmit={event => void saveDraft(event)} className="space-y-4">
               {termsEditor}
               <AdminField
-                label="비교할 검색어 (선택)"
+                label="비교할 검색어"
+                optional
                 help="한 줄에 하나씩 최대 5개까지 입력해 결과를 미리 비교할 수 있습니다."
               >
                 <AdminTextarea

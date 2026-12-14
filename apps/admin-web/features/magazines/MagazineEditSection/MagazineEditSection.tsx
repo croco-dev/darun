@@ -579,7 +579,8 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       </section>
       {publishedAt && (
         <AdminField
-          label="공개할 변경 이유 (선택)"
+          label="공개할 변경 이유"
+          optional
           help="추천이 달라졌다면 이유를 한 줄로 적어 주세요. 저장하면 글과 ‘내용이 달라진 글’ 목록에 공개됩니다. 비워 두면 기존 안내가 유지됩니다."
         >
           <AdminInput

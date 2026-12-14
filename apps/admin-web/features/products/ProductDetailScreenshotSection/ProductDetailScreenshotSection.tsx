@@ -522,7 +522,7 @@ function ScreenshotMetadataEditor({
 
       <div className="grid gap-3.5 sm:grid-cols-3">
         {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
-          <AdminField key={name} label={`${label} (선택)`}>
+          <AdminField key={name} label={label} optional>
             <AdminInput
               name={name}
               className="min-w-0"

@@ -46,7 +46,7 @@ export const NewProductFormSection = () => {
                 />
               </AdminField>
             </div>
-            <AdminField label="공식 사이트 URL (선택)" error={form.errors.officialUrl}>
+            <AdminField label="공식 사이트 URL" optional error={form.errors.officialUrl}>
               <AdminInput
                 name="officialUrl"
                 inputMode="url"
