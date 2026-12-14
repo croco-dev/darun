@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 function setQueries(products: { id: string; name: string; slug: string }[] = []) {
-  apollo.useQuery.mockImplementation((document: { definitions?: { name?: { value?: string } }[] }) => {
+  apollo.useQuery.mockImplementation((document: { definitions?: { name?: { value?: string } }[] }, options) => {
     const operation = document.definitions?.[0]?.name?.value;
     if (operation === 'AdminCompanionProductsOnProductDetail')
       return {
@@ -30,8 +30,16 @@ function setQueries(products: { id: string; name: string; slug: string }[] = [])
         error: undefined,
         refetch: apollo.refetch,
       };
+    const paginated = options.variables.query === '녹취';
+    const first = paginated && !options.variables.after;
+    const matches = !paginated ? products : first ? products.slice(0, 1) : products.slice(1);
     return {
-      data: { adminProducts: { edges: products.map(node => ({ node })) } },
+      data: {
+        adminProducts: {
+          edges: matches.map(node => ({ node })),
+          pageInfo: { hasNextPage: first, endCursor: first ? 'after-first' : null },
+        },
+      },
       loading: false,
       error: undefined,
       refetch: apollo.refetch,
@@ -67,6 +75,25 @@ it('connects a draft returned by the admin search without allowing self-connecti
   );
   await waitFor(() => expect(apollo.refetch).toHaveBeenCalled());
   expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain('함께 쓰는 서비스를 연결했습니다.');
+});
+
+it('continues past a page with no selectable services and resets the cursor when the query changes', async () => {
+  setQueries([
+    { id: 'base-id', name: '기준 서비스', slug: 'base' },
+    { id: 'draft-id', name: '공개 전 회의록', slug: 'draft-notes' },
+  ]);
+  render(<ProductDetailCompanionSection slug="base" />);
+  const search = screen.getByRole('searchbox', { name: '서비스 검색' });
+  fireEvent.change(search, { target: { value: '녹취' } });
+  expect(await screen.findByText('이 페이지에 연결할 수 있는 서비스가 없습니다.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '다음 검색 결과' }));
+  expect(await screen.findByRole('button', { name: /공개 전 회의록/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '이전 검색 결과' }));
+  expect(screen.queryByRole('button', { name: /공개 전 회의록/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '다음 검색 결과' }));
+  fireEvent.change(search, { target: { value: '회의록' } });
+  await screen.findByRole('button', { name: /공개 전 회의록/ });
+  expect(screen.queryByRole('button', { name: '이전 검색 결과' })).toBeNull();
 });
 
 it('retains entered context after a failed connection', async () => {
@@ -105,7 +132,12 @@ it('allows removing an unpublished existing companion', async () => {
           error: undefined,
           refetch: apollo.refetch,
         }
-      : { data: { adminProducts: { edges: [] } }, loading: false, error: undefined, refetch: apollo.refetch }
+      : {
+          data: { adminProducts: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+          loading: false,
+          error: undefined,
+          refetch: apollo.refetch,
+        }
   );
   apollo.useMutation.mockImplementation((document: { definitions?: { name?: { value?: string } }[] }) => [
     document.definitions?.[0]?.name?.value === 'AddCompanionProductOnProductDetail' ? apollo.add : apollo.remove,

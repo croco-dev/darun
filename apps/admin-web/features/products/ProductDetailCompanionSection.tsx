@@ -29,8 +29,12 @@ gql`
   }
 `;
 gql`
-  query CompanionProductSearchOnProductDetail($query: String!) {
-    adminProducts(query: $query) {
+  query CompanionProductSearchOnProductDetail($query: String!, $after: String) {
+    adminProducts(query: $query, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       edges {
         node {
           id
@@ -63,6 +67,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
   const [add] = useMutation(AddCompanionProductOnProductDetailDocument);
   const [remove] = useMutation(RemoveCompanionProductOnProductDetailDocument);
   const [search, setSearch] = useState('');
+  const [cursors, setCursors] = useState<string[]>([]);
   const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
   const searching = !!search.trim() && search.trim() === debouncedSearch;
   const {
@@ -71,7 +76,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
     error: searchError,
     refetch: retrySearch,
   } = useQuery(CompanionProductSearchOnProductDetailDocument, {
-    variables: { query: debouncedSearch },
+    variables: { query: debouncedSearch, after: cursors[cursors.length - 1] },
     skip: !searching,
     fetchPolicy: 'no-cache',
   });
@@ -84,12 +89,13 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
   const [status, setStatus] = useState('');
   const list = data?.adminCompanionProducts;
   const items = list?.items ?? [];
-  const candidates =
-    searching && !searchLoading && !searchError
-      ? (searchData?.adminProducts.edges ?? []).flatMap(({ node }) =>
-          node.id === list?.productId || items.some(item => item.productId === node.id) ? [] : [node]
-        )
-      : [];
+  const results = searching && !searchLoading && !searchError ? searchData?.adminProducts : undefined;
+  const nextCursor = results?.pageInfo.hasNextPage ? results.pageInfo.endCursor : null;
+  const candidates = results
+    ? results.edges.flatMap(({ node }) =>
+        node.id === list?.productId || items.some(item => item.productId === node.id) ? [] : [node]
+      )
+    : [];
 
   async function connect() {
     if (!selected || !context.trim() || submitting.current || !list) return;
@@ -111,6 +117,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
       if (!result.data?.addCompanionProduct) throw new Error('연결을 저장하지 못했습니다.');
       setSelected(null);
       setSearch('');
+      setCursors([]);
       setContext('');
       setIntegrationDetails('');
       try {
@@ -212,14 +219,20 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                 value={search}
                 disabled={pending}
                 onChange={event => {
-                  setSearch(event.currentTarget.value);
+                  const value = event.currentTarget.value;
+                  if (value.trim() !== search.trim()) setCursors([]);
+                  setSearch(value);
                   setSelected(null);
                 }}
               />
             </AdminField>
             <output aria-label="서비스 검색 상태" className={search.trim() ? undefined : 'sr-only'}>
               {search.trim() && (!searching || searchLoading) ? '서비스를 검색하고 있습니다.' : null}
-              {searching && !searchLoading && !searchError && candidates.length === 0 ? '검색 결과가 없습니다.' : null}
+              {results && candidates.length === 0
+                ? cursors.length || nextCursor
+                  ? '이 페이지에 연결할 수 있는 서비스가 없습니다.'
+                  : '연결할 수 있는 서비스가 없습니다.'
+                : null}
             </output>
             {searchError && searching && (
               <div className="flex flex-wrap items-center gap-2">
@@ -255,6 +268,32 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                   </li>
                 ))}
               </ul>
+            )}
+            {searching && (cursors.length > 0 || nextCursor) && (
+              <div className="flex flex-wrap gap-2">
+                {cursors.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="contained"
+                    color="secondary"
+                    disabled={pending || searchLoading}
+                    onClick={() => setCursors(current => current.slice(0, -1))}
+                  >
+                    이전 검색 결과
+                  </Button>
+                )}
+                {nextCursor && (
+                  <Button
+                    type="button"
+                    variant="contained"
+                    color="secondary"
+                    disabled={pending}
+                    onClick={() => setCursors(current => [...current, nextCursor])}
+                  >
+                    다음 검색 결과
+                  </Button>
+                )}
+              </div>
             )}
             {selected && (
               <div className="flex min-w-0 flex-col gap-3">
