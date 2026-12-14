@@ -23,9 +23,9 @@ export const metadata = {
 
 export default async function WritingExamplesPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{ intent?: string | string[]; after?: string | string[]; trail?: string | string[] }>;
-}) {
+}>) {
   const { intent: requestedIntent = intents[0].value, after: cursor, trail } = await searchParams;
   const intent = intents.find(option => option.value === requestedIntent)?.value;
   if (!intent) notFound();

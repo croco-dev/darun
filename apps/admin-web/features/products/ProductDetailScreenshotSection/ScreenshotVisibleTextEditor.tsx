@@ -62,6 +62,31 @@ function hasExample(examples: readonly ScreenshotWritingExample[], { intent, exc
   return examples.some(example => example.intent === intent && example.excerpt === excerpt);
 }
 
+function writingExamplesForSave(
+  text: string | null,
+  draft: readonly ScreenshotWritingExample[] | undefined,
+  saved: readonly ScreenshotWritingExample[]
+) {
+  if (text === null) return [];
+  if (!draft || (draft.length === saved.length && draft.every(example => hasExample(saved, example)))) return undefined;
+  return draft.filter(example => text.includes(example.excerpt)).map(({ intent, excerpt }) => ({ intent, excerpt }));
+}
+
+function screenshotTextSaveError(error: unknown): Feedback {
+  if (CombinedGraphQLErrors.is(error)) {
+    for (const { message, extensions } of error.errors) {
+      switch (extensions?.code) {
+        case 'product-screenshot/image-changed':
+        case 'product-screenshot/text-changed':
+          return { kind: 'conflict', message };
+        case 'product/invalid-args':
+          return { kind: 'error', message };
+      }
+    }
+  }
+  return { kind: 'error', message: '화면 속 문구를 저장하지 못했습니다.' };
+}
+
 export function ScreenshotVisibleTextEditor({
   id,
   productId,
@@ -187,18 +212,7 @@ export function ScreenshotVisibleTextEditor({
   async function save(visibleText: string | null) {
     if (!saved || busy || conflicted || (visibleText !== null && (!visibleText.trim() || tooManyExamples))) return;
     setFeedback(undefined);
-    const examplesChanged =
-      !!exampleDraft &&
-      (exampleDraft.length !== savedExamples.length ||
-        exampleDraft.some(example => !hasExample(savedExamples, example)));
-    const writingExamples =
-      visibleText === null
-        ? []
-        : examplesChanged
-          ? exampleDraft
-              .filter(example => visibleText.includes(example.excerpt))
-              .map(({ intent, excerpt }) => ({ intent, excerpt }))
-          : undefined;
+    const writingExamples = writingExamplesForSave(visibleText, exampleDraft, savedExamples);
     try {
       const result = await updateText({
         variables: {
@@ -230,21 +244,7 @@ export function ScreenshotVisibleTextEditor({
         message: visibleText === null ? '저장된 문구를 지웠습니다.' : '화면 속 문구를 저장했습니다.',
       });
     } catch (error) {
-      if (CombinedGraphQLErrors.is(error)) {
-        const cause = error.errors.find(({ extensions }) =>
-          ['product-screenshot/image-changed', 'product-screenshot/text-changed', 'product/invalid-args'].includes(
-            String(extensions?.code)
-          )
-        );
-        if (cause) {
-          setFeedback({
-            kind: cause.extensions?.code === 'product/invalid-args' ? 'error' : 'conflict',
-            message: cause.message,
-          });
-          return;
-        }
-      }
-      setFeedback({ kind: 'error', message: '화면 속 문구를 저장하지 못했습니다.' });
+      setFeedback(screenshotTextSaveError(error));
     }
   }
 
@@ -369,11 +369,9 @@ export function ScreenshotVisibleTextEditor({
               <Button type="button" variant="text" size="sm" className="justify-self-start" onClick={useSelectedText}>
                 선택한 문구 가져오기
               </Button>
-              {missingSelection && (
-                <p role="status" className="text-sm">
-                  위에서 발췌할 문구를 먼저 선택해 주세요.
-                </p>
-              )}
+              <output className="text-sm empty:sr-only">
+                {missingSelection && '위에서 발췌할 문구를 먼저 선택해 주세요.'}
+              </output>
               <label htmlFor="screenshot-excerpt" className="text-sm font-medium">
                 발췌 문구
               </label>
