@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t('title'), alternates: buildAlternates({ locale, pathname: route }) };
 }
 
-export default async function FileFormatsPage({ params, searchParams }: Props) {
+export default async function FileFormatsPage({ params, searchParams }: Readonly<Props>) {
   const locale = normalizeLocale((await params).locale);
   const filters = await searchParams;
   const extension = typeof filters.extension === 'string' ? filters.extension.trim() : '';
@@ -45,6 +45,7 @@ export default async function FileFormatsPage({ params, searchParams }: Props) {
       : null,
   ]);
   const page = result?.error ? undefined : result?.data?.productsByFileFormat;
+  const emptyMessage = after ? 'emptyPage' : 'emptyAction';
 
   return (
     <Layout>
@@ -84,16 +85,13 @@ export default async function FileFormatsPage({ params, searchParams }: Props) {
         {submitted && !valid && <p role="alert">{t('invalid')}</p>}
         {valid && !page && (
           <div className="flex flex-col items-start gap-2">
-            <p role="status">{t('failed')}</p>
+            <output>{t('failed')}</output>
             <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
           </div>
         )}
         {page &&
           (page.products.length === 0 ? (
-            <EmptyState
-              titleAs="p"
-              title={t(!page.formatKnown ? 'unknownFormat' : after ? 'emptyPage' : 'emptyAction')}
-            />
+            <EmptyState titleAs="p" title={t(page.formatKnown ? emptyMessage : 'unknownFormat')} />
           ) : (
             <ul className="divide-y divide-border border-y border-border">
               {page.products.map(product => (
