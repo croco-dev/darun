@@ -1792,6 +1792,7 @@ type Query {
   productResearchJob(id: String!): ProductResearchJob
   productResearchSupplements(parentJobId: ID!): ProductResearchSupplementWorkspace!
   productSearchResults(locale: String! = "ko", query: String!): [ProductSearchResult!]!
+  productSlugByAppStoreId(appStoreId: String!): String
   productsByCategory(after: String, first: Int! = 24, locale: String! = "ko", slug: String!): ProductConnection!
   productsByFeatureCriterion(after: ID, criterionId: ID!, first: Int!, locale: String! = "ko"): FeatureCriterionProductPage!
   productsByFileFormat(action: FileFormatAction!, after: ID, extension: String!): FileFormatProductPage!

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  appStoreIdFromLink,
   getProductLinkIconSource,
   getProductLinkLabel,
   orderPublicProductLinks,
@@ -11,24 +12,27 @@ import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale } from 'next-intl';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ProductSectionContent } from '../ProductSectionContent';
 import { useProductLinks } from './useProductLinks';
 
 type ProductLinkQuery = ReturnType<typeof useProductLinks>;
 
-export const ProductLinks = bind(useProductLinks, ({ links, error, refetch }) => (
+export const ProductLinks = bind(useProductLinks, ({ slug, links, error, refetch }) => (
   <ProductSectionContent error={error} refetch={refetch}>
-    <ProductLinkButtons links={links} />
+    <ProductLinkButtons slug={slug} links={links} />
   </ProductSectionContent>
 ));
 
-function ProductLinkButtons({ links }: Pick<ProductLinkQuery, 'links'>) {
+function ProductLinkButtons({ slug, links }: Pick<ProductLinkQuery, 'links' | 'slug'>) {
   const locale = useLocale();
 
   if (!links || links.length === 0) {
     return null;
   }
+
+  const ids = new Set(links.map(link => appStoreIdFromLink(link.link)).filter(Boolean));
+  const [appStoreId] = ids;
 
   return (
     <>
@@ -70,6 +74,7 @@ function ProductLinkButtons({ links }: Pick<ProductLinkQuery, 'links'>) {
           </Link>
         );
       })}
+      {ids.size === 1 && appStoreId && <TierLink key={slug + '/' + appStoreId} slug={slug} appStoreId={appStoreId} />}
     </>
   );
 }
@@ -117,5 +122,42 @@ function ProductLinkIcon({ link, iconSrc }: { link: ProductLink; iconSrc: string
         onError={() => setFailed(true)}
       />
     </div>
+  );
+}
+
+function TierLink({ slug, appStoreId }: { slug: string; appStoreId: string }) {
+  const locale = useLocale();
+  const [appId, setAppId] = useState<string>();
+  useEffect(() => {
+    const controller = new AbortController();
+    async function lookup() {
+      const response = await fetch(`https://tier.darun.io/api/app-store?id=${appStoreId}`, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+      });
+      if (!response.ok) return;
+      const match = await response.json();
+      if (
+        match?.slug === slug &&
+        typeof match.appId === 'string' &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(match.appId)
+      ) {
+        setAppId(match.appId);
+      }
+    }
+    void lookup().catch(() => setAppId(undefined));
+    return () => controller.abort();
+  }, [slug, appStoreId]);
+
+  if (!appId) return null;
+  return (
+    <a
+      href={`https://tier.darun.io/apps/${appId}`}
+      className="inline-flex min-h-10 items-center gap-1 rounded-md text-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {locale === 'ko' ? '다른티어에서 등급 보기' : 'View ranking on Darun Tier'}
+      <ExternalLink size={14} aria-hidden="true" />
+    </a>
   );
 }

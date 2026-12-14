@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/security/noDangerouslySetInnerHtml: <explanation> */
 
 import { AppIcon } from '@/components/AppIcon';
+import { DarunProductLink } from '@/components/DarunProductLink';
 import { MemoCard } from '@/components/MemoCard';
 import { supabase } from '@/lib/supabase';
 import { getAppStoreUrl } from '@/utils/app-store';
@@ -180,16 +181,19 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
                 <span>App Store ID {app.appStoreId}</span>
               </div>
 
-              <Button
-                as="a"
-                href={appStoreUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 min-h-10 gap-1.5"
-              >
-                App Store에서 보기
-                <ExternalLink className="size-4" aria-hidden="true" />
-              </Button>
+              <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Button
+                  as="a"
+                  href={appStoreUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-10 gap-1.5"
+                >
+                  App Store에서 보기
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                </Button>
+                <DarunProductLink key={app.id + app.appStoreId} appStoreId={app.appStoreId} appId={app.id} />
+              </div>
             </div>
           </article>
 

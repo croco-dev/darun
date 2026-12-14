@@ -18,7 +18,7 @@ import {
   productSlugAlreadyExists,
 } from '@darun/products-domain';
 import { splitProductUsageConditions } from '@darun/products-domain/info';
-import { ProductLinkRole } from '@darun/products-domain/link';
+import { appStoreIdFromLink, ProductLinkRole } from '@darun/products-domain/link';
 import {
   afterTimestampPosition,
   containsPattern,
@@ -578,6 +578,28 @@ export class PostgresqlProductRepository implements ProductRepository {
       .from(products)
       .where(and(publicProduct, sql`${products.categoryIds}::jsonb @> ${JSON.stringify([categoryId])}`));
     return Number(rows[0]?.value ?? 0);
+  }
+
+  async findPublicSlugByAppStoreId(appStoreId: string) {
+    const candidates = this.db
+      .select({ productId: productLinks.productId })
+      .from(productLinks)
+      .where(ilike(productLinks.link, `%/${appStoreId}%`));
+    const rows = await this.db
+      .select({ slug: products.slug, link: productLinks.link })
+      .from(products)
+      .innerJoin(productLinks, eq(products.id, productLinks.productId))
+      .where(and(publicProduct, inArray(products.id, candidates)));
+
+    const matches = new Set<string>();
+    const ambiguous = new Set<string>();
+    for (const { slug, link } of rows) {
+      const id = appStoreIdFromLink(link);
+      if (id === appStoreId) matches.add(slug);
+      else if (id) ambiguous.add(slug);
+    }
+    const [slug] = matches;
+    return matches.size === 1 && !ambiguous.has(slug) ? slug : null;
   }
 
   async findPublicProductTag(id: string) {

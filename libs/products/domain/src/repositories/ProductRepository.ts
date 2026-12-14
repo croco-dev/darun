@@ -47,6 +47,7 @@ export interface ProductRepository {
   findOtherPublishedByCompany(slug: string, companyId: string, limit: number): Promise<Product[]>;
   findPublishedByCategoryId(categoryId: string, limit: number, afterId?: string): Promise<Product[]>;
   countPublishedByCategoryId(categoryId: string): Promise<number>;
+  findPublicSlugByAppStoreId(appStoreId: string): Promise<string | null>;
   findPublicProductTag(id: string): Promise<{ id: string; name: string } | null>;
   findPublishedByTagId(
     tagId: string,
