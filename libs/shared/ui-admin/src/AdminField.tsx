@@ -5,6 +5,8 @@ import { AdminSelect } from './AdminSelect';
 
 type AdminFieldProps = {
   label?: ReactNode;
+  /** Marks a field that may stay empty. Required fields carry no mark. */
+  optional?: boolean;
   htmlFor?: string;
   error?: ReactNode;
   help?: ReactNode;
@@ -44,7 +46,7 @@ function connectFieldControls(children: ReactNode, initialInputId: string, help:
   return { inputId, enhancedChild };
 }
 
-export function AdminField({ label, htmlFor, error, help, children, className }: AdminFieldProps) {
+export function AdminField({ label, optional = false, htmlFor, error, help, children, className }: AdminFieldProps) {
   const autoId = useId();
   const { inputId, enhancedChild } = connectFieldControls(children, htmlFor ?? autoId, help, error);
 
@@ -53,6 +55,12 @@ export function AdminField({ label, htmlFor, error, help, children, className }:
       {label && (
         <label htmlFor={inputId} className="block text-sm font-medium text-foreground">
           {label}
+          {optional && (
+            <>
+              {' '}
+              <span className="text-xs font-normal text-muted-foreground">선택</span>
+            </>
+          )}
         </label>
       )}
       {enhancedChild}
