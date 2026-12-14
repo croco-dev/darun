@@ -8,11 +8,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LlmJobListSection } from '../features/llm-jobs/LlmJobListSection';
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock('@darun/utils-router', () => ({
-  useRouter: () => ({ push }),
-  usePathname: () => window.location.pathname,
-  Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
-}));
+vi.mock('@darun/utils-router', async () => {
+  const { useMemo, useSyncExternalStore } = await import('react');
+  const subscribe = (onChange: () => void) => {
+    window.addEventListener('popstate', onChange);
+    return () => window.removeEventListener('popstate', onChange);
+  };
+  return {
+    useRouter: () => ({ push }),
+    usePathname: () => window.location.pathname,
+    useSearchParams: () => {
+      const search = useSyncExternalStore(subscribe, () => window.location.search);
+      return useMemo(() => new URLSearchParams(search), [search]);
+    },
+    useReplaceSearchParams: () => (update: (next: URLSearchParams) => void) => {
+      const next = new URLSearchParams(window.location.search);
+      update(next);
+      const query = next.toString();
+      window.history.replaceState(null, '', query ? `${window.location.pathname}?${query}` : window.location.pathname);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    },
+    Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
+  };
+});
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@darun/ui', async importOriginal => {
   // Paging uses the real list, Apollo, and buttons; decorative SVGs need not multiply the 100-row fixture DOM.
@@ -900,5 +918,41 @@ describe('list retry authority through real Apollo hooks and default cache', () 
     );
     expect(push).not.toHaveBeenCalled();
     await fixture.lists();
+  });
+});
+
+describe('filters kept in the address', () => {
+  const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+  it('writes the chosen filters to the address and drops them when set back to 전체', async () => {
+    const fixture = setup();
+    await fixture.lists([translationRow(0)]);
+
+    await flush(() => fireEvent.click(screen.getByRole('button', { name: '영문 번역' })));
+    await flush(() => fireEvent.click(screen.getByRole('button', { name: '실패' })));
+    expect(new URLSearchParams(window.location.search).get('type')).toBe('translation');
+    expect(new URLSearchParams(window.location.search).get('status')).toBe('failed');
+    const failed = await fixture.take('GetTranslationJobsOnAdmin');
+    expect(failed.variables).toEqual({ status: 'failed', first: 100 });
+    await flush(() => failed.resolve({ translationJobs: [translationRow(5, 'failed')] }));
+    await waitFor(() => expect(screen.getByTitle('Product: entity-5')).toBeTruthy());
+    expect(pressed('영문 번역')).toBe('true');
+    expect(pressed('실패')).toBe('true');
+
+    await flush(() => fireEvent.click(screen.getByRole('button', { name: '전체 작업' })));
+    await flush(() => fireEvent.click(screen.getByRole('button', { name: '전체' })));
+    expect(window.location.search).toBe('');
+  });
+
+  it('opens with the filters from a shared address', async () => {
+    window.history.replaceState(null, '', '/llm-jobs?type=translation&status=failed');
+    const fixture = setup();
+    const translations = await fixture.take('GetTranslationJobsOnAdmin');
+    expect(translations.variables).toEqual({ status: 'failed', first: 100 });
+    await flush(() => translations.resolve({ translationJobs: [translationRow(3, 'failed')] }));
+    await waitFor(() => expect(screen.getByTitle('Product: entity-3')).toBeTruthy());
+    expect(fixture.log.some(request => request.name === 'GetProductDescriptionJobsOnAdmin')).toBe(false);
+    expect(pressed('영문 번역')).toBe('true');
+    expect(pressed('실패')).toBe('true');
   });
 });
