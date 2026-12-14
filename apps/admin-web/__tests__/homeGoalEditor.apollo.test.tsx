@@ -15,7 +15,9 @@ import AdminHomeGoalsPage from '../app/home-goals/page';
 
 afterEach(cleanup);
 
-type Resource = AdminHomeGoalResourcesQuery['adminHomeGoalResources'][number];
+type Resource = AdminHomeGoalResourcesQuery['adminHomeGoalResources'][number] & {
+  __typename: 'AdminHomeGoalResource';
+};
 
 const wiki: Resource = {
   __typename: 'AdminHomeGoalResource',
