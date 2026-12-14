@@ -1,6 +1,5 @@
 'use client';
 
-import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { ProductSectionContent } from '@darun/products-shell';
 import { CompactCategoriesForSearchProductListDocument } from '@darun/provider-graphql';
@@ -8,17 +7,6 @@ import { EmptyState, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense, useId, type ReactNode } from 'react';
-
-gql`
-  query CompactCategoriesForSearchProductList($first: Int!, $locale: String!) {
-    categories(first: $first, locale: $locale) {
-      id
-      slug
-      labelKo
-      labelEn
-    }
-  }
-`;
 
 export function CategoryShortcutGrid({ fallback }: { fallback: ReactNode }) {
   const requestId = useId();
