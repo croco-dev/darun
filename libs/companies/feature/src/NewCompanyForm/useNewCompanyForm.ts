@@ -66,11 +66,13 @@ export function useNewCompanyForm() {
 
   const [mutate, { loading }] = useMutation(CreateCompanyOnNewCompanyFormDocument, {
     onCompleted: ({ createCompany }) => {
-      if (createCompany?.company?.id) {
+      const id = createCompany?.company?.id;
+      if (id) {
         const queries = [...client.getObservableQueries([AdminCompaniesOnAllCompanyListTableDocument])];
         notifySavedWithRefresh(() => Promise.all(queries.map(query => query.refetch())));
         form.reset();
-        navigate('/companies');
+        // Open the company just made instead of the full list, where it would have to be searched for again.
+        navigate(`/companies/${encodeURIComponent(id)}`);
       }
     },
     onError: error => {

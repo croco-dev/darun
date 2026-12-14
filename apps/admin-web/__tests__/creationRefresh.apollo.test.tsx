@@ -55,7 +55,8 @@ const cases = [
     variables: { first: 50, after: 'page-three' },
     read: { adminCompanies: { edges: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 } },
     write: { createCompany: { company: { id: 'saved-company' } } },
-    path: '/companies',
+    // A new company opens its own detail page.
+    path: '/companies/saved-company',
   },
   {
     name: 'product',
