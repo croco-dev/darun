@@ -10,6 +10,7 @@ import {
 } from '@darun/provider-graphql';
 import { Button, Chip, X } from '@darun/ui';
 import {
+  AdminConfirmDialog,
   AdminEmptyState,
   AdminErrorState,
   AdminField,
@@ -111,6 +112,7 @@ export function ProductTagDictionary() {
   const [preview, setPreview] = useState<Preview>();
   const [message, setMessage] = useState<string>();
   const [problem, setProblem] = useState<string>();
+  const [confirmingMerge, setConfirmingMerge] = useState(false);
   const { data, loading, error, refetch } = useQuery(AdminProductTagDictionarySearchDocument, {
     variables: { query: searchTerm },
     fetchPolicy: 'network-only',
@@ -142,6 +144,7 @@ export function ProductTagDictionary() {
   }
 
   async function confirmMerge() {
+    setConfirmingMerge(false);
     if (!pair || !preview?.previewKey || busy) return;
     setProblem(undefined);
     try {
@@ -383,7 +386,13 @@ export function ProductTagDictionary() {
                   <p className="text-xs text-warning">
                     통합하면 통합할 태그가 대표 태그의 별칭이 되며 관리 화면에서 되돌릴 수 없습니다.
                   </p>
-                  <Button type="button" color="danger" size="sm" disabled={busy} onClick={() => void confirmMerge()}>
+                  <Button
+                    type="button"
+                    color="danger"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setConfirmingMerge(true)}
+                  >
                     {isMerging ? '통합 중…' : '태그 통합 확정'}
                   </Button>
                 </div>
@@ -395,6 +404,29 @@ export function ProductTagDictionary() {
             </section>
           </AdminSectionBody>
         </AdminPanel>
+      )}
+
+      {preview?.previewKey && (
+        <AdminConfirmDialog
+          opened={confirmingMerge}
+          title="태그를 통합할까요?"
+          confirmLabel="태그 통합"
+          pending={isMerging}
+          onConfirm={() => void confirmMerge()}
+          onCancel={() => setConfirmingMerge(false)}
+        >
+          <p>
+            「{preview.sourceName}」을(를) 「{preview.representativeName}」의 별칭으로 합칩니다. 관리 화면에서 되돌릴 수
+            없습니다.
+          </p>
+          <ul className="grid gap-1">
+            <li>연결 상품 {preview.sourceCount}개가 대표 태그로 옮겨집니다.</li>
+            {preview.overlapCount > 0 && (
+              <li>두 태그에 모두 연결된 상품 {preview.overlapCount}개는 하나로 정리됩니다.</li>
+            )}
+            {preview.aliases.length > 0 && <li>옮겨질 별칭: {preview.aliases.join(', ')}</li>}
+          </ul>
+        </AdminConfirmDialog>
       )}
 
       {problem && (

@@ -8,6 +8,7 @@ import {
 } from '@darun/provider-graphql';
 import { Button, Search } from '@darun/ui';
 import {
+  AdminConfirmDialog,
   AdminErrorState,
   AdminField,
   AdminInput,
@@ -125,6 +126,55 @@ function formatUpdatedAt(dateStr?: string | null): string | null {
   return formatAsKst(dateStr, 'YYYY-MM-DD HH:mm:ss');
 }
 
+// Same comparison as normalizeLlmEndpointBase in @darun/utils-llm, whose entry also loads the server LLM clients
+// and so stays out of this browser bundle. The server clears the stored key when this base changes without a new key.
+function endpointBase(endpoint: string): string {
+  return endpoint
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/models$/, '')
+    .replace(/\/+$/, '');
+}
+
+type KeyRemoval = { label: string; masked: string; reason: string };
+
+function findKeyRemovals({
+  currentSetting,
+  endpoint,
+  apiKey,
+  clearApiKey,
+  clearBraveApiKey,
+}: {
+  currentSetting?: LlmSettingData;
+  endpoint: string;
+  apiKey: string;
+  clearApiKey: boolean;
+  clearBraveApiKey: boolean;
+}): KeyRemoval[] {
+  const removals: KeyRemoval[] = [];
+  const apiKeyMasked = currentSetting?.apiKeyMasked;
+  if (apiKeyMasked) {
+    const nextEndpoint = endpoint.trim() || currentSetting.endpoint;
+    if (clearApiKey) {
+      removals.push({ label: 'API 키', masked: apiKeyMasked, reason: '‘등록된 키 삭제’를 선택했습니다.' });
+    } else if (!apiKey.trim() && endpointBase(nextEndpoint) !== endpointBase(currentSetting.endpoint)) {
+      removals.push({
+        label: 'API 키',
+        masked: apiKeyMasked,
+        reason: '엔드포인트를 바꾸면서 새 API 키를 입력하지 않았습니다.',
+      });
+    }
+  }
+  if (clearBraveApiKey && currentSetting?.braveApiKeyMasked) {
+    removals.push({
+      label: 'Brave Search 키',
+      masked: currentSetting.braveApiKeyMasked,
+      reason: '‘등록된 키 삭제’를 선택했습니다. 이후에는 환경변수 BRAVE_API_KEY를 사용합니다.',
+    });
+  }
+  return removals;
+}
+
 function LlmSettingForm({
   currentSetting,
   onUpdated,
@@ -143,8 +193,9 @@ function LlmSettingForm({
   const [model, setModel] = useState(defaults.model);
   const [thinkingLevel, setThinkingLevel] = useState(defaults.thinkingLevel);
   const [isModelModalOpened, { open: openModelModal, close: closeModelModal }] = useDisclosure(false);
+  const [pendingRemovals, setPendingRemovals] = useState<KeyRemoval[]>([]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isUpdating) {
       return;
@@ -171,6 +222,16 @@ function LlmSettingForm({
       }
     }
 
+    // A save that would drop a stored key waits until the admin has seen which key goes and why.
+    const removals = findKeyRemovals({ currentSetting, endpoint, apiKey, clearApiKey, clearBraveApiKey });
+    if (removals.length > 0) {
+      setPendingRemovals(removals);
+      return;
+    }
+    void saveSetting();
+  };
+
+  const saveSetting = async () => {
     try {
       const resolvedApiKey = clearApiKey ? '' : apiKey.trim() || undefined;
       const resolvedBraveApiKey = clearBraveApiKey ? '' : braveApiKey.trim() || undefined;
@@ -438,6 +499,29 @@ function LlmSettingForm({
           <span className="whitespace-nowrap">{isUpdating ? '저장 중...' : '설정 저장'}</span>
         </Button>
       </div>
+
+      <AdminConfirmDialog
+        opened={pendingRemovals.length > 0}
+        title="등록된 키를 지우고 저장할까요?"
+        confirmLabel="키 지우고 저장"
+        onConfirm={() => {
+          setPendingRemovals([]);
+          void saveSetting();
+        }}
+        onCancel={() => setPendingRemovals([])}
+      >
+        <p>저장하면 DB에 등록된 아래 키가 지워집니다. 다시 쓰려면 키를 새로 입력해야 합니다.</p>
+        <ul className="grid gap-2">
+          {pendingRemovals.map(removal => (
+            <li key={removal.label} className="break-words">
+              <span className="font-medium text-foreground">
+                {removal.label} <span className="font-mono">{removal.masked}</span>
+              </span>
+              <span className="block">{removal.reason}</span>
+            </li>
+          ))}
+        </ul>
+      </AdminConfirmDialog>
 
       <ModelSelectModal
         opened={isModelModalOpened}
