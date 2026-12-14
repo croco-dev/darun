@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, EmptyState, SectionHeader } from '@darun/ui';
+import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
 import { ProductAlternativeList } from '../../components/ProductAlternativeList';
@@ -20,8 +20,7 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
 
   if (!alternatives?.length) {
     return (
-      <section className="flex flex-col gap-4 md:gap-5">
-        <SectionHeader title={t('more.title')} subtitle={t('more.description')} />
+      <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
         <div data-testid="alt-empty">
           <EmptyState
             title={t('empty.title')}
@@ -39,8 +38,7 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
   }
 
   return (
-    <section className="flex flex-col gap-4 md:gap-5">
-      <SectionHeader title={t('more.title')} subtitle={t('more.description')} />
+    <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
       <ProductAlternativeList.ViewComponent
         slug={slug}
         alternatives={alternatives}

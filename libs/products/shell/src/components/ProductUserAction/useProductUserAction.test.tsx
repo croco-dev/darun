@@ -14,7 +14,7 @@ vi.mock('@apollo/client/react', () => {
     useMutation: () => [mutate],
   };
 });
-vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
+vi.mock('next-intl', () => ({ useLocale: () => 'en', useTranslations: () => (key: string) => key }));
 let current: {
   upvoteProduct: () => Promise<void>;
   slug: string;

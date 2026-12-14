@@ -1,11 +1,14 @@
 import { ApolloClient, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
+import { NextIntlClientProvider } from 'next-intl';
 import { NextRequest } from 'next/server';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import en from '../messages/en.json';
+import ko from '../messages/ko.json';
 
 const { getClient, requestHeaders } = vi.hoisted(() => ({ getClient: vi.fn(), requestHeaders: vi.fn() }));
 vi.mock('../app/getServerClient', () => ({ getClient }));
@@ -112,7 +115,11 @@ describe('공개 카테고리 상세의 실행 스키마 계약', () => {
       const props = { params: Promise.resolve({ locale, slug }) };
       const label = locale === 'ko' ? `분류 ${ordinal}` : `Category ${ordinal}`;
       const canonical = `https://www.darun.io/${locale}/categories/${slug}`;
-      const markup = renderToStaticMarkup(await CategoryPage(props));
+      const markup = renderToStaticMarkup(
+        <NextIntlClientProvider locale={locale} messages={locale === 'ko' ? ko : en} timeZone="Asia/Seoul">
+          {await CategoryPage(props)}
+        </NextIntlClientProvider>
+      );
       expect(markup).toContain(`data-category="${slug}"`);
       expect(markup).toContain(label);
       const metadata = await generateMetadata(props);

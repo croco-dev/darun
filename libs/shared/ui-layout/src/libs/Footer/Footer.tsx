@@ -1,15 +1,15 @@
 'use client';
 
-import { ContentArea, ExternalLink, Logo } from '@darun/ui';
+import { ContentArea, ExternalLink, focusRingClassName, Logo } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { LocaleToggle } from '../../LocaleToggle';
 import { useFooter } from './useFooter';
 
 export const Footer = bind(useFooter, ({ aboutUrl }) => {
   const t = useTranslations('Layout.footer');
-  const locale = useLocale();
+  const common = useTranslations('Common');
 
   return (
     <footer className="mt-auto border-t border-border bg-surface-50 py-8 md:py-10">
@@ -26,13 +26,10 @@ export const Footer = bind(useFooter, ({ aboutUrl }) => {
                 &copy; {new Date().getFullYear()} Croco
               </span>
             </div>
-            <nav
-              className="flex flex-wrap items-center gap-x-4 gap-y-1.5"
-              aria-label={locale === 'ko' ? '푸터 내비게이션' : 'Footer navigation'}
-            >
+            <nav className="flex flex-wrap items-center gap-x-4 gap-y-1.5" aria-label={t('navigation')}>
               <Link
                 href={aboutUrl}
-                className="inline-flex min-h-10 pointer-fine:min-h-0 items-center py-1 text-sm font-medium text-muted-foreground transition-colors duration-150 select-none motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                className={`${focusRingClassName} inline-flex min-h-10 pointer-fine:min-h-0 items-center py-1 text-sm font-medium text-muted-foreground transition-colors duration-150 select-none motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md`}
               >
                 {t('about')}
               </Link>
@@ -40,10 +37,8 @@ export const Footer = bind(useFooter, ({ aboutUrl }) => {
                 href="https://forms.gle/nDPFKAYSuoGg2J3MA"
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={
-                  locale === 'ko' ? `${t('contact')} (새 창에서 열림)` : `${t('contact')} (opens in a new tab)`
-                }
-                className="group inline-flex min-h-10 pointer-fine:min-h-0 items-center gap-1 py-1 text-sm font-medium text-muted-foreground transition-colors duration-150 select-none motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                aria-label={common('opensInNewTab', { label: t('contact') })}
+                className={`${focusRingClassName} group inline-flex min-h-10 pointer-fine:min-h-0 items-center gap-1 py-1 text-sm font-medium text-muted-foreground transition-colors duration-150 select-none motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md`}
               >
                 <span>{t('contact')}</span>
                 <ExternalLink
@@ -53,7 +48,7 @@ export const Footer = bind(useFooter, ({ aboutUrl }) => {
                 />
               </a>
             </nav>
-            <p className="max-w-xl text-xs leading-relaxed text-muted-foreground break-words [word-break:keep-all]">
+            <p className="max-w-xl text-xs leading-relaxed text-muted-foreground break-words break-keep">
               {t('disclaimer')}
             </p>
           </div>

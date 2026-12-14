@@ -138,7 +138,9 @@ describe('public magazine index', () => {
     mockPublishedList(() => []);
     const html = renderToStaticMarkup(await Page(props('en')));
     expect(html).toContain('No articles have been published yet.');
-    expect(html).toContain('href="/search/product"');
+    // The empty state offers one next step, and the RSS link waits until there is an article to follow.
+    expect(html).toContain('href="/ranking"');
+    expect(html).not.toContain('RSS');
 
     mockPublishedList(() => {
       throw new Error('List query unavailable');

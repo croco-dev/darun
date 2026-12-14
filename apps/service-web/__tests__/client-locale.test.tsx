@@ -5,10 +5,12 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import React, { useEffect } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ClientRootProvider } from '../app/client';
 
 const state = vi.hoisted(() => ({ locale: 'ko', pathname: '/ko' }));
-vi.mock('next-intl', () => ({ useLocale: () => state.locale }));
+vi.mock('next-intl', () => ({ useLocale: () => state.locale, useTranslations: () => (key: string) => key }));
 vi.mock('next/navigation', () => ({ usePathname: () => state.pathname }));
 vi.mock('next-client-cookies', () => ({
   useCookies: () => ({ get: () => undefined, set: () => {}, remove: () => {} }),
@@ -17,8 +19,10 @@ vi.mock('@darun/analytics-client', () => ({ initPostHog: () => {} }));
 vi.mock('@darun/provider-auth/client', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock('@darun/ui', () => ({ ToastProvider: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock('@darun/ui-layout', () => ({ MotionProvider: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock('@darun/ui', async importOriginal => ({
+  ...(await importOriginal<typeof import('@darun/ui')>()),
+  ToastProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 const query = gql`
   query ProviderLocaleRegression($locale: String!) {
@@ -146,5 +150,13 @@ describe('ClientRootProvider Apollo cache', () => {
     expect(screen.getByRole('status').textContent).toContain('한글 기능');
     expect(screen.getByRole('status').textContent).toContain('"voteCount":9');
     expect(mountCount).toBe(1);
+  });
+});
+
+describe('ClientRootProvider bundle', () => {
+  it('ships no animation runtime, since no page animates with it', () => {
+    const manifest = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
+    expect({ ...manifest.dependencies, ...manifest.devDependencies }).not.toHaveProperty('framer-motion');
+    expect(readFileSync(resolve(__dirname, '../app/client.tsx'), 'utf8')).not.toMatch(/MotionProvider|ui-layout/);
   });
 });

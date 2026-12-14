@@ -92,11 +92,20 @@ test('renders English results, empty and retry states independently', async ({ p
     await scenario('actions-empty');
     await page.goto(route);
     await expect(page.getByText('No links of this type are listed.')).toBeVisible();
+    await expect(
+      page.getByRole('main').getByRole('link', { name: 'View popular ranking', exact: true })
+    ).toHaveAttribute('href', '/en/ranking');
     await page.screenshot({ path: info.outputPath('action-links-en-empty.png') });
+    // With no links of either type the home page offers no entry to this empty page.
+    await page.goto('/en');
+    await expect(page.getByRole('link', { name: 'Find services by feature', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Read official docs', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Download', exact: true })).toHaveCount(0);
+    await page.goto(route);
 
     await scenario('actions-unavailable');
     await page.reload();
-    await expect(page.getByRole('status').filter({ hasText: 'Could not load the links.' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not load the links.' })).toBeVisible();
     await expect(page.getByText('No links of this type are listed.')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('action-links-en-retry.png') });
 

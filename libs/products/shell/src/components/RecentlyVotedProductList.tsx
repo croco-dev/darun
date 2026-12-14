@@ -6,7 +6,8 @@ import { RecentlyVotedProductsOnRankingDocument } from '@darun/provider-graphql'
 import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { ProductItem } from '../uis';
+import { ProductCardSkeleton } from './ProductCard';
+import { RankedProductCard, RankedProductGrid } from './RankedProductList/RankedProductList';
 
 gql`
   query RecentlyVotedProductsOnRanking($locale: String!) {
@@ -37,24 +38,38 @@ export function RecentlyVotedProductList() {
   });
   const ranking = data?.recentlyVotedProducts;
 
-  if (loading) return <output className="block">{t('loading')}</output>;
+  if (loading) {
+    return (
+      <div role="status">
+        <span className="sr-only">{t('loading')}</span>
+        <div aria-hidden="true" className="grid w-full grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2">
+          {Array.from({ length: 4 }, (_, index) => (
+            <ProductCardSkeleton key={index} ranked />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (error || !ranking) {
     return (
-      <div className="flex flex-col items-start gap-3">
-        <p role="alert">{t('error')}</p>
-        <Button
-          variant="contained"
-          color="secondary"
-          size="sm"
-          onClick={event => {
-            event.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
-            void refetch().catch(() => {});
-          }}
-        >
-          {t('retry')}
-        </Button>
-      </div>
+      <EmptyState
+        tone="error"
+        title={t('error')}
+        action={
+          <Button
+            variant="shadow"
+            color="secondary"
+            size="sm"
+            onClick={event => {
+              event.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+              void refetch().catch(() => {});
+            }}
+          >
+            {t('retry')}
+          </Button>
+        }
+      />
     );
   }
 
@@ -72,28 +87,25 @@ export function RecentlyVotedProductList() {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">{t('period', { period })}</p>
       {ranking.entries.length === 0 ? (
-        <EmptyState size="inline" title={t('empty')} />
+        <EmptyState
+          size="inline"
+          title={t('empty')}
+          action={
+            <Button as={Link} href={`/${locale}/ranking`} variant="shadow" color="secondary" size="sm">
+              {t('back')}
+            </Button>
+          }
+        />
       ) : (
-        <ol className="grid min-w-0 list-decimal grid-cols-1 gap-4 marker:text-transparent md:grid-cols-2">
+        <RankedProductGrid label={t('title')}>
           {ranking.entries.map(({ product, voteCount }, index) => (
-            <li key={product.id} className="min-w-0">
-              <Link
-                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=trending`}
-                className="group flex h-full flex-col gap-3 rounded-card-lg border border-dark-150 bg-white p-4 shadow-card hover:border-dark-400 focus-visible:outline-2 focus-visible:outline-offset-2 sm:p-5"
-              >
-                <ProductItem
-                  name={product.name}
-                  nameAs="h2"
-                  logoUrl={product.logoUrl}
-                  summary={product.summary}
-                  rank={index + 1}
-                  isRanked
-                />
-                <p className="text-sm font-semibold tabular-nums text-dark-800">{t('votes', { count: voteCount })}</p>
-              </Link>
-            </li>
+            <RankedProductCard key={product.id} product={product} rank={index + 1} locale={locale}>
+              <span className="text-sm font-semibold text-foreground tabular-nums">
+                {t('votes', { count: voteCount })}
+              </span>
+            </RankedProductCard>
           ))}
-        </ol>
+        </RankedProductGrid>
       )}
     </div>
   );

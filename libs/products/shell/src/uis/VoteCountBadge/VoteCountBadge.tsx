@@ -1,5 +1,5 @@
 import { cn } from '@darun/ui';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import type { FC } from 'react';
 
 type VoteCountBadgeProps = {
@@ -9,19 +9,9 @@ type VoteCountBadgeProps = {
 
 // Read-only count rendered as plain text so it is not mistaken for the vote button on the product page.
 export const VoteCountBadge: FC<VoteCountBadgeProps> = ({ count, className }) => {
-  const locale = useLocale();
-  const en = locale === 'en';
-
-  const formattedCount = count === null ? '—' : count.toLocaleString(locale);
-  const label =
-    count === null
-      ? en
-        ? 'Vote count unknown'
-        : '추천 수 알 수 없음'
-      : en
-        ? `${formattedCount} ${count === 1 ? 'upvote' : 'upvotes'}`
-        : `추천 ${formattedCount}`;
-  const visibleText = en ? `${formattedCount} ${count === 1 ? 'upvote' : 'upvotes'}` : `추천 ${formattedCount}`;
+  const t = useTranslations('ProductDetail.voteCount');
+  const visibleText = count === null ? '—' : t('label', { count });
+  const label = count === null ? t('unknown') : visibleText;
 
   return (
     <span

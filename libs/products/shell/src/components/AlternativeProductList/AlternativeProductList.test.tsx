@@ -61,6 +61,14 @@ describe('AlternativeProductList', () => {
         logoUrl: '/logo1.png',
         tags: [{ id: 'tag-1', name: '태그1' }],
       },
+      {
+        id: 'alt-2',
+        name: '대안 제품 2',
+        slug: 'alt-2-slug',
+        summary: '요약 2',
+        logoUrl: '/logo2.png',
+        tags: [],
+      },
     ];
 
     act(() => {
@@ -88,16 +96,8 @@ describe('AlternativeProductList', () => {
       targetSlug: 'base-slug',
     });
 
-    act(() => {
-      root?.render(
-        <AlternativeProductList.ViewComponent
-          slug="base-slug"
-          alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
-          locale="ko"
-          comparableIds={[]}
-        />
-      );
-    });
-    expect(container.querySelector('a[href="/ko/compare/base-slug/alt-1-slug"]')).toBeNull();
+    // An alternative without a shared comparison criterion gets no compare link.
+    expect(container.querySelector('a[href="/ko/compare/base-slug/alt-2-slug"]')).toBeNull();
+    expect(container.querySelectorAll('a[href^="/ko/compare/"]')).toHaveLength(1);
   });
 });

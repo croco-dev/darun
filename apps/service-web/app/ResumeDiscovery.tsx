@@ -2,18 +2,21 @@
 
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
-import { useLocale } from 'next-intl';
+import { Button, cn, EmptyState, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 const historyKey = 'darun.recentProducts.v1';
 const categoryKey = 'darun.savedCategories.v1';
+const historyLimit = 10;
 type Category = { slug: string; labelKo: string; labelEn: string; checked: number };
+type RecentProduct = { id: string; slug: string; name: string };
 
 function readIds() {
   const value: unknown = JSON.parse(localStorage.getItem(historyKey) ?? '[]');
   if (!Array.isArray(value)) throw new Error('Invalid history');
-  return [...new Set(value.filter((id): id is string => typeof id === 'string' && !!id))].slice(0, 10);
+  return [...new Set(value.filter((id): id is string => typeof id === 'string' && !!id))].slice(0, historyLimit);
 }
 
 function readCategories() {
@@ -37,7 +40,10 @@ function readCategories() {
 export function RecordView({ id }: { id: string }) {
   useEffect(() => {
     try {
-      localStorage.setItem(historyKey, JSON.stringify([id, ...readIds().filter(other => other !== id)].slice(0, 10)));
+      localStorage.setItem(
+        historyKey,
+        JSON.stringify([id, ...readIds().filter(other => other !== id)].slice(0, historyLimit))
+      );
     } catch {
       // Browsing remains available when the browser blocks history.
     }
@@ -45,47 +51,181 @@ export function RecordView({ id }: { id: string }) {
   return null;
 }
 
-const recentProduct = gql`
-  query RecentlyViewedProduct($id: ID!, $locale: String!) {
-    product(id: $id, locale: $locale) {
-      id
-      slug
-      name
+// The schema has no id-list lookup, so one request asks for every stored id through a fixed alias per history slot.
+// Slots past the stored history are skipped and never reach the resolver.
+export const recentlyViewedProductsQuery = gql`
+  fragment RecentlyViewedProductFields on Product {
+    id
+    slug
+    name
+  }
+
+  query RecentlyViewedProducts(
+    $locale: String!
+    $id0: ID!
+    $id1: ID!
+    $id2: ID!
+    $id3: ID!
+    $id4: ID!
+    $id5: ID!
+    $id6: ID!
+    $id7: ID!
+    $id8: ID!
+    $id9: ID!
+    $has0: Boolean!
+    $has1: Boolean!
+    $has2: Boolean!
+    $has3: Boolean!
+    $has4: Boolean!
+    $has5: Boolean!
+    $has6: Boolean!
+    $has7: Boolean!
+    $has8: Boolean!
+    $has9: Boolean!
+  ) {
+    p0: product(id: $id0, locale: $locale) @include(if: $has0) {
+      ...RecentlyViewedProductFields
+    }
+    p1: product(id: $id1, locale: $locale) @include(if: $has1) {
+      ...RecentlyViewedProductFields
+    }
+    p2: product(id: $id2, locale: $locale) @include(if: $has2) {
+      ...RecentlyViewedProductFields
+    }
+    p3: product(id: $id3, locale: $locale) @include(if: $has3) {
+      ...RecentlyViewedProductFields
+    }
+    p4: product(id: $id4, locale: $locale) @include(if: $has4) {
+      ...RecentlyViewedProductFields
+    }
+    p5: product(id: $id5, locale: $locale) @include(if: $has5) {
+      ...RecentlyViewedProductFields
+    }
+    p6: product(id: $id6, locale: $locale) @include(if: $has6) {
+      ...RecentlyViewedProductFields
+    }
+    p7: product(id: $id7, locale: $locale) @include(if: $has7) {
+      ...RecentlyViewedProductFields
+    }
+    p8: product(id: $id8, locale: $locale) @include(if: $has8) {
+      ...RecentlyViewedProductFields
+    }
+    p9: product(id: $id9, locale: $locale) @include(if: $has9) {
+      ...RecentlyViewedProductFields
     }
   }
 `;
 
-function RecentItem({ id, remove }: { id: string; remove: () => void }) {
-  const locale = useLocale();
-  const ko = locale === 'ko';
-  const { data, error, refetch } = useQuery<{ product: { id: string; slug: string; name: string } | null }>(
-    recentProduct,
-    { variables: { id, locale }, fetchPolicy: 'no-cache' }
+export function recentlyViewedProductsVariables(ids: readonly string[], locale: string) {
+  const variables: Record<string, string | boolean> = { locale };
+  for (let slot = 0; slot < historyLimit; slot += 1) {
+    variables[`id${slot}`] = ids[slot] ?? '';
+    variables[`has${slot}`] = slot < ids.length;
+  }
+  return variables;
+}
+
+// A hidden or deleted service resolves to null and is left out; a slot answered for a different record is ignored.
+export function resolvedRecentProducts(
+  ids: readonly string[],
+  requestedIds: readonly string[],
+  data: Partial<Record<string, RecentProduct | null>> | undefined
+) {
+  const byId = new Map<string, RecentProduct>();
+  requestedIds.forEach((id, slot) => {
+    const product = data?.[`p${slot}`];
+    if (product?.id === id) byId.set(id, product);
+  });
+  return ids.flatMap(id => byId.get(id) ?? []);
+}
+
+// Removing an entry only narrows the list, so the answer already received still covers it; only a newly stored id is asked for.
+function useRequestedIds(ids: string[]) {
+  const [requested, setRequested] = useState(ids);
+  const hasNewId = ids.some(id => !requested.includes(id));
+  if (hasNewId) setRequested(ids);
+  return hasNewId ? ids : requested;
+}
+
+const itemLinkClassName = cn(
+  'inline-flex min-h-10 min-w-0 items-center rounded-lg text-sm font-semibold break-all text-foreground underline-offset-4 hover:underline',
+  focusRingClassName
+);
+
+function useRecentlyViewedProducts(ids: string[], locale: string) {
+  const requestedIds = useRequestedIds(ids);
+  const { data, error, refetch } = useQuery<Partial<Record<string, RecentProduct | null>>>(
+    recentlyViewedProductsQuery,
+    {
+      variables: recentlyViewedProductsVariables(requestedIds, locale),
+      fetchPolicy: 'no-cache',
+      skip: ids.length === 0,
+    }
   );
-  if (error)
-    return (
-      <li>
-        <button type="button" onClick={() => void refetch().catch(() => {})}>
-          {ko ? '조회 실패 · 다시 시도' : 'Load failed · Retry'}
-        </button>
-      </li>
-    );
-  const product = data?.product;
-  if (!product || product.id !== id) return null;
+  return {
+    products: resolvedRecentProducts(ids, requestedIds, data),
+    error,
+    retry: () => void refetch().catch(() => {}),
+  };
+}
+
+function RecentlyViewed({
+  products,
+  failed,
+  onRetry,
+  onRemove,
+  onClear,
+}: {
+  products: RecentProduct[];
+  failed: boolean;
+  onRetry: () => void;
+  onRemove: (id: string) => void;
+  onClear: () => void;
+}) {
+  const locale = useLocale();
+  const t = useTranslations('ResumeDiscovery.history');
   return (
-    <li className="flex items-center gap-2">
-      <Link className="break-all underline" href={`/${locale}/products/${encodeURIComponent(product.slug)}`}>
-        {product.name}
-      </Link>
-      <button
-        type="button"
-        className="min-h-11 px-2 text-muted-foreground"
-        aria-label={product.name + (ko ? ' 기록 삭제' : ' remove from history')}
-        onClick={remove}
-      >
-        {ko ? '삭제' : 'Remove'}
-      </button>
-    </li>
+    <div className="flex flex-col gap-3">
+      <SectionHeader
+        size="sm"
+        title={t('title')}
+        moreLink={
+          <Button variant="text" size="sm" onClick={onClear}>
+            {t('clear')}
+          </Button>
+        }
+      />
+      {failed ? (
+        <EmptyState
+          tone="error"
+          title={t('failed')}
+          action={
+            <Button variant="shadow" color="secondary" size="sm" onClick={onRetry}>
+              {t('retry')}
+            </Button>
+          }
+        />
+      ) : (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1">
+          {products.map(product => (
+            <li key={product.id} className="flex min-w-0 items-center gap-1">
+              <Link className={itemLinkClassName} href={`/${locale}/products/${encodeURIComponent(product.slug)}`}>
+                {product.name}
+              </Link>
+              <Button
+                variant="text"
+                size="sm"
+                className="font-medium text-muted-foreground"
+                aria-label={t('removeLabel', { name: product.name })}
+                onClick={() => onRemove(product.id)}
+              >
+                {t('remove')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -120,63 +260,63 @@ function useDeviceList<T>(key: string, read: () => T[]) {
 
 export function ResumeDiscovery() {
   const locale = useLocale();
-  const ko = locale === 'ko';
+  const t = useTranslations('ResumeDiscovery');
   const history = useDeviceList(historyKey, readIds);
   const categories = useDeviceList(categoryKey, readCategories);
-  if (!history.items.length && !categories.items.length && !history.failed && !categories.failed) return null;
+  const recent = useRecentlyViewedProducts(history.items, locale);
+  // Stored ids that no longer resolve leave nothing to resume or clear, so the heading stays hidden with them.
+  const showHistory = recent.products.length > 0 || !!recent.error;
+  const showCategories = categories.items.length > 0;
+  const storageFailed = history.failed || categories.failed;
+  if (!showHistory && !showCategories && !storageFailed) return null;
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-3 px-5 py-4 text-sm">
-      {history.items.length > 0 && (
-        <div>
-          <div className="flex items-center gap-4">
-            <h2 className="font-bold">{ko ? '최근 본 서비스' : 'Recently viewed'}</h2>
-            <button type="button" className="min-h-11 underline" onClick={() => history.update(() => [])}>
-              {ko ? '기록 전체 삭제' : 'Clear history'}
-            </button>
+    <SectionWrapper background="white" spacing="md" className="border-t border-border">
+      <div className="flex flex-col gap-6">
+        {showHistory && (
+          <RecentlyViewed
+            products={recent.products}
+            failed={!!recent.error}
+            onRetry={recent.retry}
+            onRemove={id => history.update(ids => ids.filter(item => item !== id))}
+            onClear={() => history.update(() => [])}
+          />
+        )}
+        {showCategories && (
+          <div className="flex flex-col gap-3">
+            <SectionHeader size="sm" title={t('categories.title')} />
+            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+              {categories.items.map(item => {
+                const name = locale === 'ko' ? item.labelKo : item.labelEn;
+                return (
+                  <li key={item.slug} className="flex min-w-0 items-center gap-1">
+                    <Link className={itemLinkClassName} href={`/${locale}/categories/${encodeURIComponent(item.slug)}`}>
+                      {name}
+                    </Link>
+                    <Button
+                      variant="text"
+                      size="sm"
+                      className="font-medium text-muted-foreground"
+                      aria-label={t('categories.removeLabel', { name })}
+                      onClick={() => categories.update(list => list.filter(c => c.slug !== item.slug))}
+                    >
+                      {t('categories.remove')}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
-          <ul className="flex flex-wrap gap-x-5">
-            {history.items.map(id => (
-              <RecentItem key={id} id={id} remove={() => history.update(ids => ids.filter(item => item !== id))} />
-            ))}
-          </ul>
-        </div>
-      )}
-      {categories.items.length > 0 && (
-        <div>
-          <h2 className="font-bold">{ko ? '저장한 카테고리' : 'Saved categories'}</h2>
-          <ul className="flex flex-wrap gap-x-5">
-            {categories.items.map(item => {
-              const name = ko ? item.labelKo : item.labelEn;
-              return (
-                <li key={item.slug} className="flex items-center gap-2">
-                  <Link className="break-all underline" href={`/${locale}/categories/${encodeURIComponent(item.slug)}`}>
-                    {name}
-                  </Link>
-                  <button
-                    className="min-h-11 px-2"
-                    type="button"
-                    aria-label={name + (ko ? ' 저장 해제' : ' remove')}
-                    onClick={() => categories.update(list => list.filter(c => c.slug !== item.slug))}
-                  >
-                    {ko ? '삭제' : 'Remove'}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {(history.failed || categories.failed) && (
-        <p role="status">
-          {ko ? '이 기기에서 탐색 기록을 읽거나 변경할 수 없어요.' : 'Cannot access browsing history on this device.'}
-        </p>
-      )}
-    </section>
+        )}
+        {storageFailed && <EmptyState tone="error" title={t('storageFailed')} />}
+      </div>
+    </SectionWrapper>
   );
 }
 
+const savedControlClassName = cn('min-h-11 rounded-lg underline', focusRingClassName);
+
 export function useSavedCategory(category: Omit<Category, 'checked'>, locale: string) {
-  const ko = locale === 'ko';
+  const t = useTranslations('ResumeDiscovery.savedCategory');
   const { items, failed, update } = useDeviceList(categoryKey, readCategories);
   const [openedAt] = useState(Date.now);
   const saved = items.find(item => item.slug === category.slug);
@@ -191,30 +331,24 @@ export function useSavedCategory(category: Omit<Category, 'checked'>, locale: st
     openedAt,
     controls: (
       <div className="flex flex-wrap items-center gap-x-4 text-sm">
-        <button type="button" className="min-h-11 font-semibold underline" onClick={save}>
-          {saved ? (ko ? '새 항목 확인 완료' : 'Mark as seen') : ko ? '이 카테고리 저장' : 'Save category'}
+        <button type="button" className={cn(savedControlClassName, 'font-semibold')} onClick={save}>
+          {saved ? t('markSeen') : t('save')}
         </button>
         {saved && (
           <>
             <span>
-              {ko ? '마지막 확인' : 'Last checked'} {new Date(saved.checked).toLocaleString(ko ? 'ko-KR' : 'en-US')}
+              {t('lastChecked', { date: new Date(saved.checked).toLocaleString(locale === 'ko' ? 'ko-KR' : 'en-US') })}
             </span>
             <button
               type="button"
-              className="min-h-11 underline"
+              className={savedControlClassName}
               onClick={() => update(list => list.filter(item => item.slug !== category.slug))}
             >
-              {ko ? '저장 해제' : 'Remove category'}
+              {t('unsave')}
             </button>
           </>
         )}
-        {failed && (
-          <p role="alert">
-            {ko
-              ? '이 기기에서 저장한 조건을 읽거나 변경할 수 없어요.'
-              : 'Cannot access saved categories on this device.'}
-          </p>
-        )}
+        {failed && <p role="alert">{t('failed')}</p>}
       </div>
     ),
   };

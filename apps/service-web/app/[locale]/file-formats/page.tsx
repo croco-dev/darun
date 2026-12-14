@@ -1,8 +1,9 @@
-import { Button, ContentArea, EmptyState } from '@darun/ui';
+import { Breadcrumb, Button, cn, ContentArea, EmptyState, focusRingClassName, PageHeading } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '../../../i18n/navigation';
+import { linkButtonClassName } from '../../../lib/linkButtonClassName';
 import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
@@ -32,8 +33,9 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
     typeof filters.after === 'string' && /^[a-z0-9-]{1,26}$/i.test(filters.after) ? filters.after : undefined;
   const submitted = filters.extension !== undefined || filters.action !== undefined;
   const valid = /^\.?[a-z0-9]{1,16}$/i.test(extension) && action !== undefined;
-  const [t, result] = await Promise.all([
+  const [t, common, result] = await Promise.all([
     getTranslations({ locale, namespace: 'FileFormats' }),
+    getTranslations({ locale, namespace: 'Common' }),
     valid
       ? getClient({ static: true }).query({
           query: productsByFileFormat,
@@ -50,10 +52,8 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
   return (
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
-        <header>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">{t('title')}</h1>
-          <p className="mt-2 text-muted-foreground">{t('description')}</p>
-        </header>
+        <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
+        <PageHeading size="sm" title={t('title')} subtitle={t('description')} />
         <form method="get" action={publicPath(locale, route)} className="flex flex-wrap items-end gap-3">
           <label className="grid min-w-0 flex-1 basis-36 gap-1 text-sm font-medium sm:max-w-56">
             {t('extension')}
@@ -82,12 +82,17 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
             {t('find')}
           </Button>
         </form>
-        {submitted && !valid && <p role="alert">{t('invalid')}</p>}
+        {submitted && !valid && (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {t('invalid')}
+          </p>
+        )}
         {valid && !page && (
-          <div className="flex flex-col items-start gap-2">
-            <output>{t('failed')}</output>
-            <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
-          </div>
+          <EmptyState
+            tone="error"
+            title={t('failed')}
+            action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+          />
         )}
         {page &&
           (page.products.length === 0 ? (
@@ -97,13 +102,19 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
               {page.products.map(product => (
                 <li key={product.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 py-3">
                   <Link
-                    className="min-w-0 break-all font-semibold underline underline-offset-4"
+                    className={cn(
+                      focusRingClassName,
+                      'inline-flex min-h-10 min-w-0 items-center break-all rounded-sm font-semibold underline underline-offset-4 pointer-fine:min-h-0'
+                    )}
                     href={`/products/${encodeURIComponent(product.slug)}`}
                   >
                     {product.name}
                   </Link>
                   <a
-                    className="inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+                    className={cn(
+                      focusRingClassName,
+                      'inline-flex min-h-10 items-center rounded-sm text-sm text-muted-foreground underline underline-offset-4 pointer-fine:min-h-0'
+                    )}
                     href={product.sourceUrl}
                   >
                     {t('source', { name: product.name })}
@@ -113,14 +124,22 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
             </ul>
           ))}
         {page && (after || page.nextAfter) && (
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-2">
             {after && (
-              <Link href={{ pathname: route, query: { extension, action } }} prefetch={false}>
+              <Link
+                href={{ pathname: route, query: { extension, action } }}
+                prefetch={false}
+                className={linkButtonClassName()}
+              >
                 {t('firstPage')}
               </Link>
             )}
             {page.nextAfter && (
-              <Link href={{ pathname: route, query: { extension, action, after: page.nextAfter } }} prefetch={false}>
+              <Link
+                href={{ pathname: route, query: { extension, action, after: page.nextAfter } }}
+                prefetch={false}
+                className={linkButtonClassName()}
+              >
                 {t('nextPage')}
               </Link>
             )}

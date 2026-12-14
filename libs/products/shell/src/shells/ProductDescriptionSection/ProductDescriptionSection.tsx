@@ -3,7 +3,6 @@
 import { useTranslations } from 'next-intl';
 import { ProductDescription } from '../../components';
 import { useProductDescription } from '../../components/ProductDescription/useProductDescription';
-import { useReportMissingSection } from '../../components/ProductMissingSections';
 import { ProductDetailSection } from '../../components/ProductSectionContent';
 
 type ProductDescriptionSectionProps = {
@@ -14,7 +13,6 @@ export const ProductDescriptionSection = ({ slug }: ProductDescriptionSectionPro
   const t = useTranslations('ProductDetail');
   const result = useProductDescription({ slug });
   const isMissing = !result.description;
-  useReportMissingSection('description', isMissing);
   if (isMissing) return null;
 
   return (

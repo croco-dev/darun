@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, SectionWrapper, Skeleton } from '@darun/ui';
+import { Breadcrumb, SectionWrapper, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
 
@@ -15,15 +15,18 @@ export default function Loading() {
         aria-live="polite"
         aria-label={t('loading')}
       >
-        <SectionWrapper background="transparent" spacing="md">
+        <SectionWrapper background="transparent" spacing="none" className="py-8 sm:py-12">
           <div className="flex flex-col gap-5 sm:gap-6 md:gap-8">
-            <div className="flex items-center gap-1.5" aria-hidden="true">
-              <Skeleton className="h-4 w-8 rounded-md" />
-              <ChevronRight size={12} className="shrink-0 text-dark-400 stroke-[2.25] select-none" />
-              <Skeleton className="h-4 w-16 rounded-md" />
-            </div>
-            <div className="flex flex-col gap-2.5">
-              <Skeleton className="h-8 w-48 rounded-lg sm:h-9 sm:w-64" />
+            <Breadcrumb
+              aria-hidden="true"
+              items={[
+                { label: <Skeleton className="h-4 w-8 rounded-md" /> },
+                { label: <Skeleton className="h-4 w-16 rounded-md" /> },
+              ]}
+            />
+            <div className="flex flex-col gap-4">
+              <Skeleton className="h-8 w-40 rounded-lg sm:h-9 sm:w-48" />
+              <Skeleton className="h-12 w-44 rounded-full" />
               <Skeleton className="h-4 w-72 rounded max-w-md" />
             </div>
             <div className="grid w-full grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2">

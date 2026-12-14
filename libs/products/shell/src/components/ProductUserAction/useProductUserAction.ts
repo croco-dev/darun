@@ -5,7 +5,7 @@ import {
   ProductBySlugOnProductUserActionDocument,
   UpvoteProductOnProductUserActionDocument,
 } from '@darun/provider-graphql';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { useProductVoteCount } from '../ProductVoteCount/useProductVoteCount';
 
@@ -73,6 +73,7 @@ type ProductUserActionProps = {
 
 export function useProductUserAction({ slug }: ProductUserActionProps) {
   const locale = useLocale();
+  const t = useTranslations('ProductDetail.action');
   const { data, error: countError } = useQuery(ProductBySlugOnProductUserActionDocument, {
     fetchPolicy: 'network-only',
     variables: {
@@ -129,17 +130,9 @@ export function useProductUserAction({ slug }: ProductUserActionProps) {
       if (duplicate) saveVotedSlug(requestSlug);
       setState(current => {
         if (current.identity !== requestIdentity) return current;
-        const error = duplicate
-          ? locale === 'en'
-            ? 'You have already voted for this product.'
-            : '이미 투표한 서비스입니다.'
-          : codes.includes('voting/rate-limit-exceeded')
-            ? locale === 'en'
-              ? 'Too many vote attempts. Please try again in a minute.'
-              : '단시간에 너무 많은 투표를 시도했습니다. 잠시 후 다시 시도해주세요.'
-            : locale === 'en'
-              ? 'Failed to vote. Please try again.'
-              : '투표에 실패했습니다. 다시 시도해주세요.';
+        const error = t(
+          duplicate ? 'alreadyVoted' : codes.includes('voting/rate-limit-exceeded') ? 'rateLimit' : 'voteFailed'
+        );
         return { identity: requestIdentity, voted: duplicate, loading: false, error, success: false };
       });
     } finally {

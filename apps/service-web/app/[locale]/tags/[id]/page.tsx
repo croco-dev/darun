@@ -59,7 +59,7 @@ export default async function TagPage({ params }: Props) {
 
   return (
     <Layout>
-      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col bg-gradient-to-b from-surface-50/60 via-white to-white">
+      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
         <TagProductSection id={tag.id} label={getLocalizedTag(tag.name, locale)} />
       </main>
     </Layout>

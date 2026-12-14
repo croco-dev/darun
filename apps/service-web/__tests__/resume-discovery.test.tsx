@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { ApolloClient, ApolloLink, InMemoryCache } from '@apollo/client';
+import { SchemaLink } from '@apollo/client/link/schema';
+import { ApolloProvider } from '@apollo/client/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ResumeDiscovery } from '../app/ResumeDiscovery';
+import ko from '../messages/ko.json';
+
+const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
+const schema = buildSchema(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../graphql-api/schema.graphql'), 'utf8')
+);
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | undefined;
+let container: HTMLElement | undefined;
+
+afterEach(() => {
+  act(() => root?.unmount());
+  container?.remove();
+  localStorage.clear();
+});
+
+async function renderHome(history: string[], product: (args: { id: string }) => unknown) {
+  localStorage.setItem('darun.recentProducts.v1', JSON.stringify(history));
+  const requests: string[] = [];
+  const productCalls: string[] = [];
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink((operation, forward) => {
+      requests.push(operation.operationName ?? '');
+      return forward(operation);
+    }).concat(
+      new SchemaLink({
+        schema,
+        validate: true,
+        rootValue: {
+          product: (args: { id: string }) => {
+            productCalls.push(args.id);
+            return product(args);
+          },
+        },
+      })
+    ),
+  });
+  container = document.createElement('main');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => {
+    root!.render(
+      <ApolloProvider client={client}>
+        <NextIntlClientProvider locale="ko" messages={ko} timeZone="Asia/Seoul">
+          <ResumeDiscovery />
+        </NextIntlClientProvider>
+      </ApolloProvider>
+    );
+  });
+  await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+  return { requests, productCalls, view: container };
+}
+
+const publicProduct = ({ id }: { id: string }) =>
+  id === 'hidden' ? null : { id, slug: `slug-${id}`, name: `Public ${id}` };
+
+describe('recently viewed services on the home page', () => {
+  it('reads every stored service in a single request', async () => {
+    const ids = ['a', 'hidden', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+    const { requests, productCalls, view } = await renderHome(ids, publicProduct);
+
+    expect(requests).toEqual(['RecentlyViewedProducts']);
+    expect(productCalls).toEqual(ids);
+    expect([...view.querySelectorAll('ul a')].map(link => link.textContent)).toEqual(
+      ids.filter(id => id !== 'hidden').map(id => `Public ${id}`)
+    );
+    expect(view.querySelector('a')?.getAttribute('href')).toBe('/ko/products/slug-a');
+  });
+
+  it('asks only for the stored slots when the history is short', async () => {
+    const { productCalls } = await renderHome(['a', 'b'], publicProduct);
+
+    expect(productCalls).toEqual(['a', 'b']);
+  });
+
+  it('hides the heading and the clear action when no stored service is public any more', async () => {
+    const { view } = await renderHome(['hidden'], publicProduct);
+
+    expect(view.textContent).not.toContain('최근 본 서비스');
+    expect(view.textContent).not.toContain('기록 전체 삭제');
+    expect(view.querySelector('section')).toBeNull();
+  });
+
+  it('removes one record without asking again and names the service in the visible action', async () => {
+    const { requests, view } = await renderHome(['a', 'b'], publicProduct);
+    const remove = view.querySelector<HTMLButtonElement>('button[aria-label="Public a 기록 삭제"]');
+
+    expect(remove?.textContent).toBe('삭제');
+    expect(remove?.getAttribute('aria-label')).toContain(remove?.textContent ?? '');
+    await act(async () => remove?.click());
+
+    expect([...view.querySelectorAll('ul a')].map(link => link.textContent)).toEqual(['Public b']);
+    expect(JSON.parse(localStorage.getItem('darun.recentProducts.v1') ?? '[]')).toEqual(['b']);
+    expect(requests).toEqual(['RecentlyViewedProducts']);
+  });
+
+  it('keeps the heading with a retry when the services cannot be read', async () => {
+    const { view } = await renderHome(['a'], () => {
+      throw new Error('unavailable');
+    });
+
+    expect(view.querySelector('h2')?.textContent).toBe('최근 본 서비스');
+    expect(view.textContent).toContain('최근 본 서비스를 불러오지 못했습니다.');
+    expect([...view.querySelectorAll('button')].map(button => button.textContent)).toContain('다시 시도');
+  });
+});

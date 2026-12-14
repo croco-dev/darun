@@ -77,6 +77,15 @@ const heldProductCounts = new Set<ServerResponse>();
 const heldGoalReads = new Set<() => void>();
 const countErrorResponse = JSON.stringify({ data: null, errors: [{ message: 'Fixture count unavailable' }] });
 
+function visibleWorkExamples(kind: string | undefined) {
+  return publicWorkExamples.filter(
+    example =>
+      example.kind === kind &&
+      homeScenario !== 'work-examples-tools-hidden' &&
+      (homeScenario !== 'work-examples-trello-hidden' || example.productSlug !== 'trello')
+  );
+}
+
 function applyHomeScenario(scenario: string): number {
   if (scenario === 'release-count') {
     homeScenario = 'count-error';
@@ -399,13 +408,7 @@ createServer((request, response) => {
         response.end(JSON.stringify({ errors: [{ message: 'Fixture examples unavailable' }] }));
         return;
       }
-      const examples = publicWorkExamples.filter(
-        example =>
-          example.kind === variables?.kind &&
-          homeScenario !== 'work-examples-tools-hidden' &&
-          (homeScenario !== 'work-examples-trello-hidden' || example.productSlug !== 'trello')
-      );
-      response.end(JSON.stringify({ data: { publicWorkExamples: examples } }));
+      response.end(JSON.stringify({ data: { publicWorkExamples: visibleWorkExamples(variables?.kind) } }));
       return;
     }
     if (operationName === 'CompanionProductsOnProductDetail') {
@@ -537,6 +540,71 @@ createServer((request, response) => {
         return;
       }
     }
+    if (operationName === 'ProductComparisonColumn') {
+      if (variables.slug === 'legacy-compare') {
+        response.writeHead(400).end(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "features" on type "Product".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          })
+        );
+        return;
+      }
+      response.end(JSON.stringify({ data: { productBySlug: linkedCompareProduct(variables.slug, variables.locale) } }));
+      return;
+    }
+    if (operationName === 'ComparableProductAlternatives') {
+      if (variables.slug === 'legacy-compare') {
+        await comparisonOptionsRead.promise;
+        response.writeHead(400).end(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "comparableAlternativeIds" on type "Product".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          })
+        );
+        return;
+      }
+      // Switch candidates come only from admin picks; automatic recommendations are not asked for.
+      if (!/alternativeDetails\s*\(\s*manualOnly:\s*true\s*\)/.test(query ?? '')) {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture automatic recommendations unavailable' }] }));
+        return;
+      }
+      // Compare Fixture is picked for Linked Editor but shares no comparison criterion with it.
+      const alternatives: Record<string, { slugs: string[]; comparableIds: string[] }> = {
+        'linked-editor': {
+          slugs: ['linked-workspace', 'recent-fixture', 'compare-fixture'],
+          comparableIds: ['linked-workspace', 'home-recent'],
+        },
+        'linked-workspace': {
+          slugs: ['linked-editor', 'recent-fixture'],
+          comparableIds: ['linked-editor', 'home-recent'],
+        },
+      };
+      const { slugs, comparableIds } = alternatives[variables.slug] ?? { slugs: [], comparableIds: [] };
+      response.end(
+        JSON.stringify({
+          data: {
+            productBySlug: {
+              ...linkedCompareProduct(variables.slug, variables.locale),
+              comparableAlternativeIds: comparableIds,
+              alternativeDetails: slugs.map(slug => ({
+                __typename: 'ProductAlternative',
+                product: linkedCompareProduct(slug, variables.locale),
+              })),
+            },
+          },
+        })
+      );
+      return;
+    }
     if (operationName === 'ProductFeaturesForComparison') {
       const project = (slug: string) => ({
         __typename: 'Product',
@@ -609,6 +677,29 @@ createServer((request, response) => {
               nextCursor: offset ? null : 'archive-page-two',
             },
           },
+        })
+      );
+      return;
+    }
+    if (operationName === 'HomeDiscoveryDestinations') {
+      const links = (role: string) => (homeScenario === 'actions-empty' ? [] : [{ id: `${role}-home` }]);
+      response.end(
+        JSON.stringify({
+          data: {
+            publicFeatureCriteria: homeScenario === 'features-empty' ? [] : [{ id: 'history' }],
+            documentation: { links: links('documentation') },
+            download: { links: links('download') },
+            roadmapExamples: visibleWorkExamples('ROADMAP').map(({ id }) => ({ id })),
+            guideExamples: visibleWorkExamples('CONTRIBUTION_GUIDE').map(({ id }) => ({ id })),
+          },
+        })
+      );
+      return;
+    }
+    if (operationName === 'PublishedMagazinesForMagazineIndex') {
+      response.end(
+        JSON.stringify({
+          data: { publishedMagazines: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } },
         })
       );
       return;
@@ -804,20 +895,6 @@ createServer((request, response) => {
     }
     const companyDelayed = variables?.slug === 'delayed-company' && readsCompany;
     if (companyDelayed) await companyRead.promise;
-    if (operationName === 'ComparableProductAlternatives' && variables?.slug === 'legacy-compare') {
-      await comparisonOptionsRead.promise;
-      response.writeHead(400).end(
-        JSON.stringify({
-          errors: [
-            {
-              message: 'Cannot query field "comparableAlternativeIds" on type "Product".',
-              extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
-            },
-          ],
-        })
-      );
-      return;
-    }
     if (variables?.slug === 'linked-editor') {
       if (operationName === 'ComparableProductAlternativeIds') {
         response.end(
@@ -825,13 +902,6 @@ createServer((request, response) => {
             data: { productBySlug: { comparableAlternativeIds: ['linked-workspace', 'home-recent'] } },
           })
         );
-        return;
-      }
-      if (
-        operationName === 'ComparableProductAlternatives' &&
-        !/alternativeDetails\s*\(\s*manualOnly:\s*true\s*\)/.test(query ?? '')
-      ) {
-        response.end(JSON.stringify({ errors: [{ message: 'Fixture automatic recommendations unavailable' }] }));
         return;
       }
       const project = (slug: string, reason: string | null, difference: string | null) => ({
@@ -944,7 +1014,12 @@ createServer((request, response) => {
             variables?.slug === 'empty-tools'
               ? { ...homeCategoryProducts, totalCount: 0, edges: [] }
               : homeCategoryProducts,
-          rankedProducts: operationName === 'TrendingProductsOnTrendingProductSection' ? [nativeTouchProduct] : [],
+          rankedProducts: [
+            'TrendingProductsOnTrendingProductSection',
+            'CompactTrendingPreviewForSearchProductList',
+          ].includes(operationName)
+            ? [nativeTouchProduct]
+            : [],
           recentProducts: [homeRecentProduct],
         },
       })

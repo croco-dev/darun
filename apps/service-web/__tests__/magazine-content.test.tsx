@@ -7,7 +7,7 @@ import { MagazineContentPage } from '@darun/pages-shell';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import React, { Component, Suspense } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import en from '../messages/en.json';
@@ -176,15 +176,15 @@ describe('published magazine reading', () => {
     ];
     const view = await show(body, 'en', undefined, products);
     try {
-      await screen.findByRole('link', { name: 'Withdrawn' });
+      await screen.findByRole('link', { name: /Withdrawn/ });
       view.unmount();
       await waitFor(() => expect(view.client.getObservableQueries().size).toBe(0));
       products[0] = { ...products[0], name: 'Current Alpha', slug: 'current-alpha' };
       products.pop();
       await view.mount();
-      const link = await screen.findByRole('link', { name: 'Current Alpha' });
+      const link = await screen.findByRole('link', { name: /Current Alpha/ });
       expect(link.getAttribute('href')).toBe('/en/products/current-alpha');
-      expect(screen.queryByRole('link', { name: 'Withdrawn' })).toBeNull();
+      expect(screen.queryByRole('link', { name: /Withdrawn/ })).toBeNull();
     } finally {
       view.client.stop();
     }
@@ -321,4 +321,46 @@ it('resolves identical mentions by ID and leaves withdrawn mentions readable', a
       .map(link => link.getAttribute('href'))
   ).toEqual(['/ko/products/new%20path', '/ko/products/first']);
   expect(article.textContent).toContain('같은 이름과 같은 이름, 이전 서비스');
+});
+
+describe('service mention preview', () => {
+  const prototype = HTMLDialogElement.prototype;
+  const original = Object.getOwnPropertyDescriptors(prototype);
+  beforeEach(() => {
+    prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    prototype.close = function close(this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+  // jsdom does not implement modal dialogs, so the stand-ins are removed again when it had none.
+  afterEach(() => {
+    for (const name of ['showModal', 'close'] as const) {
+      if (original[name]) Object.defineProperty(prototype, name, original[name]);
+      else Reflect.deleteProperty(prototype, name);
+    }
+  });
+
+  it('opens a dialog named after the service with the details link as the main action and returns focus on close', async () => {
+    await show(`<p><a href="${productMentionHref('magazine-fixture', 'a')}">언급 링크</a></p>`, 'ko', undefined, [
+      { id: 'a', name: '첫 서비스', slug: 'first', summary: '첫 요약', logoUrl: '' },
+    ]);
+    const mention = within(await screen.findByRole('article')).getByRole('link', { name: '언급 링크' });
+
+    await act(async () => mention.click());
+
+    const dialog = screen.getByRole('dialog', { name: '첫 서비스' });
+    expect(within(dialog).getByText('첫 요약')).toBeTruthy();
+    const details = within(dialog).getByRole('link', { name: '서비스 상세 보기' });
+    expect(details.getAttribute('href')).toBe('/ko/products/first');
+    expect(details.className).toContain('bg-dark-900');
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '닫기' }));
+
+    await act(async () => within(dialog).getByRole('button', { name: '닫기' }).click());
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(mention);
+  });
 });

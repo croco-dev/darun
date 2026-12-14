@@ -14,7 +14,7 @@ const english = {
 };
 
 const scenarios = [
-  [english, 'links', 'ProductOnProductLinks', 'Product links', 'Fixture website'],
+  [english, 'links', 'ProductOnProductLinks', 'Service links', 'Fixture website'],
   [korean, 'screenshot', 'GetPhotosOnProductPhotos', '스크린샷', 'Touch preview 1'],
   [english, 'features', 'ProductWithFeaturesOnProductFeatureList', 'Features', 'Touch feature'],
   [english, 'company-info', 'ProductBySlugOnProductCompany', 'Company Information', 'Fixture Company'],
@@ -179,7 +179,7 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
 }
 
 for (const [locale, width, label, description] of [
-  ['ko', 390, '추천 이유', '초대 없이 <example> 공동 편집'],
+  ['ko', 390, '고른 이유', '초대 없이 <example> 공동 편집'],
   ['en', 1280, 'How it differs', 'Only local files are supported'],
 ] as const) {
   test(`${locale} alternative descriptions stay with the manual product on both public surfaces`, async ({
@@ -203,7 +203,7 @@ for (const [locale, width, label, description] of [
       await expect(group.locator('dl')).toHaveCount(1);
       await expect(group.getByText(description, { exact: true })).toBeVisible();
       await expect(group.locator('example')).toHaveCount(0);
-      if (locale === 'en') await expect(group.getByText('Why we recommend it')).toHaveCount(0);
+      if (locale === 'en') await expect(group.getByText('Why we picked it')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await group.screenshot({
         path: info.outputPath(suffix ? 'all-alternatives.png' : 'detail-alternatives.png'),
@@ -234,19 +234,14 @@ for (const [suffix, groupName] of [
   });
 }
 
-for (const [locale, width, groupName, labels] of [
-  ['ko', 1280, '상품 링크', ['문서', '공식 홈페이지', 'Linear 공식 사이트']],
-  ['en', 390, 'Product links', ['Documentation', 'Official Website', 'Linear 공식 사이트']],
+for (const [locale, width, groupName, official, more, labels] of [
+  ['ko', 1280, '서비스 링크', 'Linear 공식 사이트', '더보기', ['링크 복사', '문서', '공식 홈페이지']],
+  ['en', 390, 'Service links', 'Linear 공식 사이트', 'More', ['Copy link', 'Documentation', 'Official Website']],
 ] as const) {
-  test(`${locale} product links use the designated link and role label`, async ({ page }, info) => {
+  test(`${locale} product links promote only the official site and fold the rest into the menu`, async ({
+    page,
+  }, info) => {
     await page.setViewportSize({ width, height: 900 });
-    const researchLogo = 'https://research-logo.example/linear.png';
-    await page.route(researchLogo, route =>
-      route.fulfill({
-        contentType: 'image/svg+xml',
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22"><rect width="22" height="22" fill="violet"/></svg>',
-      })
-    );
     await page.route(
       'https://res.cloudinary.com/dqddtkvmb/image/upload/v1709304777/images/icons/links/pvjgv9btsktstjkoarrl.svg',
       route =>
@@ -267,41 +262,37 @@ for (const [locale, width, groupName, labels] of [
     await page.goto(`/${locale}/products/product-link-roles`);
 
     const group = page.getByRole('group', { name: groupName });
-    const links = group.getByRole('link');
-    await expect(links).toHaveText([...labels]);
-    await expect(links.first()).toHaveAttribute('href', 'https://example.com/docs');
-    await expect(links.first().locator('span').first()).toHaveClass(/bg-dark-900/);
-    const globe = links.first().locator('img');
-    await expect(globe).toBeVisible();
-    await expect(globe.locator('..')).toHaveCSS('background-color', 'rgb(17, 17, 17)');
-    await expect(links.nth(1).locator('img')).toHaveCount(0);
-    const officialIcon = links.nth(2).locator('img');
-    await expect(officialIcon).toHaveAttribute('src', researchLogo);
-    await expect(officialIcon).toHaveAttribute('referrerpolicy', 'no-referrer');
-    await expect
-      .poll(() => officialIcon.evaluate(image => (image as HTMLImageElement).naturalWidth))
-      .toBeGreaterThan(0);
-    await expect(links.nth(1).locator('span').first()).toHaveClass(/bg-background/);
-    await expect(links.first()).toHaveAttribute('rel', 'noopener noreferrer');
-    await links.first().focus();
+    // The designated official link is the page's one primary action, even though a docs link is marked primary.
+    const officialLink = group.getByRole('link', { name: new RegExp(`^${official}`) });
+    await expect(officialLink).toHaveAttribute('href', 'https://example.com/visit');
+    await expect(officialLink).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(officialLink).toHaveClass(/bg-dark-900/);
+    const hero = page.getByRole('main').locator('a, button');
+    await expect(hero.and(page.locator('[class*="bg-dark-900"]'))).toHaveCount(1);
+
+    const trigger = group.getByRole('button', { name: more, exact: true });
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    const menu = page.locator(`#${await trigger.getAttribute('aria-controls')}`);
+    const items = menu.locator('a, button');
+    await expect(items).toHaveText([...labels]);
+    await expect(items.first()).toBeFocused();
+    const docs = items.nth(1);
+    await expect(docs).toHaveAttribute('href', 'https://example.com/docs');
+    await expect(docs.locator('img')).toBeVisible();
+    await expect(docs.locator('img').locator('..')).toHaveCSS('background-color', 'rgb(17, 17, 17)');
+    await expect(items.nth(2).locator('img')).toHaveCount(0);
     await page.keyboard.press('Tab');
-    await expect(links.nth(1)).toBeFocused();
+    await expect(docs).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: info.outputPath('product-link-menu.png') });
+    await page.keyboard.press('Escape');
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    await expect(trigger).toBeFocused();
     expect(errors).toEqual([]);
     expect(unapprovedIconRequests).toEqual([]);
-    await group.screenshot({ path: info.outputPath('product-link-order.png') });
-
-    if (locale === 'en') {
-      await page.route(
-        'https://res.cloudinary.com/dqddtkvmb/image/upload/v1709304777/images/icons/links/pvjgv9btsktstjkoarrl.svg',
-        route => route.fulfill({ contentType: 'image/svg+xml', body: 'invalid image bytes' })
-      );
-      await page.reload();
-      await expect(links.first()).toHaveText('Documentation');
-      await expect(links.first().locator('img')).toHaveCount(0);
-      await expect(links.first().locator('svg').first()).toBeVisible();
-      expect(errors).toEqual([]);
-    }
   });
 }
 
@@ -376,7 +367,7 @@ for (const [messages, sectionId, operation, heading, recoveredText] of scenarios
             link: 'https://example.com/',
             displayLink: '',
             iconUrl: '',
-            role: null,
+            role: 'official',
             isPrimary: true,
           },
         ];
@@ -605,12 +596,12 @@ test.describe('published articles on product detail', () => {
   });
 
   for (const [locale, width, heading, moreLabel, retryLabel, failureCopy] of [
-    ['ko', 390, '이 서비스를 소개한 글', '이전 글 더 보기', '다시 시도', '소개한 글을 불러오지 못했습니다.'],
+    ['ko', 390, '이 서비스를 소개한 글', '이전 글 더 불러오기', '다시 시도', '소개한 글을 불러오지 못했습니다.'],
     [
       'en',
       1280,
       'Articles featuring this service',
-      'Show older articles',
+      'Load older articles',
       'Retry',
       'Could not load articles about this service.',
     ],
@@ -686,7 +677,7 @@ test.describe('published articles on product detail', () => {
       const product = page.getByRole('heading', { name: 'Figma E2E', level: 1 });
       await expect(product).toBeVisible();
       if (failInitial) {
-        await expect(section.getByRole('status')).toHaveText(failureCopy);
+        await expect(section.getByRole('alert')).toHaveText(failureCopy);
         await expect(page.getByText('Native scrolling with product photos and features.')).toBeVisible();
         await section.screenshot({ path: info.outputPath('related-magazine-error.png'), scale: 'css' });
         failInitial = false;
@@ -718,7 +709,7 @@ test.describe('published articles on product detail', () => {
       await more.focus();
       await more.press('Enter');
       if (failOlder) {
-        await expect(section.getByRole('status')).toHaveText('이전 글을 불러오지 못했습니다.');
+        await expect(section.getByRole('alert')).toHaveText('이전 글을 불러오지 못했습니다.');
         await expect(links).toHaveCount(6);
         failOlder = false;
         await more.press('Enter');
@@ -747,13 +738,11 @@ test.describe('published articles on product detail', () => {
       await expect(mention).toBeFocused();
       await mention.press('Enter');
       await expect(details).toBeVisible();
+      // Closing and reopening in the same task leaves the dialog open for the reopened mention.
       await mention.evaluate(link => {
         if (!(link instanceof HTMLAnchorElement)) throw new Error('Expected a service link');
-        const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
-        const closed = new Promise<void>(resolve => dialog.addEventListener('close', () => resolve(), { once: true }));
-        dialog.close();
+        document.querySelector<HTMLButtonElement>('dialog[open] button')!.click();
         link.click();
-        return closed;
       });
       await expect(details).toBeVisible();
       await details.getByRole('button').click();

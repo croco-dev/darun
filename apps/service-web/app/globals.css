@@ -33,6 +33,11 @@
     }
   }
 
+  /* Keyboard focus and in-page jumps stop above the compare tray instead of behind it. */
+  html {
+    scroll-padding-bottom: var(--bottom-dock-tray, 0px);
+  }
+
   body {
     font-family: 'Pretendard Variable', 'Pretendard', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;

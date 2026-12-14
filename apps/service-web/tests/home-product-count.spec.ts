@@ -110,8 +110,8 @@ test('a categories query error stays inside the category section and keeps the r
 });
 
 for (const [locale, width, homeHeading, more, loadMore, retryMessage] of [
-  ['ko', 390, '최근 등록 서비스', '더 보기', '이전 서비스 더 보기', '이전 서비스를 불러오지 못했습니다.'],
-  ['en', 1280, 'Recently Added', 'View More', 'Load older services', 'Could not load older services.'],
+  ['ko', 390, '최근 등록 서비스', '전체 보기', '이전 서비스 더 불러오기', '이전 서비스를 불러오지 못했습니다.'],
+  ['en', 1280, 'Recently Added', 'View all', 'Load older services', 'Could not load older services.'],
 ] as const) {
   test(`${locale} reads the recent archive across a Korean week boundary and retries without losing cards`, async ({
     page,
@@ -127,7 +127,7 @@ for (const [locale, width, homeHeading, more, loadMore, retryMessage] of [
     });
     await page.goto(`/${locale}`);
     const heading = page.getByRole('heading', { name: homeHeading, exact: true });
-    const archiveLink = heading.locator('../..').getByRole('link', { name: more, exact: true });
+    const archiveLink = heading.locator('../..').getByRole('link', { name: `${homeHeading} ${more}`, exact: true });
     await expect(archiveLink).toHaveAttribute('href', `/${locale}/recent`);
     await archiveLink.press('Enter');
     await expect(page).toHaveURL(`/${locale}/recent`);

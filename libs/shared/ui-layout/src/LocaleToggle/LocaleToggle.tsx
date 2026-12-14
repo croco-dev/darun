@@ -1,12 +1,14 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { focusRingClassName } from '@darun/ui';
+import { useLocale, useTranslations } from 'next-intl';
 import { usePathname, useRouter } from '../i18n/navigation';
 
 const LOCALES = ['ko', 'en'] as const;
 
 export const LocaleToggle = () => {
   const locale = useLocale();
+  const t = useTranslations('Layout');
   const router = useRouter();
   const pathname = usePathname();
 
@@ -25,7 +27,7 @@ export const LocaleToggle = () => {
   return (
     <div
       role="radiogroup"
-      aria-label={locale === 'ko' ? '언어 변경' : 'Change language'}
+      aria-label={t('changeLanguage')}
       onKeyDown={handleKeyDown}
       className="inline-flex gap-0.5 rounded-full border border-border bg-background p-0.5"
     >
@@ -40,8 +42,7 @@ export const LocaleToggle = () => {
             role="radio"
             aria-label={loc === 'ko' ? '한국어' : 'English'}
             tabIndex={isActive ? 0 : -1}
-            className={`
-              inline-flex min-h-10 min-w-11 pointer-fine:min-h-0 pointer-fine:min-w-0 items-center justify-center rounded-full px-3 py-1 text-xs font-semibold select-none transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 motion-reduce:transition-none
+            className={`${focusRingClassName} inline-flex min-h-10 min-w-11 pointer-fine:min-h-0 pointer-fine:min-w-0 items-center justify-center rounded-full px-3 py-1 text-xs font-semibold select-none transition-colors duration-150 motion-reduce:transition-none
               ${isActive ? 'bg-muted text-foreground cursor-default' : 'bg-transparent text-muted-foreground hover:text-foreground cursor-pointer'}
             `}
           >

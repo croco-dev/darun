@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductUserAction } from './ProductUserAction';
 
@@ -21,12 +22,60 @@ vi.mock('@darun/ui', async importOriginal => {
   };
 });
 
-vi.mock('../CompareButton', () => ({
-  CompareButton: () => <div data-testid="mock-compare-button">Compare</div>,
+vi.mock('@darun/analytics-client', () => ({ track: vi.fn(), AnalyticsEvents: {} }));
+
+const productLinks = vi.hoisted(() => ({
+  current: {
+    links: [
+      {
+        id: 'docs',
+        role: 'documentation',
+        isPrimary: true,
+        title: '',
+        link: 'https://docs.example',
+        displayLink: '',
+        iconUrl: null,
+      },
+      {
+        id: 'site',
+        role: 'official',
+        isPrimary: false,
+        title: '',
+        link: 'https://site.example',
+        displayLink: '',
+        iconUrl: null,
+      },
+      {
+        id: 'app',
+        role: 'download',
+        isPrimary: false,
+        title: '',
+        link: 'https://app.example',
+        displayLink: '',
+        iconUrl: null,
+      },
+    ],
+    error: undefined as Error | undefined,
+    refetch: () => Promise.resolve(),
+  },
+  query: { queryRef: {}, refetch: () => Promise.resolve() },
+  /** While set, reading the links suspends, as a fresh client query does during hydration. */
+  pending: null as Promise<void> | null,
 }));
+vi.mock('../ProductLinks/useProductLinks', async () => {
+  const { use } = await import('react');
+  return {
+    useProductLinksQuery: () => productLinks.query,
+    useProductLinks: () => {
+      if (productLinks.pending) use(productLinks.pending);
+      return productLinks.current;
+    },
+  };
+});
 
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => {
+  useTranslations: () => (key: string, values?: { label?: string }) => {
+    if (key === 'opensInNewTab') return `${values?.label} (새 창)`;
     if (key === 'voteSuccess') return '투표가 완료되었습니다!';
     if (key === 'upvoted') return '추천 완료';
     if (key === 'upvote') return '추천하기';
@@ -34,6 +83,19 @@ vi.mock('next-intl', () => ({
   },
   useLocale: () => 'ko',
 }));
+
+const viewProps = {
+  voteCountUnavailable: false,
+  voteCountLoading: false,
+  retryVoteCount: vi.fn(),
+  voteCount: 10,
+  upvoteProduct: vi.fn(),
+  voted: false,
+  loading: false,
+  error: null,
+  slug: 'test-product',
+  success: false,
+};
 
 describe('ProductUserAction Toast Integration', () => {
   let root: Root | undefined;
@@ -124,7 +186,7 @@ describe('ProductUserAction Toast Integration', () => {
   });
 
   it.each(['denied', 'unsupported'] as const)(
-    'shows copy failure (%s) and can retry the current link',
+    'shows copy failure (%s) and can retry the current link from the more menu',
     async failure => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       window.history.replaceState(null, '', '/en/products/test-product?source=search#features');
@@ -134,47 +196,156 @@ describe('ProductUserAction Toast Integration', () => {
         clipboard: failure === 'denied' ? clipboard : undefined,
       });
 
-      act(() => {
-        root?.render(
-          <ProductUserAction.ViewComponent
-            voteCountUnavailable={false}
-            voteCountLoading={false}
-            retryVoteCount={vi.fn()}
-            voteCount={10}
-            upvoteProduct={vi.fn()}
-            voted={false}
-            loading={false}
-            error={null}
-            slug="test-product"
-            success={false}
-          />
-        );
-      });
+      act(() => root?.render(<ProductUserAction.ViewComponent {...viewProps} />));
 
-      const button = container.querySelector<HTMLButtonElement>('[data-testid="share-btn"]')!;
-      await act(async () => button.click());
+      const copy = () => {
+        const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(
+          item => item.textContent === 'copyLink'
+        )!;
+        return act(async () => button.click());
+      };
+      await copy();
 
       expect(container.querySelector('output')?.textContent).toBe('copyFailed');
-      expect(button.getAttribute('aria-label')).toBe('copyLink');
       expect(mockAddToast).not.toHaveBeenCalled();
 
       if (failure === 'unsupported') {
         const status = container.querySelector('output')!;
         const previousMessage = status.firstChild;
-        await act(async () => button.click());
+        await copy();
         expect(status.textContent).toBe('copyFailed');
         expect(status.firstChild).not.toBe(previousMessage);
       }
 
       vi.stubGlobal('navigator', { clipboard });
-      await act(async () => button.click());
+      await copy();
 
       expect(writeText).toHaveBeenLastCalledWith(window.location.href);
       expect(container.querySelector('output')?.textContent).toBe('');
-      expect(button.getAttribute('aria-label')).toBe('copied');
+      // One confirmation: the toast. The menu closes instead of swapping an icon.
       expect(mockAddToast).toHaveBeenCalledExactlyOnceWith('copySuccess', 'success');
     }
   );
+});
+
+describe('product hero actions', () => {
+  let root: Root | undefined;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+    localStorage.clear();
+  });
+
+  const primaryControls = () =>
+    [...container.querySelectorAll<HTMLElement>('a, button')].filter(element =>
+      /(^|\s)bg-(dark-900|primary)(\s|$)/.test(element.className)
+    );
+
+  it('keeps the official site as the only primary action, even after voting and adding to compare', () => {
+    localStorage.setItem('compare-products', JSON.stringify(['test-product']));
+    act(() => root?.render(<ProductUserAction.ViewComponent {...viewProps} voted />));
+
+    expect(primaryControls().map(element => element.getAttribute('href'))).toEqual(['https://site.example']);
+    expect(container.querySelector('[data-testid="compare-button"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[data-testid="upvote-btn"]')?.getAttribute('aria-pressed')).toBe('true');
+    // A primary documentation link is not promoted; it waits in the menu with the other links.
+    const menuLinks = [...container.querySelectorAll<HTMLAnchorElement>('[hidden] a')].map(link => link.href);
+    expect(menuLinks).toEqual(['https://docs.example/', 'https://app.example/']);
+  });
+
+  it('shows no primary button when the service has no official site', () => {
+    productLinks.current = {
+      ...productLinks.current,
+      links: productLinks.current.links.filter(link => link.role !== 'official'),
+    };
+    try {
+      act(() => root?.render(<ProductUserAction.ViewComponent {...viewProps} />));
+      expect(primaryControls()).toHaveLength(0);
+    } finally {
+      productLinks.current = { ...productLinks.current, links: [...productLinks.current.links] };
+    }
+  });
+
+  it('opens the more menu from the keyboard, closes it with Escape and returns focus', () => {
+    act(() => root?.render(<ProductUserAction.ViewComponent {...viewProps} />));
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="more"]')!;
+    const panel = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.hidden).toBe(true);
+
+    trigger.focus();
+    act(() => trigger.click());
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(panel.hidden).toBe(false);
+    expect(document.activeElement?.textContent).toBe('copyLink');
+
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('opens the server-rendered more menu with the copy item while the links are still loading', async () => {
+    const page = document.createElement('div');
+    document.body.appendChild(page);
+    page.innerHTML = renderToString(<ProductUserAction.ViewComponent {...viewProps} />);
+    const serverTrigger = page.querySelector<HTMLButtonElement>('button[aria-label="more"]')!;
+    const linksLoaded = Promise.withResolvers<void>();
+    productLinks.pending = linksLoaded.promise;
+    let hydrated: Root | undefined;
+    try {
+      await act(async () => {
+        hydrated = hydrateRoot(page, <ProductUserAction.ViewComponent {...viewProps} />);
+      });
+      await act(async () => hydrated?.render(<ProductUserAction.ViewComponent {...viewProps} voteCount={11} />));
+
+      expect(page.querySelector('button[aria-label="more"]')).toBe(serverTrigger);
+      serverTrigger.focus();
+      act(() => serverTrigger.click());
+      expect(serverTrigger.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement?.textContent).toBe('copyLink');
+
+      productLinks.pending = null;
+      await act(async () => linksLoaded.resolve());
+
+      expect(page.querySelector('button[aria-label="more"]')).toBe(serverTrigger);
+      expect(serverTrigger.getAttribute('aria-expanded')).toBe('true');
+      expect(page.querySelector('a[href="https://docs.example"]')).not.toBeNull();
+    } finally {
+      productLinks.pending = null;
+      act(() => hydrated?.unmount());
+      page.remove();
+    }
+  });
+
+  it('closes the more menu when focus moves out of it', () => {
+    act(() =>
+      root?.render(
+        <>
+          <ProductUserAction.ViewComponent {...viewProps} />
+          <button type="button">outside</button>
+        </>
+      )
+    );
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="more"]')!;
+    act(() => trigger.click());
+    const outside = [...container.querySelectorAll('button')].find(button => button.textContent === 'outside')!;
+    act(() => outside.focus());
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
 });
 
 describe('ToastProvider Accessibility', () => {

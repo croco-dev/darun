@@ -1,5 +1,7 @@
 import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import enMessages from '../messages/en.json';
 import koMessages from '../messages/ko.json';
 
@@ -49,5 +51,61 @@ describe('messages i18n formatting', () => {
     const tKo = createTranslator({ locale: 'ko', messages: koMessages });
     expect(tEn('Layout.footer.disclaimer')).not.toContain('<br');
     expect(tKo('Layout.footer.disclaimer')).not.toContain('<br');
+  });
+
+  it.each([
+    ['ko', koMessages, '피그마 공식 사이트 (새 창에서 열림)', '피그마 대신 비교할 서비스'],
+    ['en', enMessages, 'Figma official site (opens in a new tab)', 'Services to compare instead of Figma'],
+  ] as const)('%s comparison column labels interpolate the service name', (locale, messages, official, switchList) => {
+    const t = createTranslator({ locale, messages });
+    const name = locale === 'ko' ? '피그마' : 'Figma';
+    expect(t('Compare.column.officialLabel', { name })).toBe(official);
+    expect(t('Compare.column.switchList', { name })).toBe(switchList);
+  });
+
+  it.each([
+    ['ko', koMessages],
+    ['en', enMessages],
+  ] as const)('%s compare-with label keeps the visible text and names the alternative', (locale, messages) => {
+    const t = createTranslator({ locale, messages });
+    const label = t('ProductDetail.compareButton.compareWithLabel', { name: 'Sketch' });
+    // The accessible name starts with the visible button text so voice control can target it.
+    expect(label.startsWith(t('ProductDetail.compareButton.compareWith'))).toBe(true);
+    expect(label).toContain('Sketch');
+    expect(label).not.toContain('{name}');
+  });
+
+  it('ko and en define the same message keys', () => {
+    const keys = (value: unknown, prefix = ''): string[] =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? Object.entries(value).flatMap(([key, child]) => keys(child, `${prefix}${key}.`))
+        : [prefix.slice(0, -1)];
+    expect(keys(koMessages).sort()).toEqual(keys(enMessages).sort());
+  });
+});
+
+describe('messages the search result list reads', () => {
+  // The service result list reads every Search.list key it uses at render time; a missing one shows the raw key.
+  const source = readFileSync(
+    join(__dirname, '../../../libs/search/shell/src/components/SearchProductList/SearchProductList.tsx'),
+    'utf8'
+  );
+  const keys = [...new Set([...source.matchAll(/t\('(list\.[A-Za-z.]+)'/g)].map(match => `Search.${match[1]}`))];
+
+  it.each([
+    ['ko', koMessages],
+    ['en', enMessages],
+  ] as const)('defines every key in %s', (_locale, messages) => {
+    expect(keys.length).toBeGreaterThan(0);
+    const missing = keys.filter(
+      key =>
+        key
+          .split('.')
+          .reduce<unknown>(
+            (node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined),
+            messages
+          ) === undefined
+    );
+    expect(missing).toEqual([]);
   });
 });

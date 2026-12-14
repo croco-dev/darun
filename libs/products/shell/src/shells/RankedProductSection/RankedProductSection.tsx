@@ -1,7 +1,6 @@
 'use client';
 
-import { Breadcrumb, PageHeading, SectionWrapper } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { Breadcrumb, LinkChipGroup, PageHeading, SectionWrapper } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import { RankedProductList } from '../../components';
 import { RecentlyVotedProductList } from '../../components/RecentlyVotedProductList';
@@ -9,36 +8,41 @@ import { RecentlyVotedProductList } from '../../components/RecentlyVotedProductL
 export const RankedProductSection = ({ recent = false }: { recent?: boolean }) => {
   const t = useTranslations('Ranking');
   const locale = useLocale();
-  const isKo = locale === 'ko';
+  const common = useTranslations('Common');
   const rankingHref = `/${locale}/ranking`;
-  const rankingLabel = isKo ? '인기 랭킹' : 'Ranking';
+  const rankingLabel = t('breadcrumb');
 
   return (
-    <SectionWrapper background="transparent" spacing="md">
+    <SectionWrapper background="transparent" spacing="none" className="py-8 sm:py-12">
       <div className="flex flex-col gap-5 sm:gap-6 md:gap-8">
         <Breadcrumb
           data-testid="breadcrumb-ranking"
-          ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
+          locale={locale}
           items={[
-            { label: isKo ? '홈' : 'Home', href: `/${locale}` },
+            { label: common('home'), href: `/${locale}` },
             ...(recent
               ? [
                   { label: rankingLabel, href: rankingHref },
-                  { label: t('recent.link'), ariaCurrent: 'page' as const },
+                  { label: t('view.recent'), ariaCurrent: 'page' as const },
                 ]
               : [{ label: rankingLabel, ariaCurrent: 'page' as const }]),
           ]}
         />
-        <PageHeading
-          title={recent ? t('recent.title') : t('section.title')}
-          subtitle={recent ? t('recent.description') : t('section.description')}
-        />
-        <Link
-          href={recent ? rankingHref : `${rankingHref}/recent`}
-          className="inline-flex min-h-10 pointer-fine:min-h-0 w-fit items-center rounded-md text-sm font-semibold text-foreground underline underline-offset-4 hover:text-dark-950 focus-visible:outline-2 focus-visible:outline-offset-4"
-        >
-          {recent ? t('recent.back') : t('recent.link')}
-        </Link>
+        <div className="flex flex-col gap-4">
+          <PageHeading title={t('section.title')} />
+          {/* Both views keep their own address, so each can be linked to and reloaded. */}
+          <LinkChipGroup
+            variant="segmented"
+            label={t('view.label')}
+            items={[
+              { key: 'overall', href: rankingHref, label: t('view.overall'), current: !recent },
+              { key: 'recent', href: `${rankingHref}/recent`, label: t('view.recent'), current: recent },
+            ]}
+          />
+          <p className="text-sm text-muted-foreground break-keep">
+            {recent ? t('recent.description') : t('section.description')}
+          </p>
+        </div>
         {recent ? (
           <section aria-label={t('recent.title')} tabIndex={-1}>
             <RecentlyVotedProductList />

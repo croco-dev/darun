@@ -36,7 +36,7 @@ export function OtherCompanyProducts({ slug, companyId }: { slug: string; compan
     <ProductSectionContent error={error} refetch={refetch}>
       {products.length > 0 && (
         <div className="flex flex-col gap-3">
-          <h3 className="text-base font-bold tracking-tight text-dark-900">{t('otherProducts')}</h3>
+          <h3 className="text-base font-bold tracking-tight text-foreground">{t('otherProducts')}</h3>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {products.map(product => (
               <li key={product.id} className="min-w-0">

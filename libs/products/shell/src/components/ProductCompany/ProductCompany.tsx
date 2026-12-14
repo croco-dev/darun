@@ -44,7 +44,7 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
                 <Building2 size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
                 <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.name')}</dt>
               </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words [word-break:keep-all]">
+              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
                 {company.name}
               </dd>
             </div>
@@ -55,7 +55,7 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
                 <ShieldCheck size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
                 <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.status')}</dt>
               </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words [word-break:keep-all]">
+              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
                 {getLocalizedCompanyType(company.type, locale) ?? company.type}
               </dd>
             </div>
@@ -66,7 +66,7 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
                 <Compass size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
                 <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.address')}</dt>
               </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words [word-break:keep-all]">
+              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
                 {getLocalizedCompanyAddress(company.address, locale) ?? company.address}
               </dd>
             </div>
@@ -77,7 +77,7 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
                 <Calendar size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
                 <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.foundedAt')}</dt>
               </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words [word-break:keep-all]">
+              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
                 <time dateTime={new Date(company.startAt).toISOString()} className="tabular-nums">
                   {formatCalendarDate(company.startAt, '-', locale)}
                 </time>

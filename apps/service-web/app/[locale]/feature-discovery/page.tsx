@@ -1,4 +1,14 @@
-import { Button, ContentArea, EmptyState } from '@darun/ui';
+import { CompareTray } from '@darun/products-shell';
+import {
+  Breadcrumb,
+  Button,
+  cn,
+  ContentArea,
+  EmptyState,
+  focusRingClassName,
+  LinkChipGroup,
+  PageHeading,
+} from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -8,6 +18,16 @@ import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
 import { FeatureDiscoveryProducts } from './FeatureDiscoveryProducts';
 import { freeExportQuery, featureDiscoveryPageSize, productsByFeatureCriterion, publicFeatureCriteria } from './query';
+
+const FREE_EXPORT = 'free-export';
+
+function listLinkClassName(className?: string) {
+  return cn(
+    'inline-flex min-h-10 min-w-0 items-center rounded-md break-all underline underline-offset-4 pointer-fine:min-h-0',
+    focusRingClassName,
+    className
+  );
+}
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -20,164 +40,197 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t('title'), alternates: buildAlternates({ locale, pathname: '/feature-discovery' }) };
 }
 
+// Every criterion and the verified free-export condition are chips in one group; choosing one shows its services at once.
 export default async function FeatureDiscoveryPage({ params, searchParams }: Props) {
   const locale = normalizeLocale((await params).locale);
   const { criterion, usage, after } = await searchParams;
   const client = getClient({ static: true });
-  if (usage === 'free-export') {
-    const [t, result] = await Promise.all([
-      getTranslations({ locale, namespace: 'FeatureDiscovery' }),
-      client.query({
-        query: freeExportQuery,
-        variables: { after: typeof after === 'string' ? after : null },
-        fetchPolicy: 'no-cache',
-        errorPolicy: 'all',
-        context: { fetchOptions: { cache: 'no-store' } },
-      }),
-    ]);
-    const page = result.error ? undefined : result.data?.productsWithFreeExport;
-    return (
-      <Layout>
-        <ContentArea as="main" className="flex flex-col items-start gap-5 py-8 sm:py-12">
-          <a href="?usage=all" className="text-sm underline underline-offset-4">
-            {t('title')}
-          </a>
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight text-dark-900">{t('freeExport')}</h1>
-            <p className="mt-2 text-dark-700">{t('verifiedOnly')}</p>
-          </div>
-          {!page ? (
-            <>
-              <p role="status">{t('failed')}</p>
-              <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
-            </>
-          ) : page.products.length === 0 ? (
-            <EmptyState titleAs="p" title={typeof after === 'string' && after ? t('noMore') : t('noVerified')} />
-          ) : (
-            <ul className="w-full divide-y divide-dark-150">
-              {page.products.map(product => (
-                <li key={product.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                  <Link
-                    className="min-w-0 break-all font-bold underline underline-offset-4"
-                    href={`/products/${encodeURIComponent(product.slug)}`}
-                  >
-                    {product.name}
-                  </Link>
-                  <div className="flex flex-wrap gap-3 text-sm text-dark-700">
-                    <time dateTime={product.checkedOn}>{t('checkedOn', { date: product.checkedOn })}</time>
-                    <a
-                      className="underline underline-offset-4"
-                      href={product.sourceUrl}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      {t('source')}
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-          {page?.nextAfter && (
-            <a className="underline" href={`?usage=free-export&after=${encodeURIComponent(page.nextAfter)}`}>
-              {t('nextPage')}
-            </a>
-          )}
-        </ContentArea>
-      </Layout>
-    );
-  }
-  const [t, result] = await Promise.all([
+  const freeExport = usage === FREE_EXPORT;
+  const [t, common, criteriaResult] = await Promise.all([
     getTranslations({ locale, namespace: 'FeatureDiscovery' }),
+    getTranslations({ locale, namespace: 'Common' }),
     client.query({ query: publicFeatureCriteria, fetchPolicy: 'no-cache', errorPolicy: 'all' }),
   ]);
-  const criteria = result.error
+  const criteria = criteriaResult.error
     ? undefined
-    : result.data?.publicFeatureCriteria
+    : criteriaResult.data?.publicFeatureCriteria
         .map(item => ({
           id: item.id,
           label: locale === 'ko' ? item.labelKo : item.labelEn,
           definition: locale === 'ko' ? item.definitionKo : item.definitionEn,
         }))
         .sort((a, b) => a.label.localeCompare(b.label, locale));
-  const selected = criteria?.find(item => item.id === criterion);
-  const productsResult = selected
-    ? await client.query({
-        query: productsByFeatureCriterion,
-        variables: { criterionId: selected.id, first: featureDiscoveryPageSize, locale },
-        fetchPolicy: 'no-cache',
-        errorPolicy: 'all',
-      })
-    : null;
-  const products = productsResult?.error ? undefined : productsResult?.data?.productsByFeatureCriterion;
-  const unavailable = criteria === undefined || (selected !== undefined && products === undefined);
+  const selected = freeExport ? undefined : criteria?.find(item => item.id === criterion);
+  const freeExportAfter = typeof after === 'string' ? after : null;
+  const [products, freeExportPage] = await Promise.all([
+    selected ? readCriterionProducts(selected.id, locale) : null,
+    freeExport ? readFreeExport(freeExportAfter) : null,
+  ]);
+  const basePath = `/${locale}/feature-discovery`;
+  const chips = [
+    { key: FREE_EXPORT, href: `${basePath}?usage=${FREE_EXPORT}`, label: t('freeExport'), current: freeExport },
+    ...(criteria ?? []).map(item => ({
+      key: item.id,
+      href: `${basePath}?criterion=${encodeURIComponent(item.id)}`,
+      label: item.label,
+      current: item.id === selected?.id,
+    })),
+  ];
 
   return (
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
-        <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">{t('title')}</h1>
-        <a href="?usage=free-export" className="self-start font-semibold underline underline-offset-4">
-          {t('freeExport')}
-        </a>
-        {criteria && criteria.length > 0 && (
-          <form className="flex flex-wrap items-end gap-2">
-            <label className="flex min-w-0 flex-col gap-1 font-semibold text-dark-800">
-              {t('choose')}
-              <select
-                name="criterion"
-                key={selected?.id ?? 'none'}
-                defaultValue={selected?.id ?? ''}
-                required
-                className="min-h-11 max-w-full rounded-lg border border-dark-150 bg-white px-3 text-sm focus-visible:ring-2 focus-visible:ring-dark-700"
-              >
-                <option value="" disabled>
-                  {t('placeholder')}
-                </option>
-                {criteria.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button type="submit" variant="base">
-              {t('showProducts')}
-            </Button>
-          </form>
+        <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
+        <PageHeading size="sm" title={t('title')} />
+        <LinkChipGroup label={t('criteria')} items={chips} />
+        {freeExport ? (
+          <FreeExportResults t={t} page={freeExportPage} after={freeExportAfter} />
+        ) : (
+          <CriterionResults
+            t={t}
+            locale={locale}
+            criteria={criteria}
+            selected={selected}
+            products={products}
+            requested={typeof criterion === 'string' ? criterion : undefined}
+          />
         )}
-        {criterion && !selected && !!criteria?.length && (
-          <p role="status" className="text-sm text-dark-700">
-            {t('noLongerAvailable')}
-          </p>
-        )}
-        {unavailable ? (
-          <div className="flex flex-col items-start gap-2">
-            <p role="status">{t('failed')}</p>
-            <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
-          </div>
-        ) : criteria?.length === 0 ? (
-          <EmptyState titleAs="p" title={t('noCriteria')} />
-        ) : selected && products ? (
-          <section aria-labelledby="selected-criterion" className="flex flex-col gap-4">
-            <div className="break-words">
-              <h2 id="selected-criterion" className="text-xl font-bold text-dark-900">
-                {selected.label}
-              </h2>
-              <p className="text-dark-700">{selected.definition}</p>
-            </div>
-            {products.products.length === 0 ? (
-              <EmptyState titleAs="p" title={t('noProducts')} />
-            ) : (
-              <FeatureDiscoveryProducts
-                key={selected.id}
-                criterionId={selected.id}
-                locale={locale}
-                initialPage={products}
-              />
-            )}
-          </section>
-        ) : null}
       </ContentArea>
+      <CompareTray compareHash={selected ? `#compare-field-feature-${encodeURIComponent(selected.id)}` : undefined} />
     </Layout>
+  );
+}
+
+type Criterion = { id: string; label: string; definition: string };
+type Translate = Awaited<ReturnType<typeof getTranslations<'FeatureDiscovery'>>>;
+type CriterionProducts = Awaited<ReturnType<typeof readCriterionProducts>>;
+type FreeExportPage = Awaited<ReturnType<typeof readFreeExport>>;
+
+async function readCriterionProducts(criterionId: string, locale: 'ko' | 'en') {
+  const result = await getClient({ static: true }).query({
+    query: productsByFeatureCriterion,
+    variables: { criterionId, first: featureDiscoveryPageSize, locale },
+    fetchPolicy: 'no-cache',
+    errorPolicy: 'all',
+  });
+  return result.error ? undefined : result.data?.productsByFeatureCriterion;
+}
+
+async function readFreeExport(after: string | null) {
+  const result = await getClient({ static: true }).query({
+    query: freeExportQuery,
+    variables: { after },
+    fetchPolicy: 'no-cache',
+    errorPolicy: 'all',
+    context: { fetchOptions: { cache: 'no-store' } },
+  });
+  return result.error ? undefined : result.data?.productsWithFreeExport;
+}
+
+function CriterionResults({
+  t,
+  locale,
+  criteria,
+  selected,
+  products,
+  requested,
+}: {
+  t: Translate;
+  locale: 'ko' | 'en';
+  criteria: Criterion[] | undefined;
+  selected: Criterion | undefined;
+  products: CriterionProducts | null;
+  requested: string | undefined;
+}) {
+  const rankingAction = (
+    <Button as={Link} href="/ranking" variant="shadow" color="secondary">
+      {t('browseRanking')}
+    </Button>
+  );
+
+  if (criteria === undefined || (selected !== undefined && !products)) {
+    return (
+      <EmptyState
+        tone="error"
+        title={t('failed')}
+        action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+      />
+    );
+  }
+  if (criteria.length === 0) return <EmptyState titleAs="p" title={t('noCriteria')} action={rankingAction} />;
+  if (!selected || !products) {
+    return requested ? (
+      <p role="status" className="text-sm text-muted-foreground">
+        {t('noLongerAvailable')}
+      </p>
+    ) : null;
+  }
+
+  return (
+    <section aria-labelledby="selected-criterion" className="flex flex-col gap-4">
+      <div className="break-words">
+        <h2 id="selected-criterion" className="text-xl font-bold text-foreground">
+          {selected.label}
+        </h2>
+        <p className="text-muted-foreground">{selected.definition}</p>
+      </div>
+      {products.products.length === 0 ? (
+        <EmptyState size="inline" title={t('noProducts')} action={rankingAction} />
+      ) : (
+        <FeatureDiscoveryProducts key={selected.id} criterionId={selected.id} locale={locale} initialPage={products} />
+      )}
+    </section>
+  );
+}
+
+function FreeExportResults({ t, page, after }: { t: Translate; page: FreeExportPage | null; after: string | null }) {
+  return (
+    <section aria-labelledby="selected-criterion" className="flex flex-col gap-4">
+      <div className="break-words break-keep">
+        <h2 id="selected-criterion" className="text-xl font-bold text-foreground">
+          {t('freeExport')}
+        </h2>
+        <p className="text-muted-foreground">{t('verifiedOnly')}</p>
+      </div>
+      {!page ? (
+        <EmptyState
+          tone="error"
+          title={t('freeExportFailed')}
+          action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+        />
+      ) : page.products.length === 0 ? (
+        <EmptyState size="inline" title={after ? t('noMore') : t('noVerified')} />
+      ) : (
+        <ul className="w-full divide-y divide-border border-y border-border">
+          {page.products.map(product => (
+            <li key={product.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+              <Link
+                className={listLinkClassName('font-semibold text-foreground')}
+                href={`/products/${encodeURIComponent(product.slug)}`}
+              >
+                {product.name}
+              </Link>
+              <div className="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">
+                <time dateTime={product.checkedOn}>{t('checkedOn', { date: product.checkedOn })}</time>
+                <a className={listLinkClassName()} href={product.sourceUrl} rel="noopener noreferrer" target="_blank">
+                  {t('source')}
+                </a>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {page?.nextAfter && (
+        <Button
+          as="a"
+          variant="shadow"
+          color="secondary"
+          href={`?usage=${FREE_EXPORT}&after=${encodeURIComponent(page.nextAfter)}`}
+          className="self-start"
+        >
+          {t('nextPage')}
+        </Button>
+      )}
+    </section>
   );
 }

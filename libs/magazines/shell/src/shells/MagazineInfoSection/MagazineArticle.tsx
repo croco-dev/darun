@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Calendar } from '@darun/ui';
+import { BookOpen, Calendar, EmptyState, focusRingClassName, PageHeading } from '@darun/ui';
 import DOMPurify from 'isomorphic-dompurify';
 import Image from 'next/image';
 import { useEffect, useRef } from 'react';
@@ -78,12 +78,7 @@ export function MagazineArticle({
             <span className="whitespace-nowrap">{badge}</span>
           </div>
           <div className="flex max-w-3xl flex-col gap-3">
-            <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-white break-words [word-break:keep-all] sm:text-3xl lg:text-4xl">
-              {title}
-            </h1>
-            <p className="text-sm font-normal leading-relaxed tracking-tight text-white/85 break-words [word-break:keep-all] sm:text-base">
-              {summary}
-            </p>
+            <PageHeading tone="inverse" title={title} subtitle={summary || undefined} />
             {publication && (
               <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-medium text-white/80 sm:text-sm">
                 {authorName && (
@@ -117,22 +112,22 @@ export function MagazineArticle({
       <article
         ref={articleRef}
         aria-label={contentLabel}
-        className="min-w-0 rounded-card-lg border border-dark-150 bg-white p-5 text-dark-700 shadow-card sm:p-6 md:p-8"
+        className="min-w-0 rounded-card-lg border border-border bg-background p-5 text-foreground shadow-card sm:p-6 md:p-8"
       >
         {showContents && (
           <nav
             id={contentsId}
             tabIndex={-1}
             aria-label={sectionNavigation.label}
-            className="mb-6 scroll-mt-32 rounded-card border border-dark-150 bg-surface-50 p-4 sm:p-5 md:scroll-mt-20"
+            className="mb-6 scroll-mt-32 rounded-card border border-border bg-muted p-4 sm:p-5 md:scroll-mt-20"
           >
-            <p className="mb-2 font-semibold text-dark-900">{sectionNavigation.label}</p>
+            <p className="mb-2 font-semibold text-foreground">{sectionNavigation.label}</p>
             <ol className="list-decimal space-y-1 pl-5 text-sm">
               {sections.map(section => (
                 <li key={section.id}>
                   <a
                     href={`#${section.id}`}
-                    className="underline decoration-dark-300 underline-offset-2 hover:text-dark-900 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className={`${focusRingClassName} underline decoration-border-strong underline-offset-2 hover:text-foreground`}
                   >
                     {section.label}
                   </a>
@@ -143,11 +138,11 @@ export function MagazineArticle({
         )}
         {content.trim() ? (
           <div
-            className="min-w-0 max-w-none break-words leading-relaxed [&_[id^=magazine-section-]]:scroll-mt-32 md:[&_[id^=magazine-section-]]:scroll-mt-20 [&>*:first-child]:mt-0 [&_h1]:my-6 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:my-4 [&_h4]:font-semibold [&_p]:my-3 [&_a]:text-dark-900 [&_a]:underline [&_a]:underline-offset-2 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1 [&_img]:my-5 [&_img]:h-auto [&_img]:max-w-full [&_figure]:my-5 [&_figure_img]:my-0 [&_figcaption]:mt-2 [&_figcaption]:text-sm [&_figcaption]:[overflow-wrap:anywhere] [&_figcaption_small]:block [&_figcaption_small]:text-dark-600 [&_blockquote]:my-5 [&_blockquote]:border-l-4 [&_blockquote]:border-brown-500 [&_blockquote]:pl-4 [&_pre]:my-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-surface-100 [&_pre]:p-4 [&_code]:font-mono [&_table]:my-5 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_th]:border [&_th]:border-dark-150 [&_th]:bg-surface-100 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td]:border [&_td]:border-dark-150 [&_td]:px-3 [&_td]:py-2"
+            className="min-w-0 max-w-none break-words leading-relaxed [&_[id^=magazine-section-]]:scroll-mt-32 md:[&_[id^=magazine-section-]]:scroll-mt-20 [&>*:first-child]:mt-0 [&_h1]:my-6 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:mt-8 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-bold [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:text-lg [&_h3]:font-semibold [&_h4]:my-4 [&_h4]:font-semibold [&_p]:my-3 [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-2 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1 [&_img]:my-5 [&_img]:h-auto [&_img]:max-w-full [&_figure]:my-5 [&_figure_img]:my-0 [&_figcaption]:mt-2 [&_figcaption]:text-sm [&_figcaption]:wrap-anywhere [&_figcaption_small]:block [&_figcaption_small]:text-muted-foreground [&_blockquote]:my-5 [&_blockquote]:border-l-4 [&_blockquote]:border-brown-500 [&_blockquote]:pl-4 [&_pre]:my-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-muted [&_pre]:p-4 [&_code]:font-mono [&_table]:my-5 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_td]:border [&_td]:border-border [&_td]:px-3 [&_td]:py-2"
             dangerouslySetInnerHTML={{ __html: content }}
           />
         ) : (
-          <p className="py-6 text-center text-sm text-dark-500">{emptyLabel}</p>
+          <EmptyState size="sm" titleAs="p" title={emptyLabel} />
         )}
       </article>
       {mentions && <ProductMentionDialog article={articleRef} mentions={mentions} />}

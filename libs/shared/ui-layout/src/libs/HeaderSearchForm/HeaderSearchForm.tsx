@@ -1,6 +1,6 @@
 'use client';
 
-import { Search, X } from '@darun/ui';
+import { focusRingClassName, Search, X } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ChangeEvent, useEffect, useRef, useSyncExternalStore } from 'react';
@@ -36,7 +36,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
     <form
       role="search"
       aria-label={t('searchAriaLabel')}
-      className="group order-last flex basis-full min-w-0 flex-1 min-h-[44px] items-center gap-2 rounded-xl border border-solid border-input bg-background px-3.5 py-2 transition-colors duration-150 hover:border-border-strong focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/15 motion-reduce:transition-none md:order-none md:basis-auto"
+      className="group order-last flex basis-full min-w-0 flex-1 min-h-11 items-center gap-2 rounded-xl border border-solid border-input bg-background px-3.5 py-2 transition-colors duration-150 hover:border-border-strong focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/15 motion-reduce:transition-none md:order-none md:basis-auto"
       onSubmit={onSubmit}
     >
       <Search
@@ -58,7 +58,7 @@ export const HeaderSearchForm = bind(useHeaderSearchForm, ({ query, setQuery, on
         <button
           type="button"
           onClick={() => setQuery('')}
-          className="-my-2 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 motion-reduce:transition-none"
+          className={`${focusRingClassName} -my-2 -mr-2 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none`}
           aria-label={t('clearSearch')}
         >
           <X size={14} aria-hidden="true" />

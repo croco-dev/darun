@@ -1,37 +1,34 @@
 {
   "Common": {
-    "loading": "Loading page..."
+    "loading": "Loading page...",
+    "home": "Home",
+    "breadcrumb": "Breadcrumb",
+    "opensInNewTab": "{label} (opens in a new tab)",
+    "retry": "Try again",
+    "goHome": "Go to Home",
+    "closeNotification": "Close notification"
   },
   "Layout": {
     "skipToContent": "Skip to main content",
     "originalContentNotice": "Service content may appear in its original language when an English translation is unavailable.",
     "header": {
-      "ranking": "Ranking",
+      "ranking": "Popular ranking",
       "browse": "Browse",
       "submit": "Submit",
-      "login": "Login",
-      "authError": "Could not check your sign-in status.",
-      "authRetry": "Try again",
-      "logout": "Logout",
-      "loginPending": "Signing in…",
-      "logoutPending": "Signing out…",
-      "loginError": "Could not sign in. Please try again.",
-      "logoutError": "Could not sign out. Please try again.",
       "searchPlaceholder": "Search by service name or category",
       "searchAriaLabel": "Search query",
       "mainMenuAriaLabel": "Main menu",
       "clearSearch": "Clear search query",
       "logoTitle": "Darun logo",
-      "submitShort": "Submit"
+      "submitShort": "Submit",
+      "homeLink": "Darun home"
     },
     "footer": {
       "brandName": "Darun",
       "about": "About & Editorial Policy",
-      "copyright": "© 2024 Croco",
-      "privacyPolicy": "Privacy Policy",
-      "termsOfService": "Terms of Service",
       "contact": "Contact",
-      "disclaimer": "Darun organizes information about services and does not own the copyright of individual content. It is not an authoritative source, so check the official site before making important decisions."
+      "disclaimer": "Darun organizes information about services and does not own the copyright of individual content. It is not an authoritative source, so check the official site before making important decisions.",
+      "navigation": "Footer navigation"
     },
     "metadata": {
       "title": "Darun - Compare Services in One Place",
@@ -48,7 +45,12 @@
       ],
       "ogImageAlt": "Find, use, and evaluate services hand-picked by the Darun team",
       "webSiteName": "Darun"
-    }
+    },
+    "pageSearch": {
+      "label": "Search services"
+    },
+    "scrollToTop": "Scroll to top",
+    "changeLanguage": "Change language"
   },
   "CompanionProducts": {
     "title": "Tools used together",
@@ -65,9 +67,6 @@
     "source": "View source",
     "nextPage": "Next page",
     "title": "Find services by feature",
-    "choose": "Comparison criterion",
-    "placeholder": "Choose a feature",
-    "showProducts": "Show services",
     "noCriteria": "No feature criteria are listed.",
     "noLongerAvailable": "No services are available for this criterion.",
     "noProducts": "No public services are linked to this criterion.",
@@ -76,12 +75,11 @@
     "noMore": "There are no more services to show.",
     "retry": "Try again",
     "retrying": "Trying again",
-    "loadMore": "Show more services",
+    "loadMore": "Load more services",
     "loadingMore": "Loading services",
-    "select": "Select to compare",
-    "selectProduct": "Select to compare {name}",
-    "selectedCount": "{count}/2 services selected",
-    "compare": "Compare two services"
+    "browseRanking": "View popular ranking",
+    "freeExportFailed": "Couldn’t load the services that support exports.",
+    "criteria": "Feature criteria"
   },
   "HomeGoals": {
     "title": "Explore by goal",
@@ -159,21 +157,19 @@
     "retrying": "Trying again…",
     "labeledAction": "{action} · {title}",
     "firstPage": "First page",
-    "nextPage": "Next page"
+    "nextPage": "Next page",
+    "browseRanking": "View popular ranking"
   },
   "Search": {
     "page": {
-      "title": "Explore Services",
-      "empty": {
-        "title": "Please enter a search term in the search box above.",
-        "description": "e.g.) Service name: ‘Toss’, ‘Naver’ or category: ‘Finance’, ‘Video’, etc..."
-      },
+      "title": "Browse services",
       "resultTitle": "‘{query}’ search results",
       "popularQueriesTitle": "Search examples",
       "categoriesTitle": "Categories",
       "trendingTitle": "Trending services",
       "trendingEmpty": "No trending services found",
-      "categoriesEmpty": "No categories yet. Search by service name in the box above."
+      "categoriesEmpty": "No categories yet. Search by service name in the box above.",
+      "categoriesLabel": "Browse by category"
     },
     "list": {
       "resultCount": "{count, plural, one {# service found} other {# services found}}",
@@ -189,20 +185,17 @@
       "empty": {
         "title": "No search results found.",
         "description": "Try a shorter query or another name for the service, or browse the categories below.",
-        "noResults": "No services found for ‘{query}’.",
-        "keyboardCorrection": "Search for {query}",
         "popularQueries": "Search examples",
         "categories": "Categories",
+        "categoriesError": "Could not load categories.",
+        "categoriesEmpty": "No categories available.",
+        "noResults": "No services found for ‘{query}’.",
+        "keyboardCorrection": "Search for {query}",
         "trending": "Trending services",
         "loading": "Loading…",
-        "categoriesError": "Could not load categories.",
         "trendingError": "Could not load trending services.",
-        "categoriesEmpty": "No categories available.",
         "trendingEmpty": "No trending services found.",
         "retry": "Try again"
-      },
-      "feature": {
-        "title": "Features"
       }
     }
   },
@@ -218,7 +211,9 @@
     },
     "feature": {
       "title": "Features",
-      "empty": "No feature information available yet."
+      "empty": "No feature information available yet.",
+      "screenshots": "{name} screenshots",
+      "screenshotAlt": "{name} feature screenshot"
     },
     "description": {
       "title": "Overview",
@@ -247,44 +242,42 @@
     "productItem": {
       "logoAlt": "{name} service logo"
     },
-    "related": {
-      "title": "Compare With",
-      "description": "Recommended similar services frequently explored together."
-    },
     "tocAriaLabel": "Section table of contents",
-    "loading": "Loading page...",
     "action": {
       "upvote": "Upvote",
       "upvoted": "Upvoted",
       "voteSuccess": "Upvoted.",
-      "alreadyVoted": "You have already voted for this product.",
-      "rateLimit": "Too many vote attempts. Please try again in a minute.",
-      "voteFailed": "Failed to vote. Please try again.",
+      "alreadyVoted": "You have already upvoted this service.",
+      "rateLimit": "Too many upvotes in a short time. Please try again in a minute.",
+      "voteFailed": "Couldn’t upvote. Please try again.",
       "copyLink": "Copy link",
-      "copied": "Copied",
       "copySuccess": "Link copied to clipboard.",
-      "copyFailed": "Couldn’t copy the link. Copy it directly from the address bar."
+      "copyFailed": "Couldn’t copy the link. Copy it directly from the address bar.",
+      "more": "More"
     },
     "compareButton": {
       "add": "Add to compare",
-      "remove": "Remove from compare",
-      "clear": "Clear comparison selection",
-      "cleared": "Comparison selection cleared. You can choose new services.",
-      "limit": "You can compare two services at a time. Remove an existing selection first.",
+      "limit": "You can compare two services at a time. Remove one from the comparison list below.",
       "storageError": "Could not save your comparison. Check your browser storage settings and try again.",
-      "viewCompare": "Compare selected services",
-      "compareWith": "Compare",
-      "compareWithLabel": "Compare {name} with this product"
-    },
-    "missing": {
-      "title": "Not added yet"
+      "compareWith": "Compare with this service",
+      "compareWithLabel": "Compare with this service: {name}",
+      "addNamed": "Add to compare: {name}"
     },
     "compareTray": {
       "label": "Comparison selection",
-      "selected": "{name} added (1/2)",
-      "hint": "Add one more product to open the comparison.",
-      "clear": "Empty comparison list"
-    }
+      "remove": "Remove {name} from compare",
+      "emptySlot": "Space for one more service to compare",
+      "compare": "Compare"
+    },
+    "links": "Service links",
+    "voteCount": {
+      "label": "{count, plural, one {# upvote} other {# upvotes}}",
+      "unknown": "Upvote count unknown",
+      "failed": "Upvote count unavailable.",
+      "retry": "Retry upvote count",
+      "retrying": "Loading upvotes…"
+    },
+    "rank": "Rank {rank}"
   },
   "Alternative": {
     "breadcrumb": {
@@ -293,89 +286,87 @@
     },
     "section": {
       "title": "Alternative Services",
-      "moreButton": "See all alternatives"
+      "moreButtonCount": "See all {count} alternatives"
     },
     "more": {
-      "title": "More alternative services",
-      "description": "These are accurate alternative services hand-picked by the Darun team."
+      "pageTitle": "Alternatives to {name}"
     },
     "list": {
-      "openComparison": "Compare with {name}",
-      "comparisonUnavailable": "Comparison links are unavailable.",
-      "browseMore": "Explore more services",
-      "reason": "Why we recommend it",
+      "reason": "Why we picked it",
       "difference": "How it differs",
       "feature": {
         "toggle": "{count, plural, one {See # feature} other {See # features}}"
-      }
+      },
+      "ariaLabel": "Alternative products",
+      "comparisonAriaLabel": "Alternative products comparison",
+      "comparisonUnavailable": "Comparison links are unavailable."
     },
     "empty": {
       "title": "No alternatives registered yet",
-      "description": "Explore similar categories.",
-      "button": "Browse Categories"
+      "description": "Find other services by name or category.",
+      "button": "Browse services"
     }
   },
   "Main": {
     "hero": {
-      "subDescription": "What each service does, its key features, who runs it, and what to use instead, with side-by-side comparisons.",
       "headline": "{count, plural, one {Compare features and alternatives for # service} other {Compare features and alternatives for # services}}",
       "headlineWithoutCount": "Compare features and alternatives across services"
-    },
-    "recentSection": {
-      "title": "Newly Added Services",
-      "description": "Explore the features of newly registered services."
     }
   },
   "recentArchive": {
     "weekOf": "Week of {date}",
     "loadMore": "Load older services",
     "loadingMore": "Loading older services…",
-    "loadMoreFailed": "Could not load older services."
+    "loadMoreFailed": "Could not load older services.",
+    "browseRanking": "View popular ranking"
   },
   "home": {
     "recent": {
       "title": "Recently Added",
-      "more": "View More",
+      "more": "View all",
       "empty": "No recently added services"
     },
     "category": {
       "title": "Categories",
-      "more": "See All",
+      "more": "View all",
       "empty": "Categories Coming Soon"
     },
     "trending": {
-      "title": "Top Picks",
-      "description": "Ranked using votes and publication recency.",
-      "more": "See All",
-      "empty": "Top Picks Coming Soon"
+      "title": "Popular ranking",
+      "more": "View all",
+      "empty": "No ranked services yet"
     },
     "magazine": {
       "title": "Magazine",
-      "description": "Explore noteworthy tech trends and in-depth analytical articles.",
-      "more": "See All"
+      "more": "View all"
     }
   },
   "Ranking": {
     "section": {
-      "title": "Top 30 Popular Services",
-      "description": "Ranked using votes and publication recency."
+      "title": "Popular ranking",
+      "description": "The top 30 services, ranked by upvotes and publication recency."
     },
     "empty": {
       "title": "No ranked services yet",
-      "description": "There are no services to display right now. Browse services to discover more.",
-      "button": "Explore Services"
+      "description": "Find other services by name or category.",
+      "button": "Browse services"
     },
     "recent": {
       "title": "Most Recommended in the Last 7 Days",
       "description": "Public services ranked by recommendations received in the past seven days.",
-      "link": "View the last 7 days",
-      "back": "View overall ranking",
+      "back": "View popular ranking",
       "period": "Period {period}",
       "votes": "{count, plural, one {# recommendation} other {# recommendations}}",
       "empty": "No public services received recommendations during this period.",
       "loading": "Loading recent rankings.",
       "error": "Could not load recent rankings.",
       "retry": "Retry"
+    },
+    "breadcrumb": "Popular ranking",
+    "view": {
+      "label": "Ranking period",
+      "overall": "Overall",
+      "recent": "Last 7 days"
     }
   },
   "Magazine": {
@@ -390,12 +381,13 @@
       "allMagazines": "All magazine articles",
       "subscribeRss": "Subscribe via RSS",
       "empty": "No articles have been published yet.",
-      "home": "Go to Home",
-      "search": "Search services",
       "emptyPage": "There are no articles on this page.",
       "pagination": "Magazine pages",
       "latest": "Back to latest articles",
-      "next": "Older articles"
+      "next": "Older articles",
+      "ranking": "View popular ranking",
+      "home": "Go to Home",
+      "search": "Search services"
     },
     "reading": {
       "background": "Explore unfamiliar concepts",
@@ -413,7 +405,7 @@
       "failed": "Could not load articles about this service.",
       "moreFailed": "Could not load older articles.",
       "retry": "Retry",
-      "more": "Show older articles",
+      "more": "Load older articles",
       "loading": "Loading"
     },
     "content": {
@@ -424,18 +416,13 @@
     },
     "info": {
       "badge": "Another Magazine",
-      "title": "Featured article",
+      "title": "Magazine article",
       "summary": "Explore noteworthy tech trends and in-depth analysis.",
       "details": "View service",
       "close": "Close",
       "sources": "References",
       "relatedBySource": "Other articles citing this source",
       "featuredProducts": "Services featured in this article"
-    },
-    "empty": {
-      "title": "No magazines registered yet",
-      "description": "Check out the popular services ranking.",
-      "cta": "View Ranking"
     }
   },
   "Compare": {
@@ -444,18 +431,35 @@
       "home": "Home",
       "compare": "Compare"
     },
-    "alternatives": {
-      "heading": "Other alternatives to {name}",
-      "unavailable": "Other comparison options are unavailable."
-    },
     "table": {
       "summary": "Overview",
       "company": "Company",
       "voteCount": "Upvotes",
       "tags": "Tags",
+      "featureComparisonUnavailable": "Feature comparison is unavailable.",
+      "features": "Features",
+      "otherFeatures": "Other features",
       "unconfirmedFeature": "Unconfirmed",
-      "featureComparisonUnavailable": "Feature comparison is unavailable."
-    }
+      "expand": "Show more",
+      "collapse": "Show less",
+      "show": "Show",
+      "hide": "Hide"
+    },
+    "column": {
+      "official": "Official site",
+      "officialLabel": "{name} official site (opens in a new tab)",
+      "switch": "Switch to another service",
+      "switchList": "Services to compare instead of {name}",
+      "unavailable": "Could not load the official sites, listed features, and other services to switch to.",
+      "detailsUnavailable": "Could not load the official sites and listed features."
+    },
+    "alternatives": {
+      "unavailable": "Other comparison options are unavailable."
+    },
+    "retry": "Try again",
+    "retrying": "Trying again",
+    "tableLabel": "{title} - Detailed comparison",
+    "heading": "Compare services"
   },
   "categoryDirectory": {
     "title": "All categories",
@@ -464,23 +468,79 @@
     "noMatch": "No categories match your search."
   },
   "category": {
-    "tagSubtitle": "Browse public services tagged {tag}.",
     "tagEmpty": "No services with this tag yet",
     "tagEmptyDescription": "There are no public services with this tag right now.",
     "empty": "No services in this category yet",
     "emptyDescription": "No services registered in this category yet.",
-    "browseAll": "Browse all services",
-    "discovery": {
-      "heading": "Discover one service at a time",
-      "start": "Show first service",
-      "next": "Next service",
-      "known": "I already know this one",
-      "restart": "Start over",
-      "retry": "Try again",
-      "loading": "Loading service…",
-      "empty": "There are no public services in this category right now.",
-      "complete": "You’ve seen all the services in this category.",
-      "error": "Could not load the next service."
+    "browseAll": "Browse services",
+    "tagLabel": "Tag",
+    "count": "{count, plural, one {# service} other {# services}}",
+    "loadingMore": "Loading…",
+    "loadMore": "Load more services",
+    "newlyPublished": "Newly published",
+    "shown": "{count, plural, one {# tool shown} other {# tools shown}}",
+    "loadMoreFailed": "Could not load more tools. Please try again."
+  },
+  "ResumeDiscovery": {
+    "history": {
+      "title": "Recently viewed",
+      "clear": "Clear history",
+      "remove": "Remove",
+      "removeLabel": "Remove {name} from history",
+      "failed": "Couldn’t load recently viewed services.",
+      "retry": "Retry"
+    },
+    "categories": {
+      "title": "Saved categories",
+      "remove": "Remove",
+      "removeLabel": "Remove {name} from saved categories"
+    },
+    "storageFailed": "Cannot access browsing history on this device.",
+    "savedCategory": {
+      "save": "Save category",
+      "markSeen": "Mark as seen",
+      "lastChecked": "Last checked {date}",
+      "unsave": "Remove category",
+      "failed": "Cannot access saved categories on this device."
+    }
+  },
+  "ErrorPage": {
+    "title": "Something went wrong",
+    "description": "An unexpected error occurred. Please try again in a moment.",
+    "searchTitle": "Error searching products",
+    "searchDescription": "An error occurred while loading search results. Please try again shortly."
+  },
+  "NotFound": {
+    "title": "Page Not Found",
+    "description": "The page you are looking for does not exist or has been moved.",
+    "ranking": "View popular ranking"
+  },
+  "About": {
+    "breadcrumb": "About",
+    "title": "About Darun and Editorial Policy",
+    "subtitle": "What Darun collects about each service and the rules it follows.",
+    "sections": {
+      "platform": {
+        "title": "About the Platform",
+        "description": "Darun helps you find software and web services for your work and compare them side by side. Each service page gathers what it does, its key features, its alternatives, and its official links."
+      },
+      "architecture": {
+        "title": "Information Architecture on Product Pages",
+        "description": "Each service page lists a summary, key features, an editorial introduction, the recommendation count, category tags, the operating company, alternatives, and links to the official site. Every alternative opens a side-by-side comparison on the same fields."
+      },
+      "neutrality": {
+        "title": "Editorial & Neutrality Policy",
+        "description": "Rankings and alternative lists are never changed in exchange for payments from advertisers or vendors. Rankings use the number of recommendations visitors give and when a service was listed. Summaries and descriptions drafted with generative AI are based on official sources."
+      },
+      "sources": {
+        "title": "Verification with Primary Sources",
+        "description": "Software specifications, pricing tiers, platform support, and terms of service evolve continuously. While Darun strives to maintain accurate and up-to-date data, users are strongly encouraged to verify critical specifications directly through the official primary links provided on each product page."
+      }
+    },
+    "contact": {
+      "title": "Operation and Feedback",
+      "description": "Darun is developed and maintained by the Croco project team. Send feature suggestions, data corrections, and feedback through the link below.",
+      "link": "Submit feedback"
     }
   }
 }

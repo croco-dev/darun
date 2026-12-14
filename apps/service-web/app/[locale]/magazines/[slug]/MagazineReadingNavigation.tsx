@@ -1,3 +1,4 @@
+import { focusRingClassName } from '@darun/ui';
 import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
@@ -36,7 +37,7 @@ const readingQuery = graphql(`
 
 type ArticleLink = { slug: string; title: string };
 
-const linkClassName = 'text-dark-900 underline underline-offset-4 [overflow-wrap:anywhere]';
+const linkClassName = `${focusRingClassName} rounded-sm text-foreground underline underline-offset-4 wrap-anywhere`;
 
 export async function MagazineReadingNavigation({ locale, slug }: { locale: 'ko' | 'en'; slug: string }) {
   const result = await getClient({ static: true })
@@ -58,17 +59,20 @@ export async function MagazineReadingNavigation({ locale, slug }: { locale: 'ko'
   return (
     <>
       {series && (
-        <nav aria-label={t('series')} className="min-w-0 border-t border-dark-150 pt-5">
-          <h2 className="text-lg font-semibold text-dark-900 [overflow-wrap:anywhere]">{series.name}</h2>
-          <p className="mt-1 text-sm text-dark-700">
+        <nav aria-label={t('series')} className="min-w-0 border-t border-border pt-5">
+          <h2 className="text-lg font-semibold text-foreground wrap-anywhere">{series.name}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
             {t('position', { position: series.position, total: series.total })}
           </p>
           <ul className="mt-3 grid gap-3 sm:grid-cols-3">
             {seriesLinks.map(({ label, article }) =>
               article ? (
-                <li key={label} className="min-w-0 rounded-card border border-dark-150 px-3 py-2">
-                  <Link href={articleHref(article)} className="block text-dark-900 [overflow-wrap:anywhere]">
-                    <span className="block text-sm text-dark-700">{label}</span>
+                <li key={label} className="min-w-0 rounded-card border border-border px-3 py-2">
+                  <Link
+                    href={articleHref(article)}
+                    className={`${focusRingClassName} block rounded-sm text-foreground wrap-anywhere`}
+                  >
+                    <span className="block text-sm text-muted-foreground">{label}</span>
                     <span className="font-medium underline underline-offset-4">{article.title}</span>
                   </Link>
                 </li>
@@ -78,8 +82,8 @@ export async function MagazineReadingNavigation({ locale, slug }: { locale: 'ko'
         </nav>
       )}
       {otherArticles.length > 0 && (
-        <section aria-labelledby="magazine-author-reading-title" className="min-w-0 border-t border-dark-150 pt-5">
-          <h2 id="magazine-author-reading-title" className="text-lg font-semibold text-dark-900">
+        <section aria-labelledby="magazine-author-reading-title" className="min-w-0 border-t border-border pt-5">
+          <h2 id="magazine-author-reading-title" className="text-lg font-semibold text-foreground">
             {t('authorArticles')}
           </h2>
           <ul className="mt-3 grid gap-3">

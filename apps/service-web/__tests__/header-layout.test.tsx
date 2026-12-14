@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import { NextIntlClientProvider } from 'next-intl';
+import type { ComponentProps } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import { Header } from '../../../libs/shared/ui-layout/src/libs/Header';
+import en from '../messages/en.json';
+import ko from '../messages/ko.json';
+
+vi.mock('@darun/utils-router', () => ({
+  Link: ({ href, ...props }: ComponentProps<'a'>) => <a href={href} {...props} />,
+  usePathname: () => '/ko/ranking',
+  useSearchParams: () => new URLSearchParams(),
+  useNavigate: () => vi.fn(),
+}));
+
+it.each([
+  ['ko', ko],
+  ['en', en],
+] as const)(
+  'shows the ranking menu and the submit link in the %s header without a sign-in control',
+  (locale, messages) => {
+    const markup = renderToStaticMarkup(
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <Header />
+      </NextIntlClientProvider>
+    );
+
+    expect(markup).toContain(messages.Layout.header.ranking);
+    expect(markup).toContain(messages.Layout.header.submit);
+    expect(markup).not.toMatch(/로그인|Sign in|Log in/i);
+  }
+);
+
+it('leaves the header search out on pages that open with their own search field', () => {
+  const render = (hideSearch: boolean) =>
+    renderToStaticMarkup(
+      <NextIntlClientProvider locale="ko" messages={ko}>
+        <Header hideSearch={hideSearch} />
+      </NextIntlClientProvider>
+    );
+
+  expect(render(false)).toContain('min-h-11');
+  expect(render(true)).not.toContain('min-h-11');
+  expect(render(true)).toContain(ko.Layout.header.ranking);
+});
+
+it.each([
+  ['ko', ko, '다른 홈'],
+  ['en', en, 'Darun home'],
+] as const)('names the %s logo link after the home page it opens', (locale, messages, name) => {
+  const markup = renderToStaticMarkup(
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <Header />
+    </NextIntlClientProvider>
+  );
+  const logoLink = new DOMParser().parseFromString(markup, 'text/html').querySelector('header a');
+
+  expect(logoLink?.getAttribute('aria-label')).toBe(name);
+  expect(logoLink?.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+});

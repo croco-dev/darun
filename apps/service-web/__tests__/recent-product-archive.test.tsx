@@ -11,6 +11,7 @@ vi.mock('@darun/products-shell', () => ({
   ProductCard: ({ product, href }: { product: { name: string }; href: string }) => <a href={href}>{product.name}</a>,
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('../i18n/navigation', () => ({ Link: 'a' }));
 
 const product = (id: string) => ({
   id,
@@ -61,5 +62,20 @@ it('preserves newer focus and rejects another activation of the finished cursor'
     root.unmount();
     container.remove();
     otherAction.remove();
+  }
+});
+
+it('offers the ranking when no service has been added yet', () => {
+  const container = document.createElement('main');
+  document.body.append(container);
+  const root = createRoot(container);
+
+  try {
+    flushSync(() => root.render(<RecentProductArchive initialPage={{ products: [], nextCursor: null }} locale="en" />));
+    expect(container.textContent).toContain('empty');
+    expect(container.querySelector('a[href="/ranking"]')?.textContent).toBe('browseRanking');
+  } finally {
+    flushSync(() => root.unmount());
+    container.remove();
   }
 });

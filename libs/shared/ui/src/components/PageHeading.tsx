@@ -26,6 +26,8 @@ export type PageHeadingProps = HTMLAttributes<HTMLDivElement> & {
   moreLink?: ReactNode;
   size?: VariantProps<typeof pageHeadingVariants>['size'];
   align?: VariantProps<typeof pageHeadingVariants>['align'];
+  /** `inverse` sets light text for a heading placed on a dark image or surface. */
+  tone?: 'default' | 'inverse';
 };
 
 export function PageHeading({
@@ -34,9 +36,11 @@ export function PageHeading({
   moreLink,
   size,
   align = 'left',
+  tone = 'default',
   className,
   ...props
 }: PageHeadingProps) {
+  const inverse = tone === 'inverse';
   const isCentered = align === 'center';
   const isSmall = size === 'sm';
   return (
@@ -49,7 +53,8 @@ export function PageHeading({
       >
         <h1
           className={cn(
-            'min-w-0 break-words [word-break:keep-all] font-bold leading-tight tracking-tight text-foreground',
+            'min-w-0 break-words [word-break:keep-all] font-bold leading-tight tracking-tight',
+            inverse ? 'text-white' : 'text-foreground',
             isSmall ? 'text-2xl sm:text-3xl' : 'text-2xl sm:text-3xl md:text-4xl'
           )}
         >
@@ -62,7 +67,8 @@ export function PageHeading({
       {subtitle && (
         <p
           className={cn(
-            'max-w-2xl break-words [word-break:keep-all] text-base leading-relaxed text-muted-foreground',
+            'max-w-2xl break-words [word-break:keep-all] text-base leading-relaxed',
+            inverse ? 'text-white/85' : 'text-muted-foreground',
             isCentered && 'mx-auto'
           )}
         >

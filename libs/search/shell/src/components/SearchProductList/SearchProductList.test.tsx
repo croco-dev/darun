@@ -70,6 +70,13 @@ vi.mock('next-intl', () => ({
     if (key === 'list.empty.description') {
       return '다른 검색어를 입력하거나 아래 추천 항목을 확인해 보세요.';
     }
+    // Vote badges read their label from ProductDetail.voteCount.
+    if (key === 'label') {
+      return `추천 ${values?.count}`;
+    }
+    if (key === 'retry') {
+      return '추천 수 다시 조회';
+    }
     return key;
   },
 }));

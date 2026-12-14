@@ -1,18 +1,37 @@
 import { gql } from '@apollo/client';
-import { ProductVoteCount, compareProductHref, getLocalizedTag } from '@darun/products-shell';
-import { Breadcrumb, Chip, ContentArea, LogoImage, PageHeading } from '@darun/ui';
+import { compareProductHref, getLocalizedTag } from '@darun/products-shell';
+import {
+  ArrowLeftRight,
+  Breadcrumb,
+  Chip,
+  cn,
+  ContentArea,
+  DisclosureMenu,
+  disclosureMenuItemClassName,
+  EmptyState,
+  ExternalLink,
+  focusRingClassName,
+  LogoImage,
+  PageHeading,
+} from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { cache, Suspense } from 'react';
+import { cache, Suspense, use } from 'react';
 import { comparisonFeatureRows, type FeatureComparison } from '../../../../../lib/compare/featureRows';
-import { readComparisonAlternatives } from '../../../../../lib/compare/readComparisonAlternatives';
+import {
+  readComparisonAlternatives,
+  type ComparisonAlternative,
+} from '../../../../../lib/compare/readComparisonAlternatives';
+import { readComparisonColumn, type ComparisonColumn } from '../../../../../lib/compare/readComparisonColumn';
 import { readComparisonFeatures } from '../../../../../lib/compare/readComparisonFeatures';
 import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
 import { getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale } from '../../../../../lib/seo/url';
 import { getClient } from '../../../../getServerClient';
+import { RefreshPageButton } from '../../../RefreshPageButton';
+import { CompareRow } from './CompareRow';
 import { FeatureComparisonAnchor } from './FeatureComparisonAnchor';
 
 const productsQuery = gql`
@@ -131,7 +150,12 @@ export default async function ComparePage({ params }: Props) {
   const { product1, product2 } = data;
   const locale = normalizeLocale(resolvedParams.locale);
   const client = getClient({ static: true });
-  const alternatives = readComparisonAlternatives(client, product1.slug, locale);
+  // Column details stream in after the table so a slow read never holds back the base comparison.
+  const firstColumn = readComparisonColumn(client, product1.slug, locale);
+  const secondColumn = readComparisonColumn(client, product2.slug, locale);
+  const bothColumns = Promise.all([firstColumn, secondColumn]);
+  const firstAlternatives = readComparisonAlternatives(client, product1.slug, locale);
+  const secondAlternatives = readComparisonAlternatives(client, product2.slug, locale);
   const [firstFeatures, secondFeatures] = await readComparisonFeatures(
     client,
     resolvedParams.slug1,
@@ -140,42 +164,72 @@ export default async function ComparePage({ params }: Props) {
   );
   const featureRows = comparisonFeatureRows(firstFeatures, secondFeatures);
   const productColumns = [
-    { id: 'compare-product-1', product: product1 },
-    { id: 'compare-product-2', product: product2 },
+    {
+      id: 'compare-product-1',
+      product: product1,
+      column: firstColumn,
+      alternatives: firstAlternatives,
+      switchHref: (slug: string) => compareProductHref(locale, slug, product2.slug),
+    },
+    {
+      id: 'compare-product-2',
+      product: product2,
+      column: secondColumn,
+      alternatives: secondAlternatives,
+      switchHref: (slug: string) => compareProductHref(locale, product1.slug, slug),
+    },
   ] as const;
-  const t = await getTranslations({
-    locale,
-    namespace: 'Compare',
-  });
+  const columnIds = [productColumns[0].id, productColumns[1].id] as const;
+  const criterionFeatureIds = new Set(
+    featureRows?.flatMap(row => [...row.left, ...row.right].map(feature => feature.id))
+  );
+  const [t, voteCountText] = await Promise.all([
+    getTranslations({ locale, namespace: 'Compare' }),
+    getTranslations({ locale, namespace: 'ProductDetail.voteCount' }),
+  ]);
   const compareTitle = t('title', {
     name1: product1.name,
     name2: product2.name,
   });
   const comparisonHeadingId = 'comparison-heading';
-  const isKo = locale === 'ko';
+  // A criterion row lists only features linked to it, so an empty side means unlinked, not missing.
+  const unconfirmedFeature = t('table.unconfirmedFeature');
+  // Decisions start from features; overview, upvotes and company follow, and the dense tag row stays folded.
   // Rows where neither product has a value carry no comparison, so they are left out.
-  const rows: Array<{ field: string; label: string; values: readonly [React.ReactNode, React.ReactNode] }> = [
-    { field: 'summary', label: t('table.summary'), values: [product1.summary, product2.summary] },
+  const trailingRows: Array<{
+    field: string;
+    label: string;
+    values: readonly [React.ReactNode, React.ReactNode];
+    fold?: 'clamp' | 'hidden';
+  }> = [
+    {
+      field: 'summary',
+      label: t('table.summary'),
+      values: [product1.summary, product2.summary],
+      fold: [product1.summary, product2.summary].some(isLongText) ? 'clamp' : undefined,
+    },
+    {
+      field: 'vote-count',
+      label: t('table.voteCount'),
+      values: [
+        renderVoteCount(product1.voteCount, product2.voteCount, locale, voteCountText('unknown')),
+        renderVoteCount(product2.voteCount, product1.voteCount, locale, voteCountText('unknown')),
+      ],
+    },
     {
       field: 'company',
       label: t('table.company'),
       values: [product1.ownedCompany?.name, product2.ownedCompany?.name],
     },
     {
-      field: 'vote-count',
-      label: t('table.voteCount'),
-      values: [
-        <ProductVoteCount slug={product1.slug} count={product1.voteCount} />,
-        <ProductVoteCount slug={product2.slug} count={product2.voteCount} />,
-      ],
-    },
-    {
       field: 'tags',
       label: t('table.tags'),
       values: [renderTags(product1.tags, locale), renderTags(product2.tags, locale)],
+      fold: 'hidden',
     },
   ];
-  const visibleRows = rows.filter(row => row.values.some(Boolean));
+  const visibleRows = trailingRows.filter(row => row.values.some(Boolean));
+  const excludedIds = [product1.id, product2.id];
 
   return (
     <Layout>
@@ -183,7 +237,7 @@ export default async function ComparePage({ params }: Props) {
         <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
           <Breadcrumb
             data-testid="breadcrumb-compare"
-            ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
+            locale={locale}
             items={[
               {
                 label: t('breadcrumb.home'),
@@ -198,42 +252,36 @@ export default async function ComparePage({ params }: Props) {
           <PageHeading
             id={comparisonHeadingId}
             tabIndex={-1}
-            role="group"
-            aria-label={compareTitle}
             className="scroll-mt-36 md:scroll-mt-24"
-            title={compareTitle}
+            title={t('heading')}
           />
-
-          <Suspense fallback={null}>
-            <ComparisonAlternatives
-              pending={alternatives}
-              first={product1}
-              currentPartnerId={product2.id}
-              locale={locale}
-            />
-          </Suspense>
 
           <table
             role="table"
-            aria-label={isKo ? `${compareTitle} - 상세 비교표` : `${compareTitle} - Detailed comparison`}
-            className="block w-full overflow-hidden rounded-card-xl border border-border bg-background shadow-card"
+            aria-label={t('tableLabel', { title: compareTitle })}
+            className="block w-full rounded-card-xl border border-border bg-background shadow-card"
           >
-            {/* Keep explicit roles because the stacked layout overrides native table display. */}
-            <thead role="rowgroup" className="block border-b border-border bg-muted p-3.5 sm:p-4 md:p-5">
+            {/* Keep explicit roles because the grid layout overrides native table display. */}
+            {/* The header stays in view while the rows scroll, so each column keeps its service name. */}
+            <thead
+              role="rowgroup"
+              className="sticky top-0 z-20 block rounded-t-card-xl border-b border-border bg-muted p-3 sm:p-4 md:top-[69px] md:p-5"
+            >
               <tr role="row" className="grid grid-cols-2">
                 <td role="cell" className="sr-only" />
-                {productColumns.map(({ id, product }) => (
+                {productColumns.map(({ id, product, column, alternatives, switchHref }) => (
                   <th
                     key={id}
                     id={id}
                     role="columnheader"
                     scope="col"
+                    aria-labelledby={`${id}-name`}
                     data-testid="compare-column"
-                    className="min-w-0 text-left nth-2:border-r nth-2:border-border nth-2:pr-3 last:pl-3 sm:nth-2:pr-4 sm:last:pl-4 md:nth-2:pr-5 md:last:pl-5"
+                    className="min-w-0 text-left nth-2:border-r nth-2:border-border nth-2:pr-3 last:pl-3 md:nth-2:pr-5 md:last:pl-5"
                   >
                     <Link
                       href={`/${locale}/products/${encodeURIComponent(product.slug)}`}
-                      className="group flex min-h-10 min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 sm:gap-3"
+                      className={`${focusRingClassName} group flex min-h-10 min-w-0 items-center gap-2 rounded-xl sm:gap-3`}
                     >
                       <LogoImage
                         src={product.logoUrl ?? undefined}
@@ -242,151 +290,246 @@ export default async function ComparePage({ params }: Props) {
                         aria-hidden="true"
                         width={48}
                         height={48}
-                        className="h-10 w-10 shrink-0 rounded-xl border border-border bg-background object-contain p-1 shadow-2xs sm:h-12 sm:w-12"
+                        className="h-9 w-9 shrink-0 rounded-xl border border-border bg-background object-contain p-1 shadow-2xs sm:h-12 sm:w-12"
                       />
-                      <span className="line-clamp-2 text-sm font-bold text-foreground break-words [word-break:keep-all] group-hover:underline sm:text-base">
+                      <span
+                        id={`${id}-name`}
+                        className="line-clamp-2 text-sm font-bold break-words break-keep text-foreground group-hover:underline sm:text-base"
+                      >
                         {product.name}
                       </span>
                     </Link>
+                    {/* Each action streams on its own, so a slow candidate lookup never holds back the official link. */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs font-medium text-muted-foreground empty:hidden sm:text-sm">
+                      <Suspense fallback={null}>
+                        <OfficialSiteLink
+                          pending={column}
+                          label={t('column.official')}
+                          accessibleLabel={t('column.officialLabel', { name: product.name })}
+                        />
+                      </Suspense>
+                      <Suspense fallback={null}>
+                        <SwitchPartnerMenu
+                          pending={alternatives}
+                          excludedIds={excludedIds}
+                          switchHref={switchHref}
+                          label={t('column.switch')}
+                          listLabel={t('column.switchList', { name: product.name })}
+                        />
+                      </Suspense>
+                    </div>
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody role="rowgroup" className="block">
+              {featureRows === null ? (
+                <tr role="row" className="block border-b border-border p-4 md:p-5">
+                  <td role="cell" className="block">
+                    <EmptyState
+                      tone="error"
+                      title={t('table.featureComparisonUnavailable')}
+                      action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+                    />
+                  </td>
+                </tr>
+              ) : (
+                featureRows.map(row => (
+                  <CompareRow
+                    key={row.criterionId}
+                    field={`feature-${row.criterionId}`}
+                    label={row.label}
+                    description={row.definition}
+                    columnIds={columnIds}
+                    values={[
+                      renderComparedFeatures(row.left, unconfirmedFeature),
+                      renderComparedFeatures(row.right, unconfirmedFeature),
+                    ]}
+                  />
+                ))
+              )}
+              <Suspense fallback={null}>
+                <RegisteredFeaturesRow
+                  pending={bothColumns}
+                  shownFeatureIds={criterionFeatureIds}
+                  label={t(featureRows?.length ? 'table.otherFeatures' : 'table.features')}
+                  columnIds={columnIds}
+                />
+              </Suspense>
               {visibleRows.map(row => (
                 <CompareRow
                   key={row.field}
                   field={row.field}
                   label={row.label}
-                  columns={productColumns}
+                  columnIds={columnIds}
                   values={row.values}
-                />
-              ))}
-              {featureRows?.map(row => (
-                <CompareRow
-                  key={row.criterionId}
-                  field={`feature-${row.criterionId}`}
-                  label={row.label}
-                  description={row.definition}
-                  columns={productColumns}
-                  values={[
-                    renderComparedFeatures(row.left, t('table.unconfirmedFeature')),
-                    renderComparedFeatures(row.right, t('table.unconfirmedFeature')),
-                  ]}
+                  fold={
+                    row.fold && {
+                      mode: row.fold,
+                      openLabel: t(row.fold === 'clamp' ? 'table.expand' : 'table.show'),
+                      closeLabel: t(row.fold === 'clamp' ? 'table.collapse' : 'table.hide'),
+                    }
+                  }
                 />
               ))}
             </tbody>
           </table>
           <FeatureComparisonAnchor key={`${product1.id}:${product2.id}`} fallbackId={comparisonHeadingId} />
-          {featureRows === null && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t('table.featureComparisonUnavailable')}
-            </p>
-          )}
+          <Suspense fallback={null}>
+            <ColumnStatus
+              columns={bothColumns}
+              alternatives={Promise.all([firstAlternatives, secondAlternatives])}
+              messages={{
+                all: t('column.unavailable'),
+                details: t('column.detailsUnavailable'),
+                alternatives: t('alternatives.unavailable'),
+              }}
+            />
+          </Suspense>
         </ContentArea>
       </main>
     </Layout>
   );
 }
 
-async function ComparisonAlternatives({
-  pending,
-  first,
-  currentPartnerId,
-  locale,
-}: Readonly<{
-  pending: ReturnType<typeof readComparisonAlternatives>;
-  first: Pick<ProductData, 'id' | 'name' | 'slug'>;
-  currentPartnerId: string;
-  locale: string;
-}>) {
-  const alternatives = await pending;
-  const choices = alternatives?.filter(({ id }) => id !== first.id && id !== currentPartnerId);
-  if (choices?.length === 0) return null;
+// A summary longer than this wraps past three lines in a half-width mobile column.
+const LONG_TEXT_LENGTH = 90;
 
-  const t = await getTranslations({ locale, namespace: 'Compare.alternatives' });
-  if (!choices) {
-    return <output className="block text-sm text-dark-600">{t('unavailable')}</output>;
-  }
+function isLongText(text: string | null | undefined) {
+  return (text?.length ?? 0) > LONG_TEXT_LENGTH;
+}
+
+function OfficialSiteLink({
+  pending,
+  label,
+  accessibleLabel,
+}: Readonly<{ pending: Promise<ComparisonColumn | null>; label: string; accessibleLabel: string }>) {
+  const officialUrl = use(pending)?.officialUrl;
+  if (!officialUrl) return null;
 
   return (
-    <section
-      aria-labelledby="compare-alternatives"
-      className="rounded-card-lg border border-dark-150 bg-surface-100/70 px-4 py-3 sm:px-5"
+    <a
+      href={officialUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={accessibleLabel}
+      className={cn(columnActionClassName, 'underline underline-offset-4')}
     >
-      <h2 id="compare-alternatives" className="text-sm font-semibold text-foreground">
-        {t('heading', { name: first.name })}
-      </h2>
-      <ul className="mt-1 flex flex-wrap gap-x-4">
+      {label}
+      <ExternalLink size={12} aria-hidden="true" className="shrink-0" />
+    </a>
+  );
+}
+
+function SwitchPartnerMenu({
+  pending,
+  excludedIds,
+  switchHref,
+  label,
+  listLabel,
+}: Readonly<{
+  pending: Promise<ComparisonAlternative[] | null>;
+  excludedIds: readonly string[];
+  switchHref: (slug: string) => string;
+  label: string;
+  listLabel: string;
+}>) {
+  const choices = use(pending)?.filter(({ id }) => !excludedIds.includes(id)) ?? [];
+  if (choices.length === 0) return null;
+
+  return (
+    // A floating list keeps the sticky header and both columns in place while choosing.
+    <DisclosureMenu
+      sheetOnMobile
+      align="start"
+      sheetTitle={listLabel}
+      triggerClassName={columnActionClassName}
+      trigger={
+        <>
+          <ArrowLeftRight size={12} aria-hidden="true" className="shrink-0" />
+          {label}
+        </>
+      }
+    >
+      <ul aria-label={listLabel} className="flex flex-col gap-0.5">
         {choices.map(alternative => (
-          <li key={alternative.id} className="max-w-full">
+          <li key={alternative.id}>
             <Link
-              href={compareProductHref(locale, first.slug, alternative.slug)}
+              href={switchHref(alternative.slug)}
               prefetch={false}
-              className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-dark-900 underline underline-offset-4 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2"
+              className={cn(disclosureMenuItemClassName, 'items-start')}
             >
-              {alternative.name}
+              <LogoImage
+                src={alternative.logoUrl ?? undefined}
+                fallbackSrc="/images/default-product-icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={32}
+                height={32}
+                className="mt-0.5 h-8 w-8 shrink-0 rounded-lg border border-border bg-background object-contain p-0.5"
+              />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-semibold text-foreground wrap-anywhere">{alternative.name}</span>
+                {alternative.summary && (
+                  <span className="line-clamp-1 text-xs font-normal text-muted-foreground">{alternative.summary}</span>
+                )}
+              </span>
             </Link>
           </li>
         ))}
       </ul>
-    </section>
+    </DisclosureMenu>
   );
 }
 
-function CompareRow({
-  field,
+// Registered features that no comparison criterion already shows, so products without criteria still compare.
+function RegisteredFeaturesRow({
+  pending,
+  shownFeatureIds,
   label,
-  description,
-  columns,
-  values,
-}: {
-  field: string;
+  columnIds,
+}: Readonly<{
+  pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
+  shownFeatureIds: ReadonlySet<string>;
   label: string;
-  description?: string;
-  columns: readonly { id: string; product: { name: string } }[];
-  values: readonly [React.ReactNode, React.ReactNode];
-}) {
-  const rowHeaderId = `compare-field-${field}`;
+  columnIds: readonly [string, string];
+}>) {
+  const [first, second] = use(pending);
+  // With one side unknown, an empty cell would read as a missing feature.
+  if (!first || !second) return null;
+  const [left, right] = [first, second].map(column =>
+    column.features.filter(feature => !shownFeatureIds.has(feature.id))
+  );
+  if (left.length === 0 && right.length === 0) return null;
+
   return (
-    <tr
-      role="row"
-      className="grid grid-cols-1 gap-y-2 border-b border-border p-4 last:border-b-0 md:grid-cols-2 md:p-5"
-    >
-      <th
-        id={rowHeaderId}
-        tabIndex={field.startsWith('feature-') ? -1 : undefined}
-        role="rowheader"
-        scope="row"
-        className="scroll-mt-36 break-words text-left text-xs font-bold tracking-tight text-muted-foreground [word-break:keep-all] target:text-foreground md:col-span-2 md:scroll-mt-24"
-      >
-        {label}
-        {description && <span className="mt-1 block font-normal [overflow-wrap:anywhere]">{description}</span>}
-      </th>
-      {columns.map(({ id, product: { name } }, index) => (
-        <td
-          key={id}
-          role="cell"
-          headers={`${rowHeaderId} ${id}`}
-          className="min-w-0 nth-2:md:border-r nth-2:md:border-border nth-2:md:pr-5 last:mt-1 last:border-t last:border-border last:pt-2.5 md:last:mt-0 md:last:border-t-0 md:last:pt-0 md:last:pl-5"
-        >
-          <span
-            aria-hidden="true"
-            className="mb-1.5 block w-fit max-w-full truncate rounded-md border border-border bg-muted px-2 py-0.5 text-2xs font-semibold text-muted-foreground select-none md:hidden"
-          >
-            {name}
-          </span>
-          <div
-            className="text-sm leading-relaxed text-foreground [overflow-wrap:anywhere] [word-break:keep-all]"
-            data-testid={`compare-row-${field}-${index + 1}`}
-          >
-            {values[index] || <span className="text-muted-foreground">—</span>}
-          </div>
-        </td>
-      ))}
-    </tr>
+    <CompareRow
+      field="registered-features"
+      label={label}
+      columnIds={columnIds}
+      values={[renderRegisteredFeatures(left), renderRegisteredFeatures(right)]}
+    />
   );
 }
+
+function ColumnStatus({
+  columns,
+  alternatives,
+  messages,
+}: Readonly<{
+  columns: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
+  alternatives: Promise<[ComparisonAlternative[] | null, ComparisonAlternative[] | null]>;
+  messages: { all: string; details: string; alternatives: string };
+}>) {
+  const detailsFailed = use(columns).includes(null);
+  const alternativesFailed = use(alternatives).includes(null);
+  if (!detailsFailed && !alternativesFailed) return null;
+  const message =
+    detailsFailed && alternativesFailed ? messages.all : detailsFailed ? messages.details : messages.alternatives;
+  return <EmptyState tone="error" title={message} />;
+}
+
+const columnActionClassName = `${focusRingClassName} inline-flex min-h-10 items-center gap-1 rounded-md hover:text-foreground pointer-fine:min-h-0`;
 
 function renderTags(tags: ProductData['tags'] | undefined, locale: string) {
   if (!tags?.length) return null;
@@ -409,9 +552,29 @@ function renderComparedFeatures(features: FeatureComparison['features'], unconfi
       {features.map(feature => (
         <li key={feature.id}>
           <strong className="font-semibold">{feature.name}</strong>
-          {feature.summary && <p>{feature.summary}</p>}
+          {feature.summary && <p className="text-muted-foreground">{feature.summary}</p>}
         </li>
       ))}
     </ul>
+  );
+}
+
+function renderRegisteredFeatures(features: FeatureComparison['features']) {
+  return features.length > 0 ? renderComparedFeatures(features, '') : null;
+}
+
+// An unread count is shown as unknown, not zero; only two known counts are ranked, so the larger one is bold.
+function renderVoteCount(count: number | null, other: number | null, locale: string, unknownLabel: string) {
+  if (count === null) {
+    return (
+      <span role="img" aria-label={unknownLabel} title={unknownLabel} className="text-muted-foreground">
+        —
+      </span>
+    );
+  }
+  return (
+    <span className={cn('tabular-nums', other !== null && count > other && 'font-bold')}>
+      {count.toLocaleString(locale)}
+    </span>
   );
 }

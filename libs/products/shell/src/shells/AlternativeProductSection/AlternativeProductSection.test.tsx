@@ -15,15 +15,17 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const featureOperation = 'ProductWithFeaturesOnProductAlternativeList';
 const messages = {
   Alternative: {
-    more: { title: 'Alternatives', description: 'Compare similar services' },
+    more: { title: 'Alternatives' },
     empty: {
       title: 'No alternatives',
       description: 'Explore the catalog',
       button: 'Search',
     },
-    list: { feature: { title: 'Key features' }, browseMore: 'Browse more', reason: 'Reason', difference: 'Difference' },
+    list: { feature: { title: 'Key features' }, reason: 'Reason', difference: 'Difference' },
   },
-  ProductDetail: { compareButton: { add: 'Add to comparison' } },
+  ProductDetail: {
+    compareButton: { add: 'Add to comparison', compareWith: 'Compare', compareWithLabel: 'Compare {name}' },
+  },
 };
 
 it.each([

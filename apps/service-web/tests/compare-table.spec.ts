@@ -1,13 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test.use({ isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
 
+// Column headers also hold the official link and the switch menu, so compare their accessible names.
+async function expectColumns(page: Page, names: readonly string[]) {
+  const columns = page.getByRole('columnheader');
+  await expect(columns).toHaveCount(names.length);
+  for (const [index, name] of names.entries()) await expect(columns.nth(index)).toHaveAccessibleName(name);
+}
+
 const productNames = ['Figma E2E', 'Collaboration and Project Planning Workspace for Distributed Product Teams'];
 
-for (const [locale, title, rowNames, retryName] of [
-  // Company is left out because neither fixture product has one.
-  ['ko', '상세 비교표', ['설명', '추천 수', '태그'], '추천 수 다시 조회'],
-  ['en', 'Detailed comparison', ['Overview', 'Upvotes', 'Tags'], 'Retry vote count'],
+for (const [locale, title, rowNames] of [
+  // Features come first. Company is left out because neither fixture product has one.
+  ['ko', '상세 비교표', ['기능', '설명', '추천 수', '태그']],
+  ['en', 'Detailed comparison', ['Features', 'Overview', 'Upvotes', 'Tags']],
 ] as const) {
   for (const width of [390, 1280]) {
     test(`${locale} comparison exposes both headers and retains keyboard controls at ${width}px`, async ({
@@ -33,14 +40,16 @@ for (const [locale, title, rowNames, retryName] of [
       for (const [i, name] of productNames.entries()) {
         await expect(columns.nth(i)).toHaveAccessibleName(name);
       }
-      await expect(table.getByRole('rowheader')).toHaveText([...rowNames]);
+      const rowHeaders = table.getByRole('rowheader');
+      await expect(rowHeaders).toHaveCount(rowNames.length);
+      for (const [i, name] of rowNames.entries()) await expect(rowHeaders.nth(i)).toHaveAccessibleName(name);
       const columnIds = await columns.evaluateAll(headers => headers.map(header => header.id));
 
       for (const name of rowNames) {
         const rowHeader = page.getByRole('rowheader', { name, exact: true });
         const rowHeaderId = await rowHeader.getAttribute('id');
         expect(rowHeaderId).toBeTruthy();
-        const cells = table.getByRole('row').filter({ has: rowHeader }).getByRole('cell');
+        const cells = table.getByRole('row').filter({ has: rowHeader }).locator('[role="cell"]');
         await expect(cells).toHaveCount(2);
         for (const [i, columnId] of columnIds.entries()) {
           expect(columnId).toBeTruthy();
@@ -53,14 +62,15 @@ for (const [locale, title, rowNames, retryName] of [
       expect(productHeader && firstRowHeader).toBeTruthy();
       expect(productHeader!.y + productHeader!.height).toBeLessThanOrEqual(firstRowHeader!.y);
 
-      const summary = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[0] }) });
+      const summary = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[1] }) });
       const summaries = summary.getByRole('cell');
       await expect(summaries.nth(0)).toContainText('Native touch scrolling fixture');
       await expect(summaries.nth(1)).toContainText('Overview of a shared workspace');
       const [first, second] = await Promise.all([summaries.nth(0).boundingBox(), summaries.nth(1).boundingBox()]);
       expect(first && second).toBeTruthy();
-      if (width === 390) expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height);
-      else expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width);
+      // Both services stay side by side at every width; the column position tells them apart.
+      expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width);
+      expect(Math.abs(second!.y - first!.y)).toBeLessThan(2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       expect(await table.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(
         await table.evaluate(element => element.clientWidth)
@@ -72,16 +82,26 @@ for (const [locale, title, rowNames, retryName] of [
       });
 
       await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-      const votes = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[1] }) });
-      const retryCell = votes.getByRole('cell').nth(1);
-      const retry = retryCell.getByRole('button', { name: retryName });
-      await retry.focus();
-      await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Tab');
-      await expect(retry).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(retryCell).toContainText('17');
-      await expect(retry).toHaveCount(0);
+      const votes = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[2] }) });
+      // Vote counts are plain numbers; a count the API could not read shows as unknown instead of zero.
+      await expect(votes.getByRole('cell').nth(0)).toHaveText('0');
+      await expect(votes.getByRole('cell').nth(1)).toHaveText('—');
+      await expect(votes.getByRole('cell').nth(1).getByRole('img')).toHaveAccessibleName(
+        locale === 'ko' ? '추천 수 알 수 없음' : 'Upvote count unknown'
+      );
+
+      // The folded tag row opens from its own button and keeps the column headers in view while scrolling.
+      const tags = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[3] }) });
+      const tagToggle = tags.getByRole('button');
+      await expect(tagToggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(tags.locator('[role="cell"]').first()).toBeHidden();
+      await tagToggle.press('Enter');
+      await expect(tagToggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(tags.getByRole('cell').first()).toBeVisible();
+      await tags.scrollIntoViewIfNeeded();
+      await page.mouse.wheel(0, 400);
+      await expect.poll(async () => (await columns.first().boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(0);
+      await expect(columns.first()).toBeInViewport();
 
       const link = page.getByRole('link', { name: /Figma E2E/ });
       await link.focus();
@@ -151,8 +171,11 @@ for (const badSide of ['legacy-compare', 'unavailable-compare', 'stalled-compare
     });
     const path = `/en/compare/linked-editor/${badSide}`;
     await page.goto(path);
-    await expect(page.getByRole('table', { name: /Detailed comparison/ }).getByRole('rowheader')).toHaveCount(3);
-    await expect(page.getByRole('status').filter({ hasText: 'Feature comparison is unavailable.' })).toBeVisible();
+    // The registered feature row needs both sides; the legacy API cannot list them.
+    await expect(page.getByRole('table', { name: /Detailed comparison/ }).getByRole('rowheader')).toHaveCount(
+      badSide === 'legacy-compare' ? 3 : 4
+    );
+    await expect(page.getByRole('alert').filter({ hasText: 'Feature comparison is unavailable.' })).toBeVisible();
     const markdown = await request.get(`${path}.md`);
     expect(markdown.ok()).toBe(true);
     const text = await markdown.text();
@@ -170,9 +193,23 @@ test.describe('Pinned comparison partner', () => {
     expect(result.ok()).toBe(true);
   });
 
-  for (const [locale, width, compareLink, otherCompareLink, heading] of [
-    ['ko', 390, 'Linked Workspace 비교표 보기', 'Recent Fixture 비교표 보기', 'Linked Editor의 다른 비교 상대'],
-    ['en', 1280, 'Compare with Linked Workspace', 'Compare with Recent Fixture', 'Other alternatives to Linked Editor'],
+  for (const [locale, width, compareLink, otherCompareLink, switchLabel, choicesLabel] of [
+    [
+      'ko',
+      390,
+      '이 서비스와 비교: Linked Workspace',
+      '이 서비스와 비교: Recent Fixture',
+      '다른 서비스로 바꾸기',
+      'Linked Workspace 대신 비교할 서비스',
+    ],
+    [
+      'en',
+      1280,
+      'Compare with this service: Linked Workspace',
+      'Compare with this service: Recent Fixture',
+      'Switch to another service',
+      'Services to compare instead of Linked Workspace',
+    ],
   ] as const) {
     test(`changes only the comparison partner in ${locale} at ${width}px`, async ({ page, context }, info) => {
       await page.setViewportSize({ width, height: 900 });
@@ -198,6 +235,7 @@ test.describe('Pinned comparison partner', () => {
       await expect(card.locator('dt')).toHaveCount(0);
       const candidateName = card.getByRole('heading', { name: 'Recent Fixture', exact: true });
       expect((await candidateName.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+      // Compare Fixture shares no comparison criterion with Linked Editor, so its card has no compare link.
       await expect(page.locator('a[href$="/compare/linked-editor/compare-fixture"]')).toHaveCount(0);
       await startComparison.scrollIntoViewIfNeeded();
       const screenshotStyle = 'nextjs-portal, .firebase-emulator-warning { visibility: hidden }';
@@ -207,24 +245,27 @@ test.describe('Pinned comparison partner', () => {
       const firstPair = `/${locale}/compare/linked-editor/linked-workspace`;
       const nextPair = `/${locale}/compare/linked-editor/recent-fixture`;
       await expect(page).toHaveURL(new RegExp(`${firstPair}$`));
-      const choices = page.getByRole('region', { name: heading, exact: true });
-      const next = choices.getByRole('link', { name: 'Recent Fixture', exact: true });
+      // The second column offers its own alternatives, leaving out both services already compared.
+      await page.getByRole('columnheader').nth(1).getByText(switchLabel, { exact: true }).click();
+      const choices = page.getByRole('list', { name: choicesLabel, exact: true });
+      // Each candidate shows its logo and a one-line summary next to its name.
+      const next = choices.getByRole('link', { name: /^Recent Fixture/ });
       await expect(choices.getByRole('link')).toHaveCount(1);
       await expect(next).toHaveAttribute('href', nextPair);
       await next.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath('comparison-options.png'), style: screenshotStyle });
       await next.press('Enter');
       await expect(page).toHaveURL(new RegExp(`${nextPair}$`));
-      await expect(page.getByRole('columnheader')).toHaveText(['Linked Editor', 'Recent Fixture']);
+      await expectColumns(page, ['Linked Editor', 'Recent Fixture']);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
       const shared = await context.newPage();
       await shared.goto(page.url());
-      await expect(shared.getByRole('columnheader')).toHaveText(['Linked Editor', 'Recent Fixture']);
+      await expectColumns(shared, ['Linked Editor', 'Recent Fixture']);
       await shared.close();
       await page.goBack();
       await expect(page).toHaveURL(new RegExp(`${firstPair}$`));
-      await expect(page.getByRole('columnheader')).toHaveText(['Linked Editor', 'Linked Workspace']);
+      await expectColumns(page, ['Linked Editor', 'Linked Workspace']);
       expect(errors).toEqual([]);
     });
   }
@@ -236,7 +277,9 @@ test('retains the current comparison while candidate lookup is pending and unava
     return ['localhost', '127.0.0.1'].includes(url.hostname) ? route.continue() : route.fulfill({ status: 204 });
   });
   await page.goto('/en/compare/legacy-compare/linked-editor', { waitUntil: 'commit' });
-  const unavailable = page.getByRole('status').filter({ hasText: 'Other comparison options are unavailable.' });
+  const unavailable = page
+    .getByRole('alert')
+    .filter({ hasText: 'Could not load the official sites, listed features, and other services to switch to.' });
   const columns = page.getByRole('columnheader');
   await expect(columns).toHaveCount(2);
   await expect(columns.nth(0)).toHaveAccessibleName(productNames[1]);

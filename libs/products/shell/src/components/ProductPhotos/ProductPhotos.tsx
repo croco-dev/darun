@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, cn, EmptyState, Maximize2 } from '@darun/ui';
+import { Button, cn, EmptyState, focusRingClassName, Maximize2 } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import Image from 'next/image';
@@ -50,7 +50,7 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
                   setState('recovered');
                 }
               }}
-              className="mx-auto h-56 w-auto rounded-xl border border-dark-150/90 bg-white object-contain p-1 shadow-2xs transition-all duration-200 hover:border-dark-300 hover:shadow-md cursor-zoom-in sm:h-64"
+              className="mx-auto h-56 w-auto rounded-xl border border-border bg-background object-contain p-1 shadow-2xs transition-all duration-200 hover:border-border-strong hover:shadow-md cursor-zoom-in sm:h-64"
             />
           </Zoom>
           <div className="pointer-events-none select-none absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-lg bg-dark-900/70 text-white opacity-80 backdrop-blur-sm transition-opacity duration-200 sm:opacity-0 group-hover:opacity-100">
@@ -109,7 +109,7 @@ function ProductPhotosContent({ photos }: ProductPhotosViewProps) {
         role="region"
         aria-label={t('photo.title')}
         tabIndex={0}
-        className="flex w-full gap-3.5 overflow-x-auto px-0.5 pb-2 scrollbar-hide snap-x snap-mandatory scroll-smooth scroll-pl-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+        className={`${focusRingClassName} flex w-full gap-3.5 overflow-x-auto px-0.5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x snap-mandatory scroll-smooth scroll-pl-1 rounded-xl`}
       >
         {photos.map(photo => (
           <ProductPhotoItem key={photo.imageUrl} photo={photo} />

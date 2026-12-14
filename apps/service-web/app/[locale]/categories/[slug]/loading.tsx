@@ -1,7 +1,7 @@
 'use client';
 
 import { ProductCardSkeleton } from '@darun/products-shell';
-import { ChevronRight, SectionWrapper, Skeleton } from '@darun/ui';
+import { Breadcrumb, SectionWrapper, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
 
@@ -16,13 +16,15 @@ export default function Loading() {
         aria-live="polite"
         aria-label={t('loading')}
       >
-        <SectionWrapper background="transparent" spacing="md">
+        <SectionWrapper background="transparent" spacing="none" className="py-8 sm:py-12">
           <div className="flex flex-col gap-6 md:gap-8">
-            <div className="flex items-center gap-1.5" aria-hidden="true">
-              <Skeleton className="h-4 w-8 rounded-md" />
-              <ChevronRight size={12} className="shrink-0 text-dark-400 stroke-[2.25] select-none" />
-              <Skeleton className="h-4 w-20 rounded-md" />
-            </div>
+            <Breadcrumb
+              aria-hidden="true"
+              items={[
+                { label: <Skeleton className="h-4 w-8 rounded-md" /> },
+                { label: <Skeleton className="h-4 w-20 rounded-md" /> },
+              ]}
+            />
 
             <div className="flex items-start gap-4 sm:gap-5">
               <Skeleton className="h-12 w-12 shrink-0 rounded-2xl sm:h-14 sm:w-14" />

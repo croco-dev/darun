@@ -1,9 +1,10 @@
 'use client';
 
 import { ProductSectionSkeleton } from '@darun/products-shell';
-import { ChevronRight, ContentArea, Skeleton } from '@darun/ui';
+import { Breadcrumb, ContentArea, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
+import type { ComponentProps } from 'react';
 
 export default function Loading() {
   const t = useTranslations('Common');
@@ -13,16 +14,14 @@ export default function Loading() {
     <Layout>
       <main className="flex w-full flex-col" aria-busy="true" aria-live="polite" aria-label={loadingText}>
         <div className="border-b border-border bg-background">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 -z-0 h-96 w-96 -translate-x-1/2 rounded-full bg-gradient-to-tr from-brown-100/30 via-surface-200/40 to-transparent blur-3xl motion-reduce:hidden"
-          />
           <ContentArea className="flex flex-col gap-4 pt-5 pb-6 sm:gap-5 sm:pt-6 sm:pb-7 md:pt-8 md:pb-8">
-            <div className="flex items-center gap-1.5" aria-hidden="true">
-              <Skeleton className="h-4 w-10 rounded-md" />
-              <ChevronRight size={12} className="shrink-0 text-dark-400 stroke-[2.25] select-none" />
-              <Skeleton className="h-4 w-28 rounded-md" />
-            </div>
+            <Breadcrumb
+              aria-hidden="true"
+              items={[
+                { label: <Skeleton className="h-4 w-10 rounded-md" /> },
+                { label: <Skeleton className="h-4 w-28 rounded-md" /> },
+              ]}
+            />
 
             <div
               data-testid="skel-product-hero"
@@ -52,7 +51,7 @@ export default function Loading() {
           </ContentArea>
         </div>
 
-        <div className="relative border-y border-dark-150/80 bg-white/90 backdrop-blur-md">
+        <div className="relative border-y border-border bg-background/90 backdrop-blur-md">
           <ContentArea>
             <div className="flex gap-1 sm:gap-1.5 overflow-hidden px-1 py-2">
               <Skeleton className="h-11 sm:h-9 w-20 rounded-full" />
@@ -68,14 +67,16 @@ export default function Loading() {
           id="detail-content"
           className="flex flex-col gap-10 pt-6 pb-16 sm:gap-12 md:gap-14 md:pt-8 md:pb-24"
         >
+          <SectionSkeleton testId="skel-product-feature" titleWidth="w-24" kind="features" />
+          <SectionSkeleton testId="skel-product-alternatives" titleWidth="w-28" kind="alternatives" />
           <div data-testid="skel-product-desc" className="flex flex-col gap-4 md:gap-5">
             <Skeleton className="h-7 w-28 rounded-lg" />
-            <div className="rounded-card-lg border border-dark-150 bg-white p-5 shadow-card sm:p-6 md:p-8">
+            <div className="rounded-card-lg border border-border bg-background p-5 shadow-card sm:p-6 md:p-8">
               <div className="flex flex-col gap-3">
                 <Skeleton className="h-4 w-full rounded" />
                 <Skeleton className="h-4 w-11/12 rounded" />
                 <Skeleton className="h-4 w-4/5 rounded" />
-                <div className="my-3 flex flex-col gap-2 rounded-xl border border-dark-100 bg-surface-50 p-4">
+                <div className="my-3 flex flex-col gap-2 rounded-xl border border-border bg-muted p-4">
                   <Skeleton className="h-4 w-1/3 rounded" />
                   <Skeleton className="h-3.5 w-3/4 rounded" />
                 </div>
@@ -84,21 +85,27 @@ export default function Loading() {
             </div>
           </div>
 
-          {(
-            [
-              ['skel-product-image', 'w-24', 'photos'],
-              ['skel-product-feature', 'w-24', 'features'],
-              ['skel-product-alternatives', 'w-28', 'alternatives'],
-              ['skel-product-company', 'w-24', 'company'],
-            ] as const
-          ).map(([testId, titleWidth, kind]) => (
-            <div key={kind} data-testid={testId} className="flex flex-col gap-4 md:gap-5">
-              <Skeleton className={`h-7 ${titleWidth} rounded-lg`} />
-              <ProductSectionSkeleton kind={kind} />
-            </div>
-          ))}
+          <SectionSkeleton testId="skel-product-image" titleWidth="w-24" kind="photos" />
+          <SectionSkeleton testId="skel-product-company" titleWidth="w-24" kind="company" />
         </ContentArea>
       </main>
     </Layout>
+  );
+}
+
+function SectionSkeleton({
+  testId,
+  titleWidth,
+  kind,
+}: {
+  testId: string;
+  titleWidth: string;
+  kind: ComponentProps<typeof ProductSectionSkeleton>['kind'];
+}) {
+  return (
+    <div data-testid={testId} className="flex flex-col gap-4 md:gap-5">
+      <Skeleton className={`h-7 ${titleWidth} rounded-lg`} />
+      <ProductSectionSkeleton kind={kind} />
+    </div>
   );
 }

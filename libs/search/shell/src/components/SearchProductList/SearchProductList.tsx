@@ -9,7 +9,7 @@ import {
   CompactTrendingPreviewForSearchProductListDocument,
   SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
-import { Button, canOptimizeImage, Search } from '@darun/ui';
+import { Button, canOptimizeImage, cn, focusRingClassName, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -100,7 +100,7 @@ const SearchProductListContent = bind(useSearchProductList, ({ products, query }
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span role="status" aria-live="polite" className="text-sm text-dark-700">
+        <span role="status" aria-live="polite" className="text-sm text-muted-foreground">
           {t('list.resultCount', { count: products.length })}
         </span>
         <Button
@@ -127,14 +127,14 @@ const SearchProductListContent = bind(useSearchProductList, ({ products, query }
             source="search"
           >
             {product.match && (
-              <p className="mt-3 text-xs leading-relaxed break-words text-dark-700">
-                <span className="font-semibold text-dark-900">{t(`list.matchField.${product.match.field}`)}</span>
+              <p className="mt-3 text-xs leading-relaxed break-words text-muted-foreground">
+                <span className="font-semibold text-foreground">{t(`list.matchField.${product.match.field}`)}</span>
                 {' · '}
                 {product.match.excerpt}
               </p>
             )}
             {showScreens && (
-              <div className="relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-100 text-center">
+              <div className="relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-lg border border-border bg-muted text-center">
                 {product.coverScreenshot?.imageUrl ? (
                   <Image
                     src={product.coverScreenshot.imageUrl}
@@ -145,7 +145,7 @@ const SearchProductListContent = bind(useSearchProductList, ({ products, query }
                     unoptimized={!canOptimizeImage(product.coverScreenshot.imageUrl)}
                   />
                 ) : (
-                  <span className="px-2 text-xs text-dark-700">{t('list.noCoverScreenshot')}</span>
+                  <span className="px-2 text-xs text-muted-foreground">{t('list.noCoverScreenshot')}</span>
                 )}
               </div>
             )}
@@ -184,15 +184,15 @@ function EmptySearchResults({ query }: { query: string }) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col items-center justify-center gap-3 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-dark-150 bg-surface-100 text-dark-700 shadow-2xs">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
           <Search size={22} className="shrink-0 stroke-[2]" aria-hidden="true" />
         </div>
         <div className="flex max-w-full flex-col gap-1.5">
-          <p className="text-xl font-bold leading-tight text-dark-900 break-words [word-break:keep-all] sm:text-2xl">
+          <p className="text-xl font-bold leading-tight text-foreground break-words break-keep sm:text-2xl">
             {getNoResultsMessage()}
           </p>
           <div>
-            <p className="text-sm text-dark-600 break-words [word-break:keep-all] sm:text-base">
+            <p className="text-sm text-muted-foreground break-words break-keep sm:text-base">
               {t('list.empty.description')}
             </p>
             {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
@@ -202,13 +202,13 @@ function EmptySearchResults({ query }: { query: string }) {
 
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
-          <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">
+          <p className="text-sm font-semibold text-foreground break-words break-keep">
             {t('list.empty.popularQueries')}
           </p>
           <div
             data-testid="search-empty-popular-queries"
             tabIndex={0}
-            className="flex gap-2 overflow-x-auto px-1 py-1.5 scrollbar-hide scroll-smooth scroll-pl-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60"
+            className="flex gap-2 overflow-x-auto px-1 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth scroll-pl-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             role="group"
             aria-label={t('list.empty.popularQueries')}
           >
@@ -219,11 +219,12 @@ function EmptySearchResults({ query }: { query: string }) {
                 {...trackShortcutActivation(() =>
                   track(AnalyticsEvents.EMPTY_SEARCH_STRIPE_CLICKED, { queryText: popularQuery })
                 )}
-                className="group inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center gap-1.5 rounded-full border border-dark-150 bg-white px-3.5 py-1.5 text-xs font-semibold text-dark-700 shadow-2xs transition-all duration-150 ease-out motion-reduce:transform-none hover:border-dark-300 hover:bg-surface-100 hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+                className={cn(
+                  focusRingClassName,
+                  'inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground shadow-2xs transition-all duration-150 ease-out motion-reduce:transform-none hover:border-border-strong hover:bg-muted hover:text-foreground'
+                )}
               >
-                <span aria-hidden="true" className="text-dark-400 transition-colors group-hover:text-dark-600">
-                  #
-                </span>
+                <Search size={14} aria-hidden="true" className="shrink-0" />
                 <span className="whitespace-nowrap">{popularQuery}</span>
               </Link>
             ))}
@@ -231,9 +232,7 @@ function EmptySearchResults({ query }: { query: string }) {
         </div>
 
         <div className="flex flex-col gap-3">
-          <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">
-            {t('list.empty.categories')}
-          </p>
+          <p className="text-sm font-semibold text-foreground break-words break-keep">{t('list.empty.categories')}</p>
           <div
             data-testid="search-empty-categories"
             className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
@@ -259,7 +258,10 @@ function EmptySearchResults({ query }: { query: string }) {
                       source: 'empty-grid',
                     })
                   )}
-                  className="flex min-h-11 items-center rounded-xl border border-border bg-background px-4 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                  className={cn(
+                    focusRingClassName,
+                    'flex min-h-11 items-center rounded-xl border border-border bg-background px-4 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none'
+                  )}
                 >
                   <span className="truncate">{locale === 'ko' ? category.labelKo : category.labelEn}</span>
                 </Link>
@@ -268,9 +270,7 @@ function EmptySearchResults({ query }: { query: string }) {
         </div>
 
         <div className="flex flex-col gap-3">
-          <p className="text-sm font-semibold text-dark-900 break-words [word-break:keep-all]">
-            {t('list.empty.trending')}
-          </p>
+          <p className="text-sm font-semibold text-foreground break-words break-keep">{t('list.empty.trending')}</p>
           <div
             data-testid="search-empty-trending"
             aria-busy={trendingQuery.loading}
@@ -328,11 +328,12 @@ function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
         <Link
           href={`/${locale}/search/product?query=${encodeURIComponent(match.name)}`}
           prefetch={false}
-          className="mt-3 inline-flex min-h-11 max-w-full items-center justify-center rounded-xl border border-dark-150 bg-white px-4 py-2 text-sm font-semibold break-words text-dark-900 shadow-button transition-colors hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 focus-visible:ring-offset-2"
+          className={cn(
+            focusRingClassName,
+            'mt-3 inline-flex min-h-11 max-w-full items-center justify-center rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold break-words text-foreground shadow-button transition-colors hover:border-border-strong hover:bg-muted'
+          )}
         >
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            {t('list.empty.keyboardCorrection', { query: match.name })}
-          </span>
+          <span className="min-w-0 wrap-anywhere">{t('list.empty.keyboardCorrection', { query: match.name })}</span>
         </Link>
       )}
     </div>
@@ -353,14 +354,14 @@ function SuggestionStatus({
   const t = useTranslations('Search');
   const retrying = useRef(false);
   if (loading) {
-    return <output className="col-span-full text-sm text-dark-600">{t('list.empty.loading')}</output>;
+    return <output className="col-span-full text-sm text-muted-foreground">{t('list.empty.loading')}</output>;
   }
   if (!errorMessage) {
-    return emptyMessage ? <p className="col-span-full text-sm text-dark-600">{emptyMessage}</p> : null;
+    return emptyMessage ? <p className="col-span-full text-sm text-muted-foreground">{emptyMessage}</p> : null;
   }
   return (
     <div className="col-span-full flex flex-col items-start gap-2">
-      <p role="alert" className="text-sm text-dark-600">
+      <p role="alert" className="text-sm text-muted-foreground">
         {errorMessage}
       </p>
       <Button

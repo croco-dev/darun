@@ -113,6 +113,24 @@ describe('RankedProductList', () => {
     expect(items[1]?.textContent).toBe('Figma');
   });
 
+  it('추천 0인 순위 카드는 추천 수를 숨긴다', () => {
+    vi.mocked(useRankedProductList).mockReturnValue({
+      products: [mockProducts[0], { ...mockProducts[1], voteCount: 0 }],
+      locale: 'ko',
+    });
+    act(() => {
+      root?.render(
+        <ApolloProvider client={new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() })}>
+          <RankedProductList />
+        </ApolloProvider>
+      );
+    });
+
+    expect([...container.querySelectorAll('[data-testid="vote-count"]')].map(badge => badge.textContent)).toEqual([
+      '100',
+    ]);
+  });
+
   it('각 상품 링크가 /{locale}/products/{slug}?from=trending 경로를 가진다', () => {
     act(() => {
       root?.render(

@@ -1,6 +1,6 @@
 'use client';
 
-import { ContentArea, Skeleton } from '@darun/ui';
+import { Breadcrumb, ContentArea, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
 
@@ -15,6 +15,13 @@ export default function Loading() {
         aria-busy="true"
         aria-label={t('loading')}
       >
+        <Breadcrumb
+          aria-hidden="true"
+          items={[
+            { label: <Skeleton className="h-4 w-8 rounded-md" /> },
+            { label: <Skeleton className="h-4 w-16 rounded-md" /> },
+          ]}
+        />
         <Skeleton className="h-8 w-40 rounded-lg sm:h-9" />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
           {Array.from({ length: 6 }).map((_, i) => (

@@ -2,6 +2,7 @@
 
 import { gql, NetworkStatus } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
+import { buttonVariants, cn, EmptyState, focusRingClassName, SectionHeader } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -28,8 +29,11 @@ gql`
 `;
 
 const pageSize = 6;
-const buttonClass =
-  'self-start rounded-lg border border-dark-200 px-4 py-2 text-sm font-semibold focus-visible:outline-2';
+// Native buttons keep the retry focus bookkeeping simple; they take the shared secondary button look.
+const buttonClass = cn(
+  buttonVariants({ variant: 'shadow', color: 'secondary' }),
+  'self-start min-h-10 pointer-fine:min-h-0'
+);
 
 export function ProductMagazineSection({ productId, locale }: Readonly<{ productId: string; locale: PublicLocale }>) {
   const t = useTranslations('Magazine.relatedToProduct');
@@ -88,9 +92,7 @@ export function ProductMagazineSection({ productId, locale }: Readonly<{ product
 
   return (
     <section aria-labelledby="product-related-magazines" className="flex flex-col gap-4">
-      <h2 id="product-related-magazines" className="text-xl font-bold tracking-tight text-dark-900">
-        {t('title')}
-      </h2>
+      <SectionHeader id="product-related-magazines" title={t('title')} />
       {edges.length > 0 && (
         <ul ref={list} className="grid gap-3 sm:grid-cols-2">
           {edges.map(({ node }) => (
@@ -98,10 +100,10 @@ export function ProductMagazineSection({ productId, locale }: Readonly<{ product
               <Link
                 href={publicPath(locale, magazineArticlePath(node.slug))}
                 prefetch={false}
-                className="flex h-full flex-col gap-1 rounded-xl border border-dark-150 bg-white p-4 break-words hover:border-dark-400 focus-visible:outline-2"
+                className={`${focusRingClassName} flex h-full flex-col gap-1 rounded-card border border-border bg-background p-4 break-words hover:border-border-strong`}
               >
-                <span className="font-semibold text-dark-900">{node.title}</span>
-                {node.summary && <span className="text-sm text-dark-700">{node.summary}</span>}
+                <span className="font-semibold text-foreground">{node.title}</span>
+                {node.summary && <span className="text-sm text-muted-foreground">{node.summary}</span>}
               </Link>
             </li>
           ))}
@@ -109,7 +111,8 @@ export function ProductMagazineSection({ productId, locale }: Readonly<{ product
       )}
       {(error && !edges.length) || retrying ? (
         <>
-          {error && <output className="text-sm text-dark-700">{t('failed')}</output>}
+          {/* The retry button stays outside the message so it keeps focus when the message clears during a retry. */}
+          {error && <EmptyState tone="error" title={t('failed')} />}
           <button
             type="button"
             aria-disabled={retrying}
@@ -129,7 +132,7 @@ export function ProductMagazineSection({ productId, locale }: Readonly<{ product
         </>
       ) : (
         <>
-          {moreFailed && <output className="text-sm text-dark-700">{t('moreFailed')}</output>}
+          {moreFailed && <EmptyState tone="error" title={t('moreFailed')} />}
           {cursor && (
             <button
               type="button"

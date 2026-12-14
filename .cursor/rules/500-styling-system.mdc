@@ -41,10 +41,13 @@ alwaysApply: false
 | 버튼 | `Button` (`variant`: base·contained·text·shadow, `color`: primary·secondary·danger, `size`: sm·md·lg) |
 | 칩·상태 배지 | `Chip` (`color`: filledGray·filledDark·outlineGray·success·warning·danger·info) |
 | 로딩 자리 | `Skeleton` (`tone`: light·dark) |
-| 빈 상태 | `EmptyState` (`title`, `description`, `icon`, `action`, `size`: sm·md·inline — 페이지 안 섹션의 한 줄 빈 상태는 `inline`) |
+| 빈 상태 | `EmptyState` (`title`, `description`, `icon`, `action`, `size`: sm·md·inline — 페이지 안 섹션의 한 줄 빈 상태는 `inline`, `titleAs`: h2·h3·p — 제목 요소를 주변 heading 단계에 맞춘다) |
+| 불러오기 실패 | `EmptyState tone="error"` — 테두리 있는 패널 하나에 메시지와 재시도(`action`)를 한 줄로 두고, 메시지는 `role="alert"`로 알린다 |
 | 대화상자 | `Dialog` |
 | 알림 | `Toast` |
-| 제목 | `PageHeading`(h1), `SectionHeader`(h2) |
+| 제목 | `PageHeading`(h1, `tone`: default·inverse — 어두운 이미지·면 위에서는 `inverse`), `SectionHeader`(h2) |
+| 떠 있는 메뉴 | `DisclosureMenu` — 링크·버튼 목록을 버튼 아래(모바일은 `sheetOnMobile`로 하단 시트)에 띄운다. 항목은 `disclosureMenuItemClassName` |
+| 링크로 고르는 칩 | `LinkChipGroup` (`variant`: chips·segmented) — 선택을 주소에 남기는 필터·보기 전환 |
 | 레이아웃 | `ContentArea`, `SectionWrapper`, `Breadcrumb` |
 | 아이콘 | `@darun/ui`에서 다시 export한 lucide 아이콘 |
 
@@ -63,6 +66,7 @@ alwaysApply: false
 - 카드 radius는 `rounded-card`(16px)·`rounded-card-lg`(20px), 그림자는 `shadow-card`·`shadow-card-hover`·`shadow-button`·`shadow-elevated`를 씁니다.
 - 터치 대상은 터치 화면에서 최소 40px 높이를 확보합니다. 화면 너비(`sm:`·`md:`)가 아니라 포인터 종류로 정해 `min-h-10 pointer-fine:min-h-0`을 쓰고, 마우스 화면에서만 줄입니다. `Button`은 호출부가 `min-h-`·`h-`·`size-`를 직접 주지 않으면 이 하한을 스스로 붙입니다.
 - 애니메이션에는 `motion-reduce:` 대체를 함께 둡니다.
+- 화면 아래에 고정되는 요소(아래부터 비교 트레이 → 토스트 → 맨 위로 버튼)는 `useBottomDockLayer`로 쌓아 서로 가리지 않게 합니다.
 
 ## 컴포넌트 작성 패턴 (@darun/ui)
 

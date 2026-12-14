@@ -9,20 +9,35 @@ const comparableProductAlternatives = gql`
           id
           name
           slug
+          logoUrl
+          summary
         }
       }
     }
   }
 `;
 
+export type ComparisonAlternative = {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl: string | null;
+  summary: string | null;
+};
+
 type ComparableProductAlternativesData = {
   productBySlug: {
     comparableAlternativeIds: string[];
-    alternativeDetails: { product: { id: string; name: string; slug: string } }[];
+    alternativeDetails: { product: ComparisonAlternative }[];
   } | null;
 };
 
-export async function readComparisonAlternatives(client: ApolloClient, slug: string, locale: string) {
+// Admin-picked alternatives that share a comparison criterion with the service, so every candidate has rows to compare.
+export async function readComparisonAlternatives(
+  client: ApolloClient,
+  slug: string,
+  locale: string
+): Promise<ComparisonAlternative[] | null> {
   try {
     const { data } = await client.query<ComparableProductAlternativesData>({
       query: comparableProductAlternatives,

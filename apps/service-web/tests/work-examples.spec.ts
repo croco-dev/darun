@@ -89,7 +89,7 @@ test('도구가 비공개로 바뀌면 관련 링크를 제거하고 확인 실�
   };
   const title = page.getByRole('heading', { name: 'Meteor’s archived public roadmap' });
   const otherTitle = page.getByRole('heading', { name: 'GitHub public product roadmap' });
-  const failure = page.getByRole('status').filter({ hasText: 'Could not load the work examples.' });
+  const failure = page.getByRole('alert').filter({ hasText: 'Could not load the work examples.' });
   try {
     await scenario('count-positive');
     await page.goto('/en/work-examples');

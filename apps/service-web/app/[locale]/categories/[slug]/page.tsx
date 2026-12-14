@@ -4,7 +4,6 @@ import { JsonLd } from '../../../../lib/seo/json-ld';
 import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { requireCategory } from '../../../getCategory';
-import { CategoryDiscovery } from './CategoryDiscovery';
 import { SavedCategoryResults } from './SavedCategoryResults';
 
 type Props = {
@@ -99,9 +98,7 @@ export default async function CategoryPage({ params }: Props) {
           slug={slug}
           labelKo={category.labelKo}
           labelEn={category.labelEn}
-        >
-          <CategoryDiscovery slug={slug} />
-        </SavedCategoryResults>
+        />
       </main>
     </Layout>
   );

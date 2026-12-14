@@ -1,5 +1,5 @@
 import { cn } from '@darun/ui';
-import { useLocale } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
 type RankBadgeProps = {
   rank: number;
@@ -12,11 +12,11 @@ const sizeStyles = {
 } as const;
 
 export const RankBadge = ({ rank, size = 'sm' }: RankBadgeProps) => {
-  const locale = useLocale();
+  const t = useTranslations('ProductDetail');
   return (
     <span
       role="img"
-      aria-label={locale === 'en' ? `Rank ${rank}` : `${rank}위`}
+      aria-label={t('rank', { rank })}
       className={cn(
         'shrink-0 select-none text-right font-semibold tabular-nums',
         sizeStyles[size],

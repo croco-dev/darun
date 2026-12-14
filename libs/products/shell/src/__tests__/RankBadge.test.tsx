@@ -9,9 +9,19 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let currentLocale = 'ko';
 
-vi.mock('next-intl', () => ({
-  useLocale: () => currentLocale,
-}));
+vi.mock('next-intl', async () => {
+  const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+  const { testMessages } = await import('./testMessages');
+  return {
+    useLocale: () => currentLocale,
+    useTranslations: (namespace: 'ProductDetail') =>
+      createTranslator({
+        locale: currentLocale,
+        messages: testMessages[currentLocale as 'ko' | 'en'],
+        namespace,
+      }),
+  };
+});
 
 describe('RankBadge', () => {
   let root: Root | undefined;
