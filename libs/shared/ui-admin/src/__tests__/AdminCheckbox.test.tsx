@@ -11,7 +11,7 @@ describe('AdminCheckbox', () => {
     render(<AdminCheckbox label="동의합니다" />);
 
     const checkbox = screen.getByRole('checkbox');
-    const label = screen.getByText('동의합니다');
+    const label = screen.getByText('동의합니다').closest('label')!;
 
     expect(checkbox.id).toBeTruthy();
     expect(label.getAttribute('for')).toBe(checkbox.id);
@@ -26,7 +26,7 @@ describe('AdminCheckbox', () => {
     render(<AdminCheckbox id="custom-checkbox-id" label="사용자 정의 ID" />);
 
     const checkbox = screen.getByRole('checkbox');
-    const label = screen.getByText('사용자 정의 ID');
+    const label = screen.getByText('사용자 정의 ID').closest('label')!;
 
     expect(checkbox.id).toBe('custom-checkbox-id');
     expect(label.getAttribute('for')).toBe('custom-checkbox-id');
@@ -36,10 +36,21 @@ describe('AdminCheckbox', () => {
     render(<AdminCheckbox label="비활성화 체크박스" disabled />);
 
     const checkbox = screen.getByRole('checkbox');
-    const label = screen.getByText('비활성화 체크박스');
+    const text = screen.getByText('비활성화 체크박스');
 
     expect((checkbox as HTMLInputElement).disabled).toBe(true);
-    expect(label.className).toContain('cursor-not-allowed');
-    expect(label.className).toContain('opacity-50');
+    expect(text.closest('label')!.className).toContain('cursor-not-allowed');
+    expect(text.className).toContain('opacity-50');
+  });
+
+  it('makes the whole 40px touch row the label, so tapping beside the text toggles the box', () => {
+    render(<AdminCheckbox label="공개" />);
+
+    const checkbox = screen.getByRole('checkbox', { name: '공개' }) as HTMLInputElement;
+    const row = checkbox.closest('label')!;
+
+    expect(row.className).toContain('min-h-10');
+    fireEvent.click(row);
+    expect(checkbox.checked).toBe(true);
   });
 });

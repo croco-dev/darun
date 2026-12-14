@@ -61,7 +61,7 @@ alwaysApply: false
 - 간격과 크기는 Tailwind 스케일(`p-4`, `gap-3`, `w-64`)을 씁니다. `w-[247px]`, `text-[15px]` 같은 임의값은 스케일로 표현할 수 없을 때만 씁니다.
 - 글자 크기는 `text-2xs`(11px)부터 `text-5xl`까지입니다. 본문 정보에는 `text-xs`(12px) 이상을 씁니다.
 - 카드 radius는 `rounded-card`(16px)·`rounded-card-lg`(20px), 그림자는 `shadow-card`·`shadow-card-hover`·`shadow-button`·`shadow-elevated`를 씁니다.
-- 터치 대상은 모바일에서 최소 40px 높이를 확보합니다.
+- 터치 대상은 터치 화면에서 최소 40px 높이를 확보합니다. 화면 너비(`sm:`·`md:`)가 아니라 포인터 종류로 정해 `min-h-10 pointer-fine:min-h-0`을 쓰고, 마우스 화면에서만 줄입니다. `Button`은 호출부가 `min-h-`·`h-`·`size-`를 직접 주지 않으면 이 하한을 스스로 붙입니다.
 - 애니메이션에는 `motion-reduce:` 대체를 함께 둡니다.
 
 ## 컴포넌트 작성 패턴 (@darun/ui)

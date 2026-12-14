@@ -15,19 +15,9 @@ export type BreadcrumbProps = HTMLAttributes<HTMLElement> & {
   testId?: string;
   ariaLabel?: string;
   locale?: string;
-  /** Raises links to a 40px hit area on touch devices without changing pointer layouts. */
-  touchTarget?: boolean;
 };
 
-export function Breadcrumb({
-  items,
-  testId,
-  ariaLabel,
-  locale,
-  touchTarget = false,
-  className,
-  ...props
-}: BreadcrumbProps) {
+export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...props }: BreadcrumbProps) {
   const resolvedTestId = testId ?? (props as { 'data-testid'?: string })['data-testid'];
   const defaultAriaLabel = locale === 'ko' ? '탐색 경로' : 'Breadcrumb';
 
@@ -51,10 +41,8 @@ export function Breadcrumb({
                 <Link
                   href={item.href}
                   className={cn(
-                    'inline-flex min-h-[28px] items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
-                    focusRingClassName,
-                    // Touch targets keep 40px at every width; only a fine pointer may shrink them.
-                    touchTarget ? 'min-h-10 pointer-fine:min-h-0' : 'sm:min-h-0'
+                    'inline-flex min-h-10 pointer-fine:min-h-0 items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
+                    focusRingClassName
                   )}
                   {...(currentAria && {
                     'aria-current': currentAria,

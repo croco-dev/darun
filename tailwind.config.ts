@@ -216,7 +216,7 @@ const config: Config = {
       },
       animation: {
         shimmer: 'shimmer 2s linear infinite',
-        'fade-in-up': 'fade-in-up 0.3s ease-out-expo forwards',
+        'fade-in-up': 'fade-in-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards',
         'fade-out-down': 'fade-out-down 0.25s ease-out forwards',
       },
     },

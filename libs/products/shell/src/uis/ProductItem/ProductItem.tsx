@@ -177,7 +177,7 @@ export const ProductItem = ({
               <Link
                 key={tag.id}
                 href={tag.href}
-                className="shrink-0 rounded-md hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className="inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center rounded-md hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"
               >
                 <Chip variant="square" color="filledGray">
                   {getLocalizedTag(tag.name, locale)}

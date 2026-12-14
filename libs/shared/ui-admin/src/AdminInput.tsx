@@ -12,7 +12,7 @@ export const AdminInput = forwardRef<HTMLInputElement, AdminInputProps>(({ id, c
     <input
       ref={ref}
       id={inputId}
-      className={cn(`${adminInputBaseClasses} placeholder:text-muted-foreground/70`, className)}
+      className={cn(`${adminInputBaseClasses} placeholder:text-muted-foreground`, className)}
       {...props}
     />
   );
@@ -29,7 +29,7 @@ export const AdminTextarea = forwardRef<HTMLTextAreaElement, AdminTextareaProps>
     <textarea
       ref={ref}
       id={textareaId}
-      className={cn(`${adminInputBaseClasses} placeholder:text-muted-foreground/70`, className)}
+      className={cn(`${adminInputBaseClasses} placeholder:text-muted-foreground`, className)}
       {...props}
     />
   );

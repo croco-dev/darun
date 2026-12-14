@@ -17,7 +17,6 @@ export const RankedProductSection = ({ recent = false }: { recent?: boolean }) =
     <SectionWrapper background="transparent" spacing="md">
       <div className="flex flex-col gap-5 sm:gap-6 md:gap-8">
         <Breadcrumb
-          touchTarget
           data-testid="breadcrumb-ranking"
           ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
           items={[
@@ -36,7 +35,7 @@ export const RankedProductSection = ({ recent = false }: { recent?: boolean }) =
         />
         <Link
           href={recent ? rankingHref : `${rankingHref}/recent`}
-          className="w-fit rounded-md text-sm font-semibold text-dark-800 underline underline-offset-4 hover:text-dark-950 focus-visible:outline-2 focus-visible:outline-offset-4"
+          className="inline-flex min-h-10 pointer-fine:min-h-0 w-fit items-center rounded-md text-sm font-semibold text-foreground underline underline-offset-4 hover:text-dark-950 focus-visible:outline-2 focus-visible:outline-offset-4"
         >
           {recent ? t('recent.back') : t('recent.link')}
         </Link>
