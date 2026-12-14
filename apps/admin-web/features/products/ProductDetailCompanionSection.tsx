@@ -30,10 +30,14 @@ gql`
 `;
 gql`
   query CompanionProductSearchOnProductDetail($query: String!) {
-    searchProducts(query: $query) {
-      id
-      name
-      slug
+    adminProducts(query: $query) {
+      edges {
+        node {
+          id
+          name
+          slug
+        }
+      }
     }
   }
 `;
@@ -82,8 +86,8 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
   const items = list?.items ?? [];
   const candidates =
     searching && !searchLoading && !searchError
-      ? (searchData?.searchProducts ?? []).filter(
-          product => product.id !== list?.productId && !items.some(item => item.productId === product.id)
+      ? (searchData?.adminProducts.edges ?? []).flatMap(({ node }) =>
+          node.id === list?.productId || items.some(item => item.productId === node.id) ? [] : [node]
         )
       : [];
 
@@ -204,6 +208,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
               <AdminInput
                 id={searchId}
                 type="search"
+                maxLength={100}
                 value={search}
                 disabled={pending}
                 onChange={event => {

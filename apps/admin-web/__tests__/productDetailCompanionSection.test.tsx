@@ -20,7 +20,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function setQueries(searchProducts: { id: string; name: string; slug: string }[] = []) {
+function setQueries(products: { id: string; name: string; slug: string }[] = []) {
   apollo.useQuery.mockImplementation((document: { definitions?: { name?: { value?: string } }[] }) => {
     const operation = document.definitions?.[0]?.name?.value;
     if (operation === 'AdminCompanionProductsOnProductDetail')
@@ -30,24 +30,29 @@ function setQueries(searchProducts: { id: string; name: string; slug: string }[]
         error: undefined,
         refetch: apollo.refetch,
       };
-    return { data: { searchProducts }, loading: false, error: undefined, refetch: apollo.refetch };
+    return {
+      data: { adminProducts: { edges: products.map(node => ({ node })) } },
+      loading: false,
+      error: undefined,
+      refetch: apollo.refetch,
+    };
   });
   apollo.useMutation.mockImplementation((document: { definitions?: { name?: { value?: string } }[] }) => [
     document.definitions?.[0]?.name?.value === 'AddCompanionProductOnProductDetail' ? apollo.add : apollo.remove,
   ]);
 }
 
-it('blocks self-connection and submits trimmed required context, then refreshes the list', async () => {
+it('connects a draft returned by the admin search without allowing self-connection', async () => {
   setQueries([
     { id: 'base-id', name: '기준 서비스', slug: 'base' },
-    { id: 'other-id', name: '함께 쓰는 서비스', slug: 'other' },
+    { id: 'other-id', name: '공개 전 서비스', slug: 'other' },
   ]);
   apollo.add.mockResolvedValue({ data: { addCompanionProduct: true } });
   render(<ProductDetailCompanionSection slug="base" />);
   fireEvent.change(screen.getByRole('searchbox', { name: '서비스 검색' }), { target: { value: '서비스' } });
   const choices = await screen.findByRole('list', { name: '서비스 검색 결과' });
   expect(within(choices).queryByText(/기준 서비스/)).toBeNull();
-  fireEvent.click(within(choices).getByRole('button', { name: /함께 쓰는 서비스/ }));
+  fireEvent.click(within(choices).getByRole('button', { name: /공개 전 서비스/ }));
   const save = screen.getByRole('button', { name: '함께 쓰는 서비스 연결' });
   expect(save).toHaveProperty('disabled', true);
   fireEvent.change(screen.getByRole('textbox', { name: '사용 맥락' }), { target: { value: '  함께 사용  ' } });
@@ -100,7 +105,7 @@ it('allows removing an unpublished existing companion', async () => {
           error: undefined,
           refetch: apollo.refetch,
         }
-      : { data: { searchProducts: [] }, loading: false, error: undefined, refetch: apollo.refetch }
+      : { data: { adminProducts: { edges: [] } }, loading: false, error: undefined, refetch: apollo.refetch }
   );
   apollo.useMutation.mockImplementation((document: { definitions?: { name?: { value?: string } }[] }) => [
     document.definitions?.[0]?.name?.value === 'AddCompanionProductOnProductDetail' ? apollo.add : apollo.remove,
