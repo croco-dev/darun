@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { AdminActions, AdminField, AdminInput } from '@darun/ui-admin';
+import { AdminActions, AdminField, AdminInput, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
@@ -21,6 +21,7 @@ export const WriteMagazine = bind(
     handleUploadCancel,
     isSubmitting,
     isUploading,
+    submitError,
   }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     return (
@@ -183,11 +184,7 @@ export const WriteMagazine = bind(
           </AdminField>
         </div>
 
-        <p className="mt-4 text-xs text-dark-500 break-words [word-break:keep-all]">
-          초안을 저장하면 편집 화면으로 이동합니다. 본문 작성과 발행은 편집 화면에서 진행합니다.
-        </p>
-
-        <AdminActions>
+        <AdminActions error={submitError} note="초안을 저장하면 본문을 쓰고 발행하는 수정 화면이 열립니다.">
           <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={isSubmitting}>
             취소
           </Button>
@@ -195,6 +192,7 @@ export const WriteMagazine = bind(
             {isSubmitting ? '저장 중...' : '초안 저장'}
           </Button>
         </AdminActions>
+        <UnsavedChangesGuard unsaved={() => form.isDirty() || file !== null} />
       </form>
     );
   }

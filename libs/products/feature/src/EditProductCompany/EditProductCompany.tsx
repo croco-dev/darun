@@ -72,6 +72,7 @@ const EditProductCompanyForm = bind(
     isNotFound,
     error,
     retry,
+    submitError,
   }) => {
     const isBusy = loading || !isReady;
     return (
@@ -117,7 +118,7 @@ const EditProductCompanyForm = bind(
           </AdminField>
         </div>
 
-        <AdminActions>
+        <AdminActions error={submitError}>
           <Button type="button" variant="contained" color="secondary" onClick={handleCancel} disabled={loading}>
             취소
           </Button>

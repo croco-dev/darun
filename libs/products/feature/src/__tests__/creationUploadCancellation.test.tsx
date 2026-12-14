@@ -158,8 +158,16 @@ const cases = [
   {
     name: 'product',
     useForm: () => {
-      const { form, submit, loading, isUploading, cancelUpload } = useNewProductForm(props);
-      return { form, submit, loading, isUploading, cancelUpload, fill: () => form.setValues(productValues) };
+      const { form, submit, loading, isUploading, cancelUpload, submitError } = useNewProductForm(props);
+      return {
+        form,
+        submit,
+        loading,
+        isUploading,
+        cancelUpload,
+        submitError,
+        fill: () => form.setValues(productValues),
+      };
     },
     values: productValues,
     operation: 'CreateProductOnNewProductForm',
@@ -167,8 +175,16 @@ const cases = [
   {
     name: 'screenshot',
     useForm: () => {
-      const { form, submit, loading, isUploading, cancelUpload } = useNewProductScreenshotForm(props);
-      return { form, submit, loading, isUploading, cancelUpload, fill: () => form.setValues(screenshotValues) };
+      const { form, submit, loading, isUploading, cancelUpload, submitError } = useNewProductScreenshotForm(props);
+      return {
+        form,
+        submit,
+        loading,
+        isUploading,
+        cancelUpload,
+        submitError,
+        fill: () => form.setValues(screenshotValues),
+      };
     },
     values: screenshotValues,
     operation: 'AddProductScreenshotOnNewProductScreenshotForm',
@@ -367,7 +383,7 @@ describe.each(cases)('$name upload lifetime', c => {
     expect(result.current.loading).toBe(false);
     expect(result.current.form.getValues()).toMatchObject(c.values);
     expect(f.operations).toEqual([]);
-    expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
+    expect(result.current.submitError).toBeTruthy();
     await act(async () => {
       await result.current.submit(c.values);
     });

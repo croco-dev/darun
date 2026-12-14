@@ -15,6 +15,7 @@ vi.mock('@apollo/client/react', async importOriginal => {
 });
 
 const mockForm = {
+  setFieldError: vi.fn(),
   reset: vi.fn(),
   getInputProps: vi.fn(() => ({ key: 'test-form-key', defaultValue: '' })),
   onSubmit: vi.fn((handler: (values: Record<string, string>) => Promise<void>) => handler),
@@ -115,17 +116,15 @@ describe('useNewProductLinkForm', () => {
     expect(mockPush).toHaveBeenCalledWith('/products/test-slug');
   });
 
-  it('should show error notification when mutation fails', () => {
-    renderHook(() => useNewProductLinkForm(defaultProps));
+  it('keeps the save failure above the buttons when the mutation fails', () => {
+    const { result } = renderHook(() => useNewProductLinkForm(defaultProps));
 
     act(() => {
       mutationOptions.onError?.(new Error('Network error'));
     });
 
-    expect(notifications.show).toHaveBeenCalledWith({
-      message: 'Network error',
-      color: 'red',
-    });
+    expect(result.current.submitError).toBe('Network error');
+    expect(notifications.show).not.toHaveBeenCalled();
   });
 
   it('should request links field in mutation selection instead of screenshots', () => {
@@ -136,7 +135,7 @@ describe('useNewProductLinkForm', () => {
     expect(docStr).not.toContain('screenshots');
   });
 
-  it('should show error notification and skip mutation when link has invalid protocol', async () => {
+  it('marks the link field and skips the mutation when the link has an invalid protocol', async () => {
     const { result } = renderHook(() => useNewProductLinkForm(defaultProps));
 
     await act(async () => {
@@ -148,10 +147,10 @@ describe('useNewProductLinkForm', () => {
       });
     });
 
-    expect(notifications.show).toHaveBeenCalledWith({
-      message: '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.',
-      color: 'red',
-    });
+    expect(mockForm.setFieldError).toHaveBeenCalledWith(
+      'link',
+      '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.'
+    );
     expect(mutateFn).not.toHaveBeenCalled();
   });
 });

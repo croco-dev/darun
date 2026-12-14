@@ -85,10 +85,11 @@ it('preserves a failed creation for retry and prevents another write after succe
   });
   expect(navigate).not.toHaveBeenCalled();
   expect(result.current.form.values.title).toBe('보존할 초안');
-  expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ title: '초안 저장 실패', color: 'red' }));
+  expect(result.current.submitError).toBe('초안을 저장하지 못했습니다. 입력을 확인하고 다시 저장해 주세요.');
   await act(async () => {
     await result.current.handleSubmit(result.current.form.values);
   });
+  expect(result.current.submitError).toBeNull();
   expect(navigate).toHaveBeenCalledWith('/magazines/edit?slug=saved-slug');
   await act(async () => {
     await result.current.handleSubmit(result.current.form.values);

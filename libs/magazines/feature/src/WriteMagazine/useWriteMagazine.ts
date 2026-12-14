@@ -74,6 +74,7 @@ export function useWriteMagazine() {
   const [isUploading, setIsUploading] = useState(false);
   const [selection, setSelection] = useState<BackgroundSelection | null>(null);
   const [retryFile, setRetryFile] = useState<File | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -96,6 +97,7 @@ export function useWriteMagazine() {
     }
 
     submitted.current = true;
+    setSubmitError(null);
     try {
       const { data } = await createMagazine({
         variables: {
@@ -118,11 +120,7 @@ export function useWriteMagazine() {
     } catch {
       if (!mounted.current) return;
       submitted.current = false;
-      notifications.show({
-        title: '초안 저장 실패',
-        message: '초안을 저장하지 못했습니다. 입력을 확인하고 다시 시도해주세요.',
-        color: 'red',
-      });
+      setSubmitError('초안을 저장하지 못했습니다. 입력을 확인하고 다시 저장해 주세요.');
     }
   };
 
@@ -217,5 +215,6 @@ export function useWriteMagazine() {
     retryFile,
     isUploading,
     isSubmitting: isCreating || isUploading,
+    submitError,
   };
 }

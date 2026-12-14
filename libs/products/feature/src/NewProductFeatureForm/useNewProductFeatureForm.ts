@@ -10,8 +10,7 @@ import {
 import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useNavigate } from '@darun/utils-router';
 import { useForm, UseFormReturnType } from '@mantine/form';
-import { notifications } from '@mantine/notifications';
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 
 gql`
   mutation CreateProductFeatureOnNewProductFeatureForm($input: CreateProductFeatureInput!) {
@@ -35,6 +34,7 @@ type NewProductFormProps = {
     form: UseFormReturnType<FormValues>;
     pickEmoji: (emoji: { native: string }) => void;
     loading: boolean;
+    submitError: string | null;
   }) => ReactNode;
 };
 
@@ -42,6 +42,7 @@ export function useNewProductFeatureForm({ productSlug, children }: NewProductFo
   const navigate = useNavigate();
   const client = useApolloClient();
   const isSubmittingRef = useRef(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const form = useForm<FormValues>({
     mode: 'uncontrolled',
     initialValues: {
@@ -85,7 +86,7 @@ export function useNewProductFeatureForm({ productSlug, children }: NewProductFo
       },
       onError: error => {
         isSubmittingRef.current = false;
-        notifications.show({ message: error.message, color: 'red' });
+        setSubmitError(error.message);
       },
     }
   );
@@ -103,6 +104,7 @@ export function useNewProductFeatureForm({ productSlug, children }: NewProductFo
     if (!name || !emoji || !summary) return;
 
     isSubmittingRef.current = true;
+    setSubmitError(null);
     try {
       await createProductFeature({
         variables: {
@@ -119,5 +121,5 @@ export function useNewProductFeatureForm({ productSlug, children }: NewProductFo
     }
   };
 
-  return { form, children, submit, pickEmoji, loading: isCreating };
+  return { form, children, submit, pickEmoji, loading: isCreating, submitError };
 }

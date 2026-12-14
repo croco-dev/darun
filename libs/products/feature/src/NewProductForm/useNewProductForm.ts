@@ -12,7 +12,6 @@ import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
 import { useNavigate } from '@darun/utils-router';
 import { useForm, UseFormReturnType } from '@mantine/form';
-import { notifications } from '@mantine/notifications';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { getReusableCreationUploadUrl, type CompletedCreationUpload } from '../creationUpload';
 import type { useExistingProductCandidates } from '../ExistingProductCandidates';
@@ -42,6 +41,7 @@ export type NewProductFormProps = {
     isUploading: boolean;
     cancelUpload: () => void;
     candidates: ReturnType<typeof useExistingProductCandidates>;
+    submitError: string | null;
   }) => ReactNode;
 };
 
@@ -93,6 +93,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
   }, []);
   const { upload } = useImageUpload();
   const [isUploading, setIsUploading] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [createProduct, { loading: isCreating }] = useMutation(CreateProductOnNewProductFormDocument, {
     onCompleted: ({ createProduct }) => {
       if (mounted.current && createProduct?.product?.slug) {
@@ -106,11 +107,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
     onError: error => {
       if (!mounted.current) return;
       isSubmittingRef.current = false;
-      notifications.show({
-        title: '오류 발생',
-        message: error.message,
-        color: 'red',
-      });
+      setSubmitError(error.message);
     },
   });
 
@@ -125,6 +122,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
 
   const submit = async (values: FormValues) => {
     if (!mounted.current || isUploading || isCreating || isSubmittingRef.current) return;
+    setSubmitError(null);
     const name = values.name?.trim();
     const slug = values.slug?.trim();
     const summary = values.summary?.trim();
@@ -140,10 +138,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
     }
 
     if (!name || !slug || !summary || !values.file) {
-      notifications.show({
-        message: '이름, 주소, 요약, 로고 이미지를 모두 입력해주세요.',
-        color: 'red',
-      });
+      setSubmitError('이름, 주소, 요약, 로고 이미지를 모두 입력해주세요.');
       return;
     }
 
@@ -162,11 +157,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
       activeUpload.current = null;
       isSubmittingRef.current = false;
       setIsUploading(false);
-      notifications.show({
-        title: '업로드 실패',
-        message: '이미지 업로드에 실패했습니다.',
-        color: 'red',
-      });
+      setSubmitError('로고 이미지를 올리지 못했습니다. 다시 저장해 주세요.');
       return;
     } finally {
       if (mounted.current && activeUpload.current === controller) {
@@ -209,5 +200,6 @@ export function useNewProductForm({ children }: NewProductFormProps) {
     cancelUpload,
     isUploading,
     loading: isUploading || isCreating,
+    submitError,
   };
 }

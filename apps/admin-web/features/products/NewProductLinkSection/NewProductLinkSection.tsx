@@ -2,7 +2,7 @@
 
 import { NewProductLinkForm, ProductLinkRoleField, productLinkIconOptions } from '@darun/products-feature';
 import { Button } from '@darun/ui';
-import { AdminField, AdminInput, AdminSelect, AdminActions } from '@darun/ui-admin';
+import { AdminField, AdminInput, AdminSelect, AdminActions, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 
 type NewProductLinkSectionProps = {
@@ -11,7 +11,7 @@ type NewProductLinkSectionProps = {
 
 export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProps) => (
   <NewProductLinkForm productSlug={productSlug}>
-    {({ form, loading }) => (
+    {({ form, loading, submitError }) => (
       <div className="flex flex-col gap-3">
         <AdminField label="표시 링크" error={form.errors.displayLink}>
           <AdminInput
@@ -52,7 +52,7 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
           </AdminSelect>
         </AdminField>
 
-        <AdminActions>
+        <AdminActions error={submitError}>
           <Button
             as={Link}
             href={`/products/${productSlug}`}
@@ -67,6 +67,7 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
             <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>
           </Button>
         </AdminActions>
+        <UnsavedChangesGuard unsaved={() => form.isDirty()} />
       </div>
     )}
   </NewProductLinkForm>

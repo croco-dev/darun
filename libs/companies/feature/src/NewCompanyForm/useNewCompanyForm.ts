@@ -8,7 +8,6 @@ import {
 import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useNavigate } from '@darun/utils-router';
 import { useForm } from '@mantine/form';
-import { notifications } from '@mantine/notifications';
 import { useRef, useState } from 'react';
 
 gql`
@@ -63,6 +62,7 @@ export function useNewCompanyForm() {
   });
   const navigate = useNavigate();
   const client = useApolloClient();
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [mutate, { loading }] = useMutation(CreateCompanyOnNewCompanyFormDocument, {
     onCompleted: ({ createCompany }) => {
@@ -77,11 +77,7 @@ export function useNewCompanyForm() {
     },
     onError: error => {
       isSubmittingRef.current = false;
-      notifications.show({
-        title: '오류 발생',
-        message: error.message,
-        color: 'red',
-      });
+      setSubmitError(error.message);
     },
   });
 
@@ -105,6 +101,7 @@ export function useNewCompanyForm() {
       return;
     }
     isSubmittingRef.current = true;
+    setSubmitError(null);
 
     const startAt = startAtIsDisabled || values.startAtIsDisabled ? undefined : parseStartAtToIso(values.startAt);
 
@@ -128,5 +125,6 @@ export function useNewCompanyForm() {
     startAtIsDisabled,
     handleToggleStartAtDisabled,
     loading,
+    submitError,
   };
 }
