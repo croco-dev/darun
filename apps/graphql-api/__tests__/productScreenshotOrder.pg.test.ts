@@ -80,11 +80,19 @@ const textMutation = `
 const textReview = `
   query ReviewText($productId: ID!, $id: ID!) {
     adminScreenshotVisibleText(productId: $productId, id: $id) {
-      id imageAlt imageRevision visibleText basedOnImageRevision textVersion
+      id imageAlt imageRevision visibleText basedOnImageRevision textVersion writingExamples { intent excerpt }
     }
   }
 `;
 const publicText = `query ReadText($id: String!) { visualScreenshot(id: $id) { imageAlt visibleText } }`;
+const writingExamplesQuery = `
+  query WritingExamples($intent: VisualWritingIntent!, $after: String) {
+    visualWritingExamples(intent: $intent, after: $after) {
+      nodes { id excerpt productName screenshotId screenshotTitle imageAlt }
+      next
+    }
+  }
+`;
 const textSearch = `
   query FindText($query: String!, $platform: VisualPlatform, $sort: VisualSort, $after: String, $page: Int) {
     visualScreenshots(query: $query, platform: $platform, sort: $sort, after: $after, page: $page, first: 1) {
@@ -793,6 +801,147 @@ suite('product screenshot ordering through Apollo and PostgreSQL', () => {
     });
     expect((await read()).data).toEqual({ visualScreenshot: { imageAlt: 'New checkout', visibleText: null } });
     expect((await findText(phrase)).totalCount).toBe(0);
+  });
+
+  it('같은 의도의 실제 문구를 비교하고 정정·이미지 교체·비공개 전환을 반영한다', async () => {
+    const intent = 'DELETE_CONFIRMATION';
+    const first = '삭제하면 다시 열 수 없어요.';
+    const second = '이 항목을 영구 제거할까요?';
+    const also = '계속하려면 선택하세요.';
+    const list = async (selected = intent) => {
+      const result = await execute(writingExamplesQuery, { intent: selected }, false);
+      expect(result.errors).toBeUndefined();
+      const page = result.data?.visualWritingExamples as { nodes: unknown[] };
+      return page.nodes;
+    };
+    expect(
+      (
+        await editText(`${first}\n${also}`, {
+          writingExamples: [
+            { intent, excerpt: first },
+            { intent, excerpt: also },
+          ],
+        })
+      ).errors
+    ).toBeUndefined();
+    expect(
+      (await editText(second, { productId: 'other', id: 'x', writingExamples: [{ intent, excerpt: second }] })).errors
+    ).toBeUndefined();
+    expect(await list()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ excerpt: first, productName: 'Gallery', screenshotId: 'a', imageAlt: 'A' }),
+        expect.objectContaining({ excerpt: second, productName: 'Other', screenshotId: 'x', imageAlt: 'X' }),
+      ])
+    );
+    expect(await list('RETRY_AFTER_FAILURE')).toEqual([]);
+
+    // An existing editor that only sends text keeps the still-valid excerpt.
+    expect((await editText(`${also}\n다른 안내`, { expectedTextVersion: 1 })).errors).toBeUndefined();
+    expect(await list()).toHaveLength(2);
+    expect(await list()).not.toContainEqual(expect.objectContaining({ excerpt: first }));
+    expect((await editText(`${first}\n${also}`, { expectedTextVersion: 2 })).errors).toBeUndefined();
+    expect(await list()).not.toContainEqual(expect.objectContaining({ excerpt: first }));
+    expect((await execute(replacementMutation, { input: replacementInput })).errors).toBeUndefined();
+    expect(await list()).toEqual([expect.objectContaining({ excerpt: second })]);
+    expect((await editText(also, { expectedImageRevision: 2, expectedTextVersion: 3 })).errors).toBeUndefined();
+    expect(await list()).toEqual([expect.objectContaining({ excerpt: second })]);
+    await sql`update products set visibility_paused = true where id = 'other'`;
+    expect(await list()).toEqual([]);
+    await sql`update products set visibility_paused = false, published_at = null where id = 'other'`;
+    expect(await list()).toEqual([]);
+    await sql`update products set published_at = now() where id = 'other'`;
+    expect(await list()).toEqual([expect.objectContaining({ excerpt: second })]);
+    await sql`delete from product_screenshots where id = 'x'`;
+    expect(await list()).toEqual([]);
+  });
+
+  it('이전 API가 사라진 문구를 다시 적어도 발췌를 되살리지 않는다', async () => {
+    const intent = 'DELETE_CONFIRMATION';
+    const excerpt = '이 문서는 되돌릴 수 없어요.';
+    const retained = '다시 한번 확인해 주세요.';
+    const visibleText = `${excerpt}\n${retained}`;
+    expect(
+      (
+        await editText(visibleText, {
+          writingExamples: [
+            { intent, excerpt },
+            { intent, excerpt: retained },
+          ],
+        })
+      ).errors
+    ).toBeUndefined();
+
+    // 등록된 사례 테이블을 모르는 이전 API의 문구 쓰기와 같은 SQL 계약이다.
+    await sql`update product_screenshots set visible_text = ${retained}, text_version = 2 where id = 'a'`;
+    await sql`update product_screenshots set visible_text = ${visibleText}, text_version = 3 where id = 'a'`;
+    expect((await execute(writingExamplesQuery, { intent }, false)).data?.visualWritingExamples).toEqual({
+      nodes: [expect.objectContaining({ excerpt: retained })],
+      next: null,
+    });
+  });
+
+  it('승인되지 않은 발췌와 이전 버전의 사례 저장을 거절한다', async () => {
+    const intent = 'PERMISSION_RATIONALE';
+    const excerpt = '사진을 첨부하려면 접근 권한이 필요해요.';
+    const writingExamples = [{ intent, excerpt }];
+    expect((await editText(excerpt, { writingExamples }, false)).errors).toBeDefined();
+    expect((await editText(excerpt, { productId: 'other', writingExamples })).errors?.[0]?.extensions.code).toBe(
+      'product-screenshot/not-found'
+    );
+    for (const invalid of [
+      [{ intent, excerpt: `${excerpt}✓` }],
+      [{ intent, excerpt: ' ' }],
+      [{ intent, excerpt: '🙂'.repeat(301) }],
+      [...writingExamples, ...writingExamples],
+      Array.from({ length: 11 }, () => ({ intent, excerpt })),
+    ]) {
+      expect(
+        (await editText(`${excerpt}\n${'🙂'.repeat(301)}`, { writingExamples: invalid })).errors?.[0]?.extensions.code
+      ).toBe('product/invalid-args');
+    }
+    expect((await editText(excerpt)).errors).toBeUndefined();
+    const outcomes = await Promise.all([
+      editText(excerpt, { expectedTextVersion: 1, writingExamples }),
+      editText(excerpt, { expectedTextVersion: 1, writingExamples: [{ intent: 'RETRY_AFTER_FAILURE', excerpt }] }),
+    ]);
+    expect(outcomes.filter(outcome => !outcome.errors)).toHaveLength(1);
+    expect(outcomes.find(outcome => outcome.errors)?.errors?.[0]?.extensions.code).toBe(
+      'product-screenshot/text-changed'
+    );
+    const snapshot = (await execute(textReview, { id: 'a', productId })).data?.adminScreenshotVisibleText;
+    const winner = outcomes[0].errors ? 'RETRY_AFTER_FAILURE' : intent;
+    expect(snapshot).toMatchObject({ textVersion: 2, writingExamples: [{ intent: winner, excerpt }] });
+    expect((await editText(excerpt, { expectedTextVersion: 2, writingExamples: [] })).errors).toBeUndefined();
+    expect((await execute(writingExamplesQuery, { intent: winner }, false)).data?.visualWritingExamples).toEqual({
+      nodes: [],
+      next: null,
+    });
+  });
+
+  it('한 페이지를 넘는 사례도 누락과 중복 없이 탐색한다', async () => {
+    const intent = 'RETRY_AFTER_FAILURE';
+    const ids = Array.from({ length: 25 }, (_, i) => `01ARZ3NDEKTSV4RRFFQ69G${String(i).padStart(4, '0')}`);
+    const rows = ids.map((id, i) => ({
+      id,
+      screenshot_id: original[Math.floor(i / 10)]!,
+      image_revision: 1,
+      intent,
+      excerpt: `연결 오류 ${i + 1}: 다시 시도하세요.`,
+    }));
+    const visibleText = rows.map(row => row.excerpt).join('\n');
+    await sql`update product_screenshots set visible_text = ${visibleText}, based_on_image_revision = 1, text_version = 1 where product_id = 'gallery'`;
+    await sql`insert into screenshot_writing_examples ${sql(rows)}`;
+    const first = await execute(writingExamplesQuery, { intent }, false);
+    expect(first.errors).toBeUndefined();
+    const page = first.data?.visualWritingExamples as { nodes: { id: string }[]; next: string };
+    expect(page.nodes.map(node => node.id)).toEqual(ids.slice(0, 24));
+    expect(page.next).toBe(ids[23]);
+    const next = await execute(writingExamplesQuery, { intent, after: page.next }, false);
+    expect(next.errors).toBeUndefined();
+    expect(next.data?.visualWritingExamples).toEqual({ nodes: [expect.objectContaining({ id: ids[24] })], next: null });
+    expect(
+      (await execute(writingExamplesQuery, { intent, after: '잘못된 주소' }, false)).errors?.[0]?.extensions.code
+    ).toBe('product/invalid-args');
   });
 
   it('uses literal search and the same public filters for count, latest cursors and popular pages', async () => {

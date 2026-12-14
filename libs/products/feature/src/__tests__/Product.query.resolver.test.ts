@@ -164,6 +164,7 @@ const createProductScreenshotRepository = (): ProductScreenshotRepository => ({
   replaceImage: vi.fn<ProductScreenshotRepository['replaceImage']>(),
   findVisibleText: vi.fn<ProductScreenshotRepository['findVisibleText']>(),
   updateVisibleText: vi.fn<ProductScreenshotRepository['updateVisibleText']>(),
+  findPublicWritingExamples: vi.fn<ProductScreenshotRepository['findPublicWritingExamples']>(),
   findManyByProductIdSortByPriorityDesc: vi
     .fn<ProductScreenshotRepository['findManyByProductIdSortByPriorityDesc']>()
     .mockResolvedValue([]),

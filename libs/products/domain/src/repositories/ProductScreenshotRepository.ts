@@ -2,6 +2,11 @@ import { Token } from 'typedi';
 import { ProductScreenshot, type ScreenshotCaptureSnapshot } from '../entities/ProductScreenshot';
 import type { VisualPlatform, VisualScreenType } from '../entities/VisualClassification';
 import type { VisualUiElement } from '../entities/VisualUiElement';
+import type {
+  ScreenshotWritingExample,
+  VisualWritingExample,
+  VisualWritingIntent,
+} from '../entities/VisualWritingExample';
 import type { VisualSaveCursor } from './VisualSaveCursor';
 
 export type VisualScreenshotWithProduct = ProductScreenshot & {
@@ -65,6 +70,7 @@ export type ScreenshotVisibleText = {
   visibleText: string | null;
   basedOnImageRevision: number | null;
   textVersion: number;
+  writingExamples: ScreenshotWritingExample[];
 };
 
 export type ScreenshotVisibleTextEdit = {
@@ -73,6 +79,7 @@ export type ScreenshotVisibleTextEdit = {
   expectedImageRevision: number;
   expectedTextVersion: number;
   visibleText: string | null;
+  writingExamples?: readonly ScreenshotWritingExample[];
 };
 
 export interface ProductScreenshotRepository {
@@ -93,6 +100,11 @@ export interface ProductScreenshotRepository {
   replaceImage(replacement: ScreenshotImageReplacement, assets: ScreenshotImageAssets): Promise<ProductScreenshot>;
   findVisibleText(productId: string, id: string): Promise<ScreenshotVisibleText>;
   updateVisibleText(edit: ScreenshotVisibleTextEdit): Promise<ScreenshotVisibleText>;
+  findPublicWritingExamples(
+    intent: VisualWritingIntent,
+    limit: number,
+    after?: string
+  ): Promise<VisualWritingExample[]>;
   deleteById(id: string): Promise<void>;
   /** Locked validation reads references through the supplied transaction-scoped reader. */
   updateById(

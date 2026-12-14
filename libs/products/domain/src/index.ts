@@ -302,6 +302,11 @@ export { UpdateProductScreenshot } from './usecases/UpdateProductScreenshot';
 export { ReorderProductScreenshots } from './usecases/ReorderProductScreenshots';
 export { ReplaceProductScreenshotImage } from './usecases/ReplaceProductScreenshotImage';
 export { ManageScreenshotVisibleText } from './usecases/ManageScreenshotVisibleText';
+export {
+  VisualWritingIntent,
+  type ScreenshotWritingExample,
+  type VisualWritingExample,
+} from './entities/VisualWritingExample';
 export { GetVisualScreenshots, VISUAL_SCREENSHOTS_MAX_FIRST } from './usecases/GetVisualScreenshots';
 export { GetVisualScreenshotById } from './usecases/GetVisualScreenshotById';
 export { TrackVisualScreenshotView } from './usecases/TrackVisualScreenshotView';

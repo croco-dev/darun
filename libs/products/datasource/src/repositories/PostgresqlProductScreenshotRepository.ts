@@ -6,6 +6,7 @@ import {
   type ScreenshotImageReplacement,
   type ScreenshotImageAssets,
   type ScreenshotVisibleTextEdit,
+  type VisualWritingIntent,
   VisualScreenshotFilter,
   VisualScreenshotWithProduct,
   VisualUiElement,
@@ -51,6 +52,7 @@ import { productScreenshotRegistrations } from '../entities/ProductScreenshotReg
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { productScreenshotUiElements } from '../entities/ProductScreenshotUiElementsSchema';
 import { screenshotCleanupIntents } from '../entities/ScreenshotCleanupIntentSchema';
+import { screenshotWritingExamples as writingExamples } from '../entities/ScreenshotWritingExamplesSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
 import { displayableScreenshot } from './displayableScreenshot';
 import { ensureScreenshotHasNoComparisons } from './PostgresqlScreenshotComparisons';
@@ -196,6 +198,19 @@ const screenshotVisibleTextColumns = {
   basedOnImageRevision: productScreenshots.basedOnImageRevision,
   textVersion: productScreenshots.textVersion,
 };
+
+function readWritingExamples(db: Pick<Drizzle, 'select'>, screenshotId: string) {
+  return db
+    .select({
+      id: writingExamples.id,
+      intent: writingExamples.intent,
+      excerpt: writingExamples.excerpt,
+      imageRevision: writingExamples.imageRevision,
+    })
+    .from(writingExamples)
+    .where(eq(writingExamples.screenshotId, screenshotId))
+    .orderBy(asc(writingExamples.id));
+}
 
 /**
  * M1 인기순 ORDER BY 식.
@@ -371,13 +386,28 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     return result[0] ? toDomain(result[0]) : null;
   }
 
-  async findVisibleText(productId: string, id: string) {
-    const [snapshot] = await this.db
-      .select(screenshotVisibleTextColumns)
-      .from(productScreenshots)
-      .where(and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId)));
-    if (!snapshot) throw productScreenshotNotFound();
-    return snapshot;
+  findVisibleText(productId: string, id: string) {
+    return this.db.transaction(
+      async tx => {
+        const [snapshot] = await tx
+          .select(screenshotVisibleTextColumns)
+          .from(productScreenshots)
+          .where(and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId)));
+        if (!snapshot) throw productScreenshotNotFound();
+        const examples =
+          snapshot.basedOnImageRevision === snapshot.imageRevision ? await readWritingExamples(tx, id) : [];
+        return {
+          ...snapshot,
+          writingExamples: examples
+            .filter(
+              example =>
+                example.imageRevision === snapshot.imageRevision && snapshot.visibleText?.includes(example.excerpt)
+            )
+            .map(({ intent, excerpt }) => ({ intent, excerpt })),
+        };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' }
+    );
   }
 
   updateVisibleText({
@@ -386,6 +416,7 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
     expectedImageRevision,
     expectedTextVersion,
     visibleText,
+    writingExamples: requestedExamples,
   }: ScreenshotVisibleTextEdit) {
     return this.db.transaction(async tx => {
       const owner = and(eq(productScreenshots.id, id), eq(productScreenshots.productId, productId));
@@ -399,7 +430,30 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
       if (current.textVersion !== expectedTextVersion) throw productScreenshotTextChanged();
 
       const basedOnImageRevision = visibleText === null ? null : current.imageRevision;
-      if (visibleText === current.visibleText && basedOnImageRevision === current.basedOnImageRevision) return current;
+      const existing = await readWritingExamples(tx, id);
+      const retained = existing.filter(
+        example =>
+          example.imageRevision === current.imageRevision &&
+          (requestedExamples
+            ? requestedExamples.some(
+                requested => requested.intent === example.intent && requested.excerpt === example.excerpt
+              )
+            : visibleText?.includes(example.excerpt))
+      );
+      const removed = requestedExamples ? existing.filter(example => !retained.includes(example)) : [];
+      const added =
+        requestedExamples?.filter(
+          example => !retained.some(row => row.intent === example.intent && row.excerpt === example.excerpt)
+        ) ?? [];
+      const examples = [...retained, ...added].map(({ intent, excerpt }) => ({ intent, excerpt }));
+      if (
+        !removed.length &&
+        !added.length &&
+        visibleText === current.visibleText &&
+        basedOnImageRevision === current.basedOnImageRevision
+      ) {
+        return { ...current, writingExamples: examples };
+      }
 
       const [updated] = await tx
         .update(productScreenshots)
@@ -407,8 +461,49 @@ export class PostgresqlProductScreenshotRepository implements ProductScreenshotR
         .where(owner)
         .returning(screenshotVisibleTextColumns);
       if (!updated) throw productScreenshotNotFound();
-      return updated;
+      if (removed.length) {
+        await tx.delete(writingExamples).where(
+          inArray(
+            writingExamples.id,
+            removed.map(example => example.id)
+          )
+        );
+      }
+      if (added.length) {
+        await tx
+          .insert(writingExamples)
+          .values(added.map(example => ({ ...example, screenshotId: id, imageRevision: current.imageRevision })));
+      }
+      return { ...updated, writingExamples: examples };
     });
+  }
+
+  findPublicWritingExamples(intent: VisualWritingIntent, limit: number, after?: string) {
+    return this.db
+      .select({
+        id: writingExamples.id,
+        excerpt: writingExamples.excerpt,
+        productName: products.name,
+        screenshotId: productScreenshots.id,
+        screenshotTitle: productScreenshots.title,
+        imageAlt: productScreenshots.imageAlt,
+      })
+      .from(writingExamples)
+      .innerJoin(productScreenshots, eq(productScreenshots.id, writingExamples.screenshotId))
+      .innerJoin(products, eq(products.id, productScreenshots.productId))
+      .where(
+        and(
+          eq(writingExamples.intent, intent),
+          after ? gt(writingExamples.id, after) : undefined,
+          publicProduct,
+          displayableScreenshot,
+          ne(products.slug, ''),
+          eq(writingExamples.imageRevision, productScreenshots.imageRevision),
+          sql`strpos(${confirmedVisibleText}, ${writingExamples.excerpt}) > 0`
+        )
+      )
+      .orderBy(asc(writingExamples.id))
+      .limit(limit);
   }
 
   async findImageReplacementReview(productId: string, id: string) {
