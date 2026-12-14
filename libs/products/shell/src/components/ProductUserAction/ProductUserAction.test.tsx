@@ -58,12 +58,14 @@ const productLinks = vi.hoisted(() => ({
     error: undefined as Error | undefined,
     refetch: () => Promise.resolve(),
   },
+  query: { queryRef: {}, refetch: () => Promise.resolve() },
   /** While set, reading the links suspends, as a fresh client query does during hydration. */
   pending: null as Promise<void> | null,
 }));
 vi.mock('../ProductLinks/useProductLinks', async () => {
   const { use } = await import('react');
   return {
+    useProductLinksQuery: () => productLinks.query,
     useProductLinks: () => {
       if (productLinks.pending) use(productLinks.pending);
       return productLinks.current;
@@ -296,12 +298,11 @@ describe('product hero actions', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('keeps the server-rendered more button that has focus while the links load and the vote count changes', async () => {
+  it('opens the server-rendered more menu with the copy item while the links are still loading', async () => {
     const page = document.createElement('div');
     document.body.appendChild(page);
     page.innerHTML = renderToString(<ProductUserAction.ViewComponent {...viewProps} />);
     const serverTrigger = page.querySelector<HTMLButtonElement>('button[aria-label="more"]')!;
-    serverTrigger.focus();
     const linksLoaded = Promise.withResolvers<void>();
     productLinks.pending = linksLoaded.promise;
     let hydrated: Root | undefined;
@@ -312,17 +313,21 @@ describe('product hero actions', () => {
       await act(async () => hydrated?.render(<ProductUserAction.ViewComponent {...viewProps} voteCount={11} />));
 
       expect(page.querySelector('button[aria-label="more"]')).toBe(serverTrigger);
-      expect(document.activeElement).toBe(serverTrigger);
+      serverTrigger.focus();
+      act(() => serverTrigger.click());
+      expect(serverTrigger.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement?.textContent).toBe('copyLink');
 
       productLinks.pending = null;
       await act(async () => linksLoaded.resolve());
 
       expect(page.querySelector('button[aria-label="more"]')).toBe(serverTrigger);
-      act(() => serverTrigger.click());
       expect(serverTrigger.getAttribute('aria-expanded')).toBe('true');
+      expect(page.querySelector('a[href="https://docs.example"]')).not.toBeNull();
     } finally {
       productLinks.pending = null;
       act(() => hydrated?.unmount());
+      page.remove();
     }
   });
 

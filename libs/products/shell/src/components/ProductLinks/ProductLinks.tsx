@@ -19,36 +19,83 @@ import {
 } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { useState } from 'react';
-import { ProductSectionContent } from '../ProductSectionContent';
-import { useProductLinks } from './useProductLinks';
+import { memo, Suspense, useState } from 'react';
+import { ProductSectionContent, ProductSectionLoading } from '../ProductSectionContent';
+import { type ProductLinksRef, useProductLinks, useProductLinksQuery } from './useProductLinks';
 
 type ProductLink = ReturnType<typeof useProductLinks>['links'][number];
 
-type ProductLinkActionsProps = {
-  slug: string;
-  onCopyLink: () => void;
-};
-
 // The official site is the one primary action of the page; every other link and copying the page address
 // fold into one menu. Only a link marked as the official site is promoted, never a primary docs link.
-export function ProductLinkActions({ slug, onCopyLink }: ProductLinkActionsProps) {
-  const { links, error, refetch } = useProductLinks({ slug });
-  const official = links.find(link => link.role === 'official');
-  const otherLinks = orderPublicProductLinks(links).filter(link => link !== official);
-
+// The links load on their own after the rest of the hero. The menu button and its copy item do not depend on
+// them, so they stay outside the loading boundaries and answer a click or Enter as soon as the hero hydrates.
+export function ProductLinkActions({ slug, onCopyLink }: { slug: string; onCopyLink: () => void }) {
+  const { queryRef, refetch } = useProductLinksQuery(slug);
   return (
     <>
-      {official && <OfficialLink link={official} />}
-      <ProductMoreMenu links={otherLinks} onCopyLink={onCopyLink} />
-      {error && (
-        <div className="basis-full">
-          <ProductSectionContent error={error} refetch={refetch}>
-            {null}
-          </ProductSectionContent>
-        </div>
-      )}
+      <OfficialLinkSlot queryRef={queryRef} />
+      <ProductMoreMenu queryRef={queryRef} onCopyLink={onCopyLink} />
+      <LinksErrorSlot queryRef={queryRef} refetch={refetch} />
     </>
+  );
+}
+
+// A loading boundary that receives new props before its server markup hydrates is rendered again on the
+// client, so each boundary sits behind memo and changes only when the links request does.
+
+const OfficialLinkSlot = memo(function OfficialLinkSlot({ queryRef }: { queryRef: ProductLinksRef }) {
+  return (
+    <Suspense
+      fallback={
+        <div data-hero-primary="" className="flex-1">
+          <ProductSectionLoading kind="links" />
+        </div>
+      }
+    >
+      <OfficialLinkLoader queryRef={queryRef} />
+    </Suspense>
+  );
+});
+
+function OfficialLinkLoader({ queryRef }: { queryRef: ProductLinksRef }) {
+  const { links } = useProductLinks(queryRef);
+  const official = links.find(link => link.role === 'official');
+  return official ? <OfficialLink link={official} /> : null;
+}
+
+const MenuLinksSlot = memo(function MenuLinksSlot({ queryRef }: { queryRef: ProductLinksRef }) {
+  return (
+    <Suspense fallback={null}>
+      <MenuLinks queryRef={queryRef} />
+    </Suspense>
+  );
+});
+
+type Refetch = ReturnType<typeof useProductLinksQuery>['refetch'];
+
+const LinksErrorSlot = memo(function LinksErrorSlot({
+  queryRef,
+  refetch,
+}: {
+  queryRef: ProductLinksRef;
+  refetch: Refetch;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <LinksError queryRef={queryRef} refetch={refetch} />
+    </Suspense>
+  );
+});
+
+function LinksError({ queryRef, refetch }: { queryRef: ProductLinksRef; refetch: Refetch }) {
+  const { error } = useProductLinks(queryRef);
+  if (!error) return null;
+  return (
+    <div className="basis-full">
+      <ProductSectionContent error={error} refetch={refetch}>
+        {null}
+      </ProductSectionContent>
+    </div>
   );
 }
 
@@ -75,10 +122,8 @@ function OfficialLink({ link }: { link: ProductLink }) {
   );
 }
 
-function ProductMoreMenu({ links, onCopyLink }: { links: ProductLink[]; onCopyLink: () => void }) {
-  const locale = useLocale();
+function ProductMoreMenu({ queryRef, onCopyLink }: { queryRef: ProductLinksRef; onCopyLink: () => void }) {
   const t = useTranslations('ProductDetail.action');
-  const common = useTranslations('Common');
 
   return (
     <DisclosureMenu
@@ -90,26 +135,37 @@ function ProductMoreMenu({ links, onCopyLink }: { links: ProductLink[]; onCopyLi
         <Copy size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
         {t('copyLink')}
       </button>
-      {links.map(link => {
-        const label = getProductLinkLabel(link, locale);
-        return (
-          <a
-            key={link.id}
-            href={link.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={link.displayLink ? `${label} (${link.displayLink})` : label}
-            aria-label={common('opensInNewTab', { label })}
-            className={disclosureMenuItemClassName}
-          >
-            <ProductLinkIcon key={link.iconUrl} link={link} />
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            <ExternalLink size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-          </a>
-        );
-      })}
+      <MenuLinksSlot queryRef={queryRef} />
     </DisclosureMenu>
   );
+}
+
+function MenuLinks({ queryRef }: { queryRef: ProductLinksRef }) {
+  const locale = useLocale();
+  const common = useTranslations('Common');
+  const { links } = useProductLinks(queryRef);
+  const official = links.find(link => link.role === 'official');
+
+  return orderPublicProductLinks(links)
+    .filter(link => link !== official)
+    .map(link => {
+      const label = getProductLinkLabel(link, locale);
+      return (
+        <a
+          key={link.id}
+          href={link.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={link.displayLink ? `${label} (${link.displayLink})` : label}
+          aria-label={common('opensInNewTab', { label })}
+          className={disclosureMenuItemClassName}
+        >
+          <ProductLinkIcon key={link.iconUrl} link={link} />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <ExternalLink size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+        </a>
+      );
+    });
 }
 
 function ProductLinkIcon({ link }: { link: ProductLink }) {

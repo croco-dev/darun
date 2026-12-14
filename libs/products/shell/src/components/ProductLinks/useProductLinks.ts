@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { useSuspenseQuery } from '@apollo/client/react';
+import { useBackgroundQuery, useReadQuery } from '@apollo/client/react';
 import { ProductOnProductLinksDocument } from '@darun/provider-graphql';
 import { useLocale } from 'next-intl';
 import { productSectionQueryOptions } from '../ProductSectionContent';
@@ -21,13 +21,19 @@ gql`
   }
 `;
 
-type ProductLinksProps = { slug: string };
+export type ProductLinksRef = ReturnType<typeof useProductLinksQuery>['queryRef'];
 
-export function useProductLinks({ slug }: ProductLinksProps) {
+// One request feeds every place the links appear, so retrying from the error notice updates all of them.
+export function useProductLinksQuery(slug: string) {
   const locale = useLocale();
-  const { data, error, refetch } = useSuspenseQuery(ProductOnProductLinksDocument, {
+  const [queryRef, { refetch }] = useBackgroundQuery(ProductOnProductLinksDocument, {
     ...productSectionQueryOptions,
     variables: { slug, locale },
   });
-  return { links: data?.productBySlug?.links ?? [], error, refetch };
+  return { queryRef, refetch };
+}
+
+export function useProductLinks(queryRef: ProductLinksRef) {
+  const { data, error } = useReadQuery(queryRef);
+  return { links: data?.productBySlug?.links ?? [], error };
 }
