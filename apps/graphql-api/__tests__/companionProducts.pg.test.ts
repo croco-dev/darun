@@ -149,6 +149,9 @@ suite('Companion products through GraphQL and PostgreSQL', () => {
     expect(await run(remove, input, true)).toMatchObject({ data: { removeCompanionProduct: true } });
     await sql`update products set visibility_paused = false where id = 'target'`;
     expect(await run(publicRead, { slug: 'source' })).toMatchObject({ data: { companionProducts: [] } });
+    expect(await run(publicRead, { slug: 'target' })).toMatchObject({
+      data: { companionProducts: [{ productId: 'source', context: '반대 방향', integrationDetails: '연동 설명' }] },
+    });
     await sql`update products set visibility_paused = true where id = 'source'`;
     await sql`update products set published_at = now() where id = 'draft'`;
     expect(await run(publicRead, { slug: 'source' })).toMatchObject({ data: { companionProducts: [] } });
