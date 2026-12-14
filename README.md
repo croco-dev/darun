@@ -46,7 +46,7 @@ darun.io는 pnpm workspace와 Turborepo 기반으로 구성된 모노레포입�
 
 ## Prerequisites
 
-- Node.js `>= 22`
+- Node.js `26.x`
 - pnpm `>= 10`
 
 ## Getting Started

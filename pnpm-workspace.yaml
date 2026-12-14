@@ -25,6 +25,9 @@ overrides:
   next: "16.4.6"
   handlebars: ">=4.7.10"
   '@opentelemetry/api': 1.9.1
+  # These patch releases avoid loading the removed SlowBuffer API on modern Node.
+  "jws@3>jwa": "^1.4.2"
+  "jws@4>jwa": "^2.0.1"
 
 allowBuilds:
   '@apollo/protobufjs': true

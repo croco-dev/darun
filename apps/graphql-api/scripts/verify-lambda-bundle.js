@@ -100,7 +100,7 @@ async function main() {
       outfile,
       bundle: true,
       platform: 'node',
-      target: 'node22',
+      target: 'node26',
       format: 'cjs',
       minify: true,
       keepNames: true,

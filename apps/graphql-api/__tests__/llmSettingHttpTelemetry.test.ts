@@ -143,7 +143,7 @@ describe('HTTP batches through the registered Apollo Sentry boundary', () => {
   );
 
   beforeAll(async () => {
-    expect(process.versions.node.split('.')[0], 'HTTP telemetry requires the production Node 22 runtime').toBe('22');
+    expect(process.versions.node.split('.')[0], 'HTTP telemetry requires the production Node 26 runtime').toBe('26');
     vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
       consoleDiagnostics.push(args);
       // Console instrumentation records its breadcrumb before calling this spy.
@@ -520,7 +520,7 @@ describe('HTTP batches through the registered Apollo Sentry boundary', () => {
     expect(event.breadcrumbs).toContainEqual(expect.objectContaining({ category: 'query-path', message: 'unrelated' }));
     expect(event.exception?.values?.[0].value).toBe('Synthetic HTTP search failure: index unavailable');
     expect(event.exception?.values?.[0].stacktrace?.frames?.length).toBeGreaterThan(0);
-    // Node 22's actual fixture frame points at the added await. Require this
+    // The fixture's stack frame points at the added await. Require this
     // diagnostic function/file and its own pre/context/post source together;
     // another frame or an earlier request cannot satisfy the source oracle.
     expect(event.exception?.values?.[0].stacktrace?.frames).toContainEqual(
@@ -950,7 +950,7 @@ describe('HTTP batches through the registered Apollo Sentry boundary', () => {
         expect(events[0].request).toMatchObject({ method: 'GET', url: `http://127.0.0.1:${port}/graphql` });
         expect(events[0].request?.query_string).toBeUndefined();
         expect(events[0].extra?.query).toContain('HttpSave');
-        // Previously the Node 22 lazy stack accessor was copied without its Error
+        // Previously the lazy stack accessor was copied without its Error
         // storage: the SDK already had no frames before beforeSend. The error copy
         // must now give the SDK a real redacted data-property stack, not fake frames.
         const sdk = sdkErrorDiagnostics.find(diagnostic => diagnostic.eventId === events[0].event_id);

@@ -17,6 +17,6 @@
   },
   "devDependencies": {
     "@darun/utils-tsconfig": "workspace:*",
-    "@types/node": "^25.9.9"
+    "@types/node": "^26.6.12"
   }
 }

@@ -96,6 +96,8 @@ export function createJsdomConfig(overrides: UserConfig = {}): UserConfig {
       // Keep true so packages without tests yet don't fail the gate.
       passWithNoTests: true,
       environment: 'jsdom',
+      // Let jsdom install its storage globals in the test worker.
+      execArgv: ['--no-experimental-webstorage'],
       include: ['src/**/*.test.{ts,tsx}'],
       ...testOverrides,
       coverage: {

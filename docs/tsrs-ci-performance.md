@@ -103,7 +103,7 @@ pnpm run typecheck --concurrency=4 -- --checkers 1
 
 [측정 워크플로](../.github/workflows/TsrsPerformance.yaml)가 기본 브랜치에 반영된 뒤 GitHub Actions의 `tsrs performance`를 수동 실행한다. 결과는 Actions summary와 artifact에 남는다. 측정 실패·누락·OOM이 있는 구성은 유효한 성능 결과로 취급하지 않는다.
 
-Linux에서 측정 도구를 직접 실행할 때는 Node 22, 설치된 workspace 의존성, cgroup v2의 `memory.peak`와 `cgroup.kill`, sudo 권한이 필요하다. coordinator만 root로 실행하며 실제 검사 명령은 sudo를 호출한 사용자로 실행한다.
+Linux에서 측정 도구를 직접 실행할 때는 Node 26, 설치된 workspace 의존성, cgroup v2의 `memory.peak`와 `cgroup.kill`, sudo 권한이 필요하다. coordinator만 root로 실행하며 실제 검사 명령은 sudo를 호출한 사용자로 실행한다.
 
 ```bash
 python3 -B -m unittest discover -s scripts -p 'test_benchmark_tsrs.py'

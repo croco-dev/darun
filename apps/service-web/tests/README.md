@@ -164,7 +164,7 @@ E2E 테스트 실행 시 Firebase Auth Emulator를 사용합니다.
 
 ## CI/CD
 
-PR CI의 `smoke` job은 Node.js 22에서 운영 자격 증명 없이 별도 Compose 프로젝트를 준비합니다. PostgreSQL의 전용 `darun_e2e` DB와 MongoDB Search, Firebase Auth emulator가 healthy 상태가 된 뒤 migration과 고정 시드를 실행합니다. `prepare-smoke-search.ts`는 전용 로컬 주소만 허용하며 검색 인덱스가 queryable이고 Figma·Sketch fixture가 실제 검색될 때까지 기다립니다.
+PR CI의 `smoke` job은 Node.js 26에서 운영 자격 증명 없이 별도 Compose 프로젝트를 준비합니다. PostgreSQL의 전용 `darun_e2e` DB와 MongoDB Search, Firebase Auth emulator가 healthy 상태가 된 뒤 migration과 고정 시드를 실행합니다. `prepare-smoke-search.ts`는 전용 로컬 주소만 허용하며 검색 인덱스가 queryable이고 Figma·Sketch fixture가 실제 검색될 때까지 기다립니다.
 
 Playwright의 `ISOLATED_SMOKE=1` 설정은 API와 웹을 직접 시작하고 기존 서버를 재사용하지 않습니다. global setup은 실제 GraphQL 응답에서 오류가 없는지, 랭킹 첫 상품과 검색 fixture를 확인한 뒤 기존 `@smoke` 6개를 실행합니다. 브라우저 설치·준비·assertion 실패는 job을 실패시키며, 기존 재시도·timeout·assertion은 유지합니다. CI의 고정 Sentry 수집 호스트는 loopback으로 차단해 fixture telemetry를 운영 수집기로 보내지 않습니다.
 
