@@ -66,8 +66,10 @@ const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof impo
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
 
 function serve(rootValue: Record<string, unknown>) {
+  // Work examples are empty unless a test says otherwise.
+  const value = { publicWorkExamples: [], ...rootValue };
   getClient.mockReturnValue(
-    new ApolloClient({ cache: new InMemoryCache(), link: new SchemaLink({ schema, validate: true, rootValue }) })
+    new ApolloClient({ cache: new InMemoryCache(), link: new SchemaLink({ schema, validate: true, rootValue: value }) })
   );
 }
 
@@ -102,6 +104,32 @@ describe('home entry points', () => {
     expect(html).toContain('href="/actions?role=download"');
     expect(html).not.toContain('/feature-discovery');
     expect(html).not.toContain('role=documentation');
+  });
+
+  it('links to work examples only while one is public', async () => {
+    serve({
+      publicFeatureCriteria: [],
+      productActionLinks: () => ({ links: [], nextAfter: null }),
+      publicWorkExamples: ({ kind }: { kind: string }) =>
+        kind === 'ROADMAP'
+          ? [
+              {
+                id: 'example-1',
+                titleKo: '로드맵',
+                titleEn: 'Roadmap',
+                descriptionKo: null,
+                descriptionEn: null,
+                exampleUrl: 'https://example.com/roadmap',
+                templateUrl: null,
+                productSlug: 'paper',
+                productName: 'Paper',
+              },
+            ]
+          : [],
+    });
+    const html = renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'ko' }));
+    expect(html).toContain('href="/work-examples"');
+    expect(html).not.toContain('href="/feature-discovery"');
   });
 
   it('keeps only the file-format search when every counted destination is empty', async () => {
