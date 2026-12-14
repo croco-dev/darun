@@ -48,6 +48,7 @@ export const WriteMagazine = bind(
               id="magazine-slug"
               type="text"
               placeholder="예: collaboration-tools-guide"
+              leadingText="darun.io/ko/magazines/"
               className="font-mono"
               key={form.key('slug')}
               disabled={isSubmitting}

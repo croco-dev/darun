@@ -42,6 +42,7 @@ export const NewProductFormSection = () => {
                   name="slug"
                   disabled={loading}
                   placeholder="예: naver"
+                  leadingText="darun.io/ko/products/"
                   className="font-mono"
                   {...form.getInputProps('slug')}
                 />

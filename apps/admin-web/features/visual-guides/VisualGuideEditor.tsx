@@ -327,6 +327,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
             <AdminField label="주소" help="영문 소문자·숫자·하이픈 (최초 저장 후 변경 불가)">
               <AdminInput
                 placeholder="signup-examples"
+                leadingText="/guides/"
                 className="font-mono"
                 value={slug}
                 maxLength={80}

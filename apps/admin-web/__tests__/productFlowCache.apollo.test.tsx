@@ -201,6 +201,12 @@ async function addStep(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
 }
 
+function blocksLeaving() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 it('opens the saved flow, then refreshes the previously unmounted list once', async () => {
   const { Harness, requests } = setup();
   render(<Harness />);
@@ -250,9 +256,11 @@ it('refreshes edited title, steps, cover and captions while keeping another prod
   await screen.findByText('alpha 기존 플로');
   fireEvent.click(screen.getByRole('link', { name: 'alpha 기존 플로 플로 수정' }));
   await screen.findByLabelText('제목');
+  expect(blocksLeaving()).toBe(false);
   fireEvent.change(screen.getByLabelText('제목'), {
     target: { value: '저장된 새 제목' },
   });
+  expect(blocksLeaving()).toBe(true);
   fireEvent.click(screen.getByLabelText('단계 2 위로 이동'));
   await addStep('화면 3');
   fireEvent.change(screen.getByLabelText('단계 1 설명'), {

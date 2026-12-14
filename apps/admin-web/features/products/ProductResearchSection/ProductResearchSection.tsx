@@ -1373,6 +1373,7 @@ export const ProductResearchSection = () => {
                 <AdminField label="주소">
                   <AdminInput
                     name="review-slug"
+                    leadingText="darun.io/ko/products/"
                     value={review.slug}
                     onChange={event => {
                       const nextValue = event.currentTarget.value;

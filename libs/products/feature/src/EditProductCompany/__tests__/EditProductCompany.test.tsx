@@ -24,6 +24,7 @@ vi.mock('../useEditProductCompany', () => ({
 const mockHandleSearchChange = vi.fn();
 
 const mockForm = {
+  isDirty: vi.fn(() => false),
   onSubmit: vi.fn((handler: Function) => handler),
   getValues: vi.fn(() => ({ companyId: '' })),
   setFieldValue: vi.fn(),

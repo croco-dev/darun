@@ -9,6 +9,7 @@ import {
   AdminLoadingState,
   AdminErrorState,
   AdminEmptyState,
+  UnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
 import {
@@ -126,6 +127,7 @@ const EditProductCompanyForm = bind(
             {loading ? '저장 중...' : '저장'}
           </Button>
         </AdminActions>
+        <UnsavedChangesGuard unsaved={() => form.isDirty()} />
       </form>
     );
   }

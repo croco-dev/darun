@@ -157,7 +157,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
       activeUpload.current = null;
       isSubmittingRef.current = false;
       setIsUploading(false);
-      setSubmitError('로고 이미지를 올리지 못했습니다. 다시 저장해 주세요.');
+      setSubmitError('로고 이미지를 올리지 못했습니다. 「등록」을 다시 눌러 주세요.');
       return;
     } finally {
       if (mounted.current && activeUpload.current === controller) {

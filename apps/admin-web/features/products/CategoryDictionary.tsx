@@ -270,6 +270,7 @@ export function CategoryDictionary() {
                     required
                     pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
                     placeholder="developer-tools"
+                    leadingText="darun.io/ko/categories/"
                     className="font-mono"
                     value={draft.slug}
                     onChange={event => setDraft({ ...draft, slug: event.target.value })}

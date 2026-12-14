@@ -234,7 +234,7 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
       activeUpload.current = null;
       isSubmittingRef.current = false;
       setIsUploading(false);
-      setSubmitError('이미지를 올리지 못했습니다. 다시 등록해 주세요.');
+      setSubmitError('이미지를 올리지 못했습니다. 「추가」를 다시 눌러 주세요.');
       return;
     } finally {
       if (mounted.current && activeUpload.current === controller) {
