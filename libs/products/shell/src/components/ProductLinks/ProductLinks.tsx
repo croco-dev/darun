@@ -41,7 +41,8 @@ export function ProductLinkActions({ slug, onCopyLink }: { slug: string; onCopyL
 }
 
 // A loading boundary that receives new props before its server markup hydrates is rendered again on the
-// client, so each boundary sits behind memo and changes only when the links request does.
+// client, so each boundary sits behind memo and gets new props only when the links request does. A context
+// change above it, such as a toast, can still render a boundary again on the client before the links arrive.
 
 const OfficialLinkSlot = memo(function OfficialLinkSlot({ queryRef }: { queryRef: ProductLinksRef }) {
   return (
