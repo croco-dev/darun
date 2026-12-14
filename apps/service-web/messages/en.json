@@ -50,6 +50,13 @@
       "webSiteName": "Darun"
     }
   },
+  "CompanionProducts": {
+    "title": "Tools used together",
+    "integration": "Verified integration",
+    "failed": "Could not load tools used together.",
+    "retry": "Try again",
+    "retrying": "Trying again…"
+  },
   "FeatureDiscovery": {
     "freeExport": "Export on the free plan",
     "verifiedOnly": "Only services verified by an editor are listed. Other services may also support free exports.",

@@ -777,3 +777,33 @@ test.describe('published articles on product detail', () => {
     });
   }
 });
+
+for (const [locale, width, heading, integration] of [
+  ['ko', 390, '함께 쓰는 도구', '확인한 연동 방식'],
+  ['en', 1280, 'Tools used together', 'Verified integration'],
+] as const) {
+  test(`${locale} shows companion tools separately from alternatives`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    await page.goto(`/${locale}/products/companion-fixture`);
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+    const section = page.getByRole('region', { name: heading });
+    const first = section.getByRole('link', { name: 'Notes' });
+    const second = section.getByRole('link', { name: 'Tasks' });
+    await expect(first).toHaveAttribute('href', `/${locale}/products/notes`);
+    await expect(second).toHaveAttribute('href', `/${locale}/products/tasks`);
+    await expect(section).toContainText('녹취 후 회의록 정리');
+    await expect(section.getByText(integration, { exact: true })).toHaveCount(1);
+    await expect(section).toContainText('회의록에서 작업을 보냅니다.');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await section.screenshot({ path: info.outputPath('companion-products.png'), scale: 'css' });
+    await first.focus();
+    await first.press('Enter');
+    await expect(page).toHaveURL(`/${locale}/products/notes`);
+    expect(errors).toEqual([]);
+  });
+}

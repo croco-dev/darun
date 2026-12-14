@@ -7,6 +7,7 @@ export const productDetailSections = [
   { id: 'product-edit-flows', label: '플로' },
   { id: 'product-edit-links', label: '링크' },
   { id: 'product-edit-alternatives', label: '대안' },
+  { id: 'product-edit-companions', label: '함께 쓰는 서비스' },
 ] as const;
 
 export function ProductDetailSectionNav({ className }: { className?: string }) {

@@ -9,6 +9,7 @@ import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { RecordView } from '../../../ResumeDiscovery';
+import { CompanionProductSection } from './CompanionProductSection';
 import { ProductMagazineSection } from './ProductMagazineSection';
 
 const productQuery = gql`
@@ -212,6 +213,7 @@ async function ProductDetailPageWithJsonLd({ params }: Props) {
       <ProductDetailPage
         params={resolvedParams}
         productName={product.name}
+        companionProducts={<CompanionProductSection key={`companions:${slug}`} slug={slug} locale={currentLocale} />}
         relatedMagazines={<ProductMagazineSection key={product.id} productId={product.id} locale={currentLocale} />}
       />
       <Suspense fallback={null}>

@@ -3,6 +3,7 @@ import type { TestModule, TestState } from 'vitest/node';
 import RequiredPostgresReporter from '../scripts/required-postgres-reporter';
 
 const urls = {
+  COMPANION_PRODUCTS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_companion_products',
   MAGAZINE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination',
   WORK_EXAMPLES_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_work_examples',
   CATEGORY_BACKFILL_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_category_backfill',
@@ -42,6 +43,7 @@ const urls = {
   RECOVERY_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_recovery',
 };
 const groups = {
+  companions: ['__tests__/companionProducts.pg.test.ts'],
   'link-checks': ['__tests__/adminProductLinkChecks.pg.test.ts'],
   'file-formats': ['__tests__/productFileFormats.pg.test.ts'],
   magazines: ['__tests__/magazinePagination.pg.test.ts'],
@@ -113,6 +115,7 @@ describe('required PostgreSQL CI reporter rules', () => {
   });
 
   it.each([
+    ['companions', 'COMPANION_PRODUCTS_TEST_DATABASE_URL'],
     ['link-checks', 'PRODUCT_LINK_CHECKS_TEST_DATABASE_URL'],
     ['llm', 'LLM_SETTING_TEST_DATABASE_URL'],
     ['feature-research', 'FEATURE_RESEARCH_TEST_DATABASE_URL'],
@@ -177,6 +180,7 @@ describe('required PostgreSQL CI reporter rules', () => {
   });
 
   it.each([
+    ['companions', '__tests__/companionProducts.pg.test.ts'],
     ['tier', 'src/remove-duplicates.pg.test.ts'],
     ['tier-postgrest', 'src/app/admin/app-memo.pg.test.ts'],
     ['magazines', '__tests__/magazinePagination.pg.test.ts'],
@@ -210,6 +214,7 @@ describe('required PostgreSQL CI reporter rules', () => {
   });
 
   describe.each([
+    ['companions', '__tests__/companionProducts.pg.test.ts'],
     ['tier', 'src/remove-duplicates.pg.test.ts'],
     ['tier-postgrest', 'src/utils/ensure-user-profile.pg.test.ts'],
     ['magazines', '__tests__/magazinePagination.pg.test.ts'],
