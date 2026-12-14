@@ -10,8 +10,15 @@ export const AdminCheckbox = forwardRef<HTMLInputElement, AdminCheckboxProps>(
     const generatedId = useId();
     const inputId = id ?? generatedId;
 
+    // The whole 40px row is the label so a touch anywhere on it toggles the box, not only the 16px input.
     return (
-      <div className="flex min-h-10 pointer-fine:min-h-0 items-center gap-2">
+      <label
+        htmlFor={inputId}
+        className={cn(
+          'flex w-fit min-h-10 pointer-fine:min-h-0 items-center gap-2 select-none',
+          props.disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+        )}
+      >
         <input
           ref={ref}
           type="checkbox"
@@ -23,17 +30,16 @@ export const AdminCheckbox = forwardRef<HTMLInputElement, AdminCheckboxProps>(
           {...props}
         />
         {label && (
-          <label
-            htmlFor={inputId}
+          <span
             className={cn(
-              'text-sm font-medium text-foreground select-none break-words [word-break:keep-all]',
-              props.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+              'text-sm font-medium text-foreground break-words [word-break:keep-all]',
+              props.disabled && 'opacity-50'
             )}
           >
             {label}
-          </label>
+          </span>
         )}
-      </div>
+      </label>
     );
   }
 );
