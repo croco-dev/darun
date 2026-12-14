@@ -905,7 +905,7 @@ export const createSentryApolloLogPlugin = ({
           // Leave Apollo's original error and its public response untouched.
           if (redacted.secrets.size > 0 || redacted.propertyNames.size > 0) {
             // Materialize V8's lazy stack before copying descriptors. A copied stack
-            // accessor cannot read the original Error's private stack storage on Node 22.
+            // accessor cannot read the original Error's private stack storage.
             let stack = err.stack;
             if (stack) {
               // Wrapped coercion errors can have a different message from their

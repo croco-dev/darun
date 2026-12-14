@@ -77,8 +77,8 @@ describe('registered Apollo Sentry plugin and real LLM setting resolver', () => 
   let processorEvents: Sentry.Event[];
 
   beforeEach(() => {
-    expect(process.versions.node.split('.')[0], 'Telemetry regressions require the production Node 22 runtime').toBe(
-      '22'
+    expect(process.versions.node.split('.')[0], 'Telemetry regressions require the production Node 26 runtime').toBe(
+      '26'
     );
     events = [];
     processorEvents = [];

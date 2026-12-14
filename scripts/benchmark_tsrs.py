@@ -191,8 +191,8 @@ class Benchmark:
                                'run_url': ('https://github.com/' + os.environ.get('GITHUB_REPOSITORY', '')
                                            + '/actions/runs/' + os.environ.get('GITHUB_RUN_ID', '')),
                            })
-        if not self.report['environment']['node'].startswith('v22.'):
-            raise RuntimeError('Benchmark requires Node 22.')
+        if not self.report['environment']['node'].startswith('v26.'):
+            raise RuntimeError('Benchmark requires Node 26.')
 
     def drop_privileges(self):
         os.initgroups(self.user.pw_name, self.gid)

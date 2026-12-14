@@ -19,17 +19,23 @@ test('all production triggers serialize the full deployment without cancelling i
 const head = 'a'.repeat(40);
 const old = 'b'.repeat(40);
 const script = fileURLToPath(new URL('./deployment-guard.mjs', import.meta.url));
-const guardStep = workflow.jobs.deploy.steps.find(step => step.id === 'revision');
 
-test('the revision gate runs inside the lock before any dependency install or production access', () => {
-  const steps = workflow.jobs.deploy.steps;
-  assert.match(steps[0].uses, /^actions\/checkout@/);
-  assert.equal(steps[0].with.ref, '${{ github.sha }}');
-  assert.equal(steps[1], guardStep);
+test('the revision gate uses the project Node.js version before dependency caching, installation or production access', () => {
+  const [checkoutStep, setupNodeStep, guardStep, ...deploymentSteps] = workflow.jobs.deploy.steps;
+  assert.match(checkoutStep.uses, /^actions\/checkout@/);
+  assert.equal(checkoutStep.with.ref, '${{ github.sha }}');
+  assert.match(setupNodeStep.uses, /^actions\/setup-node@/);
+  assert.equal(setupNodeStep.if, undefined);
+  assert.deepEqual(setupNodeStep.with, {
+    'node-version-file': '.nvmrc',
+    'package-manager-cache': false,
+  });
+  assert.equal(guardStep.id, 'revision');
+  assert.equal(guardStep.if, undefined);
   assert.equal(guardStep.run, 'node scripts/deployment-guard.mjs');
   assert.equal(guardStep.env.ALLOW_ROLLBACK, '${{ inputs.allow_rollback }}');
   assert.equal(workflow.on.workflow_dispatch.inputs.allow_rollback.default, false);
-  for (const step of steps.slice(2))
+  for (const step of deploymentSteps)
     assert.equal(step.if, "steps.revision.outputs.deploy == 'true'", step.name ?? step.uses);
 });
 

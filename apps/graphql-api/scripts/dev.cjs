@@ -110,7 +110,7 @@ async function main() {
     entryPoints: ['src/local-server.ts'],
     bundle: true,
     platform: 'node',
-    target: 'node22',
+    target: 'node26',
     format: 'cjs',
     outfile: '.build/local.cjs',
     sourcemap: true,

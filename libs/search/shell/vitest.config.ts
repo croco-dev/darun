@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   test: {
     environment: 'jsdom',
+    execArgv: ['--no-experimental-webstorage'],
     passWithNoTests: true,
     include: ['src/__tests__/**/*.test.ts', 'src/**/*.test.tsx'],
     coverage: {

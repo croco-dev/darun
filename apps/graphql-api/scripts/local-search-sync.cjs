@@ -11,7 +11,7 @@ async function run() {
       entryPoints: ['src/local-search-sync.ts'],
       bundle: true,
       platform: 'node',
-      target: 'node22',
+      target: 'node26',
       format: 'cjs',
       outfile,
       external: ['class-validator'],

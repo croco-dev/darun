@@ -22,7 +22,7 @@ async function main() {
     ],
     bundle: true,
     platform: 'node',
-    target: 'node22',
+    target: 'node26',
     format: 'cjs',
     outdir: outDir,
     minify: true,

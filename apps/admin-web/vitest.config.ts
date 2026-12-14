@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    execArgv: ['--no-experimental-webstorage'],
     testTimeout: 15_000,
     include: ['__tests__/**/*.test.{ts,tsx}'],
   },

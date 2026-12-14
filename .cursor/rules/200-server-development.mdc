@@ -14,7 +14,7 @@ alwaysApply: false
 - **Database**: Drizzle ORM + Drizzle Kit + Supabase (postgres)
 - **DI**: TypeDI 컨테이너 사용
 - **Auth**: Firebase (`firebase-admin`, `@darun/utils-auth-service-firebase`)
-- **Deployment**: SST + AWS Lambda (Node.js 22.x, ARM64)
+- **Deployment**: SST + AWS Lambda (Node.js 26.x, ARM64)
 
 ## ⚠️ 마이그레이션 규칙
 - **Drizzle generator로만 추가**: 영속 스키마 변경(컬럼·테이블·인덱스)은 `pnpm --filter graphql-api exec drizzle-kit generate --config drizzle.config.cjs`로 생성한 SQL migration + snapshot / `meta/_journal.json`을 같은 PR에 포함

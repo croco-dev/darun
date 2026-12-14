@@ -8,6 +8,7 @@ export default defineConfig({
   esbuild: { jsx: 'automatic' },
   test: {
     environment: 'node',
+    execArgv: ['--no-experimental-webstorage'],
     include: ['__tests__/**/*.test.{ts,tsx}', '../../scripts/vitest/sentry-initialization.test.mjs'],
   },
 

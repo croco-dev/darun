@@ -8,6 +8,7 @@ export default $config({
       home: 'aws',
       providers: {
         aws: {
+          version: '7.41.0',
           region: 'ap-northeast-2',
         },
       },
@@ -16,6 +17,9 @@ export default $config({
     };
   },
   async run() {
+    // SST 4.17.2's runtime type predates Node.js 26. SST passes the runtime through
+    // to the pinned AWS provider when deploying these prebuilt bundles.
+    const lambdaRuntime = 'nodejs26.x' as NonNullable<ConstructorParameters<typeof sst.aws.Function>[1]['runtime']>;
     const environment = {
       INFRA_ENV: process.env.INFRA_ENV!,
       RUNNING_ENV: process.env.RUNNING_ENV!,
@@ -88,7 +92,7 @@ export default $config({
     const translationWorker = new sst.aws.Function('TranslationWorker', {
       handler: 'translation-worker.handler',
       bundle: '.build/lambda',
-      runtime: 'nodejs22.x',
+      runtime: lambdaRuntime,
       architecture: 'arm64',
       timeout: `${llmWorkerTimeoutMinutes} minutes`,
       logging: { retention: '1 week' },
@@ -121,7 +125,7 @@ export default $config({
     const productDescriptionWorker = new sst.aws.Function('ProductDescriptionWorker', {
       handler: 'product-description-worker.handler',
       bundle: '.build/lambda',
-      runtime: 'nodejs22.x',
+      runtime: lambdaRuntime,
       architecture: 'arm64',
       timeout: `${llmWorkerTimeoutMinutes} minutes`,
       logging: { retention: '1 week' },
@@ -145,7 +149,7 @@ export default $config({
     const productResearchWorker = new sst.aws.Function('ProductResearchWorker', {
       handler: 'product-research-worker.handler',
       bundle: '.build/lambda',
-      runtime: 'nodejs22.x',
+      runtime: lambdaRuntime,
       architecture: 'arm64',
       timeout: `${llmWorkerTimeoutMinutes} minutes`,
       logging: { retention: '1 week' },
@@ -173,7 +177,7 @@ export default $config({
     const contentSyncWorker = new sst.aws.Function('ProductContentSyncWorker', {
       handler: 'product-content-sync-worker.handler',
       bundle: '.build/lambda',
-      runtime: 'nodejs22.x',
+      runtime: lambdaRuntime,
       architecture: 'arm64',
       timeout: `${contentSyncWorkerTimeoutMinutes} minutes`,
       logging: { retention: '1 week' },
@@ -199,7 +203,7 @@ export default $config({
     const screenshotCleanupWorker = new sst.aws.Function('ScreenshotCleanupWorker', {
       handler: 'screenshot-cleanup-worker.handler',
       bundle: '.build/lambda',
-      runtime: 'nodejs22.x',
+      runtime: lambdaRuntime,
       architecture: 'arm64',
       timeout: '1 minute',
       logging: { retention: '1 week' },
@@ -226,7 +230,7 @@ export default $config({
       function: {
         handler: 'job-recovery-tick.handler',
         bundle: '.build/lambda',
-        runtime: 'nodejs22.x',
+        runtime: lambdaRuntime,
         architecture: 'arm64',
         timeout: '1 minute',
         environment: {
@@ -263,7 +267,7 @@ export default $config({
     const _graphqlHandler = new sst.aws.Function('GraphqlHandler', {
       handler: 'graphql.handler',
       bundle: '.build/lambda',
-      runtime: 'nodejs22.x',
+      runtime: lambdaRuntime,
       architecture: 'arm64',
       timeout: '30 seconds',
       logging: { retention: '1 week' },
