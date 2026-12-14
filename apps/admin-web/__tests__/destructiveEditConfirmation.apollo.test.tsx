@@ -250,6 +250,40 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       client.stop();
     });
 
+    it('잘못된 엔드포인트는 그 칸에, 저장 실패는 버튼 위에 남긴다', async () => {
+      const failing = new ApolloClient({
+        cache: new InMemoryCache(),
+        link: new ApolloLink(
+          operation =>
+            new Observable(observer => {
+              if (operation.operationName === 'UpdateLlmSettingOnLlmSettingFormSection') {
+                observer.error(new Error('설정 저장 거부'));
+                return;
+              }
+              observer.next({ data: { llmSetting } });
+              observer.complete();
+            })
+        ),
+      });
+      render(
+        <ApolloProvider client={failing}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      const endpoint = await screen.findByLabelText('API 엔드포인트 URL');
+      fireEvent.change(endpoint, { target: { value: 'ftp://openrouter.ai/api/v1' } });
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      expect(endpoint.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getByRole('alert').textContent).toBe('API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.');
+
+      fireEvent.change(endpoint, { target: { value: 'https://openrouter.ai/api/v1' } });
+      fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('설정 저장 거부'));
+      expect(endpoint.getAttribute('aria-invalid')).not.toBe('true');
+      failing.stop();
+    });
+
     it('엔드포인트를 바꿔도 새 API 키를 입력하면 확인 없이 교체한다', async () => {
       const { client, saved } = renderLlmSetting();
       fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), {

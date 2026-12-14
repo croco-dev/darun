@@ -862,7 +862,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           )}
         </section>
       )}
-      <AdminActions className="sticky bottom-0 z-10 -mx-5 -mb-4 rounded-b-card border-t border-border bg-background/95 px-5 py-3 backdrop-blur-sm">
+      <AdminActions sticky>
         <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={!!busy}>
           목록
         </Button>

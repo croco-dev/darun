@@ -8,6 +8,7 @@ import {
 } from '@darun/provider-graphql';
 import { Button, Search } from '@darun/ui';
 import {
+  AdminActions,
   AdminConfirmDialog,
   AdminErrorState,
   AdminField,
@@ -195,6 +196,8 @@ function LlmSettingForm({
   const [thinkingLevel, setThinkingLevel] = useState(defaults.thinkingLevel);
   const [isModelModalOpened, { open: openModelModal, close: closeModelModal }] = useDisclosure(false);
   const [pendingRemovals, setPendingRemovals] = useState<KeyRemoval[]>([]);
+  const [endpointError, setEndpointError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const leaveGuard = useUnsavedChangesGuard(
     endpoint !== defaults.endpoint ||
       model !== defaults.model ||
@@ -211,23 +214,17 @@ function LlmSettingForm({
       return;
     }
 
+    setEndpointError(null);
+    setSubmitError(null);
     if (endpoint.trim()) {
       try {
         const url = new URL(endpoint.trim());
         if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          notifications.show({
-            title: '유효하지 않은 URL',
-            message: 'API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.',
-            color: 'red',
-          });
+          setEndpointError('API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.');
           return;
         }
       } catch {
-        notifications.show({
-          title: '유효하지 않은 URL',
-          message: '올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.',
-          color: 'red',
-        });
+        setEndpointError('올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.');
         return;
       }
     }
@@ -269,11 +266,7 @@ function LlmSettingForm({
         console.error('Failed to reload LLM settings after update:', refetchErr);
       }
     } catch (err) {
-      notifications.show({
-        title: '저장 실패',
-        message: err instanceof Error ? err.message : '알 수 없는 오류',
-        color: 'red',
-      });
+      setSubmitError(err instanceof Error ? err.message : '설정을 저장하지 못했습니다. 다시 저장해 주세요.');
     }
   };
 
@@ -283,6 +276,7 @@ function LlmSettingForm({
         label="API 엔드포인트 URL"
         htmlFor="endpoint"
         help="OpenAI 호환 API 주소 (기본값: https://openrouter.ai/api/v1)"
+        error={endpointError}
       >
         <AdminInput
           id="endpoint"
@@ -499,16 +493,19 @@ function LlmSettingForm({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <div className="text-xs text-muted-foreground">
-          {formatUpdatedAt(currentSetting?.updatedAt) && (
+      <AdminActions
+        sticky
+        error={submitError}
+        note={
+          formatUpdatedAt(currentSetting?.updatedAt) && (
             <span className="tabular-nums">마지막 변경 {formatUpdatedAt(currentSetting?.updatedAt)}</span>
-          )}
-        </div>
+          )
+        }
+      >
         <Button type="submit" variant="contained" color="primary" disabled={isUpdating}>
           <span className="whitespace-nowrap">{isUpdating ? '저장 중...' : '설정 저장'}</span>
         </Button>
-      </div>
+      </AdminActions>
 
       <AdminConfirmDialog
         opened={pendingRemovals.length > 0}

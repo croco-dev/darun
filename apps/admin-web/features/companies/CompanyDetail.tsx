@@ -16,6 +16,7 @@ import {
 } from '@darun/provider-graphql';
 import { Button, formatCalendarDate, formatDate } from '@darun/ui';
 import {
+  AdminActions,
   AdminEmptyState,
   AdminErrorState,
   AdminField,
@@ -464,11 +465,6 @@ function CompanyCorrectionForm({
                 <CompanyChanges before={before} after={after} />
               </section>
             )}
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
             {visibilityUnavailable && (
               <p role="alert" className="text-sm text-warning">
                 {visibilityUnavailableMessage}
@@ -479,7 +475,7 @@ function CompanyCorrectionForm({
                 회사 정보를 수정했습니다.
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-2">
+            <AdminActions sticky error={error}>
               {(needsReview || visibilityUnavailable) && (
                 <Button
                   variant="contained"
@@ -499,7 +495,7 @@ function CompanyCorrectionForm({
               >
                 {loading ? '저장 중…' : '저장'}
               </Button>
-            </div>
+            </AdminActions>
           </form>
         </AdminSectionBody>
       </AdminPanel>
