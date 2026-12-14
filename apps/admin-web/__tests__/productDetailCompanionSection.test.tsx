@@ -30,8 +30,12 @@ function setQueries(products: { id: string; name: string; slug: string }[] = [])
         error: undefined,
         refetch: apollo.refetch,
       };
-    const paginated = options.variables.query === '녹취';
-    const first = paginated && !options.variables.after;
+    const { query, after } = options.variables as { query: string; after?: string };
+    const paginated = query === '녹취';
+    if (after && (!paginated || after !== 'after-first')) {
+      return { loading: false, error: new Error('Invalid search cursor'), refetch: apollo.refetch };
+    }
+    const first = paginated && !after;
     const matches = !paginated ? products : first ? products.slice(0, 1) : products.slice(1);
     return {
       data: {
@@ -94,6 +98,22 @@ it('continues past a page with no selectable services and resets the cursor when
   fireEvent.change(search, { target: { value: '회의록' } });
   await screen.findByRole('button', { name: /공개 전 회의록/ });
   expect(screen.queryByRole('button', { name: '이전 검색 결과' })).toBeNull();
+});
+
+it('does not carry context or integration details to another target', async () => {
+  setQueries([
+    { id: 'draft-a', name: '회의록', slug: 'notes' },
+    { id: 'draft-b', name: '작업 목록', slug: 'tasks' },
+  ]);
+  render(<ProductDetailCompanionSection slug="base" />);
+  fireEvent.change(screen.getByRole('searchbox', { name: '서비스 검색' }), { target: { value: '서비스' } });
+  fireEvent.click(await screen.findByRole('button', { name: /회의록/ }));
+  fireEvent.change(screen.getByRole('textbox', { name: '사용 맥락' }), { target: { value: '녹취 후 회의록 정리' } });
+  fireEvent.change(screen.getByRole('textbox', { name: /연동 설명/ }), { target: { value: '녹취를 보냅니다.' } });
+  fireEvent.click(screen.getByRole('button', { name: /작업 목록/ }));
+  expect(screen.getByRole('textbox', { name: '사용 맥락' })).toHaveProperty('value', '');
+  expect(screen.getByRole('textbox', { name: /연동 설명/ })).toHaveProperty('value', '');
+  expect(screen.getByRole('button', { name: '함께 쓰는 서비스 연결' })).toHaveProperty('disabled', true);
 });
 
 it('retains entered context after a failed connection', async () => {

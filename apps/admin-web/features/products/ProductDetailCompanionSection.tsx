@@ -97,6 +97,12 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
       )
     : [];
 
+  function selectTarget(target: typeof selected) {
+    setSelected(target);
+    setContext('');
+    setIntegrationDetails('');
+  }
+
   async function connect() {
     if (!selected || !context.trim() || submitting.current || !list) return;
     submitting.current = true;
@@ -115,11 +121,9 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
         },
       });
       if (!result.data?.addCompanionProduct) throw new Error('연결을 저장하지 못했습니다.');
-      setSelected(null);
+      selectTarget(null);
       setSearch('');
       setCursors([]);
-      setContext('');
-      setIntegrationDetails('');
       try {
         await refetch();
         setStatus('함께 쓰는 서비스를 연결했습니다.');
@@ -222,7 +226,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                   const value = event.currentTarget.value;
                   if (value.trim() !== search.trim()) setCursors([]);
                   setSearch(value);
-                  setSelected(null);
+                  selectTarget(null);
                 }}
               />
             </AdminField>
@@ -261,7 +265,7 @@ export function ProductDetailCompanionSection({ slug }: { slug: string }) {
                       className="max-w-full whitespace-normal [overflow-wrap:anywhere]"
                       disabled={pending || selected?.id === product.id}
                       aria-pressed={selected?.id === product.id}
-                      onClick={() => setSelected(product)}
+                      onClick={() => selectTarget(product)}
                     >
                       {product.name} ({product.slug}){selected?.id === product.id ? ' 선택됨' : ' 선택'}
                     </Button>
