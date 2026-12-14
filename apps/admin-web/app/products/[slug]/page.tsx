@@ -16,6 +16,7 @@ import {
   ProductDetailStatus,
 } from '../../../features/products';
 import { getProductBasic } from '../../../features/products/productBasic';
+import { ProductDetailCompanionSection } from '../../../features/products/ProductDetailCompanionSection';
 import { ProductFeatureResearchPanel } from '../../../features/products/ProductDetailFeatureSection/ProductFeatureResearchPanel';
 import { DetailRailSection } from '../../../features/products/ProductDetailLayout';
 import { ProductDetailSectionNav } from '../../../features/products/ProductDetailSectionNav';
@@ -98,6 +99,9 @@ export default async function ProductDetailPage({ params }: PageProps) {
             </Anchor>
             <Anchor id="product-edit-alternatives">
               <ProductDetailAlternativeSection slug={slug} />
+            </Anchor>
+            <Anchor id="product-edit-companions">
+              <ProductDetailCompanionSection slug={slug} />
             </Anchor>
           </div>
         </div>

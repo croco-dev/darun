@@ -3,6 +3,13 @@
 # !!!   DO NOT MODIFY THIS FILE BY YOURSELF   !!!
 # -----------------------------------------------
 
+input AddCompanionProductInput {
+  companionProductId: ID!
+  context: String!
+  integrationDetails: String
+  productId: ID!
+}
+
 input AddProductLinkInput {
   displayLink: String!
   iconUrl: String!
@@ -38,6 +45,11 @@ type AdminCategoryDictionaryEntry {
   productCount: Int!
   slug: String!
   version: Int!
+}
+
+type AdminCompanionProductList {
+  items: [CompanionProduct!]!
+  productId: ID!
 }
 
 type AdminCompanyCorrection {
@@ -679,6 +691,15 @@ type Category {
   slug: String!
 }
 
+type CompanionProduct {
+  context: String!
+  integrationDetails: String
+  isPublished: Boolean!
+  name: String!
+  productId: ID!
+  slug: String!
+}
+
 type Company {
   address: String!
   id: ID!
@@ -1126,6 +1147,7 @@ input MergeAdminCompaniesInput {
 }
 
 type Mutation {
+  addCompanionProduct(input: AddCompanionProductInput!): Boolean!
   addProductLink(input: AddProductLinkInput!, slug: String!): AddProductLinkPayload!
   addProductScreenshot(input: AddProductScreenshotInput!, slug: String!): AddProductScreenshotPayload!
   adminCreateCategory(input: AdminCreateCategoryInput!): Category!
@@ -1162,6 +1184,7 @@ type Mutation {
   registerProductCompany(input: RegisterProductCompanyInput!, slug: String!): RegisterProductCompanyPayload!
   removeAdminProductFileFormat(action: FileFormatAction!, extension: String!, productId: ID!): Boolean!
   removeAdminProductTranslationOverride(input: AdminProductTranslationOverrideInput!): Boolean!
+  removeCompanionProduct(companionProductId: ID!, productId: ID!): Boolean!
   removeScreenshotComparison(expectedRevision: Int!, id: ID!, productId: ID!): Boolean!
   reorderProductScreenshots(expectedCoverId: ID, expectedOrderIds: [ID!]!, orderedIds: [ID!]!, productId: ID!): Boolean!
   replaceFeatureScreenshotReferences(featureId: ID!, screenshotIds: [ID!]!): Boolean!
@@ -1646,6 +1669,7 @@ type Query {
     """기업 이름 부분 일치 검색어. 앞뒤 공백을 지우고, 비어 있으면 검색하지 않습니다. 최대 100자."""
     query: String
   ): CompanyConnection!
+  adminCompanionProducts(slug: String!): AdminCompanionProductList
   adminCompanyDetail(id: ID!): AdminCompanyDetail
   adminCompanyMergePreview(sourceId: ID!, targetId: ID!): AdminCompanyMergePreview!
   adminCompanyMergeReceipt(id: ID!): AdminCompanyMergeReceipt
@@ -1761,6 +1785,7 @@ type Query {
   allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
   categoryBySlug(slug: String!): Category
+  companionProducts(slug: String!): [CompanionProduct!]!
   existingProductCandidates(name: String, officialUrl: String): ExistingProductCandidateResults!
   feature(id: ID!): Feature
   hello: String!

@@ -22,10 +22,12 @@ import type { ReactNode } from 'react';
 export const ProductDetailPage = ({
   params: { slug },
   productName,
+  companionProducts,
   relatedMagazines,
 }: {
   params: { slug: string; locale?: string };
   productName?: string;
+  companionProducts?: ReactNode;
   relatedMagazines?: ReactNode;
 }) => {
   const locale = useLocale();
@@ -60,6 +62,7 @@ export const ProductDetailPage = ({
             <ProductPhotoSection slug={slug} />
             <ProductDetailFeatureSection slug={slug} />
             <ProductAlternativeSection slug={slug} />
+            {companionProducts}
             {relatedMagazines}
             <ProductDetailCompanySection slug={slug} />
             <ProductMissingSectionsNotice />

@@ -1,6 +1,9 @@
 import type { Reporter, TestModule } from 'vitest/node';
 
 const groups = {
+  companions: {
+    '__tests__/companionProducts.pg.test.ts': 'COMPANION_PRODUCTS_TEST_DATABASE_URL',
+  },
   magazines: {
     '__tests__/magazinePagination.pg.test.ts': 'MAGAZINE_TEST_DATABASE_URL',
   },

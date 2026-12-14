@@ -42,6 +42,13 @@
       "webSiteName": "다른(darun)"
     }
   },
+  "CompanionProducts": {
+    "title": "함께 쓰는 도구",
+    "integration": "확인한 연동 방식",
+    "failed": "함께 쓰는 도구를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "retrying": "다시 불러오는 중…"
+  },
   "FeatureDiscovery": {
     "freeExport": "무료 플랜에서 내보내기 가능",
     "verifiedOnly": "편집자가 출처를 확인한 서비스만 표시합니다. 목록에 없는 서비스도 지원할 수 있습니다.",

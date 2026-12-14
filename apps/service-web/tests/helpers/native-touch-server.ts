@@ -322,6 +322,29 @@ createServer((request, response) => {
       response.end(JSON.stringify({ data: { publicWorkExamples: examples } }));
       return;
     }
+    if (operationName === 'CompanionProductsOnProductDetail') {
+      const companionProducts =
+        variables?.slug === 'companion-fixture'
+          ? [
+              {
+                productId: 'companion-a',
+                name: 'Notes',
+                slug: 'notes',
+                context: '녹취 후 회의록 정리',
+                integrationDetails: null,
+              },
+              {
+                productId: 'companion-b',
+                name: 'Tasks',
+                slug: 'tasks',
+                context: '회의 결과로 작업 만들기',
+                integrationDetails: '회의록에서 작업을 보냅니다.',
+              },
+            ]
+          : [];
+      response.end(JSON.stringify({ data: { companionProducts } }));
+      return;
+    }
     if (operationName === 'ProductRelatedMagazines') {
       response.end(
         JSON.stringify({

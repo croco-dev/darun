@@ -762,6 +762,8 @@ GraphQL SDL이나 원본 operation을 변경하면 `pnpm --filter @darun/provide
 
 상품 링크·기능·상품/기능 스크린샷·수동 대안의 저장소는 요청 사이에 조회 결과를 캐시하지 않습니다. 같은 tick의 여러 parent ID는 계속 하나의 SQL로 조회하며, 다른 연결이 commit한 변경은 같은 reader의 다음 조회에서 읽습니다. `productDetailFreshness.pg.test.ts`는 별도 로컬 DB에서 수정·삭제·빈 목록의 추가, rollback과 배치 횟수를 검증합니다.
 
+관리자는 상품 상세에서 함께 쓰는 서비스와 사용 맥락을 연결하고, 실제 연동을 확인한 경우에만 그 방식을 기록할 수 있습니다. 이 관계는 한 방향이며 기존 대안 순위와 별도로 표시합니다. 기준이나 대상 상품이 비공개이면 공개 목록에 나오지 않습니다. 배포 시 migration을 API보다 먼저 적용하고, 새 API가 배포되기 전에는 새 웹의 해당 영역을 사용할 수 없습니다. 격리 로컬 `darun_companion_products` DB의 `COMPANION_PRODUCTS_TEST_DATABASE_URL`을 지정해 `pnpm --filter graphql-api exec vitest run __tests__/companionProducts.pg.test.ts`를 실행합니다. PR CI는 해당 DB 검사에서 skip을 허용하지 않습니다.
+
 목록 API의 `productsByCategory`와 `visualApps`는 기본 24개씩 반환합니다. 호출자는 `pageInfo.endCursor`와 `hasNextPage`로 이어 읽으며, 목록 표시를 위해 모든 페이지나 각 앱의 화면 목록을 미리 읽지 않습니다. 앱 카드에는 `coverScreenshot`과 `screenshotCount`를 사용합니다. 상품의 태그·추천 수는 선택된 필드만 배치 조회하며, 변경 가능한 데이터를 읽는 상품 ID loader는 요청 사이에 결과를 보관하지 않습니다.
 
 Visual 앱 자동완성의 `visualAppSuggestions(query, first)`는 기존 상품 검색의 오타·동의어 매칭을 사용합니다. 카탈로그와 같은 공개·스크린샷 보유 조건으로 대상 앱 ID를 조회하고, 검색 결과에 개수 제한을 적용하기 전에 이 조건으로 후보를 거릅니다. 추천 앱의 공개·스크린샷 보유 조건은 응답을 만들 때 다시 확인합니다. `first`는 기본 8개이며 1~8개를 허용합니다. Visual 웹이 해당 필드가 없는 이전 API에 연결되면 카탈로그의 이름·slug 검색으로 제안합니다.
