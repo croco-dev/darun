@@ -16,6 +16,7 @@ import {
   AdminPanel,
   AdminSectionBody,
   AdminSectionHeader,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL } from '@darun/utils-llm/model';
 import { useDisclosure } from '@mantine/hooks';
@@ -194,6 +195,15 @@ function LlmSettingForm({
   const [thinkingLevel, setThinkingLevel] = useState(defaults.thinkingLevel);
   const [isModelModalOpened, { open: openModelModal, close: closeModelModal }] = useDisclosure(false);
   const [pendingRemovals, setPendingRemovals] = useState<KeyRemoval[]>([]);
+  const leaveGuard = useUnsavedChangesGuard(
+    endpoint !== defaults.endpoint ||
+      model !== defaults.model ||
+      thinkingLevel !== defaults.thinkingLevel ||
+      apiKey !== '' ||
+      braveApiKey !== '' ||
+      clearApiKey ||
+      clearBraveApiKey
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -531,6 +541,7 @@ function LlmSettingForm({
         selectedModel={model}
         onSelectModel={setModel}
       />
+      {leaveGuard}
     </form>
   );
 }

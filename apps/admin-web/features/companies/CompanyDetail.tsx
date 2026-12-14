@@ -25,6 +25,7 @@ import {
   AdminSectionBody,
   AdminSectionHeader,
   AdminTextarea,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { Link, useRouter } from '@darun/utils-router';
@@ -284,6 +285,7 @@ function CompanyCorrectionForm({
     }
   }
   const changed = fields.some(field => before[field] !== after[field]);
+  const leaveGuard = useUnsavedChangesGuard(editedFields.length > 0 || memo !== '' || referenceUrl !== '');
   const needsReview = stale || expectedVersion !== detail.version;
   const visibilityUnavailable = hasUnknownProductVisibility(detail);
 
@@ -501,6 +503,7 @@ function CompanyCorrectionForm({
           </form>
         </AdminSectionBody>
       </AdminPanel>
+      {leaveGuard}
     </div>
   );
 }

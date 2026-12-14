@@ -78,5 +78,5 @@ it('blocks cancellation during a company write and restores the link after failu
       expect(push).not.toHaveBeenCalled();
     }
   }
-  expect(push).toHaveBeenCalledExactlyOnceWith('/companies');
+  expect(push).toHaveBeenCalledExactlyOnceWith('/companies/saved-company');
 });

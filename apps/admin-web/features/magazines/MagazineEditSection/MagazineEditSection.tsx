@@ -31,6 +31,7 @@ import {
   AdminSectionBody,
   Editor,
   getEditorTableError,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
 import { Link, useRouter } from '@darun/utils-router';
@@ -201,6 +202,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const linksDirty = JSON.stringify(values.prerequisites) !== JSON.stringify(saved.prerequisites);
   const citationsDirty = JSON.stringify(values.citations) !== JSON.stringify(saved.citations);
   const dirty = citationsDirty || linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty;
+  const leaveGuard = useUnsavedChangesGuard(dirty);
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
   const coverControlsDisabled = !!busy || backgroundUploading || conflict;
@@ -908,6 +910,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       >
         <p>발행하면 서비스의 매거진에 공개됩니다. 관리 화면에서는 발행을 취소할 수 없습니다.</p>
       </AdminConfirmDialog>
+      {leaveGuard}
     </form>
   );
 }

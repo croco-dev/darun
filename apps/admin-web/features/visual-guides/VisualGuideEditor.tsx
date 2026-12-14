@@ -25,6 +25,7 @@ import {
   AdminSectionBody,
   AdminSectionHeader,
   AdminTextarea,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { useRouter } from '@darun/utils-router';
 import { useRef, useState } from 'react';
@@ -39,6 +40,18 @@ type DraftItem = {
 };
 
 const itemLimit = 30;
+
+type SavedDraft = Pick<DraftItem, 'screenshotId' | 'imageRevision' | 'reason'>[];
+
+// What a save writes; comparing it to the last saved copy tells whether leaving would lose work.
+function draftKey(title: string, slug: string, introduction: string, items: SavedDraft) {
+  return JSON.stringify([
+    title,
+    slug,
+    introduction,
+    items.map(({ screenshotId, imageRevision, reason }) => [screenshotId, imageRevision, reason]),
+  ]);
+}
 
 export function VisualGuideEditor({ slug }: { slug?: string }) {
   return slug ? <SavedVisualGuide slug={slug} /> : <GuideForm />;
@@ -93,6 +106,10 @@ function GuideForm({ guide }: { guide?: Guide }) {
     }))
   );
   const [preview, setPreview] = useState(false);
+  const [savedKey, setSavedKey] = useState(() =>
+    draftKey(guide?.title ?? '', guide?.slug ?? '', guide?.introduction ?? '', guide?.items ?? [])
+  );
+  const leaveGuard = useUnsavedChangesGuard(draftKey(title, slug, introduction, items) !== savedKey);
   const [confirmingPublish, setConfirmingPublish] = useState(false);
   const [confirmingUnpublish, setConfirmingUnpublish] = useState(false);
   const [error, setError] = useState('');
@@ -159,6 +176,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
       });
       if (!result.data) throw new Error('Missing guide revision');
       setRevision(result.data.saveVisualGuide);
+      setSavedKey(draftKey(title, slug, introduction, items));
       if (publish) {
         setPublished(true);
         setPreview(false);
@@ -518,6 +536,7 @@ function GuideForm({ guide }: { guide?: Guide }) {
           </AdminPanel>
         </div>
       )}
+      {leaveGuard}
     </div>
   );
 }
