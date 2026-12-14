@@ -213,7 +213,7 @@ async function ProductDetailPageWithJsonLd({ params }: Props) {
       <ProductDetailPage
         params={resolvedParams}
         productName={product.name}
-        companionProducts={<CompanionProductSection key={slug} slug={slug} locale={currentLocale} />}
+        companionProducts={<CompanionProductSection key={`companions:${slug}`} slug={slug} locale={currentLocale} />}
         relatedMagazines={<ProductMagazineSection key={product.id} productId={product.id} locale={currentLocale} />}
       />
       <Suspense fallback={null}>
