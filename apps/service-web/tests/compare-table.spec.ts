@@ -83,9 +83,12 @@ for (const [locale, title, rowNames] of [
 
       await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
       const votes = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[2] }) });
-      // Vote counts are plain numbers; an unknown count reads as zero like a new service.
+      // Vote counts are plain numbers; a count the API could not read shows as unknown instead of zero.
       await expect(votes.getByRole('cell').nth(0)).toHaveText('0');
-      await expect(votes.getByRole('cell').nth(1)).toHaveText('0');
+      await expect(votes.getByRole('cell').nth(1)).toHaveText('—');
+      await expect(votes.getByRole('cell').nth(1).getByRole('img')).toHaveAccessibleName(
+        locale === 'ko' ? '추천 수 알 수 없음' : 'Upvote count unknown'
+      );
 
       // The folded tag row opens from its own button and keeps the column headers in view while scrolling.
       const tags = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: rowNames[3] }) });
@@ -113,8 +116,8 @@ for (const [locale, title, rowNames] of [
 }
 
 for (const [locale, width, criterion, definition, unconfirmed] of [
-  ['ko', 390, '버전 기록', '이전 문서 상태 확인', '등록된 기능 없음'],
-  ['en', 1280, 'Version history', 'Access to previous document states', 'No feature listed'],
+  ['ko', 390, '버전 기록', '이전 문서 상태 확인', '미확인'],
+  ['en', 1280, 'Version history', 'Access to previous document states', 'Unconfirmed'],
 ] as const) {
   test(`linked features keep aligned HTML and Markdown cells in ${locale} at ${width}px`, async ({
     page,
@@ -172,14 +175,14 @@ for (const badSide of ['legacy-compare', 'unavailable-compare', 'stalled-compare
     await expect(page.getByRole('table', { name: /Detailed comparison/ }).getByRole('rowheader')).toHaveCount(
       badSide === 'legacy-compare' ? 3 : 4
     );
-    await expect(page.getByRole('status').filter({ hasText: 'Feature comparison is unavailable.' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Feature comparison is unavailable.' })).toBeVisible();
     const markdown = await request.get(`${path}.md`);
     expect(markdown.ok()).toBe(true);
     const text = await markdown.text();
     expect(text).toContain('# Linked Editor vs Collaboration and Project Planning Workspace');
     expect(text).toContain('Feature comparison is unavailable.');
     expect(text).not.toContain('**Activity log**');
-    expect(text).not.toContain('No feature listed');
+    expect(text).not.toContain('Unconfirmed');
   });
 }
 
@@ -232,8 +235,8 @@ test.describe('Pinned comparison partner', () => {
       await expect(card.locator('dt')).toHaveCount(0);
       const candidateName = card.getByRole('heading', { name: 'Recent Fixture', exact: true });
       expect((await candidateName.boundingBox())?.width ?? 0).toBeGreaterThan(20);
-      // Every alternative compares directly, with or without a shared comparison criterion.
-      await expect(page.locator('a[href$="/compare/linked-editor/compare-fixture"]')).toHaveCount(1);
+      // Compare Fixture shares no comparison criterion with Linked Editor, so its card has no compare link.
+      await expect(page.locator('a[href$="/compare/linked-editor/compare-fixture"]')).toHaveCount(0);
       await startComparison.scrollIntoViewIfNeeded();
       const screenshotStyle = 'nextjs-portal, .firebase-emulator-warning { visibility: hidden }';
       await page.screenshot({ path: info.outputPath('alternative-link.png'), style: screenshotStyle });

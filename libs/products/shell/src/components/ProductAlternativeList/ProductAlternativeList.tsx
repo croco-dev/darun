@@ -17,7 +17,7 @@ type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeLi
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,
-  ({ slug, alternatives, locale }: ProductAlternativeListViewProps) => {
+  ({ slug, alternatives, locale, comparableIds }: ProductAlternativeListViewProps) => {
     const t = useTranslations('Alternative');
 
     if (!alternatives) return <></>;
@@ -41,9 +41,11 @@ export const ProductAlternativeList = bind(
                   maxTagItems={2}
                 />
               </Link>
-              <div className="shrink-0 self-start">
-                <CompareWithLink currentSlug={slug} target={product} />
-              </div>
+              {comparableIds?.includes(product.id) && (
+                <div className="shrink-0 self-start">
+                  <CompareWithLink currentSlug={slug} target={product} />
+                </div>
+              )}
             </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
             {product.features && product.features.length > 0 && (

@@ -3,8 +3,9 @@
 import { gql, NetworkStatus } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { CompanionProductsOnProductDetailDocument } from '@darun/provider-graphql';
+import { Button, cn, EmptyState, focusRingClassName, SectionHeader } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { publicPath, type PublicLocale } from '../../../../lib/seo/url';
 
 gql`
@@ -31,25 +32,27 @@ export function CompanionProductSection({ slug, locale }: Readonly<{ slug: strin
   if (!items.length && !error && !retrying) return null;
 
   return (
-    <section aria-labelledby="companion-products" className="flex flex-col gap-4">
-      <h2 id="companion-products" className="text-xl font-bold tracking-tight text-dark-900">
-        {t('title')}
-      </h2>
+    <section aria-label={t('title')} className="flex flex-col gap-4 md:gap-5">
+      <SectionHeader title={t('title')} />
       {items.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2">
           {items.map(item => (
-            <li key={item.productId} className="min-w-0 rounded-xl border border-dark-150 bg-white p-4 break-words">
+            <li
+              key={item.productId}
+              className="min-w-0 rounded-card-lg border border-border bg-background p-4 break-words shadow-card"
+            >
               <Link
                 href={publicPath(locale, `/products/${encodeURIComponent(item.slug)}`)}
                 prefetch={false}
-                className="font-semibold text-dark-900 hover:underline focus-visible:outline-2"
+                className={cn(focusRingClassName, 'rounded-md font-semibold text-foreground hover:underline')}
               >
                 {item.name}
               </Link>
-              <p className="mt-1 text-sm text-dark-700">{item.context}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{item.context}</p>
               {item.integrationDetails && (
-                <p className="mt-3 text-sm text-dark-700">
-                  <strong>{t('integration')}</strong>: {item.integrationDetails}
+                <p className="mt-3 text-sm text-muted-foreground">
+                  <strong className="font-semibold text-foreground">{t('integration')}</strong>:{' '}
+                  {item.integrationDetails}
                 </p>
               )}
             </li>
@@ -57,24 +60,26 @@ export function CompanionProductSection({ slug, locale }: Readonly<{ slug: strin
         </ul>
       )}
       {(error || retrying) && (
-        <>
-          {error && (
-            <p role="alert" className="text-sm text-dark-700">
-              {t('failed')}
-            </p>
-          )}
-          <button
-            type="button"
-            aria-disabled={retrying}
-            aria-busy={retrying}
-            onClick={() => {
-              if (!retrying) void refetch().catch(() => {});
-            }}
-            className="self-start rounded-lg border border-dark-200 px-4 py-2 text-sm font-semibold focus-visible:outline-2"
-          >
-            {t(retrying ? 'retrying' : 'retry')}
-          </button>
-        </>
+        <EmptyState
+          tone="error"
+          title={t('failed')}
+          action={
+            <Button
+              type="button"
+              variant="shadow"
+              color="secondary"
+              size="sm"
+              disabled={retrying}
+              aria-busy={retrying}
+              onClick={() => {
+                // A failed retry comes back through the query's error state, which keeps this panel.
+                void refetch().catch(() => {});
+              }}
+            >
+              {t(retrying ? 'retrying' : 'retry')}
+            </Button>
+          }
+        />
       )}
     </section>
   );

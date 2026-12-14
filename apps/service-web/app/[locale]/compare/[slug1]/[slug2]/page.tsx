@@ -1,16 +1,13 @@
 import { gql } from '@apollo/client';
-import {
-  compareProductHref,
-  DisclosureMenu,
-  disclosureMenuItemClassName,
-  getLocalizedTag,
-} from '@darun/products-shell';
+import { compareProductHref, getLocalizedTag } from '@darun/products-shell';
 import {
   ArrowLeftRight,
   Breadcrumb,
   Chip,
   cn,
   ContentArea,
+  DisclosureMenu,
+  disclosureMenuItemClassName,
   EmptyState,
   ExternalLink,
   focusRingClassName,
@@ -23,6 +20,10 @@ import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense, use } from 'react';
 import { comparisonFeatureRows, type FeatureComparison } from '../../../../../lib/compare/featureRows';
+import {
+  readComparisonAlternatives,
+  type ComparisonAlternative,
+} from '../../../../../lib/compare/readComparisonAlternatives';
 import { readComparisonColumn, type ComparisonColumn } from '../../../../../lib/compare/readComparisonColumn';
 import { readComparisonFeatures } from '../../../../../lib/compare/readComparisonFeatures';
 import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
@@ -153,6 +154,8 @@ export default async function ComparePage({ params }: Props) {
   const firstColumn = readComparisonColumn(client, product1.slug, locale);
   const secondColumn = readComparisonColumn(client, product2.slug, locale);
   const bothColumns = Promise.all([firstColumn, secondColumn]);
+  const firstAlternatives = readComparisonAlternatives(client, product1.slug, locale);
+  const secondAlternatives = readComparisonAlternatives(client, product2.slug, locale);
   const [firstFeatures, secondFeatures] = await readComparisonFeatures(
     client,
     resolvedParams.slug1,
@@ -165,12 +168,14 @@ export default async function ComparePage({ params }: Props) {
       id: 'compare-product-1',
       product: product1,
       column: firstColumn,
+      alternatives: firstAlternatives,
       switchHref: (slug: string) => compareProductHref(locale, slug, product2.slug),
     },
     {
       id: 'compare-product-2',
       product: product2,
       column: secondColumn,
+      alternatives: secondAlternatives,
       switchHref: (slug: string) => compareProductHref(locale, product1.slug, slug),
     },
   ] as const;
@@ -178,16 +183,17 @@ export default async function ComparePage({ params }: Props) {
   const criterionFeatureIds = new Set(
     featureRows?.flatMap(row => [...row.left, ...row.right].map(feature => feature.id))
   );
-  const t = await getTranslations({
-    locale,
-    namespace: 'Compare',
-  });
+  const [t, voteCountText] = await Promise.all([
+    getTranslations({ locale, namespace: 'Compare' }),
+    getTranslations({ locale, namespace: 'ProductDetail.voteCount' }),
+  ]);
   const compareTitle = t('title', {
     name1: product1.name,
     name2: product2.name,
   });
   const comparisonHeadingId = 'comparison-heading';
-  const noFeature = t('table.noRegisteredFeature');
+  // A criterion row lists only features linked to it, so an empty side means unlinked, not missing.
+  const unconfirmedFeature = t('table.unconfirmedFeature');
   // Decisions start from features; overview, upvotes and company follow, and the dense tag row stays folded.
   // Rows where neither product has a value carry no comparison, so they are left out.
   const trailingRows: Array<{
@@ -206,8 +212,8 @@ export default async function ComparePage({ params }: Props) {
       field: 'vote-count',
       label: t('table.voteCount'),
       values: [
-        renderVoteCount(product1.voteCount, product2.voteCount, locale),
-        renderVoteCount(product2.voteCount, product1.voteCount, locale),
+        renderVoteCount(product1.voteCount, product2.voteCount, locale, voteCountText('unknown')),
+        renderVoteCount(product2.voteCount, product1.voteCount, locale, voteCountText('unknown')),
       ],
     },
     {
@@ -263,7 +269,7 @@ export default async function ComparePage({ params }: Props) {
             >
               <tr role="row" className="grid grid-cols-2">
                 <td role="cell" className="sr-only" />
-                {productColumns.map(({ id, product, column, switchHref }) => (
+                {productColumns.map(({ id, product, column, alternatives, switchHref }) => (
                   <th
                     key={id}
                     id={id}
@@ -293,19 +299,25 @@ export default async function ComparePage({ params }: Props) {
                         {product.name}
                       </span>
                     </Link>
-                    <Suspense fallback={null}>
-                      <ColumnActions
-                        pending={column}
-                        excludedIds={excludedIds}
-                        switchHref={switchHref}
-                        labels={{
-                          official: t('column.official'),
-                          officialLabel: t('column.officialLabel', { name: product.name }),
-                          switch: t('column.switch'),
-                          switchList: t('column.switchList', { name: product.name }),
-                        }}
-                      />
-                    </Suspense>
+                    {/* Each action streams on its own, so a slow candidate lookup never holds back the official link. */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs font-medium text-muted-foreground empty:hidden sm:text-sm">
+                      <Suspense fallback={null}>
+                        <OfficialSiteLink
+                          pending={column}
+                          label={t('column.official')}
+                          accessibleLabel={t('column.officialLabel', { name: product.name })}
+                        />
+                      </Suspense>
+                      <Suspense fallback={null}>
+                        <SwitchPartnerMenu
+                          pending={alternatives}
+                          excludedIds={excludedIds}
+                          switchHref={switchHref}
+                          label={t('column.switch')}
+                          listLabel={t('column.switchList', { name: product.name })}
+                        />
+                      </Suspense>
+                    </div>
                   </th>
                 ))}
               </tr>
@@ -329,7 +341,10 @@ export default async function ComparePage({ params }: Props) {
                     label={row.label}
                     description={row.definition}
                     columnIds={columnIds}
-                    values={[renderComparedFeatures(row.left, noFeature), renderComparedFeatures(row.right, noFeature)]}
+                    values={[
+                      renderComparedFeatures(row.left, unconfirmedFeature),
+                      renderComparedFeatures(row.right, unconfirmedFeature),
+                    ]}
                   />
                 ))
               )}
@@ -361,7 +376,15 @@ export default async function ComparePage({ params }: Props) {
           </table>
           <FeatureComparisonAnchor key={`${product1.id}:${product2.id}`} fallbackId={comparisonHeadingId} />
           <Suspense fallback={null}>
-            <ColumnStatus pending={bothColumns} message={t('column.unavailable')} />
+            <ColumnStatus
+              columns={bothColumns}
+              alternatives={Promise.all([firstAlternatives, secondAlternatives])}
+              messages={{
+                all: t('column.unavailable'),
+                details: t('column.detailsUnavailable'),
+                alternatives: t('alternatives.unavailable'),
+              }}
+            />
           </Suspense>
         </ContentArea>
       </main>
@@ -376,82 +399,86 @@ function isLongText(text: string | null | undefined) {
   return (text?.length ?? 0) > LONG_TEXT_LENGTH;
 }
 
-function ColumnActions({
+function OfficialSiteLink({
+  pending,
+  label,
+  accessibleLabel,
+}: Readonly<{ pending: Promise<ComparisonColumn | null>; label: string; accessibleLabel: string }>) {
+  const officialUrl = use(pending)?.officialUrl;
+  if (!officialUrl) return null;
+
+  return (
+    <a
+      href={officialUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={accessibleLabel}
+      className={cn(columnActionClassName, 'underline underline-offset-4')}
+    >
+      {label}
+      <ExternalLink size={12} aria-hidden="true" className="shrink-0" />
+    </a>
+  );
+}
+
+function SwitchPartnerMenu({
   pending,
   excludedIds,
   switchHref,
-  labels,
+  label,
+  listLabel,
 }: Readonly<{
-  pending: Promise<ComparisonColumn | null>;
+  pending: Promise<ComparisonAlternative[] | null>;
   excludedIds: readonly string[];
   switchHref: (slug: string) => string;
-  labels: { official: string; officialLabel: string; switch: string; switchList: string };
+  label: string;
+  listLabel: string;
 }>) {
-  const column = use(pending);
-  if (!column) return null;
-  const choices = column.alternatives.filter(({ id }) => !excludedIds.includes(id));
-  if (!column.officialUrl && choices.length === 0) return null;
+  const choices = use(pending)?.filter(({ id }) => !excludedIds.includes(id)) ?? [];
+  if (choices.length === 0) return null;
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 text-xs font-medium text-muted-foreground sm:text-sm">
-      {column.officialUrl && (
-        <a
-          href={column.officialUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={labels.officialLabel}
-          className={cn(columnActionClassName, 'underline underline-offset-4')}
-        >
-          {labels.official}
-          <ExternalLink size={12} aria-hidden="true" className="shrink-0" />
-        </a>
-      )}
-      {choices.length > 0 && (
-        // A floating list keeps the sticky header and both columns in place while choosing.
-        <DisclosureMenu
-          sheetOnMobile
-          align="start"
-          sheetTitle={labels.switchList}
-          triggerClassName={columnActionClassName}
-          trigger={
-            <>
-              <ArrowLeftRight size={12} aria-hidden="true" className="shrink-0" />
-              {labels.switch}
-            </>
-          }
-        >
-          <ul aria-label={labels.switchList} className="flex flex-col gap-0.5">
-            {choices.map(alternative => (
-              <li key={alternative.id}>
-                <Link
-                  href={switchHref(alternative.slug)}
-                  prefetch={false}
-                  className={cn(disclosureMenuItemClassName, 'items-start')}
-                >
-                  <LogoImage
-                    src={alternative.logoUrl ?? undefined}
-                    fallbackSrc="/images/default-product-icon.svg"
-                    alt=""
-                    aria-hidden="true"
-                    width={32}
-                    height={32}
-                    className="mt-0.5 h-8 w-8 shrink-0 rounded-lg border border-border bg-background object-contain p-0.5"
-                  />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-semibold text-foreground wrap-anywhere">{alternative.name}</span>
-                    {alternative.summary && (
-                      <span className="line-clamp-1 text-xs font-normal text-muted-foreground">
-                        {alternative.summary}
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </DisclosureMenu>
-      )}
-    </div>
+    // A floating list keeps the sticky header and both columns in place while choosing.
+    <DisclosureMenu
+      sheetOnMobile
+      align="start"
+      sheetTitle={listLabel}
+      triggerClassName={columnActionClassName}
+      trigger={
+        <>
+          <ArrowLeftRight size={12} aria-hidden="true" className="shrink-0" />
+          {label}
+        </>
+      }
+    >
+      <ul aria-label={listLabel} className="flex flex-col gap-0.5">
+        {choices.map(alternative => (
+          <li key={alternative.id}>
+            <Link
+              href={switchHref(alternative.slug)}
+              prefetch={false}
+              className={cn(disclosureMenuItemClassName, 'items-start')}
+            >
+              <LogoImage
+                src={alternative.logoUrl ?? undefined}
+                fallbackSrc="/images/default-product-icon.svg"
+                alt=""
+                aria-hidden="true"
+                width={32}
+                height={32}
+                className="mt-0.5 h-8 w-8 shrink-0 rounded-lg border border-border bg-background object-contain p-0.5"
+              />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-semibold text-foreground wrap-anywhere">{alternative.name}</span>
+                {alternative.summary && (
+                  <span className="line-clamp-1 text-xs font-normal text-muted-foreground">{alternative.summary}</span>
+                )}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </DisclosureMenu>
   );
 }
 
@@ -486,11 +513,19 @@ function RegisteredFeaturesRow({
 }
 
 function ColumnStatus({
-  pending,
-  message,
-}: Readonly<{ pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>; message: string }>) {
-  const [first, second] = use(pending);
-  if (first && second) return null;
+  columns,
+  alternatives,
+  messages,
+}: Readonly<{
+  columns: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
+  alternatives: Promise<[ComparisonAlternative[] | null, ComparisonAlternative[] | null]>;
+  messages: { all: string; details: string; alternatives: string };
+}>) {
+  const detailsFailed = use(columns).includes(null);
+  const alternativesFailed = use(alternatives).includes(null);
+  if (!detailsFailed && !alternativesFailed) return null;
+  const message =
+    detailsFailed && alternativesFailed ? messages.all : detailsFailed ? messages.details : messages.alternatives;
   return <EmptyState tone="error" title={message} />;
 }
 
@@ -509,8 +544,8 @@ function renderTags(tags: ProductData['tags'] | undefined, locale: string) {
   );
 }
 
-function renderComparedFeatures(features: FeatureComparison['features'], noFeature: string) {
-  if (!features.length) return <span className="text-muted-foreground">{noFeature}</span>;
+function renderComparedFeatures(features: FeatureComparison['features'], unconfirmed: string) {
+  if (!features.length) return <span className="text-muted-foreground">{unconfirmed}</span>;
 
   return (
     <ul className="space-y-2">
@@ -528,10 +563,18 @@ function renderRegisteredFeatures(features: FeatureComparison['features']) {
   return features.length > 0 ? renderComparedFeatures(features, '') : null;
 }
 
-// A missing count reads as zero, like a new service; the larger count is bold so the leader reads at a glance.
-function renderVoteCount(count: number | null, other: number | null, locale: string) {
-  const value = count ?? 0;
+// An unread count is shown as unknown, not zero; only two known counts are ranked, so the larger one is bold.
+function renderVoteCount(count: number | null, other: number | null, locale: string, unknownLabel: string) {
+  if (count === null) {
+    return (
+      <span role="img" aria-label={unknownLabel} title={unknownLabel} className="text-muted-foreground">
+        —
+      </span>
+    );
+  }
   return (
-    <span className={cn('tabular-nums', value > (other ?? 0) && 'font-bold')}>{value.toLocaleString(locale)}</span>
+    <span className={cn('tabular-nums', other !== null && count > other && 'font-bold')}>
+      {count.toLocaleString(locale)}
+    </span>
   );
 }

@@ -105,7 +105,7 @@ test.describe('영어 데스크톱', () => {
     const visual = page.getByRole('link', { name: '팀 위키 첫 화면 모음' });
     const loading = page.getByText('Loading recommendations…');
     const empty = page.getByText('There are no public recommendations for this goal yet.');
-    const failure = page.getByRole('status').filter({ hasText: 'Could not load the recommendations.' });
+    const failure = page.getByRole('alert').filter({ hasText: 'Could not load the recommendations.' });
 
     try {
       // Warm the dynamic route before holding its API response.

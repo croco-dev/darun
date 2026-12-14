@@ -132,6 +132,46 @@ describe('home entry points', () => {
     expect(html).not.toContain('href="/feature-discovery"');
   });
 
+  it('opens the contribution guides when only guides are public, since the page opens on roadmaps', async () => {
+    serve({
+      publicFeatureCriteria: [],
+      productActionLinks: () => ({ links: [], nextAfter: null }),
+      publicWorkExamples: ({ kind }: { kind: string }) =>
+        kind === 'CONTRIBUTION_GUIDE'
+          ? [
+              {
+                id: 'guide-1',
+                titleKo: '기여 안내',
+                titleEn: 'Contribution guide',
+                descriptionKo: null,
+                descriptionEn: null,
+                exampleUrl: 'https://example.com/guide',
+                templateUrl: null,
+                productSlug: 'paper',
+                productName: 'Paper',
+              },
+            ]
+          : [],
+    });
+    const html = renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'ko' }));
+    expect(html).toContain('href="/work-examples?type=contribution-guide"');
+  });
+
+  it('keeps every entry point when the counts come back without a field', async () => {
+    getClient.mockReturnValue({
+      query: async () => ({
+        data: { publicFeatureCriteria: [], documentation: { links: [] }, download: { links: [] } },
+      }),
+    });
+
+    const html = renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'ko' }));
+
+    expect(html).toContain('href="/feature-discovery"');
+    expect(html).toContain('href="/work-examples"');
+    expect(html).toContain('href="/actions?role=documentation"');
+    expect(captureException).toHaveBeenCalledOnce();
+  });
+
   it('keeps only the file-format search when every counted destination is empty', async () => {
     serve({ publicFeatureCriteria: [], productActionLinks: () => ({ links: [], nextAfter: null }) });
 
@@ -209,6 +249,21 @@ describe('home public reads', () => {
     // One discovery read per locale and one magazine read shared by both locales.
     expect(getClient).toHaveBeenCalledTimes(3);
     expect(getClient).toHaveBeenCalledWith({ static: true });
+  });
+
+  it('reads the API on every request in the development server', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    cachedReads.clear();
+    try {
+      serve({ publicFeatureCriteria: [], productActionLinks: () => ({ links: [], nextAfter: null }) });
+      expect(renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'en' }))).not.toContain('/feature-discovery');
+
+      serve({ publicFeatureCriteria: [{ id: 'history' }], productActionLinks: () => ({ links: [], nextAfter: null }) });
+      expect(renderToStaticMarkup(await HomeDiscoveryLinks({ locale: 'en' }))).toContain('/feature-discovery');
+      expect(cachedReads.size).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('does not keep a failed count, so the next home request reads it again', async () => {

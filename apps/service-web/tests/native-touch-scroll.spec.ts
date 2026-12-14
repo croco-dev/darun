@@ -93,7 +93,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(photos).toHaveCSS('scroll-snap-type', 'x mandatory');
 
     const featurePhotos = page.getByRole('region', {
-      name: 'Touch feature screenshots',
+      name: 'Touch feature 스크린샷',
     });
     await expectVerticalPan(page, featurePhotos);
     await swipe(page, featurePhotos, 'x');

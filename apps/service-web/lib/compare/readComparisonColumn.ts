@@ -13,37 +13,26 @@ const comparisonColumn = gql`
         name
         summary
       }
-      alternativeDetails {
-        product {
-          id
-          name
-          slug
-          logoUrl
-          summary
-        }
-      }
     }
   }
 `;
 
 type RegisteredFeature = { id: string; name: string; summary: string | null };
-type AlternativeProduct = { id: string; name: string; slug: string; logoUrl: string | null; summary: string | null };
 
 type ComparisonColumnData = {
   productBySlug: {
     links: { id: string; link: string; role: string | null }[];
     features: RegisteredFeature[];
-    alternativeDetails: { product: AlternativeProduct }[];
   } | null;
 };
 
 export type ComparisonColumn = {
   officialUrl: string | null;
   features: RegisteredFeature[];
-  alternatives: AlternativeProduct[];
 };
 
-// The official link, registered features, and alternatives of one compared service.
+// The official link and registered features of one compared service. Switch candidates are read separately so a slow
+// candidate lookup never takes these with it.
 export async function readComparisonColumn(
   client: ApolloClient,
   slug: string,
@@ -57,13 +46,12 @@ export async function readComparisonColumn(
       context: { timeout: 3000 },
     });
     const source = data?.productBySlug;
-    if (!source) return { officialUrl: null, features: [], alternatives: [] };
+    if (!source) return { officialUrl: null, features: [] };
 
     // Only a link marked as the official site gets that label; a primary docs or download link does not.
     return {
       officialUrl: source.links.find(link => link.role === 'official')?.link ?? null,
       features: source.features,
-      alternatives: source.alternativeDetails.map(entry => entry.product),
     };
   } catch {
     // The deployed API can lag behind the web. Keep the main comparison usable.

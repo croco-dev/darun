@@ -6,11 +6,20 @@ import {
   orderPublicProductLinks,
   productLinkIconNeedsDarkBackground,
 } from '@darun/products-feature';
-import { Button, cn, Copy, Ellipsis, ExternalLink, Globe, Link2 } from '@darun/ui';
+import {
+  Button,
+  cn,
+  Copy,
+  DisclosureMenu,
+  disclosureMenuItemClassName,
+  Ellipsis,
+  ExternalLink,
+  Globe,
+  Link2,
+} from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
 import { useState } from 'react';
-import { DisclosureMenu, disclosureMenuItemClassName } from '../DisclosureMenu';
 import { ProductSectionContent } from '../ProductSectionContent';
 import { useProductLinks } from './useProductLinks';
 

@@ -806,8 +806,8 @@ export function buildCompareMarkdown(params: {
             )
             .join('<br>')
         : isKo
-          ? '등록된 기능 없음'
-          : 'No feature listed';
+          ? '미확인'
+          : 'Unconfirmed';
 
     lines.push(
       '',

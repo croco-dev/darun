@@ -1,8 +1,8 @@
 'use client';
 
-import { Breadcrumb, PageHeading, SectionWrapper } from '@darun/ui';
+import { Breadcrumb, LinkChipGroup, PageHeading, SectionWrapper } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
-import { LinkChipGroup, RankedProductList } from '../../components';
+import { RankedProductList } from '../../components';
 import { RecentlyVotedProductList } from '../../components/RecentlyVotedProductList';
 
 export const RankedProductSection = ({ recent = false }: { recent?: boolean }) => {

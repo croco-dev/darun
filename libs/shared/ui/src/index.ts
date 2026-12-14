@@ -17,4 +17,7 @@ export * from './components/Toast';
 export * from './components/Dialog';
 export * from './components/EmptyState';
 export * from './components/Skeleton';
+export { DisclosureMenu } from './components/DisclosureMenu';
+export { disclosureMenuItemClassName } from './components/disclosureMenuItem';
+export { LinkChipGroup, type LinkChip } from './components/LinkChipGroup';
 export * from './components/icons';

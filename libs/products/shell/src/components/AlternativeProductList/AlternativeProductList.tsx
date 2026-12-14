@@ -17,13 +17,14 @@ type AlternativeProductListReturn = {
   slug: string;
   alternatives: AlternativeProduct[];
   locale?: string;
+  comparableIds?: readonly string[];
 };
 
 type AlternativeProductListProps = Parameters<typeof useAlternativeProductList>[0];
 
 export const AlternativeProductList = bind<AlternativeProductListProps, AlternativeProductListReturn>(
   useAlternativeProductList,
-  ({ slug, alternatives, locale = 'ko' }: AlternativeProductListReturn) => {
+  ({ slug, alternatives, locale = 'ko', comparableIds }: AlternativeProductListReturn) => {
     const t = useTranslations('Alternative.list');
     if (alternatives.length === 0) {
       return null;
@@ -48,9 +49,11 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
               />
             </Link>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
-            <div className="relative z-10 w-full min-w-0">
-              <CompareWithLink currentSlug={slug} target={alternative} />
-            </div>
+            {comparableIds?.includes(alternative.id) && (
+              <div className="relative z-10 w-full min-w-0">
+                <CompareWithLink currentSlug={slug} target={alternative} />
+              </div>
+            )}
           </div>
         ))}
       </div>

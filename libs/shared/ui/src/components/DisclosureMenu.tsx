@@ -1,7 +1,7 @@
 'use client';
 
-import { cn, focusRingClassName } from '@darun/ui';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { cn, focusRingClassName } from '../lib/utils';
 
 const FOCUSABLE = 'a[href], button:not([disabled])';
 

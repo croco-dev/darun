@@ -19,6 +19,7 @@ const nativeTouchProduct = {
   description: '<h2>Overview</h2><p>Native scrolling with product photos and features.</p>',
   logoUrl: '/images/default-product-icon.svg',
   featureComparison: [],
+  comparableAlternativeIds: [],
   tags: Array.from({ length: 8 }, (_, index) => ({
     __typename: 'Tag',
     id: `touch-tag-${index}`,
@@ -75,6 +76,15 @@ let homeScenario: (typeof homeScenarios)[number] | 'count-error' = 'count-positi
 const heldProductCounts = new Set<ServerResponse>();
 const heldGoalReads = new Set<() => void>();
 const countErrorResponse = JSON.stringify({ data: null, errors: [{ message: 'Fixture count unavailable' }] });
+
+function visibleWorkExamples(kind: string | undefined) {
+  return publicWorkExamples.filter(
+    example =>
+      example.kind === kind &&
+      homeScenario !== 'work-examples-tools-hidden' &&
+      (homeScenario !== 'work-examples-trello-hidden' || example.productSlug !== 'trello')
+  );
+}
 
 function applyHomeScenario(scenario: string): number {
   if (scenario === 'release-count') {
@@ -398,13 +408,7 @@ createServer((request, response) => {
         response.end(JSON.stringify({ errors: [{ message: 'Fixture examples unavailable' }] }));
         return;
       }
-      const examples = publicWorkExamples.filter(
-        example =>
-          example.kind === variables?.kind &&
-          homeScenario !== 'work-examples-tools-hidden' &&
-          (homeScenario !== 'work-examples-trello-hidden' || example.productSlug !== 'trello')
-      );
-      response.end(JSON.stringify({ data: { publicWorkExamples: examples } }));
+      response.end(JSON.stringify({ data: { publicWorkExamples: visibleWorkExamples(variables?.kind) } }));
       return;
     }
     if (operationName === 'CompanionProductsOnProductDetail') {
@@ -538,7 +542,6 @@ createServer((request, response) => {
     }
     if (operationName === 'ProductComparisonColumn') {
       if (variables.slug === 'legacy-compare') {
-        await comparisonOptionsRead.promise;
         response.writeHead(400).end(
           JSON.stringify({
             errors: [
@@ -551,16 +554,48 @@ createServer((request, response) => {
         );
         return;
       }
-      const alternativeSlugs: Record<string, string[]> = {
-        'linked-editor': ['linked-workspace', 'recent-fixture', 'compare-fixture'],
-        'linked-workspace': ['linked-editor', 'recent-fixture'],
+      response.end(JSON.stringify({ data: { productBySlug: linkedCompareProduct(variables.slug, variables.locale) } }));
+      return;
+    }
+    if (operationName === 'ComparableProductAlternatives') {
+      if (variables.slug === 'legacy-compare') {
+        await comparisonOptionsRead.promise;
+        response.writeHead(400).end(
+          JSON.stringify({
+            errors: [
+              {
+                message: 'Cannot query field "comparableAlternativeIds" on type "Product".',
+                extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+              },
+            ],
+          })
+        );
+        return;
+      }
+      // Switch candidates come only from admin picks; automatic recommendations are not asked for.
+      if (!/alternativeDetails\s*\(\s*manualOnly:\s*true\s*\)/.test(query ?? '')) {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture automatic recommendations unavailable' }] }));
+        return;
+      }
+      // Compare Fixture is picked for Linked Editor but shares no comparison criterion with it.
+      const alternatives: Record<string, { slugs: string[]; comparableIds: string[] }> = {
+        'linked-editor': {
+          slugs: ['linked-workspace', 'recent-fixture', 'compare-fixture'],
+          comparableIds: ['linked-workspace', 'home-recent'],
+        },
+        'linked-workspace': {
+          slugs: ['linked-editor', 'recent-fixture'],
+          comparableIds: ['linked-editor', 'home-recent'],
+        },
       };
+      const { slugs, comparableIds } = alternatives[variables.slug] ?? { slugs: [], comparableIds: [] };
       response.end(
         JSON.stringify({
           data: {
             productBySlug: {
               ...linkedCompareProduct(variables.slug, variables.locale),
-              alternativeDetails: (alternativeSlugs[variables.slug] ?? []).map(slug => ({
+              comparableAlternativeIds: comparableIds,
+              alternativeDetails: slugs.map(slug => ({
                 __typename: 'ProductAlternative',
                 product: linkedCompareProduct(slug, variables.locale),
               })),
@@ -654,6 +689,8 @@ createServer((request, response) => {
             publicFeatureCriteria: homeScenario === 'features-empty' ? [] : [{ id: 'history' }],
             documentation: { links: links('documentation') },
             download: { links: links('download') },
+            roadmapExamples: visibleWorkExamples('ROADMAP').map(({ id }) => ({ id })),
+            guideExamples: visibleWorkExamples('CONTRIBUTION_GUIDE').map(({ id }) => ({ id })),
           },
         })
       );
@@ -859,6 +896,14 @@ createServer((request, response) => {
     const companyDelayed = variables?.slug === 'delayed-company' && readsCompany;
     if (companyDelayed) await companyRead.promise;
     if (variables?.slug === 'linked-editor') {
+      if (operationName === 'ComparableProductAlternativeIds') {
+        response.end(
+          JSON.stringify({
+            data: { productBySlug: { comparableAlternativeIds: ['linked-workspace', 'home-recent'] } },
+          })
+        );
+        return;
+      }
       const project = (slug: string, reason: string | null, difference: string | null) => ({
         __typename: 'ProductAlternative',
         product: linkedCompareProduct(slug, variables.locale),
@@ -870,6 +915,7 @@ createServer((request, response) => {
           data: {
             productBySlug: {
               ...linkedCompareProduct(variables.slug, variables.locale),
+              comparableAlternativeIds: ['linked-workspace', 'home-recent'],
               alternativeDetails: [
                 project(
                   'linked-workspace',

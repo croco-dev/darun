@@ -31,46 +31,7 @@ import {
   publicPath,
 } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
-
-const publishedMagazinesQuery = graphql(`
-  query PublishedMagazinesForMagazineIndex($first: Int!, $after: String) {
-    publishedMagazines(first: $first, after: $after) {
-      edges {
-        node {
-          id
-          slug
-          title
-          summary
-          backgroundImageUrl
-        }
-      }
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-    }
-  }
-`);
-
-const publishedMagazinesByAuthorQuery = graphql(`
-  query PublishedMagazinesByAuthor($author: ID!, $first: Int!, $after: String) {
-    publishedMagazines(authorId: $author, first: $first, after: $after) {
-      edges {
-        node {
-          id
-          slug
-          title
-          summary
-          backgroundImageUrl
-        }
-      }
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-    }
-  }
-`);
+import { publishedMagazinesByAuthorQuery, publishedMagazinesQuery } from './query';
 
 const changedMagazinesQuery = graphql(`
   query ChangedMagazines($first: Int!, $after: String) {

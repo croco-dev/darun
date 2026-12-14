@@ -298,7 +298,8 @@
         "toggle": "{count, plural, one {See # feature} other {See # features}}"
       },
       "ariaLabel": "Alternative products",
-      "comparisonAriaLabel": "Alternative products comparison"
+      "comparisonAriaLabel": "Alternative products comparison",
+      "comparisonUnavailable": "Comparison links are unavailable."
     },
     "empty": {
       "title": "No alternatives registered yet",
@@ -438,7 +439,7 @@
       "featureComparisonUnavailable": "Feature comparison is unavailable.",
       "features": "Features",
       "otherFeatures": "Other features",
-      "noRegisteredFeature": "No feature listed",
+      "unconfirmedFeature": "Unconfirmed",
       "expand": "Show more",
       "collapse": "Show less",
       "show": "Show",
@@ -449,7 +450,11 @@
       "officialLabel": "{name} official site (opens in a new tab)",
       "switch": "Switch to another service",
       "switchList": "Services to compare instead of {name}",
-      "unavailable": "Could not load the official sites and other services to switch to."
+      "unavailable": "Could not load the official sites and other services to switch to.",
+      "detailsUnavailable": "Could not load the official sites and listed features."
+    },
+    "alternatives": {
+      "unavailable": "Other comparison options are unavailable."
     },
     "retry": "Try again",
     "retrying": "Trying again",

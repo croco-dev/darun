@@ -1,5 +1,6 @@
-import { Check, cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
+import { cn, focusRingClassName } from '../lib/utils';
+import { Check } from './icons';
 
 export type LinkChip = {
   key: string;

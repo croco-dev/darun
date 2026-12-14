@@ -1,4 +1,4 @@
-import { ContentArea, EmptyState } from '@darun/ui';
+import { Breadcrumb, cn, ContentArea, EmptyState, focusRingClassName, PageHeading, SectionHeader } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
@@ -25,8 +25,10 @@ const publicResourcesQuery = graphql(`
 `);
 
 const kinds = ['SERVICE', 'MAGAZINE', 'VISUAL_GUIDE'] as const;
-const detailLinkClass =
-  'inline-flex min-h-11 max-w-full items-center rounded-md font-semibold text-dark-900 underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-dark-700 wrap-anywhere';
+const detailLinkClass = cn(
+  focusRingClassName,
+  'inline-flex min-h-10 max-w-full items-center rounded-md font-semibold text-foreground underline underline-offset-4 wrap-anywhere pointer-fine:min-h-0'
+);
 
 type Props = { params: Promise<{ locale: string; goal: string }> };
 
@@ -62,10 +64,11 @@ async function GoalResources({ goal, locale }: { goal: HomeDiscoveryGoal; locale
   const resources = error ? undefined : data?.publicHomeGoalResources;
   if (!resources) {
     return (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-dark-700">
-        <p role="status">{t('failed')}</p>
-        <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
-      </div>
+      <EmptyState
+        tone="error"
+        title={t('failed')}
+        action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+      />
     );
   }
   if (resources.length === 0) return <EmptyState titleAs="p" title={t('empty')} />;
@@ -76,17 +79,15 @@ async function GoalResources({ goal, locale }: { goal: HomeDiscoveryGoal; locale
   return kinds.map(kind => {
     const items = groups[kind];
     return (
-      <section key={kind} aria-labelledby={`goal-resources-${kind}`} className="flex min-w-0 flex-col gap-4">
-        <header className="space-y-1">
-          <h2 id={`goal-resources-${kind}`} className="text-xl font-bold text-dark-900">
-            {t(`kind.${kind}.title`)}
-          </h2>
-          <p className="max-w-prose text-sm text-dark-700">{t(`kind.${kind}.description`)}</p>
-        </header>
+      <section key={kind} aria-label={t(`kind.${kind}.title`)} className="flex min-w-0 flex-col gap-4">
+        <SectionHeader size="sm" title={t(`kind.${kind}.title`)} subtitle={t(`kind.${kind}.description`)} />
         {items ? (
           <ul className="grid min-w-0 gap-4 sm:grid-cols-2">
             {items.map(({ slug, title, reason }) => (
-              <li key={slug} className="min-w-0 rounded-xl border border-dark-150 px-4 py-3">
+              <li
+                key={slug}
+                className="min-w-0 rounded-card-lg border border-border bg-background px-4 py-3 shadow-card"
+              >
                 <h3>
                   {kind === 'VISUAL_GUIDE' ? (
                     <a href={`https://visual.darun.io/guides/${encodeURIComponent(slug)}`} className={detailLinkClass}>
@@ -102,12 +103,14 @@ async function GoalResources({ goal, locale }: { goal: HomeDiscoveryGoal; locale
                     </Link>
                   )}
                 </h3>
-                <p className="text-sm leading-relaxed text-dark-700 wrap-anywhere whitespace-pre-line">{reason}</p>
+                <p className="text-sm leading-relaxed whitespace-pre-line wrap-anywhere text-muted-foreground">
+                  {reason}
+                </p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-dark-700">{t('emptyKind')}</p>
+          <EmptyState size="inline" title={t('emptyKind')} />
         )}
       </section>
     );
@@ -118,21 +121,28 @@ export default async function HomeGoalPage({ params }: Props) {
   const { locale: requestedLocale, goal } = await params;
   const selected = requireGoal(goal);
   const locale = normalizeLocale(requestedLocale);
-  const t = await getTranslations({ locale, namespace: 'HomeGoals' });
+  const [t, common] = await Promise.all([
+    getTranslations({ locale, namespace: 'HomeGoals' }),
+    getTranslations({ locale, namespace: 'Common' }),
+  ]);
+  const title = t(`goals.${selected.slug}`);
 
   return (
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
-        <header className="space-y-4">
-          <div className="space-y-2">
-            <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">
-              {t(`goals.${selected.slug}`)}
-            </h1>
-            <p className="max-w-prose text-dark-700">{t('intro')}</p>
-          </div>
+        <div className="flex flex-col gap-6">
+          <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: title }]} />
+          <PageHeading size="sm" title={title} subtitle={t('intro')} />
           <GoalNavigation current={selected.slug} />
-        </header>
-        <Suspense key={`${locale}/${selected.slug}`} fallback={<p role="status">{t('loading')}</p>}>
+        </div>
+        <Suspense
+          key={`${locale}/${selected.slug}`}
+          fallback={
+            <p role="status" className="text-sm text-muted-foreground">
+              {t('loading')}
+            </p>
+          }
+        >
           <GoalResources goal={selected.goal} locale={locale} />
         </Suspense>
       </ContentArea>

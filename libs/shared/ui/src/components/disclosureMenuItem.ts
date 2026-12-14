@@ -1,4 +1,4 @@
-import { cn, focusRingClassName } from '@darun/ui';
+import { cn, focusRingClassName } from '../lib/utils';
 
 // Kept out of the client module so server components can read the class names as plain strings.
 // Rows inside the menu share one shape so links and buttons line up.

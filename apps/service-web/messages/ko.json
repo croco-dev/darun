@@ -290,7 +290,8 @@
         "toggle": "기능 {count}개 보기"
       },
       "ariaLabel": "비슷한 서비스 목록",
-      "comparisonAriaLabel": "대체 서비스 비교 목록"
+      "comparisonAriaLabel": "대체 서비스 비교 목록",
+      "comparisonUnavailable": "비교 링크를 불러오지 못했습니다."
     },
     "empty": {
       "title": "아직 등록된 대안이 없습니다",
@@ -430,7 +431,7 @@
       "featureComparisonUnavailable": "기능 비교를 불러오지 못했습니다.",
       "features": "기능",
       "otherFeatures": "그 밖의 기능",
-      "noRegisteredFeature": "등록된 기능 없음",
+      "unconfirmedFeature": "미확인",
       "expand": "펼치기",
       "collapse": "접기",
       "show": "보기",
@@ -441,7 +442,11 @@
       "officialLabel": "{name} 공식 사이트 (새 창에서 열림)",
       "switch": "다른 서비스로 바꾸기",
       "switchList": "{name} 대신 비교할 서비스",
-      "unavailable": "공식 사이트와 바꿔 볼 서비스를 불러오지 못했습니다."
+      "unavailable": "공식 사이트와 바꿔 볼 서비스를 불러오지 못했습니다.",
+      "detailsUnavailable": "공식 사이트와 등록된 기능을 불러오지 못했습니다."
+    },
+    "alternatives": {
+      "unavailable": "다른 비교 상대를 불러오지 못했습니다."
     },
     "retry": "다시 시도",
     "retrying": "다시 불러오는 중",

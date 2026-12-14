@@ -1,9 +1,10 @@
-import { ContentArea, EmptyState } from '@darun/ui';
+import { Breadcrumb, cn, ContentArea, EmptyState, focusRingClassName, PageHeading, SectionHeader } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../libs/__generated__/gql';
 import { Link } from '../../../i18n/navigation';
+import { linkButtonClassName } from '../../../lib/linkButtonClassName';
 import { buildAlternates, normalizeLocale } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
@@ -27,8 +28,10 @@ const publicExamplesQuery = graphql(`
 const pathname = '/work-examples';
 const kinds = { roadmap: 'ROADMAP', 'contribution-guide': 'CONTRIBUTION_GUIDE' } as const;
 const types = Object.keys(kinds) as (keyof typeof kinds)[];
-const linkClass =
-  'inline-flex min-h-11 max-w-full items-center rounded-lg px-3 text-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-dark-700';
+const textLinkClassName = cn(
+  focusRingClassName,
+  'inline-flex min-h-10 max-w-full items-center rounded-md px-1 text-sm font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground pointer-fine:min-h-0'
+);
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -45,8 +48,9 @@ export default async function WorkExamplesPage({ params, searchParams }: Props) 
   const [{ locale: requestedLocale }, { type }] = await Promise.all([params, searchParams]);
   const locale = normalizeLocale(requestedLocale);
   const selectedType = types.find(value => value === type) ?? 'roadmap';
-  const [t, { data, error }] = await Promise.all([
+  const [t, common, { data, error }] = await Promise.all([
     getTranslations({ locale, namespace: 'WorkExamples' }),
+    getTranslations({ locale, namespace: 'Common' }),
     getClient({ static: true }).query({
       query: publicExamplesQuery,
       variables: { kind: kinds[selectedType] },
@@ -60,10 +64,8 @@ export default async function WorkExamplesPage({ params, searchParams }: Props) 
   return (
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
-        <header className="space-y-2">
-          <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">{t('title')}</h1>
-          <p className="max-w-prose text-dark-700">{t('intro')}</p>
-        </header>
+        <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
+        <PageHeading size="sm" title={t('title')} subtitle={t('intro')} />
         <nav aria-label={t('chooseType')} className="flex flex-wrap gap-2">
           {types.map(value => (
             <Link
@@ -71,34 +73,36 @@ export default async function WorkExamplesPage({ params, searchParams }: Props) 
               href={{ pathname, query: { type: value } }}
               prefetch={false}
               aria-current={selectedType === value ? 'page' : undefined}
-              className={`${linkClass} border border-dark-150 aria-[current=page]:border-dark-900 aria-[current=page]:bg-surface-50 aria-[current=page]:underline`}
+              className={linkButtonClassName(selectedType === value ? 'primary' : 'secondary')}
             >
               {t(value)}
             </Link>
           ))}
         </nav>
-        <section aria-labelledby="work-example-type" className="flex flex-col gap-4">
-          <h2 id="work-example-type" className="text-xl font-bold text-dark-900">
-            {t(selectedType)}
-          </h2>
+        <section aria-label={t(selectedType)} className="flex flex-col gap-4">
+          <SectionHeader size="sm" title={t(selectedType)} />
           {!examples ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-dark-700">
-              <p role="status">{t('failed')}</p>
-              <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
-            </div>
+            <EmptyState
+              tone="error"
+              title={t('failed')}
+              action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+            />
           ) : examples.length > 0 ? (
             <ul className="grid min-w-0 gap-4 sm:grid-cols-2">
               {examples.map(example => {
                 const title = locale === 'en' ? example.titleEn : example.titleKo;
                 const description = locale === 'en' ? example.descriptionEn : example.descriptionKo;
                 return (
-                  <li key={example.id} className="flex min-w-0 flex-col gap-3 rounded-xl border border-dark-150 p-4">
-                    <h3 className="wrap-anywhere text-lg font-semibold text-dark-900">{title}</h3>
-                    <p className="flex-1 text-sm leading-relaxed text-dark-700 wrap-anywhere">{description}</p>
+                  <li
+                    key={example.id}
+                    className="flex min-w-0 flex-col gap-3 rounded-card-lg border border-border bg-background p-4 shadow-card"
+                  >
+                    <h3 className="text-lg font-semibold wrap-anywhere text-foreground">{title}</h3>
+                    <p className="flex-1 text-sm leading-relaxed wrap-anywhere text-muted-foreground">{description}</p>
                     <div className="flex flex-wrap items-center gap-2">
                       <a
                         href={example.exampleUrl}
-                        className={`${linkClass} border border-dark-150`}
+                        className={linkButtonClassName()}
                         aria-label={t('actionLabel', { action: t('example'), title })}
                       >
                         {t('example')}
@@ -106,14 +110,14 @@ export default async function WorkExamplesPage({ params, searchParams }: Props) 
                       <Link
                         href={`/products/${encodeURIComponent(example.productSlug)}`}
                         prefetch={false}
-                        className={`${linkClass} text-dark-700 underline`}
+                        className={textLinkClassName}
                       >
                         {t('product')} · {example.productName}
                       </Link>
                       {example.templateUrl && (
                         <a
                           href={example.templateUrl}
-                          className={`${linkClass} text-dark-700 underline`}
+                          className={textLinkClassName}
                           aria-label={t('actionLabel', { action: t('template'), title })}
                         >
                           {t('template')}

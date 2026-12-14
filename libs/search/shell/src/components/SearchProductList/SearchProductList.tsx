@@ -9,7 +9,7 @@ import {
   CompactTrendingPreviewForSearchProductListDocument,
   SearchProductNamesForKeyboardCorrectionDocument,
 } from '@darun/provider-graphql';
-import { Button, canOptimizeImage, Search } from '@darun/ui';
+import { Button, canOptimizeImage, cn, focusRingClassName, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -219,7 +219,10 @@ function EmptySearchResults({ query }: { query: string }) {
                 {...trackShortcutActivation(() =>
                   track(AnalyticsEvents.EMPTY_SEARCH_STRIPE_CLICKED, { queryText: popularQuery })
                 )}
-                className="inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground shadow-2xs transition-all duration-150 ease-out motion-reduce:transform-none hover:border-border-strong hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                className={cn(
+                  focusRingClassName,
+                  'inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground shadow-2xs transition-all duration-150 ease-out motion-reduce:transform-none hover:border-border-strong hover:bg-muted hover:text-foreground'
+                )}
               >
                 <Search size={14} aria-hidden="true" className="shrink-0" />
                 <span className="whitespace-nowrap">{popularQuery}</span>
@@ -255,7 +258,10 @@ function EmptySearchResults({ query }: { query: string }) {
                       source: 'empty-grid',
                     })
                   )}
-                  className="flex min-h-11 items-center rounded-xl border border-border bg-background px-4 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                  className={cn(
+                    focusRingClassName,
+                    'flex min-h-11 items-center rounded-xl border border-border bg-background px-4 text-left text-sm font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none'
+                  )}
                 >
                   <span className="truncate">{locale === 'ko' ? category.labelKo : category.labelEn}</span>
                 </Link>
@@ -322,7 +328,10 @@ function KeyboardSearchSuggestion({ candidate }: { candidate: string }) {
         <Link
           href={`/${locale}/search/product?query=${encodeURIComponent(match.name)}`}
           prefetch={false}
-          className="mt-3 inline-flex min-h-11 max-w-full items-center justify-center rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold break-words text-foreground shadow-button transition-colors hover:border-border-strong hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+          className={cn(
+            focusRingClassName,
+            'mt-3 inline-flex min-h-11 max-w-full items-center justify-center rounded-xl border border-border bg-background px-4 py-2 text-sm font-semibold break-words text-foreground shadow-button transition-colors hover:border-border-strong hover:bg-muted'
+          )}
         >
           <span className="min-w-0 wrap-anywhere">{t('list.empty.keyboardCorrection', { query: match.name })}</span>
         </Link>

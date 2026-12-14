@@ -19,20 +19,22 @@ const HOME_PUBLIC_DATA_REVALIDATE_SECONDS = 600;
 // A failed read throws, so Next keeps the previous entry (or nothing) instead of caching the failure.
 // It is reported here because a failed background revalidation never reaches the caller.
 function cacheHomePublicRead<Args extends unknown[], Data>(key: string, read: (...args: Args) => Promise<Data>) {
-  return unstable_cache(
-    async (...args: Args) => {
-      try {
-        return await read(...args);
-      } catch (error) {
-        captureException(error);
-        throw error;
-      }
-    },
-    [key],
-    { revalidate: HOME_PUBLIC_DATA_REVALIDATE_SECONDS }
-  );
+  const reportedRead = async (...args: Args) => {
+    try {
+      return await read(...args);
+    } catch (error) {
+      captureException(error);
+      throw error;
+    }
+  };
+  const cachedRead = unstable_cache(reportedRead, [key], { revalidate: HOME_PUBLIC_DATA_REVALIDATE_SECONDS });
+  // `next dev` keeps these entries too, so a local data change would stay hidden for the whole window.
+  return (...args: Args) => (process.env.NODE_ENV === 'development' ? reportedRead(...args) : cachedRead(...args));
 }
 
+const actionRoles = ['documentation', 'download'] as const;
+
+// Counts are read inside the cached read, so a malformed response fails like an unreadable one and shows every entry.
 const readDiscoveryDestinations = cacheHomePublicRead('home-discovery-destinations', async (locale: Locale) => {
   const { data } = await getClient({ static: true }).query({
     query: homeDiscoveryDestinations,
@@ -40,7 +42,17 @@ const readDiscoveryDestinations = cacheHomePublicRead('home-discovery-destinatio
     fetchPolicy: 'no-cache',
   });
   if (!data) throw new Error('Missing home discovery destinations');
-  return data;
+  return {
+    hasFeatures: data.publicFeatureCriteria.length > 0,
+    actionRoles: actionRoles.filter(role => data[role].links.length > 0),
+    // The work examples page opens on roadmaps, so the link opens the guide list when only guides are public.
+    workExampleType:
+      data.roadmapExamples.length > 0
+        ? ('roadmap' as const)
+        : data.guideExamples.length > 0
+          ? ('contribution-guide' as const)
+          : null,
+  };
 });
 
 const readHomeMagazines = cacheHomePublicRead('home-published-magazines', async () => {
@@ -79,18 +91,16 @@ export async function HomeHeroHeadline({ locale, fallback }: { locale: Locale; f
 
 // Entry points stay visible when their counts cannot be read; each destination has its own retry.
 export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
-  const [counted, actions, featureDiscovery, workExamples, fileFormats] = await Promise.all([
+  const [destinations, actions, featureDiscovery, workExamples, fileFormats] = await Promise.all([
     readDiscoveryDestinations(locale).catch(() => undefined),
     getTranslations({ locale, namespace: 'ActionDiscovery' }),
     getTranslations({ locale, namespace: 'FeatureDiscovery' }),
     getTranslations({ locale, namespace: 'WorkExamples' }),
     getTranslations({ locale, namespace: 'FileFormats' }),
   ]);
-  const showFeatures = !counted || counted.publicFeatureCriteria.length > 0;
-  const actionRoles = (['documentation', 'download'] as const).filter(
-    role => !counted || counted[role].links.length > 0
-  );
-  const showWorkExamples = !counted || counted.roadmapExamples.length + counted.guideExamples.length > 0;
+  const showFeatures = destinations?.hasFeatures ?? true;
+  const shownActionRoles = destinations?.actionRoles ?? actionRoles;
+  const workExampleType = destinations ? destinations.workExampleType : 'roadmap';
 
   return (
     <SectionWrapper background="white" spacing="sm">
@@ -100,8 +110,16 @@ export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
             {featureDiscovery('title')}
           </Link>
         )}
-        {showWorkExamples && (
-          <Link href="/work-examples" prefetch={false} className={linkButtonClassName()}>
+        {workExampleType && (
+          <Link
+            href={
+              workExampleType === 'roadmap'
+                ? '/work-examples'
+                : { pathname: '/work-examples', query: { type: workExampleType } }
+            }
+            prefetch={false}
+            className={linkButtonClassName()}
+          >
             {workExamples('title')}
           </Link>
         )}
@@ -109,9 +127,9 @@ export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
         <Link href="/file-formats" prefetch={false} className={linkButtonClassName()}>
           {fileFormats('title')}
         </Link>
-        {actionRoles.length > 0 && (
+        {shownActionRoles.length > 0 && (
           <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
-            {actionRoles.map(role => (
+            {shownActionRoles.map(role => (
               <Link
                 key={role}
                 href={{ pathname: '/actions', query: { role } }}

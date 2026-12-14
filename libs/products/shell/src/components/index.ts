@@ -1,7 +1,5 @@
 export { ProductCard, ProductCardSkeleton } from './ProductCard';
 export { CompareButton, CompareTray, CompareWithLink } from './CompareButton';
-export { DisclosureMenu, disclosureMenuItemClassName } from './DisclosureMenu';
-export { LinkChipGroup, type LinkChip } from './LinkChipGroup';
 export { ProductInformation } from './ProductInformation';
 export { ProductPhotos } from './ProductPhotos';
 export { ProductDescription, ProductDescriptionContent } from './ProductDescription';

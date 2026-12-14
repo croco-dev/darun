@@ -4,8 +4,8 @@ import { ProductCardSkeleton } from '@darun/products-shell';
 import { SearchProductListSkeleton } from '@darun/search-shell';
 import { Breadcrumb, ContentArea, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
+import { useSearchParams } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
-import { useSearchParams } from 'next/navigation';
 
 export default function Loading() {
   const t = useTranslations('Common');

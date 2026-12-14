@@ -54,7 +54,9 @@ test('finds a later category from the Korean home directory link', async ({ page
   });
 
   await page.goto('/ko');
-  const more = page.getByRole('link', { name: '전체 보기', exact: true }).and(page.locator('a[href="/ko/categories"]'));
+  const more = page
+    .getByRole('link', { name: '카테고리 전체 보기', exact: true })
+    .and(page.locator('a[href="/ko/categories"]'));
   await expect(more).toBeVisible();
   await more.press('Enter');
   await expect(page).toHaveURL('/ko/categories');

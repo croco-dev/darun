@@ -1,5 +1,14 @@
-import { CompareTray, LinkChipGroup } from '@darun/products-shell';
-import { Breadcrumb, Button, cn, ContentArea, EmptyState, focusRingClassName, PageHeading } from '@darun/ui';
+import { CompareTray } from '@darun/products-shell';
+import {
+  Breadcrumb,
+  Button,
+  cn,
+  ContentArea,
+  EmptyState,
+  focusRingClassName,
+  LinkChipGroup,
+  PageHeading,
+} from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';

@@ -73,8 +73,9 @@ test('restores saved categories with a publication cutoff', async ({ page }, inf
   });
   await page.goto('/ko/categories/productivity');
   await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-  await expect(page.getByRole('button', { name: '첫 후보 보기' })).toBeEnabled();
-  await page.getByRole('button', { name: '이 카테고리 저장' }).click();
+  const save = page.getByRole('button', { name: '이 카테고리 저장' });
+  await expect(save).toBeEnabled();
+  await save.click();
   await expect(page.getByText('새 항목 확인 완료')).toBeVisible();
   await expect(page.getByText('새로 공개', { exact: true })).toHaveCount(0);
   await page.evaluate(() => {
@@ -85,7 +86,11 @@ test('restores saved categories with a publication cutoff', async ({ page }, inf
     localStorage.setItem(key, JSON.stringify(items));
   });
   await page.goto('/ko');
-  await page.getByText('저장한 카테고리', { exact: true }).locator('..').getByRole('link').click();
+  await page
+    .getByRole('button', { name: '저장한 카테고리에서 생산성 도구 삭제' })
+    .locator('..')
+    .getByRole('link')
+    .click();
   await expect(page).toHaveURL(/categories\/productivity$/);
   await expect(page.getByText('새로 공개', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('category.png'), caret: 'initial' });

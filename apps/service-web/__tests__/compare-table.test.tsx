@@ -15,7 +15,7 @@ const product1 = {
   summary: 'Plans releases',
   tags: [{ id: 't1', name: 'Design' }],
   ownedCompany: { name: 'Studio Inc.' } as { name: string } | null,
-  voteCount: 2,
+  voteCount: 2 as number | null,
 };
 const product2 = {
   id: '2',
@@ -30,13 +30,17 @@ const product2 = {
 type Column = {
   links: { id: string; link: string; role: string | null }[];
   features: { id: string; name: string; summary: string | null }[];
+};
+type Alternatives = {
+  comparableAlternativeIds: string[];
   alternativeDetails: {
     product: { id: string; name: string; slug: string; logoUrl?: string | null; summary?: string | null };
   }[];
 };
 const featureComparison: { current: unknown } = { current: [] };
-const emptyColumn: Column = { links: [], features: [], alternativeDetails: [] };
+const emptyColumn: Column = { links: [], features: [] };
 const columns: Record<string, Column> = {};
+const alternatives: Record<string, Alternatives | Error> = {};
 
 vi.mock('../app/getServerClient', () => ({
   getClient: () => ({
@@ -45,6 +49,11 @@ vi.mock('../app/getServerClient', () => ({
       const name = operation.kind === 'OperationDefinition' ? operation.name?.value : undefined;
       if (name === 'ProductComparisonColumn')
         return { data: { productBySlug: columns[variables.slug] ?? emptyColumn } };
+      if (name === 'ComparableProductAlternatives') {
+        const candidates = alternatives[variables.slug];
+        if (candidates instanceof Error) throw candidates;
+        return { data: { productBySlug: candidates ?? { comparableAlternativeIds: [], alternativeDetails: [] } } };
+      }
       if (name === 'ProductFeaturesForComparison') {
         if (featureComparison.current instanceof Error) throw featureComparison.current;
         return {
@@ -56,11 +65,11 @@ vi.mock('../app/getServerClient', () => ({
   }),
 }));
 vi.mock('next-intl/server', () => ({
-  getTranslations: async ({ locale }: { locale: 'ko' | 'en' }) =>
+  getTranslations: async ({ locale, namespace }: { locale: 'ko' | 'en'; namespace: string }) =>
     createTranslator({
       locale,
       messages: locale === 'ko' ? ko : en,
-      namespace: 'Compare',
+      namespace: namespace as 'Compare',
     }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
@@ -70,14 +79,13 @@ vi.mock('@darun/ui-layout', () => ({
 vi.mock('@darun/products-shell', () => ({
   compareProductHref: (locale: string, first: string, second: string) => `/${locale}/compare/${first}/${second}`,
   getLocalizedTag: (tag: string) => tag,
-  DisclosureMenu: ({ trigger, children }: { trigger: ReactNode; children: ReactNode }) => (
-    <div>
-      <button type="button">{trigger}</button>
-      <div hidden>{children}</div>
-    </div>
-  ),
-  disclosureMenuItemClassName: '',
 }));
+
+// Inline every resolved boundary so the markup reads in the order the browser shows it.
+async function prerenderAll(page: Awaited<ReturnType<typeof ComparePage>>) {
+  const { prelude } = await prerender(page, { progressiveChunkSize: Number.POSITIVE_INFINITY });
+  return new Response(prelude).text();
+}
 
 const rowHeaders = (markup: string) =>
   [...markup.matchAll(/<th[^>]*scope="row"[^>]*><span[^>]*>([^<]+)/g)].map(([, name]) => name);
@@ -98,7 +106,7 @@ it.each([
 
   expect(markup).toMatch(new RegExp(`<table[^>]*aria-label="[^"]+${title}"`));
   const columns = [...markup.matchAll(/<th[^>]*scope="col"[^>]*>(.*?)<\/th>/g)].map(
-    ([, content]) => content.match(/<span[^>]*>([^<]+)<\/span><\/a>$/)?.[1]
+    ([, content]) => content.match(/<span[^>]*>([^<]+)<\/span><\/a>/)?.[1]
   );
   expect(columns).toEqual([product1.name, product2.name]);
   expect(rowHeaders(markup)).toEqual(rowNames);
@@ -122,29 +130,32 @@ it('leaves out rows where neither product has a value', async () => {
   expect(withoutCompany).not.toContain('>Company<');
 });
 
-it('compares registered features without a criterion and offers each column its own alternatives', async () => {
+it('compares registered features without a criterion and offers each column its own comparable alternatives', async () => {
   columns[product1.slug] = {
     links: [
       { id: 'l0', link: 'https://docs.studio.example', role: 'documentation' },
       { id: 'l1', link: 'https://studio.example', role: 'official' },
     ],
     features: [{ id: 'f1', name: 'Release calendar', summary: null }],
+  };
+  columns[product2.slug] = { links: [], features: [] };
+  alternatives[product1.slug] = {
+    comparableAlternativeIds: ['2', '3'],
     alternativeDetails: [
       { product: { id: '2', name: 'Workshop', slug: 'workshop' } },
       { product: { id: '3', name: 'Atelier', slug: 'atelier' } },
+      { product: { id: '5', name: 'Kiln', slug: 'kiln' } },
     ],
   };
-  columns[product2.slug] = {
-    links: [],
-    features: [],
+  alternatives[product2.slug] = {
+    comparableAlternativeIds: ['4'],
     alternativeDetails: [{ product: { id: '4', name: 'Foundry', slug: 'foundry' } }],
   };
 
   // Column details stream behind Suspense, so wait for every boundary.
-  const { prelude } = await prerender(
+  const markup = await prerenderAll(
     await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
   );
-  const markup = await new Response(prelude).text();
 
   expect(rowHeaders(markup)).toContain('기능');
   expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
@@ -158,11 +169,53 @@ it('compares registered features without a criterion and offers each column its 
   expect(markup).toContain('href="/ko/compare/atelier/workshop"');
   expect(markup).toContain('href="/ko/compare/studio/foundry"');
   expect(markup).not.toContain('href="/ko/compare/workshop/workshop"');
+  // An alternative that shares no comparison criterion is not offered as a partner.
+  expect(markup).not.toContain('/ko/compare/kiln/workshop');
 
   expect(markup).toMatch(/data-testid="compare-row-vote-count-1"[^>]*><span class="tabular-nums">2<\/span>/);
   expect(markup).toMatch(/data-testid="compare-row-vote-count-2"[^>]*><span class="tabular-nums font-bold">7<\/span>/);
   delete columns[product1.slug];
   delete columns[product2.slug];
+  delete alternatives[product1.slug];
+  delete alternatives[product2.slug];
+});
+
+it('keeps the official link and registered features when the switch candidates cannot be read', async () => {
+  columns[product1.slug] = {
+    links: [{ id: 'l1', link: 'https://studio.example', role: 'official' }],
+    features: [{ id: 'f1', name: 'Release calendar', summary: null }],
+  };
+  alternatives[product1.slug] = new Error('candidate lookup timed out');
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    expect(markup).toMatch(/<a[^>]*href="https:\/\/studio\.example"[^>]*>공식 사이트/);
+    expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
+    expect(markup.match(/다른 서비스로 바꾸기/g)).toBeNull();
+    expect(markup).toMatch(/role="alert"[^>]*>다른 비교 상대를 불러오지 못했습니다\.</);
+    expect(markup).not.toContain('공식 사이트와 등록된 기능을 불러오지 못했습니다.');
+  } finally {
+    delete columns[product1.slug];
+    delete alternatives[product1.slug];
+  }
+});
+
+it('shows an unread upvote count as unknown and bolds neither side', async () => {
+  product1.voteCount = null;
+  try {
+    const markup = renderToStaticMarkup(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    expect(markup).toMatch(
+      /data-testid="compare-row-vote-count-1"[^>]*><span role="img" aria-label="추천 수 알 수 없음"[^>]*>—<\/span>/
+    );
+    expect(markup).toMatch(/data-testid="compare-row-vote-count-2"[^>]*><span class="tabular-nums">7<\/span>/);
+  } finally {
+    product1.voteCount = 2;
+  }
 });
 
 it('puts criterion rows first, then other features, overview and upvotes, and folds the tag row', async () => {
@@ -180,23 +233,20 @@ it('puts criterion rows first, then other features, overview and upvotes, and fo
       { id: 'f1', name: 'Release calendar', summary: null },
       { id: 'f2', name: 'Roadmap', summary: null },
     ],
-    alternativeDetails: [],
   };
   columns[product2.slug] = {
     links: [],
     features: [{ id: 'f3', name: 'Board', summary: null }],
-    alternativeDetails: [],
   };
   product1.ownedCompany = null;
   product1.summary = 'A long overview '.repeat(8);
   try {
-    const { prelude } = await prerender(
+    const markup = await prerenderAll(
       await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
     );
-    const markup = await new Response(prelude).text();
 
     expect(rowHeaders(markup)).toEqual(['버전 기록', '그 밖의 기능', '설명', '추천 수', '태그']);
-    expect(markup).toMatch(/data-testid="compare-row-feature-history-2"[^>]*><span[^>]*>등록된 기능 없음<\/span>/);
+    expect(markup).toMatch(/data-testid="compare-row-feature-history-2"[^>]*><span[^>]*>미확인<\/span>/);
     // Only the long overview row and the tag row get a fold button; the tag cells start closed.
     expect(markup.match(/aria-expanded="false"/g)).toHaveLength(2);
     expect(markup).toMatch(/<td[^>]*hidden=""[^>]*>.*?data-testid="compare-row-tags-1"/);

@@ -1294,9 +1294,6 @@ importers:
       '@darun/magazines-feature':
         specifier: workspace:*
         version: link:../feature
-      '@darun/products-shell':
-        specifier: workspace:*
-        version: link:../../products/shell
       '@darun/ui':
         specifier: workspace:*
         version: link:../../shared/ui

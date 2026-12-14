@@ -127,7 +127,7 @@ for (const [locale, width, homeHeading, more, loadMore, retryMessage] of [
     });
     await page.goto(`/${locale}`);
     const heading = page.getByRole('heading', { name: homeHeading, exact: true });
-    const archiveLink = heading.locator('../..').getByRole('link', { name: more, exact: true });
+    const archiveLink = heading.locator('../..').getByRole('link', { name: `${homeHeading} ${more}`, exact: true });
     await expect(archiveLink).toHaveAttribute('href', `/${locale}/recent`);
     await archiveLink.press('Enter');
     await expect(page).toHaveURL(`/${locale}/recent`);

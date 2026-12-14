@@ -76,6 +76,21 @@ it.each([
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
+            if (operation.operationName === 'ComparableProductAlternativeIds') {
+              // alternative-0 shares no comparison criteria, so it gets no compare link.
+              observer.next({
+                data: {
+                  productBySlug: {
+                    __typename: 'Product',
+                    comparableAlternativeIds: alternatives
+                      .map(product => product.id)
+                      .filter(id => id !== 'alternative-0'),
+                  },
+                },
+              });
+              observer.complete();
+              return;
+            }
             operations.push({
               name: operation.operationName,
               variables: operation.variables,
@@ -133,8 +148,11 @@ it.each([
         expect(card?.textContent).toContain(product.tags[0].name);
         expect(card?.textContent).toContain(product.features[0].name);
       }
-      // Every alternative card compares directly with the current product.
-      expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(currentAlternatives.length);
+      const comparableCount = (list: typeof currentAlternatives) =>
+        list.filter(({ product }) => product.id !== 'alternative-0').length;
+      expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(
+        comparableCount(currentAlternatives)
+      );
 
       await renderSection('warm');
       expect(operations).toHaveLength(1);
@@ -156,7 +174,7 @@ it.each([
         expect(container.textContent).not.toContain(removedProduct.name);
         expect(!!container.querySelector('[data-testid="alt-empty"]')).toBe(count === 1);
         expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(
-          currentAlternatives.length
+          comparableCount(currentAlternatives)
         );
         await renderSection('after-exclusion-warm');
         expect(operations).toHaveLength(3);
