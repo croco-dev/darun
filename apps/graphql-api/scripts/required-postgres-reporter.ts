@@ -13,6 +13,9 @@ const groups = {
   'feature-comparison': {
     '__tests__/productFeatureComparison.pg.test.ts': 'FEATURE_COMPARISON_TEST_DATABASE_URL',
   },
+  'file-formats': {
+    '__tests__/productFileFormats.pg.test.ts': 'PRODUCT_FILE_FORMATS_TEST_DATABASE_URL',
+  },
   'link-checks': {
     '__tests__/adminProductLinkChecks.pg.test.ts': 'PRODUCT_LINK_CHECKS_TEST_DATABASE_URL',
   },

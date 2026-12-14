@@ -114,11 +114,12 @@ export default async function HomePage({ params }: HomePageProps) {
   const { locale } = await params;
   const currentLocale = normalizeLocale(locale);
   const isKo = currentLocale === 'ko';
-  const [t, actions, featureDiscovery, workExamples] = await Promise.all([
+  const [t, actions, featureDiscovery, workExamples, fileFormats] = await Promise.all([
     getTranslations({ locale: currentLocale, namespace: 'Main.hero' }),
     getTranslations({ locale: currentLocale, namespace: 'ActionDiscovery' }),
     getTranslations({ locale: currentLocale, namespace: 'FeatureDiscovery' }),
     getTranslations({ locale: currentLocale, namespace: 'WorkExamples' }),
+    getTranslations({ locale: currentLocale, namespace: 'FileFormats' }),
   ]);
   const fallbackHeadline = t('headlineWithoutCount');
 
@@ -143,6 +144,9 @@ export default async function HomePage({ params }: HomePageProps) {
             </Link>
             <Link href="/work-examples" prefetch={false} className={homeDiscoveryLinkClass}>
               {workExamples('title')}
+            </Link>
+            <Link href="/file-formats" prefetch={false} className={homeDiscoveryLinkClass}>
+              {fileFormats('title')}
             </Link>
             <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
               {(['documentation', 'download'] as const).map(role => (

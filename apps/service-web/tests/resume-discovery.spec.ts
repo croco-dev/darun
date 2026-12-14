@@ -57,7 +57,7 @@ test('rechecks public history and deletes individual and all records', async ({ 
   ]);
   await expect(recent.first()).toHaveAttribute('href', '/ko/products/current-touch-product');
   await page.getByText('최근 본 서비스', { exact: true }).evaluate(el => el.scrollIntoView({ block: 'start' }));
-  await page.screenshot({ path: info.outputPath('history.png') });
+  await page.screenshot({ path: info.outputPath('history.png'), caret: 'initial' });
   await page.getByRole('button', { name: 'Public other 기록 삭제' }).click();
   await expect(recent).toHaveCount(8);
   await page.getByText('기록 전체 삭제').click();
@@ -72,6 +72,7 @@ test('restores saved categories with a publication cutoff', async ({ page }, inf
   });
   await page.goto('/ko/categories/productivity');
   await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
+  await expect(page.getByRole('button', { name: '첫 후보 보기' })).toBeEnabled();
   await page.getByRole('button', { name: '이 카테고리 저장' }).click();
   await expect(page.getByText('새 항목 확인 완료')).toBeVisible();
   await expect(page.getByText('새로 공개', { exact: true })).toHaveCount(0);
@@ -86,7 +87,7 @@ test('restores saved categories with a publication cutoff', async ({ page }, inf
   await page.getByText('저장한 카테고리', { exact: true }).locator('..').getByRole('link').click();
   await expect(page).toHaveURL(/categories\/productivity$/);
   await expect(page.getByText('새로 공개', { exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('category.png') });
+  await page.screenshot({ path: info.outputPath('category.png'), caret: 'initial' });
   const beforeConfirm = await page.evaluate(() => Date.now());
   await page.getByText('새 항목 확인 완료').click();
   expect(

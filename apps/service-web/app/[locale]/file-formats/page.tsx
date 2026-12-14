@@ -1,0 +1,132 @@
+import { Button, ContentArea, EmptyState } from '@darun/ui';
+import { Layout } from '@darun/ui-layout';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { Link } from '../../../i18n/navigation';
+import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
+import { getClient } from '../../getServerClient';
+import { RefreshPageButton } from '../RefreshPageButton';
+import { productsByFileFormat } from './query';
+
+const actions = ['VIEW', 'EDIT', 'EXPORT'] as const;
+const fieldClass = 'min-h-11 w-full rounded-lg border border-border bg-background px-3 text-foreground';
+const route = '/file-formats';
+
+type Props = {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ extension?: string | string[]; action?: string | string[]; after?: string | string[] }>;
+};
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const locale = normalizeLocale((await params).locale);
+  const t = await getTranslations({ locale, namespace: 'FileFormats' });
+  return { title: t('title'), alternates: buildAlternates({ locale, pathname: route }) };
+}
+
+export default async function FileFormatsPage({ params, searchParams }: Readonly<Props>) {
+  const locale = normalizeLocale((await params).locale);
+  const filters = await searchParams;
+  const extension = typeof filters.extension === 'string' ? filters.extension.trim() : '';
+  const action = actions.find(option => option === filters.action);
+  const after =
+    typeof filters.after === 'string' && /^[a-z0-9-]{1,26}$/i.test(filters.after) ? filters.after : undefined;
+  const submitted = filters.extension !== undefined || filters.action !== undefined;
+  const valid = /^\.?[a-z0-9]{1,16}$/i.test(extension) && action !== undefined;
+  const [t, result] = await Promise.all([
+    getTranslations({ locale, namespace: 'FileFormats' }),
+    valid
+      ? getClient({ static: true }).query({
+          query: productsByFileFormat,
+          variables: { extension, action, after },
+          fetchPolicy: 'no-cache',
+          errorPolicy: 'all',
+          context: { fetchOptions: { cache: 'no-store' } },
+        })
+      : null,
+  ]);
+  const page = result?.error ? undefined : result?.data?.productsByFileFormat;
+  const emptyMessage = after ? 'emptyPage' : 'emptyAction';
+
+  return (
+    <Layout>
+      <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
+        <header>
+          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">{t('title')}</h1>
+          <p className="mt-2 text-muted-foreground">{t('description')}</p>
+        </header>
+        <form method="get" action={publicPath(locale, route)} className="flex flex-wrap items-end gap-3">
+          <label className="grid min-w-0 flex-1 basis-36 gap-1 text-sm font-medium sm:max-w-56">
+            {t('extension')}
+            <input
+              className={fieldClass}
+              name="extension"
+              placeholder=".pdf"
+              defaultValue={extension.slice(0, 17)}
+              maxLength={17}
+              autoComplete="off"
+              spellCheck={false}
+              required
+            />
+          </label>
+          <label className="grid min-w-0 flex-1 basis-32 gap-1 text-sm font-medium sm:max-w-44">
+            {t('action')}
+            <select name="action" className={fieldClass} defaultValue={action ?? 'VIEW'}>
+              {actions.map(option => (
+                <option key={option} value={option}>
+                  {t(option)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit" variant="contained" color="primary" className="min-h-11">
+            {t('find')}
+          </Button>
+        </form>
+        {submitted && !valid && <p role="alert">{t('invalid')}</p>}
+        {valid && !page && (
+          <div className="flex flex-col items-start gap-2">
+            <output>{t('failed')}</output>
+            <RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />
+          </div>
+        )}
+        {page &&
+          (page.products.length === 0 ? (
+            <EmptyState titleAs="p" title={t(page.formatKnown ? emptyMessage : 'unknownFormat')} />
+          ) : (
+            <ul className="divide-y divide-border border-y border-border">
+              {page.products.map(product => (
+                <li key={product.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 py-3">
+                  <Link
+                    className="min-w-0 break-all font-semibold underline underline-offset-4"
+                    href={`/products/${encodeURIComponent(product.slug)}`}
+                  >
+                    {product.name}
+                  </Link>
+                  <a
+                    className="inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+                    href={product.sourceUrl}
+                  >
+                    {t('source', { name: product.name })}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ))}
+        {page && (after || page.nextAfter) && (
+          <div className="flex flex-wrap gap-4">
+            {after && (
+              <Link href={{ pathname: route, query: { extension, action } }} prefetch={false}>
+                {t('firstPage')}
+              </Link>
+            )}
+            {page.nextAfter && (
+              <Link href={{ pathname: route, query: { extension, action, after: page.nextAfter } }} prefetch={false}>
+                {t('nextPage')}
+              </Link>
+            )}
+          </div>
+        )}
+      </ContentArea>
+    </Layout>
+  );
+}

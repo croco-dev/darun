@@ -91,6 +91,26 @@
     "retry": "Try again",
     "retrying": "Trying again…"
   },
+  "FileFormats": {
+    "title": "Find services by file format",
+    "description": "No upload needed. Choose a file extension and an action to see services verified by editors against official documentation.",
+    "extension": "File extension",
+    "action": "Action",
+    "VIEW": "View",
+    "EDIT": "Edit",
+    "EXPORT": "Export",
+    "find": "Find services",
+    "invalid": "Enter 1 to 16 letters or digits for the extension, for example .pdf.",
+    "unknownFormat": "Support for this file format has not been verified yet.",
+    "emptyAction": "No services have been verified for this action and file format.",
+    "emptyPage": "There are no services on this page.",
+    "failed": "Could not load the file format results.",
+    "retry": "Try again",
+    "retrying": "Trying again…",
+    "source": "{name} official documentation",
+    "firstPage": "First page",
+    "nextPage": "Next page"
+  },
   "ActionDiscovery": {
     "title": "Product links",
     "choose": "Choose a link type",

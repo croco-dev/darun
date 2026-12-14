@@ -1,4 +1,6 @@
 export { Product } from './entities/Product';
+export { FileFormatAction } from './entities/FileFormatAction';
+export { normalizeFileExtension, normalizeFileFormatSourceUrl } from './services/ProductFileFormats';
 export {
   escapeHtml,
   normalizeProductUsageConditions,
