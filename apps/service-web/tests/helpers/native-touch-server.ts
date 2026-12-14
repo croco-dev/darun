@@ -66,9 +66,15 @@ const homeScenarios = [
   'work-examples-trello-hidden',
   'work-examples-tools-hidden',
   'work-examples-unavailable',
+  'goals-delayed',
+  'goals-service-hidden',
+  'goals-magazine-deleted',
+  'goals-empty',
+  'goals-unavailable',
 ] as const;
 let homeScenario: (typeof homeScenarios)[number] | 'count-error' = 'count-positive';
 const heldProductCounts = new Set<ServerResponse>();
+const heldGoalReads = new Set<() => void>();
 const countErrorResponse = JSON.stringify({ data: null, errors: [{ message: 'Fixture count unavailable' }] });
 
 function applyHomeScenario(scenario: string): number {
@@ -83,8 +89,54 @@ function applyHomeScenario(scenario: string): number {
   const selected = homeScenarios.find(value => value === scenario);
   if (!selected) return 404;
   homeScenario = selected;
+  for (const release of heldGoalReads) release();
+  heldGoalReads.clear();
   return 204;
 }
+
+const goalResources = {
+  TEAM_WIKI: [
+    {
+      kind: 'SERVICE',
+      slug: 'figma-e2e',
+      title: 'Figma E2E',
+      ko: '새 팀원을 위한 위키 화면을 함께 설계해 보세요.',
+      en: 'Design a wiki for new teammates together.',
+    },
+    {
+      kind: 'MAGAZINE',
+      slug: 'service-magazine-fixture',
+      title: '팀 협업 도구 사용기',
+      ko: '팀 자료와 피드백을 한곳에 모은 과정을 소개합니다.',
+      en: 'See how a team brought its files and feedback together.',
+    },
+    {
+      kind: 'VISUAL_GUIDE',
+      slug: 'wiki-onboarding',
+      title: '팀 위키 첫 화면 모음',
+      ko: '처음 보는 팀원이 원하는 문서를 찾는 흐름을 살펴보세요.',
+      en: 'See how new teammates find the right document.',
+    },
+  ],
+  PROJECT_PLANNING: [
+    {
+      kind: 'SERVICE',
+      slug: 'trello',
+      title: 'Trello',
+      ko: '보드에서 작업 순서와 진행 상황을 한눈에 확인할 수 있습니다.',
+      en: 'See the order and progress of project tasks on one board.',
+    },
+  ],
+  CUSTOMER_SUPPORT: [
+    {
+      kind: 'SERVICE',
+      slug: 'github',
+      title: 'GitHub',
+      ko: '반복되는 문의를 이슈에 기록해 답변을 한곳에 모을 수 있습니다.',
+      en: 'Keep recurring support questions and answers together in issues.',
+    },
+  ],
+} as const;
 
 const homeCategory = {
   __typename: 'Category',
@@ -308,6 +360,40 @@ createServer((request, response) => {
   request.on('end', async () => {
     const { operationName, query, variables } = body ? JSON.parse(body) : {};
     response.setHeader('Content-Type', 'application/json');
+    if (operationName === 'PublicHomeGoalResourcesOnGoalPage') {
+      const goal: unknown = variables?.goal;
+      if (goal !== 'TEAM_WIKI' && goal !== 'PROJECT_PLANNING' && goal !== 'CUSTOMER_SUPPORT') {
+        response.end(JSON.stringify({ errors: [{ message: 'Unknown fixture goal' }] }));
+        return;
+      }
+      const send = () => {
+        if (homeScenario === 'goals-unavailable') {
+          response.end(JSON.stringify({ errors: [{ message: 'Fixture goal resources unavailable' }] }));
+          return;
+        }
+        const publicHomeGoalResources = goalResources[goal]
+          .filter(
+            ({ kind }) =>
+              homeScenario !== 'goals-empty' &&
+              (homeScenario !== 'goals-service-hidden' || kind !== 'SERVICE') &&
+              (homeScenario !== 'goals-magazine-deleted' || kind === 'VISUAL_GUIDE')
+          )
+          .map(({ kind, slug, title, ko, en }) => ({
+            kind,
+            slug,
+            title,
+            reason: variables?.locale === 'en' ? en : ko,
+          }));
+        response.end(JSON.stringify({ data: { publicHomeGoalResources } }));
+      };
+      if (homeScenario === 'goals-delayed') {
+        heldGoalReads.add(send);
+        response.once('close', () => heldGoalReads.delete(send));
+      } else {
+        send();
+      }
+      return;
+    }
     if (operationName === 'PublicWorkExamplesOnDiscovery') {
       if (homeScenario === 'work-examples-unavailable') {
         response.end(JSON.stringify({ errors: [{ message: 'Fixture examples unavailable' }] }));
@@ -362,6 +448,10 @@ createServer((request, response) => {
       variables?.slug === 'service-magazine-fixture' &&
       ['MagazineBySlugOnMagazinePageMetadata', 'MagazineBySlugOnInfoSection'].includes(operationName)
     ) {
+      if (homeScenario === 'goals-magazine-deleted' || homeScenario === 'goals-empty') {
+        response.end(JSON.stringify({ data: { magazineBySlug: null } }));
+        return;
+      }
       response.end(
         JSON.stringify({
           data: {
@@ -806,7 +896,11 @@ createServer((request, response) => {
       JSON.stringify({
         data: {
           productBySlug:
-            variables?.slug === 'missing-fixture-product'
+            variables?.slug === 'missing-fixture-product' ||
+            (variables?.slug === 'figma-e2e' &&
+              (homeScenario === 'goals-service-hidden' ||
+                homeScenario === 'goals-magazine-deleted' ||
+                homeScenario === 'goals-empty'))
               ? null
               : companyDelayed
                 ? { ...product, ownedCompany: delayedCompany }

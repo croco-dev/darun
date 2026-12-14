@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgTable, primaryKey, text, timestamp, unique, varchar } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 export const visualGuideItemLimit = 30;
 
@@ -7,6 +18,7 @@ export const visualGuides = pgTable(
   'visual_guides',
   {
     slug: varchar('slug', { length: 80 }).primaryKey(),
+    id: uuid('id').notNull().defaultRandom().unique(),
     title: varchar('title', { length: 120 }).notNull(),
     introduction: text('introduction').notNull(),
     published: boolean('published').notNull().default(false),

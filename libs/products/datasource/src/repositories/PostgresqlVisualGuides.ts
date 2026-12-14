@@ -58,6 +58,20 @@ const joinedScreenshot = eq(visualGuideItems.screenshotId, productScreenshots.id
 const joinedProduct = eq(productScreenshots.productId, products.id);
 const visibleItem = and(publicProduct, eq(visualGuideItems.imageRevision, productScreenshots.imageRevision));
 
+export function isPublicVisualGuide(db: Drizzle) {
+  return and(
+    eq(visualGuides.published, true),
+    exists(
+      db
+        .select({ position: visualGuideItems.position })
+        .from(visualGuideItems)
+        .innerJoin(productScreenshots, joinedScreenshot)
+        .innerJoin(products, joinedProduct)
+        .where(and(eq(visualGuideItems.guideSlug, visualGuides.slug), visibleItem))
+    )
+  );
+}
+
 export function isVisualGuideSlug(slug: string) {
   return slug.length <= 80 && slug !== 'new' && slugPattern.test(slug);
 }
@@ -103,18 +117,10 @@ export class PostgresqlVisualGuides {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
 
   async listPublic(after: string | null) {
-    const hasVisibleItem = exists(
-      this.db
-        .select({ position: visualGuideItems.position })
-        .from(visualGuideItems)
-        .innerJoin(productScreenshots, joinedScreenshot)
-        .innerJoin(products, joinedProduct)
-        .where(and(eq(visualGuideItems.guideSlug, visualGuides.slug), visibleItem))
-    );
     const rows = await this.db
       .select({ slug: visualGuides.slug, title: visualGuides.title, introduction: visualGuides.introduction })
       .from(visualGuides)
-      .where(and(eq(visualGuides.published, true), hasVisibleItem, after ? gt(visualGuides.slug, after) : undefined))
+      .where(and(isPublicVisualGuide(this.db), after ? gt(visualGuides.slug, after) : undefined))
       .orderBy(asc(visualGuides.slug))
       .limit(pageSize + 1);
     return toPage(rows);

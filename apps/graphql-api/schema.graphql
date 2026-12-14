@@ -140,6 +140,14 @@ type AdminFeatureScreenshotEditor {
   selectedScreenshotIds: [ID!]!
 }
 
+type AdminHomeGoalResource {
+  kind: HomeDiscoveryResourceKind!
+  reasonEn: String!
+  reasonKo: String!
+  reference: ID!
+  slug: String!
+}
+
 """관리자 목록의 정렬 순서. 같은 시각이면 ID 내림차순으로 이어집니다."""
 enum AdminListSort {
   """처음 등록한 시각이 최근인 순서."""
@@ -968,6 +976,27 @@ type GenerateProductDescriptionPayload {
   product: Product!
 }
 
+enum HomeDiscoveryGoal {
+  CUSTOMER_SUPPORT
+  PROJECT_PLANNING
+  TEAM_WIKI
+}
+
+enum HomeDiscoveryResourceKind {
+  MAGAZINE
+  SERVICE
+  VISUAL_GUIDE
+}
+
+input HomeGoalResourceInput {
+  goal: HomeDiscoveryGoal!
+  kind: HomeDiscoveryResourceKind!
+  reasonEn: String!
+  reasonKo: String!
+  reference: ID
+  slug: String!
+}
+
 input ImportAdminProductContentCandidateInput {
   expectedDraftVersion: ID
   expectedRevision: String!
@@ -1186,6 +1215,7 @@ type Mutation {
   removeAdminProductFileFormat(action: FileFormatAction!, extension: String!, productId: ID!): Boolean!
   removeAdminProductTranslationOverride(input: AdminProductTranslationOverrideInput!): Boolean!
   removeCompanionProduct(companionProductId: ID!, productId: ID!): Boolean!
+  removeHomeGoalResource(goal: HomeDiscoveryGoal!, kind: HomeDiscoveryResourceKind!, reference: ID!): Boolean!
   removeScreenshotComparison(expectedRevision: Int!, id: ID!, productId: ID!): Boolean!
   reorderProductScreenshots(expectedCoverId: ID, expectedOrderIds: [ID!]!, orderedIds: [ID!]!, productId: ID!): Boolean!
   replaceFeatureScreenshotReferences(featureId: ID!, screenshotIds: [ID!]!): Boolean!
@@ -1210,6 +1240,7 @@ type Mutation {
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
+  saveHomeGoalResource(input: HomeGoalResourceInput!): AdminHomeGoalResource!
   saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
   saveWorkExample(input: WorkExampleInput!): AdminWorkExample!
@@ -1609,6 +1640,13 @@ type PublicFeatureCriterion {
   labelKo: String!
 }
 
+type PublicHomeGoalResource {
+  kind: HomeDiscoveryResourceKind!
+  reason: String!
+  slug: String!
+  title: String!
+}
+
 type PublicProductTag {
   id: ID!
   name: String!
@@ -1678,6 +1716,7 @@ type Query {
   adminComparisonCriteria: [ComparisonCriterion!]!
   adminFeatureComparisonLink(featureId: ID!, productId: ID!): FeatureComparisonLink!
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
+  adminHomeGoalResources(goal: HomeDiscoveryGoal!): [AdminHomeGoalResource!]!
 
   """
   관리자 매거진 목록. 최근 작성순이며 초안을 포함합니다. `totalCount`는 검색어와 상태 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. 본문 `content`는 요청했을 때만 읽습니다. cursor는 같은 검색어·필터에서만 쓸 수 있습니다.
@@ -1825,6 +1864,7 @@ type Query {
   productsCount: Int!
   productsWithFreeExport(after: ID): FreeExportPage!
   publicFeatureCriteria: [PublicFeatureCriterion!]!
+  publicHomeGoalResources(goal: HomeDiscoveryGoal!, locale: String!): [PublicHomeGoalResource!]!
   publicProductCategories: [Category!]!
   publicProductTag(id: ID!): PublicProductTag
   publicWorkExamples(kind: WorkExampleKind!): [PublicWorkExample!]!

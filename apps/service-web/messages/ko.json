@@ -75,6 +75,35 @@
     "selectedCount": "비교할 서비스 {count}/2개 선택",
     "compare": "두 서비스 비교하기"
   },
+  "HomeGoals": {
+    "title": "목적별로 찾아보기",
+    "intro": "이 일을 시작할 때 참고할 서비스와 글, 화면을 편집자가 골랐습니다.",
+    "goals": {
+      "team-wiki": "팀 위키 만들기",
+      "project-planning": "프로젝트 계획하기",
+      "customer-support": "고객 지원 정리하기"
+    },
+    "kind": {
+      "SERVICE": {
+        "title": "서비스",
+        "description": "작업에 쓸 도구의 기능과 상세 정보를 확인해 보세요."
+      },
+      "MAGAZINE": {
+        "title": "매거진",
+        "description": "작업 방식과 도구 활용 사례를 글로 살펴보세요."
+      },
+      "VISUAL_GUIDE": {
+        "title": "Visual 화면 자료집",
+        "description": "실제 서비스의 화면을 보며 작업 흐름을 참고해 보세요."
+      }
+    },
+    "loading": "추천 자료를 불러오는 중입니다.",
+    "failed": "추천 자료를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "retrying": "다시 불러오는 중…",
+    "empty": "이 목적에 추천할 공개 자료가 아직 없습니다.",
+    "emptyKind": "현재 이 유형의 추천 자료가 없습니다."
+  },
   "WorkExamples": {
     "title": "완성된 작업 예시",
     "intro": "만들고 싶은 결과물을 골라 실제 예시를 살펴보고, 어떤 도구로 만들었는지 확인해 보세요.",

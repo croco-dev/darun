@@ -50,6 +50,7 @@ import { AdminSearchSynonymsResolver } from './graphql/AdminSearchSynonyms.resol
 import { CompanionProductsResolver } from './graphql/CompanionProducts.resolver';
 import { ExistingProductCandidatesResolver } from './graphql/ExistingProductCandidates.resolver';
 import { HealthResolver } from './graphql/Health.resolver';
+import { HomeGoalResourcesResolver } from './graphql/HomeGoalResources.resolver';
 import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
 import { ProductFileFormatsResolver } from './graphql/ProductFileFormats.resolver';
 import { ScreenshotComparisonsResolver } from './graphql/ScreenshotComparisons.resolver';
@@ -58,6 +59,7 @@ import { WorkExamplesResolver } from './graphql/WorkExamples.resolver';
 
 export const resolvers: NonEmptyArray<Function> = [
   HealthResolver,
+  HomeGoalResourcesResolver,
   AdminSearchSynonymsResolver,
   AdminCompanyCorrectionsResolver,
   AdminCompanyMergesResolver,
