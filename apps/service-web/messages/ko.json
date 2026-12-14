@@ -68,6 +68,21 @@
     "selectedCount": "비교할 서비스 {count}/2개 선택",
     "compare": "두 서비스 비교하기"
   },
+  "WorkExamples": {
+    "title": "완성된 작업 예시",
+    "intro": "만들고 싶은 결과물을 골라 실제 예시를 살펴보고, 어떤 도구로 만들었는지 확인해 보세요.",
+    "chooseType": "작업 유형 선택",
+    "roadmap": "제품 로드맵",
+    "contribution-guide": "오픈소스 기여 가이드",
+    "example": "예시 열기",
+    "product": "도구 상세",
+    "template": "공식 템플릿",
+    "actionLabel": "{action} · {title}",
+    "empty": "이 유형에는 현재 공개된 예시가 없습니다.",
+    "failed": "작업 예시를 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "retrying": "다시 확인하는 중…"
+  },
   "ActionDiscovery": {
     "title": "서비스 링크",
     "choose": "링크 유형 선택",

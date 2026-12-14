@@ -4,6 +4,7 @@ import RequiredPostgresReporter from '../scripts/required-postgres-reporter';
 
 const urls = {
   MAGAZINE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination',
+  WORK_EXAMPLES_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_work_examples',
   CATEGORY_BACKFILL_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_category_backfill',
   FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs',
   FEATURE_RESEARCH_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_research',
@@ -42,6 +43,7 @@ const urls = {
 const groups = {
   'link-checks': ['__tests__/adminProductLinkChecks.pg.test.ts'],
   magazines: ['__tests__/magazinePagination.pg.test.ts'],
+  'work-examples': ['__tests__/workExamples.pg.test.ts'],
   'category-backfill': ['__tests__/seedCategories.pg.test.ts'],
   'feature-screenshots': ['__tests__/featureScreenshotReferences.pg.test.ts'],
   'feature-research': ['__tests__/productFeatureResearch.pg.test.ts'],
@@ -113,6 +115,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['llm', 'LLM_SETTING_TEST_DATABASE_URL'],
     ['feature-research', 'FEATURE_RESEARCH_TEST_DATABASE_URL'],
     ['magazines', 'MAGAZINE_TEST_DATABASE_URL'],
+    ['work-examples', 'WORK_EXAMPLES_TEST_DATABASE_URL'],
     ['category-backfill', 'CATEGORY_BACKFILL_TEST_DATABASE_URL'],
     ['graphql', 'JOB_CONFIG_ATTEMPTS_TEST_DATABASE_URL'],
     ['graphql', 'TRANSLATION_TEST_DATABASE_URL'],
