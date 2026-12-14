@@ -23,7 +23,17 @@ type ProductCardProps = {
   product: ProductFragment;
   rank?: number;
   href: string;
-  source: 'trending' | 'search-empty' | 'related' | 'recent' | 'search' | 'category' | 'tag' | 'compare' | 'company';
+  source:
+    | 'trending'
+    | 'search-empty'
+    | 'related'
+    | 'recent'
+    | 'search'
+    | 'category'
+    | 'tag'
+    | 'compare'
+    | 'company'
+    | 'magazine';
   layoutId?: string;
   children?: ReactNode;
   onClick?: () => void;
@@ -85,7 +95,7 @@ export const ProductCard = ({
           {tags.length > 0 && <ProductTags tags={tags} maxTagItems={1} />}
         </div>
         {product.voteCount !== undefined && (
-          <ProductVoteCount key={product.id} slug={product.slug} count={product.voteCount} compact />
+          <ProductVoteCount key={product.id} slug={product.slug} count={product.voteCount} compact hideZero />
         )}
       </div>
     </div>

@@ -15,15 +15,17 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const featureOperation = 'ProductWithFeaturesOnProductAlternativeList';
 const messages = {
   Alternative: {
-    more: { title: 'Alternatives', description: 'Compare similar services' },
+    more: { title: 'Alternatives' },
     empty: {
       title: 'No alternatives',
       description: 'Explore the catalog',
       button: 'Search',
     },
-    list: { feature: { title: 'Key features' }, browseMore: 'Browse more', reason: 'Reason', difference: 'Difference' },
+    list: { feature: { title: 'Key features' }, reason: 'Reason', difference: 'Difference' },
   },
-  ProductDetail: { compareButton: { add: 'Add to comparison' } },
+  ProductDetail: {
+    compareButton: { add: 'Add to comparison', compareWith: 'Compare', compareWithLabel: 'Compare {name}' },
+  },
 };
 
 it.each([
@@ -74,21 +76,6 @@ it.each([
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
-            if (operation.operationName === 'ComparableProductAlternativeIds') {
-              // alternative-0 shares no comparison criteria, so it gets no compare link.
-              observer.next({
-                data: {
-                  productBySlug: {
-                    __typename: 'Product',
-                    comparableAlternativeIds: alternatives
-                      .map(product => product.id)
-                      .filter(id => id !== 'alternative-0'),
-                  },
-                },
-              });
-              observer.complete();
-              return;
-            }
             operations.push({
               name: operation.operationName,
               variables: operation.variables,
@@ -146,11 +133,8 @@ it.each([
         expect(card?.textContent).toContain(product.tags[0].name);
         expect(card?.textContent).toContain(product.features[0].name);
       }
-      const comparableCount = (list: typeof currentAlternatives) =>
-        list.filter(({ product }) => product.id !== 'alternative-0').length;
-      expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(
-        comparableCount(currentAlternatives)
-      );
+      // Every alternative card compares directly with the current product.
+      expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(currentAlternatives.length);
 
       await renderSection('warm');
       expect(operations).toHaveLength(1);
@@ -172,7 +156,7 @@ it.each([
         expect(container.textContent).not.toContain(removedProduct.name);
         expect(!!container.querySelector('[data-testid="alt-empty"]')).toBe(count === 1);
         expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(
-          comparableCount(currentAlternatives)
+          currentAlternatives.length
         );
         await renderSection('after-exclusion-warm');
         expect(operations).toHaveLength(3);

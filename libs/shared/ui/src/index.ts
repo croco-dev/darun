@@ -2,6 +2,7 @@ export * from './lib/utils';
 export * from './lib/date';
 export * from './lib/particle';
 export { lockBodyScroll } from './lib/body-scroll-lock';
+export { useBottomDockLayer } from './lib/bottom-dock';
 export * from './components/Button';
 export * from './components/Chip';
 export * from './components/ContentArea';

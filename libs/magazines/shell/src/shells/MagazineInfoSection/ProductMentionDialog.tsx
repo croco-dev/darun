@@ -1,10 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { flushSync } from 'react-dom';
+import { Button, Dialog, LogoImage, X } from '@darun/ui';
+import { Link } from '@darun/utils-router';
+import { useEffect, useId, useState, type RefObject } from 'react';
 
 export type ProductMentions = {
-  products: readonly { marker: string; id: string; name: string; summary: string; href: string }[];
+  products: readonly {
+    marker: string;
+    id: string;
+    name: string;
+    summary: string;
+    href: string;
+    logoUrl?: string | null;
+  }[];
   details: string;
   close: string;
 };
@@ -17,7 +25,7 @@ export function ProductMentionDialog({
   mentions: ProductMentions;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const product = mentions.products.find(item => item.id === selected);
   useEffect(() => {
     const root = article.current;
@@ -36,39 +44,53 @@ export function ProductMentionDialog({
       if (!link?.dataset.mention || typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal)
         return;
       event.preventDefault();
+      // The dialog returns focus to the element focused when it opened.
       link.focus({ preventScroll: true });
-      const id = link.dataset.mention;
-      flushSync(() => setSelected(id));
-      dialog.current?.showModal();
+      setSelected(link.dataset.mention);
     }
     root.addEventListener('click', open);
     return () => root.removeEventListener('click', open);
   }, [article]);
-  if (!product) return null;
+
   return (
-    <dialog
-      ref={dialog}
-      onClose={event => {
-        // A queued close event can arrive after the reader has opened another mention.
-        if (!event.currentTarget.open) setSelected(null);
-      }}
-      aria-label={product.name}
-      className="m-auto w-[min(24rem,90vw)] rounded-card-lg bg-white p-5 text-dark-900 shadow-card [overflow-wrap:anywhere] backdrop:bg-black/40"
+    <Dialog
+      open={!!product}
+      onClose={() => setSelected(null)}
+      labelledBy={titleId}
+      className="w-[min(24rem,calc(100vw-2rem))]"
     >
-      <h2 className="text-lg font-semibold">{product.name}</h2>
-      {product.summary && <p className="mt-2 text-sm leading-relaxed text-dark-700">{product.summary}</p>}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
-        <a href={product.href} className="font-semibold underline underline-offset-4">
-          {mentions.details}
-        </a>
-        <button
-          type="button"
-          onClick={() => dialog.current?.close()}
-          className="rounded border border-dark-200 px-3 py-2"
-        >
-          {mentions.close}
-        </button>
-      </div>
-    </dialog>
+      {product && (
+        <div className="flex flex-col gap-5 rounded-card-lg bg-background p-5 text-foreground wrap-anywhere">
+          <div className="flex items-start gap-3">
+            <LogoImage
+              src={product.logoUrl}
+              fallbackSrc="/images/default-product-icon.svg"
+              alt=""
+              width={40}
+              height={40}
+              className="size-10 shrink-0 rounded-lg object-contain"
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <h2 id={titleId} className="text-lg font-semibold leading-tight">
+                {product.name}
+              </h2>
+              {product.summary && <p className="text-sm leading-relaxed text-muted-foreground">{product.summary}</p>}
+            </div>
+            <Button
+              variant="text"
+              size="sm"
+              className="-mr-2 -mt-2 size-10 shrink-0 rounded-full p-0"
+              aria-label={mentions.close}
+              onClick={() => setSelected(null)}
+            >
+              <X size={18} aria-hidden="true" />
+            </Button>
+          </div>
+          <Button as={Link} href={product.href} variant="base" className="w-full">
+            {mentions.details}
+          </Button>
+        </div>
+      )}
+    </Dialog>
   );
 }

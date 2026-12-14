@@ -132,20 +132,19 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   });
 }
 
-for (const query of ['', '?query=no-touch-results']) {
-  test(`Search suggestions permit vertical touch scrolling (${query || 'empty query'})`, async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
-    page.on('console', message => {
-      if (message.type() === 'error') errors.push(message.text());
-    });
-    await page.goto(`/ko/search/product${query}`);
-    const stripe = page.getByTestId(query ? 'search-empty-popular-queries' : 'popular-queries-stripe');
-    await expect(stripe).toBeVisible();
-    await expectVerticalPan(page, stripe);
-    await stripe.focus();
-    await expect(stripe).toBeFocused();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    expect(errors).toEqual([]);
+// Search examples come from the ranked services and appear only before a query is entered.
+test('Search suggestions permit vertical touch scrolling', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text());
   });
-}
+  await page.goto('/ko/search/product');
+  const stripe = page.getByTestId('popular-queries-stripe');
+  await expect(stripe).toBeVisible();
+  await expectVerticalPan(page, stripe);
+  await stripe.focus();
+  await expect(stripe).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});

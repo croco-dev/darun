@@ -3,7 +3,7 @@ import { ProductCardSkeleton } from '../../components/ProductCard';
 
 export const RecentProductSkeleton = () => {
   return (
-    <SectionWrapper background="white" spacing="md" className="border-t border-dark-100/70">
+    <SectionWrapper background="white" spacing="md" className="border-t border-border">
       <div
         data-testid="skel-recent"
         aria-busy="true"

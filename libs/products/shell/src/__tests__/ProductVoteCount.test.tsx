@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProductCard } from '../components/ProductCard/ProductCard';
 import { ProductVoteCount } from '../components/ProductVoteCount';
+import { testMessages } from './testMessages';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 vi.mock('@darun/utils-router', () => ({
@@ -34,7 +35,7 @@ async function respond(reply: () => void) {
   await act(async () => vi.advanceTimersByTimeAsync(0));
 }
 
-function fixture(locale = 'ko') {
+function fixture(locale: 'ko' | 'en' = 'ko') {
   const requests: Array<{
     slug: string;
     finish: (count: number | null) => void;
@@ -80,7 +81,7 @@ function fixture(locale = 'ko') {
   const render = async (count: number | null, slug = 'notion', card = false, mirror = false) => {
     await act(async () =>
       root!.render(
-        <NextIntlClientProvider locale={locale} messages={{}}>
+        <NextIntlClientProvider locale={locale} messages={testMessages[locale]}>
           <ApolloProvider client={client}>
             {card ? (
               <ProductCard
@@ -112,7 +113,7 @@ function fixture(locale = 'ko') {
   return { requests, container, render, retry, cache };
 }
 
-it.each(['ko', 'en'])('%s: 마지막 42표를 보존하고 실패한 조회만 재시도해 43표로 복구한다', async locale => {
+it.each(['ko', 'en'] as const)('%s: 마지막 42표를 보존하고 실패한 조회만 재시도해 43표로 복구한다', async locale => {
   const { container, requests, render, retry, cache } = fixture(locale);
   await render(42);
   expect(container.textContent).toContain('42');
@@ -149,8 +150,17 @@ it('처음 실패한 카드도 미조회 상태와 링크 밖 재조회 버튼�
   expect(container.querySelector('a')!.getAttribute('href')).toBe('/products/notion');
   await retry();
   await respond(() => requests[0].finish(0));
-  expect(container.querySelector('[aria-label="추천 0"]')).not.toBeNull();
+  // A recovered zero leaves the card footer empty instead of advertising no votes.
+  expect(container.querySelector('[aria-label="추천 0"]')).toBeNull();
   expect(container.querySelector('button')).toBeNull();
+});
+
+it('카드는 추천 0을 숨기고 1표부터 보인다', async () => {
+  const { container, render } = fixture();
+  await render(0, 'notion', true);
+  expect(container.querySelector('[aria-label^="추천"]')).toBeNull();
+  await render(1, 'notion', true);
+  expect(container.querySelector('[aria-label="추천 1"]')).not.toBeNull();
 });
 
 it('다른 상품으로 이동하고 되돌아와도 이전 요청은 현재 수치와 진행 상태를 바꾸지 않는다', async () => {

@@ -1,75 +1,151 @@
 'use client';
 
 import { useQuery } from '@apollo/client/react';
-import { ProductBySlugOnProductUserActionDocument } from '@darun/provider-graphql';
-import { Button, X } from '@darun/ui';
+import { AnalyticsEvents, track } from '@darun/analytics-client';
+import { ProductBySlugOnProductInformationDocument } from '@darun/provider-graphql';
+import { Button, buttonVariants, LogoImage, Plus, useBottomDockLayer, X } from '@darun/ui';
+import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState, useSyncExternalStore } from 'react';
-import {
-  getCompareListSnapshot,
-  getServerCompareListSnapshot,
-  subscribeCompareList,
-  writeCompareList,
-} from './CompareButton';
+import { useState } from 'react';
+import { compareProductHref } from '../../utils/compareProductHref';
+import { MAX_COMPARE_ITEMS, useCompareList, writeCompareList } from './compareList';
 
-// With one product selected nothing else on the page shows the pending comparison, so this bar keeps it visible.
-export const CompareTray = () => {
-  const compareList = useSyncExternalStore(subscribeCompareList, getCompareListSnapshot, getServerCompareListSnapshot);
-  const [selectedSlug] = compareList;
-  if (compareList.length !== 1 || !selectedSlug) return null;
-
-  return <CompareTrayBar slug={selectedSlug} />;
+type CompareTrayProps = {
+  /** Fragment the comparison opens at, such as the feature row the person was browsing. */
+  compareHash?: string;
 };
 
-function CompareTrayBar({ slug }: { slug: string }) {
+// The one place a comparison opens from: every add-to-compare control fills this tray.
+export const CompareTray = ({ compareHash }: CompareTrayProps) => {
+  const compareList = useCompareList();
+  if (compareList.length === 0) return null;
+  return <CompareTrayBar compareList={compareList} compareHash={compareHash} />;
+};
+
+function CompareTrayBar({ compareList, compareHash }: { compareList: readonly string[]; compareHash?: string }) {
   const locale = useLocale();
   const t = useTranslations('ProductDetail.compareTray');
   const tButton = useTranslations('ProductDetail.compareButton');
-  const [clearFailed, setClearFailed] = useState(false);
-  const { data } = useQuery(ProductBySlugOnProductUserActionDocument, {
-    variables: { slug, locale },
-    fetchPolicy: 'cache-first',
-  });
-  const name = data?.productBySlug?.name ?? slug;
+  const dockRef = useBottomDockLayer<HTMLDivElement>('tray');
+  const [writeFailed, setWriteFailed] = useState(false);
+  const [first, second] = compareList;
+  const emptySlots = MAX_COMPARE_ITEMS - compareList.length;
 
-  const clear = () => {
+  const write = (list: readonly string[]) => {
     try {
-      writeCompareList([]);
+      writeCompareList(list);
+      setWriteFailed(false);
     } catch {
-      // The bar stays so the person can try again, and says why nothing changed.
-      setClearFailed(true);
+      // The tray stays as it was and says why, so the person can try again.
+      setWriteFailed(true);
     }
   };
 
+  const openComparison = () => {
+    track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
+      productSlug: first,
+      action: 'navigate',
+      source: 'direct',
+      compareCount: MAX_COMPARE_ITEMS,
+      targetSlug: second,
+    });
+    // Opening the comparison uses up the selection, so the next comparison starts from an empty tray.
+    write([]);
+  };
+
   return (
-    // Sticky inside the page content so the bar stops above the footer instead of covering it.
-    <div className="pointer-events-none sticky bottom-[max(1.5rem,env(safe-area-inset-bottom,1.5rem))] z-30 flex px-4 pr-20 sm:justify-center sm:pr-4">
+    <div
+      ref={dockRef}
+      data-testid="compare-tray"
+      className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom,1rem))] z-30 flex justify-center"
+    >
       <aside
         aria-label={t('label')}
-        className="pointer-events-auto flex min-w-0 max-w-md items-center gap-3 rounded-2xl border border-border-strong bg-background/95 py-2 pl-4 pr-2 shadow-elevated backdrop-blur-md"
+        className="pointer-events-auto flex w-full max-w-lg flex-col gap-2 rounded-card-lg border border-border-strong bg-background p-2 shadow-elevated"
       >
-        <p className="min-w-0 flex-1 text-sm text-foreground">
-          <span className="block truncate font-semibold">{t('selected', { name })}</span>
-          {clearFailed ? (
-            <span role="status" className="block text-xs text-destructive">
-              {tButton('storageError')}
-            </span>
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+          <ul className="grid min-w-0 flex-1 grid-cols-2 gap-2">
+            {compareList.map(slug => (
+              <CompareTraySlot
+                key={slug}
+                slug={slug}
+                onRemove={() => write(compareList.filter(item => item !== slug))}
+              />
+            ))}
+            {Array.from({ length: emptySlots }, (_, index) => (
+              <li
+                key={`empty-${index}`}
+                data-testid="compare-tray-empty-slot"
+                className="flex h-11 items-center justify-center rounded-xl border border-dashed border-border-strong text-muted-foreground"
+              >
+                <Plus size={16} aria-hidden="true" className="shrink-0" />
+                <span className="sr-only">{t('emptySlot')}</span>
+              </li>
+            ))}
+          </ul>
+          {first && second ? (
+            <Link
+              href={`${compareProductHref(locale, first, second)}${compareHash ?? ''}`}
+              prefetch={false}
+              onClick={openComparison}
+              className={buttonVariants({ className: 'h-11 w-full shrink-0 px-4 sm:w-auto' })}
+            >
+              {t('compare')}
+            </Link>
           ) : (
-            <span className="block text-xs text-muted-foreground">{t('hint')}</span>
+            <Button
+              type="button"
+              aria-disabled="true"
+              className="h-11 w-full shrink-0 cursor-default px-4 opacity-40 sm:w-auto"
+            >
+              {t('compare')}
+            </Button>
           )}
-        </p>
-        <Button
-          type="button"
-          variant="text"
-          size="sm"
-          onClick={clear}
-          aria-label={t('clear')}
-          title={t('clear')}
-          className="h-10 w-10 shrink-0 p-0"
-        >
-          <X size={16} aria-hidden="true" />
-        </Button>
+        </div>
+        {writeFailed && (
+          <p role="status" className="px-1 text-xs text-destructive">
+            {tButton('storageError')}
+          </p>
+        )}
       </aside>
     </div>
+  );
+}
+
+function CompareTraySlot({ slug, onRemove }: { slug: string; onRemove: () => void }) {
+  const locale = useLocale();
+  const t = useTranslations('ProductDetail.compareTray');
+  const { data } = useQuery(ProductBySlugOnProductInformationDocument, {
+    variables: { slug, locale },
+    fetchPolicy: 'cache-first',
+  });
+  // A service that is no longer public still shows its address name so it can be removed.
+  const product = data?.productBySlug;
+  const name = product?.name ?? slug;
+
+  return (
+    <li className="flex h-11 min-w-0 items-center gap-2 rounded-xl border border-border bg-muted py-1 pr-1 pl-2">
+      <LogoImage
+        src={product?.logoUrl ?? undefined}
+        fallbackSrc="/images/default-product-icon.svg"
+        alt=""
+        aria-hidden="true"
+        width={24}
+        height={24}
+        className="h-6 w-6 shrink-0 rounded-md border border-border bg-background object-contain"
+      />
+      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{name}</span>
+      <Button
+        type="button"
+        variant="text"
+        size="sm"
+        onClick={onRemove}
+        aria-label={t('remove', { name })}
+        title={t('remove', { name })}
+        className="h-9 w-9 shrink-0 p-0"
+      >
+        <X size={16} aria-hidden="true" />
+      </Button>
+    </li>
   );
 }

@@ -34,7 +34,6 @@
     "@darun/utils-structure-react": "workspace:*",
     "@sentry/nextjs": "catalog:",
     "date-fns": "3.6.0",
-    "framer-motion": "12.43.0",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "next-client-cookies": "catalog:",

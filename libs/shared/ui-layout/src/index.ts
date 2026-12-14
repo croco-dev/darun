@@ -1,4 +1,4 @@
 export { Layout } from './Layout';
-export { MotionProvider } from './MotionProvider/MotionProvider';
 export { LocaleToggle } from './LocaleToggle';
+export { SearchForm } from './libs/SearchForm';
 export { startViewTransition } from './utils/viewTransitions';

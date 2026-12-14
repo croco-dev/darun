@@ -653,7 +653,7 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       expect(body).toContain('Alpha 도구');
       expect(body).toContain(`[Beta 도구](https://www.darun.io/${locale}/products/beta) — 대안 요약`);
       expect(body).not.toContain('alpha 공개 본문');
-      expect(body).toContain(`${locale === 'ko' ? '추천 이유' : 'Why we recommend it'}:** &lt;example&gt; 팀에 적합`);
+      expect(body).toContain(`${locale === 'ko' ? '고른 이유' : 'Why we picked it'}:** &lt;example&gt; 팀에 적합`);
       expect(fieldReads).toEqual(['alpha.alternativeDetails']);
       const head = await HEAD(...request([locale, 'products', 'alpha', 'alternatives'], true));
       expect(head.status).toBe(200);

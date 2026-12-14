@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -19,17 +20,17 @@ export function CategoryDirectory({ categories }: Readonly<{ categories: readonl
     [labelEn, labelKo].some(label => normalizeName(label).includes(search))
   );
 
-  if (categories.length === 0) return <p className="text-dark-600">{t('empty')}</p>;
+  if (categories.length === 0) return <EmptyState titleAs="p" title={t('empty')} />;
 
   return (
     <div className="flex flex-col gap-5">
-      <label className="flex max-w-md flex-col gap-2 text-sm font-medium text-dark-800">
+      <label className="flex max-w-md flex-col gap-2 text-sm font-medium text-foreground">
         {t('search')}
         <input
           type="search"
           value={query}
           onChange={event => setQuery(event.currentTarget.value)}
-          className="min-h-11 rounded-lg border border-dark-200 bg-white px-3 text-base focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={`${focusRingClassName} min-h-11 rounded-lg border border-input bg-background px-3 text-base`}
         />
       </label>
       {matches.length > 0 && (
@@ -38,17 +39,15 @@ export function CategoryDirectory({ categories }: Readonly<{ categories: readonl
             <li key={category.id}>
               <Link
                 href={`/${locale}/categories/${encodeURIComponent(category.slug)}`}
-                className="flex h-full min-h-11 items-center rounded-xl border border-border bg-background px-4 py-3 font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                className={`${focusRingClassName} flex h-full min-h-11 items-center rounded-xl border border-border bg-background px-4 py-3 font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none`}
               >
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {locale === 'ko' ? category.labelKo : category.labelEn}
-                </span>
+                <span className="min-w-0 wrap-anywhere">{locale === 'ko' ? category.labelKo : category.labelEn}</span>
               </Link>
             </li>
           ))}
         </ul>
       )}
-      <output className={matches.length > 0 ? 'sr-only' : 'text-dark-600'}>
+      <output className={matches.length > 0 ? 'sr-only' : 'text-muted-foreground'}>
         {matches.length === 0 && t('noMatch')}
       </output>
     </div>

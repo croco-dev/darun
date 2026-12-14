@@ -7,17 +7,17 @@ export function AlternativeDescription({ reason, difference }: { reason: string 
   if (!reason && !difference) return null;
 
   return (
-    <dl className="flex w-full min-w-0 flex-col gap-2 rounded-xl bg-surface-100/70 px-3 py-2 text-sm">
+    <dl className="flex w-full min-w-0 flex-col gap-2 rounded-xl bg-muted px-3 py-2 text-sm">
       {reason && (
         <div>
-          <dt className="font-semibold text-dark-900">{t('reason')}</dt>
-          <dd className="whitespace-pre-wrap break-words text-dark-700">{reason}</dd>
+          <dt className="font-semibold text-foreground">{t('reason')}</dt>
+          <dd className="whitespace-pre-wrap break-words text-foreground">{reason}</dd>
         </div>
       )}
       {difference && (
         <div>
-          <dt className="font-semibold text-dark-900">{t('difference')}</dt>
-          <dd className="whitespace-pre-wrap break-words text-dark-700">{difference}</dd>
+          <dt className="font-semibold text-foreground">{t('difference')}</dt>
+          <dd className="whitespace-pre-wrap break-words text-foreground">{difference}</dd>
         </div>
       )}
     </dl>

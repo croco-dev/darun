@@ -68,20 +68,12 @@ test.describe('Search No Results Surface', () => {
     expect(primaryCtaCount).toBeLessThanOrEqual(1);
   });
 
-  test('Popular queries and categories have focus ring when focused', async ({ page }) => {
-    const popularQueryBtn = page.locator('[data-testid="search-empty-popular-queries"] button').first();
-    if ((await popularQueryBtn.count()) > 0) {
-      await popularQueryBtn.focus();
-      const boxShadow = await popularQueryBtn.evaluate(el => window.getComputedStyle(el).boxShadow);
-      expect(boxShadow !== 'none').toBe(true);
-    }
-
-    const categoryBtn = page.locator('[data-testid="search-empty-categories"] button').first();
-    if ((await categoryBtn.count()) > 0) {
-      await categoryBtn.focus();
-      const boxShadow = await categoryBtn.evaluate(el => window.getComputedStyle(el).boxShadow);
-      expect(boxShadow !== 'none').toBe(true);
-    }
+  test('No-results view offers popular services instead of repeating the message', async ({ page }) => {
+    await expect(
+      page.getByRole('heading', { level: 1, name: '‘zzzzzzzzzzzzzzzz’에 대한 검색 결과가 없습니다.' })
+    ).toBeVisible();
+    await expect(page.locator('[data-testid="search-empty-popular-queries"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="search-empty-categories"]')).toHaveCount(0);
   });
 
   test('No horizontal overflow on various viewports when empty', async ({ page }) => {

@@ -3,7 +3,7 @@
 import { MagazineInfoSection } from '@darun/magazines-shell';
 import { Breadcrumb, ContentArea } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
 export const MagazineContentPage = ({
@@ -18,7 +18,8 @@ export const MagazineContentPage = ({
   children?: ReactNode;
 }) => {
   const locale = useLocale();
-  const isKo = locale === 'ko';
+  const common = useTranslations('Common');
+  const magazine = useTranslations('Magazine.index');
 
   return (
     <Layout>
@@ -26,10 +27,10 @@ export const MagazineContentPage = ({
         <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
           <Breadcrumb
             data-testid="breadcrumb-magazine"
-            ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
+            locale={locale}
             items={[
-              { label: isKo ? '홈' : 'Home', href: `/${locale}` },
-              { label: isKo ? '매거진' : 'Magazines', href: `/${locale}/magazines` },
+              { label: common('home'), href: `/${locale}` },
+              { label: magazine('title'), href: `/${locale}/magazines` },
               { label: title ?? slug, ariaCurrent: 'page' },
             ]}
           />

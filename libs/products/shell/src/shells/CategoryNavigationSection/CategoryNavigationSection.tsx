@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { ChevronRight, EmptyState, SectionHeader, SectionWrapper } from '@darun/ui';
+import { ChevronRight, EmptyState, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { ProductSectionContent } from '../../components/ProductSectionContent';
@@ -41,8 +41,9 @@ export const CategoryNavigationSection = () => {
           moreLink={
             <Link
               href={`/${locale}/categories`}
-              className="group inline-flex min-h-11 items-center gap-1 rounded-lg px-2 -mr-2 text-sm font-semibold text-muted-foreground transition-colors duration-200 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 motion-reduce:transition-none"
+              className={`${focusRingClassName} group inline-flex min-h-11 items-center gap-1 rounded-lg px-2 -mr-2 text-sm font-semibold text-muted-foreground transition-colors duration-200 ease-out hover:text-foreground motion-reduce:transition-none`}
             >
+              <span className="sr-only">{t('home.category.title')} </span>
               <span>{t('home.category.more')}</span>
               <ChevronRight
                 size={16}
@@ -65,11 +66,9 @@ export const CategoryNavigationSection = () => {
                       source: 'home-bar',
                     })
                   }
-                  className="inline-flex min-h-10 max-w-full items-center rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
+                  className={`${focusRingClassName} inline-flex min-h-10 max-w-full items-center rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground transition-colors duration-150 hover:border-border-strong hover:bg-muted motion-reduce:transition-none`}
                 >
-                  <span className="[overflow-wrap:anywhere]">
-                    {locale === 'ko' ? category.labelKo : category.labelEn}
-                  </span>
+                  <span className="wrap-anywhere">{locale === 'ko' ? category.labelKo : category.labelEn}</span>
                 </Link>
               ))}
             </div>

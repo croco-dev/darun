@@ -1,9 +1,6 @@
 import { gql } from '@apollo/client';
-import { useApolloClient, useQuery, useSuspenseQuery } from '@apollo/client/react';
-import {
-  ComparableProductAlternativeIdsDocument,
-  ProductWithFeaturesOnProductAlternativeListDocument,
-} from '@darun/provider-graphql';
+import { useApolloClient, useSuspenseQuery } from '@apollo/client/react';
+import { ProductWithFeaturesOnProductAlternativeListDocument } from '@darun/provider-graphql';
 import { useLocale } from 'next-intl';
 import { serializeAlternativeDetails } from '../../utils/alternativeSnapshot';
 
@@ -55,19 +52,5 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
     queryKey: alternativeSnapshot,
     fetchPolicy: !alternativeSnapshot || changed ? 'network-only' : 'cache-first',
   });
-  const alternatives = data?.productBySlug?.alternativeDetails;
-  // Only alternatives sharing a comparison criterion with this product get a compare link.
-  const comparable = useQuery(ComparableProductAlternativeIdsDocument, {
-    variables,
-    skip: !alternatives?.length,
-    fetchPolicy: 'no-cache',
-    context: { timeout: 3000 },
-  });
-  return {
-    slug,
-    alternatives,
-    locale,
-    comparableIds: comparable.data?.productBySlug?.comparableAlternativeIds,
-    comparisonUnavailable: Boolean(comparable.error),
-  };
+  return { slug, alternatives: data?.productBySlug?.alternativeDetails, locale };
 };

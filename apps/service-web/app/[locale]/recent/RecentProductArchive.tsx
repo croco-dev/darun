@@ -2,10 +2,12 @@
 
 import { useApolloClient } from '@apollo/client/react';
 import { ProductCard } from '@darun/products-shell';
+import { Button, EmptyState } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import { type MouseEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { RecentProductsForArchiveQuery } from '../../../../../libs/__generated__/graphql';
+import { Link } from '../../../i18n/navigation';
 import { RECENT_ARCHIVE_PAGE_SIZE, recentProductsForArchive } from './query';
 
 type ProductPage = RecentProductsForArchiveQuery['recentProductsPage'];
@@ -88,13 +90,24 @@ export function RecentProductArchive({ locale, initialPage }: { locale: string; 
     }
   };
 
-  if (weeks.size === 0) return <p className="text-dark-600">{home('empty')}</p>;
+  if (weeks.size === 0)
+    return (
+      <EmptyState
+        size="inline"
+        title={home('empty')}
+        action={
+          <Button as={Link} href="/ranking" variant="shadow" color="secondary">
+            {t('browseRanking')}
+          </Button>
+        }
+      />
+    );
 
   return (
     <>
       {[...weeks].map(([week, products]) => (
         <section key={week} aria-labelledby={`week-${week}`} className="flex flex-col gap-4">
-          <h2 id={`week-${week}`} className="text-lg font-bold text-dark-900">
+          <h2 id={`week-${week}`} className="text-lg font-bold text-foreground">
             {t('weekOf', { date: dateFormat.format(week) })}
           </h2>
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
@@ -119,21 +132,18 @@ export function RecentProductArchive({ locale, initialPage }: { locale: string; 
           </ul>
         </section>
       ))}
-      {failed && (
-        <p role="alert" className="text-center text-sm text-dark-700">
-          {t('loadMoreFailed')}
-        </p>
-      )}
+      {failed && <EmptyState tone="error" title={t('loadMoreFailed')} />}
       {cursor && (
-        <button
-          type="button"
+        <Button
+          variant="shadow"
+          color="secondary"
           onClick={loadMore}
           aria-disabled={loading}
           aria-busy={loading}
-          className="self-center rounded-xl border border-dark-200 px-5 py-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2"
+          className="self-center"
         >
           {loading ? t('loadingMore') : t('loadMore')}
-        </button>
+        </Button>
       )}
     </>
   );

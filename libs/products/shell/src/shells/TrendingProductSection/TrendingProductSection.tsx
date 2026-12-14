@@ -3,16 +3,17 @@
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
-import { ChevronRight, EmptyState, SectionHeader, SectionWrapper } from '@darun/ui';
+import { ChevronRight, EmptyState, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ProductCard } from '../../components/ProductCard';
 import { ProductSectionContent } from '../../components/ProductSectionContent';
+import { trendingGridClassName } from './TrendingProductSkeleton';
 
 const TRENDING_PRODUCTS_QUERY = gql`
   query TrendingProductsOnTrendingProductSection($locale: String!) {
-    rankedProducts(first: 8, locale: $locale) {
+    rankedProducts(first: 4, locale: $locale) {
       id
       name
       slug
@@ -47,7 +48,6 @@ type TrendingProductsQueryData = {
 type TrendingProductsViewProps = {
   products: TrendingProduct[];
   title: string;
-  subtitle: string;
   moreLabel: string;
   emptyLabel: string;
   rankingMoreHref: string;
@@ -70,7 +70,6 @@ function useTrendingProducts(): TrendingProductsViewProps {
   return {
     products: data?.rankedProducts ?? [],
     title: t('trending.title'),
-    subtitle: t('trending.description'),
     moreLabel: t('trending.more'),
     emptyLabel: t('trending.empty'),
     rankingMoreHref: `/${locale}/ranking`,
@@ -83,7 +82,6 @@ function useTrendingProducts(): TrendingProductsViewProps {
 const TrendingProductsView = ({
   products,
   title,
-  subtitle,
   moreLabel,
   emptyLabel,
   rankingMoreHref,
@@ -92,16 +90,16 @@ const TrendingProductsView = ({
   refetch,
 }: TrendingProductsViewProps) => {
   return (
-    <SectionWrapper background="white" spacing="md" className="border-t border-dark-100/70">
+    <SectionWrapper background="white" spacing="md" className="border-t border-border">
       <div className="flex flex-col gap-5 md:gap-6">
         <SectionHeader
           title={title}
-          subtitle={subtitle}
           moreLink={
             <Link
               href={rankingMoreHref}
-              className="group inline-flex min-h-11 items-center gap-1 rounded-lg px-2 -mr-2 text-sm font-semibold text-muted-foreground transition-colors duration-200 ease-out hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 motion-reduce:transition-none"
+              className={`${focusRingClassName} group inline-flex min-h-11 items-center gap-1 rounded-lg px-2 -mr-2 text-sm font-semibold text-muted-foreground transition-colors duration-200 ease-out hover:text-foreground motion-reduce:transition-none`}
             >
+              <span className="sr-only">{title} </span>
               <span>{moreLabel}</span>
               <ChevronRight
                 size={16}
@@ -115,11 +113,7 @@ const TrendingProductsView = ({
           {products.length === 0 ? (
             <EmptyState size="inline" title={emptyLabel} />
           ) : (
-            <div
-              role="group"
-              aria-label={title}
-              className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5"
-            >
+            <div role="group" aria-label={title} className={trendingGridClassName}>
               {products.map((product, index) => (
                 <ProductCard
                   key={product.id}

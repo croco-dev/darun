@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown } from '@darun/ui';
+import { ChevronDown, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
@@ -17,17 +17,13 @@ type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeLi
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,
-  ({ slug, alternatives, locale, comparableIds }: ProductAlternativeListViewProps) => {
+  ({ slug, alternatives, locale }: ProductAlternativeListViewProps) => {
     const t = useTranslations('Alternative');
 
     if (!alternatives) return <></>;
 
     return (
-      <div
-        role="group"
-        aria-label={locale === 'ko' ? '대체 서비스 비교 목록' : 'Alternative products comparison'}
-        className="flex flex-col gap-4"
-      >
+      <div role="group" aria-label={t('list.comparisonAriaLabel')} className="flex flex-col gap-4">
         {alternatives.map(({ product, reason, difference }) => (
           <div key={product.id} className={alternativeCardClassName}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
@@ -45,16 +41,16 @@ export const ProductAlternativeList = bind(
                   maxTagItems={2}
                 />
               </Link>
-              {comparableIds?.includes(product.id) && (
-                <div className="shrink-0 self-start">
-                  <CompareWithLink currentSlug={slug} target={product} />
-                </div>
-              )}
+              <div className="shrink-0 self-start">
+                <CompareWithLink currentSlug={slug} target={product} />
+              </div>
             </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
             {product.features && product.features.length > 0 && (
               <details className="group/features relative z-10 rounded-xl border border-border">
-                <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&::-webkit-details-marker]:hidden">
+                <summary
+                  className={`${focusRingClassName} flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-muted [&::-webkit-details-marker]:hidden`}
+                >
                   {t('list.feature.toggle', { count: product.features.length })}
                   <ChevronDown
                     size={16}

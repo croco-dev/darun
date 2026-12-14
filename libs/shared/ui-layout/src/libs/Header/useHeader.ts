@@ -25,7 +25,7 @@ function withLocale(pathname: string | null, target: string): string {
   return `/${localeSegment}${target}`;
 }
 
-export function useHeader() {
+export function useHeader({ hideSearch = false }: { hideSearch?: boolean }) {
   const pathname = usePathname();
 
   const isRanking = Boolean(pathname && pathname.includes('/ranking'));
@@ -37,5 +37,6 @@ export function useHeader() {
     browseUrl: withLocale(pathname, '/search/product'),
     isRanking,
     isBrowse,
+    hideSearch,
   };
 }

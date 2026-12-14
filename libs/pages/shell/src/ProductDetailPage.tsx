@@ -7,17 +7,14 @@ import {
   ProductDescriptionSection,
   ProductDetailCompanySection,
   ProductDetailFeatureSection,
-  ProductMissingSectionsNotice,
-  ProductMissingSectionsProvider,
   ProductPhotoSection,
   ProductSummary,
-  ProductSummaryLink,
   ProductTocSection,
 } from '@darun/products-shell';
 import { Breadcrumb, ContentArea } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
-import { useLocale } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { Fragment, type ReactNode } from 'react';
 
 export const ProductDetailPage = ({
   params: { slug },
@@ -31,25 +28,25 @@ export const ProductDetailPage = ({
   relatedMagazines?: ReactNode;
 }) => {
   const locale = useLocale();
-  const isKo = locale === 'ko';
+  const common = useTranslations('Common');
 
   return (
     <Layout>
-      <ProductMissingSectionsProvider key={slug}>
+      {/* A new product remounts every section so no state carries over from the previous one. */}
+      <Fragment key={slug}>
         <ProductDetailViewTracker productSlug={slug} />
         <main className="flex w-full flex-col">
           <div className="border-b border-border bg-background">
             <ContentArea className="flex flex-col gap-4 pt-5 pb-6 sm:gap-5 sm:pt-6 sm:pb-7 md:pt-8 md:pb-8">
               <Breadcrumb
                 data-testid="breadcrumb-product-detail"
-                ariaLabel={isKo ? '탐색 경로' : 'Breadcrumb'}
+                locale={locale}
                 items={[
-                  { label: isKo ? '홈' : 'Home', href: `/${locale}` },
+                  { label: common('home'), href: `/${locale}` },
                   { label: productName ?? slug, ariaCurrent: 'page' },
                 ]}
               />
               <ProductSummary slug={slug} />
-              <ProductSummaryLink slug={slug} />
             </ContentArea>
           </div>
           <ProductTocSection />
@@ -57,18 +54,17 @@ export const ProductDetailPage = ({
             id="detail-content"
             className="flex flex-col gap-10 pt-6 pb-16 sm:gap-12 md:gap-14 md:pt-8 md:pb-24"
           >
-            <ProductDescriptionSection slug={slug} />
-            <ProductPhotoSection slug={slug} />
             <ProductDetailFeatureSection slug={slug} />
             <ProductAlternativeSection slug={slug} />
             {companionProducts}
+            <ProductDescriptionSection slug={slug} />
+            <ProductPhotoSection slug={slug} />
             {relatedMagazines}
             <ProductDetailCompanySection slug={slug} />
-            <ProductMissingSectionsNotice />
           </ContentArea>
           <CompareTray />
         </main>
-      </ProductMissingSectionsProvider>
+      </Fragment>
     </Layout>
   );
 };

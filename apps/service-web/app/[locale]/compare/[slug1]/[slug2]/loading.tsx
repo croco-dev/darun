@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, ContentArea, Skeleton } from '@darun/ui';
+import { Breadcrumb, ContentArea, Skeleton } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
 
@@ -16,15 +16,17 @@ export default function Loading() {
         aria-label={t('loading')}
       >
         <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
-          <div className="flex items-center gap-1.5" aria-hidden="true">
-            <Skeleton className="h-4 w-8 rounded-md" />
-            <ChevronRight size={12} className="shrink-0 text-dark-400 stroke-[2.25] select-none" />
-            <Skeleton className="h-4 w-20 rounded-md" />
-          </div>
+          <Breadcrumb
+            aria-hidden="true"
+            items={[
+              { label: <Skeleton className="h-4 w-8 rounded-md" /> },
+              { label: <Skeleton className="h-4 w-20 rounded-md" /> },
+            ]}
+          />
 
-          <Skeleton className="h-8 w-64 rounded-lg sm:h-9 sm:w-80" />
+          <Skeleton className="h-8 w-36 rounded-lg sm:h-9 sm:w-44" />
 
-          <div className="overflow-hidden rounded-card-xl border border-dark-150 bg-white shadow-card">
+          <div className="overflow-hidden rounded-card-xl border border-border bg-background shadow-card">
             <div className="grid grid-cols-2 divide-x divide-border/80 border-b border-border/80 bg-muted/95 backdrop-blur-md p-3.5 sm:p-4 md:p-5 shadow-2xs">
               <div className="flex items-center gap-2.5 pr-3 sm:pr-4 md:pr-5">
                 <Skeleton className="h-10 w-10 shrink-0 rounded-xl sm:h-12 sm:w-12" />
@@ -39,15 +41,15 @@ export default function Loading() {
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={String(i)} className={`p-4 md:p-5 ${i === 3 ? '' : 'border-b border-border/70'}`}>
                 <Skeleton className="mb-2 h-3.5 w-16 rounded" />
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-0 md:divide-x md:divide-dark-150/70">
-                  <div className="md:pr-5">
+                <div className="grid grid-cols-2 divide-x divide-border">
+                  <div className="pr-3 md:pr-5">
                     {i === 1 ? (
                       <Skeleton className="h-6 w-16 rounded-full" />
                     ) : (
                       <Skeleton className="h-4 w-4/5 rounded" />
                     )}
                   </div>
-                  <div className="border-t border-dark-100/70 pt-2.5 md:border-0 md:pt-0 md:pl-5">
+                  <div className="pl-3 md:pl-5">
                     {i === 1 ? (
                       <Skeleton className="h-6 w-16 rounded-full" />
                     ) : (

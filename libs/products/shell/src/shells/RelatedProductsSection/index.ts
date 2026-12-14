@@ -1,1 +1,0 @@
-export { RelatedProductsSection } from './RelatedProductsSection';

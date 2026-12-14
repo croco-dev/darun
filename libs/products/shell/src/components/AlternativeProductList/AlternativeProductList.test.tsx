@@ -51,7 +51,7 @@ describe('AlternativeProductList', () => {
     document.body.replaceChildren();
   });
 
-  it('links a comparable alternative to a comparison with the current product outside the card link', () => {
+  it('links every alternative to a comparison with the current product outside the card link', () => {
     const mockAlternatives = [
       {
         id: 'alt-1',
@@ -61,6 +61,14 @@ describe('AlternativeProductList', () => {
         logoUrl: '/logo1.png',
         tags: [{ id: 'tag-1', name: '태그1' }],
       },
+      {
+        id: 'alt-2',
+        name: '대안 제품 2',
+        slug: 'alt-2-slug',
+        summary: '요약 2',
+        logoUrl: '/logo2.png',
+        tags: [],
+      },
     ];
 
     act(() => {
@@ -69,7 +77,6 @@ describe('AlternativeProductList', () => {
           slug="base-slug"
           alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
           locale="ko"
-          comparableIds={['alt-1']}
         />
       );
     });
@@ -88,16 +95,8 @@ describe('AlternativeProductList', () => {
       targetSlug: 'base-slug',
     });
 
-    act(() => {
-      root?.render(
-        <AlternativeProductList.ViewComponent
-          slug="base-slug"
-          alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
-          locale="ko"
-          comparableIds={[]}
-        />
-      );
-    });
-    expect(container.querySelector('a[href="/ko/compare/base-slug/alt-1-slug"]')).toBeNull();
+    // Every card compares directly, whether or not the alternative shares a comparison criterion.
+    const secondLink = container.querySelector('a[href="/ko/compare/base-slug/alt-2-slug"]');
+    expect(secondLink?.textContent).toContain('compareWith');
   });
 });

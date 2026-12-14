@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronRight, SectionHeader, SectionWrapper } from '@darun/ui';
+import { ChevronRight, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { RecentProductList } from '../../components';
@@ -17,8 +17,9 @@ export const RecentProductSection = () => {
           moreLink={
             <Link
               href={`/${locale}/recent`}
-              className="group inline-flex min-h-11 items-center gap-1 rounded-lg px-2 -mr-2 text-sm font-semibold text-dark-700 transition-colors duration-200 ease-out hover:text-dark-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/70 focus-visible:ring-offset-2 motion-reduce:transition-none"
+              className={`${focusRingClassName} group inline-flex min-h-11 items-center gap-1 rounded-lg px-2 -mr-2 text-sm font-semibold text-muted-foreground transition-colors duration-200 ease-out hover:text-foreground motion-reduce:transition-none`}
             >
+              <span className="sr-only">{t('home.recent.title')} </span>
               <span>{t('home.recent.more')}</span>
               <ChevronRight
                 size={16}

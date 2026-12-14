@@ -1,1 +1,1 @@
-export { ProductLinks } from './ProductLinks';
+export { ProductLinkActions } from './ProductLinks';

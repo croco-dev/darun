@@ -1,192 +1,70 @@
 'use client';
 
 import { AnalyticsEvents, track, type ProductAttributionSource } from '@darun/analytics-client';
-import { Button, Check, Plus } from '@darun/ui';
-import { Link, useRouter } from '@darun/utils-router';
-import { useLocale, useTranslations } from 'next-intl';
-import { useRef, useState, useSyncExternalStore } from 'react';
-import { compareProductHref } from '../../utils/compareProductHref';
-
-const STORAGE_KEY = 'compare-products';
-const MAX_COMPARE_ITEMS = 2;
-const EMPTY_LIST: string[] = [];
-
-let cachedRaw: string | null = null;
-let cachedList: string[] = EMPTY_LIST;
-
-export function subscribeCompareList(callback: () => void) {
-  window.addEventListener('storage', callback);
-  window.addEventListener('compare-updated', callback);
-  return () => {
-    window.removeEventListener('storage', callback);
-    window.removeEventListener('compare-updated', callback);
-  };
-}
-
-export function getCompareListSnapshot(): string[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw !== cachedRaw) {
-      cachedRaw = raw;
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        cachedList = Array.isArray(parsed) && parsed.every(item => typeof item === 'string') ? parsed : EMPTY_LIST;
-      } else {
-        cachedList = EMPTY_LIST;
-      }
-    }
-    return cachedList;
-  } catch {
-    return EMPTY_LIST;
-  }
-}
-
-export function getServerCompareListSnapshot(): string[] {
-  return EMPTY_LIST;
-}
-
-export function writeCompareList(list: string[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  window.dispatchEvent(new Event('compare-updated'));
-}
-
-function clearCompareList() {
-  try {
-    writeCompareList([]);
-  } catch {
-    // Navigation still opens the comparison; a stale list is recoverable through the clear action.
-  }
-}
+import { Button, Check, cn, Plus } from '@darun/ui';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { MAX_COMPARE_ITEMS, useCompareList, writeCompareList } from './compareList';
 
 type CompareButtonProps = {
   slug: string;
+  /** Names the service in the accessible name where several add buttons share one screen. */
+  name?: string;
   source?: ProductAttributionSource;
+  className?: string;
 };
 
-export const CompareButton = ({ slug, source }: CompareButtonProps) => {
-  const router = useRouter();
-  const locale = useLocale();
+// Adds the service to the shared list. Opening the comparison is left to the compare tray.
+export const CompareButton = ({ slug, name, source = 'direct', className }: CompareButtonProps) => {
   const t = useTranslations('ProductDetail.compareButton');
-  const compareList = useSyncExternalStore(subscribeCompareList, getCompareListSnapshot, getServerCompareListSnapshot);
-  const [notice, setNotice] = useState<'limit' | 'storage' | 'cleared' | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-
+  const compareList = useCompareList();
+  const [notice, setNotice] = useState<'limit' | 'storageError' | null>(null);
   const isAdded = compareList.includes(slug);
 
-  const handleClear = () => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
-    } catch {
-      setNotice('storage');
+  const handleClick = () => {
+    if (!isAdded && compareList.length >= MAX_COMPARE_ITEMS) {
+      setNotice('limit');
       return;
     }
-    setNotice('cleared');
-    window.dispatchEvent(new Event('compare-updated'));
-    containerRef.current?.querySelector('button')?.focus();
-  };
-
-  const handleClick = () => {
-    let newList = [...compareList];
-
-    if (isAdded) {
-      newList = newList.filter(item => item !== slug);
-    } else {
-      if (newList.length >= MAX_COMPARE_ITEMS) {
-        setNotice('limit');
-        return;
-      }
-      newList.push(slug);
-    }
-
+    const nextList = isAdded ? compareList.filter(item => item !== slug) : [...compareList, slug];
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newList));
+      writeCompareList(nextList);
     } catch {
-      setNotice('storage');
+      setNotice('storageError');
       return;
     }
     setNotice(null);
-    window.dispatchEvent(new Event('compare-updated'));
-
-    const effectiveSource = source ?? 'direct';
-
-    if (isAdded) {
-      track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
-        productSlug: slug,
-        action: 'remove',
-        source: effectiveSource,
-        compareCount: newList.length,
-      });
-    } else if (newList.length === 2) {
-      const targetSlug = newList.find(s => s !== slug)!;
-      track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
-        productSlug: slug,
-        action: 'navigate',
-        source: effectiveSource,
-        compareCount: 2,
-        targetSlug,
-      });
-    } else {
-      track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
-        productSlug: slug,
-        action: 'add',
-        source: effectiveSource,
-        compareCount: newList.length,
-      });
-    }
-
-    if (newList.length === 2) {
-      // The selection is used up by opening the comparison, so the next comparison starts from an empty list.
-      clearCompareList();
-      router.push(compareProductHref(locale, newList[0], newList[1]));
-    }
+    track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
+      productSlug: slug,
+      action: isAdded ? 'remove' : 'add',
+      source,
+      compareCount: nextList.length,
+    });
   };
 
-  const buttonLabel = isAdded ? t('remove') : t('add');
-
   return (
-    <div ref={containerRef} className="flex flex-col items-start gap-2">
+    <div className={cn('flex flex-col items-start gap-2', className)}>
       <Button
         variant="shadow"
-        color={isAdded ? 'primary' : 'secondary'}
+        color="secondary"
         size="md"
         onClick={handleClick}
         data-testid="compare-button"
-        aria-label={buttonLabel}
+        aria-label={name ? t('addNamed', { name }) : undefined}
         aria-pressed={isAdded}
-        title={buttonLabel}
-        className={`group h-10 sm:h-11 px-3.5 sm:px-4 transition-all duration-150 motion-reduce:transform-none motion-reduce:transition-none ${
-          isAdded
-            ? 'border-dark-900 bg-dark-900 text-white shadow-button hover:border-dark-800 hover:bg-dark-800'
-            : 'border-dark-150 bg-white text-dark-800 shadow-button hover:border-dark-300 hover:bg-surface-100 hover:text-dark-950 hover:shadow-button-hover'
-        }`}
+        className={cn('h-10 w-full gap-1.5 px-3.5 sm:h-11 sm:px-4', isAdded && 'border-foreground bg-muted')}
       >
-        <div className="flex items-center gap-1.5">
-          {isAdded ? (
-            <Check size={16} className="text-current stroke-[2.25] shrink-0" aria-hidden="true" />
-          ) : (
-            <Plus
-              size={16}
-              className="text-dark-600 stroke-[2.25] shrink-0 transition-colors duration-200 group-hover:text-dark-900"
-              aria-hidden="true"
-            />
-          )}
-          <span className="select-none whitespace-nowrap text-sm font-semibold">{buttonLabel}</span>
-        </div>
+        {isAdded ? (
+          <Check size={16} className="shrink-0 stroke-[2.25]" aria-hidden="true" />
+        ) : (
+          <Plus size={16} className="shrink-0 stroke-[2.25] text-muted-foreground" aria-hidden="true" />
+        )}
+        <span className="whitespace-nowrap">{t('add')}</span>
       </Button>
       {notice && (
         <p role="status" className="max-w-xs text-sm text-muted-foreground">
-          {t(notice === 'storage' ? 'storageError' : notice)}{' '}
-          {notice === 'limit' && compareList.length === 2 && (
-            <Link className="underline" href={compareProductHref(locale, compareList[0], compareList[1])}>
-              {t('viewCompare')}
-            </Link>
-          )}
+          {t(notice)}
         </p>
-      )}
-      {notice && compareList.length > 0 && (
-        <Button variant="text" size="sm" onClick={handleClear}>
-          {t('clear')}
-        </Button>
       )}
     </div>
   );

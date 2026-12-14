@@ -370,9 +370,9 @@ describe('buildProductAlternativesMarkdown', () => {
         { name: 'Another product', slug: 'another' },
       ],
     });
-    expect(markdown).toContain('**Why we recommend it:** &lt;example&gt; &amp; overview');
+    expect(markdown).toContain('**Why we picked it:** &lt;example&gt; &amp; overview');
     expect(markdown).toContain(String.raw`**How it differs:** One workspace \[Separate file\]\(example\)`);
-    expect(markdown.match(/Why we recommend it/g)).toHaveLength(1);
+    expect(markdown.match(/Why we picked it/g)).toHaveLength(1);
   });
 
   it('대안 서비스 목록과 canonical URL을 생성한다', () => {

@@ -9,12 +9,20 @@ const sizeClassNames = {
   inline: { root: 'items-start gap-1 text-left', tile: 'mb-1 h-8 w-8 rounded-lg' },
 } as const;
 
+/**
+ * `error` draws content that failed to load as one bordered panel, with the message and its retry action on one line,
+ * whatever the size. The message is announced as an alert.
+ */
+const errorRootClassName =
+  'flex-row flex-wrap items-center justify-start gap-x-4 gap-y-2 rounded-card-lg border border-border bg-muted px-4 py-4 text-left sm:px-5';
+
 export type EmptyStateProps = {
   title: ReactNode;
   description?: ReactNode;
   icon?: ReactNode;
   action?: ReactNode;
   size?: keyof typeof sizeClassNames;
+  tone?: 'default' | 'error';
   titleAs?: 'h2' | 'h3' | 'p';
   className?: string;
 };
@@ -25,13 +33,32 @@ export function EmptyState({
   icon,
   action,
   size = 'md',
-  titleAs: Title = size === 'inline' ? 'p' : 'h3',
+  tone = 'default',
+  titleAs,
   className,
 }: EmptyStateProps) {
   const sizes = sizeClassNames[size];
+  const error = tone === 'error';
   const inline = size === 'inline';
+  const Title = titleAs ?? (inline || error ? 'p' : 'h3');
+  const message = (
+    <>
+      <Title
+        role={error ? 'alert' : undefined}
+        className={cn(
+          'text-sm break-words [word-break:keep-all]',
+          error ? 'font-medium text-foreground' : inline ? 'text-muted-foreground' : 'font-semibold text-foreground'
+        )}
+      >
+        {title}
+      </Title>
+      {description && (
+        <p className="max-w-md text-sm text-muted-foreground break-words [word-break:keep-all]">{description}</p>
+      )}
+    </>
+  );
   return (
-    <div className={cn('flex flex-col', sizes.root, className)}>
+    <div className={cn('flex flex-col', error ? errorRootClassName : sizes.root, className)}>
       {icon && (
         <div
           aria-hidden="true"
@@ -43,18 +70,8 @@ export function EmptyState({
           {icon}
         </div>
       )}
-      <Title
-        className={cn(
-          'text-sm break-words [word-break:keep-all]',
-          inline ? 'text-muted-foreground' : 'font-semibold text-foreground'
-        )}
-      >
-        {title}
-      </Title>
-      {description && (
-        <p className="max-w-md text-sm text-muted-foreground break-words [word-break:keep-all]">{description}</p>
-      )}
-      {action && <div className={inline ? 'mt-1' : 'mt-3'}>{action}</div>}
+      {error ? <div className="flex min-w-0 flex-1 flex-col gap-1">{message}</div> : message}
+      {action && <div className={error ? 'shrink-0' : inline ? 'mt-1' : 'mt-3'}>{action}</div>}
     </div>
   );
 }

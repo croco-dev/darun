@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 
+import { useBottomDockLayer } from '../../lib/bottom-dock';
 import { AlertCircle, CheckCircle2, X } from '../icons';
 
 export interface ToastAction {
@@ -45,6 +46,7 @@ export function ToastProvider({
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>[]>>(new Map());
   const closingRef = useRef<Set<string>>(new Set());
+  const toastStackRef = useBottomDockLayer<HTMLDivElement>('toasts');
 
   const removeToast = useCallback((id: string) => {
     closingRef.current.add(id);
@@ -104,7 +106,11 @@ export function ToastProvider({
   return (
     <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
       {children}
-      <div className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom,1rem))] inset-x-4 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-[max(1rem,env(safe-area-inset-right,1rem))] sm:items-end">
+      <div
+        ref={toastStackRef}
+        data-testid="toast-stack"
+        className="pointer-events-none fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom,1rem))_+_var(--bottom-dock-tray,0px))] inset-x-4 z-50 flex flex-col items-center gap-2 sm:inset-x-auto sm:right-[max(1rem,env(safe-area-inset-right,1rem))] sm:items-end"
+      >
         {toasts.map(toast => (
           <div
             key={toast.id}

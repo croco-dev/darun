@@ -1,3 +1,4 @@
+import { focusRingClassName } from '@darun/ui';
 import DOMPurify from 'isomorphic-dompurify';
 import { isProductMention } from '../../mentions';
 import type { ProductMentions } from './ProductMentionDialog';
@@ -96,7 +97,7 @@ export function renderMagazineSections(html: string, backToContents: string, men
     const back = container.ownerDocument.createElement('a');
     back.href = `#${contentsId}`;
     back.textContent = backToContents;
-    back.className = 'inline-block text-xs text-dark-600 focus-visible:outline-2 focus-visible:outline-offset-2';
+    back.className = `inline-block rounded-sm text-xs text-muted-foreground ${focusRingClassName}`;
     heading.after(back);
   }
 

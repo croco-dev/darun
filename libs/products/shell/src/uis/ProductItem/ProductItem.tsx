@@ -1,6 +1,6 @@
 'use client';
 
-import { Chip, LogoImage } from '@darun/ui';
+import { Chip, focusRingClassName, LogoImage } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import React from 'react';
@@ -104,7 +104,7 @@ export const ProductItem = ({
           {headerRight && <div className="shrink-0 pt-0.5">{headerRight}</div>}
         </div>
         {summary && (
-          <p className="line-clamp-2 text-xs leading-normal text-muted-foreground break-words [word-break:keep-all] sm:text-sm sm:leading-relaxed">
+          <p className="line-clamp-2 text-xs leading-normal text-muted-foreground break-words break-keep sm:text-sm sm:leading-relaxed">
             {summary}
           </p>
         )}
@@ -144,27 +144,27 @@ export const ProductItem = ({
           <NameTag
             className={
               isHero
-                ? 'm-0 text-2xl font-bold leading-tight tracking-tight text-foreground break-words [word-break:keep-all] sm:text-3xl'
-                : `m-0 text-base font-semibold leading-snug tracking-tight text-foreground break-words [word-break:keep-all] ${isStacked ? 'line-clamp-1' : 'md:text-lg'}`
+                ? 'm-0 text-2xl font-bold leading-tight tracking-tight text-foreground break-words break-keep sm:text-3xl'
+                : `m-0 text-base font-semibold leading-snug tracking-tight text-foreground break-words break-keep ${isStacked ? 'line-clamp-1' : 'md:text-lg'}`
             }
           >
             {name}
           </NameTag>
           {summary &&
             (isStacked ? (
-              <p className="line-clamp-2 text-xs leading-normal text-muted-foreground break-words [word-break:keep-all] sm:text-sm sm:leading-relaxed">
+              <p className="line-clamp-2 text-xs leading-normal text-muted-foreground break-words break-keep sm:text-sm sm:leading-relaxed">
                 {summary}
               </p>
             ) : isSummaryNoWrap && !isHero ? (
-              <p className="w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm leading-relaxed text-muted-foreground [word-break:keep-all]">
+              <p className="w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm leading-relaxed text-muted-foreground break-keep">
                 {summary}
               </p>
             ) : (
               <p
                 className={
                   isHero
-                    ? 'text-sm leading-relaxed text-muted-foreground break-words [word-break:keep-all] sm:text-base md:text-lg'
-                    : 'line-clamp-2 text-sm leading-relaxed text-muted-foreground break-words [word-break:keep-all]'
+                    ? 'text-sm leading-relaxed text-muted-foreground break-words break-keep sm:text-base md:text-lg'
+                    : 'line-clamp-2 text-sm leading-relaxed text-muted-foreground break-words break-keep'
                 }
               >
                 {summary}
@@ -172,12 +172,12 @@ export const ProductItem = ({
             ))}
         </div>
         {tagLinks && tagLinks.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-hide sm:gap-2">
+          <div className="flex items-center gap-1.5 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-2">
             {tagLinks.map(tag => (
               <Link
                 key={tag.id}
                 href={tag.href}
-                className="inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center rounded-md hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className={`${focusRingClassName} inline-flex min-h-10 pointer-fine:min-h-0 shrink-0 items-center rounded-md hover:underline`}
               >
                 <Chip variant="square" color="filledGray">
                   {getLocalizedTag(tag.name, locale)}
@@ -189,7 +189,7 @@ export const ProductItem = ({
         {((tags && tags.length > 0) || (specialTags && specialTags.length > 0) || footerRight) && (
           <div className="flex items-center justify-between gap-2 pt-1 mt-auto w-full">
             {(tags && tags.length > 0) || (specialTags && specialTags.length > 0) ? (
-              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide py-0.5">
+              <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5">
                 {tags && tags.length > 0 && <ProductTags tags={tags} variant={tagVariant} maxTagItems={maxTagItems} />}
                 {specialTags && specialTags.length > 0 && (
                   <>

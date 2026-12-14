@@ -10,6 +10,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useProductUserAction } from '../../../libs/products/shell/src/components/ProductUserAction/useProductUserAction';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { votingDuplicateVote, votingRateLimitExceeded } from '../../../libs/voting/domain/src/errors/VoteError';
+import en from '../messages/en.json';
+import ko from '../messages/ko.json';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -72,7 +74,7 @@ async function mountVote(locale: 'ko' | 'en', mutate: () => Promise<GraphQLForma
   const render = async (slug: string) =>
     act(async () => {
       root.render(
-        <NextIntlClientProvider locale={locale} messages={{}}>
+        <NextIntlClientProvider locale={locale} messages={locale === 'ko' ? ko : en}>
           <ApolloProvider client={client}>
             <Probe slug={slug} />
           </ApolloProvider>
@@ -98,9 +100,9 @@ it.each([
   [
     'ko',
     '1분 내 최대 10회까지 투표할 수 있습니다.',
-    '단시간에 너무 많은 투표를 시도했습니다. 잠시 후 다시 시도해주세요.',
+    '짧은 시간에 추천을 너무 많이 했습니다. 잠시 후 다시 시도해 주세요.',
   ],
-  ['en', 'Please wait before voting again.', 'Too many vote attempts. Please try again in a minute.'],
+  ['en', 'Please wait before voting again.', 'Too many upvotes in a short time. Please try again in a minute.'],
 ] as const)(
   '%s에서 서버 문구와 무관하게 제한 코드를 대기 안내로 표시하고 재시도한다',
   async (locale, message, expected) => {
@@ -129,8 +131,8 @@ it.each([
 );
 
 it.each([
-  ['ko', '이미 투표한 서비스입니다.'],
-  ['en', 'You have already voted for this product.'],
+  ['ko', '이미 추천한 서비스입니다.'],
+  ['en', 'You have already upvoted this service.'],
 ] as const)('%s에서 중복 코드는 투표 상태를 보존하며 성공으로 알리지 않는다', async (locale, expected) => {
   const duplicate = {
     ...publicError(votingDuplicateVote()),
@@ -163,7 +165,7 @@ it.each([
   const action = await mountVote('en', async () => result);
   try {
     await action.click();
-    expect(action.output.textContent).toBe('Failed to vote. Please try again.');
+    expect(action.output.textContent).toBe('Couldn’t upvote. Please try again.');
     expect(action.button.disabled).toBe(false);
     expect(action.button.getAttribute('aria-pressed')).toBe('false');
     expect(localStorage.getItem('darun-voted-products')).toBeNull();

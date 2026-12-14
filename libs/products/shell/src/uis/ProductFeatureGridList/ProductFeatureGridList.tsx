@@ -22,11 +22,9 @@ export const ProductFeatureGridList = ({ features }: ProductFeatureGridListProps
             </span>
           )}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
-            <h4 className="text-sm font-semibold tracking-tight text-foreground [word-break:keep-all]">
-              {feature.name}
-            </h4>
+            <h4 className="text-sm font-semibold tracking-tight text-foreground break-keep">{feature.name}</h4>
             {feature.summary && (
-              <p className="text-xs leading-relaxed text-muted-foreground [word-break:keep-all]">{feature.summary}</p>
+              <p className="text-xs leading-relaxed text-muted-foreground break-keep">{feature.summary}</p>
             )}
           </div>
         </div>

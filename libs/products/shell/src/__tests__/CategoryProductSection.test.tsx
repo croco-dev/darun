@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { CategoryProductSection } from '../shells/CategoryProductSection/CategoryProductSection';
+import { CategoryProductSection, TagProductSection } from '../shells/CategoryProductSection/CategoryProductSection';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const { state } = vi.hoisted(() => ({ state: { locale: 'ko' } }));
@@ -108,6 +108,58 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
     );
     expect(host.querySelector('a[href="/ko/products/design-2?from=category"]')).not.toBeNull();
     expect(host.querySelector('a[href="/ko/products/design-1?from=category"]')).toBeNull();
+    client.stop();
+  });
+
+  it('태그 화면은 제목 위에 태그라는 표시를 두어 같은 이름의 카테고리와 구분한다', async () => {
+    state.locale = 'ko';
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new SchemaLink({ schema, rootValue: { productsByTag: () => page(undefined, 'tag') } }),
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () =>
+      root?.render(
+        <ApolloProvider client={client}>
+          <Suspense fallback={<p>loading</p>}>
+            <TagProductSection id="tag-1" label="생산성" />
+          </Suspense>
+        </ApolloProvider>
+      )
+    );
+    const heading = host.querySelector('h1');
+    expect(heading?.textContent).toBe('생산성');
+    expect(heading?.parentElement?.parentElement?.previousElementSibling?.textContent).toBe('tagLabel');
+    client.stop();
+  });
+
+  it('경로 표시 위 여백을 다른 목록 화면(py-8 sm:py-12)과 같게 둔다', async () => {
+    state.locale = 'ko';
+    const client = new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new SchemaLink({
+        schema,
+        rootValue: { categoryBySlug: () => category('design'), productsByCategory: () => page() },
+      }),
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () =>
+      root?.render(
+        <ApolloProvider client={client}>
+          <Suspense fallback={<p>loading</p>}>
+            <CategoryProductSection slug="design" />
+          </Suspense>
+        </ApolloProvider>
+      )
+    );
+    const classes = host.querySelector('section')?.className.split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['py-8', 'sm:py-12']));
+    expect(classes).not.toContain('py-12');
+    expect(host.querySelector('section nav')).not.toBeNull();
     client.stop();
   });
 
@@ -247,10 +299,8 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
         await act(async () => next.reject(new Error('temporary page failure')));
         expect(host.querySelectorAll('[role="group"] a')).toHaveLength(24);
         expect(host.querySelector('h1')?.textContent).toBe(locale === 'ko' ? '디자인' : 'Design');
-        expect(host.textContent).toContain(locale === 'ko' ? '서비스 25개' : '25 services');
-        expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-          locale === 'ko' ? '다시 시도' : 'Please try again'
-        );
+        expect(host.textContent).toContain('count');
+        expect(host.querySelector('[role="alert"]')?.textContent).toBe('loadMoreFailed');
         expect(host.querySelector('button')).toBe(more);
         expect(document.activeElement).toBe(more);
         expect(more.getAttribute('aria-disabled')).toBe('false');
@@ -332,7 +382,7 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
     expect(host.querySelector('[aria-current="page"]')?.textContent).toBe(label);
     expect(host.textContent).toContain('Newer tool');
     const more = host.querySelector<HTMLButtonElement>('button');
-    expect(more?.textContent).toBe(locale === 'ko' ? '더 보기' : 'Load more');
+    expect(more?.textContent).toBe('loadMore');
     await act(async () => more?.click());
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(host.textContent).toContain('Newer tool');

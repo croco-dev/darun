@@ -43,3 +43,27 @@ describe('EmptyState', () => {
     expect(container.firstElementChild?.className).not.toContain('text-center');
   });
 });
+
+describe('EmptyState error tone', () => {
+  it('shows a failure as one bordered panel and announces the message with its retry beside it', () => {
+    const { container } = render(
+      <EmptyState tone="error" title="목록을 불러오지 못했습니다." action={<button type="button">다시 시도</button>} />
+    );
+
+    const message = screen.getByRole('alert');
+    expect(message.textContent).toBe('목록을 불러오지 못했습니다.');
+    expect(message.tagName).toBe('P');
+    expect(container.firstElementChild?.className).toContain('rounded-card-lg');
+    expect(container.firstElementChild?.className).toContain('flex-row');
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+  });
+
+  it('draws the same panel whatever the size', () => {
+    const inline = render(<EmptyState tone="error" size="inline" title="실패" />).container.firstElementChild
+      ?.className;
+    cleanup();
+    const page = render(<EmptyState tone="error" title="실패" />).container.firstElementChild?.className;
+
+    expect(inline).toBe(page);
+  });
+});

@@ -539,7 +539,7 @@ function markdownAlternative(locale: PublicLocale, alternative: MarkdownAlternat
   const summary = alternative.summary ? ` — ${markdownText(alternative.summary)}` : '';
   const lines = [`- [${markdownText(alternative.name)}](${url})${summary}`];
   const fields = [
-    [locale === 'ko' ? '추천 이유' : 'Why we recommend it', alternative.reason],
+    [locale === 'ko' ? '고른 이유' : 'Why we picked it', alternative.reason],
     [locale === 'ko' ? '차이점' : 'How it differs', alternative.difference],
   ];
   for (const [label, value] of fields) {
@@ -806,8 +806,8 @@ export function buildCompareMarkdown(params: {
             )
             .join('<br>')
         : isKo
-          ? '미확인'
-          : 'Unconfirmed';
+          ? '등록된 기능 없음'
+          : 'No feature listed';
 
     lines.push(
       '',

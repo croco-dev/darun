@@ -6,6 +6,7 @@ import { Skeleton } from '@darun/ui';
 export const SearchProductListSkeleton = () => {
   return (
     <div aria-busy="true" aria-live="polite" className="flex flex-col gap-4">
+      <Skeleton className="h-8 w-48 rounded-lg sm:h-9 sm:w-64" />
       <div className="flex items-center justify-between">
         <Skeleton className="h-6 w-28 rounded-lg" />
       </div>

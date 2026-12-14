@@ -69,7 +69,7 @@ export const ProductTableOfContent = bind(useProductTableOfContent, ({ headings,
   return (
     <nav
       ref={navigationRef}
-      className="flex gap-1 overflow-x-auto px-1 py-2 scrollbar-hide scroll-smooth motion-reduce:scroll-auto scroll-pl-1 sm:gap-1.5 rounded-xl"
+      className="flex gap-1 overflow-x-auto px-1 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden scroll-smooth motion-reduce:scroll-auto scroll-pl-1 sm:gap-1.5 rounded-xl"
       aria-label={t('tocAriaLabel')}
       onKeyDown={handleKeyDown}
     >

@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { ContentArea } from '@darun/ui';
+import { Breadcrumb, ContentArea, PageHeading } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import type { Metadata } from 'next';
@@ -34,8 +34,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CategoriesPage({ params }: Props) {
   const locale = normalizeLocale((await params).locale);
-  const [t, { data }] = await Promise.all([
+  const [t, common, { data }] = await Promise.all([
     getTranslations({ locale, namespace: 'categoryDirectory' }),
+    getTranslations({ locale, namespace: 'Common' }),
     getClient({ static: true })
       .query<{ publicProductCategories: DirectoryCategory[] }>({
         query: categoriesQuery,
@@ -53,7 +54,8 @@ export default async function CategoriesPage({ params }: Props) {
   return (
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
-        <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">{t('title')}</h1>
+        <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
+        <PageHeading size="sm" title={t('title')} />
         <CategoryDirectory categories={data.publicProductCategories} />
       </ContentArea>
     </Layout>

@@ -6,15 +6,16 @@ test.beforeEach(async ({ page }) => {
     if (!['localhost', '127.0.0.1'].includes(url.hostname)) return route.fulfill({ status: 204 });
     if (url.pathname === '/graphql' && route.request().method() === 'POST') {
       const op = route.request().postDataJSON();
-      if (op.operationName === 'RecentlyViewedProduct') {
-        const id = op.variables.id;
+      if (op.operationName === 'RecentlyViewedProducts') {
+        const data: Record<string, unknown> = {};
+        for (let slot = 0; slot < 10; slot += 1) {
+          const id = op.variables[`id${slot}`];
+          if (!op.variables[`has${slot}`]) continue;
+          data[`p${slot}`] =
+            id === 'hidden' ? null : { __typename: 'Product', id, slug: 'current-' + id, name: 'Public ' + id };
+        }
         return route.fulfill({
-          json: {
-            data: {
-              product:
-                id === 'hidden' ? null : { __typename: 'Product', id, slug: 'current-' + id, name: 'Public ' + id },
-            },
-          },
+          json: { data },
           headers: { 'Access-Control-Allow-Origin': 'http://localhost:16471' },
         });
       }

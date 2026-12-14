@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { Breadcrumb, Button, EmptyState, SectionWrapper } from '@darun/ui';
+import { Breadcrumb, Button, Chip, EmptyState, PageHeading, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -104,7 +104,6 @@ type Collection =
   | {
       kind: 'category';
       slug: string;
-      discovery?: ReactNode;
       publishedWindow?: { since: number; openedAt: number };
       savedControls?: ReactNode;
     }
@@ -112,12 +111,10 @@ type Collection =
 
 export function CategoryProductSection({
   slug,
-  discovery,
   publishedWindow,
   savedControls,
 }: Readonly<{
   slug: string;
-  discovery?: ReactNode;
   publishedWindow?: { since: number; openedAt: number };
   savedControls?: ReactNode;
 }>) {
@@ -126,7 +123,7 @@ export function CategoryProductSection({
     <CollectionProducts
       key={`${locale}:${slug}`}
       locale={locale}
-      collection={{ kind: 'category', slug, discovery, publishedWindow, savedControls }}
+      collection={{ kind: 'category', slug, publishedWindow, savedControls }}
     />
   );
 }
@@ -200,55 +197,39 @@ function useCollectionProducts(locale: string, collection: Collection) {
 
 function CollectionProducts({ locale, collection }: Readonly<{ locale: string; collection: Collection }>) {
   const t = useTranslations('category');
+  const common = useTranslations('Common');
   const { page, category, loadMore, loadingMore, pageError } = useCollectionProducts(locale, collection);
   const products = page.edges.map(edge => edge.node);
-  const isKorean = locale === 'ko';
-  const categoryLabel = (isKorean ? category?.labelKo : category?.labelEn) ?? '';
-  const { label, emptyLabel, emptyDescription, discovery } =
+  const categoryLabel = (locale === 'ko' ? category?.labelKo : category?.labelEn) ?? '';
+  const { label, emptyLabel, emptyDescription } =
     collection.kind === 'category'
-      ? {
-          label: categoryLabel,
-          emptyLabel: t('empty'),
-          emptyDescription: t('emptyDescription'),
-          discovery: collection.discovery,
-        }
-      : {
-          label: collection.label,
-          emptyLabel: t('tagEmpty'),
-          emptyDescription: t('tagEmptyDescription'),
-          discovery: undefined,
-        };
+      ? { label: categoryLabel, emptyLabel: t('empty'), emptyDescription: t('emptyDescription') }
+      : { label: collection.label, emptyLabel: t('tagEmpty'), emptyDescription: t('tagEmptyDescription') };
   const source = collection.kind;
-  const formattedCount = page.totalCount.toLocaleString(locale);
-  const englishCount = `${formattedCount} ${page.totalCount === 1 ? 'service' : 'services'}`;
-  const countLabel = isKorean ? `서비스 ${formattedCount}개` : englishCount;
-  const loadingLabel = isKorean ? '불러오는 중…' : 'Loading…';
-  const loadMoreLabel = isKorean ? '더 보기' : 'Load more';
+  const countLabel = t('count', { count: page.totalCount });
 
   return (
-    <SectionWrapper background="transparent" spacing="md">
+    // Same top spacing as the other list screens (recent, categories, magazines), which use ContentArea py-8 sm:py-12.
+    <SectionWrapper background="transparent" spacing="none" className="py-8 sm:py-12">
       <div className="flex flex-col gap-6 md:gap-8">
         <Breadcrumb
-          ariaLabel={isKorean ? '탐색 경로' : 'Breadcrumb'}
+          locale={locale}
           items={[
-            { label: isKorean ? '홈' : 'Home', href: `/${locale}` },
+            { label: common('home'), href: `/${locale}` },
             { label, ariaCurrent: 'page' },
           ]}
         />
 
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground [overflow-wrap:anywhere] [word-break:keep-all] sm:text-3xl">
-            {label}
-          </h1>
-          {products.length > 0 && (
-            <span role="status" aria-live="polite" className="text-sm tabular-nums text-muted-foreground">
-              {countLabel}
-            </span>
+        <div className="flex flex-col items-start gap-2">
+          {collection.kind === 'tag' && (
+            <Chip variant="square" color="outlineGray">
+              {t('tagLabel')}
+            </Chip>
           )}
+          <PageHeading size="sm" title={label} subtitle={products.length > 0 ? countLabel : undefined} />
         </div>
 
         {collection.kind === 'category' && collection.savedControls}
-        {products.length > 0 && discovery}
         {products.length === 0 ? (
           <EmptyState
             titleAs="p"
@@ -259,7 +240,6 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
                 {t('browseAll')}
               </Button>
             }
-            className="rounded-card bg-muted"
           />
         ) : (
           <div
@@ -274,9 +254,7 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
                   product.publishedAt &&
                   Date.parse(product.publishedAt) > collection.publishedWindow.since &&
                   Date.parse(product.publishedAt) <= collection.publishedWindow.openedAt && (
-                    <span className="text-sm font-semibold text-primary">
-                      {isKorean ? '새로 공개' : 'Newly published'}
-                    </span>
+                    <span className="text-sm font-semibold text-primary">{t('newlyPublished')}</span>
                   )}
                 <ProductCard
                   product={product}
@@ -288,25 +266,20 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
           </div>
         )}
         <p role="status" className="sr-only">
-          {isKorean ? `${products.length}개 도구 표시됨` : `${products.length} tools shown`}
+          {t('shown', { count: products.length })}
         </p>
-        {pageError && (
-          <p role="alert">
-            {isKorean
-              ? '목록을 불러오지 못했습니다. 다시 시도해 주세요.'
-              : 'Could not load more tools. Please try again.'}
-          </p>
-        )}
+        {pageError && <EmptyState tone="error" title={t('loadMoreFailed')} />}
         {page.pageInfo.hasNextPage && (
-          <button
-            type="button"
+          <Button
+            variant="shadow"
+            color="secondary"
             onClick={loadMore}
             aria-disabled={loadingMore}
             aria-busy={loadingMore}
-            className="self-center rounded-xl border border-dark-200 px-5 py-3 focus-visible:outline focus-visible:outline-2"
+            className="self-center"
           >
-            {loadingMore ? loadingLabel : loadMoreLabel}
-          </button>
+            {loadingMore ? t('loadingMore') : t('loadMore')}
+          </Button>
         )}
       </div>
     </SectionWrapper>

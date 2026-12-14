@@ -50,4 +50,34 @@ describe('messages i18n formatting', () => {
     expect(tEn('Layout.footer.disclaimer')).not.toContain('<br');
     expect(tKo('Layout.footer.disclaimer')).not.toContain('<br');
   });
+
+  it.each([
+    ['ko', koMessages, '피그마 공식 사이트 (새 창에서 열림)', '피그마 대신 비교할 서비스'],
+    ['en', enMessages, 'Figma official site (opens in a new tab)', 'Services to compare instead of Figma'],
+  ] as const)('%s comparison column labels interpolate the service name', (locale, messages, official, switchList) => {
+    const t = createTranslator({ locale, messages });
+    const name = locale === 'ko' ? '피그마' : 'Figma';
+    expect(t('Compare.column.officialLabel', { name })).toBe(official);
+    expect(t('Compare.column.switchList', { name })).toBe(switchList);
+  });
+
+  it.each([
+    ['ko', koMessages],
+    ['en', enMessages],
+  ] as const)('%s compare-with label keeps the visible text and names the alternative', (locale, messages) => {
+    const t = createTranslator({ locale, messages });
+    const label = t('ProductDetail.compareButton.compareWithLabel', { name: 'Sketch' });
+    // The accessible name starts with the visible button text so voice control can target it.
+    expect(label.startsWith(t('ProductDetail.compareButton.compareWith'))).toBe(true);
+    expect(label).toContain('Sketch');
+    expect(label).not.toContain('{name}');
+  });
+
+  it('ko and en define the same message keys', () => {
+    const keys = (value: unknown, prefix = ''): string[] =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? Object.entries(value).flatMap(([key, child]) => keys(child, `${prefix}${key}.`))
+        : [prefix.slice(0, -1)];
+    expect(keys(koMessages).sort()).toEqual(keys(enMessages).sort());
+  });
 });

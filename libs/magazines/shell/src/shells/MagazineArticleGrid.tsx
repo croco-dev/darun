@@ -2,14 +2,17 @@
 
 import { ArticleCard } from '@darun/magazines-feature';
 
+export type MagazineGridArticle = {
+  id: string;
+  href: string;
+  title: string;
+  summary: string | null;
+  backgroundImageUrl: string;
+};
+
 type MagazineArticleGridProps = {
-  articles: ReadonlyArray<{
-    id: string;
-    href: string;
-    title: string;
-    summary: string | null;
-    backgroundImageUrl: string;
-  }>;
+  articles: readonly MagazineGridArticle[];
+  heading?: 'h2' | 'h3';
 };
 
 function getCoverUrl(value: string): string | undefined {
@@ -24,13 +27,13 @@ function getCoverUrl(value: string): string | undefined {
   }
 }
 
-export function MagazineArticleGrid({ articles }: MagazineArticleGridProps) {
+export function MagazineArticleGrid({ articles, heading = 'h2' }: MagazineArticleGridProps) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {articles.map(article => (
         <li key={article.id} className="min-w-0">
           <ArticleCard
-            heading="h2"
+            heading={heading}
             href={article.href}
             title={article.title}
             summary={article.summary ?? undefined}

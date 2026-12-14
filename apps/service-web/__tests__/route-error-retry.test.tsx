@@ -28,6 +28,7 @@ vi.mock('../i18n/navigation', () => ({
 }));
 vi.mock('@darun/ui-layout', () => ({
   Layout: ({ children }: { children: ReactNode }) => children,
+  SearchForm: () => null,
 }));
 vi.mock('@darun/products-shell', async () => ({
   ...(await vi.importActual<typeof import('@darun/products-shell')>('@darun/products-shell')),
@@ -55,7 +56,11 @@ describe('route error recovery', () => {
   it.each(['ko', 'en'])('%s 서버 오류는 Next의 재조회 retry를 실행한다', locale => {
     route.locale = locale;
     const retry = vi.fn();
-    render(<LocaleError error={new Error('server unavailable')} retry={retry} />);
+    render(
+      <NextIntlClientProvider locale={locale} messages={locale === 'ko' ? ko : en}>
+        <LocaleError error={new Error('server unavailable')} retry={retry} />
+      </NextIntlClientProvider>
+    );
     fireEvent.click(
       screen.getByRole('button', {
         name: locale === 'ko' ? '다시 시도' : 'Try again',
@@ -196,7 +201,7 @@ describe('route error recovery', () => {
   it.each([
     ['ko', 'SearchProductsOnSearchProductList'],
     ['en', 'SearchProductsOnSearchProductList'],
-    ['ko', 'CompactCategoriesForSearchProductList'],
+    ['ko', 'CompactTrendingPreviewForSearchProductList'],
     ['en', 'CompactTrendingPreviewForSearchProductList'],
   ])('%s %s: 즉시 재시도와 반복 실패 뒤에도 같은 조회를 새로 요청한다', async (locale, target) => {
     route.locale = locale;
@@ -295,7 +300,8 @@ describe('route error recovery', () => {
         expect(
           screen.getByText(locale === 'ko' ? '‘notion’에 맞는 서비스가 없습니다.' : 'No services found for ‘notion’.')
         ).toBeTruthy();
-        expect(screen.getByTestId('search-empty-popular-queries')).toBeTruthy();
+        // Popular services are the only suggestion beside the no-results heading.
+        expect(screen.getByTestId('search-empty-trending')).toBeTruthy();
       };
       if (!isMainSearch) expectZeroResults();
       await act(async () => {
@@ -317,9 +323,7 @@ describe('route error recovery', () => {
       expect(requests).toHaveLength(3);
       expect(requests.map(request => request.variables)).toEqual(
         Array.from({ length: 3 }, () =>
-          target === 'SearchProductsOnSearchProductList'
-            ? { query: 'notion', locale }
-            : { first: target === 'CompactCategoriesForSearchProductList' ? 4 : 3, locale }
+          target === 'SearchProductsOnSearchProductList' ? { query: 'notion', locale } : { first: 3, locale }
         )
       );
       await act(async () => requests[2].succeed());

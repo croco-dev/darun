@@ -9,7 +9,14 @@ export function RefreshPageButton({ label, pendingLabel }: { label: string; pend
   const [isPending, startTransition] = useTransition();
 
   return (
-    <Button type="button" variant="base" disabled={isPending} onClick={() => startTransition(() => router.refresh())}>
+    <Button
+      type="button"
+      variant="shadow"
+      color="secondary"
+      size="sm"
+      disabled={isPending}
+      onClick={() => startTransition(() => router.refresh())}
+    >
       {isPending ? pendingLabel : label}
     </Button>
   );
