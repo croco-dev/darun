@@ -93,6 +93,9 @@ createServer(async (request, response) => {
     if (operation.operationName === 'ExistingProductCandidates') {
       return { data: { existingProductCandidates: { items: [], hasMore: false } } };
     }
+    if (operation.operationName === 'CompanionProductsOnProductDetail') {
+      return { data: { companionProducts: [] } };
+    }
     if (operation.operationName === 'ProductRelatedMagazines') {
       return {
         data: { publishedMagazines: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } },
