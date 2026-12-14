@@ -71,6 +71,7 @@ test('restores saved categories with a publication cutoff', async ({ page }, inf
     if (msg.type() === 'error') errors.push(msg.text());
   });
   await page.goto('/ko/categories/productivity');
+  await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
   await page.getByRole('button', { name: '이 카테고리 저장' }).click();
   await expect(page.getByText('새 항목 확인 완료')).toBeVisible();
   await expect(page.getByText('새로 공개', { exact: true })).toHaveCount(0);
@@ -94,6 +95,7 @@ test('restores saved categories with a publication cutoff', async ({ page }, inf
   await expect(page.getByText('새로 공개', { exact: true })).toHaveCount(0);
   await page.getByText('저장 해제', { exact: true }).click();
   await page.reload();
+  await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
   await expect(page.getByText('이 카테고리 저장')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.evaluate(() => {

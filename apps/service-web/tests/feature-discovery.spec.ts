@@ -153,9 +153,9 @@ test('renders the English criterion and recovers from a query error separately f
     await page.reload();
     await expect(page.getByText('Could not load feature discovery.')).toBeVisible();
     await expect(page.getByText('No feature criteria are listed.')).toHaveCount(0);
+    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
     await page.screenshot({ path: info.outputPath('feature-discovery-en-retry.png'), style: screenshotStyle });
     await scenario('count-positive');
-    await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
     await page.getByRole('button', { name: 'Try again' }).press('Enter');
     await expect(page).toHaveURL(path);
     await expect(page.getByRole('combobox', { name: 'Comparison criterion' })).toHaveValue('review');
