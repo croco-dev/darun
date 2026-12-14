@@ -3,6 +3,7 @@ import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '../../../i18n/navigation';
+import { linkButtonClassName } from '../../../lib/linkButtonClassName';
 import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
@@ -123,14 +124,22 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
             </ul>
           ))}
         {page && (after || page.nextAfter) && (
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-2">
             {after && (
-              <Link href={{ pathname: route, query: { extension, action } }} prefetch={false}>
+              <Link
+                href={{ pathname: route, query: { extension, action } }}
+                prefetch={false}
+                className={linkButtonClassName()}
+              >
                 {t('firstPage')}
               </Link>
             )}
             {page.nextAfter && (
-              <Link href={{ pathname: route, query: { extension, action, after: page.nextAfter } }} prefetch={false}>
+              <Link
+                href={{ pathname: route, query: { extension, action, after: page.nextAfter } }}
+                prefetch={false}
+                className={linkButtonClassName()}
+              >
                 {t('nextPage')}
               </Link>
             )}
