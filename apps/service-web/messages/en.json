@@ -185,6 +185,10 @@
       "empty": {
         "title": "No search results found.",
         "description": "Try a shorter query or another name for the service, or browse the categories below.",
+        "popularQueries": "Search examples",
+        "categories": "Categories",
+        "categoriesError": "Could not load categories.",
+        "categoriesEmpty": "No categories available.",
         "noResults": "No services found for ‘{query}’.",
         "keyboardCorrection": "Search for {query}",
         "trending": "Trending services",

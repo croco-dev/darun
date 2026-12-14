@@ -177,6 +177,10 @@
       "empty": {
         "title": "검색 결과가 없습니다.",
         "description": "검색어를 줄이거나 서비스의 다른 이름으로 검색해보세요. 아래 카테고리에서도 찾아볼 수 있습니다.",
+        "popularQueries": "검색 예시",
+        "categories": "카테고리",
+        "categoriesError": "카테고리를 불러오지 못했습니다.",
+        "categoriesEmpty": "표시할 카테고리가 없습니다.",
         "noResults": "‘{query}’에 맞는 서비스가 없습니다.",
         "keyboardCorrection": "{query} 검색하기",
         "trending": "인기 서비스",

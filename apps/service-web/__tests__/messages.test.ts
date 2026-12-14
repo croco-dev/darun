@@ -1,5 +1,7 @@
 import { createTranslator } from 'use-intl/core';
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import enMessages from '../messages/en.json';
 import koMessages from '../messages/ko.json';
 
@@ -79,5 +81,31 @@ describe('messages i18n formatting', () => {
         ? Object.entries(value).flatMap(([key, child]) => keys(child, `${prefix}${key}.`))
         : [prefix.slice(0, -1)];
     expect(keys(koMessages).sort()).toEqual(keys(enMessages).sort());
+  });
+});
+
+describe('messages the search result list reads', () => {
+  // The service result list reads every Search.list key it uses at render time; a missing one shows the raw key.
+  const source = readFileSync(
+    join(__dirname, '../../../libs/search/shell/src/components/SearchProductList/SearchProductList.tsx'),
+    'utf8'
+  );
+  const keys = [...new Set([...source.matchAll(/t\('(list\.[A-Za-z.]+)'/g)].map(match => `Search.${match[1]}`))];
+
+  it.each([
+    ['ko', koMessages],
+    ['en', enMessages],
+  ] as const)('defines every key in %s', (_locale, messages) => {
+    expect(keys.length).toBeGreaterThan(0);
+    const missing = keys.filter(
+      key =>
+        key
+          .split('.')
+          .reduce<unknown>(
+            (node, part) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[part] : undefined),
+            messages
+          ) === undefined
+    );
+    expect(missing).toEqual([]);
   });
 });

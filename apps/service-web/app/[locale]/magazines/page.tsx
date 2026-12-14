@@ -154,6 +154,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function MagazineIndexPage({ params, searchParams }: Props) {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
+  const common = await getTranslations({ locale, namespace: 'Common' });
   const { after, author, changed } = (await searchParams) ?? {};
   if (Array.isArray(after)) throw new Error('Invalid magazine cursor');
   if (Array.isArray(author) || (author !== undefined && (!author.trim() || author.length > 50))) {
@@ -217,7 +218,7 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
         <Breadcrumb
           locale={locale}
           items={[
-            { label: t('home'), href: `/${locale}` },
+            { label: common('home'), href: `/${locale}` },
             ...(filtered ? [{ label: t('title'), href: `/${locale}/magazines` }] : []),
             { label: heading },
           ]}
