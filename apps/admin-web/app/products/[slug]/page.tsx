@@ -1,5 +1,6 @@
-import { LogoImage } from '@darun/ui';
+import { Button, LogoImage } from '@darun/ui';
 import { PageShell } from '@darun/ui-admin';
+import { Link } from '@darun/utils-router';
 import type { ReactNode } from 'react';
 import {
   ProductDetailAlternativeSection,
@@ -56,7 +57,22 @@ export default async function ProductDetailPage({ params }: PageProps) {
           />
         ) : undefined
       }
-      rightSide={<ProductDetailHeaderActions slug={slug} />}
+      rightSide={
+        <div className="flex max-w-[calc(100vw-2.5rem)] flex-wrap items-center gap-1 sm:max-w-none">
+          <ProductDetailHeaderActions slug={slug} />
+          {product && (
+            <Button
+              as={Link}
+              href={`/products/${encodeURIComponent(product.slug)}/work-examples`}
+              variant="contained"
+              color="secondary"
+              size="sm"
+            >
+              작업 예시 관리
+            </Button>
+          )}
+        </div>
+      }
       backHref="/products"
     >
       <ProductDetailPublishPrompt slug={slug} />

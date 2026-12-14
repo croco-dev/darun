@@ -76,6 +76,21 @@
     "selectedCount": "{count}/2 services selected",
     "compare": "Compare two services"
   },
+  "WorkExamples": {
+    "title": "Finished work examples",
+    "intro": "Choose what you want to make, see real examples, and find out which tools were used to create them.",
+    "chooseType": "Choose a type of work",
+    "roadmap": "Product roadmap",
+    "contribution-guide": "Open-source contribution guide",
+    "example": "Open example",
+    "product": "View tool",
+    "template": "Official template",
+    "actionLabel": "{action} · {title}",
+    "empty": "There are no public examples of this type right now.",
+    "failed": "Could not load the work examples.",
+    "retry": "Try again",
+    "retrying": "Trying again…"
+  },
   "ActionDiscovery": {
     "title": "Product links",
     "choose": "Choose a link type",

@@ -637,6 +637,18 @@ type AdminVisualGuideSummary {
   updatedAt: DateTimeISO!
 }
 
+type AdminWorkExample {
+  descriptionEn: String!
+  descriptionKo: String!
+  exampleUrl: String!
+  id: ID!
+  kind: WorkExampleKind!
+  published: Boolean!
+  templateUrl: String
+  titleEn: String!
+  titleKo: String!
+}
+
 type ApplyProductDescriptionCandidatePayload {
   alreadyApplied: Boolean!
   job: ProductDescriptionJob!
@@ -1150,6 +1162,7 @@ type Mutation {
   saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
   saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
+  saveWorkExample(input: WorkExampleInput!): AdminWorkExample!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
   setProductAlternativeExclusion(exclusionNote: String, input: SetProductAlternativeExclusionInput!): Boolean!
   setProductFeatureArchived(input: SetProductFeatureArchivedInput!): UpdateProductFeaturePayload!
@@ -1545,6 +1558,18 @@ type PublicProductTag {
   name: String!
 }
 
+type PublicWorkExample {
+  descriptionEn: String!
+  descriptionKo: String!
+  exampleUrl: String!
+  id: ID!
+  productName: String!
+  productSlug: String!
+  templateUrl: String
+  titleEn: String!
+  titleKo: String!
+}
+
 input PublishMagazineInput {
   expectedRevision: Int!
   slug: String!
@@ -1698,6 +1723,7 @@ type Query {
     sort: AdminListSort! = NEWEST
   ): AdminVisualGuideConnection!
   adminVisualGuides(after: String): AdminVisualGuidePage!
+  adminWorkExamples(productId: ID!): [AdminWorkExample!]!
   allCompanies(page: Int!): CompanyPagination!
   allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
@@ -1741,6 +1767,7 @@ type Query {
   publicFeatureCriteria: [PublicFeatureCriterion!]!
   publicProductCategories: [Category!]!
   publicProductTag(id: ID!): PublicProductTag
+  publicWorkExamples(kind: WorkExampleKind!): [PublicWorkExample!]!
   publishedMagazines(after: String, authorId: ID, changedOnly: Boolean, featuredProductId: ID, first: Int): PublishedMagazineConnection!
   publishedProductsForSitemap(after: String, first: Int! = 100, lowerBoundId: String, upperBoundId: String): [Product!]!
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
@@ -2428,4 +2455,22 @@ enum VisualUiElement {
   TABLE
   TAB_BAR
   TOGGLE
+}
+
+input WorkExampleInput {
+  descriptionEn: String!
+  descriptionKo: String!
+  exampleUrl: String!
+  id: ID
+  kind: WorkExampleKind!
+  productId: ID!
+  published: Boolean!
+  templateUrl: String
+  titleEn: String!
+  titleKo: String!
+}
+
+enum WorkExampleKind {
+  CONTRIBUTION_GUIDE
+  ROADMAP
 }
