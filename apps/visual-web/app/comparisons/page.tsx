@@ -1,6 +1,13 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { VisualScreenshotComparisonIndexDocument } from '@darun/provider-graphql';
+import { Button, EmptyState } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
+import { BrowseScreensButton } from '../../features/explorer/BrowseScreensButton';
+import { ExplorerHeading } from '../../features/explorer/ExplorerHeading';
+import { ListPagination } from '../../features/explorer/ListPagination';
+import { buildPageNavigation } from '../../features/explorer/pageTrail';
+import { GalleryCard, GalleryGrid } from '../../features/gallery/GalleryCard';
+import { visualContainerClassName } from '../../features/layout/visualContainer';
 import { ScreenshotImage } from '../../features/screenshots/ScreenshotImage';
 import { container } from '../serverContainer';
 import { VisualLayout } from '../VisualLayout';
@@ -10,13 +17,18 @@ export const metadata = {
   alternates: { canonical: '/comparisons' },
 };
 
+const PREVIEW_SIZES = '(min-width: 1024px) 15vw, (min-width: 640px) 22vw, 45vw';
+
 export default async function ComparisonsPage({
   searchParams,
 }: Readonly<{
-  searchParams: Promise<{ after?: string | string[] }>;
+  searchParams: Promise<{ after?: string | string[]; trail?: string | string[] }>;
 }>) {
-  const { after: cursor } = await searchParams;
+  const { after: cursor, trail } = await searchParams;
   const after = typeof cursor === 'string' ? cursor : null;
+  const pageParams = new URLSearchParams();
+  if (after) pageParams.set('after', after);
+  for (const value of typeof trail === 'string' ? [trail] : (trail ?? [])) pageParams.append('trail', value);
   const { data } = await container.serverApolloClient
     .query({
       query: VisualScreenshotComparisonIndexDocument,
@@ -37,67 +49,51 @@ export default async function ComparisonsPage({
 
   return (
     <VisualLayout>
-      <section className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 md:py-14">
-        <h1 className="text-3xl font-bold tracking-tight text-dark-900 md:text-4xl">화면 비교</h1>
+      <section className={visualContainerClassName('flex flex-col gap-6 py-5 md:py-8')}>
+        <ExplorerHeading title="화면 비교" />
         {page?.nodes.length ? (
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-6">
+          <GalleryGrid className="grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3">
             {page.nodes.map(group => (
-              <li key={group.id} className="min-w-0 rounded-xl border border-dark-150 bg-white p-4">
-                <h2 className="text-lg font-semibold [overflow-wrap:anywhere] text-dark-900">
-                  <Link
-                    href={`/comparisons/${group.id}`}
-                    prefetch={false}
-                    className="inline-flex min-h-11 items-center underline decoration-dark-300 underline-offset-4 hover:decoration-current"
-                  >
-                    {group.title}
-                  </Link>
-                </h2>
-                <div className="mt-2 grid grid-cols-2 items-start gap-3">
-                  {group.items.map(item => (
-                    <figure key={item.screenshotId} className="min-w-0 space-y-2">
-                      <div className="rounded-lg bg-surface-100 p-2 [&_img]:aspect-[4/3] [&_img]:object-contain">
-                        <ScreenshotImage
-                          src={item.imageUrl}
-                          alt={item.imageAlt}
-                          cardSizes="(min-width: 640px) 25vw, 50vw"
-                          showAltOnError
-                        />
-                      </div>
-                      <figcaption className="text-sm font-medium [overflow-wrap:anywhere] text-dark-700">
-                        {item.label}
-                      </figcaption>
-                    </figure>
-                  ))}
-                </div>
-              </li>
+              <GalleryCard
+                key={group.id}
+                href={{ href: `/comparisons/${group.id}`, prefetch: false }}
+                imageUrl={group.items[0]?.imageUrl ?? ''}
+                imageAlt={group.items[0]?.imageAlt ?? ''}
+                title={group.title}
+                meta={<span className="truncate">{group.items.map(item => item.label).join(' · ')}</span>}
+                thumbnail={
+                  <div className="grid grid-cols-2 gap-2">
+                    {group.items.slice(0, 2).map(item => (
+                      <ScreenshotImage
+                        key={item.screenshotId}
+                        src={item.imageUrl}
+                        alt={item.imageAlt}
+                        cardSizes={PREVIEW_SIZES}
+                        showAltOnError
+                      />
+                    ))}
+                  </div>
+                }
+              />
             ))}
-          </ul>
+          </GalleryGrid>
         ) : (
-          <p className="mt-6 text-dark-700">
-            {after ? '이 페이지에 표시할 비교 묶음이 없어요.' : '공개된 비교 묶음이 없어요.'}
-          </p>
+          <EmptyState
+            title={after ? '이 페이지에는 비교 묶음이 없어요.' : '아직 공개된 비교 묶음이 없어요.'}
+            titleAs="p"
+            className="rounded-2xl bg-muted"
+            action={
+              after ? (
+                <Button as={Link} href="/comparisons" variant="shadow" color="secondary" size="sm" className="min-h-11">
+                  첫 페이지로
+                </Button>
+              ) : (
+                <BrowseScreensButton />
+              )
+            }
+          />
         )}
-        {(after || page?.next) && (
-          <nav
-            aria-label="화면 비교 목록 페이지"
-            className="mt-6 flex flex-wrap gap-4 text-sm font-semibold text-dark-900"
-          >
-            {after && (
-              <Link href="/comparisons" prefetch={false} className="inline-flex min-h-11 items-center underline">
-                첫 페이지
-              </Link>
-            )}
-            {page?.next && (
-              <Link
-                href={`/comparisons?after=${encodeURIComponent(page.next)}`}
-                prefetch={false}
-                className="inline-flex min-h-11 items-center underline"
-              >
-                다음 페이지
-              </Link>
-            )}
-          </nav>
-        )}
+        <ListPagination {...buildPageNavigation('/comparisons', pageParams, page?.next ?? null)} />
       </section>
     </VisualLayout>
   );

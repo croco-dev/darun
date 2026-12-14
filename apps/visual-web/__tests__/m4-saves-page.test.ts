@@ -141,9 +141,9 @@ describe('saved list tabs', () => {
     document.body.append(host);
     root = createRoot(host);
     await act(async () => root!.render(createElement(SavesExplorer)));
-    const [screenTab, flowTab] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    const screenPanel = document.getElementById(screenTab.getAttribute('aria-controls') ?? '');
-    const flowPanel = document.getElementById(flowTab.getAttribute('aria-controls') ?? '');
+    let [screenTab, flowTab] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    let screenPanel = document.getElementById(screenTab.getAttribute('aria-controls') ?? '');
+    let flowPanel = document.getElementById(flowTab.getAttribute('aria-controls') ?? '');
     expect(screenTab.tabIndex).toBe(0);
     expect(flowTab.tabIndex).toBe(-1);
     expect(screenPanel?.getAttribute('role')).toBe('tabpanel');
@@ -152,8 +152,13 @@ describe('saved list tabs', () => {
     expect(flowPanel?.hidden).toBe(true);
 
     await signIn(null);
-    expect(screenPanel?.textContent).toContain('Google로 로그인');
+    expect(host.querySelector('[role="tab"]')).toBeNull();
+    expect(host.textContent).toContain('로그인하면 저장한 화면을 어느 기기에서든 볼 수 있어요.');
+    expect(host.textContent).toContain('Google로 로그인');
     await signIn('A');
+    [screenTab, flowTab] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    screenPanel = document.getElementById(screenTab.getAttribute('aria-controls') ?? '');
+    flowPanel = document.getElementById(flowTab.getAttribute('aria-controls') ?? '');
     expect(screenPanel?.textContent).toContain('불러오는 중');
     await act(async () => screens.resolve(connection('screenshots', false, 4)));
     expect(screenTab.textContent).toContain('(4)');
@@ -254,7 +259,7 @@ describe('saved account state', () => {
     expect(authService.signOut).toHaveBeenCalledTimes(2);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain('Google로 로그인');
-    expect(document.activeElement?.getAttribute('role')).toBe('tab');
+    expect(document.activeElement?.textContent).toContain('Google로 로그인');
   });
 
   it('shows the active account and waits for sign-out confirmation before switching saved lists', async () => {
@@ -315,7 +320,7 @@ describe('saved account state', () => {
     expect(text()).toContain('Google로 로그인');
     expect(text()).not.toContain('A@example.test');
     expect(text()).not.toContain('첫 번째 계정 화면');
-    expect(document.activeElement?.getAttribute('role')).toBe('tab');
+    expect(document.activeElement?.textContent).toContain('Google로 로그인');
 
     owner = '두 번째';
     await signIn('B');

@@ -1,7 +1,9 @@
 import { VisualScreenshotComparisonDetailDocument } from '@darun/provider-graphql';
-import { Link, notFound } from '@darun/utils-router';
+import { Breadcrumb } from '@darun/ui';
+import { notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { cache } from 'react';
+import { visualContainerClassName } from '../../../features/layout/visualContainer';
 import { ComparisonScreens } from '../../../features/screenshots/ScreenshotComparisons';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
@@ -33,19 +35,16 @@ export default async function ComparisonPage({ params }: Props) {
 
   return (
     <VisualLayout>
-      <article className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:px-6 md:py-14">
-        <header>
-          <Link
-            href="/comparisons"
-            prefetch={false}
-            className="inline-flex min-h-11 items-center text-sm font-semibold underline"
-          >
-            화면 비교 목록
-          </Link>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight [overflow-wrap:anywhere] text-dark-900 md:text-4xl">
+      <article className={visualContainerClassName('flex flex-col gap-6 py-5 md:py-8')}>
+        <header className="flex flex-col gap-3">
+          <Breadcrumb
+            ariaLabel="이동 경로"
+            items={[{ label: '화면 비교', href: '/comparisons' }, { label: comparison.title }]}
+          />
+          <h1 className="text-2xl font-bold tracking-tight [overflow-wrap:anywhere] text-foreground md:text-3xl">
             {comparison.title}
           </h1>
-          <p className="mt-3 max-w-prose whitespace-pre-wrap [overflow-wrap:anywhere] text-dark-700">
+          <p className="max-w-prose text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">
             {comparison.purpose}
           </p>
         </header>

@@ -2,65 +2,27 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type * as RouterContextModule from 'next/dist/shared/lib/app-router-context.shared-runtime';
-import type * as SearchContextModule from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import { useMemo, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRequire } from 'node:module';
 import { AppExplorer } from '../features/apps/AppExplorer';
 import { useAppExplorer } from '../features/apps/useAppExplorer';
 import { FlowExplorer } from '../features/flows/FlowExplorer';
 import { useFlowExplorer } from '../features/flows/useFlowExplorer';
 import { screenshotSearchSchemaCompatibility } from '../features/screenshots/screenshotDetailSchemaCompatibility';
 import { ScreenshotExplorer } from '../features/screenshots/ScreenshotExplorer';
-import { ScreenshotResultNavigation } from '../features/screenshots/ScreenshotResultNavigation';
 import { ScreenshotStage } from '../features/screenshots/ScreenshotStage';
 import { useScreenshotExplorer } from '../features/screenshots/useScreenshotExplorer';
+import { navigate, RouteFixture, subscribe } from './fixtures/routeFixture';
 
 // Account save state needs a signed-in session; these tests cover list rendering and paging.
 vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
-
-// Supply the actual Next contexts instead of mocking the explorer, its hooks,
-// the router adapter or Apollo. popstate rerenders the route boundary.
-// pnpm installs distinct Next peer instances for the app and utils-router.
-// Resolve the context from the adapter's instance, which is selected at runtime.
-const require = createRequire(import.meta.url);
-const routerRequire = createRequire(require.resolve('@darun/utils-router'));
-const { AppRouterContext } = routerRequire(
-  'next/dist/shared/lib/app-router-context.shared-runtime'
-) as typeof RouterContextModule;
-const { SearchParamsContext } = routerRequire(
-  'next/dist/shared/lib/hooks-client-context.shared-runtime'
-) as typeof SearchContextModule;
-const subscribe = (listener: () => void) => {
-  window.addEventListener('popstate', listener);
-  return () => window.removeEventListener('popstate', listener);
-};
-const getSnapshot = () => window.location.search;
-const navigate = (url: string) => {
-  window.history.pushState(null, '', url);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-};
-const router = {
-  bfcacheId: 'synthetic-route-fixture',
-  push: navigate,
-  replace: navigate,
-  prefetch: () => {},
-  back: () => window.history.back(),
-  forward: () => window.history.forward(),
-  refresh: () => {},
-};
-
-function RouteFixture({ children }: { children: ReactNode }) {
-  const search = useSyncExternalStore(subscribe, getSnapshot);
-  const params = useMemo(() => new URLSearchParams(search), [search]);
-  return (
-    <AppRouterContext.Provider value={router}>
-      <SearchParamsContext.Provider value={params}>{children}</SearchParamsContext.Provider>
-    </AppRouterContext.Provider>
-  );
-}
+// Filter counts are one session-wide read with their own tests; here every filter stays available.
+vi.mock('../features/screenshots/screenshotFilterAvailability', async importOriginal => ({
+  ...(await importOriginal<typeof import('../features/screenshots/screenshotFilterAvailability')>()),
+  useScreenshotFilterCounts: () => undefined,
+}));
+vi.mock('../features/layout/visualNavAvailability', () => ({ useEmptyVisualTabs: () => new Set() }));
 
 const EMPTY_RESULTS = /^(조건에 맞는 결과가 없어요\.|아직 공개된 .+ 없어요\.)$/;
 const PLATFORM_LABELS: Record<string, string> = { '': '전체', WEB: '웹', IOS: 'iOS', ANDROID: 'Android' };
@@ -361,8 +323,6 @@ const variables = {
 it.each([
   { from: '/apps?q=first', away: '/apps?q=other', settleFirst: false },
   { from: '/apps?q=first', away: '/apps?q=other', settleFirst: true },
-  { from: '/', away: '/?after=older', settleFirst: false },
-  { from: '/', away: '/?after=older', settleFirst: true },
 ])('returning to $from reads current catalog pages, old response settled: $settleFirst', async options => {
   window.history.replaceState(null, '', options.from);
   const requests: Array<(name?: string) => void> = [];
@@ -417,7 +377,7 @@ it.each([
   render(
     <RouteFixture>
       <ApolloProvider client={client}>
-        {options.from.startsWith('/apps') ? <AppExplorer /> : <ScreenshotExplorer />}
+        <AppExplorer />
       </ApolloProvider>
     </RouteFixture>
   );
@@ -497,28 +457,42 @@ it.each(filterCases)('$label changes retain the applied query without submitting
   expect(new URLSearchParams(window.location.search).get('q')).toBe('기존검색');
 });
 
-it('applies the language with search and keeps both capture filters across filter changes and history', async () => {
+it('applies the chosen language at once and keeps both capture filters across filter changes and history', async () => {
   const requests = mount('/?platform=ANDROID&capturePeriod=LAST_YEAR');
   await screen.findByText(EMPTY_RESULTS);
-  fireEvent.change(screen.getByRole('combobox', { name: '화면 언어' }), { target: { value: 'ko-KR' } });
-  fireEvent.submit(screen.getByRole('search'));
+  fireEvent.change(input(), { target: { value: '아직 미제출' } });
+  const language = screen.getByRole<HTMLSelectElement>('combobox', { name: '화면 언어' });
+  expect([...language.options].map(option => option.value)).toEqual(['', 'ko', 'en', 'ja', 'zh']);
+  fireEvent.change(language, { target: { value: 'ko' } });
   await waitFor(() =>
     expect(requests.at(-1)?.variables).toMatchObject({
       capturePeriod: 'LAST_YEAR',
-      screenLanguage: 'ko-kr',
+      screenLanguage: 'ko',
       platform: 'ANDROID',
+      query: null,
     })
   );
+  expect(input().value).toBe('아직 미제출');
   const saved = window.location.pathname + window.location.search;
   fireEvent.change(screen.getByRole('combobox', { name: '촬영 시점' }), { target: { value: 'UNKNOWN' } });
   await waitFor(() =>
-    expect(requests.at(-1)?.variables).toMatchObject({ capturePeriod: 'UNKNOWN', screenLanguage: 'ko-kr' })
+    expect(requests.at(-1)?.variables).toMatchObject({ capturePeriod: 'UNKNOWN', screenLanguage: 'ko' })
   );
   await act(async () => navigate(saved));
   await waitFor(() =>
     expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '촬영 시점' }).value).toBe('LAST_YEAR')
   );
-  expect(screen.getByRole<HTMLInputElement>('combobox', { name: '화면 언어' }).value).toBe('ko-kr');
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '화면 언어' }).value).toBe('ko');
+  fireEvent.change(screen.getByRole('combobox', { name: '화면 언어' }), { target: { value: '' } });
+  await waitFor(() => expect(new URLSearchParams(window.location.search).has('screenLanguage')).toBe(false));
+});
+
+it('keeps a shared language value that is not in the list selectable', async () => {
+  mount('/?screenLanguage=en-US');
+  await screen.findByText(EMPTY_RESULTS);
+  const language = screen.getByRole<HTMLSelectElement>('combobox', { name: '화면 언어' });
+  expect(language.value).toBe('en-us');
+  expect([...language.options].map(option => option.value)).toEqual(['', 'ko', 'en', 'ja', 'zh', 'en-us']);
 });
 
 it('links only the suggested relaxed filter on a successful empty result', async () => {
@@ -606,16 +580,16 @@ it('opens all screenshot results when removing the only active capture filter', 
     </RouteFixture>
   );
   const link = await screen.findByRole<HTMLAnchorElement>('link', { name: '촬영 시점 해제 · 4개 화면' });
-  expect(link.getAttribute('href')).toBe('/?view=screenshots');
+  expect(link.getAttribute('href')).toBe('/');
   // The route fixture supplies Next's search context. Chromium separately exercises the click.
   await act(async () => navigate(link.pathname + link.search));
   await screen.findByRole('link', { name: /^four$/ });
-  expect(window.location.search).toBe('?view=screenshots');
+  expect(window.location.search).toBe('');
   expect(screen.getByText('총 4개의 화면')).toBeTruthy();
   expect(operations).toEqual(['VisualScreenshotsOnExplorer', 'VisualScreenshotsOnExplorer']);
 });
 
-it('asks for a corrected language tag when the server rejects a shared URL filter', async () => {
+it('asks to choose the language again when the server rejects a shared URL filter', async () => {
   window.history.replaceState(null, '', '/?screenLanguage=en-a');
   const client = new ApolloClient({
     cache: new InMemoryCache(),
@@ -637,9 +611,7 @@ it('asks for a corrected language tag when the server rejects a shared URL filte
       </ApolloProvider>
     </RouteFixture>
   );
-  expect((await screen.findByRole('alert')).textContent).toContain(
-    '화면 언어를 ko 또는 en-US 같은 언어 태그로 입력해 주세요.'
-  );
+  expect((await screen.findByRole('alert')).textContent).toContain('화면 언어를 목록에서 다시 골라 주세요.');
   expect(screen.getByRole('combobox', { name: '화면 언어' }).getAttribute('aria-invalid')).toBe('true');
   expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
   expect(screen.queryByText(EMPTY_RESULTS)).toBeNull();
@@ -719,7 +691,7 @@ it('keeps the selected UI term explanation when there are no matching screenshot
   fireEvent.change(element, { target: { value: 'BOTTOM_SHEET' } });
   await screen.findByRole('heading', { name: '바텀시트' });
   expect(screen.getByText(/화면 아래쪽에 붙어/)).toBeTruthy();
-  expect(screen.getByText(/모달 방식으로도 열 수/)).toBeTruthy();
+  expect(screen.queryByText(/모달 방식으로도 열 수/)).toBeNull();
   await screen.findByText('조건에 맞는 결과가 없어요.');
   expect(requests.at(-1)?.variables).toEqual({ ...variables, platform: 'IOS', uiElements: ['BOTTOM_SHEET'] });
 
@@ -1207,7 +1179,11 @@ const filteredScreenshots = '/?q=%EA%B2%B0%EC%A0%9C&platform=IOS';
 function ScreenshotResultRoute() {
   const pathname = useSyncExternalStore(subscribe, () => window.location.pathname);
   const [, id] = /^\/screenshots\/([^?]+)/.exec(pathname) ?? [];
-  return id ? <ScreenshotResultNavigation id={id} /> : <ScreenshotExplorer />;
+  return id ? (
+    <ScreenshotStage key={id} id={id} previousScreenshot={null} nextScreenshot={null} image={null} aside={null} />
+  ) : (
+    <ScreenshotExplorer />
+  );
 }
 
 function mountScreenshotResults(client: ApolloClient, origin = filteredScreenshots) {
@@ -1234,21 +1210,21 @@ it('서로 다른 앱의 검색 결과를 목록 순서대로 양방향 이동�
   fireEvent.click(await resultLink('결제 화면 pay-2'));
   expect(window.location.pathname).toBe('/screenshots/pay-2');
   expect(window.location.search).toMatch(/^\?results=[0-9a-f-]{36}$/);
-  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-3');
+  expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-3');
 
   await go(filteredScreenshots);
   fireEvent.click(await resultLink('결제 화면 pay-24'));
-  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
-  const nextPage = await resultLink('다음 화면');
+  expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-23');
+  const nextPage = await resultLink('목록의 다음 화면');
   expect(nextPage.pathname).toBe('/screenshots/pay-25');
   fireEvent.click(nextPage);
 
-  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-24');
-  const last = await resultLink('다음 화면');
+  expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-24');
+  const last = await resultLink('목록의 다음 화면');
   expect(last.pathname).toBe('/screenshots/pay-26');
   fireEvent.click(last);
-  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-25');
-  expect(screen.queryByRole('link', { name: '다음 화면' })).toBeNull();
+  expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-25');
+  expect(screen.queryByRole('link', { name: '목록의 다음 화면' })).toBeNull();
 
   const back = await resultLink('목록으로 돌아가기');
   expect(Object.fromEntries(new URL(back.href).searchParams)).toMatchObject({
@@ -1278,11 +1254,11 @@ it('페이지 끝과 겹치지 않는 공유 커서도 바로 앞의 화면을 �
   const requests: Array<Record<string, unknown>> = [];
   mountScreenshotResults(resultClient(undefined, requests), `${filteredScreenshots}&after=pay-2`);
   fireEvent.click(await resultLink('결제 화면 pay-3'));
-  const previous = await resultLink('이전 화면');
+  const previous = await resultLink('목록의 이전 화면');
   expect(previous.pathname).toBe('/screenshots/pay-2');
   expect(requests.filter(request => request.before)).toEqual([{ before: 'pay-3' }]);
   fireEvent.click(previous);
-  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-3');
+  expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-3');
 });
 
 it('결과 수와 현재 페이지가 그대로여도 다음 페이지 첫 화면이 바뀌면 이전 순서를 표시하지 않는다', async () => {
@@ -1293,8 +1269,8 @@ it('결과 수와 현재 페이지가 그대로여도 다음 페이지 첫 화�
   fireEvent.click(detail);
   const navigation = await screen.findByRole('navigation', { name: '목록 탐색' });
   await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
-  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
-  expect(screen.queryByRole('link', { name: '다음 화면' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '목록의 이전 화면' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '목록의 다음 화면' })).toBeNull();
   expect(await resultLink('목록으로 돌아가기')).toBeTruthy();
 
   await go('/screenshots/pay-24');
@@ -1305,34 +1281,36 @@ it('페이지 경계를 건너는 동안 이미 확인한 페이지가 바뀌면
   let keys = screenshotResultIds;
   const go = mountScreenshotResults(resultClient(() => keys));
   fireEvent.click(await resultLink('결제 화면 pay-24'));
-  const nextPage = await resultLink('다음 화면');
-  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
+  const nextPage = await resultLink('목록의 다음 화면');
+  expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-23');
   const originalDetail = window.location.pathname + window.location.search;
 
   keys = [...screenshotResultIds.slice(0, 22), 'new-23', ...screenshotResultIds.slice(23)];
   fireEvent.click(nextPage);
-  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-26');
-  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+  expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-26');
+  expect(screen.queryByRole('link', { name: '목록의 이전 화면' })).toBeNull();
 
   await go(originalDetail);
   const navigation = await screen.findByRole('navigation', { name: '목록 탐색' });
   await waitFor(() => expect(navigation.getAttribute('aria-busy')).toBe('false'));
-  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+  expect(screen.queryByRole('link', { name: '목록의 이전 화면' })).toBeNull();
   expect(await resultLink('목록으로 돌아가기')).toBeTruthy();
 });
 
 it('목록 2페이지에서 연 화면도 페이지 경계를 넘어 검색 결과 순서를 잇고, 결과 목록의 페이지 위치를 지킨다', async () => {
   mountScreenshotResults(resultClient(), `${filteredScreenshots}&trail=&after=pay-24`);
   fireEvent.click(await resultLink('결제 화면 pay-25'));
-  const previous = await resultLink('이전 화면');
+  const previous = await resultLink('목록의 이전 화면');
   expect(previous.pathname).toBe('/screenshots/pay-24');
   const back = await resultLink('목록으로 돌아가기');
   expect(new URL(back.href).searchParams.getAll('trail')).toEqual(['']);
   expect(new URL(back.href).searchParams.get('after')).toBe('pay-24');
+  expect(screen.getByText('25 / 26')).toBeTruthy();
 
   fireEvent.click(previous);
   expect(window.location.pathname).toBe('/screenshots/pay-24');
-  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-25');
+  expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-25');
+  expect(screen.getByText('24 / 26')).toBeTruthy();
   const firstPageBack = new URL((await resultLink('목록으로 돌아가기')).href).searchParams;
   expect(firstPageBack.has('trail')).toBe(false);
   expect(firstPageBack.has('after')).toBe(false);
@@ -1345,7 +1323,7 @@ it('아주 깊은 페이지에서 연 화면도 지난 페이지 커서를 덜�
     .join('&');
   mountScreenshotResults(resultClient(), `${filteredScreenshots}&${deepTrail}&after=pay-24`);
   fireEvent.click(await resultLink('결제 화면 pay-25'));
-  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-24');
+  expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-24');
   const back = new URL((await resultLink('목록으로 돌아가기')).href).searchParams;
   expect(back.get('after')).toBe('pay-24');
   expect(back.has('trail')).toBe(false);
@@ -1356,14 +1334,14 @@ it('페이지 커서가 달라져도 이전에 본 카드의 원래 페이지를
   let keys = initial;
   mountScreenshotResults(resultClient(() => keys));
   fireEvent.click(await resultLink('결제 화면 pay-24'));
-  const nextPage = await resultLink('다음 화면');
-  expect((await resultLink('이전 화면')).pathname).toBe('/screenshots/pay-23');
+  const nextPage = await resultLink('목록의 다음 화면');
+  expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-23');
 
   // Insert ahead of pay-24 and retire an unseen result. The count and second page stay the same.
   keys = [...initial.slice(0, 23), 'between-235', ...initial.slice(23, -1)];
   fireEvent.click(nextPage);
-  expect((await resultLink('다음 화면')).pathname).toBe('/screenshots/pay-26');
-  expect(screen.queryByRole('link', { name: '이전 화면' })).toBeNull();
+  expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-26');
+  expect(screen.queryByRole('link', { name: '목록의 이전 화면' })).toBeNull();
 });
 
 function ScreenshotStageRoute() {
@@ -1397,6 +1375,13 @@ it('검색 결과에서 연 화면은 옆 화살표와 방향키도 검색 결�
   expect((await resultLink('목록의 다음 화면')).pathname).toBe('/screenshots/pay-3');
   expect((await resultLink('목록의 이전 화면')).pathname).toBe('/screenshots/pay-1');
   expect(screen.queryByRole('link', { name: /같은 앱/ })).toBeNull();
+  const bar = screen.getByRole('navigation', { name: '목록 탐색' });
+  expect(
+    within(bar)
+      .getAllByRole('link')
+      .map(link => link.textContent)
+  ).toEqual(['목록으로 돌아가기']);
+  expect(within(bar).getByText('2 / 26')).toBeTruthy();
 
   await act(async () => {
     fireEvent.keyDown(window, { key: 'ArrowRight' });

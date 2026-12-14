@@ -2,8 +2,19 @@
 
 import { cn, focusRingClassName, Logo, Search, X } from '@darun/ui';
 import { Link, usePathname, useRouter, useSearchParams } from '@darun/utils-router';
-import { FormEvent, ReactNode, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  FormEvent,
+  ReactNode,
+  RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { visualContainerClassName } from '../features/layout/visualContainer';
+import { useEmptyVisualTabs } from '../features/layout/visualNavAvailability';
 import { VISUAL_NAV_TABS, isTabActive } from './visualNav';
 
 const COMPATIBLE_EXPLORER_ROUTES: Record<string, true> = {
@@ -60,6 +71,35 @@ const LOGO_LINK_CLASS_NAME = cn(
 // The tab row scrolls sideways on narrow screens so the header stays one row high.
 const NAV_CLASS_NAME =
   'relative flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:flex-none [&::-webkit-scrollbar]:hidden';
+const NAV_FADE_WIDTH = 40;
+const NAV_FADE_CLASS_NAME = 'pointer-events-none absolute inset-y-0 w-10 from-background to-transparent';
+const NAV_FADE_LEFT_CLASS_NAME = cn(NAV_FADE_CLASS_NAME, 'left-0 bg-gradient-to-r');
+const NAV_FADE_RIGHT_CLASS_NAME = cn(NAV_FADE_CLASS_NAME, 'right-0 bg-gradient-to-l');
+
+type NavOverflow = { readonly left: boolean; readonly right: boolean };
+const NO_NAV_OVERFLOW: NavOverflow = { left: false, right: false };
+
+/** Which edges have tabs scrolled out of view, so a fade on that edge can say the row scrolls. */
+function useNavOverflow(ref: RefObject<HTMLElement | null>, watch: unknown): NavOverflow {
+  const [overflow, setOverflow] = useState(NO_NAV_OVERFLOW);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => {
+      const left = element.scrollLeft > 1;
+      const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setOverflow(current => (current.left === left && current.right === right ? current : { left, right }));
+    };
+    update();
+    element.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      element.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [ref, watch]);
+  return overflow;
+}
 const TAB_CLASS_NAME =
   'inline-flex min-h-11 shrink-0 items-center border-b-2 px-2 text-sm font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset';
 
@@ -85,14 +125,19 @@ function VisualHeader() {
   const toggleRef = useRef<HTMLButtonElement>(null);
   const shortcutLabel = useShortcutLabel();
   const navRef = useRef<HTMLElement>(null);
+  const emptyTabs = useEmptyVisualTabs();
+  const navOverflow = useNavOverflow(navRef, emptyTabs.size);
 
   useEffect(() => {
     const nav = navRef.current;
     const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!nav || !active) return;
-    const overflowRight = active.offsetLeft + active.offsetWidth - (nav.scrollLeft + nav.clientWidth);
+    // Leave the active tab clear of the 40px fades that mark more tabs on either side.
+    const overflowRight = active.offsetLeft + active.offsetWidth + NAV_FADE_WIDTH - (nav.scrollLeft + nav.clientWidth);
     if (overflowRight > 0) nav.scrollLeft += overflowRight;
-    else if (active.offsetLeft < nav.scrollLeft) nav.scrollLeft = active.offsetLeft;
+    else if (active.offsetLeft - NAV_FADE_WIDTH < nav.scrollLeft) {
+      nav.scrollLeft = Math.max(0, active.offsetLeft - NAV_FADE_WIDTH);
+    }
   }, [pathname]);
   if (searchPathname !== pathname) {
     setSearchPathname(pathname);
@@ -174,32 +219,37 @@ function VisualHeader() {
     <>
       <div className="flex min-h-14 w-full items-center gap-3 sm:min-h-16 sm:gap-8">
         <VisualBrand />
-        <nav ref={navRef} aria-label="Visual 탐색" className={NAV_CLASS_NAME}>
-          {NAV_ITEMS.map(tab => {
-            const active = isTabActive(pathname, tab.href);
-            const href = getRetainedNavHref(tab.href, pathname, searchParams);
-            return (
-              <Link
-                key={tab.href}
-                href={href}
-                prefetch={
-                  tab.href === '/guides' || tab.href === '/writing-examples' || tab.href === '/comparisons'
-                    ? false
-                    : undefined
-                }
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  TAB_CLASS_NAME,
-                  active
-                    ? 'border-foreground text-foreground'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <div className="relative flex min-w-0 flex-1 sm:flex-none">
+          <nav ref={navRef} aria-label="Visual 탐색" className={NAV_CLASS_NAME}>
+            {NAV_ITEMS.map(tab => {
+              const active = isTabActive(pathname, tab.href);
+              if (!active && emptyTabs.has(tab.href)) return null;
+              const href = getRetainedNavHref(tab.href, pathname, searchParams);
+              return (
+                <Link
+                  key={tab.href}
+                  href={href}
+                  prefetch={
+                    tab.href === '/guides' || tab.href === '/writing-examples' || tab.href === '/comparisons'
+                      ? false
+                      : undefined
+                  }
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    TAB_CLASS_NAME,
+                    active
+                      ? 'border-foreground text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+          {navOverflow.left && <span aria-hidden="true" data-nav-fade="left" className={NAV_FADE_LEFT_CLASS_NAME} />}
+          {navOverflow.right && <span aria-hidden="true" data-nav-fade="right" className={NAV_FADE_RIGHT_CLASS_NAME} />}
+        </div>
         {!hasPageSearch && (
           <button
             ref={toggleRef}

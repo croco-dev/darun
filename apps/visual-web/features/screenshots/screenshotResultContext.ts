@@ -172,10 +172,8 @@ function readScreenshotResultContext(raw: string, id: string): { scope: string; 
     return null;
   }
   const params = new URLSearchParams(search);
-  const filters = readScreenshotFilters(params);
   if (
-    !Object.values(filters).some(Boolean) ||
-    isOverlongExplorerQuery(filters.query) ||
+    isOverlongExplorerQuery(readScreenshotFilters(params).query) ||
     screenshotResultParams(params).toString() !== search
   ) {
     return null;

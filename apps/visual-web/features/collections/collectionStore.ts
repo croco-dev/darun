@@ -424,8 +424,13 @@ export function useCollections(): StoreSnapshot {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
+/** The memo as a collection stores it. */
+export function normalizeCollectionMemo(memo: string) {
+  return memo.trim().slice(0, COLLECTION_MEMO_MAX_LENGTH).trimEnd();
+}
+
 function withCollectionMemo(item: SavedItem, memo: string): SavedItem {
-  const trimmed = memo.trim().slice(0, COLLECTION_MEMO_MAX_LENGTH).trimEnd();
+  const trimmed = normalizeCollectionMemo(memo);
   if (trimmed) return { ...item, memo: trimmed };
   const withoutMemo = { ...item };
   delete withoutMemo.memo;

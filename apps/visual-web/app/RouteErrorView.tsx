@@ -21,7 +21,14 @@ export function RouteErrorView({ onRetry }: { onRetry: () => void }) {
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button type="button" variant="contained" color="primary" size="md" onClick={onRetry} className="min-h-11">
+        <Button
+          type="button"
+          variant="contained"
+          color="primary"
+          size="md"
+          onClick={onRetry}
+          className="min-h-11 gap-1.5"
+        >
           <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
           <span className="whitespace-nowrap">다시 시도</span>
         </Button>

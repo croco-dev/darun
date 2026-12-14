@@ -47,12 +47,7 @@ const View = (props: AppExplorerState) => {
         retry,
         pagination: props.pagination,
       }}
-      hero={
-        <ExplorerHeading
-          title="앱"
-          description="앱마다 대표 화면을 모아 봤어요. 앱을 고르면 전체 화면과 플로우를 볼 수 있어요."
-        />
-      }
+      hero={<ExplorerHeading title="앱" />}
       searchForm={
         <form onSubmit={onSearchSubmit} role="search" className="flex flex-col gap-2">
           <div className="flex min-w-0 items-center gap-2">

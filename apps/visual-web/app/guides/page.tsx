@@ -1,7 +1,8 @@
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { VisualGuideIndexDocument } from '@darun/provider-graphql';
-import { EmptyState } from '@darun/ui';
+import { Button, EmptyState } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
+import { BrowseScreensButton } from '../../features/explorer/BrowseScreensButton';
 import { ExplorerHeading } from '../../features/explorer/ExplorerHeading';
 import { ListPagination } from '../../features/explorer/ListPagination';
 import { buildPageNavigation } from '../../features/explorer/pageTrail';
@@ -72,10 +73,12 @@ export default async function GuidesPage({
             className="rounded-2xl bg-muted"
             action={
               after ? (
-                <Link href="/guides" className="text-sm font-semibold text-foreground underline underline-offset-4">
+                <Button as={Link} href="/guides" variant="shadow" color="secondary" size="sm" className="min-h-11">
                   첫 페이지로
-                </Link>
-              ) : undefined
+                </Button>
+              ) : (
+                <BrowseScreensButton />
+              )
             }
           />
         )}

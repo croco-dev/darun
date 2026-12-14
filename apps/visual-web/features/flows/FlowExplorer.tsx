@@ -3,6 +3,7 @@
 import { Button } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
+import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
 import { ExplorerHeading } from '../explorer/ExplorerHeading';
 import { ExplorerShell } from '../explorer/ExplorerShell';
 import {
@@ -15,6 +16,7 @@ import {
 } from '../explorer/FilterControls';
 import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import { visualContainerClassName } from '../layout/visualContainer';
+import { useEmptyVisualTabs } from '../layout/visualNavAvailability';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { VISUAL_PLATFORM_LABELS, VISUAL_PLATFORM_OPTIONS, VISUAL_FLOW_TYPE_OPTIONS } from './flowClassifications';
@@ -81,6 +83,9 @@ const View = (props: FlowExplorerState) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const hasSuggestions = suggestions.length > 0;
   const hasFilters = searchInput.trim().length > 0 || platform !== null || flowType !== null || product !== null;
+  const hasAppliedFilters = Boolean(props.query || platform || flowType || product);
+  // Searching and filtering cannot find anything until the first flow is published.
+  const noFlowsPublished = useEmptyVisualTabs().has('/flows') && !hasAppliedFilters;
 
   const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
 
@@ -91,7 +96,7 @@ const View = (props: FlowExplorerState) => {
           state={{
             ...props,
             hasFilters,
-            hasAppliedFilters: Boolean(props.query || platform || flowType || product),
+            hasAppliedFilters,
           }}
           hero={
             <ExplorerHeading
@@ -100,72 +105,75 @@ const View = (props: FlowExplorerState) => {
             />
           }
           searchForm={
-            <form onSubmit={onSearchSubmit} role="search" className="flex min-w-0 flex-col gap-3">
-              <div className="flex min-w-0 items-center gap-2">
-                <SearchField
-                  id="flow-search"
-                  label="플로우 검색"
-                  inputRef={searchInputRef}
-                  role="combobox"
-                  aria-autocomplete="list"
-                  aria-expanded={hasSuggestions}
-                  aria-controls={hasSuggestions ? 'flow-search-suggest-listbox' : undefined}
-                  value={searchInput}
-                  onChange={event => onSearchInputChange(event.currentTarget.value)}
-                  onFocus={onSearchInputFocus}
-                  placeholder="앱 이름이나 플로우로 검색"
-                  data-visual-search="flows"
-                >
-                  <ProductSearchSuggest
-                    inputId="flow-search"
+            !noFlowsPublished && (
+              <form onSubmit={onSearchSubmit} role="search" className="flex min-w-0 flex-col gap-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <SearchField
+                    id="flow-search"
+                    label="플로우 검색"
                     inputRef={searchInputRef}
-                    inputValue={searchInput}
-                    suggestions={suggestions}
-                    isSearching={isSearchingSuggestions}
-                    onSelect={onSuggestionSelect}
-                    onClose={onSuggestClose}
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded={hasSuggestions}
+                    aria-controls={hasSuggestions ? 'flow-search-suggest-listbox' : undefined}
+                    value={searchInput}
+                    onChange={event => onSearchInputChange(event.currentTarget.value)}
+                    onFocus={onSearchInputFocus}
+                    placeholder="앱 이름이나 플로우로 검색"
+                    data-visual-search="flows"
+                  >
+                    <ProductSearchSuggest
+                      inputId="flow-search"
+                      inputRef={searchInputRef}
+                      inputValue={searchInput}
+                      suggestions={suggestions}
+                      isSearching={isSearchingSuggestions}
+                      onSelect={onSuggestionSelect}
+                      onClose={onSuggestClose}
+                    />
+                  </SearchField>
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    color="primary"
+                    size="md"
+                    className="min-h-12 shrink-0 rounded-2xl motion-reduce:transform-none"
+                  >
+                    <span className="whitespace-nowrap">검색</span>
+                  </Button>
+                </div>
+                <FilterRow>
+                  <SegmentedFilter
+                    label="플랫폼"
+                    value={platform}
+                    options={VISUAL_PLATFORM_OPTIONS}
+                    onChange={onPlatformChange}
                   />
-                </SearchField>
-                <Button
-                  type="submit"
-                  variant="contained"
-                  color="primary"
-                  size="md"
-                  className="min-h-12 shrink-0 rounded-2xl motion-reduce:transform-none"
-                >
-                  <span className="whitespace-nowrap">검색</span>
-                </Button>
-              </div>
-              <FilterRow>
-                <SegmentedFilter
-                  label="플랫폼"
-                  value={platform}
-                  options={VISUAL_PLATFORM_OPTIONS}
-                  onChange={onPlatformChange}
-                />
-                <SelectFilter
-                  id="flow-type"
-                  label="플로우 유형"
-                  value={flowType}
-                  options={VISUAL_FLOW_TYPE_OPTIONS}
-                  onChange={onFlowTypeChange}
-                />
-                {product !== null && productName && (
-                  <RemovableFilterChip
-                    label={productName}
-                    removeLabel={`${productName} 서비스 필터 해제`}
-                    onRemove={onProductClear}
+                  <SelectFilter
+                    id="flow-type"
+                    label="플로우 유형"
+                    value={flowType}
+                    options={VISUAL_FLOW_TYPE_OPTIONS}
+                    onChange={onFlowTypeChange}
                   />
-                )}
-                {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
-              </FilterRow>
-            </form>
+                  {product !== null && productName && (
+                    <RemovableFilterChip
+                      label={productName}
+                      removeLabel={`${productName} 서비스 필터 해제`}
+                      onRemove={onProductClear}
+                    />
+                  )}
+                  {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
+                </FilterRow>
+              </form>
+            )
           }
           skeleton={<GalleryGridSkeleton />}
           grid={<FlowCardGrid cards={cards} />}
           resourceName="플로우"
           unitName="개의 플로우"
           emptyTitle="아직 공개된 플로우가 없어요."
+          emptyActions={hasAppliedFilters ? undefined : <BrowseScreensButton />}
         />
       </div>
     </div>

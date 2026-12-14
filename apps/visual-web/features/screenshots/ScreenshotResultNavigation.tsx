@@ -7,6 +7,7 @@ import {
   VisualScreenshotsOnExplorerDocument,
   type VisualScreenshotsOnExplorerQuery,
 } from '@darun/provider-graphql';
+import { cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useEffect, useState } from 'react';
 import { buildPageNavigation } from '../explorer/pageTrail';
@@ -15,7 +16,6 @@ import {
   readWitnessedResultPage,
   screenshotResultListHref,
   screenshotResultParams,
-  useScreenshotResultLink,
   useScreenshotResultPage,
   type ResultPage,
   type ScreenshotResultTarget,
@@ -169,16 +169,11 @@ async function getResultLinks(
   return { previous, next };
 }
 
-const linkClassName =
-  'inline-flex min-h-11 items-center rounded-md border border-dark-150 bg-white px-3 text-sm font-medium text-dark-900 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60';
-
-function ResultLink({ target, label, scope }: { target: ScreenshotResultTarget; label: string; scope: string }) {
-  const link = useScreenshotResultLink(`/screenshots/${encodeURIComponent(target.id)}`, target.page, { scope });
-  return (
-    <Link {...link} className={linkClassName}>
-      {label}
-    </Link>
-  );
+function resultPosition(page: ResultPage, id: string) {
+  const index = page.ids.indexOf(id);
+  const pageNumber = buildPageNavigation('/', new URLSearchParams(page.search), null).page;
+  if (index < 0 || pageNumber === null) return null;
+  return (pageNumber - 1) * VISUAL_SCREENSHOTS_PAGE_SIZE + index + 1;
 }
 
 type ResultContext = NonNullable<ReturnType<typeof useScreenshotResultPage>['context']>;
@@ -203,6 +198,7 @@ export function useScreenshotResultLinks(id: string, resultKey: string | null | 
   return found && found.key === requestKey ? found.links : null;
 }
 
+/** Back to the list and the reader's place in it; the stage arrows step through the results. */
 export function ScreenshotResultBar({
   id,
   context,
@@ -212,37 +208,26 @@ export function ScreenshotResultBar({
   context: ResultContext;
   links: ResultLinks | null;
 }) {
-  const { page, scope } = context;
+  const { page } = context;
+  const position = resultPosition(page, id);
+  const total = page.totalCount.toLocaleString('ko-KR');
   return (
-    <nav aria-label="목록 탐색" className="flex flex-wrap items-center gap-2" aria-busy={links === null}>
+    <nav aria-label="목록 탐색" className="flex flex-wrap items-center gap-3" aria-busy={links === null}>
       <Link
         href={screenshotResultListHref(page.search, id)}
-        className={linkClassName}
+        className={cn(
+          'inline-flex min-h-11 items-center rounded-xl border border-border bg-background px-3 text-sm font-semibold text-foreground hover:border-border-strong hover:bg-muted',
+          focusRingClassName
+        )}
         prefetch={false}
         scroll={false}
         data-sentry-block=""
       >
         목록으로 돌아가기
       </Link>
-      {links?.previous && <ResultLink target={links.previous} label="이전 화면" scope={scope} />}
-      {links?.next && <ResultLink target={links.next} label="다음 화면" scope={scope} />}
+      <p className="text-sm text-muted-foreground tabular-nums">
+        {position === null ? `전체 ${total}개` : `${position.toLocaleString('ko-KR')} / ${total}`}
+      </p>
     </nav>
   );
-}
-
-function ResultNavigation({
-  id,
-  resultKey,
-  context,
-}: {
-  id: string;
-  resultKey?: string | null;
-  context: ResultContext;
-}) {
-  return <ScreenshotResultBar id={id} context={context} links={useScreenshotResultLinks(id, resultKey, context)} />;
-}
-
-export function ScreenshotResultNavigation({ id }: { id: string }) {
-  const { key, context } = useScreenshotResultPage(id);
-  return context ? <ResultNavigation id={id} resultKey={key} context={context} /> : null;
 }

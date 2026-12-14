@@ -72,7 +72,7 @@ function openZoom(activation: 'keyboard' | 'pointer' = 'keyboard') {
     />
   );
   const { rerender } = render(view(), { wrapper: ToastProvider });
-  const preview = screen.getByRole('region', { name: '플로 단계 이미지' });
+  const preview = screen.getByRole('region', { name: '플로우 단계 이미지' });
   fireEvent.load(within(preview).getByRole('img', { name: '검색 화면' }));
   const opener = within(preview).getByRole('button', { name: '확대' });
   if (activation === 'keyboard') {

@@ -3,6 +3,7 @@ import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { cache } from 'react';
 import { visualContainerClassName } from '../../../features/layout/visualContainer';
+import { ScreenshotImage } from '../../../features/screenshots/ScreenshotImage';
 import { container } from '../../serverContainer';
 import { VisualLayout } from '../../VisualLayout';
 
@@ -76,20 +77,17 @@ export default async function GuidePage({ params }: Props) {
                 </h2>
                 <p className="mt-3 break-words whitespace-pre-wrap leading-relaxed text-foreground">{reason}</p>
               </div>
-              <Link
-                href={`/screenshots/${screenshot.id}`}
-                prefetch={false}
-                className="grid min-w-0 justify-items-start gap-2 rounded-xl text-sm font-semibold text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                <img
+              <div className="w-full max-w-xs">
+                <ScreenshotImage
                   src={screenshot.imageUrl}
                   alt={screenshot.imageAlt}
-                  className="max-h-[32rem] max-w-full rounded-xl border border-border bg-muted object-contain"
-                  loading="lazy"
-                  decoding="async"
+                  href={`/screenshots/${encodeURIComponent(screenshot.id)}`}
+                  prefetch={false}
+                  linkLabel={`${screenshot.title || screenshot.imageAlt} 화면 상세 보기`}
+                  cardSizes="(min-width: 768px) 320px, 80vw"
+                  showAltOnError
                 />
-                <span>화면 상세 보기</span>
-              </Link>
+              </div>
             </li>
           ))}
         </ol>

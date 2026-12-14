@@ -68,7 +68,7 @@ describe('public flow embed', () => {
     const html = await response.text();
     expect(response.status).toBe(404);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
-    expect(html).not.toMatch(/사용자 가입|공개 설명|<img|전체 플로 보기/);
+    expect(html).not.toMatch(/사용자 가입|공개 설명|<img|전체 플로우 보기/);
     expect(query).toHaveBeenCalledTimes(2);
   });
 

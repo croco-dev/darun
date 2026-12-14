@@ -5,6 +5,7 @@ import { type ReactNode, useId } from 'react';
 export function GallerySection({
   title,
   count,
+  shownCount,
   moreHref,
   moreLabel = '전체 보기',
   className,
@@ -12,12 +13,15 @@ export function GallerySection({
 }: {
   title: string;
   count?: number;
+  /** How many of `count` the section already shows; '전체 보기' appears only when there are more. */
+  shownCount?: number;
   moreHref?: string;
   moreLabel?: string;
   className?: string;
   children: ReactNode;
 }) {
   const headingId = useId();
+  const hasMore = count === undefined || (count > 0 && (shownCount === undefined || count > shownCount));
   return (
     <section aria-labelledby={headingId} className={cn('flex flex-col gap-4', className)}>
       <div className="flex items-center justify-between gap-3">
@@ -27,7 +31,7 @@ export function GallerySection({
             <span className="ml-1.5 text-sm font-medium text-muted-foreground tabular-nums">{count}</span>
           )}
         </h2>
-        {moreHref && (
+        {moreHref && hasMore && (
           <Link
             href={moreHref}
             className={cn(

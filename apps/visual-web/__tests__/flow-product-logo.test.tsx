@@ -9,6 +9,7 @@ import type { FlowExplorerState } from '../features/flows/useFlowExplorer';
 vi.mock('../features/saves/VisualSaveButton', () => ({ VisualSaveButton: () => null }));
 
 vi.mock('../features/collections/SaveButton', () => ({ SaveButton: () => null }));
+vi.mock('../features/layout/visualNavAvailability', () => ({ useEmptyVisualTabs: () => new Set() }));
 vi.mock('../features/product-search/ProductSearchSuggest', () => ({ ProductSearchSuggest: () => null }));
 
 const noop = () => {};

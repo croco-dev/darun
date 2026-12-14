@@ -74,7 +74,7 @@ afterEach(() => {
 
 it('moves between steps by swiping the step image and ignores mostly vertical drags', () => {
   render(view());
-  const stepImage = screen.getByRole('region', { name: '플로 단계 이미지' });
+  const stepImage = screen.getByRole('region', { name: '플로우 단계 이미지' });
   fireEvent.touchStart(stepImage, { touches: [{ clientX: 300, clientY: 200 }] });
   fireEvent.touchEnd(stepImage, { changedTouches: [{ clientX: 180, clientY: 210 }] });
   expect(window.location.search).toBe('?step=2');
@@ -97,7 +97,7 @@ it('keeps previous and next step controls next to the step counter', () => {
 
 it('shows the zoomed step at its real size on request', () => {
   render(view());
-  const stepImage = screen.getByRole('region', { name: '플로 단계 이미지' });
+  const stepImage = screen.getByRole('region', { name: '플로우 단계 이미지' });
   fireEvent.load(within(stepImage).getByRole('img', { name: '장바구니 화면' }));
   fireEvent.click(within(stepImage).getByRole('button', { name: '확대' }));
   const dialog = screen.getByRole('dialog');

@@ -1,8 +1,9 @@
 'use client';
 
-import { Button, cn, Dialog, useToast } from '@darun/ui';
+import { Button, cn, Dialog, EmptyState, useToast } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { SCREEN_THUMB_FRAME_CLASS_NAME } from '../gallery/thumbnail';
 import {
@@ -140,24 +141,28 @@ function SavedCard({
             </p>
           ) : null}
           <div className="flex flex-wrap justify-end">
-            <button
-              type="button"
+            <Button
+              variant="text"
+              color="secondary"
+              size="sm"
               onClick={event => onEditMemo(collectionId, item, event.currentTarget)}
               aria-label={item.memo ? `${item.title} 메모 수정` : `${item.title} 메모 쓰기`}
-              className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="min-h-11 px-2.5 text-xs"
             >
               {item.memo ? '메모 수정' : '메모 쓰기'}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="text"
+              color="secondary"
+              size="sm"
               data-remove-item
               aria-disabled={removing}
               onClick={event => void remove(event.currentTarget)}
               aria-label={`${item.title} 항목을 컬렉션에서 제거`}
-              className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="min-h-11 px-2.5 text-xs"
             >
               빼기
-            </button>
+            </Button>
           </div>
         </div>
       }
@@ -207,7 +212,15 @@ function CollectionSection({
           <span className="text-sm font-medium text-muted-foreground tabular-nums">{collection.items.length}</span>
         </h2>
         {confirming ? (
-          <div className="flex min-h-11 flex-wrap items-center gap-1.5">
+          <div
+            ref={confirmation => {
+              if (confirmation && focusConfirmation.current) {
+                focusConfirmation.current = false;
+                confirmation.querySelector<HTMLButtonElement>('[data-cancel-delete]')?.focus();
+              }
+            }}
+            className="flex min-h-11 flex-wrap items-center gap-1.5"
+          >
             <span className="text-xs text-muted-foreground">
               {collection.items.length > 0 ? `${collection.items.length}개 항목도 함께 삭제됩니다. ` : ''}
               삭제할까요?
@@ -223,37 +236,36 @@ function CollectionSection({
             >
               삭제 확인
             </Button>
-            <button
-              type="button"
+            <Button
+              variant="text"
+              color="secondary"
+              size="sm"
+              data-cancel-delete
               disabled={removing}
-              ref={button => {
-                if (button && focusConfirmation.current) {
-                  focusConfirmation.current = false;
-                  button.focus();
-                }
-              }}
               onClick={() => setConfirming(false)}
-              className="min-h-11 rounded-lg px-3 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="min-h-11 px-3 text-xs"
             >
               취소
-            </button>
+            </Button>
           </div>
         ) : (
-          <button
-            type="button"
+          <Button
+            variant="text"
+            color="secondary"
+            size="sm"
             aria-disabled={removing}
             onClick={event => {
               if (collection.items.length === 0) void remove(event.currentTarget, true);
               else setConfirming(true);
             }}
-            className="min-h-11 rounded-lg px-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="min-h-11 px-2.5 text-xs"
           >
             컬렉션 삭제
-          </button>
+          </Button>
         )}
       </div>
       {collection.items.length === 0 ? (
-        <p className="rounded-xl bg-muted px-4 py-8 text-center text-sm text-muted-foreground">담은 항목이 없어요.</p>
+        <EmptyState size="sm" title="담은 항목이 없어요." titleAs="p" className="rounded-2xl bg-muted" />
       ) : (
         <GalleryGrid>
           {visibleItems.map(item => (
@@ -380,7 +392,7 @@ export function Collections() {
             컬렉션 <span className="ml-1 text-base font-medium text-muted-foreground tabular-nums">{total}</span>
           </h1>
           <p className="text-sm text-muted-foreground break-words [word-break:keep-all]">
-            이 브라우저에 담아 둔 화면·플로우·앱이에요. 다른 기기와 동기화되지 않아요. 계정에 저장한 항목은{' '}
+            이 브라우저에만 보관되며, 계정에 저장한 항목은{' '}
             <Link href="/saves" className="font-semibold text-foreground underline underline-offset-4">
               저장함
             </Link>
@@ -453,23 +465,22 @@ export function Collections() {
         </p>
       ) : term && visible.length === 0 ? (
         !storageError || total > 0 ? (
-          <p role="status" className="rounded-xl bg-muted px-4 py-8 text-center text-sm text-muted-foreground">
-            {storageError ? '불러온 항목에 검색 결과가 없습니다.' : '검색 결과가 없습니다.'}
-          </p>
+          <div role="status">
+            <EmptyState
+              size="sm"
+              title={storageError ? '불러온 항목에 검색 결과가 없습니다.' : '검색 결과가 없습니다.'}
+              titleAs="p"
+              className="rounded-2xl bg-muted"
+            />
+          </div>
         ) : null
       ) : collections.length === 0 && !storageError ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl bg-muted px-6 py-16 text-center">
-          <p className="text-base font-semibold text-foreground">아직 만든 컬렉션이 없어요.</p>
-          <p className="text-sm text-muted-foreground break-words [word-break:keep-all]">
-            위에서 컬렉션을 만들거나, 화면·플로우 상세에서 ‘컬렉션에 담기’를 눌러 모아 보세요.
-          </p>
-          <Link
-            href="/"
-            className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-input bg-background px-4 py-2 text-sm font-semibold text-foreground hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
-            화면 둘러보기
-          </Link>
-        </div>
+        <EmptyState
+          title="아직 만든 컬렉션이 없어요."
+          titleAs="p"
+          className="rounded-2xl bg-muted"
+          action={<BrowseScreensButton />}
+        />
       ) : (
         visible.map(({ collection, items }) => (
           <CollectionSection
@@ -530,21 +541,26 @@ export function Collections() {
               </div>
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
+              <Button
+                variant="text"
+                color="secondary"
+                size="sm"
                 disabled={savingMemo}
                 onClick={() => setMemoEditor(null)}
-                className="min-h-11 rounded-lg px-3 text-sm font-semibold text-foreground hover:bg-surface-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="min-h-11 px-3"
               >
                 취소
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
+                variant="contained"
+                color="primary"
+                size="sm"
                 aria-disabled={savingMemo}
-                className="min-h-11 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground aria-disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                className="min-h-11 px-3 aria-disabled:opacity-40"
               >
                 {savingMemo ? '저장 중' : memoSaveError?.currentMemo !== undefined ? '내 메모로 저장' : '메모 저장'}
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}

@@ -65,7 +65,7 @@ export function AppCardGrid({ cards }: { cards: readonly AppCard[] }) {
                 aria-hidden
                 width={40}
                 height={40}
-                className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-black/[0.06]"
+                className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-border"
               />
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-foreground group-hover:underline">

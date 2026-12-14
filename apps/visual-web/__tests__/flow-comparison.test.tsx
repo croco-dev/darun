@@ -89,7 +89,7 @@ it('단계 수가 다른 두 앱에서 화면과 원래 단계 링크를 각자 
   fireEvent.click(leftNext);
   expect(left.getByText('메모 열기')).toBeDefined();
   expect(left.getByRole('img', { name: '메모 열기 화면' }).getAttribute('src')).toBe('/notebook-2.png');
-  expect(left.getByRole('link', { name: '원래 플로의 3단계 보기' }).getAttribute('href')).toBe(
+  expect(left.getByRole('link', { name: '원래 플로우의 3단계 보기' }).getAttribute('href')).toBe(
     '/flows/notebook?step=3'
   );
   expect(right.getByText('사진 탭 열기')).toBeDefined();
@@ -97,7 +97,9 @@ it('단계 수가 다른 두 앱에서 화면과 원래 단계 링크를 각자 
   const rightNext = right.getByRole('button', { name: '다음 단계' });
   for (let step = 0; step < 4; step++) fireEvent.click(rightNext);
   expect(right.getByText('사진 열기')).toBeDefined();
-  expect(right.getByRole('link', { name: '원래 플로의 5단계 보기' }).getAttribute('href')).toBe('/flows/album?step=5');
+  expect(right.getByRole('link', { name: '원래 플로우의 5단계 보기' }).getAttribute('href')).toBe(
+    '/flows/album?step=5'
+  );
   expect(left.getByText('메모 열기')).toBeDefined();
 });
 
@@ -110,11 +112,11 @@ it('같은 주소를 다시 열 때 공개 조회에서 빠진 플로를 표시�
 
   respondWith(notebook);
   await renderPair(client);
-  expect(await screen.findByText('선택한 플로를 볼 수 없습니다.')).toBeDefined();
+  expect(await screen.findByText('선택한 플로우를 볼 수 없습니다.')).toBeDefined();
   expect(screen.queryByText('사진첩')).toBeNull();
   expect(screen.queryByRole('img', { name: /사진 탭/ })).toBeNull();
   expect(screen.getByText('검색 누르기')).toBeDefined();
-  expect(screen.getByRole('link', { name: '다른 플로 선택' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: '다른 플로우 선택' }).getAttribute('href')).toBe(
     '/flows/compare?left=notebook'
   );
 });
@@ -125,7 +127,7 @@ it.each([
 ])('직접 연 주소의 상대 플로가 %s이면 표시하지 않는다', async (_, unavailable) => {
   respondWith(notebook, unavailable);
   await renderPair();
-  expect(await screen.findByText('같은 유형의 다른 앱 플로를 선택해 주세요.')).toBeDefined();
+  expect(await screen.findByText('같은 유형의 다른 앱 플로우를 선택해 주세요.')).toBeDefined();
   expect(screen.queryByText('사진 탭 열기')).toBeNull();
   expect(screen.getByText('검색 누르기')).toBeDefined();
 });
@@ -134,7 +136,7 @@ it('후보 조회가 실패해도 기준 플로를 유지하고 첫 후보 페�
   respondWith(notebook);
   const page = await FlowComparisonPage({ searchParams: Promise.resolve({ left: notebook.id, after: 'expired' }) });
   render(<ApolloProvider client={createClient()}>{page}</ApolloProvider>);
-  expect(await screen.findByText('비교할 플로를 불러오지 못했습니다.')).toBeDefined();
+  expect(await screen.findByText('비교할 플로우를 불러오지 못했습니다.')).toBeDefined();
   expect(screen.getByText('검색 누르기')).toBeDefined();
   expect(screen.getByRole('link', { name: '후보 처음으로' }).getAttribute('href')).toBe('/flows/compare?left=notebook');
 });
@@ -145,6 +147,6 @@ it('브라우저가 이전 문서를 복원하면 공개 조회를 다시 실행
   expect(await screen.findByText('사진 탭 열기')).toBeDefined();
   respondWith(notebook);
   fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
-  expect(await screen.findByText('선택한 플로를 볼 수 없습니다.')).toBeDefined();
+  expect(await screen.findByText('선택한 플로우를 볼 수 없습니다.')).toBeDefined();
   expect(screen.queryByText('사진 탭 열기')).toBeNull();
 });
