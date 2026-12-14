@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminPage from './page';
 
-const fixture = vi.hoisted(() => ({ tier: 1, updateTier: vi.fn(), addToast: vi.fn() }));
+const fixture = vi.hoisted(() => ({ tier: 1 as number | null, updateTier: vi.fn(), addToast: vi.fn() }));
 vi.mock('./actions', () => ({ updateTier: fixture.updateTier }));
 vi.mock('@darun/ui', async importOriginal => ({
   ...(await importOriginal<typeof import('@darun/ui')>()),
@@ -14,8 +14,7 @@ vi.mock('@/utils/supabase/server', () => ({
   createClient: () => {
     const query = {
       select: () => query,
-      gt: () => query,
-      is: () => query,
+      filter: () => query,
       order: () => query,
       range: () => query,
       overrideTypes: () => ({
@@ -23,7 +22,7 @@ vi.mock('@/utils/supabase/server', () => ({
           {
             id: 'calendar-app',
             name: 'Calendar',
-            tiers: fixture.tier ? { tier: fixture.tier, assigned_at: null } : null,
+            tiers: fixture.tier === null ? null : { tier: fixture.tier, assigned_at: null },
             memos: null,
           },
         ],
@@ -57,7 +56,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(tier: number, searchParams: { filter?: string } = {}) {
+async function render(tier: number | null, searchParams: { filter?: string } = { filter: 'all' }) {
   fixture.tier = tier;
   const page = await AdminPage({ searchParams: Promise.resolve(searchParams) });
   await act(async () => root.render(page));
@@ -180,7 +179,7 @@ describe('관리자 티어 선택값', () => {
   });
 });
 
-describe('티어 미분류 목록', () => {
+describe('검토 전 목록', () => {
   afterEach(async () => {
     const { discardUnsavedMemos } = await import('@/components/admin/unsaved-memos');
     discardUnsavedMemos();
@@ -188,7 +187,7 @@ describe('티어 미분류 목록', () => {
 
   it('저장하지 않은 메모가 있는 행은 티어를 바꾸지 못하게 하고 이유를 보여 준다', async () => {
     const { setMemoDirty } = await import('@/components/admin/unsaved-memos');
-    await render(0, { filter: 'unassigned' });
+    await render(null, {});
     expect(trigger().disabled).toBe(false);
 
     await act(async () => setMemoDirty('calendar-app', true));
@@ -203,8 +202,21 @@ describe('티어 미분류 목록', () => {
 
   it('행이 목록에서 빠져도 남는 알림으로 저장 결과를 알린다', async () => {
     fixture.updateTier.mockResolvedValueOnce(undefined);
-    await render(0, { filter: 'unassigned' });
+    await render(null, {});
     await choose(3);
     expect(fixture.addToast).toHaveBeenCalledExactlyOnceWith('‘Calendar’ 앱을 3티어로 정했습니다.', 'success');
+  });
+
+  it('검토 전 앱은 선택할 수 없는 검토 전 값으로 보이고, 티어 없음도 판정으로 저장한다', async () => {
+    fixture.updateTier.mockResolvedValueOnce(undefined);
+    await render(null, {});
+    expect(trigger().value).toBe('');
+    expect(trigger().selectedOptions[0].textContent).toBe('검토 전');
+    expect(trigger().selectedOptions[0].disabled).toBe(true);
+
+    await choose(0);
+    // A first review has no previous tier and needs no public change reason.
+    expect(fixture.updateTier).toHaveBeenCalledExactlyOnceWith('calendar-app', 0, null, '');
+    expect(fixture.addToast).toHaveBeenCalledExactlyOnceWith('‘Calendar’ 앱을 티어 없음으로 정했습니다.', 'success');
   });
 });

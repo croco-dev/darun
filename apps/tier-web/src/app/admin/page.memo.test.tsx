@@ -17,6 +17,7 @@ vi.mock('@/utils/supabase/server', () => ({
     const query = {
       select: () => query,
       ilike: () => query,
+      filter: () => query,
       order: () => query,
       range: () => query,
       overrideTypes: () => ({

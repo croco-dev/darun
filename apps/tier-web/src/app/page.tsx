@@ -1,8 +1,11 @@
+import { textLinkClassName } from '@/components/styles';
 import { TierTabs } from '@/components/TierTabs';
 import { supabase } from '@/lib/supabase';
-import { ContentArea, PageHeading } from '@darun/ui';
+import { getTierDescription, TIER_CRITERIA_URL } from '@/utils/tier';
+import { ContentArea, ExternalLink, PageHeading } from '@darun/ui';
 import type { Metadata } from 'next';
-import { type AppListItem, type AppsCursor, fetchAppsPage } from './apps/app-list';
+import { unstable_cache } from 'next/cache';
+import { type AppListItem, type AppsCursor, fetchAppsPage, fetchTierCounts, type TierCounts } from './apps/app-list';
 import { normalizeHomeTier } from './home-app-list';
 import HomeAppsClient from './HomeAppsClient';
 
@@ -22,14 +25,19 @@ export const metadata: Metadata = {
 
 export const revalidate = 3600;
 
+const getTierCounts = unstable_cache(() => fetchTierCounts(supabase), ['tier-ranking-counts'], { revalidate: 3600 });
+
 export default async function HomePage({ searchParams }: HomePageProps) {
   const resolvedSearchParams = await searchParams;
   const tier = normalizeHomeTier(resolvedSearchParams.tier);
-  const currentTier = String(tier);
   let initialApps: AppListItem[] = [];
   let initialTotalCount = 0;
   let initialNextCursor: AppsCursor | null = null;
   let initialError = false;
+  const countsRequest = getTierCounts().catch((error: unknown): TierCounts | null => {
+    console.error('Error counting tiers:', error);
+    return null;
+  });
 
   try {
     const firstPage = await fetchAppsPage(supabase, { tier });
@@ -41,6 +49,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
     console.error('Error fetching apps:', error);
     initialError = true;
   }
+  const counts = await countsRequest;
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://tier.darun.io';
 
@@ -66,17 +75,28 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       />
       <ContentArea as="div" className="py-8 md:py-10">
         <section className="space-y-5 border-b border-border">
-          <PageHeading
-            title="iOS 26 Liquid Glass 대응 앱"
-            subtitle="등록된 앱을 Croco 팀의 기준으로 분류했습니다. 티어는 공식 인증이 아닌 참고 정보입니다."
-          />
+          <div className="space-y-2.5">
+            <PageHeading title="iOS 26 Liquid Glass 대응 앱" />
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base text-muted-foreground [word-break:keep-all]">
+              {getTierDescription(tier)}
+              <a
+                href={TIER_CRITERIA_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex items-center gap-1 text-sm ${textLinkClassName}`}
+              >
+                평가 기준
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </a>
+            </p>
+          </div>
 
-          <TierTabs currentTier={currentTier} />
+          <TierTabs currentTier={tier} counts={counts} />
         </section>
 
         <section className="pt-6 md:pt-8">
           <HomeAppsClient
-            key={currentTier}
+            key={tier}
             initialApps={initialApps}
             initialNextCursor={initialNextCursor}
             initialTotalCount={initialTotalCount}

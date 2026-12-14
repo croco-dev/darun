@@ -4,6 +4,7 @@ import { cn } from '@darun/ui';
 import { useEffect, useRef, useState } from 'react';
 
 const sizeClassNames = {
+  sm: 'size-10 text-base',
   md: 'size-12 text-lg',
   lg: 'size-20 text-3xl sm:size-24 sm:text-4xl',
 } as const;

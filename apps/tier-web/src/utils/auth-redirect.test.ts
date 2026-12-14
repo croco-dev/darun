@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getAuthRedirect } from './auth-redirect';
+import { buildSignInHref, getAuthRedirect, getSafeRedirectPath, requiresSignIn } from './auth-redirect';
 
 const origin = 'http://localhost:3003';
 describe('callback destination', () => {
@@ -22,5 +22,35 @@ describe('callback destination', () => {
     '/%',
   ])('rejects %s', value => {
     expect(getAuthRedirect(value, origin).href).toBe(`${origin}/`);
+  });
+});
+
+describe('sign-in return path', () => {
+  it.each([
+    ['/admin?filter=all&page=2', '/admin?filter=all&page=2'],
+    ['/settings', '/settings'],
+    ['//evil.test/admin', '/'],
+    ['https://evil.test/admin', '/'],
+    ['/%2f%2fevil.test', '/'],
+    [null, '/'],
+    [['/admin'], '/'],
+  ])('keeps %s as %s', (next, path) => {
+    expect(getSafeRedirectPath(next)).toBe(path);
+  });
+
+  it('sends a signed-out visitor to sign-in with the original same-site path', () => {
+    expect(buildSignInHref('/admin?filter=0')).toBe('/auth/signin?next=%2Fadmin%3Ffilter%3D0');
+    expect(buildSignInHref('https://evil.test')).toBe('/auth/signin');
+  });
+
+  it.each([
+    ['/admin', true],
+    ['/admin/tiers', true],
+    ['/settings', true],
+    ['/administrator', false],
+    ['/apps', false],
+    ['/auth/signin', false],
+  ])('requires sign-in for %s: %s', (pathname, expected) => {
+    expect(requiresSignIn(pathname)).toBe(expected);
   });
 });

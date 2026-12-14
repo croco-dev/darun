@@ -1,3 +1,4 @@
+import { RANKED_TIERS, type TierValue } from '@/utils/tier';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const APPS_PAGE_SIZE = 24;
@@ -30,7 +31,7 @@ export type AppListItem = {
   name: string;
   description: string | null;
   iconUrl: string | null;
-  tier: number;
+  tier: TierValue;
 };
 
 export type AppsCursor = Pick<AppListItem, 'name' | 'id'>;
@@ -41,7 +42,7 @@ export function mapAppListRow(app: AppListRow): AppListItem {
     name: app.name,
     description: app.description,
     iconUrl: app.icon_url,
-    tier: app.tiers?.tier ?? 0,
+    tier: app.tiers?.tier ?? null,
   };
 }
 
@@ -68,31 +69,36 @@ function quotePostgrestValue(value: string) {
   return `"${escaped}"`;
 }
 
-/** Embeds tier assignments under an alias so `onlyUnassignedTier` can keep apps without a tier above 0. */
-export const UNASSIGNED_TIER_EMBED = 'assigned_tier:tiers()';
+// A second alias keeps the displayed `tiers` embed intact while filtering on the same one-to-one row.
+const PENDING_REVIEW_EMBED = 'assigned_tier:tiers()';
+const ASSIGNED_TIER_EMBED = 'assigned_tier:tiers!inner(tier)';
 
 type TierFilterable<Query> = {
-  gt(column: string, value: number): Query;
-  is(column: string, value: null): Query;
+  filter(column: string, operator: string, value: unknown): Query;
 };
 
-// Tier 0 includes explicit zero and apps without a tier assignment.
-export function onlyUnassignedTier<Query extends TierFilterable<Query>>(query: Query): Query {
-  return query.gt('assigned_tier.tier', 0).is('assigned_tier', null);
+/** `undefined` keeps every app, `null` keeps apps without a tier row, a number keeps apps assigned that tier. */
+export function selectWithTierFilter(columns: string, tier: TierValue | undefined) {
+  if (tier === undefined) return columns;
+  return `${columns},${tier === null ? PENDING_REVIEW_EMBED : ASSIGNED_TIER_EMBED}`;
+}
+
+export function filterByTier<Query extends TierFilterable<Query>>(query: Query, tier: TierValue | undefined): Query {
+  if (tier === undefined) return query;
+  return tier === null ? query.filter('assigned_tier', 'is', null) : query.filter('assigned_tier.tier', 'eq', tier);
 }
 
 export async function fetchAppsPage(
   supabase: SupabaseClient,
-  { after, searchTerm = '', tier }: { after?: AppsCursor | null; searchTerm?: string; tier?: number } = {}
+  { after, searchTerm = '', tier }: { after?: AppsCursor | null; searchTerm?: string; tier?: TierValue } = {}
 ) {
   const search = normalizeAppsSearchTerm(searchTerm);
-  let columns = APPS_SELECT;
-  if (tier === 0) columns = `${APPS_SELECT},${UNASSIGNED_TIER_EMBED}`;
-  else if (tier !== undefined) columns = APPS_SELECT.replace('tiers (', 'tiers!inner (');
+  const columns = selectWithTierFilter(APPS_SELECT, tier);
   function filteredQuery(head = false) {
-    let query = supabase.from('apps').select(columns, { head, count: head || !after ? 'exact' : undefined });
-    if (tier === 0) query = onlyUnassignedTier(query);
-    else if (tier !== undefined) query = query.eq('tiers.tier', tier);
+    let query = filterByTier(
+      supabase.from('apps').select(columns, { head, count: head || !after ? 'exact' : undefined }),
+      tier
+    );
     if (search) query = query.or(buildAppsSearchFilter(search));
     return query;
   }
@@ -139,4 +145,21 @@ export async function fetchAppsPage(
 export function appendNewApps(current: AppListItem[], incoming: AppListItem[]) {
   const seen = new Set(current.map(app => app.id));
   return [...current, ...incoming.filter(app => !seen.has(app.id))];
+}
+
+export type TierCounts = Record<(typeof RANKED_TIERS)[number], number>;
+
+/** Counts reviewed apps per ranking tab; apps still waiting for review are not part of the ranking. */
+export async function fetchTierCounts(supabase: SupabaseClient): Promise<TierCounts> {
+  const counts = await Promise.all(
+    RANKED_TIERS.map(async tier => {
+      const { count, error } = await filterByTier(
+        supabase.from('apps').select(selectWithTierFilter('id', tier), { head: true, count: 'exact' }),
+        tier
+      );
+      if (error || count === null) throw new Error(error?.message ?? 'Tier count unavailable');
+      return [tier, count] as const;
+    })
+  );
+  return Object.fromEntries(counts) as TierCounts;
 }

@@ -81,7 +81,7 @@ export const metadata: Metadata = {
 
 const footerLinks = [
   { label: '랭킹', href: '/' },
-  { label: '모두 보기', href: '/apps' },
+  { label: '전체 앱', href: '/apps' },
   { label: '새로운 앱', href: '/new' },
   { label: '티어 변경', href: '/changes' },
   { label: '평가 기준', href: TIER_CRITERIA_URL, external: true },
@@ -100,15 +100,23 @@ export default function RootLayout({
       </head>
       <body className={`${pretendardFont.className} min-h-screen bg-background text-foreground antialiased`}>
         <ToastProvider>
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-md focus:ring-2 focus:ring-ring/60"
+          >
+            본문으로 건너뛰기
+          </a>
           <div className="flex min-h-screen flex-col">
             <Header />
-            <main className="flex-1 pb-12">{children}</main>
+            <main id="main-content" tabIndex={-1} className="flex-1 pb-12 focus:outline-none">
+              {children}
+            </main>
             <footer className="border-t border-border bg-background">
               <ContentArea
                 as="div"
                 className="flex flex-col gap-3 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between"
               >
-                <p>iOS 26 대응 앱을 티어별로 정리합니다.</p>
+                <p>iOS 26 대응 앱을 티어별로 정리합니다. 티어는 공식 인증이 아닌 참고 정보입니다.</p>
                 <nav aria-label="바닥글" className="-mx-2 flex flex-wrap items-center">
                   {footerLinks.map(link => (
                     <Link

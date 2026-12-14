@@ -1,23 +1,28 @@
 import { DeleteAppButton } from '@/components/admin/DeleteAppButton';
 import { MemoEditor } from '@/components/admin/MemoEditor';
 import { UnsavedMemoGuard } from '@/components/admin/UnsavedMemoGuard';
+import { AppIcon } from '@/components/AppIcon';
 import { cardClassName } from '@/components/styles';
+import { getHighResImage } from '@/utils/image';
 import { createClient } from '@/utils/supabase/server';
-import { Button, cn, ContentArea, focusRingClassName, PageHeading } from '@darun/ui';
+import { getTierLabel, RANKED_TIERS } from '@/utils/tier';
+import { Button, cn, ContentArea, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { redirect } from 'next/navigation';
-import { onlyUnassignedTier, UNASSIGNED_TIER_EMBED } from '../apps/app-list';
+import { filterByTier, selectWithTierFilter } from '../apps/app-list';
 import {
   type AdminPageSearchParams,
   type AdminPageState,
+  type AdminTierFilter,
   buildAdminPageHref,
   escapeAdminSearchQuery,
+  getAdminTierQuery,
   getAdminPageRange,
   getAdminPaginationMeta,
   normalizeAdminPageState,
 } from './admin-page-state';
 import { AdminSearchInput } from './AdminSearchInput';
-import { AppStoreScrapeForm } from './AppStoreScrapeForm';
+import { AppStoreAddPanel } from './AppStoreAddPanel';
 import { TierSelect } from './TierSelect';
 
 interface AdminMemoRecord {
@@ -27,6 +32,8 @@ interface AdminMemoRecord {
 interface AdminAppRecord {
   id: string;
   name: string;
+  app_store_id: string;
+  icon_url: string | null;
   tiers: {
     tier: number;
     assigned_at: string | null;
@@ -39,15 +46,20 @@ interface AdminPageProps {
   searchParams: Promise<AdminPageSearchParams>;
 }
 
+const TIER_FILTERS: ReadonlyArray<{ tier: AdminTierFilter; label: string }> = [
+  { tier: null, label: getTierLabel(null) },
+  { tier: 'all', label: '전체' },
+  ...RANKED_TIERS.map(tier => ({ tier, label: getTierLabel(tier) })),
+];
+
 async function redirectIfPageOutOfRange(supabase: Awaited<ReturnType<typeof createClient>>, pageState: AdminPageState) {
-  let query = supabase
-    .from('apps')
-    .select(pageState.unassignedOnly ? `id,${UNASSIGNED_TIER_EMBED}` : 'id', { count: 'exact', head: true });
+  const tier = getAdminTierQuery(pageState.tier);
+  let query = filterByTier(
+    supabase.from('apps').select(selectWithTierFilter('id', tier), { count: 'exact', head: true }),
+    tier
+  );
   if (pageState.query) {
     query = query.ilike('name', `%${escapeAdminSearchQuery(pageState.query)}%`);
-  }
-  if (pageState.unassignedOnly) {
-    query = onlyUnassignedTier(query);
   }
   const { count, error } = await query;
   if (error) throw new Error(error.message);
@@ -59,7 +71,8 @@ async function redirectIfPageOutOfRange(supabase: Awaited<ReturnType<typeof crea
       buildAdminPageHref({
         query: pageState.query,
         page: pagination.totalPages,
-        unassignedOnly: pageState.unassignedOnly,
+        tier: pageState.tier,
+        sort: pageState.sort,
       })
     );
   }
@@ -76,26 +89,36 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   const supabase = await createClient();
   const pageState = normalizeAdminPageState(await searchParams);
   const { from, to } = getAdminPageRange(pageState.page, pageState.pageSize);
+  const tier = getAdminTierQuery(pageState.tier);
 
-  let queryBuilder = supabase.from('apps').select(
-    `
+  let queryBuilder = filterByTier(
+    supabase.from('apps').select(
+      selectWithTierFilter(
+        `
       id,
       name,
+      app_store_id,
+      icon_url,
       tiers (
         tier, assigned_at
       ),
       memos (
         content
-      )${pageState.unassignedOnly ? `,${UNASSIGNED_TIER_EMBED}` : ''}
+      )
     `,
-    { count: 'exact' }
+        tier
+      ),
+      { count: 'exact' }
+    ),
+    tier
   );
 
   if (pageState.query) {
     queryBuilder = queryBuilder.ilike('name', `%${escapeAdminSearchQuery(pageState.query)}%`);
   }
-  if (pageState.unassignedOnly) {
-    queryBuilder = onlyUnassignedTier(queryBuilder);
+  if (pageState.sort === 'recent') {
+    // Older rows may lack created_at; they go last so newly added apps open at the top.
+    queryBuilder = queryBuilder.order('created_at', { ascending: false, nullsFirst: false });
   }
 
   const { data, count, error } = await queryBuilder
@@ -119,7 +142,8 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       buildAdminPageHref({
         query: pageState.query,
         page: pagination.totalPages,
-        unassignedOnly: pageState.unassignedOnly,
+        tier: pageState.tier,
+        sort: pageState.sort,
       })
     );
   }
@@ -129,30 +153,22 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       id: app.id,
       name: app.name,
       assignment: app.tiers,
+      appStoreId: app.app_store_id,
+      iconUrl: app.icon_url,
+      tier: app.tiers?.tier ?? null,
       memo: (Array.isArray(app.memos) ? app.memos[0]?.content : app.memos?.content) ?? '',
     })) || [];
 
-  const previousPageHref = buildAdminPageHref({
-    query: pageState.query,
-    page: pagination.currentPage - 1,
-    unassignedOnly: pageState.unassignedOnly,
-  });
-  const nextPageHref = buildAdminPageHref({
-    query: pageState.query,
-    page: pagination.currentPage + 1,
-    unassignedOnly: pageState.unassignedOnly,
-  });
+  const listState = { query: pageState.query, tier: pageState.tier, sort: pageState.sort };
+  const previousPageHref = buildAdminPageHref({ ...listState, page: pagination.currentPage - 1 });
+  const nextPageHref = buildAdminPageHref({ ...listState, page: pagination.currentPage + 1 });
 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
       <UnsavedMemoGuard />
-      <section className="border-b border-border pb-6 md:pb-8">
-        <PageHeading title="앱 관리" subtitle="티어, 메모, 삭제를 한 화면에서 관리합니다." />
-      </section>
+      <AppStoreAddPanel />
 
       <div className="space-y-4 pt-6 md:pt-8">
-        <AppStoreScrapeForm />
-
         <section aria-label="앱 검색" className={`${cardClassName} space-y-3 p-4 md:p-5`}>
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
             <AdminSearchInput initialQuery={pageState.query} />
@@ -164,23 +180,33 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <nav aria-label="티어 상태" className="inline-flex rounded-xl bg-muted p-1">
-              <Link
-                href={buildAdminPageHref({ query: pageState.query })}
-                aria-current={pageState.unassignedOnly ? undefined : 'page'}
-                className={filterLinkClassName(!pageState.unassignedOnly)}
-              >
-                전체
-              </Link>
-              <Link
-                href={buildAdminPageHref({ query: pageState.query, unassignedOnly: true })}
-                aria-current={pageState.unassignedOnly ? 'page' : undefined}
-                className={filterLinkClassName(pageState.unassignedOnly)}
-              >
-                티어 미분류
-              </Link>
+            <nav aria-label="티어 상태" className="inline-flex max-w-full flex-wrap rounded-xl bg-muted p-1">
+              {TIER_FILTERS.map(filter => {
+                const isActive = filter.tier === pageState.tier;
+                return (
+                  <Link
+                    key={filter.label}
+                    href={buildAdminPageHref({ query: pageState.query, tier: filter.tier, sort: pageState.sort })}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={filterLinkClassName(isActive)}
+                  >
+                    {filter.label}
+                  </Link>
+                );
+              })}
             </nav>
-            <p className="text-xs text-muted-foreground">앱 이름 기준 검색, 이름순 정렬</p>
+            <nav aria-label="정렬" className="inline-flex rounded-xl bg-muted p-1">
+              {(['name', 'recent'] as const).map(sort => (
+                <Link
+                  key={sort}
+                  href={buildAdminPageHref({ query: pageState.query, tier: pageState.tier, sort })}
+                  aria-current={sort === pageState.sort ? 'page' : undefined}
+                  className={filterLinkClassName(sort === pageState.sort)}
+                >
+                  {sort === 'name' ? '이름순' : '최근 추가순'}
+                </Link>
+              ))}
+            </nav>
           </div>
         </section>
 
@@ -207,19 +233,30 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                 {apps.map((app, index) => (
                   <tr key={app.id} className={index !== apps.length - 1 ? 'border-b border-border' : undefined}>
                     <td className="px-4 py-4 align-top">
-                      <Link
-                        href={`/apps/${app.id}`}
-                        className={`inline-flex min-h-10 items-center rounded-md font-semibold text-foreground underline-offset-4 hover:underline ${focusRingClassName}`}
-                      >
-                        {app.name.length > 60 ? `${app.name.substring(0, 60)}...` : app.name}
-                      </Link>
+                      <div className="flex items-start gap-3">
+                        <AppIcon
+                          src={app.iconUrl ? getHighResImage(app.iconUrl, 120) : null}
+                          name={app.name}
+                          size="sm"
+                          lazy
+                        />
+                        <div className="min-w-0">
+                          <Link
+                            href={`/apps/${app.id}`}
+                            className={`inline-flex min-h-10 items-center rounded-md font-semibold text-foreground underline-offset-4 hover:underline ${focusRingClassName}`}
+                          >
+                            {app.name.length > 60 ? `${app.name.substring(0, 60)}...` : app.name}
+                          </Link>
+                          <p className="text-xs text-muted-foreground">App Store ID {app.appStoreId}</p>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-4 align-top">
                       <TierSelect
                         appId={app.id}
                         appName={app.name}
                         assignment={app.assignment}
-                        leavesListOnSave={pageState.unassignedOnly}
+                        leavesListOnSave={pageState.tier !== 'all'}
                       />
                     </td>
                     <td className="min-w-[240px] px-4 py-4 align-top">
@@ -233,8 +270,8 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
                 {apps.length === 0 && (
                   <tr>
                     <td colSpan={4} className="px-4 py-10 text-center text-sm text-muted-foreground">
-                      {pageState.unassignedOnly && !pageState.query
-                        ? '티어를 정하지 않은 앱이 없습니다.'
+                      {pageState.tier === null && !pageState.query
+                        ? '검토 전인 앱이 없습니다.'
                         : '검색 조건에 맞는 앱이 없습니다.'}
                     </td>
                   </tr>

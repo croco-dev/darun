@@ -4,12 +4,20 @@ import { cn } from '@darun/ui';
 import { useLinkStatus } from 'next/link';
 
 /** Moves the underline to the pressed tab while the server renders the next tier list. */
-export function TierTabLabel({ label, isActive }: { label: string; isActive: boolean }) {
+export function TierTabLabel({ label, count, isActive }: { label: string; count?: number; isActive: boolean }) {
   const { pending } = useLinkStatus();
 
   return (
     <>
-      <span className={cn(pending && 'text-foreground')}>{label}</span>
+      <span className={cn(pending && 'text-foreground')}>
+        {label}
+        {count !== undefined && (
+          <>
+            {' '}
+            <span className="font-normal tabular-nums text-muted-foreground">{count}</span>
+          </>
+        )}
+      </span>
       <span
         aria-hidden="true"
         className={cn(

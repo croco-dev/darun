@@ -72,8 +72,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // 티어별 페이지
-  const tierPages = [1, 2, 3, 0].map(tier => ({
+  // The tierless tab is left out: it can be empty and hidden from the ranking.
+  const tierPages = [1, 2, 3].map(tier => ({
     url: `${siteUrl}?tier=${tier}`,
     lastModified: new Date(),
     changeFrequency: 'daily' as const,

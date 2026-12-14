@@ -54,6 +54,19 @@ async function selectLogout() {
   });
 }
 
+it('shows no sign-in or sign-up entry to a visitor who is not signed in', async () => {
+  await act(async () => root.render(<UserMenu user={null} isAdmin={false} />));
+  expect(container.innerHTML).toBe('');
+  expect(logout).not.toHaveBeenCalled();
+});
+
+it('keeps settings, the admin page and logout for a signed-in administrator', async () => {
+  await act(async () => root.render(<UserMenu user={user} isAdmin />));
+  await openMenu();
+  expect([...container.querySelectorAll('a')].map(link => link.getAttribute('href'))).toEqual(['/settings', '/admin']);
+  expect(button('로그아웃')).toBeDefined();
+});
+
 describe('account menu logout recovery', () => {
   it.each(['result', 'rejection'])(
     'shows a persistent closed-menu error after %s and guards a delayed retry',
@@ -134,12 +147,5 @@ describe('account menu logout recovery', () => {
       document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(menu().open).toBe(false);
-  });
-
-  it('keeps the signed-out login link without a logout action', async () => {
-    await act(async () => root.render(<UserMenu user={null} isAdmin={false} />));
-    expect(container.querySelector('a')?.getAttribute('href')).toBe('/auth/signin');
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(logout).not.toHaveBeenCalled();
   });
 });

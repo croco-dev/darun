@@ -2,7 +2,7 @@
 
 import { logout } from '@/app/login/actions';
 import { Button, cn, focusRingClassName, LogOut, Settings, ShieldCheck, X } from '@darun/ui';
-import { Link, usePathname } from '@darun/utils-router';
+import { Link } from '@darun/utils-router';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { useMemo, useRef, useState } from 'react';
 import { useDismissableDetails } from './use-dismissable-details';
@@ -23,8 +23,6 @@ export function UserMenu({ user, isAdmin }: UserMenuProps) {
   const logoutInFlight = useRef(false);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const closeMenu = useDismissableDetails(detailsRef);
-  const pathname = usePathname();
-  const isAuthPage = pathname.startsWith('/auth/');
 
   const userName = useMemo(() => user?.email?.split('@')[0] ?? '', [user?.email]);
   const initial = userName.slice(0, 1).toUpperCase() || 'D';
@@ -46,17 +44,8 @@ export function UserMenu({ user, isAdmin }: UserMenuProps) {
     }
   }
 
-  if (!user) {
-    if (isAuthPage) {
-      return null;
-    }
-
-    return (
-      <Button as={Link} href="/auth/signin" variant="contained" color="secondary" size="sm" className="min-h-10">
-        로그인
-      </Button>
-    );
-  }
+  // Signing in is only for administrators, who reach it from /admin; the public header offers no entry.
+  if (!user) return null;
 
   return (
     <div className="relative shrink-0">

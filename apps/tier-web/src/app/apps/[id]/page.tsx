@@ -1,12 +1,14 @@
 /** biome-ignore-all lint/security/noDangerouslySetInnerHtml: <explanation> */
 
 import { AppIcon } from '@/components/AppIcon';
+import { BackToListLink } from '@/components/BackToListLink';
+import { ExpandableText } from '@/components/ExpandableText';
 import { MemoCard } from '@/components/MemoCard';
 import { supabase } from '@/lib/supabase';
 import { getAppStoreUrl } from '@/utils/app-store';
 import { getHighResImage } from '@/utils/image';
-import { getTierLabel, TIER_CRITERIA_URL } from '@/utils/tier';
-import { Button, ChevronLeft, ContentArea, ExternalLink, focusRingClassName } from '@darun/ui';
+import { formatTierParam, getAppDetailTitle, getTierLabel, TIER_CRITERIA_URL, type TierValue } from '@/utils/tier';
+import { Button, Chip, type ChipColor, ContentArea, ExternalLink, focusRingClassName } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
@@ -18,7 +20,7 @@ interface AppDetail {
   name: string;
   description: string | null;
   iconUrl: string | null;
-  tier: number | null;
+  tier: TierValue;
   appStoreId: string;
 }
 
@@ -53,7 +55,7 @@ async function getAppDetail(id: string): Promise<AppDetail | null> {
         description: data.description,
         iconUrl: data.icon_url,
         appStoreId: data.app_store_id,
-        tier: data.tiers?.tier ?? 0,
+        tier: data.tiers?.tier ?? null,
       };
     }
 
@@ -66,6 +68,16 @@ async function getAppDetail(id: string): Promise<AppDetail | null> {
 
 export const revalidate = 3600;
 
+function getTierChipColor(tier: TierValue): ChipColor {
+  if (tier === null) return 'outlineGray';
+  return tier > 0 ? 'filledDark' : 'filledGray';
+}
+
+/** The list that holds apps with this tier: a ranking tab, or the pending filter of the full list. */
+function getTierListHref(tier: TierValue) {
+  return tier === null ? `/apps?tier=${formatTierParam(tier)}` : `/?tier=${tier}`;
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const app = await getAppDetail(id);
@@ -76,7 +88,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     };
   }
 
-  const title = `${app.name} - ${getTierLabel(app.tier)}`;
+  const title = getAppDetailTitle(app.name, app.tier);
   const description = app.description || `${app.name} 앱의 티어 랭킹 정보를 확인하세요.`;
 
   return {
@@ -133,8 +145,7 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
   };
 
   const tierLabel = getTierLabel(app.tier);
-  const secondaryLinkClassName = `inline-flex min-h-10 items-center gap-1 rounded-lg text-sm text-muted-foreground hover:text-foreground ${focusRingClassName}`;
-  const metaLinkClassName = `inline-flex min-h-10 items-center gap-1 rounded-md underline-offset-4 hover:text-foreground hover:underline ${focusRingClassName}`;
+  const metaLinkClassName = `inline-flex min-h-10 items-center gap-1 rounded-md text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline ${focusRingClassName}`;
 
   return (
     <>
@@ -146,39 +157,37 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
       />
       <ContentArea as="div" className="py-6 md:py-10">
         <div className="space-y-6">
-          <Link href="/apps" className={secondaryLinkClassName}>
-            <ChevronLeft className="size-4" aria-hidden="true" />앱 목록으로
-          </Link>
+          <BackToListLink appId={app.id} />
 
-          <article className="flex flex-col gap-5 border-b border-border pb-8 sm:flex-row sm:items-start">
+          <article className="flex flex-col gap-5 sm:flex-row sm:items-start">
             <AppIcon src={app.iconUrl ? getHighResImage(app.iconUrl) : null} name={app.name} alt={app.name} size="lg" />
 
             <div className="min-w-0 flex-1">
               <h1 className="break-words text-2xl font-bold leading-tight tracking-tight text-foreground [word-break:keep-all] sm:text-3xl">
                 {app.name}
               </h1>
-              <p className="mt-2 max-w-2xl text-base leading-relaxed text-muted-foreground [word-break:keep-all]">
-                {app.description || '설명이 아직 등록되지 않았습니다.'}
-              </p>
 
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-                {app.tier ? (
-                  <Link
-                    href={`/?tier=${app.tier}`}
-                    aria-label={`${tierLabel} 앱 목록 보기`}
-                    className={`${metaLinkClassName} font-semibold text-foreground`}
-                  >
+              <div className="mt-2 flex flex-wrap items-center gap-x-3">
+                <Link
+                  href={getTierListHref(app.tier)}
+                  aria-label={`${tierLabel} 앱 목록 보기`}
+                  className={`inline-flex min-h-10 items-center rounded-md ${focusRingClassName}`}
+                >
+                  <Chip color={getTierChipColor(app.tier)} className="text-sm">
                     {tierLabel}
-                  </Link>
-                ) : (
-                  <span className="font-semibold text-foreground">{tierLabel}</span>
-                )}
+                  </Chip>
+                </Link>
                 <a href={TIER_CRITERIA_URL} target="_blank" rel="noopener noreferrer" className={metaLinkClassName}>
                   티어는 어떻게 정하나요?
                   <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
-                <span>App Store ID {app.appStoreId}</span>
               </div>
+
+              <Suspense fallback={null}>
+                <MemoCard appId={app.id} />
+              </Suspense>
+
+              <ExpandableText className="mt-4 max-w-2xl" text={app.description || '설명이 아직 등록되지 않았습니다.'} />
 
               <Button
                 as="a"
@@ -192,10 +201,6 @@ export default async function AppDetailPage({ params }: { params: Promise<{ id: 
               </Button>
             </div>
           </article>
-
-          <Suspense fallback={null}>
-            <MemoCard appId={app.id} />
-          </Suspense>
         </div>
       </ContentArea>
     </>

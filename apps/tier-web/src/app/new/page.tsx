@@ -1,7 +1,12 @@
 import { AppCard } from '@/components/AppCard';
 import { supabase } from '@/lib/supabase';
 import { ContentArea, EmptyState, PageHeading } from '@darun/ui';
+import type { Metadata } from 'next';
 import type { AppListRow } from '../apps/app-list';
+
+export const metadata: Metadata = {
+  title: '새로운 앱',
+};
 
 export const revalidate = 0;
 
@@ -28,7 +33,7 @@ export default async function NewArrivalsPage() {
 
   if (error) {
     console.error('Error fetching apps:', error);
-    throw new Error('최근 추가된 앱을 불러오지 못했습니다. 다시 시도해 주세요.');
+    throw new Error('새로운 앱을 불러오지 못했습니다. 다시 시도해 주세요.');
   }
 
   const apps = (data ?? []).map(app => ({
@@ -36,17 +41,14 @@ export default async function NewArrivalsPage() {
     name: app.name,
     description: app.description,
     iconUrl: app.icon_url,
-    tier: app.tiers?.tier ?? 0,
+    tier: app.tiers?.tier ?? null,
     createdAt: app.created_at,
   }));
 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
       <section className="border-b border-border pb-6 md:pb-8">
-        <PageHeading
-          title="최근 추가된 앱"
-          subtitle={`가장 최근에 추가된 앱을 최대 ${NEW_ARRIVALS_LIMIT}개까지 추가된 순서대로 보여 줍니다.`}
-        />
+        <PageHeading title="새로운 앱" />
       </section>
 
       <section className="pt-6 md:pt-8">
@@ -62,6 +64,7 @@ export default async function NewArrivalsPage() {
                 description={app.description}
                 iconUrl={app.iconUrl}
                 tier={app.tier}
+                addedAt={app.createdAt}
               />
             ))}
           </div>

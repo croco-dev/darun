@@ -1,6 +1,7 @@
 'use client';
 
 import { deleteApp } from '@/app/admin/actions';
+import { Notice } from '@/components/Notice';
 import { Button, Dialog, Loader2, Trash2, useToast } from '@darun/ui';
 import { useId, useState } from 'react';
 
@@ -58,12 +59,9 @@ export function DeleteAppButton({ appId, appName }: DeleteAppButtonProps) {
             이 앱의 티어와 메모도 함께 삭제되며, 삭제한 뒤에는 되돌릴 수 없습니다.
           </p>
           {failed && (
-            <p
-              role="alert"
-              className="mt-3 rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2.5 text-sm text-destructive"
-            >
+            <Notice tone="error" className="mt-3">
               앱을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.
-            </p>
+            </Notice>
           )}
           <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button

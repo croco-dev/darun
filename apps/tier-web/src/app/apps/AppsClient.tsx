@@ -3,11 +3,12 @@
 import { AppCard } from '@/components/AppCard';
 import { inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
-import { Button, EmptyState, Loader2, PageHeading, Search } from '@darun/ui';
-import { useSearchParams } from '@darun/utils-router';
+import { formatTierParam, getTierLabel, RANKED_TIERS, type TierValue } from '@/utils/tier';
+import { Button, cn, EmptyState, focusRingClassName, Loader2, PageHeading, Search } from '@darun/ui';
+import { Link, useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { type AppListItem, type AppsCursor, appendNewApps, fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
-import { APPS_SEARCH_PARAM } from './search-param';
+import { APPS_SEARCH_PARAM, APPS_TIER_PARAM } from './search-param';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const SEARCH_FAILED_MESSAGE = '검색 결과를 불러오지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.';
@@ -16,7 +17,19 @@ const LOAD_MORE_ROOT_MARGIN = '320px 0px';
 
 const supabase = createClient();
 
+const TIER_FILTERS: ReadonlyArray<TierValue | undefined> = [undefined, ...RANKED_TIERS, null];
+
+export function buildAppsHref(searchTerm: string, tier: TierValue | undefined) {
+  const params = new URLSearchParams();
+  if (searchTerm) params.set(APPS_SEARCH_PARAM, searchTerm);
+  if (tier !== undefined) params.set(APPS_TIER_PARAM, formatTierParam(tier));
+  const query = params.toString();
+  return query ? `/apps?${query}` : '/apps';
+}
+
 interface AppsClientProps {
+  /** `undefined` lists every app; otherwise only apps with this tier value. */
+  tier?: TierValue;
   initialSearchTerm: string;
   initialApps: AppListItem[];
   initialTotalCount: number;
@@ -32,6 +45,7 @@ function readLocationSearchTerm() {
 }
 
 export default function AppsClient({
+  tier,
   initialSearchTerm,
   initialApps,
   initialTotalCount,
@@ -142,7 +156,7 @@ export default function AppsClient({
     const requestId = activeRequestIdRef.current;
     let isActive = true;
 
-    void fetchAppsPage(supabase, { searchTerm: requestedTerm })
+    void fetchAppsPage(supabase, { searchTerm: requestedTerm, tier })
       .then(nextPage => {
         if (!isActive || requestId !== activeRequestIdRef.current) {
           return;
@@ -175,7 +189,7 @@ export default function AppsClient({
     return () => {
       isActive = false;
     };
-  }, [requestedTerm, initialSnapshot, searchRetry]);
+  }, [requestedTerm, initialSnapshot, searchRetry, tier]);
 
   const loadMore = useCallback(async () => {
     if (isLoadingMoreRef.current || isRefreshing || !nextCursor || queryError) {
@@ -193,6 +207,7 @@ export default function AppsClient({
       const nextPage = await fetchAppsPage(supabase, {
         after: nextCursor,
         searchTerm: requestedTerm,
+        tier,
       });
 
       if (requestId !== activeRequestIdRef.current) {
@@ -215,7 +230,7 @@ export default function AppsClient({
         setIsLoadingMore(false);
       }
     }
-  }, [isRefreshing, nextCursor, queryError, requestedTerm]);
+  }, [isRefreshing, nextCursor, queryError, requestedTerm, tier]);
 
   useLayoutEffect(() => {
     const triggerElement = loadMoreTriggerRef.current;
@@ -251,7 +266,7 @@ export default function AppsClient({
   return (
     <div className="space-y-6 md:space-y-8">
       <section className="space-y-4 border-b border-border pb-6 md:pb-8">
-        <PageHeading title="모든 앱 보기" />
+        <PageHeading title="전체 앱" />
 
         <div className="relative max-w-xl">
           <Search
@@ -287,6 +302,26 @@ export default function AppsClient({
             className={`${inputClassName} pl-9`}
           />
         </div>
+
+        <nav aria-label="티어" className="-mx-1 flex flex-wrap gap-1">
+          {TIER_FILTERS.map(filter => {
+            const isActive = filter === tier;
+            return (
+              <Link
+                key={filter === undefined ? 'all' : formatTierParam(filter)}
+                href={buildAppsHref(requestedTerm, filter)}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'inline-flex min-h-10 items-center rounded-lg px-3 text-sm transition-colors motion-reduce:transition-none',
+                  focusRingClassName,
+                  isActive ? 'bg-muted font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {filter === undefined ? '전체' : getTierLabel(filter)}
+              </Link>
+            );
+          })}
+        </nav>
       </section>
 
       <section className="space-y-3">

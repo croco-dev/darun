@@ -2,11 +2,20 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import SignInPage from './signin/page';
+import { ForgotPasswordForm } from './forgot-password/ForgotPasswordForm';
+import { SignInForm } from './signin/SignInForm';
 import SignUpPage from './signup/page';
 
-const { login, signup } = vi.hoisted(() => ({ login: vi.fn(), signup: vi.fn() }));
-vi.mock('@/app/login/actions', () => ({ login, signup }));
+const { login, signup, requestPasswordReset } = vi.hoisted(() => ({
+  login: vi.fn(),
+  signup: vi.fn(),
+  requestPasswordReset: vi.fn(),
+}));
+vi.mock('@/app/login/actions', () => ({ login, signup, requestPasswordReset }));
+
+function SignInPage() {
+  return <SignInForm next="/admin?filter=all" />;
+}
 
 let container: HTMLDivElement;
 let root: Root;
@@ -91,4 +100,26 @@ it('가입 성공·기존 가입자 중립 안내와 비밀번호 초기화를 �
   expect(container.querySelector('[role="status"]')?.textContent).toBe(message);
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(input('password').value).toBe('');
+});
+
+it('로그인은 돌아갈 경로를 함께 보내고, 회원가입 대신 비밀번호 재설정으로 안내한다', async () => {
+  login.mockResolvedValue({ error: '인증 요청 실패' });
+  await act(async () => root.render(<SignInPage />));
+  await fill('email', 'reader@example.invalid');
+  await fill('password', 'fixture-password');
+  await submit();
+  expect(login.mock.calls[0][1].get('next')).toBe('/admin?filter=all');
+  const links = [...container.querySelectorAll('a')].map(link => link.getAttribute('href'));
+  expect(links).toEqual(['/auth/forgot-password']);
+});
+
+it('비밀번호 재설정 요청은 계정 존재를 드러내지 않는 안내를 보이고 이메일을 유지한다', async () => {
+  const message = '가입한 이메일이면 비밀번호 재설정 링크를 보냈습니다.';
+  requestPasswordReset.mockResolvedValue({ message });
+  await act(async () => root.render(<ForgotPasswordForm />));
+  await fill('email', 'reader@example.invalid');
+  await submit();
+  expect(requestPasswordReset.mock.calls[0][1].get('email')).toBe('reader@example.invalid');
+  expect(container.querySelector('[role="status"]')?.textContent).toBe(message);
+  expect(input('email').value).toBe('reader@example.invalid');
 });

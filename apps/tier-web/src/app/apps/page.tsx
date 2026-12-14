@@ -1,10 +1,11 @@
 import { supabase } from '@/lib/supabase';
+import { formatTierParam, parseTierParam } from '@/utils/tier';
 import { ContentArea } from '@darun/ui';
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
 import { fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
 import AppsClient from './AppsClient';
-import { APPS_SEARCH_PARAM } from './search-param';
+import { APPS_SEARCH_PARAM, APPS_TIER_PARAM } from './search-param';
 
 const getCatalogFirstPage = unstable_cache(() => fetchAppsPage(supabase), ['tier-apps-first-page'], {
   revalidate: 3600,
@@ -12,18 +13,21 @@ const getCatalogFirstPage = unstable_cache(() => fetchAppsPage(supabase), ['tier
 
 export const metadata: Metadata = {
   referrer: 'strict-origin',
-  title: '전체 앱 목록',
+  title: '전체 앱',
   description: '다른티어에 등록된 앱을 이름과 설명으로 검색하고 Liquid Glass 대응 분류를 확인하세요.',
   openGraph: {
-    title: '전체 앱 목록 - 다른티어',
+    title: '전체 앱 - 다른티어',
     description: '다른티어에 등록된 앱을 검색하고 티어별 분류를 확인하세요.',
   },
 };
 
 export default async function AllAppsPage({ searchParams }: PageProps<'/apps'>) {
-  const query = (await searchParams)[APPS_SEARCH_PARAM];
+  const params = await searchParams;
+  const query = params[APPS_SEARCH_PARAM];
   const searchTerm = normalizeAppsSearchTerm((Array.isArray(query) ? query[0] : query) ?? '');
-  const pageRequest = searchTerm ? fetchAppsPage(supabase, { searchTerm }) : getCatalogFirstPage();
+  const tier = parseTierParam(params[APPS_TIER_PARAM]);
+  const pageRequest =
+    searchTerm || tier !== undefined ? fetchAppsPage(supabase, { searchTerm, tier }) : getCatalogFirstPage();
   const firstPage = await pageRequest.catch((error: unknown) => {
     if (searchTerm) console.error('Error fetching searched apps');
     else console.error('Error fetching apps:', error);
@@ -33,6 +37,8 @@ export default async function AllAppsPage({ searchParams }: PageProps<'/apps'>) 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
       <AppsClient
+        key={tier === undefined ? 'all' : formatTierParam(tier)}
+        tier={tier}
         initialSearchTerm={searchTerm}
         initialApps={firstPage.apps}
         initialTotalCount={firstPage.totalCount ?? 0}

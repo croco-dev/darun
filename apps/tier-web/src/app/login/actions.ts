@@ -1,5 +1,6 @@
 'use server';
 
+import { getSafeRedirectPath } from '@/utils/auth-redirect';
 import { ensureUserProfile } from '@/utils/ensure-user-profile';
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
@@ -30,7 +31,32 @@ export async function login(prevState: ActionState, formData: FormData): Promise
   }
 
   revalidatePath('/', 'layout');
-  redirect('/');
+  redirect(getSafeRedirectPath(formData.get('next')));
+}
+
+const PASSWORD_RESET_DESTINATION = '/settings';
+
+export async function requestPasswordReset(prevState: ActionState, formData: FormData): Promise<ActionState> {
+  const email = formData.get('email');
+  if (typeof email !== 'string' || !email.trim()) {
+    return { error: '이메일을 입력해 주세요.' };
+  }
+
+  const supabase = await createClient();
+  const origin = (await headers()).get('origin') ?? process.env.NEXT_PUBLIC_SITE_URL ?? 'https://tier.darun.io';
+  // The existing callback exchanges the recovery code and then opens settings, where the password is changed.
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(PASSWORD_RESET_DESTINATION)}`,
+  });
+
+  if (error) {
+    return { error: '재설정 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.' };
+  }
+
+  // The same answer for unknown addresses keeps registered emails private.
+  return {
+    message: '가입한 이메일이면 비밀번호 재설정 링크를 보냈습니다. 메일의 링크는 이 브라우저에서 열어 주세요.',
+  };
 }
 
 export async function signup(prevState: ActionState, formData: FormData): Promise<ActionState> {
