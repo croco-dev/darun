@@ -269,7 +269,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       articleId,
     }));
     if (linksDirty && prerequisites.some(item => getMagazineLengthErrors({ slug: item.slug }).slug)) {
-      setError('보충 글 슬러그를 150자 이내로 입력해주세요.');
+      setError('보충 글 주소를 150자 이내로 입력해주세요.');
       return;
     }
     if (
@@ -277,7 +277,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       (prerequisites.some(item => !item.concept || !item.slug.trim() || item.slug === magazine.slug) ||
         new Set(prerequisites.map(item => item.concept)).size !== prerequisites.length)
     ) {
-      setError('개념을 중복 없이 입력하고 다른 공개 글의 슬러그를 적어주세요.');
+      setError('개념을 중복 없이 입력하고 다른 공개 글의 주소를 적어주세요.');
       return;
     }
     const series = seriesEnabled ? { name: seriesName, position: seriesPositionNumber } : null;
@@ -342,7 +342,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         cause.errors.some(item => item.extensions?.code === 'magazine/invalid-args')
       ) {
         setError(
-          '저장하지 못했습니다. 보충 글의 공개 상태와 슬러그를 확인하세요. 주소가 바뀌었다면 글을 다시 불러와 주세요.'
+          '저장하지 못했습니다. 보충 글의 공개 상태와 주소를 확인하세요. 주소가 바뀌었다면 글을 다시 불러와 주세요.'
         );
       } else setError('저장하지 못했습니다. 입력한 내용은 유지됩니다. 다시 시도해주세요.');
     } finally {
@@ -641,12 +641,12 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         <fieldset disabled={!!busy || conflict} className="grid min-w-0 gap-3">
           <legend className="text-sm font-medium">배경지식</legend>
           <p className="text-sm text-muted-foreground">
-            관리자 매거진 목록에서 보충할 공개 글을 찾고, 표시된 슬러그에서 맨 앞의 / 하나만 빼고 입력하세요.
+            관리자 매거진 목록에서 보충할 공개 글을 찾고, 표시된 주소에서 맨 앞의 / 하나만 빼고 입력하세요.
           </p>
           {values.prerequisites.map((item, index) => (
             <div key={index} className="grid min-w-0 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               {(['concept', 'slug'] as const).map(field => (
-                <AdminField key={field} label={field === 'concept' ? '개념' : '보충 글 슬러그'}>
+                <AdminField key={field} label={field === 'concept' ? '개념' : '보충 글 주소'}>
                   <AdminInput
                     maxLength={field === 'concept' ? 120 : undefined}
                     value={item[field]}

@@ -8,7 +8,7 @@ import { AllCompaniesList } from '../../features/companies/AllCompaniesList/AllC
 export default function CompanyListPage() {
   return (
     <PageShell
-      title="기업 목록"
+      title="회사"
       rightSide={
         <div className="flex gap-2">
           <CompanyListRefreshButton />
@@ -20,7 +20,7 @@ export default function CompanyListPage() {
             className="flex items-center gap-2"
           >
             <Plus size={16} />
-            기업 추가
+            회사 추가
           </Button>
         </div>
       }

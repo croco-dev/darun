@@ -30,7 +30,7 @@ export const NewCompanyForm = bind(
               {...form.getInputProps('type')}
             />
           </AdminField>
-          <AdminField label="개업일">
+          <AdminField label="설립일" optional>
             <AdminInput
               type="date"
               key={form.key('startAt')}
@@ -51,7 +51,7 @@ export const NewCompanyForm = bind(
         </AdminField>
         <AdminCheckbox
           id="startAtIsDisabled"
-          label="개업일 미상"
+          label="설립일 모름"
           checked={startAtIsDisabled}
           disabled={loading}
           onChange={event => handleToggleStartAtDisabled(event.currentTarget.checked)}

@@ -3,7 +3,7 @@ import { NewCompanyFormSection } from '../../../features/companies/NewCompanyFor
 
 export default function NewCompanyPage() {
   return (
-    <PageShell title="새로운 기업 추가" backHref="/companies">
+    <PageShell title="회사 추가" backHref="/companies">
       <NewCompanyFormSection />
     </PageShell>
   );

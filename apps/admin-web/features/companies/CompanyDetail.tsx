@@ -438,9 +438,9 @@ function CompanyCorrectionForm({
               )}
               <div className="grid gap-4 border-t border-border pt-4">
                 <p className="text-sm font-semibold text-foreground">
-                  정정 기록 <span className="font-normal text-muted-foreground">선택</span>
+                  수정 기록 <span className="font-normal text-muted-foreground">선택</span>
                 </p>
-                <AdminField label="정정 근거 URL (선택)">
+                <AdminField label="수정 근거 URL" optional>
                   <AdminInput
                     type="url"
                     maxLength={2048}
@@ -448,7 +448,7 @@ function CompanyCorrectionForm({
                     onChange={event => setReferenceUrl(event.target.value)}
                   />
                 </AdminField>
-                <AdminField label="정정 메모 (선택)">
+                <AdminField label="수정 메모" optional>
                   <AdminTextarea
                     maxLength={1000}
                     rows={2}
@@ -476,7 +476,7 @@ function CompanyCorrectionForm({
             )}
             {saved && (
               <p role="status" className="text-sm text-success">
-                회사 정보를 정정했습니다.
+                회사 정보를 수정했습니다.
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2">
@@ -497,7 +497,7 @@ function CompanyCorrectionForm({
                 color="primary"
                 disabled={!changed || loading || refreshing || needsReview || visibilityUnavailable}
               >
-                {loading ? '저장 중…' : '정정 저장'}
+                {loading ? '저장 중…' : '저장'}
               </Button>
             </div>
           </form>
@@ -620,10 +620,10 @@ function CompanyCorrectionHistory({
 
   return (
     <AdminPanel>
-      <AdminSectionHeader title="정정 이력" />
+      <AdminSectionHeader title="수정 이력" />
       <AdminSectionBody>
         {records.length === 0 ? (
-          <p className="text-sm text-muted-foreground">정정 이력이 없습니다.</p>
+          <p className="text-sm text-muted-foreground">수정 이력이 없습니다.</p>
         ) : (
           <ol className="divide-y divide-border" aria-busy={loading}>
             {records.map(correction => (
@@ -645,14 +645,14 @@ function CompanyCorrectionHistory({
                     target="_blank"
                     rel="noreferrer"
                   >
-                    정정 근거
+                    수정 근거
                   </a>
                 )}
               </li>
             ))}
           </ol>
         )}
-        {failedBeforeVersion !== undefined && !loading && <p role="alert">이전 정정 이력을 불러오지 못했습니다.</p>}
+        {failedBeforeVersion !== undefined && !loading && <p role="alert">이전 수정 이력을 불러오지 못했습니다.</p>}
         {beforeVersion !== undefined && (
           <Button
             variant="contained"
@@ -662,10 +662,10 @@ function CompanyCorrectionHistory({
             onClick={() => void loadOlder()}
           >
             {loading
-              ? '이전 정정 이력 불러오는 중'
+              ? '이전 수정 이력 불러오는 중'
               : failedBeforeVersion !== undefined
-                ? '이전 정정 이력 다시 불러오기'
-                : '이전 정정 이력 더 보기'}
+                ? '이전 수정 이력 다시 불러오기'
+                : '이전 수정 이력 더 보기'}
           </Button>
         )}
       </AdminSectionBody>

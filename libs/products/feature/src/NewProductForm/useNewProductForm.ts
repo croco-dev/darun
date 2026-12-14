@@ -141,7 +141,7 @@ export function useNewProductForm({ children }: NewProductFormProps) {
 
     if (!name || !slug || !summary || !values.file) {
       notifications.show({
-        message: '이름, 슬러그, 요약, 로고 이미지를 모두 입력해주세요.',
+        message: '이름, 주소, 요약, 로고 이미지를 모두 입력해주세요.',
         color: 'red',
       });
       return;

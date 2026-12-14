@@ -90,7 +90,7 @@ describe('Navbar Component', () => {
     }
     expect(screen.getByText('대시보드')).toBeDefined();
     expect(screen.getByText('서비스')).toBeDefined();
-    expect(screen.getByText('기업 관리')).toBeDefined();
+    expect(screen.getByText('회사')).toBeDefined();
     expect(screen.getByText('매거진')).toBeDefined();
     expect(screen.getByRole('link', { name: '화면 자료집' }).getAttribute('href')).toBe('/visual-guides');
     expect(screen.getByText('LLM 작업')).toBeDefined();
@@ -147,7 +147,7 @@ describe('AppShell 메뉴', () => {
 
     const toggle = screen.getByRole('button', { name: '메뉴' });
     const menu = screen.getByRole('navigation', { name: '관리자 사이드 메뉴' });
-    const destination = screen.getByRole('link', { name: '기업 관리' });
+    const destination = screen.getByRole('link', { name: '회사' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('aria-controls')).toBe(menu.id);
 

@@ -115,14 +115,14 @@ describe('Admin RSC Pages', () => {
   it('NewCompanyPage renders PageShell with backHref=/companies without client hooks', () => {
     const element = NewCompanyPage();
     expect(React.isValidElement(element)).toBe(true);
-    expect(element.props.title).toBe('새로운 기업 추가');
+    expect(element.props.title).toBe('회사 추가');
     expect(element.props.backHref).toBe('/companies');
   });
 
   it('CompanyListPage renders PageShell with title and Suspense boundary', () => {
     const element = CompanyListPage();
     expect(React.isValidElement(element)).toBe(true);
-    expect(element.props.title).toBe('기업 목록');
+    expect(element.props.title).toBe('회사');
   });
 
   it('ProductListPage renders PageShell with title and Suspense boundary', () => {

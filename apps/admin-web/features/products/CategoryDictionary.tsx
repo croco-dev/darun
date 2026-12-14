@@ -225,11 +225,11 @@ export function CategoryDictionary() {
                   variant="contained"
                   color="secondary"
                   size="sm"
-                  aria-label={`${entry.labelKo} 이름 정정`}
+                  aria-label={`${entry.labelKo} 이름 수정`}
                   disabled={busy || editing}
                   onClick={event => open(event.currentTarget, entry)}
                 >
-                  이름 정정
+                  이름 수정
                 </Button>
               </li>
             ))}
@@ -242,10 +242,10 @@ export function CategoryDictionary() {
         onClose={() => {
           if (!busy) setDraft(undefined);
         }}
-        title={draft?.entry ? '카테고리 이름 정정' : '새 카테고리'}
+        title={draft?.entry ? '카테고리 이름 수정' : '새 카테고리'}
       >
         {draft && (
-          <form onSubmit={save} aria-label={draft.entry ? '카테고리 이름 정정' : '새 카테고리'} className="space-y-4">
+          <form onSubmit={save} aria-label={draft.entry ? '카테고리 이름 수정' : '새 카테고리'} className="space-y-4">
             {draft.entry && (
               <div className="space-y-1 rounded-lg bg-muted px-3.5 py-2.5 text-xs text-muted-foreground break-words">
                 <p>

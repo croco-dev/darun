@@ -39,9 +39,9 @@ function validateDraft(values: FormValues) {
   const errors = getMagazineLengthErrors({ title, slug, summary: values.summary?.trim() });
   if (!title) errors.title = '글 제목을 입력해주세요.';
   if (!isValidMagazineSlug(slug)) {
-    errors.slug = '상세 주소로 사용할 수 없는 슬러그입니다. 제목이나 슬러그를 변경해주세요.';
+    errors.slug = '사용할 수 없는 주소입니다. 제목이나 주소를 바꿔 주세요.';
   } else if (/\s/.test(values.slug.trim())) {
-    errors.slug = '슬러그에는 공백(띄어쓰기)을 포함할 수 없습니다.';
+    errors.slug = '주소에는 공백(띄어쓰기)을 넣을 수 없습니다.';
   }
   return errors;
 }

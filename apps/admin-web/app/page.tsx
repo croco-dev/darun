@@ -27,7 +27,7 @@ async function getProductsCount(): Promise<number | null> {
 
 const shortcuts = [
   { href: '/products/new', label: '서비스 추가' },
-  { href: '/companies/new', label: '기업 추가' },
+  { href: '/companies/new', label: '회사 추가' },
   { href: '/magazines/create', label: '매거진 작성' },
   { href: '/visual-guides/new', label: '화면 자료집 작성' },
 ];
