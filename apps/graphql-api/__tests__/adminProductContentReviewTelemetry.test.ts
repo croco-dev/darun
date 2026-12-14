@@ -82,9 +82,9 @@ beforeAll(async () => {
     },
   } as ReorderProductScreenshots);
   const screenshotText = new ScreenshotVisibleTextResolver({
-    async update({ visibleText }) {
-      throw Object.assign(new Error(`Synthetic screenshot text write failure: ${visibleText}`), {
-        params: [visibleText],
+    async update({ visibleText, writingExamples }) {
+      throw Object.assign(new Error(`합성 문구 저장 실패: ${visibleText} ${writingExamples?.[0]?.excerpt}`), {
+        params: [visibleText, writingExamples],
       });
     },
   } as ManageScreenshotVisibleText);
@@ -1171,6 +1171,7 @@ it.each(['variables', 'inline'])('스크린샷 저장 오류에서 등록할 캡
 
 it('화면 문구 저장이 실패하면 전송한 텍스트를 진단 이벤트에서 가린다', async () => {
   const visibleText = `합성 화면 문구 ${randomUUID()}\n결제 안내`;
+  const excerpt = '합성 화면 문구';
   const body = {
     query: `mutation ScreenshotVisibleTextTelemetry($input: UpdateScreenshotVisibleTextInput!) {
       saved: updateScreenshotVisibleText(input: $input) { id }
@@ -1182,6 +1183,7 @@ it('화면 문구 저장이 실패하면 전송한 텍스트를 진단 이벤트
         expectedImageRevision: 1,
         expectedTextVersion: 0,
         visibleText,
+        writingExamples: [{ intent: 'DELETE_CONFIRMATION', excerpt }],
       },
     },
   };
@@ -1203,6 +1205,7 @@ it('화면 문구 저장이 실패하면 전송한 텍스트를 진단 이벤트
   const serialized = JSON.stringify(events[0]);
   expect(serialized).not.toContain(JSON.stringify(visibleText).slice(1, -1));
   expect(serialized).not.toContain(encodeURIComponent(visibleText));
+  expect(serialized).not.toContain(excerpt);
 });
 
 it.each(['필수 필드 누락', '숫자 입력'] as const)(

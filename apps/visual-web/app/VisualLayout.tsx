@@ -25,6 +25,7 @@ export function getRetainedNavHref(
     targetHref.startsWith('/collections/') ||
     targetHref === '/saves' ||
     targetHref === '/guides' ||
+    targetHref === '/writing-examples' ||
     targetHref === '/comparisons'
   ) {
     return targetHref;
@@ -181,7 +182,11 @@ function VisualHeader() {
               <Link
                 key={tab.href}
                 href={href}
-                prefetch={tab.href === '/guides' || tab.href === '/comparisons' ? false : undefined}
+                prefetch={
+                  tab.href === '/guides' || tab.href === '/writing-examples' || tab.href === '/comparisons'
+                    ? false
+                    : undefined
+                }
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   TAB_CLASS_NAME,

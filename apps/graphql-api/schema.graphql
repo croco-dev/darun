@@ -552,6 +552,7 @@ type AdminScreenshotVisibleText {
   imageUrl: String!
   textVersion: Int!
   visibleText: String
+  writingExamples: [ScreenshotWritingExample!]!
 }
 
 type AdminSearchSynonymDictionary {
@@ -1862,6 +1863,7 @@ type Query {
   visualScreenshotPatternExamples(screenshotId: String!): VisualScreenshotPatternExamples
   visualScreenshotSaveStatus(id: String!): VisualSaveStatusPayload!
   visualScreenshots(after: String, before: String, capturePeriod: VisualCapturePeriod, displayableOnly: Boolean, first: Int! = 24, includeRelaxations: Boolean, page: Int, platform: VisualPlatform, productSlug: String, query: String, screenLanguage: String, screenType: VisualScreenType, sort: VisualSort, uiElements: [VisualUiElement!]): VisualScreenshotConnection!
+  visualWritingExamples(after: String, intent: VisualWritingIntent!): VisualWritingExamplePage!
 }
 
 type RecentProductPage {
@@ -2102,6 +2104,11 @@ type ScreenshotImageReplacementReview {
   screenshot: Screenshot!
 }
 
+type ScreenshotWritingExample {
+  excerpt: String!
+  intent: VisualWritingIntent!
+}
+
 input SetAdminProductVisibilityInput {
   expectedRevision: String!
   productId: ID!
@@ -2300,6 +2307,7 @@ input UpdateScreenshotVisibleTextInput {
   id: ID!
   productId: ID!
   visibleText: String
+  writingExamples: [VisualWritingExampleInput!]
 }
 
 type UpvoteProductPayload {
@@ -2521,6 +2529,31 @@ enum VisualUiElement {
   TABLE
   TAB_BAR
   TOGGLE
+}
+
+type VisualWritingExample {
+  excerpt: String!
+  id: ID!
+  imageAlt: String!
+  productName: String!
+  screenshotId: ID!
+  screenshotTitle: String
+}
+
+input VisualWritingExampleInput {
+  excerpt: String!
+  intent: VisualWritingIntent!
+}
+
+type VisualWritingExamplePage {
+  next: String
+  nodes: [VisualWritingExample!]!
+}
+
+enum VisualWritingIntent {
+  DELETE_CONFIRMATION
+  PERMISSION_RATIONALE
+  RETRY_AFTER_FAILURE
 }
 
 input WorkExampleInput {
