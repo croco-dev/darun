@@ -58,6 +58,8 @@ class AdminHomeGoalResource {
 
 @InputType('HomeGoalResourceInput')
 class HomeGoalResourceInput {
+  @Field(() => ID, { nullable: true })
+  reference?: string | null;
   @Field(() => HomeDiscoveryGoal)
   goal: HomeDiscoveryGoal;
 
@@ -114,6 +116,8 @@ export class HomeGoalResourcesResolver {
     const saved = await this.resources.save({
       goal: input.goal,
       kind: input.kind,
+      reference:
+        input.reference == null ? undefined : normalizeLine(input.reference, 36, '자료 식별자를 확인해 주세요.'),
       slug: normalizeLine(input.slug, 150, '공개 상세 주소의 식별자를 확인해 주세요.'),
       reasonKo: normalizeLine(
         input.reasonKo,
@@ -137,7 +141,7 @@ export class HomeGoalResourcesResolver {
     @Arg('kind', () => HomeDiscoveryResourceKind) kind: HomeDiscoveryResourceKind,
     @Arg('reference', () => ID) reference: string
   ): Promise<boolean> {
-    if (!reference || reference.length > 80 || reference.includes('\0')) throw badInput('자료 식별자를 확인해 주세요.');
+    if (!reference || reference.length > 36 || reference.includes('\0')) throw badInput('자료 식별자를 확인해 주세요.');
     return this.resources.remove(goal, kind, reference);
   }
 }

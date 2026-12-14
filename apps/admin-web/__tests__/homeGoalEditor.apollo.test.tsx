@@ -75,7 +75,9 @@ it('공개되지 않은 자료의 저장 오류와 입력을 유지하고, 다�
         {
           request: {
             query: SaveHomeGoalResourceDocument,
-            variables: { input: { ...changeVariables, kind: 'MAGAZINE', slug: 'wiki-handbook' } },
+            variables: {
+              input: { ...changeVariables, kind: 'MAGAZINE', slug: 'wiki-handbook', reference: 'magazine-1' },
+            },
           },
           result: { data: { saveHomeGoalResource: updated } },
           delay: 0,

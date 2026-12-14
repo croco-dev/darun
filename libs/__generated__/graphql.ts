@@ -254,6 +254,7 @@ export type HomeGoalResourceInput = {
   kind: HomeDiscoveryResourceKind;
   reasonEn: string;
   reasonKo: string;
+  reference?: string | number | null | undefined;
   slug: string;
 };
 

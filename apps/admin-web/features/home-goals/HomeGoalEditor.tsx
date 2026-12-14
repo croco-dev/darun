@@ -67,7 +67,9 @@ const isGoal = (value: string): value is HomeDiscoveryGoal => Object.hasOwn(goal
 const isKind = (value: string): value is HomeDiscoveryResourceKind => Object.hasOwn(kindLabels, value);
 
 type Resource = AdminHomeGoalResourcesQuery['adminHomeGoalResources'][number];
-type Draft = Pick<Resource, 'kind' | 'slug' | 'reasonKo' | 'reasonEn'>;
+type Draft = Pick<Resource, 'kind' | 'slug' | 'reasonKo' | 'reasonEn'> & {
+  source?: Pick<Resource, 'kind' | 'slug' | 'reference'>;
+};
 const emptyDraft: Draft = { kind: 'SERVICE', slug: '', reasonKo: '', reasonEn: '' };
 
 type Action = 'save' | 'remove';
@@ -151,7 +153,8 @@ function GoalResources({
     setPending('save');
     setNotice(undefined);
     try {
-      await saveResource({ variables: { input: { goal, kind, slug, reasonKo, reasonEn } } });
+      const reference = draft.source?.kind === kind && draft.source.slug === slug ? draft.source.reference : undefined;
+      await saveResource({ variables: { input: { goal, kind, slug, reasonKo, reasonEn, reference } } });
       setDraft({ ...emptyDraft, kind });
       setNotice({ action: 'save', message: '자료를 저장했습니다.' });
       slugInput.current?.focus();
@@ -317,8 +320,8 @@ function GoalResources({
                         aria-label={`${kindLabels[resource.kind]} ${resource.slug} 편집`}
                         disabled={pending !== null}
                         onClick={() => {
-                          const { kind, slug, reasonKo, reasonEn } = resource;
-                          setDraft({ kind, slug, reasonKo, reasonEn });
+                          const { kind, slug, reference, reasonKo, reasonEn } = resource;
+                          setDraft({ kind, slug, reasonKo, reasonEn, source: { kind, slug, reference } });
                           setNotice(undefined);
                           reasonInput.current?.focus();
                         }}

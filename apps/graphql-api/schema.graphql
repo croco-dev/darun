@@ -993,6 +993,7 @@ input HomeGoalResourceInput {
   kind: HomeDiscoveryResourceKind!
   reasonEn: String!
   reasonKo: String!
+  reference: ID
   slug: String!
 }
 

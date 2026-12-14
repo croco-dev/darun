@@ -164,17 +164,46 @@ suite('목적별 자료의 GraphQL 편집과 공개 범위', () => {
     await sql`delete from magazines where id = 'wiki-article'`;
     await sql`insert into magazines (id, slug, title, background_image_url, author_id, published_at) values
       ('replacement-article', 'wiki-writing', '주소만 같은 다른 글', '', 'editor', '2026-01-01')`;
+    await sql`delete from visual_guides where slug = 'wiki-screens'`;
+    await sql`insert into visual_guides (slug, title, introduction, published) values
+      ('wiki-screens', '주소만 같은 새 자료집', '다른 내용입니다.', true)`;
+    await sql`insert into visual_guide_items (guide_slug, screenshot_id, image_revision, position, reason) values
+      ('wiki-screens', 'guide-shot', 2, 0, '새 안내입니다.')`;
     expect(await read()).toEqual({ publicHomeGoalResources: [] });
     expect(await data(readAdmin, { goal }, true)).toMatchObject({
-      adminHomeGoalResources: [
-        { reference: 'product-wiki' },
-        { reference: 'wiki-article' },
-        { reference: 'wiki-screens' },
-      ],
+      adminHomeGoalResources: [{ reference: 'product-wiki', slug: 'wiki-tool' }],
     });
 
     await sql`update products set visibility_paused = false, slug = 'renamed-wiki' where id = 'product-wiki'`;
     expect(await read()).toMatchObject({ publicHomeGoalResources: [{ kind: 'SERVICE', slug: 'renamed-wiki' }] });
+    expect(await data(readAdmin, { goal }, true)).toMatchObject({
+      adminHomeGoalResources: [{ reference: 'product-wiki', slug: 'renamed-wiki' }],
+    });
+  });
+
+  it('편집을 시작한 뒤 주소를 다른 상품이 가져가면 그 상품에 이유를 저장하지 않는다', async () => {
+    await save(service);
+    await sql`update products set slug = 'renamed-wiki' where id = 'product-wiki'`;
+    await sql`update products set slug = 'wiki-tool' where id = 'product-guide'`;
+    const result = await execute(saveResource, { input: { goal, ...service, reference: 'product-wiki' } }, true);
+    expect(result.errors).toMatchObject([{ extensions: { code: 'BAD_USER_INPUT' } }]);
+    expect(await read()).toMatchObject({ publicHomeGoalResources: [{ kind: 'SERVICE', slug: 'renamed-wiki' }] });
+    await data(
+      saveResource,
+      {
+        input: {
+          goal,
+          ...service,
+          slug: 'renamed-wiki',
+          reference: 'product-wiki',
+          reasonEn: 'Keep the wiki current.',
+        },
+      },
+      true
+    );
+    expect(await read(goal, 'en')).toMatchObject({
+      publicHomeGoalResources: [{ slug: 'renamed-wiki', reason: 'Keep the wiki current.' }],
+    });
   });
 
   it('비관리자 편집과 비공개 자료·잘못된 이유를 거절한다', async () => {

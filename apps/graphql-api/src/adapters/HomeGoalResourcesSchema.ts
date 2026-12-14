@@ -22,8 +22,7 @@ export const homeGoalResources = pgTable(
   {
     goal: homeDiscoveryGoal('goal').notNull(),
     kind: homeDiscoveryResourceKind('kind').notNull(),
-    reference: varchar('reference', { length: 80 }).notNull(),
-    slug: varchar('slug', { length: 150 }).notNull(),
+    reference: varchar('reference', { length: 36 }).notNull(),
     reasonKo: text('reason_ko').notNull(),
     reasonEn: text('reason_en').notNull(),
   },

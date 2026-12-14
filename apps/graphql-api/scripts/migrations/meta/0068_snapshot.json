@@ -1,5 +1,5 @@
 {
-  "id": "390712cd-f139-43d5-9580-2e6615ab1f05",
+  "id": "771508a7-aa58-43f4-96b1-1b25b1cdd81a",
   "prevId": "077adcfa-77a4-4279-89c7-f4803490968a",
   "version": "7",
   "dialect": "postgresql",
@@ -22,13 +22,7 @@
         },
         "reference": {
           "name": "reference",
-          "type": "varchar(80)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "slug": {
-          "name": "slug",
-          "type": "varchar(150)",
+          "type": "varchar(36)",
           "primaryKey": false,
           "notNull": true
         },
@@ -4212,6 +4206,13 @@
           "primaryKey": true,
           "notNull": true
         },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
         "title": {
           "name": "title",
           "type": "varchar(120)",
@@ -4256,7 +4257,15 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "visual_guides_id_unique": {
+          "name": "visual_guides_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "visual_guides_title_check": {

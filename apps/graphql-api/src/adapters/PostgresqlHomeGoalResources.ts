@@ -9,19 +9,24 @@ import { publicProduct } from '../../../../libs/products/datasource/src/reposito
 import { HomeDiscoveryResourceKind, homeGoalResources, type HomeDiscoveryGoal } from './HomeGoalResourcesSchema';
 
 const publicMagazine = isNotNull(magazines.publishedAt);
-type Selection = Omit<typeof homeGoalResources.$inferInsert, 'reference'>;
+const sourceSlug = sql<string>`coalesce(${products.slug}, ${magazines.slug}, ${visualGuides.slug})`;
+const sourceTitle = sql<string>`coalesce(${products.name}, ${magazines.title}, ${visualGuides.title})`;
+const guideReference = sql<string>`${visualGuides.id}::text`;
+type Selection = Omit<typeof homeGoalResources.$inferInsert, 'reference'> & { slug: string; reference?: string };
 
 @Service()
 export class PostgresqlHomeGoalResources {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
 
-  async listPublic(goal: HomeDiscoveryGoal, locale: 'ko' | 'en') {
-    const resources = await this.db
+  private list(goal: HomeDiscoveryGoal, onlyPublic: boolean) {
+    return this.db
       .select({
         kind: homeGoalResources.kind,
-        slug: sql<string | null>`coalesce(${products.slug}, ${magazines.slug}, ${visualGuides.slug})`,
-        title: sql<string | null>`coalesce(${products.name}, ${magazines.title}, ${visualGuides.title})`,
-        reason: locale === 'en' ? homeGoalResources.reasonEn : homeGoalResources.reasonKo,
+        reference: homeGoalResources.reference,
+        slug: sourceSlug,
+        title: sourceTitle,
+        reasonKo: homeGoalResources.reasonKo,
+        reasonEn: homeGoalResources.reasonEn,
       })
       .from(homeGoalResources)
       .leftJoin(
@@ -29,7 +34,7 @@ export class PostgresqlHomeGoalResources {
         and(
           eq(homeGoalResources.kind, HomeDiscoveryResourceKind.SERVICE),
           eq(homeGoalResources.reference, products.id),
-          publicProduct
+          onlyPublic ? publicProduct : undefined
         )
       )
       .leftJoin(
@@ -37,45 +42,46 @@ export class PostgresqlHomeGoalResources {
         and(
           eq(homeGoalResources.kind, HomeDiscoveryResourceKind.MAGAZINE),
           eq(homeGoalResources.reference, magazines.id),
-          publicMagazine
+          onlyPublic ? publicMagazine : undefined
         )
       )
       .leftJoin(
         visualGuides,
         and(
           eq(homeGoalResources.kind, HomeDiscoveryResourceKind.VISUAL_GUIDE),
-          eq(homeGoalResources.reference, visualGuides.slug),
-          isPublicVisualGuide(this.db)
+          eq(homeGoalResources.reference, guideReference),
+          onlyPublic ? isPublicVisualGuide(this.db) : undefined
         )
       )
-      .where(eq(homeGoalResources.goal, goal))
-      .orderBy(asc(homeGoalResources.kind), asc(homeGoalResources.reference));
-    return resources.flatMap(({ kind, slug, title, reason }) =>
-      slug === null || title === null ? [] : [{ kind, slug, title, reason }]
-    );
+      .where(and(eq(homeGoalResources.goal, goal), isNotNull(sourceSlug)))
+      .orderBy(asc(homeGoalResources.kind), asc(sourceSlug));
+  }
+
+  async listPublic(goal: HomeDiscoveryGoal, locale: 'ko' | 'en') {
+    return (await this.list(goal, true)).map(({ kind, slug, title, reasonKo, reasonEn }) => ({
+      kind,
+      slug,
+      title,
+      reason: locale === 'en' ? reasonEn : reasonKo,
+    }));
   }
 
   listAdmin(goal: HomeDiscoveryGoal) {
-    return this.db
-      .select()
-      .from(homeGoalResources)
-      .where(eq(homeGoalResources.goal, goal))
-      .orderBy(asc(homeGoalResources.kind), asc(homeGoalResources.reference));
+    return this.list(goal, false);
   }
 
-  async save(selection: Selection) {
-    const { kind, slug, reasonKo, reasonEn } = selection;
+  async save({ goal, kind, slug, reference, reasonKo, reasonEn }: Selection) {
     const [source] = await this.findPublicReference(kind, slug);
-    if (!source) return null;
+    if (!source || (reference !== undefined && reference !== source.reference)) return null;
     const [resource] = await this.db
       .insert(homeGoalResources)
-      .values({ ...selection, reference: source.reference })
+      .values({ goal, kind, reference: source.reference, reasonKo, reasonEn })
       .onConflictDoUpdate({
         target: [homeGoalResources.goal, homeGoalResources.kind, homeGoalResources.reference],
-        set: { slug, reasonKo, reasonEn },
+        set: { reasonKo, reasonEn },
       })
       .returning();
-    return resource!;
+    return resource ? { ...resource, slug } : null;
   }
 
   private findPublicReference(kind: HomeDiscoveryResourceKind, slug: string) {
@@ -92,7 +98,7 @@ export class PostgresqlHomeGoalResources {
           .where(and(eq(magazines.slug, slug), publicMagazine));
       case HomeDiscoveryResourceKind.VISUAL_GUIDE:
         return this.db
-          .select({ reference: visualGuides.slug })
+          .select({ reference: visualGuides.id })
           .from(visualGuides)
           .where(and(eq(visualGuides.slug, slug), isPublicVisualGuide(this.db)));
     }
