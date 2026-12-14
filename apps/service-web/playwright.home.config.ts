@@ -10,6 +10,7 @@ export default defineConfig({
     'action-discovery.spec.ts',
     'feature-discovery.spec.ts',
     'search-match-view.spec.ts',
+    'work-examples.spec.ts',
   ],
   outputDir: process.env.HOME_EVIDENCE_DIR ?? './test-results/home-product-count',
 });

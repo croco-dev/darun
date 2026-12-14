@@ -1,6 +1,7 @@
 import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
+import { publicWorkExamples } from './work-examples-fixture';
 
 const screenshots = Array.from({ length: 3 }, (_, index) => ({
   __typename: 'Screenshot',
@@ -62,6 +63,9 @@ const homeScenarios = [
   'features-empty',
   'features-unavailable',
   'features-ended',
+  'work-examples-trello-hidden',
+  'work-examples-tools-hidden',
+  'work-examples-unavailable',
 ] as const;
 let homeScenario: (typeof homeScenarios)[number] | 'count-error' = 'count-positive';
 const heldProductCounts = new Set<ServerResponse>();
@@ -304,6 +308,20 @@ createServer((request, response) => {
   request.on('end', async () => {
     const { operationName, query, variables } = body ? JSON.parse(body) : {};
     response.setHeader('Content-Type', 'application/json');
+    if (operationName === 'PublicWorkExamplesOnDiscovery') {
+      if (homeScenario === 'work-examples-unavailable') {
+        response.end(JSON.stringify({ errors: [{ message: 'Fixture examples unavailable' }] }));
+        return;
+      }
+      const examples = publicWorkExamples.filter(
+        example =>
+          example.kind === variables?.kind &&
+          homeScenario !== 'work-examples-tools-hidden' &&
+          (homeScenario !== 'work-examples-trello-hidden' || example.productSlug !== 'trello')
+      );
+      response.end(JSON.stringify({ data: { publicWorkExamples: examples } }));
+      return;
+    }
     if (operationName === 'ProductRelatedMagazines') {
       response.end(
         JSON.stringify({
@@ -701,6 +719,15 @@ createServer((request, response) => {
           },
         })
       );
+      return;
+    }
+    if (variables?.slug === 'github' || variables?.slug === 'trello') {
+      const slug = variables.slug;
+      const hidden =
+        homeScenario === 'work-examples-tools-hidden' ||
+        (homeScenario === 'work-examples-trello-hidden' && slug === 'trello');
+      const product = { ...nativeTouchProduct, id: slug, slug, name: slug === 'github' ? 'GitHub' : 'Trello' };
+      response.end(JSON.stringify({ data: { productBySlug: hidden ? null : product } }));
       return;
     }
     const selectedProduct = getFixtureProduct(variables?.slug);
