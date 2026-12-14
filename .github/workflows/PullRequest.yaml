@@ -138,6 +138,7 @@ jobs:
             -c 'CREATE DATABASE darun_alternative_integrity' \
             -c 'CREATE DATABASE darun_detail_freshness' \
             -c 'CREATE DATABASE darun_product_link_checks' \
+            -c 'CREATE DATABASE darun_product_file_formats' \
             -c 'CREATE DATABASE darun_magazine_pagination' \
             -c 'CREATE DATABASE darun_category_backfill' \
             -c 'CREATE DATABASE darun_flow_detail' \
@@ -212,6 +213,11 @@ jobs:
           PRODUCT_LINK_CHECKS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_product_link_checks
           REQUIRED_POSTGRES_GROUP: link-checks
         run: pnpm --filter graphql-api exec vitest run __tests__/adminProductLinkChecks.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
+      - name: Verify product file format evidence and public discovery
+        env:
+          PRODUCT_FILE_FORMATS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_product_file_formats
+          REQUIRED_POSTGRES_GROUP: file-formats
+        run: pnpm --filter graphql-api exec vitest run __tests__/productFileFormats.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify product feature screenshot references
         env:
           FEATURE_SCREENSHOT_REFS_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_feature_screenshot_refs

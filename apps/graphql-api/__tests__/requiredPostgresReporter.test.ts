@@ -21,6 +21,7 @@ const urls = {
   ALTERNATIVE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_alternative_integrity',
   PRODUCT_DETAIL_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_detail_freshness',
   PRODUCT_LINK_CHECKS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_product_link_checks',
+  PRODUCT_FILE_FORMATS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_product_file_formats',
   ADMIN_JOB_HISTORY_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_job_history',
   COMPANY_CORRECTION_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_company_corrections',
   PRODUCT_CONTENT_REVIEW_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_product_reviews',
@@ -42,6 +43,7 @@ const urls = {
 };
 const groups = {
   'link-checks': ['__tests__/adminProductLinkChecks.pg.test.ts'],
+  'file-formats': ['__tests__/productFileFormats.pg.test.ts'],
   magazines: ['__tests__/magazinePagination.pg.test.ts'],
   'work-examples': ['__tests__/workExamples.pg.test.ts'],
   'category-backfill': ['__tests__/seedCategories.pg.test.ts'],

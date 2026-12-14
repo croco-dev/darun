@@ -525,6 +525,33 @@ createServer((request, response) => {
       response.end(JSON.stringify({ data: { productActionLinks: page } }));
       return;
     }
+    if (operationName === 'FileFormatDiscovery') {
+      const extension = String(variables.extension).replace(/^\./, '').toLowerCase();
+      if (extension === 'unavailable') {
+        response.end(JSON.stringify({ errors: [{ message: 'File format directory unavailable' }] }));
+        return;
+      }
+      const products = [
+        { id: 'viewer', slug: 'viewer', name: 'Draft Viewer', sourceUrl: 'https://example.com/docs/view' },
+        { id: 'editor', slug: 'figma-e2e', name: 'Draft Editor', sourceUrl: 'https://example.com/docs/edit' },
+        { id: 'exporter', slug: 'exporter', name: 'Draft Exporter', sourceUrl: 'https://example.com/docs/export' },
+      ];
+      const index = ['VIEW', 'EDIT', 'EXPORT'].indexOf(variables.action);
+      const formatKnown = extension === 'svg' || extension === 'pdf';
+      response.end(
+        JSON.stringify({
+          data: {
+            productsByFileFormat: {
+              formatKnown,
+              products: extension === 'svg' && index >= 0 ? [products[index]] : [],
+              nextAfter: null,
+            },
+          },
+        })
+      );
+      return;
+    }
+
     if (operationName === 'FeatureCriteriaOnDiscovery') {
       if (homeScenario === 'features-unavailable') {
         response.end(JSON.stringify({ errors: [{ message: 'Fixture criteria unavailable' }] }));
