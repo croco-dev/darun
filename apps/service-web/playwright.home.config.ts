@@ -9,6 +9,7 @@ export default defineConfig({
     'resume-discovery.spec.ts',
     'action-discovery.spec.ts',
     'feature-discovery.spec.ts',
+    'file-format-discovery.spec.ts',
     'search-match-view.spec.ts',
     'work-examples.spec.ts',
   ],
