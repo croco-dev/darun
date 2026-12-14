@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import React, { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { createRoot, hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProductUserAction } from './ProductUserAction';
 
@@ -57,8 +58,18 @@ const productLinks = vi.hoisted(() => ({
     error: undefined as Error | undefined,
     refetch: () => Promise.resolve(),
   },
+  /** While set, reading the links suspends, as a fresh client query does during hydration. */
+  pending: null as Promise<void> | null,
 }));
-vi.mock('../ProductLinks/useProductLinks', () => ({ useProductLinks: () => productLinks.current }));
+vi.mock('../ProductLinks/useProductLinks', async () => {
+  const { use } = await import('react');
+  return {
+    useProductLinks: () => {
+      if (productLinks.pending) use(productLinks.pending);
+      return productLinks.current;
+    },
+  };
+});
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: { label?: string }) => {
@@ -283,6 +294,36 @@ describe('product hero actions', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(panel.hidden).toBe(true);
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('keeps the server-rendered more button that has focus while the links load and the vote count changes', async () => {
+    const page = document.createElement('div');
+    document.body.appendChild(page);
+    page.innerHTML = renderToString(<ProductUserAction.ViewComponent {...viewProps} />);
+    const serverTrigger = page.querySelector<HTMLButtonElement>('button[aria-label="more"]')!;
+    serverTrigger.focus();
+    const linksLoaded = Promise.withResolvers<void>();
+    productLinks.pending = linksLoaded.promise;
+    let hydrated: Root | undefined;
+    try {
+      await act(async () => {
+        hydrated = hydrateRoot(page, <ProductUserAction.ViewComponent {...viewProps} />);
+      });
+      await act(async () => hydrated?.render(<ProductUserAction.ViewComponent {...viewProps} voteCount={11} />));
+
+      expect(page.querySelector('button[aria-label="more"]')).toBe(serverTrigger);
+      expect(document.activeElement).toBe(serverTrigger);
+
+      productLinks.pending = null;
+      await act(async () => linksLoaded.resolve());
+
+      expect(page.querySelector('button[aria-label="more"]')).toBe(serverTrigger);
+      act(() => serverTrigger.click());
+      expect(serverTrigger.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      productLinks.pending = null;
+      act(() => hydrated?.unmount());
+    }
   });
 
   it('closes the more menu when focus moves out of it', () => {

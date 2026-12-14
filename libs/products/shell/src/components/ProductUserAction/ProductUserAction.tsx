@@ -3,7 +3,7 @@
 import { AlertCircle, Button, Heart, useToast } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CompareButton } from '../CompareButton';
 import { ProductLinkActions } from '../ProductLinks';
 import { ProductSectionLoading } from '../ProductSectionContent';
@@ -66,6 +66,11 @@ export const ProductUserAction = bind(
       setCopyStatus('idle');
       addToast(t('copySuccess'), 'success');
     };
+    const latestCopyLink = useRef(handleCopyLink);
+    useEffect(() => {
+      latestCopyLink.current = handleCopyLink;
+    });
+    const copyLink = useCallback(() => void latestCopyLink.current(), []);
 
     return (
       <div className="flex flex-col gap-2 sm:items-end">
@@ -77,15 +82,7 @@ export const ProductUserAction = bind(
             aria-label={tDetail('links')}
             className="order-last flex min-w-0 gap-2 focus:outline-none has-[[data-hero-primary]]:order-first has-[[data-hero-primary]]:basis-full has-[[role=alert]]:basis-full has-[[role=alert]]:flex-wrap sm:order-last sm:has-[[data-hero-primary]]:order-last sm:has-[[data-hero-primary]]:basis-auto"
           >
-            <Suspense
-              fallback={
-                <div data-hero-primary="" className="flex-1">
-                  <ProductSectionLoading kind="links" />
-                </div>
-              }
-            >
-              <ProductLinkActions slug={slug} onCopyLink={handleCopyLink} />
-            </Suspense>
+            <ProductLinksSlot slug={slug} onCopyLink={copyLink} />
           </div>
           <CompareButton slug={slug} source="direct" className="min-w-0 flex-1 sm:flex-none" />
           <Button
@@ -138,3 +135,26 @@ export const ProductUserAction = bind(
     );
   }
 );
+
+// The links load on their own after the rest of the hero. Until their server markup is hydrated, any new
+// props make React drop that markup and mount the links again, which replaces a menu button someone may
+// already have focused. Vote and compare updates re-render the hero, so this slot takes only stable props.
+const ProductLinksSlot = memo(function ProductLinksSlot({
+  slug,
+  onCopyLink,
+}: {
+  slug: string;
+  onCopyLink: () => void;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div data-hero-primary="" className="flex-1">
+          <ProductSectionLoading kind="links" />
+        </div>
+      }
+    >
+      <ProductLinkActions slug={slug} onCopyLink={onCopyLink} />
+    </Suspense>
+  );
+});
