@@ -83,6 +83,35 @@
     "selectedCount": "{count}/2 services selected",
     "compare": "Compare two services"
   },
+  "HomeGoals": {
+    "title": "Explore by goal",
+    "intro": "Our editors picked tools, articles, and interface examples to help you get started.",
+    "goals": {
+      "team-wiki": "Build a team wiki",
+      "project-planning": "Plan a project",
+      "customer-support": "Organize customer support"
+    },
+    "kind": {
+      "SERVICE": {
+        "title": "Services",
+        "description": "See what each tool can do and how it might fit your work."
+      },
+      "MAGAZINE": {
+        "title": "Magazine",
+        "description": "Read how others approach this work and put their tools to use."
+      },
+      "VISUAL_GUIDE": {
+        "title": "Visual guides",
+        "description": "See how real interfaces support this kind of work."
+      }
+    },
+    "loading": "Loading recommendations…",
+    "failed": "Could not load the recommendations.",
+    "retry": "Try again",
+    "retrying": "Trying again…",
+    "empty": "There are no public recommendations for this goal yet.",
+    "emptyKind": "There are no recommendations of this type right now."
+  },
   "WorkExamples": {
     "title": "Finished work examples",
     "intro": "Choose what you want to make, see real examples, and find out which tools were used to create them.",

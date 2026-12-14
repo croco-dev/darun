@@ -477,6 +477,13 @@
       "when": 1797249828000,
       "tag": "0067_screenshot_writing_examples",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797255473745,
+      "tag": "0068_home_goal_resources",
+      "breakpoints": true
     }
   ]
 }

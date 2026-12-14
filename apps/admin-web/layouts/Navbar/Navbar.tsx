@@ -35,6 +35,7 @@ export const navGroups: ReadonlyArray<{ label: string | null; items: readonly Na
       { link: '/categories', label: '카테고리', icon: Layers },
       { link: '/magazines', label: '매거진', icon: Newspaper },
       { link: '/visual-guides', label: '화면 자료집', icon: BookOpen },
+      { link: '/home-goals', label: '홈 목적별 자료', icon: Home },
     ],
   },
   {
@@ -53,8 +54,6 @@ export const navGroups: ReadonlyArray<{ label: string | null; items: readonly Na
     ],
   },
 ];
-
-export const navItems = navGroups.flatMap(group => group.items);
 
 export function isNavItemActive(pathname: string | null | undefined, itemLink: string): boolean {
   if (!pathname) {

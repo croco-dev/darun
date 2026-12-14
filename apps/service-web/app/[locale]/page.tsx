@@ -21,6 +21,7 @@ import { JsonLd } from '../../lib/seo/json-ld';
 import { buildHomePageMetadata, getSiteName } from '../../lib/seo/metadata';
 import { normalizeLocale } from '../../lib/seo/url';
 import { getClient } from '../getServerClient';
+import { GoalNavigation } from './goals/GoalNavigation';
 
 const productsCountQuery = gql`
   query ProductsCountOnHomePage {
@@ -114,12 +115,13 @@ export default async function HomePage({ params }: HomePageProps) {
   const { locale } = await params;
   const currentLocale = normalizeLocale(locale);
   const isKo = currentLocale === 'ko';
-  const [t, actions, featureDiscovery, workExamples, fileFormats] = await Promise.all([
+  const [t, actions, featureDiscovery, workExamples, fileFormats, homeGoals] = await Promise.all([
     getTranslations({ locale: currentLocale, namespace: 'Main.hero' }),
     getTranslations({ locale: currentLocale, namespace: 'ActionDiscovery' }),
     getTranslations({ locale: currentLocale, namespace: 'FeatureDiscovery' }),
     getTranslations({ locale: currentLocale, namespace: 'WorkExamples' }),
     getTranslations({ locale: currentLocale, namespace: 'FileFormats' }),
+    getTranslations({ locale: currentLocale, namespace: 'HomeGoals' }),
   ]);
   const fallbackHeadline = t('headlineWithoutCount');
 
@@ -134,6 +136,12 @@ export default async function HomePage({ params }: HomePageProps) {
             </Suspense>
           }
         />
+        <SectionWrapper background="white" spacing="sm">
+          <div className="flex flex-col gap-3">
+            <SectionHeader title={homeGoals('title')} />
+            <GoalNavigation />
+          </div>
+        </SectionWrapper>
         <Suspense fallback={<CategoryNavigationSkeleton />}>
           <CategoryNavigationSection />
         </Suspense>

@@ -12,6 +12,7 @@ export default defineConfig({
     'file-format-discovery.spec.ts',
     'search-match-view.spec.ts',
     'work-examples.spec.ts',
+    'home-goals.spec.ts',
   ],
   outputDir: process.env.HOME_EVIDENCE_DIR ?? './test-results/home-product-count',
 });

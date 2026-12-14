@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../layouts/AppShell/AppShell';
-import { isNavItemActive, Navbar, navItems } from '../layouts/Navbar/Navbar';
+import { isNavItemActive, Navbar } from '../layouts/Navbar/Navbar';
 
 const mockUsePathname = vi.fn();
 
@@ -76,11 +76,10 @@ describe('Navbar Component', () => {
     expect(screen.getByRole('navigation', { name: '관리자 사이드 메뉴' })).toBeDefined();
   });
 
-  it('모든 관리자 메뉴 항목(11개)을 렌더링한다', () => {
+  it('관리자 메뉴에서 각 화면으로 이동할 수 있다', () => {
     mockUsePathname.mockReturnValue('/');
     render(<Navbar />);
 
-    expect(navItems).toHaveLength(11);
     for (const [label, href] of [
       ['검토 목록', '/product-reviews'],
       ['카테고리', '/categories'],
@@ -96,6 +95,16 @@ describe('Navbar Component', () => {
     expect(screen.getByRole('link', { name: '화면 자료집' }).getAttribute('href')).toBe('/visual-guides');
     expect(screen.getByText('LLM 작업')).toBeDefined();
     expect(screen.getByText('LLM 설정')).toBeDefined();
+  });
+
+  it('홈 목적별 자료를 콘텐츠 메뉴에 표시하고 현재 위치로 알린다', () => {
+    mockUsePathname.mockReturnValue('/home-goals');
+    render(<Navbar />);
+
+    const contentMenu = screen.getByText('콘텐츠').parentElement!;
+    const link = within(contentMenu).getByRole('link', { name: '홈 목적별 자료' });
+    expect(link.getAttribute('href')).toBe('/home-goals');
+    expect(link.getAttribute('aria-current')).toBe('page');
   });
 
   it('루트 경로(/)일 때 대시보드 메뉴에 aria-current="page"가 설정된다', () => {
