@@ -279,7 +279,7 @@ test('retains the current comparison while candidate lookup is pending and unava
   await page.goto('/en/compare/legacy-compare/linked-editor', { waitUntil: 'commit' });
   const unavailable = page
     .getByRole('alert')
-    .filter({ hasText: 'Could not load the official sites and other services to switch to.' });
+    .filter({ hasText: 'Could not load the official sites, listed features, and other services to switch to.' });
   const columns = page.getByRole('columnheader');
   await expect(columns).toHaveCount(2);
   await expect(columns.nth(0)).toHaveAccessibleName(productNames[1]);

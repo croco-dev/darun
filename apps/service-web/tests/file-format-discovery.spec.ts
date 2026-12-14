@@ -62,7 +62,7 @@ test('확인되지 않은 형식과 동작, 조회 실패를 구분하고 영어
   await expect(page.getByText('Support for this file format has not been verified yet.')).toBeVisible();
   await page.getByLabel('File extension').fill('unavailable');
   await page.getByRole('button', { name: 'Find services' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Could not load the file format results.' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load the file format results.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   expect(errors).toEqual([]);
 });

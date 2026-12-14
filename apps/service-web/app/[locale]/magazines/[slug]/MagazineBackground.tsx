@@ -1,3 +1,4 @@
+import { cn, focusRingClassName } from '@darun/ui';
 import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
@@ -46,12 +47,15 @@ export async function MagazineBackground({
   return (
     <aside
       id="background-reading"
-      className="grid min-w-0 gap-3 rounded-card border border-dark-150 p-4 text-dark-900 [overflow-wrap:anywhere]"
+      className="grid min-w-0 gap-3 rounded-card border border-border p-4 text-foreground [overflow-wrap:anywhere]"
     >
       {back && origin && (
         <Link
           href={magazineArticlePath(origin) + '#background-reading'}
-          className="font-medium underline underline-offset-4"
+          className={cn(
+            focusRingClassName,
+            'inline-flex min-h-10 items-center rounded-sm font-medium underline underline-offset-4 pointer-fine:min-h-0'
+          )}
         >
           {t('returnToArticle')} · {back.title}
         </Link>
@@ -63,7 +67,10 @@ export async function MagazineBackground({
             {links.map(item => (
               <li key={item.concept}>
                 <Link
-                  className="block py-1 underline underline-offset-4"
+                  className={cn(
+                    focusRingClassName,
+                    'flex min-h-10 items-center rounded-sm py-1 underline underline-offset-4 pointer-fine:min-h-0'
+                  )}
                   href={magazineArticlePath(item.slug) + '?fromArticle=' + encodeURIComponent(slug)}
                 >
                   {item.concept} · {item.title}

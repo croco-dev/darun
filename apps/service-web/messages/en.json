@@ -450,7 +450,7 @@
       "officialLabel": "{name} official site (opens in a new tab)",
       "switch": "Switch to another service",
       "switchList": "Services to compare instead of {name}",
-      "unavailable": "Could not load the official sites and other services to switch to.",
+      "unavailable": "Could not load the official sites, listed features, and other services to switch to.",
       "detailsUnavailable": "Could not load the official sites and listed features."
     },
     "alternatives": {
