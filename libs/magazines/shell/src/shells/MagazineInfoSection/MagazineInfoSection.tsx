@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { formatCalendarDate, LogoImage } from '@darun/ui';
+import { cn, ExternalLink, focusRingClassName, formatCalendarDate, LogoImage, SectionHeader } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
 import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale, useTranslations } from 'next-intl';
@@ -78,7 +78,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
   return (
     <>
       {magazine.changeReason && magazine.changedAt && (
-        <aside className="rounded-card border border-dark-150 bg-surface-50 p-4 text-sm text-dark-900">
+        <aside className="rounded-card border border-border bg-muted p-4 text-sm text-foreground">
           <strong>
             {t('index.changedLabel')} ·{' '}
             <time dateTime={magazine.changedAt}>{formatCalendarDate(magazine.changedAt, '', locale)}</time>
@@ -103,28 +103,35 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         }}
       />
       {magazine.citations && magazine.citations.length > 0 && (
-        <section aria-label={t('info.sources')} className="min-w-0">
-          <h2 className="mb-3 text-lg font-semibold text-dark-900">{t('info.sources')}</h2>
-          <ul className="divide-y divide-dark-150 rounded-card-lg border border-dark-150 bg-white px-4 [overflow-wrap:anywhere]">
+        <section aria-label={t('info.sources')} className="flex min-w-0 flex-col gap-3">
+          <SectionHeader size="sm" title={t('info.sources')} />
+          <ul className="divide-y divide-border rounded-card-lg border border-border bg-background px-4 wrap-anywhere">
             {magazine.citations.map(source => (
               <li key={source.url} className="py-4">
                 <a
                   href={source.url}
                   rel="noreferrer"
                   target="_blank"
-                  className="font-semibold text-dark-900 underline underline-offset-4"
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-md font-semibold text-foreground hover:underline hover:underline-offset-4',
+                    focusRingClassName
+                  )}
                 >
-                  {source.title} <span aria-hidden="true">↗</span>
+                  {source.title}
+                  <ExternalLink size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
                 </a>
-                <p className="mt-1 text-sm text-dark-600">{new URL(source.url).hostname}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{new URL(source.url).hostname}</p>
                 {source.relatedArticles.length > 0 && (
                   <>
-                    <h3 className="mt-3 text-sm font-medium text-dark-600">{t('info.relatedBySource')}</h3>
+                    <h3 className="mt-3 text-sm font-medium text-muted-foreground">{t('info.relatedBySource')}</h3>
                     <ul>
                       {source.relatedArticles.map(article => (
                         <li key={article.slug}>
                           <Link
-                            className="inline-block py-2 text-dark-900 underline underline-offset-4"
+                            className={cn(
+                              'inline-flex min-h-10 items-center rounded-md text-foreground underline underline-offset-4 pointer-fine:min-h-0 pointer-fine:py-1',
+                              focusRingClassName
+                            )}
                             href={`/${locale}${magazineArticlePath(article.slug)}`}
                           >
                             {article.title}
@@ -140,14 +147,17 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         </section>
       )}
       {featuredProducts.length > 0 && (
-        <section aria-label={t('info.featuredProducts')} className="min-w-0">
-          <h2 className="mb-3 text-lg font-semibold text-dark-900">{t('info.featuredProducts')}</h2>
+        <section aria-label={t('info.featuredProducts')} className="flex min-w-0 flex-col gap-3">
+          <SectionHeader size="sm" title={t('info.featuredProducts')} />
           <ul className="grid gap-3 sm:grid-cols-2">
             {featuredProducts.map(product => (
               <li key={product.id} className="min-w-0">
                 <Link
                   href={product.href}
-                  className="flex h-full items-start gap-3 rounded-card-lg border border-dark-150 bg-white p-4 hover:border-dark-400 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className={cn(
+                    'flex h-full items-start gap-3 rounded-card-lg border border-border bg-background p-4 shadow-card transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-card-hover motion-reduce:transition-none',
+                    focusRingClassName
+                  )}
                 >
                   <LogoImage
                     src={product.logoUrl}
@@ -155,11 +165,13 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
                     alt=""
                     width={40}
                     height={40}
-                    className="size-10 shrink-0 rounded object-contain"
+                    className="size-10 shrink-0 rounded-lg object-contain"
                   />
-                  <div className="min-w-0 [overflow-wrap:anywhere]">
-                    <p className="font-semibold text-dark-900">{product.name}</p>
-                    {product.summary && <p className="mt-1 text-sm text-dark-600">{product.summary}</p>}
+                  <div className="min-w-0 wrap-anywhere">
+                    <p className="font-semibold text-foreground">{product.name}</p>
+                    {product.summary && (
+                      <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{product.summary}</p>
+                    )}
                   </div>
                 </Link>
               </li>

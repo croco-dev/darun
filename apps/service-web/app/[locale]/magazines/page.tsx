@@ -1,6 +1,15 @@
 import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { MagazineArticleGrid } from '@darun/magazines-shell';
-import { ContentArea, formatCalendarDate } from '@darun/ui';
+import {
+  Breadcrumb,
+  Button,
+  cn,
+  ContentArea,
+  EmptyState,
+  focusRingClassName,
+  formatCalendarDate,
+  PageHeading,
+} from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -112,6 +121,13 @@ function isMissingFilter(error: unknown, changed = false): boolean {
   );
 }
 
+function magazinesHref(query: Record<string, string | null | undefined>) {
+  const search = new URLSearchParams(
+    Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  ).toString();
+  return search ? `/magazines?${search}` : '/magazines';
+}
+
 type Props = {
   params: Promise<{ locale: string }>;
   searchParams?: Promise<{ changed?: string | string[]; after?: string | string[]; author?: string | string[] }>;
@@ -176,44 +192,53 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
   const nextCursor = pageInfo?.hasNextPage ? pageInfo.endCursor : null;
   if (pageInfo?.hasNextPage && !nextCursor) throw new Error('Missing magazine cursor');
 
+  const heading = t(author ? 'byAuthor' : showChanges ? 'changed' : 'title');
+  const filtered = Boolean(author || showChanges);
+  const hasArticles = Boolean(changes?.data?.publishedMagazines.edges.length) || edges.length > 0;
+  const headingAction = filtered ? (
+    <Button as={Link} href="/magazines" variant="text" color="secondary" size="sm">
+      {t('allMagazines')}
+    </Button>
+  ) : hasArticles ? (
+    // Filters and the feed only help once there is something to read.
+    <div className="flex flex-wrap items-center gap-1">
+      <Button as={Link} href={magazinesHref({ changed: '1' })} variant="text" color="secondary" size="sm">
+        {t('changed')}
+      </Button>
+      <Button as="a" href={MAGAZINE_FEED_PATH} variant="text" color="secondary" size="sm">
+        {t('subscribeRss')}
+      </Button>
+    </div>
+  ) : undefined;
+
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:gap-8 sm:py-12">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-          <h1 className="text-2xl font-extrabold tracking-tight text-dark-900 sm:text-3xl">
-            {t(author ? 'byAuthor' : changed === '1' ? 'changed' : 'title')}
-          </h1>
-          {author || showChanges ? (
-            <Link href="/magazines" className="text-sm font-semibold text-dark-700 underline underline-offset-4">
-              {t('allMagazines')}
-            </Link>
-          ) : (
-            <div className="flex flex-wrap gap-4">
-              <Link
-                href={{ pathname: '/magazines', query: { changed: '1' } }}
-                className="text-sm font-semibold text-dark-700 underline underline-offset-4"
-              >
-                {t('changed')}
-              </Link>
-              <a href={MAGAZINE_FEED_PATH} className="text-sm font-semibold text-dark-700 underline underline-offset-4">
-                {t('subscribeRss')}
-              </a>
-            </div>
-          )}
-        </div>
+      <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
+        <Breadcrumb
+          locale={locale}
+          items={[
+            { label: t('home'), href: `/${locale}` },
+            ...(filtered ? [{ label: t('title'), href: `/${locale}/magazines` }] : []),
+            { label: heading },
+          ]}
+        />
+        <PageHeading size="sm" title={heading} moreLink={headingAction} />
         {result === null ? (
-          <p className="text-sm text-dark-700">{t(showChanges ? 'changesUnavailable' : 'authorUnavailable')}</p>
+          <EmptyState size="inline" title={t(showChanges ? 'changesUnavailable' : 'authorUnavailable')} />
         ) : changes?.data?.publishedMagazines.edges.length ? (
-          <ul className="divide-y divide-dark-150">
+          <ul className="divide-y divide-border">
             {changes.data.publishedMagazines.edges.map(({ node }) => (
-              <li key={node.id} className="py-4 break-words">
+              <li key={node.id} className="flex flex-col gap-1.5 py-4 break-keep wrap-anywhere">
                 <NextLink
                   href={publicPath(locale, magazineArticlePath(node.slug))}
-                  className="text-lg font-bold text-dark-900 underline underline-offset-4"
+                  className={cn(
+                    'w-fit rounded-md text-lg font-semibold text-foreground hover:underline hover:underline-offset-4',
+                    focusRingClassName
+                  )}
                 >
                   {node.title}
                 </NextLink>
-                <p className="mt-2 text-sm text-dark-700">
+                <p className="text-sm text-muted-foreground">
                   <time dateTime={node.changedAt ?? undefined}>{formatCalendarDate(node.changedAt, '', locale)}</time> ·{' '}
                   {node.changeReason}
                 </p>
@@ -228,40 +253,37 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
             }))}
           />
         ) : (
-          <div className="flex flex-col items-center gap-4 rounded-card-lg border border-dashed border-dark-200 bg-white px-6 py-12 text-center">
-            <p className="text-base font-semibold text-dark-900">
-              {t(after ? 'emptyPage' : showChanges ? 'emptyChanges' : 'empty')}
-            </p>
-            <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-semibold text-dark-700">
-              <Link href="/" className="underline underline-offset-4">
-                {t('home')}
-              </Link>
-              <Link href="/search/product" className="underline underline-offset-4">
-                {t('search')}
-              </Link>
-            </div>
-          </div>
+          <EmptyState
+            titleAs="p"
+            title={t(after ? 'emptyPage' : showChanges ? 'emptyChanges' : 'empty')}
+            action={
+              // A later empty page already links back to the latest articles below.
+              !after && (
+                <Button as={Link} href={filtered ? '/magazines' : '/ranking'} variant="shadow" color="secondary">
+                  {t(filtered ? 'allMagazines' : 'ranking')}
+                </Button>
+              )
+            }
+          />
         )}
         {result !== null && (after || nextCursor) && (
-          <nav
-            aria-label={t('pagination')}
-            className="flex flex-wrap items-center justify-between gap-4 text-sm font-semibold"
-          >
-            {after && (
-              <Link href={{ pathname: '/magazines', query: authorQuery }} className="underline underline-offset-4">
+          <nav aria-label={t('pagination')} className="flex flex-wrap items-center justify-between gap-3">
+            {after ? (
+              <Button as={Link} href={magazinesHref(authorQuery)} variant="shadow" color="secondary">
                 {t('latest')}
-              </Link>
+              </Button>
+            ) : (
+              <span />
             )}
             {nextCursor && (
-              <Link
-                href={{
-                  pathname: '/magazines',
-                  query: { after: nextCursor, ...authorQuery },
-                }}
-                className="underline underline-offset-4"
+              <Button
+                as={Link}
+                href={magazinesHref({ after: nextCursor, ...authorQuery })}
+                variant="shadow"
+                color="secondary"
               >
                 {t('next')}
-              </Link>
+              </Button>
             )}
           </nav>
         )}
