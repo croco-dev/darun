@@ -98,13 +98,15 @@ it('opens and focuses the collapsed search with the keyboard shortcut', () => {
 it('hides the tabs whose lists have nothing published, except the tab being viewed', async () => {
   pathname = '/guides';
   renderLayout({ emptyTabs: ['/flows', '/comparisons', '/guides'] });
-  await waitFor(() => expect(tabLabels()).toEqual(['화면', '앱', '자료집', '컬렉션', '저장함']));
+  await waitFor(() => expect(tabLabels()).toEqual(['화면', '앱', '자료집', '라이팅 사례', '컬렉션', '저장함']));
 });
 
 it('keeps tabs with published items', async () => {
   pathname = '/';
   renderLayout({ emptyTabs: ['/comparisons'] });
-  await waitFor(() => expect(tabLabels()).toEqual(['화면', '앱', '플로우', '자료집', '컬렉션', '저장함']));
+  await waitFor(() =>
+    expect(tabLabels()).toEqual(['화면', '앱', '플로우', '자료집', '라이팅 사례', '컬렉션', '저장함'])
+  );
 });
 
 it('reads tab availability from the cached visual route once, not from GraphQL', async () => {
@@ -122,7 +124,7 @@ it.each(['pending', 'error'] as const)('keeps every tab while availability is %s
   renderLayout(availability);
   await act(async () => {});
   expect(fetchMock).toHaveBeenCalledWith(VISUAL_NAV_AVAILABILITY_PATH);
-  expect(tabLabels()).toEqual(['화면', '앱', '플로우', '화면 비교', '자료집', '컬렉션', '저장함']);
+  expect(tabLabels()).toEqual(['화면', '앱', '플로우', '화면 비교', '자료집', '라이팅 사례', '컬렉션', '저장함']);
 });
 
 it('keeps every tab when the availability request itself fails', async () => {
@@ -131,7 +133,7 @@ it('keeps every tab when the availability request itself fails', async () => {
   vi.stubGlobal('fetch', fetchMock);
   render(<VisualLayout>본문</VisualLayout>);
   await act(async () => {});
-  expect(tabLabels()).toEqual(['화면', '앱', '플로우', '화면 비교', '자료집', '컬렉션', '저장함']);
+  expect(tabLabels()).toEqual(['화면', '앱', '플로우', '화면 비교', '자료집', '라이팅 사례', '컬렉션', '저장함']);
 });
 
 it('fades each edge of the tab row only while more tabs are hidden past it', async () => {
