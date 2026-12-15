@@ -106,7 +106,7 @@ export function ProductFileFormatsModal({ slug, onClose }: Readonly<{ slug: stri
   };
 
   return (
-    <AdminModal opened onClose={close} title="파일 형식 편집" maxWidth="max-w-2xl">
+    <AdminModal opened onClose={close} title="파일 형식 수정" maxWidth="max-w-2xl">
       <div className="space-y-4">
         {loading && !formats && <AdminLoadingState title="등록한 파일 형식을 불러오는 중입니다." />}
         {error && (

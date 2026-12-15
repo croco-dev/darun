@@ -30,6 +30,12 @@ function clientReplying(reply: (operationName: string, variables: Record<string,
   return { client, calls };
 }
 
+function clientReplyingData(
+  reply: (operationName: string, variables: Record<string, unknown>) => Record<string, unknown>
+) {
+  return clientReplying((name, variables) => ({ data: reply(name, variables) }));
+}
+
 const screenshotQuery = 'AdminScreenshotVisibleTextOnDetailSection';
 const screenshotMutation = 'UpdateScreenshotVisibleTextOnDetailSection';
 const deleteExample = { intent: 'DELETE_CONFIRMATION', excerpt: '삭제할까요?' };
@@ -160,7 +166,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
 
     function renderLlmSetting() {
       const saved: Record<string, unknown>[] = [];
-      const { client, calls } = clientReplying((name, variables) => {
+      const { client, calls } = clientReplyingData((name, variables) => {
         if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting };
         saved.push(variables);
         return { updateLlmSetting: llmSetting };
@@ -228,7 +234,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     it('바꾼 설정이 있을 때만 떠나기 전에 확인하고, 저장한 뒤에는 묻지 않는다', async () => {
       let current = llmSetting;
       const saved: Record<string, unknown>[] = [];
-      const { client } = clientReplying((name, variables) => {
+      const { client } = clientReplyingData((name, variables) => {
         if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting: current };
         saved.push(variables);
         current = { ...llmSetting, model: variables['model'] as string };
@@ -313,7 +319,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       name,
       slug: id,
     });
-    const { client, calls } = clientReplying(name => {
+    const { client, calls } = clientReplyingData(name => {
       if (name === 'MergeAdminProductTags') return { mergeAdminProductTags: 2 };
       if (name === 'AdminProductTagDictionaryPreview') {
         return {
