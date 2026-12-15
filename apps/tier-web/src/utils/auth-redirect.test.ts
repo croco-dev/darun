@@ -32,6 +32,9 @@ describe('sign-in return path', () => {
     ['//evil.test/admin', '/'],
     ['https://evil.test/admin', '/'],
     ['/%2f%2fevil.test', '/'],
+    ['/.//evil.test', '/'],
+    ['/%2e//evil.test', '/'],
+    ['/a/..//evil.test', '/'],
     [null, '/'],
     [['/admin'], '/'],
   ])('keeps %s as %s', (next, path) => {

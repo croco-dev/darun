@@ -18,6 +18,8 @@ const PATH_ONLY_ORIGIN = 'http://path.invalid';
 /** A same-site path for `next`, or `/` when the value could leave the site. */
 export function getSafeRedirectPath(next: unknown): string {
   const destination = getAuthRedirect(typeof next === 'string' ? next : null, PATH_ONLY_ORIGIN);
+  // Dot segments are resolved only now, so `/.//host` becomes `//host`, which a browser reads as another site.
+  if (/^\/[\/\\]/.test(destination.pathname)) return '/';
   return `${destination.pathname}${destination.search}${destination.hash}`;
 }
 
