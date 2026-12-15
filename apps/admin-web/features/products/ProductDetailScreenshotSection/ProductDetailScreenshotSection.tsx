@@ -1037,7 +1037,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                               setTextEdit({ id: screenshot.id, productId: product.id, slug });
                             }}
                           >
-                            화면 속 문구 편집
+                            화면 속 문구 수정
                           </AdminMoreMenuItem>
                           <AdminMoreMenuItem
                             tone="danger"

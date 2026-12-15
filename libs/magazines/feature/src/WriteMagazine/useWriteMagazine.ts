@@ -122,7 +122,7 @@ export function useWriteMagazine() {
     } catch {
       if (!mounted.current) return;
       submitted.current = false;
-      setSubmitError('초안을 저장하지 못했습니다. 입력을 확인하고 「초안 저장」을 다시 눌러 주세요.');
+      setSubmitError('매거진을 추가하지 못했습니다. 입력을 확인하고 「추가」를 다시 눌러 주세요.');
     }
   };
 

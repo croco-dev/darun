@@ -186,12 +186,12 @@ export const WriteMagazine = bind(
           </AdminField>
         </div>
 
-        <AdminActions error={submitError} note="초안을 저장하면 본문을 쓰고 발행하는 수정 화면이 열립니다.">
+        <AdminActions error={submitError} note="추가하면 초안으로 저장되고, 본문을 쓰고 발행하는 수정 화면이 열립니다.">
           <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={isSubmitting}>
             취소
           </Button>
           <Button type="submit" variant="contained" color="primary" disabled={isSubmitting}>
-            {isSubmitting ? '저장 중...' : '초안 저장'}
+            {isSubmitting ? '추가 중...' : '추가'}
           </Button>
         </AdminActions>
         <UnsavedChangesGuard unsaved={() => !isSaved && (form.isDirty() || file !== null)} />

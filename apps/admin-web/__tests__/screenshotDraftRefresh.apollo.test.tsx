@@ -247,15 +247,15 @@ it('closes the text editor without leaving it behind or closing image replacemen
   const { queries } = mountSection(['A']);
   await finishQuery(queries);
   const screenshot = within(card('A'));
-  const openText = screenshot.getByRole('button', { name: '화면 속 문구 편집' });
+  const openText = screenshot.getByRole('button', { name: '화면 속 문구 수정' });
   await act(async () => fireEvent.click(openText));
   await act(async () => fireEvent.click(screenshot.getByRole('button', { name: '이미지 교체 및 기록' })));
 
-  const text = screen.getByRole('region', { name: '화면 속 문구 편집' });
+  const text = screen.getByRole('region', { name: '화면 속 문구 수정' });
   expect(screen.getByRole('form', { name: '스크린샷 이미지 교체' })).toBeTruthy();
   await act(async () => fireEvent.click(within(text).getByRole('button', { name: '닫기' })));
 
-  expect(screen.queryByRole('region', { name: '화면 속 문구 편집' })).toBeNull();
+  expect(screen.queryByRole('region', { name: '화면 속 문구 수정' })).toBeNull();
   expect(screen.getByRole('form', { name: '스크린샷 이미지 교체' })).toBeTruthy();
 });
 
