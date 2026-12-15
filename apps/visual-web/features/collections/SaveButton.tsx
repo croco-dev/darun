@@ -29,12 +29,13 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const [memo, setMemo] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
-  // The memo field follows the collection list, so collections ticked before the memo was written
-  // get it when the field loses focus. Maps each such collection to the memo this dialog stored there;
-  // a collection saved with a memo already keeps it when the field is later changed for another one.
+  // The memo field is the item's memo in every collection saved in this dialog: when the field loses focus,
+  // each of them gets its value, and the field says how many collections share it. Maps each collection
+  // saved in this dialog to the memo this dialog stored there.
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
   const titleId = useId();
   const memoId = useId();
+  const memoScopeId = useId();
 
   const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
   const isSaved = savedCount > 0;
@@ -46,10 +47,6 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       else next.set(collectionId, storedMemo);
       return next;
     });
-
-  const followMemoIfBlank = (collectionId: string) => {
-    if (normalizeCollectionMemo(memo) === '') rememberSaved(collectionId, '');
-  };
 
   const openDialog = () => {
     setMemo('');
@@ -66,7 +63,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       const created = await createCollection(draft, { ...item, memo });
       if (created) {
         setDraft('');
-        followMemoIfBlank(created.id);
+        rememberSaved(created.id, normalizeCollectionMemo(memo));
       } else {
         setSaveError('항목을 저장하지 못했습니다.');
       }
@@ -82,7 +79,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       setSaveError(null);
       if (checked) {
         const result = await addToCollection(collectionId, { ...item, memo });
-        if (result === 'saved') followMemoIfBlank(collectionId);
+        if (result === 'saved') rememberSaved(collectionId, normalizeCollectionMemo(memo));
         if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
         if (result === 'collection-removed') setSaveError('컬렉션이 삭제되어 항목을 저장하지 못했습니다.');
         if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');
@@ -192,10 +189,16 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               readOnly={writing}
               onChange={event => setMemo(event.target.value)}
               onBlur={() => void applyMemo()}
+              aria-describedby={savedHere.size > 0 ? memoScopeId : undefined}
               maxLength={COLLECTION_MEMO_MAX_LENGTH}
               rows={2}
               className="mt-1 block w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
             />
+            {savedHere.size > 0 && (
+              <p id={memoScopeId} className="mt-1 text-xs text-muted-foreground">
+                이 창에서 담은 컬렉션 {savedHere.size}곳에 함께 저장돼요.
+              </p>
+            )}
           </div>
           <form
             onSubmit={event => {

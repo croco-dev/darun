@@ -100,6 +100,7 @@ describe('cached count routes', () => {
     ['an API error', () => query.mockRejectedValue(new Error('upstream details'))],
     ['a missing result', () => query.mockResolvedValue({ data: undefined })],
   ])('answers 503 without caching on %s so the browser keeps every filter and tab', async (_case, fail) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     fail();
     for (const GET of [getFilterCounts, getNavAvailability]) {
       const response = await GET();
@@ -107,5 +108,22 @@ describe('cached count routes', () => {
       expect(response.headers.get('Cache-Control')).toBe('no-store');
       expect(await response.text()).not.toContain('upstream details');
     }
+  });
+
+  it('waits a short while after a failed read before asking the API again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.setSystemTime(WINDOW_START + 200_000);
+    query.mockRejectedValue(new Error('upstream down'));
+    expect((await getFilterCounts()).status).toBe(503);
+    expect(query).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(WINDOW_START + 229_000);
+    expect((await getFilterCounts()).status).toBe(503);
+    expect(query).toHaveBeenCalledTimes(1);
+
+    query.mockResolvedValue({ data: { platform_WEB: { totalCount: 2 } } });
+    vi.setSystemTime(WINDOW_START + 231_000);
+    expect((await getFilterCounts()).status).toBe(200);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 });

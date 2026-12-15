@@ -400,7 +400,7 @@ it('메모를 컬렉션 선택 뒤에 두고, 먼저 담은 컬렉션에도 나�
   expect(persisted()[0].items).toEqual([item]);
 });
 
-it('다른 컬렉션을 위해 메모를 고쳐도, 메모를 써서 먼저 담은 컬렉션의 메모는 그대로 둔다', async () => {
+it('메모 칸은 이 창에서 담은 모든 컬렉션의 메모가 되고, 몇 곳에 함께 저장되는지 알린다', async () => {
   localStorage.setItem(
     RECORD_KEY,
     JSON.stringify({
@@ -418,14 +418,17 @@ it('다른 컬렉션을 위해 메모를 고쳐도, 메모를 써서 먼저 담�
   });
   fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
   const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+  expect(memo.getAttribute('aria-describedby')).toBeNull();
 
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
   fireEvent.change(memo, { target: { value: '결제 흐름 참고' } });
   await act(async () => fireEvent.blur(memo));
-  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
   fireEvent.change(memo, { target: { value: '온보딩 참고' } });
   await act(async () => fireEvent.blur(memo));
   await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /온보딩 사례/ })));
 
-  expect(persisted()[0].items).toEqual([{ ...item, memo: '결제 흐름 참고' }]);
+  expect(persisted()[0].items).toEqual([{ ...item, memo: '온보딩 참고' }]);
   expect(persisted()[1].items).toEqual([{ ...item, memo: '온보딩 참고' }]);
+  expect(memo.getAttribute('aria-describedby')).toBeTruthy();
+  expect(screen.getByText('이 창에서 담은 컬렉션 2곳에 함께 저장돼요.')).toBeTruthy();
 });
