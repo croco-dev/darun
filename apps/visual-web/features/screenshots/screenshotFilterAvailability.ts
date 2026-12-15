@@ -25,11 +25,9 @@ export function useScreenshotFilterCounts(): ScreenshotFilterCounts | undefined 
   );
 }
 
-export const ALL_SCREENSHOTS_COUNT_KEY = 'all';
-
 /**
- * Leaves out values that cannot narrow the list: no public screen, or every public screen. The value already in the
- * address stays so it can be seen and cleared, and a value without a count stays available.
+ * Leaves out values with no public screen. The value already in the address stays so it can be seen and cleared, and
+ * a value without a count stays available.
  */
 export function availableFilterOptions<TOption extends { readonly value: string }>(
   options: readonly TOption[],
@@ -38,11 +36,10 @@ export function availableFilterOptions<TOption extends { readonly value: string 
   selected: string | null
 ): readonly TOption[] {
   if (!counts) return options;
-  const total = counts.get(ALL_SCREENSHOTS_COUNT_KEY);
   return options.filter(option => {
     if (option.value === selected) return true;
     const count = counts.get(screenshotFilterCountKey(param, option.value));
     if (count === undefined) return true;
-    return count > 0 && count !== total;
+    return count > 0;
   });
 }

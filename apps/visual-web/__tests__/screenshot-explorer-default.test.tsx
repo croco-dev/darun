@@ -7,7 +7,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { clearSessionJson } from '../features/layout/sessionJson';
 import { ScreenshotExplorer } from '../features/screenshots/ScreenshotExplorer';
 import {
-  ALL_SCREENSHOTS_COUNT_KEY,
   SCREENSHOT_FILTER_COUNTS_PATH,
   screenshotFilterCountKey,
   type ScreenshotFilterParam,
@@ -59,9 +58,7 @@ function respondWithCounts(availability: Availability): Promise<Response> {
   if (availability === 'pending') return new Promise(() => {});
   if (availability === 'rejected') return Promise.reject(new TypeError('Failed to fetch'));
   if ('status' in availability) return Promise.resolve(Response.json({ error: 'unavailable' }, availability));
-  const counts = Object.fromEntries(
-    [ALL_SCREENSHOTS_COUNT_KEY, ...allFilterKeys()].map(key => [key, availability.counts[key] ?? 0])
-  );
+  const counts = Object.fromEntries(allFilterKeys().map(key => [key, availability.counts[key] ?? 0]));
   return Promise.resolve(Response.json({ counts }));
 }
 
@@ -128,7 +125,7 @@ it.each(['/', '/?view=screenshots'])('opens %s as a grid of individual screens',
 });
 
 it('reads filter counts from the cached visual route instead of asking GraphQL', async () => {
-  const operations = mount('/', { counts: { all: 3, platform_WEB: 1 } });
+  const operations = mount('/', { counts: { platform_WEB: 1 } });
   await screen.findByRole('link', { name: '홈' });
   await waitFor(() =>
     expect(
@@ -179,16 +176,16 @@ it('leaves out filter values without public screens and hides filters with none 
   expect(screen.queryByRole('combobox', { name: '촬영 시점' })).toBeNull();
 });
 
-it('leaves out a value that every public screen has, since choosing it cannot narrow the list', async () => {
-  mount('/', { counts: { all: 3, platform_WEB: 3, platform_IOS: 1, capturePeriod_UNKNOWN: 3 } });
+it('keeps a value that every public screen has, since only values without a screen are left out', async () => {
+  mount('/', { counts: { platform_WEB: 3 } });
   await screen.findByRole('link', { name: '홈' });
-  await waitFor(() => expect(screen.queryByRole('combobox', { name: '촬영 시점' })).toBeNull());
-  const platform = screen.getByRole('group', { name: '플랫폼' });
-  expect(
-    within(platform)
-      .getAllByRole('button')
-      .map(button => button.textContent)
-  ).toEqual(['전체', 'iOS']);
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole('group', { name: '플랫폼' }))
+        .getAllByRole('button')
+        .map(button => button.textContent)
+    ).toEqual(['전체', '웹'])
+  );
 });
 
 it('keeps a value from the address visible even when it has no public screens', async () => {
@@ -224,5 +221,5 @@ it('counts every filter value the explorer offers', () => {
           selection.kind === 'Field' && selection.alias ? [selection.alias.value] : []
         )
       : [];
-  expect(aliases.toSorted()).toEqual([ALL_SCREENSHOTS_COUNT_KEY, ...allFilterKeys()].toSorted());
+  expect(aliases.toSorted()).toEqual(allFilterKeys().toSorted());
 });

@@ -7,9 +7,6 @@ import { container } from '../../serverContainer';
 // The aliases are `<filter param>_<value>`; keep them in step with the filter options.
 gql`
   query VisualScreenshotFilterAvailability {
-    all: visualScreenshots(displayableOnly: true, first: 1) {
-      totalCount
-    }
     platform_WEB: visualScreenshots(platform: WEB, displayableOnly: true, first: 1) {
       totalCount
     }

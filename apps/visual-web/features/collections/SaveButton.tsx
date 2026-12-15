@@ -30,7 +30,8 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const [saveError, setSaveError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   // The memo field follows the collection list, so collections ticked before the memo was written
-  // get it when the field loses focus. Maps each collection saved in this dialog to its stored memo.
+  // get it when the field loses focus. Maps each such collection to the memo this dialog stored there;
+  // a collection saved with a memo already keeps it when the field is later changed for another one.
   const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
   const titleId = useId();
   const memoId = useId();
@@ -45,6 +46,10 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       else next.set(collectionId, storedMemo);
       return next;
     });
+
+  const followMemoIfBlank = (collectionId: string) => {
+    if (normalizeCollectionMemo(memo) === '') rememberSaved(collectionId, '');
+  };
 
   const openDialog = () => {
     setMemo('');
@@ -61,7 +66,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       const created = await createCollection(draft, { ...item, memo });
       if (created) {
         setDraft('');
-        rememberSaved(created.id, normalizeCollectionMemo(memo));
+        followMemoIfBlank(created.id);
       } else {
         setSaveError('항목을 저장하지 못했습니다.');
       }
@@ -77,7 +82,7 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       setSaveError(null);
       if (checked) {
         const result = await addToCollection(collectionId, { ...item, memo });
-        if (result === 'saved') rememberSaved(collectionId, normalizeCollectionMemo(memo));
+        if (result === 'saved') followMemoIfBlank(collectionId);
         if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
         if (result === 'collection-removed') setSaveError('컬렉션이 삭제되어 항목을 저장하지 못했습니다.');
         if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');

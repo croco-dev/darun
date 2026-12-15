@@ -1,5 +1,5 @@
 import { Breadcrumb } from '@darun/ui';
-import { redirect } from 'next/navigation';
+import { redirect } from '@darun/utils-router';
 import { ExplorerHeading } from '../../../features/explorer/ExplorerHeading';
 import { FlowComparison } from '../../../features/flows/FlowComparison';
 import { visualContainerClassName } from '../../../features/layout/visualContainer';

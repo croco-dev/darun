@@ -399,3 +399,33 @@ it('메모를 컬렉션 선택 뒤에 두고, 먼저 담은 컬렉션에도 나�
   await act(async () => fireEvent.blur(memo));
   expect(persisted()[0].items).toEqual([item]);
 });
+
+it('다른 컬렉션을 위해 메모를 고쳐도, 메모를 써서 먼저 담은 컬렉션의 메모는 그대로 둔다', async () => {
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [
+        { id: 'first', name: '결제 사례', createdAt: 1, items: [] },
+        { id: 'second', name: '온보딩 사례', createdAt: 2, items: [] },
+      ],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<SaveButton item={item} />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
+  const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+
+  fireEvent.change(memo, { target: { value: '결제 흐름 참고' } });
+  await act(async () => fireEvent.blur(memo));
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
+  fireEvent.change(memo, { target: { value: '온보딩 참고' } });
+  await act(async () => fireEvent.blur(memo));
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /온보딩 사례/ })));
+
+  expect(persisted()[0].items).toEqual([{ ...item, memo: '결제 흐름 참고' }]);
+  expect(persisted()[1].items).toEqual([{ ...item, memo: '온보딩 참고' }]);
+});

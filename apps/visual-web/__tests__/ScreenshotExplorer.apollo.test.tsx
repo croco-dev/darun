@@ -260,7 +260,8 @@ function mount(
           observer.next({
             data: {
               [field]: {
-                totalCount: apps.length,
+                // The flow list hides its search until a flow is published, so the flow catalog always has one.
+                totalCount: field === 'visualFlows' ? Math.max(apps.length, 1) : apps.length,
                 edges: apps.map(app => ({
                   cursor: app.id,
                   node: {

@@ -39,7 +39,7 @@ afterEach(async () => {
   await act(async () => clients.splice(0).forEach(client => client.stop()));
 });
 
-function mountFlows(route: string, publishedFlows: number) {
+function mountFlows(route: string, publishedFlows: number, listedFlows = 0) {
   window.history.replaceState(null, '', route);
   const emptyTabs = publishedFlows === 0 ? ['/flows', '/comparisons', '/guides'] : ['/comparisons', '/guides'];
   vi.stubGlobal(
@@ -56,7 +56,7 @@ function mountFlows(route: string, publishedFlows: number) {
           observer.next({
             data: {
               visualFlows: {
-                totalCount: 0,
+                totalCount: listedFlows,
                 edges: [],
                 pageInfo: { hasNextPage: false, hasPreviousPage: false, startCursor: null, endCursor: null },
               },
@@ -90,6 +90,13 @@ it('keeps search and filters when flows exist but the filters match none', async
   expect(screen.getByRole('search')).toBeTruthy();
   expect(screen.getByRole('button', { name: '검색·필터 초기화' })).toBeTruthy();
   expect(screen.queryByRole('link', { name: '화면 둘러보기' })).toBeNull();
+});
+
+it('keeps search and filters when the list has flows but the tab availability is still from before they were published', async () => {
+  mountFlows('/flows', 0, 3);
+  await screen.findByRole('search');
+  await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+  expect(screen.queryByRole('search')).not.toBeNull();
 });
 
 const shot = (id: string) => ({ id, title: id, imageUrl: '/fixture.png', imageAlt: id });

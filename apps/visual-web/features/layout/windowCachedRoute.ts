@@ -18,7 +18,10 @@ export function windowCachedRoute<TBody>(cacheKey: string, load: () => Promise<T
   return async function GET(): Promise<Response> {
     const now = Date.now();
     const window = Math.floor(now / windowMs);
-    const body = await loadForWindow(window).catch(() => null);
+    const body = await loadForWindow(window).catch((error: unknown) => {
+      console.error(`Failed to load ${cacheKey}`, error);
+      return null;
+    });
     if (body === null) {
       return Response.json({ error: 'unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }

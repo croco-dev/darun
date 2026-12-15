@@ -16,7 +16,6 @@ import {
 } from '../explorer/FilterControls';
 import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import { visualContainerClassName } from '../layout/visualContainer';
-import { useEmptyVisualTabs } from '../layout/visualNavAvailability';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
 import { VISUAL_PLATFORM_LABELS, VISUAL_PLATFORM_OPTIONS, VISUAL_FLOW_TYPE_OPTIONS } from './flowClassifications';
@@ -85,7 +84,7 @@ const View = (props: FlowExplorerState) => {
   const hasFilters = searchInput.trim().length > 0 || platform !== null || flowType !== null || product !== null;
   const hasAppliedFilters = Boolean(props.query || platform || flowType || product);
   // Searching and filtering cannot find anything until the first flow is published.
-  const noFlowsPublished = useEmptyVisualTabs().has('/flows') && !hasAppliedFilters;
+  const noFlowsPublished = !props.loading && !props.error && props.totalCount === 0 && !hasAppliedFilters;
 
   const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
 
