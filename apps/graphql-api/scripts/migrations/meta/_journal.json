@@ -484,6 +484,13 @@
       "when": 1797256183616,
       "tag": "0068_home_goal_resources",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797298778315,
+      "tag": "0069_fresh_the_hunter",
+      "breakpoints": true
     }
   ]
 }

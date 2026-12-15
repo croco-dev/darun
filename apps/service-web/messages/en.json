@@ -177,6 +177,7 @@
       "noCoverScreenshot": "No cover screenshot",
       "matchField": {
         "NAME": "Service name match",
+        "PREVIOUS_NAME": "Previous name match",
         "SUMMARY": "Summary match",
         "DESCRIPTION": "Description match",
         "TAG": "Tag match",

@@ -3,8 +3,16 @@
 import { ProductSearchMatchField, type ProductSearchMatch } from '@darun/search-domain';
 import type { SearchableProductSchema } from '../entities/SearchableProductSchema';
 
-export const searchMatchPaths = ['name', 'summary', 'description', 'tags', 'categoryText'] as const;
+export const searchMatchPaths = ['name', 'previousNames', 'summary', 'description', 'tags', 'categoryText'] as const;
 type SearchMatchPath = (typeof searchMatchPaths)[number];
+
+/**
+ * An index built before previous names existed cannot answer or highlight that
+ * path. Keep searching the other fields until the index mapping is updated.
+ */
+export function searchMatchPathsFor(includePreviousNames: boolean): readonly SearchMatchPath[] {
+  return includePreviousNames ? searchMatchPaths : searchMatchPaths.filter(path => path !== 'previousNames');
+}
 
 type Highlight = {
   path: string;
@@ -18,6 +26,7 @@ export type SearchMatchMetadata = {
 
 const matchFields: Record<SearchMatchPath, ProductSearchMatchField> = {
   name: ProductSearchMatchField.NAME,
+  previousNames: ProductSearchMatchField.PREVIOUS_NAME,
   summary: ProductSearchMatchField.SUMMARY,
   description: ProductSearchMatchField.DESCRIPTION,
   tags: ProductSearchMatchField.TAG,
@@ -75,6 +84,7 @@ export function pickProductSearchMatch(
   if (!product.highlights?.length) return;
   const sources: Record<SearchMatchPath, readonly (string | undefined)[]> = {
     name: [product.name],
+    previousNames: product.previousNames ?? [],
     summary: [product.summary],
     description: [product.description],
     tags: product.tags ?? [],

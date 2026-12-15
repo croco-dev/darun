@@ -42,6 +42,7 @@ export function toGraphVisualScreenshot(screenshot: VisualScreenshotWithProduct)
       slug: screenshot.productSlug,
       summary: screenshot.productSummary,
       logoUrl: screenshot.productLogoUrl,
+      previousNames: [],
     },
   };
 }

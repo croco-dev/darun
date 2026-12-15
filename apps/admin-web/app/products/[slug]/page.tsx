@@ -14,6 +14,7 @@ import {
   ProductDetailScreenshotSection,
   ProductDetailFlowSection,
   ProductDetailStatus,
+  ProductDetailPreviousNamesSection,
 } from '../../../features/products';
 import { getProductBasic } from '../../../features/products/productBasic';
 import { ProductDetailCompanionSection } from '../../../features/products/ProductDetailCompanionSection';
@@ -117,6 +118,9 @@ export default async function ProductDetailPage({ params }: PageProps) {
           </Anchor>
           <Anchor id="product-edit-tags">
             <ProductDetailTagsSection slug={slug} />
+          </Anchor>
+          <Anchor id="product-edit-previous-names">
+            <ProductDetailPreviousNamesSection slug={slug} />
           </Anchor>
           <Anchor id="product-edit-company">
             <ProductDetailCompanySection slug={slug} />

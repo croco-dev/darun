@@ -11,6 +11,19 @@ describe('SearchableProduct', () => {
 
     expect(product.tags).toEqual([]);
     expect(product.category).toBe('');
+    expect(product.previousNames).toEqual([]);
+  });
+
+  it('creates with provided previous names', () => {
+    const product = new SearchableProduct({
+      slug: 'renamed-product',
+      name: 'Current Name',
+      summary: 'A renamed product',
+      previousNames: ['Old Name'],
+    });
+
+    expect(product.previousNames).toEqual(['Old Name']);
+    expect(product.tags).toEqual([]);
   });
 
   it('creates with provided tags and category', () => {

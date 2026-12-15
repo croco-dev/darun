@@ -17,6 +17,7 @@ export const products = pgTable(
     slug: varchar('slug', { length: 100 }).notNull().unique(),
     summary: varchar('summary', { length: 255 }).notNull(),
     description: text('description'),
+    previousNames: json('previous_names').$type<string[]>().notNull().default([]),
     usageConditions: jsonb('usage_conditions').$type<ProductUsageConditionsSnapshot>(),
     logoUrl: varchar('logo_url', { length: 255 }).notNull(),
     ownedCompanyId: varchar('owned_company_id', { length: 26 }),

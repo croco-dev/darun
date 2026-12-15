@@ -5,7 +5,8 @@ import { Inject, Service } from 'typedi';
 import { SearchableProductSchema } from '../entities/SearchableProductSchema';
 import { SearchableProductModel } from '../entities/SearchableProductSchema';
 import { MongodbSearchConnectionToken, SearchUnavailableError } from '../MongodbSearchConnection';
-import { pickProductSearchMatch, searchMatchPaths, type SearchMatchMetadata } from './productSearchMatch';
+import { pickProductSearchMatch, searchMatchPathsFor, type SearchMatchMetadata } from './productSearchMatch';
+import { searchIndexSupportsPreviousNames } from './searchIndexMapping';
 import { searchRevision, storedSearchRevision, SearchRevisionInvalidError } from './searchRevision';
 
 type IndexCatalogStats = {
@@ -14,11 +15,13 @@ type IndexCatalogStats = {
 };
 
 const SCOPED_SEARCH_TIMEOUT_MS = 5_000;
+const SEARCH_INDEX_SUPPORT_TTL_MS = 60_000;
 
 @Service(SearchableProductRepositoryToken)
 export class MongodbSearchableProductRepository implements SearchableProductRepository {
   constructor(@Inject(MongodbSearchConnectionToken) private readonly connect: () => void | Promise<void>) {}
   private identityReady?: Promise<void>;
+  private previousNamesSupport?: { value: boolean; checkedAt: number };
 
   private ensureIdentity(): Promise<void> {
     this.identityReady ??= (async () => {
@@ -80,6 +83,21 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
     }
   }
 
+  private async ensurePreviousNamesSupport(): Promise<boolean> {
+    const cached = this.previousNamesSupport;
+    if (cached && Date.now() - cached.checkedAt < SEARCH_INDEX_SUPPORT_TTL_MS) return cached.value;
+    let value = false;
+    try {
+      const [index] = await SearchableProductModel.collection.listSearchIndexes('searchable_products_index').toArray();
+      value = searchIndexSupportsPreviousNames(index as { status?: string; latestDefinition?: unknown } | undefined);
+    } catch {
+      // A restricted deployment may not expose index definitions. Keeping the
+      // other paths searchable is better than failing every request.
+    }
+    this.previousNamesSupport = { value, checkedAt: Date.now() };
+    return value;
+  }
+
   async searchProduct(
     query: string,
     limit?: number,
@@ -89,12 +107,14 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
   ): Promise<SearchableProduct[]> {
     if (eligibleProductIds?.length === 0) return [];
     await this.ensureConnected();
+    const includesPreviousNames = await this.ensurePreviousNamesSupport();
+    const matchPaths = searchMatchPathsFor(includesPreviousNames);
     const effectiveLimit = candidateLimit ?? limit ?? 20;
     const pipeline: PipelineStage[] = [
       {
         $search: {
           index: 'searchable_products_index',
-          ...(includeMatch ? { highlight: { path: [...searchMatchPaths], maxNumPassages: 1 } } : {}),
+          ...(includeMatch ? { highlight: { path: [...matchPaths], maxNumPassages: 1 } } : {}),
           compound: {
             should: [
               {
@@ -108,6 +128,21 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
                   score: { boost: { value: 10 } },
                 },
               },
+              ...(includesPreviousNames
+                ? [
+                    {
+                      text: {
+                        query,
+                        path: 'previousNames',
+                        fuzzy: {
+                          maxEdits: 2,
+                          maxExpansions: 256,
+                        },
+                        score: { boost: { value: 8 } },
+                      },
+                    },
+                  ]
+                : []),
               {
                 text: {
                   query,
@@ -163,6 +198,7 @@ export class MongodbSearchableProductRepository implements SearchableProductRepo
       name: product.name,
       summary: product.summary,
       description: product.description ?? '',
+      previousNames: product.previousNames,
       tags: product.tags,
       category: product.category,
       categoryText: product.categoryText,

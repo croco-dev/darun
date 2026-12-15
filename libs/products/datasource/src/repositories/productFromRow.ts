@@ -8,6 +8,7 @@ export function productFromRow(schema: typeof products.$inferSelect | typeof pro
     description: schema.description ?? undefined,
     publishedAt: schema.publishedAt ?? undefined,
     updatedAt: schema.updatedAt ?? undefined,
+    previousNames: schema.previousNames ?? [],
     categoryIds: schema.categoryIds ?? [],
   });
 }

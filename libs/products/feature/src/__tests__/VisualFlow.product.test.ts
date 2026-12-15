@@ -43,6 +43,7 @@ const expectedProduct = {
   logoUrl: 'https://example.com/memo-logo.png',
   summary: '팀의 기록을 모으는 서비스',
 };
+const expectedMappedProduct = { ...expectedProduct, previousNames: [] };
 
 function createResolver(flow: VisualFlowDetail = detail): VisualFlowQueryResolver {
   return Object.assign(Object.create(VisualFlowQueryResolver.prototype) as VisualFlowQueryResolver, {
@@ -85,7 +86,7 @@ describe('플로의 상품 정보', () => {
     expect(admin.data?.adminProductFlow).toMatchObject({
       product: expectedProduct,
     });
-    expect((await resolver.visualFlows()).edges[0].node.product).toEqual(expectedProduct);
+    expect((await resolver.visualFlows()).edges[0].node.product).toEqual(expectedMappedProduct);
   });
 
   it('저장 목록 GraphQL 응답도 같은 상품 정보를 반환한다', async () => {
@@ -109,8 +110,8 @@ describe('플로의 상품 정보', () => {
   });
 
   it('플로 매핑에서 상품 정보를 유지하고 저장 응답에 화면의 캡처 정보를 보존한다', () => {
-    expect(toGraphVisualFlow(summary).product).toEqual(expectedProduct);
-    expect(toGraphFlowDetail(detail, detail.id).product).toEqual(expectedProduct);
+    expect(toGraphVisualFlow(summary).product).toEqual(expectedMappedProduct);
+    expect(toGraphFlowDetail(detail, detail.id).product).toEqual(expectedMappedProduct);
     const flow = new ProductFlow({
       ...detail,
       steps: [{ screenshotId: screenshot.id, caption: '검색' }],
@@ -119,7 +120,7 @@ describe('플로의 상품 정보', () => {
     const saved = toGraphFlowFromSaved(flow, product, [
       new ProductScreenshot({ ...screenshot, ...capture, productId: product.id }),
     ]);
-    expect(saved.product).toEqual(expectedProduct);
+    expect(saved.product).toEqual(expectedMappedProduct);
     expect(saved.coverScreenshot).toMatchObject(capture);
     expect(saved.steps[0]?.screenshot).toMatchObject(capture);
   });

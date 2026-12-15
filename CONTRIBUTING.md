@@ -250,9 +250,15 @@ docker compose -f docker-compose.yml -f docker-compose.search.yml up -d --wait -
 ```
 
 초기화는 `searchableProducts` 컬렉션과 `searchable_products_index`를 준비하고 실제 `$search`가
-실행될 때 성공합니다. 다시 실행해도 기존 문서와 인덱스를 유지합니다. 인덱스가 준비되지 않으면
-초기화 명령이 오류로 종료됩니다. 준비가 끝난 뒤 `searchProducts: []`는 일치하는 문서가 없다는 뜻입니다.
+실행될 때 성공합니다. 다시 실행해도 기존 문서를 유지하며, 기존 인덱스가 현재 코드가 검색하는
+필드를 모두 포함하지 않으면 매핑을 갱신합니다. 인덱스가 준비되지 않으면 초기화 명령이 오류로
+종료됩니다. 준비가 끝난 뒤 `searchProducts: []`는 일치하는 문서가 없다는 뜻입니다.
 새 문서가 검색에 표시되기까지는 인덱스 반영 시간이 걸릴 수 있습니다.
+
+이전 이름 검색은 `previousNames` 필드를 사용합니다. 기존 배포의 정적 mapping에 이 필드가 없으면
+검색 API는 현재 이름·요약·본문·태그·카테고리만으로 검색하고 이전 이름 일치만 생략합니다. 배포 후
+`searchable_products_index`가 `previousNames` 문자열을 검색하도록 mapping을 갱신해야 이전 이름
+검색이 켜집니다. 운영 index mapping 변경은 배포에서 자동 실행하지 않습니다.
 
 로컬 관리자에서 테스트 상품을 발행하고 이름, 본문, 태그에 서로 다른 검색어를 넣은 뒤 아래의
 `pnpm local:sync-search`를 실행합니다. 각 검색어로 다음 GraphQL 요청을 보내 같은 상품의 `slug`가

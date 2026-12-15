@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickProductSearchMatch, type SearchMatchMetadata } from './productSearchMatch';
+import { pickProductSearchMatch, searchMatchPathsFor, type SearchMatchMetadata } from './productSearchMatch';
 
 describe('search matches from an asynchronously refreshed index', () => {
   const highlights: SearchMatchMetadata['highlights'] = [
@@ -12,7 +12,12 @@ describe('search matches from an asynchronously refreshed index', () => {
       ],
     },
   ];
-  const product = { name: 'Workspace', summary: '', tags: [], highlights };
+  const product = { name: 'Workspace', previousNames: [], summary: '', tags: [], categoryText: [], highlights };
+
+  it('drops the previous-name path when the index mapping predates it', () => {
+    expect(searchMatchPathsFor(true)).toContain('previousNames');
+    expect(searchMatchPathsFor(false)).toEqual(['name', 'summary', 'description', 'tags', 'categoryText']);
+  });
 
   it.each(['Paperworkflows', 'Paper.workflows', 'Paper_workflows', 'Paper’workflows'])(
     'omits a passage whose indexed hit became part of %s',
@@ -33,6 +38,26 @@ describe('search matches from an asynchronously refreshed index', () => {
     expect(pickProductSearchMatch({ ...original, categoryText: ['Tools for Paper. See the guide.'] })).toMatchObject({
       excerpt: 'Tools for Paper.',
     });
+  });
+
+  it('reports the matched previous name as evidence', () => {
+    const previousNames = ['Example Notes'];
+    expect(
+      pickProductSearchMatch({
+        ...product,
+        previousNames,
+        highlights: [
+          {
+            path: 'previousNames',
+            score: 9,
+            texts: [
+              { type: 'hit', value: 'Example' },
+              { type: 'text', value: ' Notes' },
+            ],
+          },
+        ],
+      })
+    ).toEqual({ field: 'PREVIOUS_NAME', excerpt: 'Example Notes', sourceText: 'Example Notes' });
   });
 
   it('retains the passage when the hit still ends at a word boundary', () => {

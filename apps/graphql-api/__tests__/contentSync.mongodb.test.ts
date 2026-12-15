@@ -268,7 +268,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     await connection?.end({ timeout: 5 });
     Container.reset();
   });
-  async function seed() {
+  async function seed(overrides: Partial<typeof products.$inferInsert> = {}) {
     const [product] = await db
       .insert(products)
       .values({
@@ -278,6 +278,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         description: '<p>본문</p>',
         logoUrl: 'logo',
         publishedAt: new Date(),
+        ...overrides,
       })
       .returning();
     return product!;
@@ -1388,19 +1389,25 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
 
   it('visibility fences old writes across pause and restore of the same search document', async () => {
     await startMongoProxy();
-    const product = await seed();
+    const product = await seed({ previousNames: ['옛 이름'] });
     const visibility = new PostgresqlProductVisibility(db);
     const projection = async () => {
       const indexed = await SearchableProductModel.collection.findOne({ productId: product.id });
       return {
         name: indexed?.name,
+        previousNames: indexed?.previousNames,
         paused: indexed?.visibilityPaused,
         revision: indexed?.sourceRevision.toString(),
       };
     };
     const initial = await sync.requestSearch(product.slug);
     await runSearch(initial.intentId);
-    expect(await projection()).toEqual({ name: product.name, paused: false, revision: '0' });
+    expect(await projection()).toEqual({
+      name: product.name,
+      previousNames: ['옛 이름'],
+      paused: false,
+      revision: '0',
+    });
     const input = {
       productId: product.id,
       visible: false,
@@ -1420,7 +1427,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     ]);
     expect(await sync.requestSearch(product.slug)).toMatchObject({ intentId: pending[0]!.id, sourceRevision: '1' });
     await runSearch(pending[0]!.id);
-    expect(await projection()).toEqual({ name: '', paused: true, revision: '1' });
+    expect(await projection()).toEqual({ name: '', previousNames: [], paused: true, revision: '1' });
     await search.index(
       product.id,
       new SearchableProduct({
@@ -1430,7 +1437,7 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
         sourceRevision: '0',
       })
     );
-    expect(await projection()).toEqual({ name: '', paused: true, revision: '1' });
+    expect(await projection()).toEqual({ name: '', previousNames: [], paused: true, revision: '1' });
     expect(
       await db.select().from(productVisibilityChanges).where(eq(productVisibilityChanges.productId, product.id))
     ).toHaveLength(1);
@@ -1448,7 +1455,12 @@ suite('durable publication sync in isolated PostgreSQL and MongoDB', () => {
     ]);
     const resumed = requested.find(row => row.sourceRevision === 2n)!;
     await runSearch(resumed.id);
-    expect(await projection()).toEqual({ name: product.name, paused: false, revision: '2' });
+    expect(await projection()).toEqual({
+      name: product.name,
+      previousNames: ['옛 이름'],
+      paused: false,
+      revision: '2',
+    });
   });
 
   it('visibility rejects an edited revision and rolls back when registering the search intent fails', async () => {

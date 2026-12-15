@@ -417,6 +417,9 @@ export class ProductQueryResolver {
       case ProductSearchMatchField.NAME:
         sources = [product.name];
         break;
+      case ProductSearchMatchField.PREVIOUS_NAME:
+        sources = product.previousNames;
+        break;
       case ProductSearchMatchField.SUMMARY:
         sources = [product.summary];
         break;

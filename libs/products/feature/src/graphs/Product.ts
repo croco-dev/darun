@@ -17,6 +17,11 @@ export class Product {
   @Field(() => String, { nullable: true })
   description?: string | null;
 
+  @Field(() => [String], {
+    description: '편집자가 확인해 등록한 이전 이름. 이 이름으로 검색해도 이 서비스를 찾을 수 있습니다.',
+  })
+  previousNames: string[];
+
   @Field(() => String)
   logoUrl: string;
 

@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "previous_names" json DEFAULT '[]'::json NOT NULL;
