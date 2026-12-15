@@ -19,7 +19,7 @@ import {
   AdminSectionHeader,
   useUnsavedChangesGuard,
 } from '@darun/ui-admin';
-import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL } from '@darun/utils-llm/model';
+import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL, normalizeLlmEndpointBase } from '@darun/utils-llm/model';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
@@ -128,16 +128,6 @@ function formatUpdatedAt(dateStr?: string | null): string | null {
   return formatAsKst(dateStr, 'YYYY-MM-DD HH:mm:ss');
 }
 
-// Same comparison as normalizeLlmEndpointBase in @darun/utils-llm, whose entry also loads the server LLM clients
-// and so stays out of this browser bundle. The server clears the stored key when this base changes without a new key.
-function endpointBase(endpoint: string): string {
-  return endpoint
-    .trim()
-    .replace(/\/+$/, '')
-    .replace(/\/models$/, '')
-    .replace(/\/+$/, '');
-}
-
 type KeyRemoval = { label: string; masked: string; reason: string };
 
 function findKeyRemovals({
@@ -159,7 +149,10 @@ function findKeyRemovals({
     const nextEndpoint = endpoint.trim() || currentSetting.endpoint;
     if (clearApiKey) {
       removals.push({ label: 'API 키', masked: apiKeyMasked, reason: '‘등록된 키 삭제’를 선택했습니다.' });
-    } else if (!apiKey.trim() && endpointBase(nextEndpoint) !== endpointBase(currentSetting.endpoint)) {
+    } else if (
+      !apiKey.trim() &&
+      normalizeLlmEndpointBase(nextEndpoint) !== normalizeLlmEndpointBase(currentSetting.endpoint)
+    ) {
       removals.push({
         label: 'API 키',
         masked: apiKeyMasked,

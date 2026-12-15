@@ -49,6 +49,7 @@ function validateDraft(values: FormValues) {
 export function useWriteMagazine() {
   const navigate = useNavigate();
   const submitted = useRef(false);
+  const [isSaved, setIsSaved] = useState(false);
   const mounted = useRef(true);
   const activeUpload = useRef<{
     controller: AbortController;
@@ -116,6 +117,7 @@ export function useWriteMagazine() {
         message: '매거진 초안을 저장했습니다. 본문을 작성한 뒤 발행해주세요.',
         color: 'teal',
       });
+      setIsSaved(true);
       navigate(`/magazines/edit?slug=${encodeURIComponent(magazine.slug)}`);
     } catch {
       if (!mounted.current) return;
@@ -215,6 +217,7 @@ export function useWriteMagazine() {
     retryFile,
     isUploading,
     isSubmitting: isCreating || isUploading,
+    isSaved,
     submitError,
   };
 }

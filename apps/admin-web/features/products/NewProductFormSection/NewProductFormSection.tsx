@@ -143,7 +143,7 @@ export const NewProductFormSection = () => {
                 color="primary"
                 disabled={loading || candidates.status === 'loading'}
               >
-                <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>
+                <span className="whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
               </Button>
             </AdminActions>
             <UnsavedChangesGuard unsaved={() => form.isDirty()} />

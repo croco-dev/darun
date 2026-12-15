@@ -20,6 +20,7 @@ export const WriteMagazine = bind(
     handleFileRemove,
     handleUploadCancel,
     isSubmitting,
+    isSaved,
     isUploading,
     submitError,
   }) => {
@@ -193,7 +194,7 @@ export const WriteMagazine = bind(
             {isSubmitting ? '저장 중...' : '초안 저장'}
           </Button>
         </AdminActions>
-        <UnsavedChangesGuard unsaved={() => form.isDirty() || file !== null} />
+        <UnsavedChangesGuard unsaved={() => !isSaved && (form.isDirty() || file !== null)} />
       </form>
     );
   }

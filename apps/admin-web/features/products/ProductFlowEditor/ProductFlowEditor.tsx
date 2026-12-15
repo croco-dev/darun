@@ -184,6 +184,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const [steps, setSteps] = useState<StepDraft[]>([]);
   const [hydratedFromServer, setHydratedFromServer] = useState(!isEdit);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [pickMode, setPickMode] = useState(false);
   const [legacyCreateUnconfirmed, setLegacyCreateUnconfirmed] = useState(false);
   const saveInFlight = useRef(false);
@@ -245,7 +246,10 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     [isEdit, serverFlow, matchesProduct]
   );
   const leaveGuard = useUnsavedChangesGuard(
-    hydratedFromServer && !saving && !isSameFlow({ title, description, platform, flowType, steps }, loadedFlow)
+    hydratedFromServer &&
+      !saving &&
+      !saved &&
+      !isSameFlow({ title, description, platform, flowType, steps }, loadedFlow)
   );
   useEffect(() => {
     if (isEdit && !hydratedFromServer && serverFlow && matchesProduct) {
@@ -391,6 +395,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             cache.evict({ id: 'ROOT_QUERY', fieldName: 'adminProductFlow', args: { id: savedId } });
           },
         });
+        setSaved(true);
         onSaved(savedId);
       } else {
         reportSaveFailure('플로 생성 결과를 확인할 수 없습니다.');

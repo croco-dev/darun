@@ -63,7 +63,7 @@ export const NewCompanyForm = bind(
           <span className="select-none whitespace-nowrap">취소</span>
         </Button>
         <Button type="submit" variant="contained" color="primary" size="md" disabled={loading}>
-          <span className="select-none whitespace-nowrap">{loading ? '저장 중...' : '저장'}</span>
+          <span className="select-none whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
         </Button>
       </AdminActions>
       <UnsavedChangesGuard unsaved={() => form.isDirty()} />

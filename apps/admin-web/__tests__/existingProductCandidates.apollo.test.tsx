@@ -93,7 +93,7 @@ it('shows a failed lookup, retries current inputs, and uploads only when registr
     target: { files: [new File(['logo'], 'logo.png', { type: 'image/png' })] },
   });
 
-  const register = screen.getByRole<HTMLButtonElement>('button', { name: '등록' });
+  const register = screen.getByRole<HTMLButtonElement>('button', { name: '추가' });
   expect(register.disabled).toBe(true);
   await waitFor(() => expect(lookups).toHaveLength(1));
   lookups[0]?.respond('graphql-error');

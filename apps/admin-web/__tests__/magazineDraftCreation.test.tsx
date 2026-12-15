@@ -42,6 +42,7 @@ it.each(['returned-draft', 'create', '.', '..'])('opens saved draft %s without c
   const { result } = renderHook(() => useWriteMagazine(), {
     wrapper: ({ children }) => <ApolloProvider client={client}>{children}</ApolloProvider>,
   });
+  expect(result.current.isSaved).toBe(false);
   await act(async () => {
     await result.current.handleSubmit({
       title: '새 글',
@@ -50,6 +51,8 @@ it.each(['returned-draft', 'create', '.', '..'])('opens saved draft %s without c
     });
   });
   expect(navigate).toHaveBeenCalledWith(`/magazines/edit?slug=${slug}`);
+  // The leave confirmation stays off while the saved draft's page is loading.
+  expect(result.current.isSaved).toBe(true);
   expect(notifications.show).toHaveBeenCalledWith(
     expect.objectContaining({ message: expect.stringContaining('초안') })
   );

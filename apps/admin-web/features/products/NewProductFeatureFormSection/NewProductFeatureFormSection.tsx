@@ -96,7 +96,7 @@ export const NewProductFeatureFormSection = ({ productSlug }: NewProductFeatureF
               <span className="whitespace-nowrap">취소</span>
             </Button>
             <Button type="submit" size="md" variant="contained" color="primary" disabled={loading}>
-              <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>
+              <span className="whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
             </Button>
           </AdminActions>
           <UnsavedChangesGuard unsaved={() => form.isDirty()} />
