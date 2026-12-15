@@ -124,7 +124,7 @@ it.each(['create', 'update'] as const)('recovers the %s screenshot read without 
   fireEvent.change(screen.getByLabelText('제목'), {
     target: { value: '보존할 제목' },
   });
-  fireEvent.change(screen.getByLabelText('설명'), {
+  fireEvent.change(screen.getByLabelText('설명 선택'), {
     target: { value: '보존할 설명' },
   });
   if (mode === 'update') {
@@ -143,7 +143,7 @@ it.each(['create', 'update'] as const)('recovers the %s screenshot read without 
   await waitFor(() => expect(reads).toHaveLength(2));
   await screen.findByText('스크린샷을 불러오는 중입니다.');
   expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('보존할 제목');
-  expect(screen.getByLabelText<HTMLTextAreaElement>('설명').value).toBe('보존할 설명');
+  expect(screen.getByLabelText<HTMLTextAreaElement>('설명 선택').value).toBe('보존할 설명');
   if (mode === 'update') {
     expect(screen.getByLabelText<HTMLInputElement>('단계 1 설명').value).toBe('원래 설명 2');
     expect(screen.getByLabelText<HTMLInputElement>('단계 2 설명').value).toBe('편집한 첫 안내');
@@ -162,7 +162,7 @@ it.each(['create', 'update'] as const)('recovers the %s screenshot read without 
   }
   fireEvent.click(
     screen.getByRole('button', {
-      name: mode === 'create' ? '플로 등록' : '플로 수정',
+      name: mode === 'create' ? '추가' : '저장',
     })
   );
   await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith('flow'));
@@ -237,7 +237,7 @@ async function prepareCreate(respond: (input: Record<string, unknown>, attempt: 
     fireEvent.click(addStep);
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
   }
-  return { writes, onSaved, save: screen.getByRole('button', { name: '플로 등록' }) };
+  return { writes, onSaved, save: screen.getByRole('button', { name: '추가' }) };
 }
 
 const createdFlow = (id: string) =>
@@ -396,12 +396,12 @@ it.each([
     }
   }
   fireEvent.change(screen.getByLabelText('제목'), { target: { value: '저장할 제목' } });
-  fireEvent.change(screen.getByLabelText('설명'), { target: { value: '저장할 설명' } });
+  fireEvent.change(screen.getByLabelText('설명 선택'), { target: { value: '저장할 설명' } });
   fireEvent.change(screen.getByLabelText('단계 1 설명'), { target: { value: '첫 안내' } });
   fireEvent.change(screen.getByLabelText('단계 2 설명'), { target: { value: '둘째 안내' } });
   fireEvent.click(screen.getByLabelText('단계 2 위로 이동'));
   fireEvent.click(addStepButton);
-  const save = screen.getByRole('button', { name: mode === 'create' ? '플로 등록' : '플로 수정' });
+  const save = screen.getByRole('button', { name: mode === 'create' ? '추가' : '저장' });
   fireEvent.click(save);
   await waitFor(() => expect(writes).toHaveLength(1));
 
@@ -439,7 +439,7 @@ it.each([
     expect(onSaved).not.toHaveBeenCalled();
     expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ title: '저장 실패', color: 'red' }));
     expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('저장할 제목');
-    expect(screen.getByLabelText<HTMLTextAreaElement>('설명').value).toBe('저장할 설명');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('설명 선택').value).toBe('저장할 설명');
     expect(screen.getByLabelText<HTMLInputElement>('단계 1 설명').value).toBe('둘째 안내');
     expect(screen.getByLabelText<HTMLInputElement>('단계 2 설명').value).toBe('첫 안내');
     expect(save.matches(':disabled')).toBe(false);

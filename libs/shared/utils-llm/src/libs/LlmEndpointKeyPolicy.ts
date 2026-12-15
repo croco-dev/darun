@@ -1,5 +1,7 @@
 import { RetryableError } from '../withRetry';
-import { DEFAULT_LLM_ENDPOINT } from './LlmModel';
+import { DEFAULT_LLM_ENDPOINT, normalizeLlmEndpointBase } from './LlmModel';
+
+export { normalizeLlmEndpointBase };
 
 /**
  * LLM 설정 조회 장애를 나타내는 retryable 오류.
@@ -29,24 +31,6 @@ export class LlmEndpointKeyError extends Error {
 export type LlmEndpointKeyDecision =
   | { allowed: true; apiKey: string | null }
   | { allowed: false; reason: 'default-key-not-allowed-for-custom-endpoint' };
-
-/**
- * 엔드포인트 입력을 정확한 base URL로 정규화한다.
- * trailing slash와 끝의 `/models` 경로를 제거해 base와 `/models` 조회 경로를 구분한다.
- */
-export function normalizeLlmEndpointBase(endpoint: string): string {
-  let base = endpoint.trim();
-  while (base.endsWith('/')) {
-    base = base.slice(0, -1);
-  }
-  if (base.endsWith('/models')) {
-    base = base.slice(0, -'/models'.length);
-    while (base.endsWith('/')) {
-      base = base.slice(0, -1);
-    }
-  }
-  return base;
-}
 
 export function isOpenRouterDefaultEndpoint(endpoint: string): boolean {
   return normalizeLlmEndpointBase(endpoint) === DEFAULT_LLM_ENDPOINT;

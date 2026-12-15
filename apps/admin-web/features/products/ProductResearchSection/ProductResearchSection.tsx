@@ -1370,9 +1370,10 @@ export const ProductResearchSection = () => {
                 <ResearchFieldEvidence field={nameEvidence} sources={sources}>
                   <ResearchProposalValues values={[{ original: result.name?.value, current: review.name }]} />
                 </ResearchFieldEvidence>
-                <AdminField label="slug">
+                <AdminField label="주소">
                   <AdminInput
                     name="review-slug"
+                    leadingText="darun.io/ko/products/"
                     value={review.slug}
                     onChange={event => {
                       const nextValue = event.currentTarget.value;

@@ -18,11 +18,11 @@ export const ProductDetailCompanySection = ({ slug }: { slug: string }) => {
           variant="text"
           color="secondary"
           size="sm"
-          aria-label="운영사 편집"
+          aria-label="운영사 수정"
           className={railActionClassName}
           onClick={openEditModal}
         >
-          편집
+          수정
         </Button>
       }
     >

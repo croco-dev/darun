@@ -5,7 +5,7 @@ import { useNewProductScreenshotForm } from './useNewProductScreenshotForm';
 
 export const NewProductScreenForm = bind(
   useNewProductScreenshotForm,
-  ({ form, submit, children, loading, isUploading, cancelUpload }) => (
-    <form onSubmit={form.onSubmit(submit)}>{children({ form, loading, isUploading, cancelUpload })}</form>
+  ({ form, submit, children, loading, isUploading, cancelUpload, submitError }) => (
+    <form onSubmit={form.onSubmit(submit)}>{children({ form, loading, isUploading, cancelUpload, submitError })}</form>
   )
 );

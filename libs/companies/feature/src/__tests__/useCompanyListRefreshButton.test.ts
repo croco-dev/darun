@@ -120,7 +120,7 @@ describe('useCompanyListRefreshButton with the active Apollo list', () => {
     expect(fixture.result.current.list.list.pageNumber).toBe(3);
     expect(fixture.result.current.refresh.isRefreshing).toBe(false);
     expect(notifications.show).toHaveBeenCalledExactlyOnceWith({
-      message: '기업 목록을 새로 불러왔어요.',
+      message: '회사 목록을 새로 불러왔어요.',
       color: 'teal',
     });
   });

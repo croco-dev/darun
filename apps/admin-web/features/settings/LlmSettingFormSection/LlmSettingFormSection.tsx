@@ -8,6 +8,8 @@ import {
 } from '@darun/provider-graphql';
 import { Button, Search } from '@darun/ui';
 import {
+  AdminActions,
+  AdminConfirmDialog,
   AdminErrorState,
   AdminField,
   AdminInput,
@@ -15,8 +17,9 @@ import {
   AdminPanel,
   AdminSectionBody,
   AdminSectionHeader,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
-import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL } from '@darun/utils-llm/model';
+import { DEFAULT_LLM_ENDPOINT, DEFAULT_LLM_MODEL, normalizeLlmEndpointBase } from '@darun/utils-llm/model';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
@@ -125,6 +128,48 @@ function formatUpdatedAt(dateStr?: string | null): string | null {
   return formatAsKst(dateStr, 'YYYY-MM-DD HH:mm:ss');
 }
 
+type KeyRemoval = { label: string; masked: string; reason: string };
+
+function findKeyRemovals({
+  currentSetting,
+  endpoint,
+  apiKey,
+  clearApiKey,
+  clearBraveApiKey,
+}: {
+  currentSetting?: LlmSettingData;
+  endpoint: string;
+  apiKey: string;
+  clearApiKey: boolean;
+  clearBraveApiKey: boolean;
+}): KeyRemoval[] {
+  const removals: KeyRemoval[] = [];
+  const apiKeyMasked = currentSetting?.apiKeyMasked;
+  if (apiKeyMasked) {
+    const nextEndpoint = endpoint.trim() || currentSetting.endpoint;
+    if (clearApiKey) {
+      removals.push({ label: 'API 키', masked: apiKeyMasked, reason: '‘등록된 키 삭제’를 선택했습니다.' });
+    } else if (
+      !apiKey.trim() &&
+      normalizeLlmEndpointBase(nextEndpoint) !== normalizeLlmEndpointBase(currentSetting.endpoint)
+    ) {
+      removals.push({
+        label: 'API 키',
+        masked: apiKeyMasked,
+        reason: '엔드포인트를 바꾸면서 새 API 키를 입력하지 않았습니다.',
+      });
+    }
+  }
+  if (clearBraveApiKey && currentSetting?.braveApiKeyMasked) {
+    removals.push({
+      label: 'Brave Search 키',
+      masked: currentSetting.braveApiKeyMasked,
+      reason: '‘등록된 키 삭제’를 선택했습니다. 이후에는 환경변수 BRAVE_API_KEY를 사용합니다.',
+    });
+  }
+  return removals;
+}
+
 function LlmSettingForm({
   currentSetting,
   onUpdated,
@@ -143,34 +188,50 @@ function LlmSettingForm({
   const [model, setModel] = useState(defaults.model);
   const [thinkingLevel, setThinkingLevel] = useState(defaults.thinkingLevel);
   const [isModelModalOpened, { open: openModelModal, close: closeModelModal }] = useDisclosure(false);
+  const [pendingRemovals, setPendingRemovals] = useState<KeyRemoval[]>([]);
+  const [endpointError, setEndpointError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const leaveGuard = useUnsavedChangesGuard(
+    endpoint !== defaults.endpoint ||
+      model !== defaults.model ||
+      thinkingLevel !== defaults.thinkingLevel ||
+      apiKey !== '' ||
+      braveApiKey !== '' ||
+      clearApiKey ||
+      clearBraveApiKey
+  );
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isUpdating) {
       return;
     }
 
+    setEndpointError(null);
+    setSubmitError(null);
     if (endpoint.trim()) {
       try {
         const url = new URL(endpoint.trim());
         if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          notifications.show({
-            title: '유효하지 않은 URL',
-            message: 'API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.',
-            color: 'red',
-          });
+          setEndpointError('API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.');
           return;
         }
       } catch {
-        notifications.show({
-          title: '유효하지 않은 URL',
-          message: '올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.',
-          color: 'red',
-        });
+        setEndpointError('올바른 URL 형식(예: https://openrouter.ai/api/v1)으로 입력해주세요.');
         return;
       }
     }
 
+    // A save that would drop a stored key waits until the admin has seen which key goes and why.
+    const removals = findKeyRemovals({ currentSetting, endpoint, apiKey, clearApiKey, clearBraveApiKey });
+    if (removals.length > 0) {
+      setPendingRemovals(removals);
+      return;
+    }
+    void saveSetting();
+  };
+
+  const saveSetting = async () => {
     try {
       const resolvedApiKey = clearApiKey ? '' : apiKey.trim() || undefined;
       const resolvedBraveApiKey = clearBraveApiKey ? '' : braveApiKey.trim() || undefined;
@@ -198,11 +259,7 @@ function LlmSettingForm({
         console.error('Failed to reload LLM settings after update:', refetchErr);
       }
     } catch (err) {
-      notifications.show({
-        title: '저장 실패',
-        message: err instanceof Error ? err.message : '알 수 없는 오류',
-        color: 'red',
-      });
+      setSubmitError(err instanceof Error ? err.message : '설정을 저장하지 못했습니다. 다시 저장해 주세요.');
     }
   };
 
@@ -212,6 +269,7 @@ function LlmSettingForm({
         label="API 엔드포인트 URL"
         htmlFor="endpoint"
         help="OpenAI 호환 API 주소 (기본값: https://openrouter.ai/api/v1)"
+        error={endpointError}
       >
         <AdminInput
           id="endpoint"
@@ -428,16 +486,42 @@ function LlmSettingForm({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-        <div className="text-xs text-muted-foreground">
-          {formatUpdatedAt(currentSetting?.updatedAt) && (
+      <AdminActions
+        sticky
+        error={submitError}
+        note={
+          formatUpdatedAt(currentSetting?.updatedAt) && (
             <span className="tabular-nums">마지막 변경 {formatUpdatedAt(currentSetting?.updatedAt)}</span>
-          )}
-        </div>
+          )
+        }
+      >
         <Button type="submit" variant="contained" color="primary" disabled={isUpdating}>
           <span className="whitespace-nowrap">{isUpdating ? '저장 중...' : '설정 저장'}</span>
         </Button>
-      </div>
+      </AdminActions>
+
+      <AdminConfirmDialog
+        opened={pendingRemovals.length > 0}
+        title="등록된 키를 지우고 저장할까요?"
+        confirmLabel="키 지우고 저장"
+        onConfirm={() => {
+          setPendingRemovals([]);
+          void saveSetting();
+        }}
+        onCancel={() => setPendingRemovals([])}
+      >
+        <p>저장하면 DB에 등록된 아래 키가 지워집니다. 다시 쓰려면 키를 새로 입력해야 합니다.</p>
+        <ul className="grid gap-2">
+          {pendingRemovals.map(removal => (
+            <li key={removal.label} className="break-words">
+              <span className="font-medium text-foreground">
+                {removal.label} <span className="font-mono">{removal.masked}</span>
+              </span>
+              <span className="block">{removal.reason}</span>
+            </li>
+          ))}
+        </ul>
+      </AdminConfirmDialog>
 
       <ModelSelectModal
         opened={isModelModalOpened}
@@ -447,6 +531,7 @@ function LlmSettingForm({
         selectedModel={model}
         onSelectModel={setModel}
       />
+      {leaveGuard}
     </form>
   );
 }

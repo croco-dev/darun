@@ -41,7 +41,7 @@ export const navGroups: ReadonlyArray<{ label: string | null; items: readonly Na
   {
     label: '운영',
     items: [
-      { link: '/companies', label: '기업 관리', icon: Building2 },
+      { link: '/companies', label: '회사', icon: Building2 },
       { link: '/llm-jobs', label: 'LLM 작업', icon: Sparkles },
     ],
   },

@@ -183,7 +183,7 @@ export function ProductAlternativeManagement({ slug }: { slug: string }) {
             <p className="break-words text-sm text-dark-700 [word-break:keep-all]">
               {draft.name} 서비스를 이 상품의 자동 대안에서 제외합니다.
             </p>
-            <AdminField label="제외 메모 (선택)">
+            <AdminField label="제외 메모" optional>
               <AdminInput
                 value={draft.note}
                 maxLength={500}

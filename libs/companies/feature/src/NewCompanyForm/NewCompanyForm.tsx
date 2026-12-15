@@ -1,14 +1,14 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { AdminActions, AdminField, AdminInput, AdminCheckbox } from '@darun/ui-admin';
+import { AdminActions, AdminField, AdminInput, AdminCheckbox, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useNewCompanyForm } from './useNewCompanyForm';
 
 export const NewCompanyForm = bind(
   useNewCompanyForm,
-  ({ form, handleSubmit, startAtIsDisabled, handleToggleStartAtDisabled, loading }) => (
+  ({ form, handleSubmit, startAtIsDisabled, handleToggleStartAtDisabled, loading, submitError }) => (
     <form onSubmit={form.onSubmit(handleSubmit)}>
       <div className="flex flex-col gap-4">
         <AdminField label="회사 이름" error={form.errors.name}>
@@ -30,7 +30,7 @@ export const NewCompanyForm = bind(
               {...form.getInputProps('type')}
             />
           </AdminField>
-          <AdminField label="개업일">
+          <AdminField label="설립일" optional>
             <AdminInput
               type="date"
               key={form.key('startAt')}
@@ -51,21 +51,22 @@ export const NewCompanyForm = bind(
         </AdminField>
         <AdminCheckbox
           id="startAtIsDisabled"
-          label="개업일 미상"
+          label="설립일 모름"
           checked={startAtIsDisabled}
           disabled={loading}
           onChange={event => handleToggleStartAtDisabled(event.currentTarget.checked)}
         />
       </div>
 
-      <AdminActions>
+      <AdminActions error={submitError}>
         <Button as={Link} href="/companies" variant="contained" color="secondary" size="md" disabled={loading}>
           <span className="select-none whitespace-nowrap">취소</span>
         </Button>
         <Button type="submit" variant="contained" color="primary" size="md" disabled={loading}>
-          <span className="select-none whitespace-nowrap">{loading ? '저장 중...' : '저장'}</span>
+          <span className="select-none whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
         </Button>
       </AdminActions>
+      <UnsavedChangesGuard unsaved={() => form.isDirty()} />
     </form>
   )
 );

@@ -18,6 +18,8 @@ const { push, mockWatchPage, mockReadPage } = vi.hoisted(() => ({
 vi.mock('@darun/utils-router', () => ({
   useRouter: () => ({ push }),
   usePathname: () => '/llm-jobs',
+  useSearchParams: () => new URLSearchParams(),
+  useReplaceSearchParams: () => () => {},
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
 

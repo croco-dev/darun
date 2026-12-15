@@ -10,7 +10,7 @@ import {
   TempProductBySlugOnProductFeatureTableDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
-import { AdminActions, AdminModal, AdminTextarea } from '@darun/ui-admin';
+import { AdminActions, AdminField, AdminModal, AdminTextarea } from '@darun/ui-admin';
 import { notifications } from '@mantine/notifications';
 import { useRef, useState } from 'react';
 
@@ -142,15 +142,14 @@ export function ProductFeatureArchiveDialog({
                 {editor.legacyScreenshots.length}개를 보관 후에도 유지합니다.
               </p>
             )}
-            <label className="block">
-              보관 메모 (선택)
+            <AdminField label="보관 메모" optional>
               <AdminTextarea
                 value={note}
                 maxLength={500}
                 disabled={saving || stale}
                 onChange={event => setNote(event.target.value)}
               />
-            </label>
+            </AdminField>
           </>
         ) : (
           <p>기존 내용과 화면 연결을 복원합니다. 공개 중인 상품에서는 이 기능이 다시 표시됩니다.</p>

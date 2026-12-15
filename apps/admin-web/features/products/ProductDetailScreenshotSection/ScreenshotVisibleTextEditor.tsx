@@ -255,7 +255,7 @@ export function ScreenshotVisibleTextEditor({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="screenshot-text-editor-heading" ref={heading} tabIndex={-1} className="text-sm font-semibold">
-          화면 속 문구 편집
+          화면 속 문구 수정
         </h3>
         <Button type="button" variant="text" size="sm" disabled={updating.loading} onClick={onClose}>
           닫기

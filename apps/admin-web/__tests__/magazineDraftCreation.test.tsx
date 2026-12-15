@@ -42,6 +42,7 @@ it.each(['returned-draft', 'create', '.', '..'])('opens saved draft %s without c
   const { result } = renderHook(() => useWriteMagazine(), {
     wrapper: ({ children }) => <ApolloProvider client={client}>{children}</ApolloProvider>,
   });
+  expect(result.current.isSaved).toBe(false);
   await act(async () => {
     await result.current.handleSubmit({
       title: '새 글',
@@ -50,6 +51,8 @@ it.each(['returned-draft', 'create', '.', '..'])('opens saved draft %s without c
     });
   });
   expect(navigate).toHaveBeenCalledWith(`/magazines/edit?slug=${slug}`);
+  // The leave confirmation stays off while the saved draft's page is loading.
+  expect(result.current.isSaved).toBe(true);
   expect(notifications.show).toHaveBeenCalledWith(
     expect.objectContaining({ message: expect.stringContaining('초안') })
   );
@@ -85,10 +88,11 @@ it('preserves a failed creation for retry and prevents another write after succe
   });
   expect(navigate).not.toHaveBeenCalled();
   expect(result.current.form.values.title).toBe('보존할 초안');
-  expect(notifications.show).toHaveBeenCalledWith(expect.objectContaining({ title: '초안 저장 실패', color: 'red' }));
+  expect(result.current.submitError).toBe('매거진을 추가하지 못했습니다. 입력을 확인하고 「추가」를 다시 눌러 주세요.');
   await act(async () => {
     await result.current.handleSubmit(result.current.form.values);
   });
+  expect(result.current.submitError).toBeNull();
   expect(navigate).toHaveBeenCalledWith('/magazines/edit?slug=saved-slug');
   await act(async () => {
     await result.current.handleSubmit(result.current.form.values);

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@darun/ui';
-import { AdminActions, AdminField, AdminInput } from '@darun/ui-admin';
+import { AdminActions, AdminField, AdminInput, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useRef } from 'react';
@@ -20,7 +20,9 @@ export const WriteMagazine = bind(
     handleFileRemove,
     handleUploadCancel,
     isSubmitting,
+    isSaved,
     isUploading,
+    submitError,
   }) => {
     const fileInputRef = useRef<HTMLInputElement>(null);
     return (
@@ -38,7 +40,8 @@ export const WriteMagazine = bind(
           </AdminField>
 
           <AdminField
-            label="주소 (slug, 선택)"
+            label="주소"
+            optional
             help="비워두면 자동 생성됩니다. 영문 소문자·숫자·하이픈만 사용 (예: darun-guide)"
             error={form.errors.slug}
           >
@@ -46,6 +49,7 @@ export const WriteMagazine = bind(
               id="magazine-slug"
               type="text"
               placeholder="예: collaboration-tools-guide"
+              leadingText="darun.io/ko/magazines/"
               className="font-mono"
               key={form.key('slug')}
               disabled={isSubmitting}
@@ -182,18 +186,15 @@ export const WriteMagazine = bind(
           </AdminField>
         </div>
 
-        <p className="mt-4 text-xs text-dark-500 break-words [word-break:keep-all]">
-          초안을 저장하면 편집 화면으로 이동합니다. 본문 작성과 발행은 편집 화면에서 진행합니다.
-        </p>
-
-        <AdminActions>
+        <AdminActions error={submitError} note="추가하면 초안으로 저장되고, 본문을 쓰고 발행하는 수정 화면이 열립니다.">
           <Button as={Link} href="/magazines" variant="contained" color="secondary" disabled={isSubmitting}>
             취소
           </Button>
           <Button type="submit" variant="contained" color="primary" disabled={isSubmitting}>
-            {isSubmitting ? '저장 중...' : '초안 저장'}
+            {isSubmitting ? '추가 중...' : '추가'}
           </Button>
         </AdminActions>
+        <UnsavedChangesGuard unsaved={() => !isSaved && (form.isDirty() || file !== null)} />
       </form>
     );
   }

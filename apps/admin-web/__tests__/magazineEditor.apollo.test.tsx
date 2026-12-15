@@ -7,6 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MagazineEditSection } from '../features/magazines/MagazineEditSection/MagazineEditSection';
 import { installPreviewDialog, openDraftPreview } from './fixtures/draftPreview';
 
+function blocksLeaving() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 function confirmPublish() {
   fireEvent.click(screen.getByRole('button', { name: '발행' }));
   const dialog = screen.getByRole('dialog', { name: /매거진을 발행할까요/ });
@@ -168,12 +174,12 @@ describe('magazine draft editor with real Apollo operations', () => {
     const save = screen.getByText('저장').closest('button')!;
     fireEvent.click(screen.getByText('보충 글 추가'));
     fireEvent.change(screen.getByLabelText('개념'), { target: { value: ' 설계 ' } });
-    const input = screen.getByLabelText('보충 글 슬러그');
+    const input = screen.getByLabelText('보충 글 주소');
     const slug = 'a'.repeat(149) + '🙂';
     fireEvent.change(input, { target: { value: slug + 'b' } });
     fireEvent.click(save);
     expect(fixture.requests).toEqual([]);
-    expect(screen.getByText(/보충 글 슬러그를 150자/)).toBeTruthy();
+    expect(screen.getByText(/보충 글 주소를 150자/)).toBeTruthy();
     fireEvent.change(input, { target: { value: slug } });
     fireEvent.click(save);
     const request = await fixture.take('EditMagazineLinksOnAdminEditor');
@@ -283,8 +289,10 @@ describe('magazine draft editor with real Apollo operations', () => {
     const title = screen.getByLabelText<HTMLInputElement>('글 제목');
     const summary = screen.getByLabelText<HTMLInputElement>('한 줄 요약');
     const save = screen.getByRole('button', { name: '저장' });
+    expect(blocksLeaving()).toBe(false);
     const max = '🙂'.repeat(255);
     fireEvent.change(title, { target: { value: max + '가' } });
+    expect(blocksLeaving()).toBe(true);
     fireEvent.change(summary, { target: { value: max + ' ' } });
     fireEvent.click(save);
     for (const field of [title, summary]) {
@@ -305,6 +313,7 @@ describe('magazine draft editor with real Apollo operations', () => {
       valid.resolve({ editMagazine: { magazine: { ...draft, title: max, summary: max, revision: 1 } } })
     );
     expect(screen.getByText('매거진을 저장했습니다.')).toBeDefined();
+    expect(blocksLeaving()).toBe(false);
     fireEvent.change(summary, { target: { value: max + '나' } });
     fireEvent.click(save);
     expect(summary.getAttribute('aria-invalid')).toBe('true');

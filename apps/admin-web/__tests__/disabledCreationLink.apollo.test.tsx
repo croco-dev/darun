@@ -56,7 +56,7 @@ it('blocks cancellation during a company write and restores the link after failu
   }
 
   for (const outcome of ['failure', 'success']) {
-    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    fireEvent.click(screen.getByRole('button', { name: '추가' }));
     await waitFor(() => expect(requests).toHaveLength(outcome === 'failure' ? 1 : 2));
     const cancel = screen.getByRole('button', {
       name: '취소',
@@ -78,5 +78,5 @@ it('blocks cancellation during a company write and restores the link after failu
       expect(push).not.toHaveBeenCalled();
     }
   }
-  expect(push).toHaveBeenCalledExactlyOnceWith('/companies');
+  expect(push).toHaveBeenCalledExactlyOnceWith('/companies/saved-company');
 });

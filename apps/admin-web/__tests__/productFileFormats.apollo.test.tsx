@@ -54,11 +54,11 @@ it('상품의 확인 근거를 등록하고 조회하며 실패한 입력을 보
   fireEvent.change(screen.getByLabelText('파일 확장자'), { target: { value: 'pdf' } });
   fireEvent.change(screen.getByLabelText('지원 동작'), { target: { value: 'EDIT' } });
   fireEvent.change(screen.getByLabelText('공식 문서 주소'), { target: { value: 'https://example.com/help' } });
-  fireEvent.click(screen.getByRole('button', { name: '동작 등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
   await screen.findByRole('alert');
   expect(screen.getByDisplayValue('pdf')).toBe(screen.getByLabelText('파일 확장자'));
   expect(screen.getByDisplayValue('https://example.com/help')).toBe(screen.getByLabelText('공식 문서 주소'));
-  fireEvent.click(screen.getByRole('button', { name: '동작 등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
   await screen.findByText('파일 형식을 저장했습니다.');
   expect(screen.getByRole('link', { name: 'https://example.com/help' }).getAttribute('href')).toBe(
     'https://example.com/help'

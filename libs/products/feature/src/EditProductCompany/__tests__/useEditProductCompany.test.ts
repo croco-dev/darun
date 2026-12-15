@@ -24,6 +24,7 @@ const mockForm = {
   getInputProps: vi.fn(() => ({ key: 'test-form-key', defaultValue: '' })),
   onSubmit: vi.fn((handler: (values: Record<string, string>) => void) => handler),
   setFieldValue: vi.fn(),
+  setFieldError: vi.fn(),
   setInitialValues: vi.fn(),
   setValues: vi.fn(),
 };
@@ -117,17 +118,14 @@ describe('useEditProductCompany', () => {
     expect(searchFn).not.toHaveBeenCalled();
   });
 
-  it('should show notification and skip mutation when submitting without a company', () => {
+  it('marks the company field and skips the mutation when submitting without a company', () => {
     const { result } = renderHook(() => useEditProductCompany({ slug }));
 
     act(() => {
       result.current.handleSubmit({ companyId: '' });
     });
 
-    expect(notifications.show).toHaveBeenCalledWith({
-      message: '회사를 선택해주세요.',
-      color: 'red',
-    });
+    expect(mockForm.setFieldError).toHaveBeenCalledWith('companyId', '운영사를 선택해 주세요.');
     expect(mutateFn).not.toHaveBeenCalled();
   });
 
@@ -143,18 +141,15 @@ describe('useEditProductCompany', () => {
     });
   });
 
-  it('should show error notification when mutation onError is triggered', () => {
-    renderHook(() => useEditProductCompany({ slug }));
+  it('keeps the save failure above the buttons when the mutation fails', () => {
+    const { result } = renderHook(() => useEditProductCompany({ slug }));
 
     act(() => {
       mutationOptions.onError?.(new Error('Network error'));
     });
 
-    expect(notifications.show).toHaveBeenCalledWith({
-      title: '오류 발생',
-      message: 'Network error',
-      color: 'red',
-    });
+    expect(result.current.submitError).toBe('Network error');
+    expect(notifications.show).not.toHaveBeenCalledWith(expect.objectContaining({ color: 'red' }));
   });
 
   it('should show success notification and redirect on mutation onCompleted', () => {

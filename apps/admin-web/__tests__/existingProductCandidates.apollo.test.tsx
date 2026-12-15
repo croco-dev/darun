@@ -84,16 +84,16 @@ it('shows a failed lookup, retries current inputs, and uploads only when registr
     </ApolloProvider>
   );
   fireEvent.change(screen.getByRole('textbox', { name: '이름' }), { target: { value: '앱 A' } });
-  fireEvent.change(screen.getByRole('textbox', { name: '공식 사이트 URL (선택)' }), {
+  fireEvent.change(screen.getByRole('textbox', { name: '공식 사이트 URL 선택' }), {
     target: { value: 'https://other.example#overview' },
   });
-  fireEvent.change(screen.getByRole('textbox', { name: 'slug' }), { target: { value: 'new-slug' } });
+  fireEvent.change(screen.getByRole('textbox', { name: '주소' }), { target: { value: 'new-slug' } });
   fireEvent.change(screen.getByRole('textbox', { name: '짧은 설명' }), { target: { value: '별개 서비스' } });
   fireEvent.change(screen.getByLabelText('로고'), {
     target: { files: [new File(['logo'], 'logo.png', { type: 'image/png' })] },
   });
 
-  const register = screen.getByRole<HTMLButtonElement>('button', { name: '등록' });
+  const register = screen.getByRole<HTMLButtonElement>('button', { name: '추가' });
   expect(register.disabled).toBe(true);
   await waitFor(() => expect(lookups).toHaveLength(1));
   lookups[0]?.respond('graphql-error');

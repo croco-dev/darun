@@ -42,6 +42,7 @@ const cases = [
       return {
         submit: form.handleSubmit,
         form: form.form,
+        submitError: form.submitError,
         setInput: () => form.form.setFieldValue('name', '편집 입력'),
       };
     },
@@ -55,7 +56,8 @@ const cases = [
     variables: { first: 50, after: 'page-three' },
     read: { adminCompanies: { edges: [], pageInfo: { endCursor: null, hasNextPage: false }, totalCount: 0 } },
     write: { createCompany: { company: { id: 'saved-company' } } },
-    path: '/companies',
+    // A new company opens its own detail page.
+    path: '/companies/saved-company',
   },
   {
     name: 'product',
@@ -227,8 +229,9 @@ describe.each(cases)('$name creation with real Apollo client/link', c => {
     expect(result.current.form.getValues()).toMatchObject({
       [c.inputField]: '편집 입력',
     });
-    expect(notifications.show).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(notifications.show).mock.calls[0]![0].color).toBe('red');
+    // The failure stays above the buttons instead of a toast that disappears.
+    expect(result.current.submitError).toBeTruthy();
+    expect(notifications.show).not.toHaveBeenCalled();
     await settle(() => {
       void result.current.submit({ ...c.values, startAtIsDisabled: false });
     });

@@ -16,7 +16,7 @@ export function NewProductFlowPanel({ slug }: NewProductFlowPageProps) {
       key={slug}
       slug={slug}
       onSaved={flowId => {
-        notifications.show({ message: '플로가 등록되었습니다.', color: 'teal' });
+        notifications.show({ message: '플로를 추가했습니다.', color: 'teal' });
         navigate(`/products/${encodeURIComponent(slug)}/flows/${encodeURIComponent(flowId)}/edit`);
       }}
       onCancel={() => navigate(`/products/${encodeURIComponent(slug)}`)}

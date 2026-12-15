@@ -9,6 +9,7 @@ import {
   AdminLoadingState,
   AdminErrorState,
   AdminEmptyState,
+  UnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { bind } from '@darun/utils-structure-react';
 import {
@@ -72,6 +73,7 @@ const EditProductCompanyForm = bind(
     isNotFound,
     error,
     retry,
+    submitError,
   }) => {
     const isBusy = loading || !isReady;
     return (
@@ -91,7 +93,7 @@ const EditProductCompanyForm = bind(
           <AdminEmptyState title="상품을 찾을 수 없습니다." />
         ) : null}
         <div className="flex flex-col gap-3">
-          <AdminField label="회사" error={form.errors.companyId}>
+          <AdminField label="운영사" error={form.errors.companyId}>
             <div className="flex flex-col gap-2">
               <AdminInput
                 placeholder="회사 이름을 검색하세요"
@@ -101,7 +103,7 @@ const EditProductCompanyForm = bind(
               />
               <CompanySearchFeedback status={searchStatus} onRetry={retrySearch} />
               <AdminSelect
-                aria-label="연결할 회사"
+                aria-label="연결할 운영사"
                 key={form.key('companyId')}
                 disabled={isBusy}
                 {...form.getInputProps('companyId')}
@@ -117,7 +119,7 @@ const EditProductCompanyForm = bind(
           </AdminField>
         </div>
 
-        <AdminActions>
+        <AdminActions error={submitError}>
           <Button type="button" variant="contained" color="secondary" onClick={handleCancel} disabled={loading}>
             취소
           </Button>
@@ -125,6 +127,7 @@ const EditProductCompanyForm = bind(
             {loading ? '저장 중...' : '저장'}
           </Button>
         </AdminActions>
+        <UnsavedChangesGuard unsaved={() => form.isDirty()} />
       </form>
     );
   }

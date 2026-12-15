@@ -11,8 +11,7 @@ import {
 import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useNavigate } from '@darun/utils-router';
 import { useForm, UseFormReturnType } from '@mantine/form';
-import { notifications } from '@mantine/notifications';
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useRef, useState } from 'react';
 
 gql`
   mutation AddProductLinkOnNewProductLinkForm($slug: String!, $input: AddProductLinkInput!) {
@@ -42,13 +41,14 @@ type FormValues = {
 };
 type NewProductFormProps = {
   productSlug: string;
-  children: (props: { form: UseFormReturnType<FormValues>; loading: boolean }) => ReactNode;
+  children: (props: { form: UseFormReturnType<FormValues>; loading: boolean; submitError: string | null }) => ReactNode;
 };
 
 export function useNewProductLinkForm({ productSlug, children }: NewProductFormProps) {
   const navigate = useNavigate();
   const client = useApolloClient();
   const isSubmittingRef = useRef(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const form = useForm<FormValues>({
     mode: 'uncontrolled',
     initialValues: {
@@ -79,7 +79,7 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
     },
     onError: error => {
       isSubmittingRef.current = false;
-      notifications.show({ message: error.message, color: 'red' });
+      setSubmitError(error.message);
     },
   });
 
@@ -90,14 +90,12 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
     const iconUrl = values.iconUrl?.trim();
     if (loading || isSubmittingRef.current || !displayLink || !link || (!title && !values.role) || !iconUrl) return;
     if (!isProductLinkUrl(link)) {
-      notifications.show({
-        message: '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.',
-        color: 'red',
-      });
+      form.setFieldError('link', '올바른 URL 형식(http:// 또는 https://)으로 입력해주세요.');
       return;
     }
 
     isSubmittingRef.current = true;
+    setSubmitError(null);
     try {
       await addProductLink({
         variables: {
@@ -116,5 +114,5 @@ export function useNewProductLinkForm({ productSlug, children }: NewProductFormP
     }
   };
 
-  return { form, children, submit, loading };
+  return { form, children, submit, loading, submitError };
 }

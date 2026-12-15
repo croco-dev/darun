@@ -121,7 +121,7 @@ it.each([
   const fixture = mountForm();
   change();
   expect((screen.getByLabelText('이모지') as HTMLInputElement).value).toBe(emoji);
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
   await waitFor(() =>
     expect(fixture.writes).toEqual([
       {
@@ -145,14 +145,14 @@ it('keeps the selected emoji and other inputs after a failed save for retry', as
   const fixture = mountForm();
   typeEmoji('🔴');
   pickEmoji('✅');
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
   await waitFor(() => expect(fixture.writes).toHaveLength(1));
   await act(async () => fixture.complete(false));
   expect(navigate).not.toHaveBeenCalled();
   expect((screen.getByLabelText('이모지') as HTMLInputElement).value).toBe('✅');
   expect((screen.getByLabelText('이름') as HTMLInputElement).value).toBe('검색');
   expect((screen.getByLabelText('짧은 설명') as HTMLTextAreaElement).value).toBe('저장할 설명');
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
   await waitFor(() => expect(fixture.writes).toHaveLength(2));
   expect(fixture.writes[1]).toEqual(fixture.writes[0]);
   await act(async () => fixture.complete(true));
@@ -167,7 +167,7 @@ it('reports both length errors and accepts corrected Unicode values at the stora
   typeEmoji('🔎');
   fireEvent.change(nameInput, { target: { value: name + '가' } });
   fireEvent.change(summaryInput, { target: { value: summary + '나' } });
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
 
   expect(nameInput.getAttribute('aria-invalid')).toBe('true');
   expect(summaryInput.getAttribute('aria-invalid')).toBe('true');
@@ -179,7 +179,7 @@ it('reports both length errors and accepts corrected Unicode values at the stora
 
   fireEvent.change(nameInput, { target: { value: ` ${name} ` } });
   fireEvent.change(summaryInput, { target: { value: ` ${summary} ` } });
-  fireEvent.click(screen.getByRole('button', { name: '등록' }));
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
   await waitFor(() =>
     expect(fixture.writes).toEqual([{ input: { productSlug: 'fixture-app', name, summary, emoji: '🔎' } }])
   );

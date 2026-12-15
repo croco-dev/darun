@@ -522,7 +522,7 @@ function ScreenshotMetadataEditor({
 
       <div className="grid gap-3.5 sm:grid-cols-3">
         {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
-          <AdminField key={name} label={`${label} (선택)`}>
+          <AdminField key={name} label={label} optional>
             <AdminInput
               name={name}
               className="min-w-0"
@@ -1001,8 +1001,8 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                           deletingId !== null || replacingId === screenshot.id || !currentRows.has(screenshot.id)
                         }
                         className={screenshotIconButtonClass}
-                        title={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
-                        aria-label={editingId === screenshot.id ? '메타데이터 편집 닫기' : '메타데이터 수정'}
+                        title={editingId === screenshot.id ? '메타데이터 수정 닫기' : '메타데이터 수정'}
+                        aria-label={editingId === screenshot.id ? '메타데이터 수정 닫기' : '메타데이터 수정'}
                         aria-expanded={editingId === screenshot.id}
                       >
                         <Pencil size={15} className="shrink-0" aria-hidden="true" />
@@ -1037,7 +1037,7 @@ export const ProductDetailScreenshotSection = ({ slug }: ProductDetailScreenshot
                               setTextEdit({ id: screenshot.id, productId: product.id, slug });
                             }}
                           >
-                            화면 속 문구 편집
+                            화면 속 문구 수정
                           </AdminMoreMenuItem>
                           <AdminMoreMenuItem
                             tone="danger"

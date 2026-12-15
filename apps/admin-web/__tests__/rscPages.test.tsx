@@ -115,14 +115,14 @@ describe('Admin RSC Pages', () => {
   it('NewCompanyPage renders PageShell with backHref=/companies without client hooks', () => {
     const element = NewCompanyPage();
     expect(React.isValidElement(element)).toBe(true);
-    expect(element.props.title).toBe('새로운 기업 추가');
+    expect(element.props.title).toBe('회사 추가');
     expect(element.props.backHref).toBe('/companies');
   });
 
   it('CompanyListPage renders PageShell with title and Suspense boundary', () => {
     const element = CompanyListPage();
     expect(React.isValidElement(element)).toBe(true);
-    expect(element.props.title).toBe('기업 목록');
+    expect(element.props.title).toBe('회사');
   });
 
   it('ProductListPage renders PageShell with title and Suspense boundary', () => {
@@ -147,13 +147,13 @@ describe('Admin RSC Pages', () => {
       '매거진',
       () => MagazineEditPage({ searchParams: Promise.resolve({ slug: 'named-magazine' }) }),
       '테스트 매거진',
-      '매거진 편집',
+      '매거진 수정',
     ],
     [
       '화면 자료집',
       () => EditVisualGuidePage({ params: Promise.resolve({ slug: 'named-guide' }) }),
       '테스트 자료집',
-      '화면 자료집 편집',
+      '화면 자료집 수정',
     ],
   ])('%s 상세 머리말은 관리자 토큰으로 읽은 대상 이름을 제목으로 쓴다', async (_, render, title, description) => {
     vi.mocked(getClient).mockClear();
@@ -180,7 +180,7 @@ describe('Admin RSC Pages', () => {
   it('opens the magazine editor for the awaited query slug', async () => {
     const element = await MagazineEditPage({ searchParams: Promise.resolve({ slug: 'saved-draft' }) });
     expect(element.props.backHref).toBe('/magazines');
-    expect(element.props.title).toBe('매거진 편집');
+    expect(element.props.title).toBe('매거진 수정');
     expect(element.props.children.props.slug).toBe('saved-draft');
     expect(element.props.children.key).toBe('saved-draft');
   });

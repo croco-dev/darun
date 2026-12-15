@@ -387,7 +387,7 @@ it.each(['닫기', '사유 편집'])('최신 상태 확인 중 %s 뒤에는 이�
     );
     fireEvent.click(await screen.findByRole('button', { name: '공개 중지' }));
     const dialog = within(screen.getByRole('dialog', { name: '상품 공개 중지' }));
-    const reason = dialog.getByRole('textbox', { name: '중지 사유 (선택)' });
+    const reason = dialog.getByRole('textbox', { name: '중지 사유 선택' });
     fireEvent.change(reason, { target: { value: '직전 사유' } });
     fireEvent.click(dialog.getByRole('button', { name: '공개 중지' }));
     fireEvent.click(await dialog.findByRole('button', { name: '최신 상태 확인' }));
@@ -398,7 +398,7 @@ it.each(['닫기', '사유 편집'])('최신 상태 확인 중 %s 뒤에는 이�
 
     if (action === '닫기') expect(screen.queryByRole('dialog', { name: '상품 공개 중지' })).toBeNull();
     else {
-      expect((dialog.getByRole('textbox', { name: '중지 사유 (선택)' }) as HTMLTextAreaElement).value).toBe('새 사유');
+      expect((dialog.getByRole('textbox', { name: '중지 사유 선택' }) as HTMLTextAreaElement).value).toBe('새 사유');
     }
   } finally {
     cleanup();

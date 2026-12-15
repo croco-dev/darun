@@ -118,7 +118,7 @@ it.each(['create', 'update'] as const)('preserves the %s draft until platform re
   fireEvent.click(screen.getByLabelText('단계 2 위로 이동'));
   const platform = screen.getByLabelText<HTMLSelectElement>('플랫폼');
   const save = screen.getByRole('button', {
-    name: mode === 'create' ? '플로 등록' : '플로 수정',
+    name: mode === 'create' ? '추가' : '저장',
   });
   fireEvent.change(platform, { target: { value: 'IOS' } });
   const dialog = await screen.findByRole('dialog', { name: 'iOS 플랫폼으로 바꿀까요?' });

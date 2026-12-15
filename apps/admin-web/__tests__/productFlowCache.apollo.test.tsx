@@ -201,6 +201,12 @@ async function addStep(name: string) {
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
 }
 
+function blocksLeaving() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 it('opens the saved flow, then refreshes the previously unmounted list once', async () => {
   const { Harness, requests } = setup();
   render(<Harness />);
@@ -216,8 +222,8 @@ it('opens the saved flow, then refreshes the previously unmounted list once', as
   fireEvent.change(screen.getByLabelText('단계 1 설명'), {
     target: { value: '저장한 첫 안내' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '플로 등록' }));
-  await screen.findByRole('button', { name: '플로 수정' });
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
+  await screen.findByRole('button', { name: '저장' });
   await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('제목').value).toBe('새 가입 흐름'));
   expect(screen.getByLabelText<HTMLInputElement>('단계 1 설명').value).toBe('저장한 첫 안내');
   expect(requests.filter(name => name === 'GetProductFlowOnEditor')).toHaveLength(1);
@@ -250,15 +256,17 @@ it('refreshes edited title, steps, cover and captions while keeping another prod
   await screen.findByText('alpha 기존 플로');
   fireEvent.click(screen.getByRole('link', { name: 'alpha 기존 플로 플로 수정' }));
   await screen.findByLabelText('제목');
+  expect(blocksLeaving()).toBe(false);
   fireEvent.change(screen.getByLabelText('제목'), {
     target: { value: '저장된 새 제목' },
   });
+  expect(blocksLeaving()).toBe(true);
   fireEvent.click(screen.getByLabelText('단계 2 위로 이동'));
   await addStep('화면 3');
   fireEvent.change(screen.getByLabelText('단계 1 설명'), {
     target: { value: '바뀐 첫 안내' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '플로 수정' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await screen.findByText('저장된 새 제목');
   expect(screen.getByText('3단계')).toBeTruthy();
   expect(screen.getByRole('img', { name: '화면 2' }).getAttribute('src')).toBe('https://fixture.invalid/2.png');
@@ -295,8 +303,8 @@ it('retries only the read when the list fails after a successful creation', asyn
   });
   await addStep('화면 1');
   await addStep('화면 2');
-  fireEvent.click(screen.getByRole('button', { name: '플로 등록' }));
-  await screen.findByRole('button', { name: '플로 수정' });
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
+  await screen.findByRole('button', { name: '저장' });
   fireEvent.click(screen.getByRole('button', { name: '취소' }));
   fireEvent.click(await screen.findByRole('button', { name: '다시 시도' }));
   await screen.findByText('한 번만 만든 플로');

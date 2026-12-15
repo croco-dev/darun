@@ -2,7 +2,7 @@
 
 import { NewProductFeatureForm } from '@darun/products-feature';
 import { Button, Smile } from '@darun/ui';
-import { AdminField, AdminInput, AdminTextarea, AdminActions } from '@darun/ui-admin';
+import { AdminField, AdminInput, AdminTextarea, AdminActions, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
@@ -29,7 +29,7 @@ export const NewProductFeatureFormSection = ({ productSlug }: NewProductFeatureF
 
   return (
     <NewProductFeatureForm productSlug={productSlug}>
-      {({ form, pickEmoji, loading }) => (
+      {({ form, pickEmoji, loading, submitError }) => (
         <div className="flex flex-col gap-3">
           <AdminField label="이름" error={form.errors.name}>
             <AdminInput
@@ -84,7 +84,7 @@ export const NewProductFeatureFormSection = ({ productSlug }: NewProductFeatureF
               {...form.getInputProps('summary')}
             />
           </AdminField>
-          <AdminActions>
+          <AdminActions error={submitError}>
             <Button
               as={Link}
               href={`/products/${productSlug}`}
@@ -96,9 +96,10 @@ export const NewProductFeatureFormSection = ({ productSlug }: NewProductFeatureF
               <span className="whitespace-nowrap">취소</span>
             </Button>
             <Button type="submit" size="md" variant="contained" color="primary" disabled={loading}>
-              <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>
+              <span className="whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
             </Button>
           </AdminActions>
+          <UnsavedChangesGuard unsaved={() => form.isDirty()} />
         </div>
       )}
     </NewProductFeatureForm>

@@ -14,10 +14,10 @@ export const AllCompanyListTable = bind(
   ({ list, companies, totalCount, endCursor, hasNextPage, loading, refreshing, error, retry }) => (
     <div className="flex min-w-0 flex-col gap-3">
       <AdminListToolbar>
-        <AdminListSearch value={list.query} onSearch={list.setQuery} label="기업 이름으로 검색" />
+        <AdminListSearch value={list.query} onSearch={list.setQuery} label="회사 이름으로 검색" />
       </AdminListToolbar>
       <AdminListBody
-        noun="기업"
+        noun="회사"
         loading={loading}
         refreshing={refreshing}
         error={error}
@@ -27,9 +27,9 @@ export const AllCompanyListTable = bind(
         onClearNarrowing={list.clearSearchAndFilter}
         pageNumber={list.pageNumber}
         onFirstPage={list.goFirst}
-        emptyDescription="오른쪽 위 '기업 추가'로 첫 기업을 등록해 보세요."
+        emptyDescription="오른쪽 위 '회사 추가'로 첫 회사를 등록해 보세요."
       >
-        <table className="w-full table-fixed border-collapse" aria-label="기업 목록">
+        <table className="w-full table-fixed border-collapse" aria-label="회사 목록">
           <thead>
             <tr className="border-b border-border">
               <th scope="col" className={headerCell}>
@@ -61,7 +61,7 @@ export const AllCompanyListTable = bind(
                     )}
                     title={company.name}
                   >
-                    {company.name.trim() || `이름 없는 기업 (${company.id})`}
+                    {company.name.trim() || `이름 없는 회사 (${company.id})`}
                   </Link>
                 </td>
                 <td className={cn(bodyCell, 'truncate text-muted-foreground')} title={company.type}>
@@ -91,7 +91,7 @@ export const AllCompanyListTable = bind(
       </AdminListBody>
       {!loading && !error && (
         <AdminListPager
-          noun="기업"
+          noun="회사"
           totalCount={totalCount}
           pageNumber={list.pageNumber}
           itemCount={companies.length}

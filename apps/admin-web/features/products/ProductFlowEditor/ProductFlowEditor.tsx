@@ -21,6 +21,7 @@ import {
   AdminLoadingState,
   AdminSelect,
   AdminTextarea,
+  useUnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { notifications } from '@mantine/notifications';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -120,6 +121,29 @@ const FLOW_TYPE_OPTIONS: Array<{ value: VisualFlowType; label: string }> = [
 const MIN_STEPS = 2;
 const MAX_STEPS = 50;
 
+type FlowDraft = {
+  readonly title: string;
+  readonly description: string;
+  readonly platform: VisualPlatform;
+  readonly flowType: VisualFlowType;
+  readonly steps: readonly StepDraft[];
+};
+
+const EMPTY_FLOW: FlowDraft = { title: '', description: '', platform: 'WEB', flowType: 'ONBOARDING', steps: [] };
+
+function isSameFlow(a: FlowDraft, b: FlowDraft) {
+  return (
+    a.title === b.title &&
+    a.description === b.description &&
+    a.platform === b.platform &&
+    a.flowType === b.flowType &&
+    a.steps.length === b.steps.length &&
+    a.steps.every(
+      (step, index) => step.screenshotId === b.steps[index]?.screenshotId && step.caption === b.steps[index]?.caption
+    )
+  );
+}
+
 function rejectsFlowRequestIdBeforeExecution(error: unknown) {
   if (!CombinedGraphQLErrors.is(error) || error.errors.length !== 1) return false;
 
@@ -160,6 +184,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const [steps, setSteps] = useState<StepDraft[]>([]);
   const [hydratedFromServer, setHydratedFromServer] = useState(!isEdit);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [pickMode, setPickMode] = useState(false);
   const [legacyCreateUnconfirmed, setLegacyCreateUnconfirmed] = useState(false);
   const saveInFlight = useRef(false);
@@ -205,28 +230,38 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     for (const shot of screenshots) result.set(shot.id, shot);
     return result;
   }, [matchesProduct, serverFlow, screenshots]);
+  const loadedFlow = useMemo<FlowDraft>(
+    () =>
+      isEdit && serverFlow && matchesProduct
+        ? {
+            title: serverFlow.title ?? '',
+            description: serverFlow.description ?? '',
+            platform: (serverFlow.platform as VisualPlatform) ?? 'WEB',
+            flowType: (serverFlow.flowType as VisualFlowType) ?? 'ONBOARDING',
+            steps: (serverFlow.steps ?? []).flatMap(step =>
+              step?.screenshot?.id ? [{ screenshotId: step.screenshot.id, caption: step.caption ?? '' }] : []
+            ),
+          }
+        : EMPTY_FLOW,
+    [isEdit, serverFlow, matchesProduct]
+  );
+  const leaveGuard = useUnsavedChangesGuard(
+    hydratedFromServer &&
+      !saving &&
+      !saved &&
+      !isSameFlow({ title, description, platform, flowType, steps }, loadedFlow)
+  );
   useEffect(() => {
     if (isEdit && !hydratedFromServer && serverFlow && matchesProduct) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 서버 플로 데이터 초기 동기화에 필요
       setHydratedFromServer(true);
-      setTitle(serverFlow.title ?? '');
-      setDescription(serverFlow.description ?? '');
-      setPlatform((serverFlow.platform as VisualPlatform) ?? 'WEB');
-      setFlowType((serverFlow.flowType as VisualFlowType) ?? 'ONBOARDING');
-      setSteps(
-        (serverFlow.steps ?? []).flatMap(step =>
-          step?.screenshot?.id
-            ? [
-                {
-                  screenshotId: step.screenshot.id,
-                  caption: step.caption ?? '',
-                },
-              ]
-            : []
-        )
-      );
+      setTitle(loadedFlow.title);
+      setDescription(loadedFlow.description);
+      setPlatform(loadedFlow.platform);
+      setFlowType(loadedFlow.flowType);
+      setSteps([...loadedFlow.steps]);
     }
-  }, [isEdit, hydratedFromServer, serverFlow, matchesProduct]);
+  }, [isEdit, hydratedFromServer, serverFlow, matchesProduct, loadedFlow]);
 
   const [createFlow] = useMutation(CreateProductFlowOnEditorDocument);
   const [updateFlow] = useMutation(UpdateProductFlowOnEditorDocument);
@@ -360,6 +395,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             cache.evict({ id: 'ROOT_QUERY', fieldName: 'adminProductFlow', args: { id: savedId } });
           },
         });
+        setSaved(true);
         onSaved(savedId);
       } else {
         reportSaveFailure('플로 생성 결과를 확인할 수 없습니다.');
@@ -469,7 +505,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
               className="bg-background"
             />
           </AdminField>
-          <AdminField label="설명">
+          <AdminField label="설명" optional>
             <AdminTextarea
               value={description}
               onChange={e => setDescription(e.target.value)}
@@ -650,7 +686,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             ) : (
               <Check size={16} className="shrink-0" aria-hidden="true" />
             )}
-            {isEdit ? '플로 수정' : '플로 등록'}
+            {isEdit ? '저장' : '추가'}
           </Button>
         </div>
       </fieldset>
@@ -667,6 +703,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           지워집니다.
         </p>
       </AdminConfirmDialog>
+      {leaveGuard}
     </>
   );
 };

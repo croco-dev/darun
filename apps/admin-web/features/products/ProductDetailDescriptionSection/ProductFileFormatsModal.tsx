@@ -106,7 +106,7 @@ export function ProductFileFormatsModal({ slug, onClose }: Readonly<{ slug: stri
   };
 
   return (
-    <AdminModal opened onClose={close} title="파일 형식 편집" maxWidth="max-w-2xl">
+    <AdminModal opened onClose={close} title="파일 형식 수정" maxWidth="max-w-2xl">
       <div className="space-y-4">
         {loading && !formats && <AdminLoadingState title="등록한 파일 형식을 불러오는 중입니다." />}
         {error && (
@@ -184,7 +184,7 @@ export function ProductFileFormatsModal({ slug, onClose }: Readonly<{ slug: stri
             )}
             <form onSubmit={submit} className="space-y-3 border-t border-border pt-3">
               <fieldset disabled={busy || !!error} className="space-y-3">
-                <legend className="text-sm font-semibold">{editKey ? '공식 문서 주소 수정' : '지원 동작 등록'}</legend>
+                <legend className="text-sm font-semibold">{editKey ? '공식 문서 주소 수정' : '지원 동작 추가'}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <AdminField label="파일 확장자" help="예: .pdf">
                     <AdminInput
@@ -228,7 +228,7 @@ export function ProductFileFormatsModal({ slug, onClose }: Readonly<{ slug: stri
                     </Button>
                   )}
                   <Button type="submit" variant="contained" color="primary" disabled={busy}>
-                    {editKey ? '주소 저장' : '동작 등록'}
+                    {editKey ? '주소 저장' : '추가'}
                   </Button>
                 </AdminActions>
               </fieldset>

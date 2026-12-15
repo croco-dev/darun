@@ -33,7 +33,7 @@ export function ProductListTable() {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <AdminListToolbar>
-        <AdminListSearch value={list.query} onSearch={list.setQuery} label="서비스 이름이나 슬러그로 검색" />
+        <AdminListSearch value={list.query} onSearch={list.setQuery} label="서비스 이름이나 주소로 검색" />
         <AdminListFilter
           legend="공개 상태"
           options={statusOptions}
@@ -65,7 +65,7 @@ export function ProductListTable() {
                 요약
               </th>
               <th scope="col" className={cn(headerCell, 'hidden w-44 lg:table-cell')}>
-                슬러그
+                주소
               </th>
               <th scope="col" className={cn(headerCell, 'w-32 text-right')}>
                 최근 수정

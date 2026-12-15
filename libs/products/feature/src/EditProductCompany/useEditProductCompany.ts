@@ -62,6 +62,7 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
   const isReady = !isLoading && !error && Boolean(currentProductData?.tempProductBySlug?.id);
   const isNotFound = !isLoading && !error && currentProductData?.tempProductBySlug === null;
 
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [registerProductCompany, { loading }] = useMutation(RegisterProductCompanyOnEditProductCompanyDocument, {
     refetchQueries: [
       {
@@ -81,11 +82,7 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
       }
     },
     onError: error => {
-      notifications.show({
-        title: '오류 발생',
-        message: error.message,
-        color: 'red',
-      });
+      setSubmitError(error.message);
     },
   });
 
@@ -178,9 +175,10 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
   const handleSubmit = (values: FormValues) => {
     if (loading || !isReady || !form.initialized) return;
     if (!values.companyId) {
-      notifications.show({ message: '회사를 선택해주세요.', color: 'red' });
+      form.setFieldError('companyId', '운영사를 선택해 주세요.');
       return;
     }
+    setSubmitError(null);
     registerProductCompany({
       variables: { input: { companyId: values.companyId }, slug },
     })?.catch(() => {
@@ -224,5 +222,6 @@ export function useEditProductCompany({ slug, onSubmit, onCancel }: UseEditProdu
     isNotFound,
     error,
     retry: () => void refetch().catch(() => {}),
+    submitError,
   };
 }

@@ -284,7 +284,7 @@ export function SearchSynonymDictionary() {
   const deletedGroups = dictionary.groups.filter(group => group.terms.length === 0);
   const deleted = draft.group?.terms.length === 0;
   const locked = busy || conflict || Boolean(loadError);
-  const editorTitle = draft.group ? '그룹 편집' : '새 그룹';
+  const editorTitle = draft.group ? '그룹 수정' : '새 그룹';
 
   function clearPreview() {
     if (!preview) return;
@@ -407,7 +407,8 @@ export function SearchSynonymDictionary() {
             <form onSubmit={event => void saveDraft(event)} className="space-y-4">
               {termsEditor}
               <AdminField
-                label="비교할 검색어 (선택)"
+                label="비교할 검색어"
+                optional
                 help="한 줄에 하나씩 최대 5개까지 입력해 결과를 미리 비교할 수 있습니다."
               >
                 <AdminTextarea
@@ -431,7 +432,7 @@ export function SearchSynonymDictionary() {
                   현재 검색과 비교
                 </Button>
                 <Button type="submit" variant="contained" color="primary" disabled={locked || !draft.text.trim()}>
-                  저장
+                  {draft.group ? '저장' : '추가'}
                 </Button>
               </div>
             </form>

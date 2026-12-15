@@ -30,6 +30,12 @@ vi.mock('@darun/utils-router', async importOriginal => ({
 
 afterEach(cleanup);
 
+function blocksLeaving() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 function unmergedCompany(id: string) {
   return {
     request: { query: AdminCompanyMergeReceiptOnCompanyDetailDocument, variables: { id } },
@@ -120,13 +126,13 @@ it('이전 정정 이력 조회에 실패해도 같은 버전에서 재시도하
   );
 
   try {
-    const buttonName = /이전 정정 .*보기/;
+    const buttonName = /이전 수정 .*보기/;
     const button = await screen.findByRole('button', { name: buttonName });
     const list = screen.getByRole('list');
     expect(list.children).toHaveLength(50);
     expect(pageRequests).toHaveLength(0);
     fireEvent.click(button);
-    expect(await screen.findByText('이전 정정 이력을 불러오지 못했습니다.')).toBeVisible();
+    expect(await screen.findByText('이전 수정 이력을 불러오지 못했습니다.')).toBeVisible();
     expect(list.children).toHaveLength(50);
 
     client.writeQuery({
@@ -136,7 +142,7 @@ it('이전 정정 이력 조회에 실패해도 같은 버전에서 재시도하
     });
     expect(await screen.findByText('정정 메모 104')).toBeVisible();
     expect(screen.getByText('정정 메모 54')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: /이전 정정 .*다시/ }));
+    fireEvent.click(screen.getByRole('button', { name: /이전 수정 .*다시/ }));
     await waitFor(() => expect(completeRetry).toBeDefined());
     completeRetry!();
     expect(await screen.findByText('정정 메모 4')).toBeVisible();
@@ -240,7 +246,7 @@ it('회사 통합을 지원하지 않는 API에서도 바뀐 영향 목록을 �
   try {
     const name = await screen.findByRole('textbox', { name: '회사 이름' });
     fireEvent.change(name, { target: { value: '새 회사' } });
-    const save = screen.getByRole('button', { name: '정정 저장' });
+    const save = screen.getByRole('button', { name: '저장' });
     fireEvent.click(save);
     expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이나 공개 상태가 바뀌었습니다');
     expect(screen.getByRole('heading', { name: '연결된 서비스 2개' })).toBeVisible();
@@ -347,8 +353,8 @@ it('구형 API에서도 회사 정보를 읽고 작성하며 공개 상태를 �
   try {
     const name = await screen.findByRole('textbox', { name: '회사 이름' });
     expect(screen.getByText('공개 상태 확인 불가')).toBeVisible();
-    expect(screen.getByRole('heading', { name: '정정 이력' })).toBeVisible();
-    const save = screen.getByRole('button', { name: '정정 저장' });
+    expect(screen.getByRole('heading', { name: '수정 이력' })).toBeVisible();
+    const save = screen.getByRole('button', { name: '저장' });
     fireEvent.change(name, { target: { value: '새 회사' } });
     expect(save).toBeDisabled();
     expect(mutations).toHaveLength(0);
@@ -465,15 +471,17 @@ it('공개 상태가 달라지면 작성 내용을 보존하고 바뀐 영향을
   );
 
   const nameInput = await screen.findByRole('textbox', { name: '회사 이름' });
-  const memoInput = screen.getByRole('textbox', { name: '정정 메모 (선택)' });
+  const memoInput = screen.getByRole('textbox', { name: '수정 메모 선택' });
   const productRow = (name: string) => within(screen.getByRole('link', { name }).closest('li')!);
   expect(productRow('서비스 A').getByText('공개 중지', { exact: true })).toBeVisible();
   expect(productRow('서비스 B').getByText('발행', { exact: true })).toBeVisible();
   expect(productRow('서비스 C').getByText('미발행', { exact: true })).toBeVisible();
+  expect(blocksLeaving()).toBe(false);
 
   fireEvent.change(nameInput, { target: { value: companyName } });
   fireEvent.change(memoInput, { target: { value: memo } });
-  const save = screen.getByRole('button', { name: '정정 저장' });
+  expect(blocksLeaving()).toBe(true);
+  const save = screen.getByRole('button', { name: '저장' });
   fireEvent.click(save);
   expect(await screen.findByRole('alert')).toHaveTextContent('연결된 서비스 목록이나 공개 상태가 바뀌었습니다');
   expect(productRow('서비스 A').getByText('발행', { exact: true })).toBeVisible();
@@ -483,11 +491,12 @@ it('공개 상태가 달라지면 작성 내용을 보존하고 바뀐 영향을
 
   refreshPage.mockClear();
   fireEvent.click(save);
-  expect(await screen.findByRole('status')).toHaveTextContent('회사 정보를 정정했습니다.');
+  expect(await screen.findByRole('status')).toHaveTextContent('회사 정보를 수정했습니다.');
   expect(submissions).toBe(1);
   // The server-rendered page header still shows the old company name until the page refreshes.
   expect(refreshPage).toHaveBeenCalledTimes(1);
   expect(save).toBeDisabled();
+  expect(blocksLeaving()).toBe(false);
 });
 
 it('같은 날짜에 저장된 설립일의 시각 변경을 정정 이력에서 표시한다', async () => {
@@ -619,7 +628,7 @@ it('기존 이름의 공백만 바꾼 초안은 먼저 정정된 이름을 유�
   );
   const name = await screen.findByRole('textbox', { name: '회사 이름' });
   const address = screen.getByRole('textbox', { name: '주소' });
-  const save = screen.getByRole('button', { name: '정정 저장' });
+  const save = screen.getByRole('button', { name: '저장' });
   fireEvent.change(name, { target: { value: `${company.name} ` } });
   fireEvent.change(address, { target: { value: '부산' } });
   expect(screen.getByText('변경 후 부산')).toBeVisible();
@@ -634,7 +643,7 @@ it('기존 이름의 공백만 바꾼 초안은 먼저 정정된 이름을 유�
   expect(address).toHaveValue('부산');
 
   fireEvent.click(save);
-  expect(await screen.findByText('회사 정보를 정정했습니다.')).toBeVisible();
+  expect(await screen.findByText('회사 정보를 수정했습니다.')).toBeVisible();
   expect(name).toHaveValue(latestName);
   expect(address).toHaveValue('부산');
   expect(save).toBeDisabled();

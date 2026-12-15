@@ -70,7 +70,7 @@ const EditProductDescriptionForm = bind(
         )}
       </div>
       {usageConditionsBlock && (
-        <p className="mt-3 text-sm text-dark-600">사용 조건은 설명 화면의 ‘사용 조건 편집’에서 관리합니다.</p>
+        <p className="mt-3 text-sm text-dark-600">사용 조건은 설명 화면의 ‘사용 조건 수정’에서 관리합니다.</p>
       )}
       {!hasServerChange && (
         <ProductDescriptionVerification

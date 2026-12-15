@@ -14,7 +14,14 @@ import {
 } from '@darun/provider-graphql';
 import { Button, Chip, type ChipColor } from '@darun/ui';
 import { Copy, Info, RefreshCw, RotateCw } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminModal, AdminPanel } from '@darun/ui-admin';
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminLoadingState,
+  AdminModal,
+  AdminPanel,
+  useAdminListParams,
+} from '@darun/ui-admin';
 import { Link, usePathname, useRouter } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import dayjs from 'dayjs';
@@ -140,6 +147,9 @@ const STATUS_FILTERS = [
   { value: 'completed', label: '완료' },
 ] as const;
 
+const JOB_TYPES = JOB_TYPE_FILTERS.map(filter => filter.value);
+const STATUSES = STATUS_FILTERS.map(filter => filter.value);
+
 function formatKst(value?: string | Date | null): string {
   return formatAsKst(value, 'YY-MM-DD HH:mm:ss') ?? '-';
 }
@@ -180,8 +190,11 @@ export function LlmJobListSection() {
   const retryRequestRef = useRef(0);
   const descriptionRetryRequestRef = useRef(0);
   const activeRetries = useRef(new Set<string>());
-  const [jobTypeFilter, setJobTypeFilter] = useState<'all' | 'translation' | 'description'>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  // Kept in the URL so returning from a job's product page or sharing the link shows the same failures.
+  const jobTypeParams = useAdminListParams({ filters: JOB_TYPES, filterParam: 'type' });
+  const statusParams = useAdminListParams({ filters: STATUSES });
+  const jobTypeFilter = jobTypeParams.filter ?? 'all';
+  const statusFilter = statusParams.filter ?? 'all';
   const [selectedErrorJob, setSelectedErrorJob] = useState<UnifiedLlmJob | null>(null);
   const [retryingKeys, setRetryingKeys] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -429,7 +442,7 @@ export function LlmJobListSection() {
                   key={typeFilter.value}
                   type="button"
                   aria-pressed={isActive}
-                  onClick={() => setJobTypeFilter(typeFilter.value)}
+                  onClick={() => jobTypeParams.setFilter(typeFilter.value)}
                   className={`inline-flex min-h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium transition-colors select-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                     isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -453,7 +466,7 @@ export function LlmJobListSection() {
                   key={filter.value}
                   type="button"
                   aria-pressed={isActive}
-                  onClick={() => setStatusFilter(filter.value)}
+                  onClick={() => statusParams.setFilter(filter.value)}
                   className={`inline-flex min-h-8 cursor-pointer items-center rounded-md px-3 text-sm font-medium transition-colors select-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                     isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -512,7 +525,7 @@ export function LlmJobListSection() {
             description={
               statusFilter !== 'all'
                 ? `'${STATUS_FILTERS.find(f => f.value === statusFilter)?.label}' 상태인 작업이 없습니다.`
-                : '서비스 편집 페이지 등에서 영문 번역이나 AI 소개 생성을 요청하면 작업이 등록됩니다.'
+                : '서비스 상세 등에서 영문 번역이나 AI 소개 생성을 요청하면 작업이 등록됩니다.'
             }
           />
         </AdminPanel>

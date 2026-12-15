@@ -39,9 +39,9 @@ function validateDraft(values: FormValues) {
   const errors = getMagazineLengthErrors({ title, slug, summary: values.summary?.trim() });
   if (!title) errors.title = '글 제목을 입력해주세요.';
   if (!isValidMagazineSlug(slug)) {
-    errors.slug = '상세 주소로 사용할 수 없는 슬러그입니다. 제목이나 슬러그를 변경해주세요.';
+    errors.slug = '사용할 수 없는 주소입니다. 제목이나 주소를 바꿔 주세요.';
   } else if (/\s/.test(values.slug.trim())) {
-    errors.slug = '슬러그에는 공백(띄어쓰기)을 포함할 수 없습니다.';
+    errors.slug = '주소에는 공백(띄어쓰기)을 넣을 수 없습니다.';
   }
   return errors;
 }
@@ -49,6 +49,7 @@ function validateDraft(values: FormValues) {
 export function useWriteMagazine() {
   const navigate = useNavigate();
   const submitted = useRef(false);
+  const [isSaved, setIsSaved] = useState(false);
   const mounted = useRef(true);
   const activeUpload = useRef<{
     controller: AbortController;
@@ -74,6 +75,7 @@ export function useWriteMagazine() {
   const [isUploading, setIsUploading] = useState(false);
   const [selection, setSelection] = useState<BackgroundSelection | null>(null);
   const [retryFile, setRetryFile] = useState<File | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -96,6 +98,7 @@ export function useWriteMagazine() {
     }
 
     submitted.current = true;
+    setSubmitError(null);
     try {
       const { data } = await createMagazine({
         variables: {
@@ -114,15 +117,12 @@ export function useWriteMagazine() {
         message: '매거진 초안을 저장했습니다. 본문을 작성한 뒤 발행해주세요.',
         color: 'teal',
       });
+      setIsSaved(true);
       navigate(`/magazines/edit?slug=${encodeURIComponent(magazine.slug)}`);
     } catch {
       if (!mounted.current) return;
       submitted.current = false;
-      notifications.show({
-        title: '초안 저장 실패',
-        message: '초안을 저장하지 못했습니다. 입력을 확인하고 다시 시도해주세요.',
-        color: 'red',
-      });
+      setSubmitError('매거진을 추가하지 못했습니다. 입력을 확인하고 「추가」를 다시 눌러 주세요.');
     }
   };
 
@@ -217,5 +217,7 @@ export function useWriteMagazine() {
     retryFile,
     isUploading,
     isSubmitting: isCreating || isUploading,
+    isSaved,
+    submitError,
   };
 }

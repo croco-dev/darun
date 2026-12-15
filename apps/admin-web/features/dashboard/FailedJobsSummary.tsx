@@ -75,7 +75,7 @@ export function FailedJobsSummary() {
         />
         <ul className="flex-1 divide-y divide-border">
           <Row label="영문 번역" state={translation} />
-          <Row label="AI 소개 작성" state={description} />
+          <Row label="AI 소개 생성" state={description} />
         </ul>
         <p className="mt-auto border-t border-border px-5 py-3 text-xs text-muted-foreground">
           재시도해 성공한 작업의 실패 기록도 함께 셉니다.

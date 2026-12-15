@@ -7,8 +7,8 @@ export default async function EditVisualGuidePage({ params }: { params: Promise<
   const title = await getVisualGuideTitle(slug);
   return (
     <PageShell
-      title={title ?? '화면 자료집 편집'}
-      description={title ? '화면 자료집 편집' : undefined}
+      title={title ?? '화면 자료집 수정'}
+      description={title ? '화면 자료집 수정' : undefined}
       backHref="/visual-guides"
     >
       <VisualGuideEditor slug={slug} />

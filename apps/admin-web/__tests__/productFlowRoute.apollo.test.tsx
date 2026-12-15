@@ -111,7 +111,7 @@ it('blocks an alpha URL with a beta flow and links to the actual product edit UR
   });
   expect(link.getAttribute('href')).toBe('/products/beta/flows/flow-b/edit');
   expect(screen.queryByLabelText('제목')).toBeNull();
-  expect(screen.queryByRole('button', { name: '플로 수정' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '저장' })).toBeNull();
   expect(requests.filter(request => request.name === 'UpdateProductFlowOnEditor')).toEqual([]);
 });
 
@@ -127,7 +127,7 @@ it('uses the canonical product for screenshots, saving and returning, including 
   fireEvent.change(screen.getByLabelText('제목'), {
     target: { value: '수정한 beta 플로' },
   });
-  fireEvent.click(screen.getByRole('button', { name: '플로 수정' }));
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await waitFor(() => expect(navigate).toHaveBeenCalledExactlyOnceWith('/products/beta'));
   expect(requests.filter(request => request.name === 'UpdateProductFlowOnEditor')).toEqual([
     {

@@ -2,9 +2,8 @@
 
 import { NewProductScreenForm } from '@darun/products-feature';
 import { Button } from '@darun/ui';
-import { AdminActions, AdminCheckbox, AdminField, AdminInput, AdminSelect } from '@darun/ui-admin';
+import { AdminActions, AdminCheckbox, AdminField, AdminInput, AdminSelect, UnsavedChangesGuard } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
-import { notifications } from '@mantine/notifications';
 import { useRef, useState } from 'react';
 import { SCREENSHOT_CAPTURE_FIELDS } from '../screenshotCaptureFields';
 import { MAX_SCREENSHOT_BYTES } from './screenshotRedaction';
@@ -23,7 +22,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
 
   return (
     <NewProductScreenForm productSlug={productSlug}>
-      {({ form, loading, isUploading, cancelUpload }) => (
+      {({ form, loading, isUploading, cancelUpload, submitError }) => (
         <div className="flex flex-col gap-3">
           <AdminField label="이미지" error={form.errors.file}>
             <AdminInput
@@ -40,12 +39,12 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                   error = '스크린샷 이미지는 10MB 이하만 업로드할 수 있습니다.';
                 }
                 if (error) {
-                  notifications.show({ message: error, color: 'red' });
                   event.currentTarget.value = '';
                   next = undefined;
                 }
                 form.setFieldValue('file', redacting ? undefined : next);
-                form.clearFieldError('file');
+                if (error) form.setFieldError('file', error);
+                else form.clearFieldError('file');
                 setRedactionPending(redacting);
                 setFile(next);
                 setFileSelection(current => current + 1);
@@ -99,7 +98,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 {...form.getInputProps('imageAlt')}
               />
             </AdminField>
-            <AdminField label="제목 (선택)" error={form.errors.title}>
+            <AdminField label="제목" optional error={form.errors.title}>
               <AdminInput
                 name="title"
                 disabled={loading}
@@ -108,7 +107,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 {...form.getInputProps('title')}
               />
             </AdminField>
-            <AdminField label="플랫폼 (선택)" error={form.errors.platform}>
+            <AdminField label="플랫폼" optional error={form.errors.platform}>
               <AdminSelect name="platform" disabled={loading} {...form.getInputProps('platform')}>
                 <option value="">미분류</option>
                 <option value="WEB">웹</option>
@@ -116,7 +115,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
                 <option value="ANDROID">Android</option>
               </AdminSelect>
             </AdminField>
-            <AdminField label="화면 유형 (선택)" error={form.errors.screenType}>
+            <AdminField label="화면 유형" optional error={form.errors.screenType}>
               <AdminSelect name="screenType" disabled={loading} {...form.getInputProps('screenType')}>
                 <option value="">미분류</option>
                 <option value="HOME">홈</option>
@@ -134,12 +133,12 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
           </div>
           <div className="grid gap-4 sm:grid-cols-3">
             {SCREENSHOT_CAPTURE_FIELDS.map(({ name, label, input }) => (
-              <AdminField key={name} label={`${label} (선택)`} error={form.errors[name]}>
+              <AdminField key={name} label={label} optional error={form.errors[name]}>
                 <AdminInput name={name} disabled={loading} {...input} {...form.getInputProps(name)} />
               </AdminField>
             ))}
           </div>
-          <AdminActions>
+          <AdminActions sticky error={submitError}>
             {isUploading ? (
               <Button type="button" variant="contained" color="secondary" size="md" onClick={cancelUpload}>
                 업로드 취소
@@ -160,6 +159,7 @@ export const NewProductScreenshotFormSection = ({ productSlug }: NewProductScree
               <span className="select-none whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
             </Button>
           </AdminActions>
+          <UnsavedChangesGuard unsaved={() => form.isDirty()} />
         </div>
       )}
     </NewProductScreenForm>

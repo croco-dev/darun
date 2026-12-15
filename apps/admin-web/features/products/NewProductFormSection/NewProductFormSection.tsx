@@ -10,6 +10,7 @@ import {
   AdminInput,
   AdminTextarea,
   AdminActions,
+  UnsavedChangesGuard,
 } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
@@ -28,7 +29,7 @@ export const NewProductFormSection = () => {
 
   return (
     <NewProductForm>
-      {({ form, loading, isUploading, cancelUpload, candidates }) => (
+      {({ form, loading, isUploading, cancelUpload, candidates, submitError }) => (
         <AdminPanel>
           <AdminSectionHeader title="직접 등록" />
           <AdminSectionBody>
@@ -36,17 +37,18 @@ export const NewProductFormSection = () => {
               <AdminField label="이름" error={form.errors.name}>
                 <AdminInput name="name" disabled={loading} placeholder="예: 네이버" {...form.getInputProps('name')} />
               </AdminField>
-              <AdminField label="slug" error={form.errors.slug}>
+              <AdminField label="주소" error={form.errors.slug}>
                 <AdminInput
                   name="slug"
                   disabled={loading}
                   placeholder="예: naver"
+                  leadingText="darun.io/ko/products/"
                   className="font-mono"
                   {...form.getInputProps('slug')}
                 />
               </AdminField>
             </div>
-            <AdminField label="공식 사이트 URL (선택)" error={form.errors.officialUrl}>
+            <AdminField label="공식 사이트 URL" optional error={form.errors.officialUrl}>
               <AdminInput
                 name="officialUrl"
                 inputMode="url"
@@ -124,7 +126,7 @@ export const NewProductFormSection = () => {
                 )}
               </div>
             </AdminField>
-            <AdminActions>
+            <AdminActions sticky error={submitError}>
               {isUploading ? (
                 <Button type="button" variant="contained" color="secondary" size="md" onClick={cancelUpload}>
                   업로드 취소
@@ -141,9 +143,10 @@ export const NewProductFormSection = () => {
                 color="primary"
                 disabled={loading || candidates.status === 'loading'}
               >
-                <span className="whitespace-nowrap">{loading ? '등록 중...' : '등록'}</span>
+                <span className="whitespace-nowrap">{loading ? '추가 중...' : '추가'}</span>
               </Button>
             </AdminActions>
+            <UnsavedChangesGuard unsaved={() => form.isDirty()} />
           </AdminSectionBody>
         </AdminPanel>
       )}

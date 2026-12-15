@@ -2,9 +2,17 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProductTranslationReview } from '../features/llm-jobs/ProductTranslationReview';
 import { ScreenshotVisibleTextEditor } from '../features/products/ProductDetailScreenshotSection/ScreenshotVisibleTextEditor';
+import { LlmSettingFormSection } from '../features/settings/LlmSettingFormSection';
+import { ProductTagDictionary } from '../features/settings/ProductTagDictionary';
+
+vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
+vi.mock('@darun/utils-router', () => ({
+  Link: (props: ComponentProps<'a'>) => <a {...props} />,
+}));
 
 function clientReplying(reply: (operationName: string, variables: Record<string, unknown>) => ApolloLink.Result) {
   const calls: string[] = [];
@@ -20,6 +28,12 @@ function clientReplying(reply: (operationName: string, variables: Record<string,
     ),
   });
   return { client, calls };
+}
+
+function clientReplyingData(
+  reply: (operationName: string, variables: Record<string, unknown>) => Record<string, unknown>
+) {
+  return clientReplying((name, variables) => ({ data: reply(name, variables) }));
 }
 
 const screenshotQuery = 'AdminScreenshotVisibleTextOnDetailSection';
@@ -64,6 +78,12 @@ const manualTranslation = {
 };
 
 afterEach(() => cleanup());
+
+function blocksLeaving() {
+  const event = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
 
 describe('되돌릴 수 없는 관리자 편집의 확인', () => {
   it('화면 속 문구 지우기는 지워질 문구를 보여 주고, 확인 전에는 서버에 쓰지 않는다', async () => {
@@ -129,6 +149,220 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
     fireEvent.click(screen.getByRole('button', { name: '요약 수동 교정 해제' }));
     fireEvent.click(screen.getByRole('button', { name: '교정 해제' }));
     await waitFor(() => expect(calls).toContain('RemoveProductTranslationOverrideOnAdmin'));
+    client.stop();
+  });
+
+  describe('LLM 설정 저장으로 지워지는 키', () => {
+    const llmSetting = {
+      __typename: 'LlmSetting',
+      id: 'setting-1',
+      endpoint: 'https://openrouter.ai/api/v1',
+      apiKeyMasked: 'sk-or-****abcd',
+      braveApiKeyMasked: 'BSA****wxyz',
+      model: 'google/gemini-2.5-flash',
+      thinkingLevel: null,
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+
+    function renderLlmSetting() {
+      const saved: Record<string, unknown>[] = [];
+      const { client, calls } = clientReplyingData((name, variables) => {
+        if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting };
+        saved.push(variables);
+        return { updateLlmSetting: llmSetting };
+      });
+      render(
+        <ApolloProvider client={client}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      return { client, calls, saved };
+    }
+
+    it('엔드포인트를 바꾸며 키를 비우면 지워질 API 키를 보여 주고, 확인 전에는 저장하지 않는다', async () => {
+      const { client, saved } = renderLlmSetting();
+      fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), {
+        target: { value: 'https://api.openai.com/v1' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+
+      const dialog = screen.getByRole('dialog', { name: '등록된 키를 지우고 저장할까요?' });
+      expect(dialog.textContent).toContain('API 키 sk-or-****abcd');
+      expect(dialog.textContent).toContain('엔드포인트를 바꾸면서 새 API 키를 입력하지 않았습니다.');
+      expect(dialog.textContent).not.toContain('Brave Search 키');
+      fireEvent.click(screen.getByRole('button', { name: '취소' }));
+      expect(saved).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '키 지우고 저장' }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatchObject({ endpoint: 'https://api.openai.com/v1' });
+      expect(saved[0]).not.toHaveProperty('apiKey');
+      client.stop();
+    });
+
+    it('삭제를 선택한 Brave Search 키는 무엇이 지워지는지 확인한 뒤에만 지운다', async () => {
+      const { client, saved } = renderLlmSetting();
+      await screen.findByLabelText('Brave Search 키');
+      fireEvent.click(screen.getAllByRole('button', { name: '등록된 키 삭제' })[1]!);
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+
+      const dialog = screen.getByRole('dialog', { name: '등록된 키를 지우고 저장할까요?' });
+      expect(dialog.textContent).toContain('Brave Search 키 BSA****wxyz');
+      expect(dialog.textContent).not.toContain('sk-or-****abcd');
+      expect(saved).toHaveLength(0);
+
+      fireEvent.click(screen.getByRole('button', { name: '키 지우고 저장' }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatchObject({ braveApiKey: '' });
+      client.stop();
+    });
+
+    it.each(['https://openrouter.ai/api/v1/', 'https://openrouter.ai/api/v1/models'])(
+      '같은 엔드포인트(%s)로 저장하면 키가 남으므로 확인 없이 저장한다',
+      async endpoint => {
+        const { client, saved } = renderLlmSetting();
+        fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), { target: { value: endpoint } });
+        fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await waitFor(() => expect(saved).toHaveLength(1));
+        client.stop();
+      }
+    );
+
+    it('바꾼 설정이 있을 때만 떠나기 전에 확인하고, 저장한 뒤에는 묻지 않는다', async () => {
+      let current = llmSetting;
+      const saved: Record<string, unknown>[] = [];
+      const { client } = clientReplyingData((name, variables) => {
+        if (name !== 'UpdateLlmSettingOnLlmSettingFormSection') return { llmSetting: current };
+        saved.push(variables);
+        current = { ...llmSetting, model: variables['model'] as string };
+        return { updateLlmSetting: current };
+      });
+      render(
+        <ApolloProvider client={client}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      await screen.findByLabelText('API 엔드포인트 URL');
+      expect(blocksLeaving()).toBe(false);
+
+      fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
+      expect(blocksLeaving()).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      await waitFor(() => expect(saved).toHaveLength(1));
+      await waitFor(() => expect(blocksLeaving()).toBe(false));
+      client.stop();
+    });
+
+    it('잘못된 엔드포인트는 그 칸에, 저장 실패는 버튼 위에 남긴다', async () => {
+      const failing = new ApolloClient({
+        cache: new InMemoryCache(),
+        link: new ApolloLink(
+          operation =>
+            new Observable(observer => {
+              if (operation.operationName === 'UpdateLlmSettingOnLlmSettingFormSection') {
+                observer.error(new Error('설정 저장 거부'));
+                return;
+              }
+              observer.next({ data: { llmSetting } });
+              observer.complete();
+            })
+        ),
+      });
+      render(
+        <ApolloProvider client={failing}>
+          <LlmSettingFormSection />
+        </ApolloProvider>
+      );
+      const endpoint = await screen.findByLabelText('API 엔드포인트 URL');
+      fireEvent.change(endpoint, { target: { value: 'ftp://openrouter.ai/api/v1' } });
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      expect(endpoint.getAttribute('aria-invalid')).toBe('true');
+      expect(screen.getByRole('alert').textContent).toBe('API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.');
+
+      fireEvent.change(endpoint, { target: { value: 'https://openrouter.ai/api/v1' } });
+      fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('설정 저장 거부'));
+      expect(endpoint.getAttribute('aria-invalid')).not.toBe('true');
+      failing.stop();
+    });
+
+    it('엔드포인트를 바꿔도 새 API 키를 입력하면 확인 없이 교체한다', async () => {
+      const { client, saved } = renderLlmSetting();
+      fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), {
+        target: { value: 'https://api.openai.com/v1' },
+      });
+      fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
+      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(saved).toHaveLength(1));
+      expect(saved[0]).toMatchObject({ apiKey: 'sk-new' });
+      client.stop();
+    });
+  });
+
+  it('상품 태그 통합은 통합 내용을 다시 보여 주고, 확인 전에는 서버에 쓰지 않는다', async () => {
+    const tag = (id: string, name: string) => ({
+      __typename: 'AdminProductTagSearchResult',
+      id,
+      name,
+      representativeId: null,
+      representativeName: null,
+    });
+    const product = (id: string, name: string) => ({
+      __typename: 'AdminProductTagLinkedProduct',
+      id,
+      name,
+      slug: id,
+    });
+    const { client, calls } = clientReplyingData(name => {
+      if (name === 'MergeAdminProductTags') return { mergeAdminProductTags: 2 };
+      if (name === 'AdminProductTagDictionaryPreview') {
+        return {
+          adminProductTagMergePreview: {
+            __typename: 'AdminProductTagMergePreview',
+            representativeName: '협업',
+            sourceName: '콜라보',
+            representativeCount: 3,
+            sourceCount: 2,
+            overlapCount: 1,
+            overlappingProductIds: ['p-1'],
+            aliases: ['콜라보'],
+            previewKey: 'preview-1',
+            representativeProducts: [product('p-1', '노션'), product('p-2', '슬랙')],
+            sourceProducts: [product('p-1', '노션'), product('p-3', '피그마')],
+          },
+        };
+      }
+      return { adminProductTagSearch: [tag('tag-1', '협업'), tag('tag-2', '콜라보')] };
+    });
+    render(
+      <ApolloProvider client={client}>
+        <ProductTagDictionary />
+      </ApolloProvider>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '협업 검색 결과의 대표 태그 선택' }));
+    fireEvent.click(screen.getByRole('button', { name: '콜라보을(를) 통합할 태그로 선택' }));
+    fireEvent.click(screen.getByRole('button', { name: '통합 미리보기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '태그 통합 확정' }));
+
+    const dialog = screen.getByRole('dialog', { name: '태그를 통합할까요?' });
+    expect(dialog.textContent).toContain('「콜라보」을(를) 「협업」의 별칭으로 합칩니다.');
+    expect(dialog.textContent).toContain('연결 상품 2개가 대표 태그로 옮겨집니다.');
+    expect(dialog.textContent).toContain('두 태그에 모두 연결된 상품 1개는 하나로 정리됩니다.');
+    expect(dialog.textContent).toContain('관리 화면에서 되돌릴 수 없습니다.');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(calls).not.toContain('MergeAdminProductTags');
+
+    fireEvent.click(screen.getByRole('button', { name: '태그 통합 확정' }));
+    fireEvent.click(screen.getByRole('button', { name: '태그 통합' }));
+    await screen.findByText('콜라보을(를) 협업의 별칭으로 저장했습니다. 반영 상품 2개');
+    expect(calls.filter(name => name === 'MergeAdminProductTags')).toHaveLength(1);
     client.stop();
   });
 });

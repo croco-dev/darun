@@ -12,7 +12,6 @@ import { notifySavedWithRefresh } from '@darun/ui-admin';
 import { useImageUpload } from '@darun/utils-image-upload';
 import { useNavigate } from '@darun/utils-router';
 import { useForm, UseFormReturnType } from '@mantine/form';
-import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getReusableCreationUploadUrl, type CompletedCreationUpload } from '../creationUpload';
 import { queueProductScreenshotRefresh } from '../queueProductScreenshotRefresh';
@@ -74,6 +73,7 @@ type NewProductFormProps = {
     loading: boolean;
     isUploading: boolean;
     cancelUpload: () => void;
+    submitError: string | null;
   }) => ReactNode;
 };
 
@@ -100,6 +100,7 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
     };
   }, []);
   const [isUploading, setIsUploading] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const form = useForm<FormValues>({
     mode: 'uncontrolled',
     onValuesChange: values => {
@@ -178,7 +179,7 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
     onError: (error: { message: string }) => {
       if (!mounted.current) return;
       isSubmittingRef.current = false;
-      notifications.show({ message: error.message, color: 'red' });
+      setSubmitError(error.message);
     },
   };
   const [addProductScreenshot, { loading: isAddingWithoutCapture }] = useMutation(
@@ -207,16 +208,14 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
 
   const submit = async (values: FormValues) => {
     if (!mounted.current || isUploading || isAdding || isSubmittingRef.current) return;
+    setSubmitError(null);
     const imageAltError = validateImageAlt(values.imageAlt);
     if (imageAltError) {
       form.setFieldError('imageAlt', imageAltError);
       return;
     }
     if (!values.file || !values.imageAlt?.trim()) {
-      notifications.show({
-        message: '이미지와 설명(alt)을 모두 입력해주세요.',
-        color: 'red',
-      });
+      setSubmitError('이미지와 설명(alt)을 모두 입력해주세요.');
       return;
     }
 
@@ -235,10 +234,7 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
       activeUpload.current = null;
       isSubmittingRef.current = false;
       setIsUploading(false);
-      notifications.show({
-        message: '이미지 업로드에 실패했어요.',
-        color: 'red',
-      });
+      setSubmitError('이미지를 올리지 못했습니다. 「추가」를 다시 눌러 주세요.');
       return;
     } finally {
       if (mounted.current && activeUpload.current === controller) {
@@ -295,5 +291,6 @@ export function useNewProductScreenshotForm({ productSlug, children }: NewProduc
     cancelUpload,
     isUploading,
     loading: isUploading || isAdding,
+    submitError,
   };
 }
