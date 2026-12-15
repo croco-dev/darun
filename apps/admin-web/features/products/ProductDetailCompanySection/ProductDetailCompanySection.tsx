@@ -22,7 +22,7 @@ export const ProductDetailCompanySection = ({ slug }: { slug: string }) => {
           className={railActionClassName}
           onClick={openEditModal}
         >
-          편집
+          수정
         </Button>
       }
     >

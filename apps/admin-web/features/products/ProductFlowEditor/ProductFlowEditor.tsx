@@ -686,7 +686,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             ) : (
               <Check size={16} className="shrink-0" aria-hidden="true" />
             )}
-            {isEdit ? '플로 수정' : '플로 등록'}
+            {isEdit ? '저장' : '추가'}
           </Button>
         </div>
       </fieldset>

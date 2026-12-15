@@ -191,7 +191,7 @@ export function ProductDetailCategorySection({ slug }: { readonly slug: string }
                 if (!conflict) setSaveError('');
               }}
             >
-              편집
+              수정
             </Button>
           </div>
         )

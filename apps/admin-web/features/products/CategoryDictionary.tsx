@@ -314,7 +314,7 @@ export function CategoryDictionary() {
                 </Button>
               )}
               <Button type="submit" variant="contained" color="primary" disabled={busy || stale}>
-                {busy ? '처리 중…' : '저장'}
+                {busy ? '처리 중…' : draft.entry ? '저장' : '추가'}
               </Button>
             </AdminActions>
           </form>

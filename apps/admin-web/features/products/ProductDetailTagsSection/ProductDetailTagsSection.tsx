@@ -26,7 +26,7 @@ export function ProductDetailTagsSection({ slug }: { slug: string }) {
           className={railActionClassName}
           onClick={open}
         >
-          편집
+          수정
         </Button>
       }
     >

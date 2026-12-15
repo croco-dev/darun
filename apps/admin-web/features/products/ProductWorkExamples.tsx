@@ -241,7 +241,7 @@ function WorkExampleEditor({
   }
 
   return (
-    <AdminModal opened onClose={close} title={example ? '작업 예시 수정' : '새 작업 예시 등록'} maxWidth="max-w-2xl">
+    <AdminModal opened onClose={close} title={example ? '작업 예시 수정' : '새 작업 예시'} maxWidth="max-w-2xl">
       <form className="flex flex-col gap-4" aria-busy={pending} onSubmit={event => void submit(event)}>
         <AdminField label="예시 유형">
           <AdminSelect name="kind" defaultValue={example?.kind ?? 'ROADMAP'} disabled={pending}>
@@ -303,7 +303,7 @@ function WorkExampleEditor({
             취소
           </Button>
           <Button type="submit" variant="contained" color="primary" disabled={pending}>
-            {pending ? '저장 중…' : '저장'}
+            {pending ? (example ? '저장 중…' : '추가 중…') : example ? '저장' : '추가'}
           </Button>
         </AdminActions>
       </form>

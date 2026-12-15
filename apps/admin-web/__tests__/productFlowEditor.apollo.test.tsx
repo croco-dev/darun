@@ -162,7 +162,7 @@ it.each(['create', 'update'] as const)('recovers the %s screenshot read without 
   }
   fireEvent.click(
     screen.getByRole('button', {
-      name: mode === 'create' ? '플로 등록' : '플로 수정',
+      name: mode === 'create' ? '추가' : '저장',
     })
   );
   await waitFor(() => expect(onSaved).toHaveBeenCalledExactlyOnceWith('flow'));
@@ -237,7 +237,7 @@ async function prepareCreate(respond: (input: Record<string, unknown>, attempt: 
     fireEvent.click(addStep);
     fireEvent.click(screen.getByRole('button', { name: new RegExp(name) }));
   }
-  return { writes, onSaved, save: screen.getByRole('button', { name: '플로 등록' }) };
+  return { writes, onSaved, save: screen.getByRole('button', { name: '추가' }) };
 }
 
 const createdFlow = (id: string) =>
@@ -401,7 +401,7 @@ it.each([
   fireEvent.change(screen.getByLabelText('단계 2 설명'), { target: { value: '둘째 안내' } });
   fireEvent.click(screen.getByLabelText('단계 2 위로 이동'));
   fireEvent.click(addStepButton);
-  const save = screen.getByRole('button', { name: mode === 'create' ? '플로 등록' : '플로 수정' });
+  const save = screen.getByRole('button', { name: mode === 'create' ? '추가' : '저장' });
   fireEvent.click(save);
   await waitFor(() => expect(writes).toHaveLength(1));
 
