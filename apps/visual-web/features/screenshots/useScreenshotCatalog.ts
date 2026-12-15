@@ -8,25 +8,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { VISUAL_APPS_PAGE_SIZE } from '../apps/documents';
 import type { ScreenshotCard } from './useScreenshotExplorer';
 
-export function groupScreenshotCatalog(cards: ScreenshotCard[]) {
-  const groups = new Map<string, { product: ScreenshotCard['product']; screenshots: ScreenshotCard[] }>();
-  const seen = new Set<string>();
-  for (const card of cards) {
-    if (!card.product.id || seen.has(card.id)) continue;
-    seen.add(card.id);
-    const group = groups.get(card.product.id);
-    if (group) {
-      group.screenshots.push(card);
-    } else {
-      groups.set(card.product.id, {
-        product: card.product,
-        screenshots: [card],
-      });
-    }
-  }
-  return [...groups.values()];
-}
-
 export async function loadScreenshotCatalog(
   client: ApolloClient,
   after: string | null = null,

@@ -97,7 +97,7 @@ export function ExplorerShell({
                 color="primary"
                 size="sm"
                 onClick={() => state.retry()}
-                className="min-h-11 motion-reduce:transform-none"
+                className="min-h-11 gap-1.5 motion-reduce:transform-none"
               >
                 <RefreshCw size={16} className="shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">다시 시도</span>

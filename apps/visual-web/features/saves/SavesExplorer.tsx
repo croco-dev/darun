@@ -1,8 +1,10 @@
 'use client';
 
-import { Button } from '@darun/ui';
+import { Button, cn, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
+import { SEGMENT_GROUP_CLASS_NAME, segmentClassName } from '../explorer/FilterControls';
 import { ListPagination } from '../explorer/ListPagination';
 import { VISUAL_FLOW_TYPE_LABELS } from '../flows/flowClassifications';
 import type { FlowCard } from '../flows/useFlowExplorer';
@@ -142,6 +144,9 @@ export function SavesExplorer() {
   const logout = attempt && (!accountId || accountId === attempt.accountId) ? attempt : undefined;
   const showAccountControl = Boolean(accountId || logout);
   const signingOut = attempt?.status === 'pending';
+  // Signed out, the tabs have nothing to switch between; the page only offers to sign in.
+  const signedOut = state.status === 'login-required' && !logout;
+  const loginArea = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     if (accountId) dismissOtherAccountError(accountId);
@@ -150,8 +155,26 @@ export function SavesExplorer() {
   useLayoutEffect(() => {
     if (showAccountControl || !logoutFocused.current) return;
     logoutFocused.current = false;
-    if (document.activeElement === document.body) tabButtons.current[state.tab]?.focus();
-  }, [showAccountControl, state.tab]);
+    if (document.activeElement !== document.body) return;
+    if (signedOut) loginArea.current?.querySelector('button')?.focus();
+    else tabButtons.current[state.tab]?.focus();
+  }, [showAccountControl, signedOut, state.tab]);
+
+  if (signedOut) {
+    return (
+      <div className="flex w-full flex-col gap-6">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground md:text-3xl">저장함</h1>
+        <div ref={loginArea}>
+          <EmptyState
+            title="로그인하면 저장한 화면을 어느 기기에서든 볼 수 있어요."
+            titleAs="p"
+            className="rounded-2xl bg-muted"
+            action={<VisualLoginButton redirectTo="/saves" />}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -180,9 +203,7 @@ export function SavesExplorer() {
       <div
         role="tablist"
         aria-label="저장 목록"
-        className={
-          state.status === 'login-required' || state.status === 'error' ? 'flex justify-center gap-2' : 'flex gap-2'
-        }
+        className={cn(SEGMENT_GROUP_CLASS_NAME, 'self-start')}
         onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
         }}
@@ -211,7 +232,7 @@ export function SavesExplorer() {
                 const next = TABS[(index + offset + TABS.length) % TABS.length];
                 tabButtons.current[next.value]?.focus();
               }}
-              className="min-h-11 rounded-full border border-border bg-background px-4 py-2 text-sm font-semibold text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 aria-selected:border-primary aria-selected:bg-primary aria-selected:font-bold aria-selected:text-primary-foreground"
+              className={segmentClassName(selected)}
             >
               {label}
               {totalCount !== null && <span className="ml-1 tabular-nums">({totalCount})</span>}
@@ -246,30 +267,29 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
     );
   }
 
-  if (state.status === 'login-required') {
-    return (
-      <div className="flex w-full flex-col items-center gap-3 pb-16 text-center">
-        <p className="text-lg font-bold text-foreground">저장은 로그인 후 이용할 수 있어요.</p>
-        <p className="text-sm text-muted-foreground">로그인하면 저장한 화면과 플로우를 여기서 모아 볼 수 있어요.</p>
-        <VisualLoginButton redirectTo="/saves" />
-      </div>
-    );
-  }
+  // Signing in is offered by the page itself, in place of the tabs.
+  if (state.status === 'login-required') return null;
 
   if (state.status === 'error') {
     return (
-      <div role="alert" className="flex w-full flex-col items-center gap-3 pb-16 text-center">
-        <p className="text-lg font-bold text-foreground">저장 목록을 불러오지 못했어요.</p>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button type="button" variant="shadow" size="sm" onClick={state.retry} className="min-h-11">
-            다시 시도
-          </Button>
-          {state.pagination.page !== 1 && (
-            <Button as={Link} href={state.pagination.firstHref} variant="text" size="sm" className="min-h-11">
-              첫 페이지로
-            </Button>
-          )}
-        </div>
+      <div role="alert">
+        <EmptyState
+          title="저장 목록을 불러오지 못했어요."
+          titleAs="p"
+          className="rounded-2xl bg-muted"
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button type="button" variant="shadow" size="sm" onClick={state.retry} className="min-h-11">
+                다시 시도
+              </Button>
+              {state.pagination.page !== 1 && (
+                <Button as={Link} href={state.pagination.firstHref} variant="text" size="sm" className="min-h-11">
+                  첫 페이지로
+                </Button>
+              )}
+            </div>
+          }
+        />
       </div>
     );
   }
@@ -281,10 +301,7 @@ function SavesPanelContent({ state }: { state: SavesPageState }) {
   return (
     <div className="flex flex-col gap-6 md:gap-10">
       {totalCount === 0 ? (
-        <div className="flex w-full flex-col items-center gap-2 py-16 text-center">
-          <p className="text-base font-bold text-foreground">{emptyLabel}</p>
-          <p className="text-sm text-muted-foreground">화면이나 플로우에서 저장 버튼을 누르면 여기에 모여요.</p>
-        </div>
+        <EmptyState title={emptyLabel} titleAs="p" className="rounded-2xl bg-muted" action={<BrowseScreensButton />} />
       ) : (
         <>
           {state.tab === 'screenshots' ? (

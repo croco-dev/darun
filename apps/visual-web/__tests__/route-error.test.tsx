@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import RouteError from '../app/error';
 
 vi.mock('@sentry/nextjs', () => ({ captureException: vi.fn() }));
+vi.mock('../features/layout/visualNavAvailability', () => ({ useEmptyVisualTabs: () => new Set() }));
 vi.mock('@darun/utils-router', () => ({
   Link: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
     <a href={href} {...props}>

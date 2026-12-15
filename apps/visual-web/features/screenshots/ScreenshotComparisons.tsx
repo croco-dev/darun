@@ -3,8 +3,9 @@
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { VisualScreenshotComparisonsDocument, type VisualScreenshotComparisonsQuery } from '@darun/provider-graphql';
-import { Link } from '@darun/utils-router';
+import { cn, focusRingClassName } from '@darun/ui';
 import { useState } from 'react';
+import { SegmentedFilter } from '../explorer/FilterControls';
 import { ScreenshotImage } from './ScreenshotImage';
 
 gql`
@@ -34,42 +35,36 @@ export function ComparisonScreens({
   const wideColumns = items.length === 4 ? 'xl:grid-cols-4' : items.length === 3 ? 'xl:grid-cols-3' : '';
   return (
     <>
-      <div role="group" aria-label="비교할 화면" className="flex flex-wrap gap-2 md:hidden">
-        {items.map(item => (
-          <button
-            key={item.screenshotId}
-            type="button"
-            aria-pressed={item === selected}
-            className="min-h-11 min-w-0 rounded-lg border border-dark-300 px-3 text-sm [overflow-wrap:anywhere] aria-pressed:border-dark-900 aria-pressed:bg-dark-900 aria-pressed:text-white"
-            onClick={() => setSelection(item.screenshotId)}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="max-w-full overflow-x-auto md:hidden">
+        <SegmentedFilter
+          label="비교할 화면"
+          value={selected?.screenshotId ?? null}
+          options={items.map(item => ({ value: item.screenshotId, label: item.label }))}
+          allLabel={null}
+          onChange={setSelection}
+        />
       </div>
-      <ol className={`grid items-start gap-4 md:grid-cols-2 ${wideColumns}`}>
+      <ol className={cn('grid items-start gap-4 md:grid-cols-2', wideColumns)}>
         {items.map(item => (
           <li
             key={item.screenshotId}
-            className={`min-w-0 rounded-lg bg-surface-100 p-3 ${item === selected ? 'block' : 'hidden md:block'}`}
+            className={cn('min-w-0 rounded-2xl bg-muted p-3', item === selected ? 'block' : 'hidden md:block')}
           >
-            <figure className="space-y-2">
-              <figcaption className="font-semibold [overflow-wrap:anywhere]">{item.label}</figcaption>
-              <div className="[&_img]:mx-auto [&_img]:max-h-[60dvh] [&_img]:w-auto [&_img]:max-w-full">
+            <figure className="flex flex-col gap-2">
+              <figcaption className="text-sm font-semibold [overflow-wrap:anywhere] text-foreground">
+                {item.label}
+              </figcaption>
+              <div className="mx-auto w-full max-w-xs">
                 <ScreenshotImage
                   src={item.imageUrl}
                   alt={item.imageAlt}
-                  cardSizes="(min-width: 1280px) 30vw, (min-width: 768px) 42vw, 90vw"
+                  href={`/screenshots/${encodeURIComponent(item.screenshotId)}`}
+                  prefetch={false}
+                  linkLabel={`${item.label} 원본 화면 상세`}
+                  cardSizes="(min-width: 1280px) 20vw, (min-width: 768px) 35vw, 80vw"
                   showAltOnError
                 />
               </div>
-              <Link
-                href={`/screenshots/${encodeURIComponent(item.screenshotId)}`}
-                prefetch={false}
-                className="inline-flex min-h-11 items-center text-sm underline"
-              >
-                원본 화면 상세<span className="sr-only"> · {item.label}</span>
-              </Link>
             </figure>
           </li>
         ))}
@@ -80,12 +75,17 @@ export function ComparisonScreens({
 
 function ComparisonPanel({ group, screenshotId }: { group: Comparison; screenshotId: string }) {
   return (
-    <details className="min-w-0 rounded-xl border border-dark-150 bg-white">
-      <summary className="cursor-pointer px-4 py-3 font-semibold [overflow-wrap:anywhere] focus-visible:outline-2">
+    <details className="min-w-0 rounded-2xl border border-border bg-background">
+      <summary
+        className={cn(
+          'flex min-h-11 cursor-pointer items-center rounded-2xl px-4 py-3 text-sm font-semibold [overflow-wrap:anywhere] text-foreground',
+          focusRingClassName
+        )}
+      >
         {group.title}
       </summary>
-      <div className="space-y-4 border-t border-dark-150 p-4">
-        <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm text-dark-700">{group.purpose}</p>
+      <div className="flex flex-col gap-4 border-t border-border p-4">
+        <p className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">{group.purpose}</p>
         <ComparisonScreens items={group.items} screenshotId={screenshotId} />
       </div>
     </details>
@@ -101,8 +101,8 @@ export function ScreenshotComparisons({ screenshotId }: { screenshotId: string }
   if (!groups?.length) return null;
 
   return (
-    <section aria-labelledby="screenshot-comparison-heading" className="min-w-0 space-y-3">
-      <h2 id="screenshot-comparison-heading" className="text-lg font-bold">
+    <section aria-labelledby="screenshot-comparison-heading" className="flex min-w-0 flex-col gap-3">
+      <h2 id="screenshot-comparison-heading" className="text-lg font-bold tracking-tight text-foreground">
         관련 화면 비교
       </h2>
       {groups.map(group => (

@@ -1,6 +1,6 @@
 import { ToastProvider } from '@darun/ui';
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Collections } from '../features/collections/Collections';
 import { savedIn, type NamedCollection } from '../features/collections/collectionStore';
@@ -156,7 +156,10 @@ it('저장 dialog는 메모 입력에 포커스하고 닫기 후 trigger로 돌�
   trigger.focus();
   fireEvent.click(trigger);
   expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '메모 (선택)' }));
-  fireEvent.click(screen.getByRole('button', { name: '닫기 (Esc)' }));
+  const close = screen.getByRole('button', { name: /^닫기/ });
+  // The Esc hint is for keyboards; touch screens only see '닫기'.
+  expect(within(close).getByText('(Esc)').className).toBe('hidden pointer-fine:inline');
+  fireEvent.click(close);
   expect(document.querySelector('dialog')?.open).toBe(false);
   expect(document.activeElement).toBe(trigger);
 });
@@ -366,4 +369,66 @@ it('마지막 항목을 제거하고 검색어를 지워도 검색창에 포커�
   expect(screen.getByText('검색 결과가 없습니다.')).toBeTruthy();
   fireEvent.change(search, { target: { value: '' } });
   expect(document.activeElement).toBe(search);
+});
+
+it('메모를 컬렉션 선택 뒤에 두고, 먼저 담은 컬렉션에도 나중에 쓴 메모를 남긴다', async () => {
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [{ id: 'first', name: '결제 사례', createdAt: 1, items: [] }],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<SaveButton item={item} />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
+  const checkbox = screen.getByRole('checkbox', { name: /결제 사례/ });
+  const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+  expect(checkbox.compareDocumentPosition(memo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  await act(async () => fireEvent.click(checkbox));
+  expect(persisted()[0].items).toEqual([item]);
+  fireEvent.change(memo, { target: { value: '  카드 선택 순서 참고  ' } });
+  await act(async () => fireEvent.blur(memo));
+  expect(persisted()[0].items).toEqual([{ ...item, memo: '카드 선택 순서 참고' }]);
+
+  fireEvent.change(memo, { target: { value: '' } });
+  await act(async () => fireEvent.blur(memo));
+  expect(persisted()[0].items).toEqual([item]);
+});
+
+it('메모 칸은 이 창에서 담은 모든 컬렉션의 메모가 되고, 몇 곳에 함께 저장되는지 알린다', async () => {
+  localStorage.setItem(
+    RECORD_KEY,
+    JSON.stringify({
+      version: 1,
+      collections: [
+        { id: 'first', name: '결제 사례', createdAt: 1, items: [] },
+        { id: 'second', name: '온보딩 사례', createdAt: 2, items: [] },
+      ],
+      legacyKeys: [],
+    })
+  );
+  await act(async () => {
+    render(<SaveButton item={item} />);
+    window.dispatchEvent(new Event('focus'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: '컬렉션에 담기' }));
+  const memo = screen.getByRole('textbox', { name: '메모 (선택)' });
+  expect(memo.getAttribute('aria-describedby')).toBeNull();
+
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /결제 사례/ })));
+  fireEvent.change(memo, { target: { value: '결제 흐름 참고' } });
+  await act(async () => fireEvent.blur(memo));
+  fireEvent.change(memo, { target: { value: '온보딩 참고' } });
+  await act(async () => fireEvent.blur(memo));
+  await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: /온보딩 사례/ })));
+
+  expect(persisted()[0].items).toEqual([{ ...item, memo: '온보딩 참고' }]);
+  expect(persisted()[1].items).toEqual([{ ...item, memo: '온보딩 참고' }]);
+  expect(memo.getAttribute('aria-describedby')).toBeTruthy();
+  expect(screen.getByText('이 창에서 담은 컬렉션 2곳에 함께 저장돼요.')).toBeTruthy();
 });

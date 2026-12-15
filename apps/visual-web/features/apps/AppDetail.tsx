@@ -7,6 +7,7 @@ import { SaveButton } from '../collections/SaveButton';
 import { DetailError } from '../detail/DetailError';
 import { DetailPageSkeleton } from '../detail/DetailPageSkeleton';
 import { RelatedDetailStatus } from '../detail/RelatedDetailStatus';
+import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
 import { GallerySection } from '../gallery/GallerySection';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
@@ -69,7 +70,7 @@ const View = (props: AppDetailState & { slug: string }) => {
           alt={`${detail.name} 로고`}
           width={44}
           height={44}
-          className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-black/[0.06]"
+          className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-border"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-foreground [overflow-wrap:anywhere] [word-break:keep-all] md:text-2xl">
@@ -77,7 +78,7 @@ const View = (props: AppDetailState & { slug: string }) => {
           </h1>
           {relatedStatus === 'loaded' && (
             <p className="text-xs text-muted-foreground tabular-nums">
-              화면 {detail.screenshotTotalCount}개 · 플로우 {detail.flowTotalCount}개
+              화면 {detail.screenshotTotalCount}개{detail.flowTotalCount > 0 && ` · 플로우 ${detail.flowTotalCount}개`}
             </p>
           )}
           {detail.summary.trim().length > 0 && (
@@ -101,9 +102,19 @@ const View = (props: AppDetailState & { slug: string }) => {
       <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
       {relatedStatus === 'loaded' && (
         <>
-          <GallerySection title="화면" count={detail.screenshotTotalCount} moreHref={screenshotsHref}>
+          <GallerySection
+            title="화면"
+            count={detail.screenshotTotalCount}
+            shownCount={detail.screenshots.length}
+            moreHref={screenshotsHref}
+          >
             {detail.screenshots.length === 0 ? (
-              <EmptyState size="sm" title="아직 등록된 화면이 없어요." className="rounded-2xl bg-muted" />
+              <EmptyState
+                size="sm"
+                title="아직 등록된 화면이 없어요."
+                className="rounded-2xl bg-muted"
+                action={<BrowseScreensButton />}
+              />
             ) : (
               <GalleryGrid>
                 {detail.screenshots.map(item => (
@@ -118,15 +129,14 @@ const View = (props: AppDetailState & { slug: string }) => {
             )}
           </GallerySection>
 
-          <GallerySection
-            title="플로우"
-            count={detail.flowTotalCount}
-            moreHref={flowsHref}
-            className="border-t border-border pt-6 md:pt-8"
-          >
-            {detail.flows.length === 0 ? (
-              <EmptyState size="sm" title="아직 등록된 플로우가 없어요." className="rounded-2xl bg-muted" />
-            ) : (
+          {detail.flows.length > 0 && (
+            <GallerySection
+              title="플로우"
+              count={detail.flowTotalCount}
+              shownCount={detail.flows.length}
+              moreHref={flowsHref}
+              className="border-t border-border pt-6 md:pt-8"
+            >
               <GalleryGrid>
                 {detail.flows.map(flow => (
                   <GalleryCard
@@ -140,8 +150,8 @@ const View = (props: AppDetailState & { slug: string }) => {
                   />
                 ))}
               </GalleryGrid>
-            )}
-          </GallerySection>
+            </GallerySection>
+          )}
         </>
       )}
       {detail.description !== null && detail.description.trim().length > 0 && (

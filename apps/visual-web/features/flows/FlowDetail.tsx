@@ -10,6 +10,7 @@ import {
   EmptyState,
   ExternalLink,
   focusRingClassName,
+  LogoImage,
 } from '@darun/ui';
 import { Link, notFound, useSearchParams } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
@@ -129,17 +130,16 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
         <header className="flex min-w-0 flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="flex min-w-0 flex-col gap-2">
             <p className="flex min-w-0 items-center gap-2.5">
-              {detail.product.logoUrl.length > 0 && (
-                <img
-                  src={detail.product.logoUrl}
-                  alt=""
-                  loading="lazy"
-                  onError={event => {
-                    event.currentTarget.style.display = 'none';
-                  }}
-                  className="h-8 w-8 shrink-0 rounded-lg border border-border bg-background object-contain"
-                />
-              )}
+              <LogoImage
+                src={detail.product.logoUrl}
+                fallbackSrc="/images/default-product-icon.svg"
+                fallbackLabel={detail.product.name}
+                alt=""
+                aria-hidden
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 rounded-lg border border-border bg-background object-contain"
+              />
               <Link
                 href={`/apps/${encodeURIComponent(detail.product.slug)}`}
                 className="min-w-0 truncate rounded text-sm font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
@@ -188,17 +188,18 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                 return url.href;
               }}
             />
-            <Link
+            <Button
+              as={Link}
               href={flowComparisonHref(detail.id)}
-              prefetch={false}
-              className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-foreground underline underline-offset-4 focus-visible:outline-2"
+              variant="shadow"
+              color="secondary"
+              size="md"
+              className="min-h-11 motion-reduce:transform-none"
             >
-              같은 유형의 플로 비교
-            </Link>
+              <span className="whitespace-nowrap">같은 유형의 플로우 비교</span>
+            </Button>
           </div>
         </header>
-
-        <FlowEmbedShare id={detail.id} />
 
         {stepCount === 0 ? (
           <EmptyState title="아직 등록된 단계가 없어요." titleAs="p" className="rounded-2xl bg-muted" />
@@ -208,7 +209,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               <section
                 ref={stepImageRef}
                 tabIndex={-1}
-                aria-label="플로 단계 이미지"
+                aria-label="플로우 단계 이미지"
                 {...swipe}
                 className="min-w-0 touch-pan-y touch-pinch-zoom rounded-2xl bg-muted p-3 focus-visible:outline-2 focus-visible:outline-offset-2 md:p-4"
               >
@@ -391,18 +392,21 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
             variant="shadow"
             color="secondary"
             size="md"
-            className="min-h-11"
+            className="min-h-11 gap-1.5"
           >
             <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">서비스 소개</span>
           </Button>
         </div>
 
+        <FlowEmbedShare id={detail.id} />
+
         <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
         {detail.relatedFlows.length > 0 && (
           <GallerySection
             title="같은 앱의 다른 플로우"
             count={detail.relatedFlowTotalCount}
+            shownCount={detail.relatedFlows.length}
             moreHref={`/apps/${encodeURIComponent(detail.product.slug)}`}
           >
             <GalleryGrid>

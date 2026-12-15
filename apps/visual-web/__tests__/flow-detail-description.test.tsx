@@ -89,7 +89,7 @@ describe('플로 상세의 전체 설명', () => {
   it.each(['', '  \n\t '])('비어 있는 설명 %j는 빈 문단을 만들지 않는다', description => {
     const container = renderDescription(description);
     expect(container.querySelectorAll('header p')).toHaveLength(1);
-    expect(container.querySelector('header p')?.textContent).toBe('메모');
+    expect(container.querySelector('header p a')?.textContent).toBe('메모');
   });
 
   it('다중행과 HTML 형태의 문자열을 생략하거나 해석하지 않고 일반 텍스트로 전달한다', () => {

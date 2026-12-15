@@ -73,13 +73,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     .catch(() => null);
 
   if (!result) {
-    const message = '플로를 불러오지 못했어요.';
+    const message = '플로우를 불러오지 못했어요.';
     return respond(message, `<h1>${message}</h1><p><a href="">다시 시도</a></p>`, 503);
   }
 
   const flow = result.data?.visualFlow;
   if (!flow) {
-    const message = '공개된 플로를 찾을 수 없어요.';
+    const message = '공개된 플로우를 찾을 수 없어요.';
     return respond(message, `<h1>${message}</h1>`, 404);
   }
 
@@ -110,6 +110,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   return respond(
     flow.title,
     `<h1>${escapeHtml(flow.title)}</h1>${preview}
-     <a class="full-flow" href="${detailPath}" target="_blank" rel="noopener noreferrer">다른 Visual에서 전체 플로 보기 (새 탭)</a>`
+     <a class="full-flow" href="${detailPath}" target="_blank" rel="noopener noreferrer">다른 Visual에서 전체 플로우 보기 (새 탭)</a>`
   );
 }

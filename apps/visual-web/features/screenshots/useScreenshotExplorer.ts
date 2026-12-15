@@ -14,7 +14,6 @@ import {
   useExplorerQuery,
   type ExplorerBaseState,
   type ExplorerFilters,
-  type ExplorerSearchDraft,
 } from '../explorer/useExplorerQuery';
 import { isVisualPlatformValue, isVisualScreenTypeValue, isVisualUiElementValue } from '../explorer/visualTaxonomy';
 import { VISUAL_SCREENSHOTS_PAGE_SIZE, VISUAL_SCREENSHOTS_WITH_LOOKAHEAD } from './documents';
@@ -41,10 +40,10 @@ export type ScreenshotExplorerState = ExplorerBaseState<ScreenshotCard> & {
   screenType: string | null;
   capturePeriod: VisualCapturePeriod | null;
   screenLanguage: string | null;
-  showScreenshots?: boolean;
-  languageInputError?: boolean;
+  screenLanguageError: boolean;
   relaxations: NonNullable<VisualScreenshotsOnExplorerQuery['visualScreenshots']['relaxations']>;
   onCapturePeriodChange: (value: VisualCapturePeriod | null) => void;
+  onScreenLanguageChange: (value: string | null) => void;
   element: VisualUiElement | null;
   onScreenTypeChange: (value: string) => void;
   onElementChange: (value: string) => void;
@@ -59,6 +58,13 @@ export const CAPTURE_PERIOD_OPTIONS = [
   { value: 'LAST_YEAR', label: '최근 1년' },
   { value: 'UNKNOWN', label: '촬영일 미상' },
 ] as const satisfies readonly { value: VisualCapturePeriod; label: string }[];
+
+export const SCREEN_LANGUAGE_OPTIONS = [
+  { value: 'ko', label: '한국어' },
+  { value: 'en', label: '영어' },
+  { value: 'ja', label: '일본어' },
+  { value: 'zh', label: '중국어' },
+] as const;
 
 export function readCapturePeriod(value: string | null): VisualCapturePeriod | null {
   return CAPTURE_PERIOD_OPTIONS.find(option => option.value === value)?.value ?? null;
@@ -82,7 +88,6 @@ export function readScreenshotFilters(searchParams: URLSearchParams): ExplorerFi
     element: isVisualUiElementValue(elementParam) ? elementParam : null,
     ...(capturePeriod && { capturePeriod }),
     ...(screenLanguage && { screenLanguage }),
-    ...(searchParams.get('view') === 'screenshots' && { showScreenshots: true }),
   };
 }
 
@@ -157,16 +162,14 @@ export function readScreenshotLookahead(edges: NonNullable<ReturnType<typeof rea
   return node ? (mapEdgeToCard(node)?.id ?? null) : null;
 }
 
-export function useScreenshotExplorer(
-  searchDraft?: ExplorerSearchDraft
-): ScreenshotExplorerState & { nextId: string | null } {
-  const state = useExplorerQuery(SCREENSHOT_OPTIONS, searchDraft);
+export function useScreenshotExplorer(): ScreenshotExplorerState & { nextId: string | null } {
+  const state = useExplorerQuery(SCREENSHOT_OPTIONS);
   const connection = readConnection(state.data);
-  const languageInputError = Boolean(state.screenLanguage && state.invalidArgs);
+  const screenLanguageError = Boolean(state.screenLanguage && state.invalidArgs);
   return {
     ...state,
-    languageInputError,
-    networkError: state.networkError && !languageInputError,
+    screenLanguageError,
+    networkError: state.networkError && !screenLanguageError,
     nextId: connection ? readScreenshotLookahead(connection.edges) : null,
     screenType: state.secondary,
     capturePeriod: state.capturePeriod ?? null,

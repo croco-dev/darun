@@ -39,6 +39,18 @@ export function SearchField({
   );
 }
 
+/** One-of-many buttons in a pill; tab lists reuse it so every switcher looks the same. */
+export const SEGMENT_GROUP_CLASS_NAME =
+  'inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-muted p-0.5';
+
+export function segmentClassName(selected: boolean) {
+  return cn(
+    'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition-colors',
+    focusRingClassName,
+    selected ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
+  );
+}
+
 export function SegmentedFilter({
   label,
   value,
@@ -49,17 +61,14 @@ export function SegmentedFilter({
   label: string;
   value: string | null;
   options: readonly Option[];
-  allLabel?: string;
+  /** `null` leaves out the choice that clears the filter. */
+  allLabel?: string | null;
   onChange: (value: string) => void;
 }) {
-  const choices = [{ value: '', label: allLabel }, ...options];
+  const choices = allLabel === null ? options : [{ value: '', label: allLabel }, ...options];
   const current = value ?? '';
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-border bg-muted p-0.5"
-    >
+    <div role="group" aria-label={label} className={SEGMENT_GROUP_CLASS_NAME}>
       {choices.map(choice => {
         const checked = choice.value === current;
         return (
@@ -70,11 +79,7 @@ export function SegmentedFilter({
             onClick={() => {
               if (!checked) onChange(choice.value);
             }}
-            className={cn(
-              'inline-flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold whitespace-nowrap transition-colors',
-              focusRingClassName,
-              checked ? 'bg-background text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
-            )}
+            className={segmentClassName(checked)}
           >
             {choice.label}
           </button>
@@ -90,6 +95,7 @@ export function SelectFilter({
   value,
   options,
   allLabel = '전체',
+  invalid = false,
   onChange,
 }: {
   id: string;
@@ -97,14 +103,15 @@ export function SelectFilter({
   value: string | null;
   options: readonly Option[];
   allLabel?: string;
+  invalid?: boolean;
   onChange: (value: string) => void;
 }) {
   const active = value !== null && value !== '';
   return (
     <div
       className={cn(
-        'relative inline-flex min-h-11 shrink-0 items-center rounded-xl border transition-colors focus-within:ring-2 focus-within:ring-ring/60',
-        active ? 'border-foreground bg-background' : 'border-border bg-background hover:border-border-strong'
+        'relative inline-flex min-h-11 shrink-0 items-center rounded-xl border bg-background transition-colors focus-within:ring-2 focus-within:ring-ring/60',
+        invalid ? 'border-destructive' : active ? 'border-foreground' : 'border-border hover:border-border-strong'
       )}
     >
       <label htmlFor={id} className="pointer-events-none pl-3 text-sm whitespace-nowrap text-muted-foreground">
@@ -113,6 +120,7 @@ export function SelectFilter({
       <select
         id={id}
         value={value ?? ''}
+        aria-invalid={invalid || undefined}
         onChange={event => onChange(event.currentTarget.value)}
         className="min-h-11 cursor-pointer appearance-none bg-transparent py-2 pr-8 pl-1.5 text-base font-semibold text-foreground focus:outline-none sm:text-sm"
       >
@@ -127,42 +135,6 @@ export function SelectFilter({
         size={16}
         aria-hidden="true"
         className="pointer-events-none absolute right-2.5 text-muted-foreground"
-      />
-    </div>
-  );
-}
-
-export function TextFilter({
-  id,
-  label,
-  value,
-  invalid = false,
-  onChange,
-  ...inputProps
-}: {
-  id: string;
-  label: string;
-  value: string;
-  invalid?: boolean;
-  onChange: (value: string) => void;
-} & Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'value' | 'onChange'>) {
-  return (
-    <div
-      className={cn(
-        'relative inline-flex min-h-11 shrink-0 items-center rounded-xl border bg-background transition-colors focus-within:ring-2 focus-within:ring-ring/60',
-        invalid ? 'border-destructive' : value ? 'border-foreground' : 'border-border hover:border-border-strong'
-      )}
-    >
-      <label htmlFor={id} className="pl-3 text-sm whitespace-nowrap text-muted-foreground">
-        {label}
-      </label>
-      <input
-        {...inputProps}
-        id={id}
-        value={value}
-        aria-invalid={invalid}
-        onChange={event => onChange(event.currentTarget.value)}
-        className="min-h-11 w-24 min-w-0 bg-transparent py-2 pr-3 pl-1.5 text-base font-semibold text-foreground placeholder:font-normal placeholder:text-muted-foreground focus:outline-none sm:text-sm"
       />
     </div>
   );

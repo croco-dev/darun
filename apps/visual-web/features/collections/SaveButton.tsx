@@ -1,13 +1,15 @@
 'use client';
 
-import { Button, Check, cn, Dialog, FolderPlus, focusRingClassName } from '@darun/ui';
+import { Button, Check, cn, Dialog, FolderPlus } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useId, useState } from 'react';
 import {
   COLLECTION_MEMO_MAX_LENGTH,
   addToCollection,
   createCollection,
+  normalizeCollectionMemo,
   removeFromCollection,
+  updateCollectionMemo,
   useCollections,
 } from './collectionStore';
 
@@ -27,20 +29,41 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
   const [memo, setMemo] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
+  // The memo field is the item's memo in every collection saved in this dialog: when the field loses focus,
+  // each of them gets its value, and the field says how many collections share it. Maps each collection
+  // saved in this dialog to the memo this dialog stored there.
+  const [savedHere, setSavedHere] = useState<ReadonlyMap<string, string>>(new Map());
   const titleId = useId();
   const memoId = useId();
+  const memoScopeId = useId();
 
   const savedCount = collections.filter(c => c.items.some(i => i.kind === item.kind && i.id === item.id)).length;
   const isSaved = savedCount > 0;
+
+  const rememberSaved = (collectionId: string, storedMemo: string | null) =>
+    setSavedHere(current => {
+      const next = new Map(current);
+      if (storedMemo === null) next.delete(collectionId);
+      else next.set(collectionId, storedMemo);
+      return next;
+    });
+
+  const openDialog = () => {
+    setMemo('');
+    setSavedHere(new Map());
+    setSaveError(null);
+    setOpen(true);
+  };
 
   const create = async () => {
     if (loading || writing || draft.trim() === '') return;
     setWriting(true);
     try {
       setSaveError(null);
-      if (await createCollection(draft, { ...item, memo })) {
+      const created = await createCollection(draft, { ...item, memo });
+      if (created) {
         setDraft('');
-        setMemo('');
+        rememberSaved(created.id, normalizeCollectionMemo(memo));
       } else {
         setSaveError('항목을 저장하지 못했습니다.');
       }
@@ -56,37 +79,56 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
       setSaveError(null);
       if (checked) {
         const result = await addToCollection(collectionId, { ...item, memo });
-        if (result === 'saved') setMemo('');
+        if (result === 'saved') rememberSaved(collectionId, normalizeCollectionMemo(memo));
         if (result === 'already-saved') setSaveError('이미 저장된 항목입니다. 전체 보기에서 메모를 수정해 주세요.');
         if (result === 'collection-removed') setSaveError('컬렉션이 삭제되어 항목을 저장하지 못했습니다.');
         if (result === 'failed') setSaveError('항목을 저장하지 못했습니다.');
       } else {
         await removeFromCollection(collectionId, item.kind, item.id);
+        rememberSaved(collectionId, null);
       }
     } finally {
       setWriting(false);
     }
   };
 
+  const applyMemo = async () => {
+    const nextMemo = normalizeCollectionMemo(memo);
+    const stale = [...savedHere].filter(([, storedMemo]) => storedMemo !== nextMemo);
+    if (stale.length === 0) return;
+    setSaveError(null);
+    for (const [collectionId, storedMemo] of stale) {
+      const result = await updateCollectionMemo(collectionId, item.kind, item.id, {
+        expectedMemo: storedMemo,
+        memo: nextMemo,
+      });
+      if (result.status === 'saved') rememberSaved(collectionId, nextMemo);
+      else if (result.status === 'item-removed') rememberSaved(collectionId, null);
+      else setSaveError('메모를 저장하지 못했습니다. 전체 보기에서 메모를 수정해 주세요.');
+    }
+  };
+
   return (
     <span className={cn('inline-flex', className)}>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
+      <Button
+        variant="shadow"
+        color="secondary"
+        size="md"
+        onClick={openDialog}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={isSaved ? `컬렉션에 담기, ${savedCount}개 컬렉션에 담겨 있음` : '컬렉션에 담기'}
-        className={cn(
-          'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors duration-150',
-          focusRingClassName,
-          isSaved
-            ? 'border-border-strong bg-muted text-foreground hover:bg-secondary'
-            : 'border-border bg-background text-foreground hover:border-border-strong hover:bg-muted'
-        )}
+        className="min-h-11 shrink-0 gap-1.5 motion-reduce:transform-none"
       >
-        {isSaved ? <Check size={16} aria-hidden="true" /> : <FolderPlus size={16} aria-hidden="true" />}
-        {isSaved ? `컬렉션에 담김${savedCount > 1 ? ` · ${savedCount}` : ''}` : '컬렉션에 담기'}
-      </button>
+        {isSaved ? (
+          <Check size={16} className="shrink-0" aria-hidden="true" />
+        ) : (
+          <FolderPlus size={16} className="shrink-0" aria-hidden="true" />
+        )}
+        <span className="whitespace-nowrap">
+          {isSaved ? `컬렉션에 담김${savedCount > 1 ? ` · ${savedCount}` : ''}` : '컬렉션에 담기'}
+        </span>
+      </Button>
       <Dialog
         open={open}
         onClose={() => setOpen(false)}
@@ -105,22 +147,6 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               {storageError ?? saveError}
             </p>
           ) : null}
-          <div className="mb-3">
-            <label htmlFor={memoId} className="text-xs font-medium text-foreground">
-              메모 (선택)
-            </label>
-            <textarea
-              id={memoId}
-              data-sentry-block
-              spellCheck={false}
-              value={memo}
-              readOnly={writing}
-              onChange={event => setMemo(event.target.value)}
-              maxLength={COLLECTION_MEMO_MAX_LENGTH}
-              rows={2}
-              className="mt-1 block w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            />
-          </div>
           {loading ? (
             <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
               컬렉션을 불러오는 중입니다.
@@ -151,6 +177,29 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
               })}
             </ul>
           )}
+          <div className="mt-3">
+            <label htmlFor={memoId} className="text-xs font-medium text-foreground">
+              메모 (선택)
+            </label>
+            <textarea
+              id={memoId}
+              data-sentry-block
+              spellCheck={false}
+              value={memo}
+              readOnly={writing}
+              onChange={event => setMemo(event.target.value)}
+              onBlur={() => void applyMemo()}
+              aria-describedby={savedHere.size > 0 ? memoScopeId : undefined}
+              maxLength={COLLECTION_MEMO_MAX_LENGTH}
+              rows={2}
+              className="mt-1 block w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            />
+            {savedHere.size > 0 && (
+              <p id={memoScopeId} className="mt-1 text-xs text-muted-foreground">
+                이 창에서 담은 컬렉션 {savedHere.size}곳에 함께 저장돼요.
+              </p>
+            )}
+          </div>
           <form
             onSubmit={event => {
               event.preventDefault();
@@ -184,19 +233,12 @@ export function SaveButton({ item, className }: { item: SaveItemInput; className
             </Button>
           </form>
           <div className="mt-3 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            >
-              닫기 (Esc)
-            </button>
-            <Link
-              href="/collections"
-              className="inline-flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-            >
+            <Button variant="text" color="secondary" size="sm" onClick={() => setOpen(false)} className="min-h-11 px-2">
+              닫기<span className="hidden pointer-fine:inline"> (Esc)</span>
+            </Button>
+            <Button as={Link} href="/collections" variant="text" color="secondary" size="sm" className="min-h-11 px-2">
               컬렉션 보기
-            </Link>
+            </Button>
           </div>
         </div>
       </Dialog>

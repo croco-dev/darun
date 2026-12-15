@@ -22,7 +22,6 @@ export type ExplorerFilters = {
   element?: string | null;
   capturePeriod?: VisualCapturePeriod | null;
   screenLanguage?: string | null;
-  showScreenshots?: boolean;
 };
 
 export type ExplorerSearchDraft = {
@@ -44,7 +43,7 @@ export type ExplorerBaseState<TCard> = {
   product: string | null;
   query: string | null;
   onSearchInputChange: (value: string) => void;
-  onSearchSubmit: (event: React.FormEvent, updates?: Pick<BuildUrlNext, 'screenLanguage'>) => void;
+  onSearchSubmit: (event: React.FormEvent) => void;
   onPlatformChange: (value: string) => void;
   onSecondaryChange: (value: string) => void;
   onElementChange?: (value: string) => void;
@@ -132,7 +131,6 @@ export function buildExplorerUrl(
     [elementParamKey, element],
     ['capturePeriod', capturePeriod || null],
     ['screenLanguage', screenLanguage || null],
-    ['view', filters.showScreenshots ? 'screenshots' : null],
   ] as const;
   for (const [key, value] of entries) {
     if (value != null) params.set(key, value);
@@ -252,10 +250,10 @@ export function useExplorerQuery<TNode, TCard>(
     }
   };
 
-  const onSearchSubmit: ExplorerBaseState<TCard>['onSearchSubmit'] = (event, updates) => {
+  const onSearchSubmit: ExplorerBaseState<TCard>['onSearchSubmit'] = event => {
     event.preventDefault();
     clearSuggestions();
-    navigate(buildUrl({ ...updates, q: searchInput.trim().length > 0 ? searchInput : null }));
+    navigate(buildUrl({ q: searchInput.trim().length > 0 ? searchInput : null }));
   };
 
   const onSuggestionSelect = (selected: ProductSuggestion) => {
@@ -298,7 +296,6 @@ export function useExplorerQuery<TNode, TCard>(
     loading,
     error: queryError,
     invalidArgs,
-    showScreenshots: filters.showScreenshots,
     queryLengthError: showQueryLengthError,
     networkError,
     cards,
@@ -316,6 +313,7 @@ export function useExplorerQuery<TNode, TCard>(
     onPlatformChange,
     onSecondaryChange: (value: string) => navigateTo({ secondary: value.length > 0 ? value : null }),
     onCapturePeriodChange: (value: VisualCapturePeriod | null) => navigateTo({ capturePeriod: value }),
+    onScreenLanguageChange: (value: string | null) => navigateTo({ screenLanguage: value }),
     onElementChange: (value: string) => navigateTo({ element: value.length > 0 ? value : null }),
     onClearFilters,
     onProductClear: () => {

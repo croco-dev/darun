@@ -135,8 +135,8 @@ const View = ({
           <Button
             as={Link}
             href={`/?product=${encodeURIComponent(product.slug)}`}
-            variant="contained"
-            color="primary"
+            variant="shadow"
+            color="secondary"
             size="md"
             className="min-h-11 w-full motion-reduce:transform-none"
           >
@@ -150,7 +150,7 @@ const View = ({
             variant="shadow"
             color="secondary"
             size="md"
-            className="min-h-11 w-full"
+            className="min-h-11 w-full gap-1.5"
           >
             <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">서비스 소개</span>
@@ -183,7 +183,7 @@ const View = ({
               aria-hidden
               width={44}
               height={44}
-              className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-black/[0.06]"
+              className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-border"
             />
             <div className="flex min-w-0 flex-col gap-1">
               <Link
@@ -245,7 +245,12 @@ const View = ({
 
         <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
         {relatedScreenshots.length > 0 && (
-          <GallerySection title="같은 앱의 다른 화면" count={relatedScreenshotTotalCount} moreHref={appHref}>
+          <GallerySection
+            title="같은 앱의 다른 화면"
+            count={relatedScreenshotTotalCount}
+            shownCount={relatedScreenshots.length}
+            moreHref={appHref}
+          >
             <GalleryGrid>
               {relatedScreenshots.map(item => {
                 const itemTitle = item.title || item.imageAlt || `${product.name} 화면`;

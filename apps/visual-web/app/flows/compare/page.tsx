@@ -1,5 +1,8 @@
-import { Link } from '@darun/utils-router';
+import { Breadcrumb } from '@darun/ui';
+import { redirect } from '@darun/utils-router';
+import { ExplorerHeading } from '../../../features/explorer/ExplorerHeading';
 import { FlowComparison } from '../../../features/flows/FlowComparison';
+import { visualContainerClassName } from '../../../features/layout/visualContainer';
 import { VisualLayout } from '../../VisualLayout';
 
 type Props = Readonly<{
@@ -7,7 +10,7 @@ type Props = Readonly<{
 }>;
 
 export const metadata = {
-  title: 'UX 플로 비교 — 다른 Visual',
+  title: 'UX 플로우 비교 — 다른 Visual',
   robots: { index: false, follow: true },
 };
 
@@ -16,15 +19,18 @@ export default async function FlowComparisonPage({ searchParams }: Props) {
   const primaryId = typeof left === 'string' ? left : undefined;
   const selectedId = typeof right === 'string' ? right : undefined;
   const cursor = typeof after === 'string' ? after : undefined;
+  // A comparison starts from a flow's detail page; without one there is nothing to compare yet.
+  if (!primaryId) redirect('/flows');
 
   return (
     <VisualLayout>
-      <div className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 md:px-8 md:py-8">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-bold tracking-tight text-dark-900">UX 플로 비교</h1>
-          <Link href="/flows" className="inline-flex min-h-11 items-center text-sm text-dark-700 underline">
-            플로 탐색
-          </Link>
+      <div className={visualContainerClassName('flex flex-col gap-5 py-5 md:py-8')}>
+        <header className="flex flex-col gap-3">
+          <Breadcrumb
+            ariaLabel="이동 경로"
+            items={[{ label: '플로우', href: '/flows' }, { label: 'UX 플로우 비교' }]}
+          />
+          <ExplorerHeading title="UX 플로우 비교" />
         </header>
         <FlowComparison
           key={JSON.stringify([primaryId, selectedId, cursor])}
