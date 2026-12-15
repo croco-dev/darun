@@ -110,9 +110,14 @@ describe('admin page range recovery through the Supabase client', () => {
   });
 
   it('renders a valid last page with its actual results and navigation', async () => {
-    responses.push(rows(26, [{ id: 'last-app', name: 'Last app', tiers: null, memos: null }]));
+    responses.push(
+      rows(26, [
+        { id: 'last-app', name: 'Last app', app_store_id: '123456789', icon_url: null, tiers: null, memos: null },
+      ])
+    );
     const markup = renderToStaticMarkup(await render('2', 'app'));
     expect(markup).toContain('Last app');
+    expect(markup).toContain('App Store ID 123456789');
     expect(markup).toContain('26-26 / 26');
     expect(markup).toContain('페이지 2 / 2');
     expect(markup).toMatch(/<a [^>]*href="\/admin\?query=app">이전<\/a>/);
@@ -120,15 +125,16 @@ describe('admin page range recovery through the Supabase client', () => {
     expect(requests).toHaveLength(1);
   });
 
-  it('limits rows, recovery count and page links to apps without a tier when the unassigned filter is on', async () => {
+  it('limits rows, recovery count and page links to apps without a tier row by default', async () => {
     responses.push(outOfRange(), rows(26));
-    await expect(
-      AdminPage({ searchParams: Promise.resolve({ page: '3', query: 'app', filter: 'unassigned' }) })
-    ).rejects.toMatchObject({ digest: 'NEXT_REDIRECT;replace;/admin?query=app&filter=unassigned&page=2;307;' });
+    await expect(AdminPage({ searchParams: Promise.resolve({ page: '3', query: 'app' }) })).rejects.toMatchObject({
+      digest: 'NEXT_REDIRECT;replace;/admin?query=app&page=2;307;',
+    });
     for (const { url } of requests) {
       expect(url.searchParams.get('select')).toContain('assigned_tier:tiers()');
-      expect(url.searchParams.get('assigned_tier.tier')).toBe('gt.0');
       expect(url.searchParams.get('assigned_tier')).toBe('is.null');
+      // An app reviewed as "no tier" has a row with tier 0 and must not reappear here.
+      expect(url.searchParams.get('assigned_tier.tier')).toBeNull();
     }
 
     requests.length = 0;
@@ -136,8 +142,33 @@ describe('admin page range recovery through the Supabase client', () => {
     const markup = renderToStaticMarkup(
       await AdminPage({ searchParams: Promise.resolve({ page: '2', query: 'app', filter: 'unassigned' }) })
     );
-    expect(markup).toMatch(/<a [^>]*href="\/admin\?query=app&amp;filter=unassigned">이전<\/a>/);
-    expect(markup).toMatch(/<a [^>]*aria-current="page"[^>]*>티어 미분류<\/a>/);
+    expect(markup).toMatch(/<a [^>]*href="\/admin\?query=app">이전<\/a>/);
+    expect(markup).toMatch(/<a [^>]*aria-current="page"[^>]*>검토 전<\/a>/);
+  });
+
+  it.each([0, 1, 2, 3])('keeps only apps assigned tier %i and preserves the filter in page links', async tier => {
+    responses.push(rows(26, [{ id: 'last-app', name: 'Last app', tiers: { tier }, memos: null }]));
+    const markup = renderToStaticMarkup(
+      await AdminPage({ searchParams: Promise.resolve({ page: '2', filter: String(tier) }) })
+    );
+    expect(requests[0].url.searchParams.get('select')).toContain('assigned_tier:tiers!inner(tier)');
+    expect(requests[0].url.searchParams.get('assigned_tier.tier')).toBe(`eq.${tier}`);
+    expect(requests[0].url.searchParams.get('assigned_tier')).toBeNull();
+    expect(markup).toContain(`href="/admin?filter=${tier}">이전</a>`);
+  });
+
+  it('lists every app without a tier condition when the whole list is chosen', async () => {
+    responses.push(rows(1, [{ id: 'one', name: 'One', tiers: null, memos: null }]));
+    await AdminPage({ searchParams: Promise.resolve({ filter: 'all' }) });
+    expect(requests[0].url.searchParams.get('select')).not.toContain('assigned_tier');
+    expect(requests[0].url.searchParams.get('assigned_tier')).toBeNull();
+    expect(requests[0].url.searchParams.get('assigned_tier.tier')).toBeNull();
+  });
+
+  it('orders the most recently added apps first when asked', async () => {
+    responses.push(rows(1, [{ id: 'one', name: 'One', tiers: null, memos: null }]));
+    await AdminPage({ searchParams: Promise.resolve({ sort: 'recent' }) });
+    expect(requests[0].url.searchParams.get('order')).toBe('created_at.desc.nullslast,name.asc,id.asc');
   });
 
   it.each(['initial', 'recovery'] as const)('preserves a general %s query failure', async phase => {
@@ -254,5 +285,26 @@ describe.skipIf(!databaseUrl)('admin pagination with PostgreSQL and PostgREST', 
     await expect(AdminPage({ searchParams: Promise.resolve({ page: '2' }) })).rejects.toMatchObject({
       digest: 'NEXT_REDIRECT;replace;/admin;307;',
     });
+  });
+
+  it('opens apps waiting for review by default and keeps apps reviewed as having no tier out of it', async () => {
+    await sql`delete from apps`;
+    const [user] = await sql`insert into users (email) values ('admin-filter@example.test')
+      on conflict (email) do update set email = excluded.email returning id`;
+    const rows = await sql`insert into apps (app_store_id, name) values
+      ('pending', 'Waiting app'), ('none', 'Reviewed without tier'), ('ranked', 'Ranked app') returning id, app_store_id`;
+    const id = (appStoreId: string) => rows.find(row => row.app_store_id === appStoreId)!.id;
+    await sql`insert into tiers (app_id, assigned_by, tier) values
+      (${id('none')}, ${user.id}, 0), (${id('ranked')}, ${user.id}, 2)`;
+    const names = async (filter?: string) => {
+      const markup = renderToStaticMarkup(await AdminPage({ searchParams: Promise.resolve({ filter }) }));
+      return ['Waiting app', 'Reviewed without tier', 'Ranked app'].filter(name => markup.includes(name));
+    };
+
+    expect(await names()).toEqual(['Waiting app']);
+    expect(await names('0')).toEqual(['Reviewed without tier']);
+    expect(await names('2')).toEqual(['Ranked app']);
+    expect(await names('all')).toEqual(['Waiting app', 'Reviewed without tier', 'Ranked app']);
+    await sql`delete from apps`;
   });
 });

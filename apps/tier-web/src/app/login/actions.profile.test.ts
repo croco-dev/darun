@@ -1,7 +1,7 @@
 import { revalidatePath } from 'next/cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '../auth/callback/route';
-import { login, logout, retryUserProfile, signup } from './actions';
+import { login, logout, requestPasswordReset, retryUserProfile, signup } from './actions';
 
 const fixture = vi.hoisted(() => ({ cookies: new Map<string, string>() }));
 vi.mock('next/headers', () => ({
@@ -45,7 +45,13 @@ let logoutNetworkFails = false;
 let logoutScope: string | null;
 let signupHasSession = false;
 let signupUser: typeof user | null;
-const requests: { path: string; method: string; body: Record<string, unknown>; headers: Headers }[] = [];
+const requests: {
+  path: string;
+  method: string;
+  body: Record<string, unknown>;
+  headers: Headers;
+  query: URLSearchParams;
+}[] = [];
 
 function form() {
   const data = new FormData();
@@ -76,7 +82,7 @@ beforeEach(() => {
     if (url.origin !== 'http://127.0.0.1:4475') throw new Error('Unexpected external request');
     const body = init?.body ? JSON.parse(init.body as string) : {};
     const headers = new Headers(init?.headers);
-    requests.push({ path: url.pathname, method: init?.method ?? 'GET', body, headers });
+    requests.push({ path: url.pathname, method: init?.method ?? 'GET', body, headers, query: url.searchParams });
     const json = (value: unknown, status = 200) => Response.json(value, { status });
     if (url.pathname === '/auth/v1/logout') {
       logoutScope = url.searchParams.get('scope');
@@ -89,6 +95,7 @@ beforeEach(() => {
       if (authFails) return json({ msg: 'fixture authentication failure', code: 'invalid_credentials' }, 400);
       if (url.pathname.endsWith('/signup')) return json(signupHasSession ? session : { user: signupUser });
       if (url.pathname.endsWith('/token')) return json(session);
+      if (url.pathname.endsWith('/recover')) return json({});
       if (url.pathname.endsWith('/user')) return json(user);
     }
     if (url.pathname === '/rest/v1/users' && init?.method === 'POST') {
@@ -107,6 +114,38 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe('sign-in return path and password reset', () => {
+  it.each([
+    ['/admin?filter=all&page=2', 'redirect:/admin?filter=all&page=2'],
+    ['/settings', 'redirect:/settings'],
+    ['//evil.test/admin', 'redirect:/'],
+    ['https://evil.test', 'redirect:/'],
+    [null, 'redirect:/'],
+  ])('returns to %s only when it stays on this site', async (next, destination) => {
+    const data = form();
+    if (next) data.set('next', next);
+    await expect(login({}, data)).rejects.toThrow(new Error(destination));
+  });
+
+  it('sends the reset mail through the existing callback to settings with a neutral answer', async () => {
+    const data = new FormData();
+    data.set('email', ` ${user.email} `);
+    const result = await requestPasswordReset({}, data);
+    expect(result).toEqual({ message: expect.stringContaining('가입한 이메일이면') });
+    const recover = requests.find(request => request.path === '/auth/v1/recover')!;
+    expect(recover.body.email).toBe(user.email);
+    expect(recover.query.get('redirect_to')).toBe('http://localhost:3003/auth/callback?next=%2Fsettings');
+  });
+
+  it('reports a failed reset request without revealing provider details', async () => {
+    authFails = true;
+    const data = new FormData();
+    data.set('email', user.email);
+    const result = await requestPasswordReset({}, data);
+    expect(result.error).toBe('재설정 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.');
+  });
 });
 
 describe('authentication and application profile recovery', () => {

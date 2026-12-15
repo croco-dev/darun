@@ -1,4 +1,6 @@
+import { buildSignInHref, requiresSignIn } from '@/utils/auth-redirect';
 import { createServerClient } from '@supabase/ssr';
+import { isAuthSessionMissingError } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export async function updateSession(request: NextRequest) {
@@ -31,13 +33,16 @@ export async function updateSession(request: NextRequest) {
 
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
 
-  if (!user && !request.nextUrl.pathname.startsWith('/login') && !request.nextUrl.pathname.startsWith('/auth')) {
-    // no user, potentially respond by redirecting the user to the login page
-    // const url = request.nextUrl.clone()
-    // url.pathname = '/login'
-    // return NextResponse.redirect(url)
+  // Only a confirmed missing session goes to sign-in; provider failures reach the page, which shows a retry.
+  // Server actions (POST) keep their own permission checks instead of being redirected.
+  const { pathname, search } = request.nextUrl;
+  if (!user && (!error || isAuthSessionMissingError(error)) && request.method === 'GET' && requiresSignIn(pathname)) {
+    const redirectResponse = NextResponse.redirect(new URL(buildSignInHref(`${pathname}${search}`), request.url));
+    supabaseResponse.cookies.getAll().forEach(cookie => redirectResponse.cookies.set(cookie));
+    return redirectResponse;
   }
 
   // IMPORTANT: You *must* return the supabaseResponse object as it is. If you're

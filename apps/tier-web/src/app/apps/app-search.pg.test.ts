@@ -1,7 +1,7 @@
 import { createTierPostgrestFixture } from '@/test-utils/postgrest-fixture';
 import { mockedMethods } from '@darun/utils-vitest-config/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { fetchAppsPage } from './app-list';
+import { fetchAppsPage, fetchTierCounts } from './app-list';
 
 const databaseUrl = process.env.APP_SEARCH_TEST_DATABASE_URL;
 const restUrl = process.env.APP_SEARCH_TEST_POSTGREST_URL;
@@ -106,7 +106,7 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     expect(second.nextCursor).toBeNull();
   });
 
-  it.each([0, 1])('continues tier %s after an earlier app leaves it', async tier => {
+  it.each([0, 1, null])('continues tier filter %s after an earlier app leaves it', async tier => {
     const apps = Array.from({ length: 26 }, (_, index) => ({
       app_store_id: String(index),
       name: `Tier fixture ${String(index).padStart(2, '0')}`,
@@ -114,17 +114,25 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     const [user] = await sql`insert into users (email) values ('tier@example.test')
       on conflict (email) do update set email = excluded.email returning id`;
     await sql`insert into apps ${sql(apps, 'app_store_id', 'name')}`;
-    if (tier === 1) {
-      await sql`insert into tiers (app_id, assigned_by, tier) select id, ${user.id}, 1 from apps`;
-    } else {
-      await sql`insert into tiers (app_id, assigned_by, tier) select id, ${user.id}, 0
-        from apps where app_store_id in ('0', '24')`;
+    if (tier !== null) {
+      await sql`insert into tiers (app_id, assigned_by, tier) select id, ${user.id}, ${tier} from apps`;
     }
+    // Sorted first by name, so a decoy that matched the filter would displace the fixtures.
+    if (tier !== null) {
+      await sql`insert into apps (app_store_id, name) values ('decoy-pending', 'A decoy waiting for review')`;
+    }
+    const [reviewed] = await sql`insert into apps (app_store_id, name) values ('decoy-reviewed', 'A decoy without tier')
+      returning id`;
+    await sql`insert into tiers (app_id, assigned_by, tier) values (${reviewed.id}, ${user.id}, ${tier === 0 ? 3 : 0})`;
 
     const first = await fetchAppsPage(client, { tier });
     expect(first.apps.map(app => app.name)).toEqual(apps.slice(0, 24).map(app => app.name));
     expect(first.totalCount).toBe(26);
-    await sql`update tiers set tier = 2 where app_id = ${first.apps[0].id}`;
+    if (tier === null) {
+      await sql`insert into tiers (app_id, assigned_by, tier) values (${first.apps[0].id}, ${user.id}, 2)`;
+    } else {
+      await sql`update tiers set tier = 2 where app_id = ${first.apps[0].id}`;
+    }
 
     const second = await fetchAppsPage(client, {
       tier,
@@ -134,5 +142,18 @@ describe.skipIf(!databaseUrl)('public app lists through PostgREST and PostgreSQL
     expect(second.apps.map(app => app.tier)).toEqual([tier, tier]);
     expect(second.totalCount).toBe(25);
     expect(second.nextCursor).toBeNull();
+  });
+
+  it('counts reviewed tiers for the ranking and leaves out apps waiting for review', async () => {
+    const [user] = await sql`insert into users (email) values ('count@example.test')
+      on conflict (email) do update set email = excluded.email returning id`;
+    const rows = await sql`insert into apps (app_store_id, name) values
+      ('first', 'First'), ('none', 'Reviewed without tier'), ('pending', 'Waiting') returning id, app_store_id`;
+    const id = (appStoreId: string) => rows.find(row => row.app_store_id === appStoreId)!.id;
+    await sql`insert into tiers (app_id, assigned_by, tier) values
+      (${id('first')}, ${user.id}, 1), (${id('none')}, ${user.id}, 0)`;
+
+    expect(await fetchTierCounts(client)).toEqual({ 1: 1, 2: 0, 3: 0, 0: 1 });
+    expect((await fetchAppsPage(client, { tier: null })).apps.map(app => app.name)).toEqual(['Waiting']);
   });
 });

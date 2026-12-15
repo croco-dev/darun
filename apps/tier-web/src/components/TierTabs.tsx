@@ -1,25 +1,36 @@
+import type { TierCounts } from '@/app/apps/app-list';
+import { getTierLabel, RANKED_TIERS } from '@/utils/tier';
 import { cn, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { TierTabLabel } from './TierTabLabel';
 
-const tiers = [
-  { id: '1', label: '1티어' },
-  { id: '2', label: '2티어' },
-  { id: '3', label: '3티어' },
-  { id: '0', label: '티어 없음' },
-];
+interface TierTabsProps {
+  currentTier: number;
+  /** `null` when the counts could not be read; tabs are then shown without numbers. */
+  counts: TierCounts | null;
+}
 
-export function TierTabs({ currentTier }: { currentTier: string }) {
+/** Empty tabs are hidden, except the one being viewed so the page still says which tier it lists. */
+export function getVisibleTiers(currentTier: number, counts: TierCounts | null) {
+  return RANKED_TIERS.filter(tier => {
+    if (tier === currentTier) return true;
+    // Without counts, the "no tier" tab may be empty, so only the numbered tiers stay visible.
+    if (!counts) return tier !== 0;
+    return counts[tier] > 0;
+  });
+}
+
+export function TierTabs({ currentTier, counts }: TierTabsProps) {
   return (
     <div className="w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       <div className="flex w-max min-w-full gap-1">
-        {tiers.map(tier => {
-          const isActive = currentTier === tier.id;
+        {getVisibleTiers(currentTier, counts).map(tier => {
+          const isActive = currentTier === tier;
 
           return (
             <Link
-              key={tier.id}
-              href={`/?tier=${tier.id}`}
+              key={tier}
+              href={`/?tier=${tier}`}
               className={cn(
                 'relative -mb-px inline-flex min-h-11 items-center rounded-t-lg px-3 text-sm transition-colors motion-reduce:transition-none',
                 focusRingClassName,
@@ -29,7 +40,7 @@ export function TierTabs({ currentTier }: { currentTier: string }) {
               )}
               aria-current={isActive ? 'page' : undefined}
             >
-              <TierTabLabel label={tier.label} isActive={isActive} />
+              <TierTabLabel label={getTierLabel(tier)} count={counts?.[tier]} isActive={isActive} />
             </Link>
           );
         })}

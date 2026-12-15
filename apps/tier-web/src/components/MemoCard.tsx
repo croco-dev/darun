@@ -1,10 +1,10 @@
 import { createClient } from '@/utils/supabase/server';
-import { cardClassName } from './styles';
 
 interface MemoCardProps {
   appId: string;
 }
 
+/** The reviewer's note, shown right under the tier it explains. */
 export async function MemoCard({ appId }: MemoCardProps) {
   const supabase = await createClient();
 
@@ -15,16 +15,13 @@ export async function MemoCard({ appId }: MemoCardProps) {
   }
 
   return (
-    <section aria-labelledby="tier-memo-heading" className={`${cardClassName} space-y-2 p-5 md:p-6`}>
-      <h2 id="tier-memo-heading" className="text-base font-semibold text-foreground">
-        티어 메모
-      </h2>
+    <section aria-label="티어 메모" className="mt-2 max-w-2xl rounded-xl bg-muted px-4 py-3">
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           메모를 불러오지 못했습니다.
         </p>
       ) : (
-        <p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{memo?.content}</p>
+        <p className="whitespace-pre-wrap text-sm leading-6 text-foreground">{memo?.content}</p>
       )}
     </section>
   );

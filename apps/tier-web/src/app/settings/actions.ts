@@ -34,5 +34,5 @@ export async function updatePassword(prevState: ActionState, formData: FormData)
   }
 
   revalidatePath('/settings');
-  return { success: true, message: '비밀번호가 성공적으로 변경되었습니다.' };
+  return { success: true, message: '비밀번호를 변경했습니다.' };
 }

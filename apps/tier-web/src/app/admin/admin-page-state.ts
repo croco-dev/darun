@@ -1,3 +1,5 @@
+import { formatTierParam, parseTierParam, type TierValue } from '@/utils/tier';
+
 const ADMIN_BASE_PATH = '/admin';
 
 export const ADMIN_PAGE_SIZE = 25;
@@ -8,16 +10,30 @@ export interface AdminPageSearchParams {
   query?: AdminSearchParamValue;
   page?: AdminSearchParamValue;
   filter?: AdminSearchParamValue;
+  sort?: AdminSearchParamValue;
 }
+
+/** `null` (the default) lists apps not reviewed yet, `'all'` every app, a number one assigned tier. */
+export type AdminTierFilter = TierValue | 'all';
+
+export type AdminSort = 'name' | 'recent';
 
 export interface AdminPageState {
   query: string;
   page: number;
   pageSize: number;
-  unassignedOnly: boolean;
+  tier: AdminTierFilter;
+  sort: AdminSort;
 }
 
-const UNASSIGNED_FILTER = 'unassigned';
+const ALL_FILTER = 'all';
+const RECENT_SORT = 'recent';
+
+function parseAdminTierFilter(value: string | undefined): AdminTierFilter {
+  if (value === ALL_FILTER) return 'all';
+  // Unknown values, including the former `unassigned` link, open the default review queue.
+  return parseTierParam(value) ?? null;
+}
 
 export interface AdminPaginationMeta {
   currentPage: number;
@@ -41,7 +57,8 @@ export function normalizeAdminPageState(searchParams: AdminPageSearchParams): Ad
     query: normalizedQuery,
     page: parsedPage > 0 ? Math.min(parsedPage, Math.floor(Number.MAX_SAFE_INTEGER / ADMIN_PAGE_SIZE)) : 1,
     pageSize: ADMIN_PAGE_SIZE,
-    unassignedOnly: getSingleParamValue(searchParams.filter) === UNASSIGNED_FILTER,
+    tier: parseAdminTierFilter(getSingleParamValue(searchParams.filter)),
+    sort: getSingleParamValue(searchParams.sort) === RECENT_SORT ? 'recent' : 'name',
   };
 }
 
@@ -91,11 +108,13 @@ export function getAdminPaginationMeta(
 export function buildAdminPageHref({
   query,
   page,
-  unassignedOnly = false,
+  tier = null,
+  sort = 'name',
 }: {
   query?: string;
   page?: number;
-  unassignedOnly?: boolean;
+  tier?: AdminTierFilter;
+  sort?: AdminSort;
 }) {
   const params = new URLSearchParams();
   const normalizedQuery = query?.trim() ?? '';
@@ -105,8 +124,12 @@ export function buildAdminPageHref({
     params.set('query', normalizedQuery);
   }
 
-  if (unassignedOnly) {
-    params.set('filter', UNASSIGNED_FILTER);
+  if (tier !== null) {
+    params.set('filter', tier === 'all' ? ALL_FILTER : formatTierParam(tier));
+  }
+
+  if (sort === 'recent') {
+    params.set('sort', RECENT_SORT);
   }
 
   if (normalizedPage > 1) {
@@ -120,4 +143,9 @@ export function buildAdminPageHref({
 
 export function escapeAdminSearchQuery(value: string) {
   return value.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_');
+}
+
+/** The tier filter for the app list query; `undefined` applies none. */
+export function getAdminTierQuery(tier: AdminTierFilter): TierValue | undefined {
+  return tier === 'all' ? undefined : tier;
 }

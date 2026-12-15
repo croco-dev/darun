@@ -9,7 +9,13 @@ export class AdminAccessError extends Error {
   }
 }
 
-async function getAdminUser() {
+type AdminAccess =
+  | { status: 'admin'; admin: { id: string; is_admin: boolean } }
+  | { status: 'signed-out' }
+  | { status: 'forbidden' };
+
+/** Tells a signed-out visitor apart from a signed-in member without admin rights; provider failures throw. */
+export async function getAdminAccess(): Promise<AdminAccess> {
   try {
     const supabase = await createClient();
     const {
@@ -17,14 +23,16 @@ async function getAdminUser() {
       error: authError,
     } = await supabase.auth.getUser();
     if (authError) {
-      if (isAuthSessionMissingError(authError)) return null;
+      if (isAuthSessionMissingError(authError)) return { status: 'signed-out' };
       throw authError;
     }
-    if (!user?.email) return null;
+    if (!user) return { status: 'signed-out' };
+    if (!user.email) return { status: 'forbidden' };
 
     const { data, error } = await supabase.from('users').select('id,is_admin').eq('email', user.email).maybeSingle();
     if (error) throw error;
-    return data?.is_admin === true && data.id === user.id ? data : null;
+    // The users row must belong to the signed-in account, not just share its email.
+    return data?.is_admin === true && data.id === user.id ? { status: 'admin', admin: data } : { status: 'forbidden' };
   } catch (error) {
     unstable_rethrow(error);
     throw new AdminAccessError();
@@ -32,11 +40,11 @@ async function getAdminUser() {
 }
 
 export async function checkIsAdmin() {
-  return (await getAdminUser()) !== null;
+  return (await getAdminAccess()).status === 'admin';
 }
 
 export async function requireAdmin() {
-  const admin = await getAdminUser();
-  if (!admin) redirect('/');
-  return admin;
+  const access = await getAdminAccess();
+  if (access.status !== 'admin') redirect('/');
+  return access.admin;
 }

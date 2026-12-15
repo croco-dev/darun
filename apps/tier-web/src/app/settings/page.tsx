@@ -1,4 +1,4 @@
-import { cardClassName } from '@/components/styles';
+import { buildSignInHref } from '@/utils/auth-redirect';
 import { createClient } from '@/utils/supabase/server';
 import { ContentArea, PageHeading } from '@darun/ui';
 import type { Metadata } from 'next';
@@ -17,20 +17,16 @@ export default async function SettingsPage() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect('/auth/signin');
+    redirect(buildSignInHref('/settings'));
   }
 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
-      <section className="border-b border-border pb-6 md:pb-8">
-        <PageHeading title="계정 설정" subtitle="로그인 계정과 비밀번호를 관리합니다." />
-      </section>
-
-      <div className="grid gap-4 pt-6 md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:pt-8">
-        <div className={`${cardClassName} space-y-1 p-4`}>
-          <p className="text-xs text-muted-foreground">로그인 계정</p>
-          <p className="break-all text-sm font-medium text-foreground">{user.email}</p>
-        </div>
+      <div className="max-w-md space-y-6">
+        <PageHeading title="계정 설정" />
+        <p className="break-all text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{user.email}</span>로 로그인했습니다.
+        </p>
         <PasswordChangeForm />
       </div>
     </ContentArea>

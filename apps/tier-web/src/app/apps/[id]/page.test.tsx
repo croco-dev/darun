@@ -52,6 +52,22 @@ it('uses the collected App Store ID in both links and keeps hostile metadata ins
   expect(json.description).toBe('</script><script>alert(1)</script>');
   expect(container.querySelector('h1')?.textContent).toBe('Example');
   expect(container.textContent).toContain('1티어');
+  expect(container.querySelector('a[href="/?tier=1"]')?.textContent).toBe('1티어');
+  expect(container.textContent).not.toContain('App Store ID');
+  expect(container.textContent).toContain('앱 목록으로');
+});
+
+it.each([
+  [null, '검토 전'],
+  [{ tier: 0 }, '티어 없음'],
+])('shows tier row %j as %s and keeps the title to the app name', async (tiers, label) => {
+  query.mockResolvedValue({ error: null, data: { ...row, tiers } });
+  const markup = renderToStaticMarkup(await AppDetailPage(params()));
+  expect(markup).toContain(label);
+  expect(markup).toContain(tiers === null ? 'href="/apps?tier=pending"' : 'href="/?tier=0"');
+  const metadata = await generateMetadata(params());
+  expect(metadata.title).toBe('Example');
+  expect(JSON.stringify(metadata)).not.toContain('티어 없음');
 });
 
 describe('app detail and metadata read classification', () => {

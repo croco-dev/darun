@@ -766,3 +766,58 @@ test('검색어를 지운 뒤 전체 목록 조회가 실패하면 다시 시도
     vi.clearAllMocks();
   }
 });
+
+test('티어 필터는 검색어를 유지한 링크로 바뀌고, 고른 필터로 검색한다', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  fetchPage.mockReset();
+  fetchPage.mockResolvedValue({ apps: [app('pending', 'Pending app')], totalCount: 1, nextCursor: null });
+  window.history.replaceState(null, '', '/apps?tier=pending');
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const filters = () =>
+    [...container.querySelectorAll<HTMLAnchorElement>('nav[aria-label="티어"] a')].map(link => [
+      link.textContent,
+      link.getAttribute('href'),
+      link.getAttribute('aria-current'),
+    ]);
+  try {
+    await act(async () =>
+      root.render(
+        <AppsClient
+          tier={null}
+          initialSearchTerm=""
+          initialApps={[app('pending', 'Pending app')]}
+          initialTotalCount={1}
+          initialNextCursor={null}
+        />
+      )
+    );
+    expect(filters()).toEqual([
+      ['전체', '/apps', null],
+      ['1티어', '/apps?tier=1', null],
+      ['2티어', '/apps?tier=2', null],
+      ['3티어', '/apps?tier=3', null],
+      ['티어 없음', '/apps?tier=0', null],
+      ['검토 전', '/apps?tier=pending', 'page'],
+    ]);
+    expect(container.textContent).toContain('검토 전');
+
+    const input = container.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'foo');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(window.location.search).toBe('?tier=pending&q=foo');
+    expect(fetchPage).toHaveBeenLastCalledWith(client, { searchTerm: 'foo', tier: null });
+    expect(filters()[4]).toEqual(['티어 없음', '/apps?q=foo&tier=0', null]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  }
+});

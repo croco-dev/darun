@@ -1,9 +1,10 @@
 'use client';
 
 import { useUnsavedMemoCount } from '@/components/admin/unsaved-memos';
-import { cardClassName, inputClassName, labelClassName, textLinkClassName } from '@/components/styles';
-import { Button, Chip, cn, ImageOff } from '@darun/ui';
-import { Link } from '@darun/utils-router';
+import { AppIcon } from '@/components/AppIcon';
+import { cardClassName, inputClassName, labelClassName } from '@/components/styles';
+import { Button, Chip, cn } from '@darun/ui';
+import { useRouter } from '@darun/utils-router';
 import { useActionState, useState, useTransition } from 'react';
 import {
   type AddAppStoreAppsResult,
@@ -21,6 +22,7 @@ export function AppStoreScrapeForm() {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [addResult, setAddResult] = useState<AddAppStoreAppsResult | null>(null);
   const [isAdding, startAdding] = useTransition();
+  const router = useRouter();
   const [preview, previewAction, isSearching] = useActionState(
     async (previousState: AppStorePreviewState, formData: FormData) => {
       setSelectedIds(new Set());
@@ -56,6 +58,8 @@ export function AppStoreScrapeForm() {
         setDismissedPreview(preview);
         setSelectedIds(new Set());
         setKeyword('');
+        // Newly added apps are not reviewed yet, so the newest-first review queue shows them at the top.
+        if (result.added > 0) router.push(buildAdminPageHref({ sort: 'recent' }));
       }
     });
   };
@@ -67,8 +71,7 @@ export function AppStoreScrapeForm() {
           App Store 앱 추가
         </h2>
         <p className="text-xs text-muted-foreground">
-          검색 결과(최대 25개)를 확인하고 추가할 앱만 고릅니다. 추가한 앱은 티어를 정하기 전에도 ‘티어 없음’ 탭과 새로운
-          앱 목록에 공개됩니다.
+          추가한 앱은 검토 전 상태로 전체 앱과 새로운 앱에 바로 공개됩니다.
         </p>
       </div>
       <form action={previewAction} className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
@@ -137,20 +140,7 @@ export function AppStoreScrapeForm() {
                       disabled={app.registered || isBusy}
                       onChange={() => toggle(app.app_store_id)}
                     />
-                    {app.icon_url ? (
-                      <img
-                        src={app.icon_url}
-                        alt=""
-                        width={40}
-                        height={40}
-                        loading="lazy"
-                        className="size-10 shrink-0 rounded-[22%] border border-border object-contain"
-                      />
-                    ) : (
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-[22%] bg-muted text-muted-foreground">
-                        <ImageOff className="size-4" aria-hidden="true" />
-                      </span>
-                    )}
+                    <AppIcon src={app.icon_url || null} name={app.name} size="sm" lazy />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-foreground">{app.name}</span>
                       <span className="block text-xs text-muted-foreground">{app.app_store_id}</span>
@@ -196,12 +186,7 @@ export function AppStoreScrapeForm() {
       {addResult?.status === 'success' && (
         <output aria-live="polite" className="block text-sm text-foreground">
           {addResult.added}개를 추가했습니다.
-          {addResult.skipped > 0 && ` 이미 등록된 ${addResult.skipped}개는 건너뛰었습니다.`}{' '}
-          {addResult.added > 0 && (
-            <Link href={buildAdminPageHref({ unassignedOnly: true })} className={textLinkClassName}>
-              티어 미분류 앱 보기
-            </Link>
-          )}
+          {addResult.skipped > 0 && ` 이미 등록된 ${addResult.skipped}개는 건너뛰었습니다.`}
         </output>
       )}
     </section>

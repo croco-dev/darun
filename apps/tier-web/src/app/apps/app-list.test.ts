@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { expect, it, vi } from 'vitest';
-import { buildAppsSearchFilter, fetchAppsPage, mapAppListRow } from './app-list';
+import { buildAppsSearchFilter, fetchAppsPage, fetchTierCounts, mapAppListRow } from './app-list';
 
 it.each([
   ['Hello, world (beta)', 'name.ilike."%Hello, world (beta)%",description.ilike."%Hello, world (beta)%"'],
@@ -10,11 +10,47 @@ it.each([
   expect(buildAppsSearchFilter(term)).toBe(expectedFilter);
 });
 
-it('preserves assigned tier from the unique one-to-one relation and defaults absent assignments to zero', () => {
+it('keeps an app without a tier row apart from an app reviewed as having no tier', () => {
   const app = { id: 'app', name: 'Example', description: null, icon_url: null };
   expect(mapAppListRow({ ...app, tiers: { tier: 1 } }).tier).toBe(1);
   expect(mapAppListRow({ ...app, tiers: { tier: 0 } }).tier).toBe(0);
-  expect(mapAppListRow({ ...app, tiers: null }).tier).toBe(0);
+  expect(mapAppListRow({ ...app, tiers: null }).tier).toBeNull();
+});
+
+function recordingClient(count = 0) {
+  const urls: URL[] = [];
+  const client = createClient('http://localhost', 'fixture', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async input => {
+        urls.push(new URL(input instanceof Request ? input.url : input));
+        return Response.json([], { headers: { 'Content-Range': `*/${count}` } });
+      },
+    },
+  });
+  return { client, urls };
+}
+
+it.each([
+  [undefined, null, null, false],
+  [null, 'assigned_tier:tiers()', 'is.null', null],
+  [0, 'assigned_tier:tiers!inner(tier)', null, 'eq.0'],
+  [2, 'assigned_tier:tiers!inner(tier)', null, 'eq.2'],
+] as const)('requests the app list for tier filter %s', async (tier, embed, rowCondition, tierCondition) => {
+  const { client, urls } = recordingClient();
+  await fetchAppsPage(client, { tier });
+  const [url] = urls;
+  if (embed) expect(url.searchParams.get('select')).toContain(embed);
+  else expect(url.searchParams.get('select')).not.toContain('assigned_tier');
+  expect(url.searchParams.get('assigned_tier')).toBe(rowCondition);
+  if (tierCondition !== false) expect(url.searchParams.get('assigned_tier.tier')).toBe(tierCondition);
+});
+
+it('counts only reviewed tiers for the ranking tabs', async () => {
+  const { client, urls } = recordingClient(7);
+  expect(await fetchTierCounts(client)).toEqual({ 0: 7, 1: 7, 2: 7, 3: 7 });
+  expect(urls.map(url => url.searchParams.get('assigned_tier.tier'))).toEqual(['eq.1', 'eq.2', 'eq.3', 'eq.0']);
+  expect(urls.every(url => url.searchParams.get('assigned_tier') === null)).toBe(true);
 });
 
 it.each(['rows', 'error'] as const)('settles %s even while the count request stalls', async outcome => {
@@ -46,7 +82,7 @@ it.each(['rows', 'error'] as const)('settles %s even while the count request sta
       expect(onPage).not.toHaveBeenCalled();
     } else {
       expect(onPage).toHaveBeenCalledWith({
-        apps: [{ id: 'next', name: 'Next app', description: null, iconUrl: null, tier: 0 }],
+        apps: [{ id: 'next', name: 'Next app', description: null, iconUrl: null, tier: null }],
         totalCount: null,
         nextCursor: null,
       });

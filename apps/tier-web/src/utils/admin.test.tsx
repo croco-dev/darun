@@ -140,6 +140,26 @@ describe('관리자 권한 조회와 장애 복구', () => {
     );
   });
 
+  it('로그인하지 않은 방문자는 관리자 화면에서 원래 경로를 가진 로그인으로 보낸다', async () => {
+    fixture.getUser.mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() });
+    await expect(AdminLayout({ children: <p>보호된 관리자 콘텐츠</p> })).rejects.toThrow(
+      'REDIRECT:/auth/signin?next=%2Fadmin'
+    );
+    expect(fixture.profile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['관리자가 아닌 프로필', { id: 'member', is_admin: false }],
+    ['프로필이 없는 계정', null],
+  ])('%s은 콘텐츠 대신 권한이 없다는 화면을 본다', async (_label, data) => {
+    fixture.profile.mockResolvedValue({ data, error: null });
+    const markup = renderToStaticMarkup(await AdminLayout({ children: <p>보호된 관리자 콘텐츠</p> }));
+    expect(markup).toContain('role="alert"');
+    expect(markup).toContain('관리자만 볼 수 있습니다');
+    expect(markup).not.toContain('보호된 관리자 콘텐츠');
+    expect(fixture.redirect).not.toHaveBeenCalled();
+  });
+
   it('공개 헤더는 보조 조회 실패에도 렌더하고 관리자 메뉴 대신 복구 안내를 표시한다', async () => {
     fixture.profile.mockResolvedValue({ data: null, error: providerFailure });
     const markup = renderToStaticMarkup(await Header());

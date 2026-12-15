@@ -5,11 +5,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AddAppStoreAppsResult, AppStorePreviewState } from './actions';
 import { AppStoreScrapeForm } from './AppStoreScrapeForm';
 
-const { previewAppStoreApps, addAppStoreApps } = vi.hoisted(() => ({
+const { previewAppStoreApps, addAppStoreApps, push } = vi.hoisted(() => ({
   previewAppStoreApps: vi.fn(),
   addAppStoreApps: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock('./actions', () => ({ previewAppStoreApps, addAppStoreApps }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(async () => {
@@ -62,7 +64,7 @@ it('keeps the keyword after a failed search and does not add anything from the p
   expect(addAppStoreApps).not.toHaveBeenCalled();
 });
 
-it('adds only the apps the admin selected and links to unassigned apps afterwards', async () => {
+it('adds only the apps the admin selected and opens the newest apps waiting for review', async () => {
   previewAppStoreApps.mockResolvedValueOnce(results);
   await typeKeyword('생산성 앱');
   await act(async () => button('검색').click());
@@ -70,6 +72,7 @@ it('adds only the apps the admin selected and links to unassigned apps afterward
   expect(container.textContent).toContain('검색 결과 3개 · 새로 추가할 수 있는 앱 2개');
   expect(checkbox('id2').disabled).toBe(true);
   expect(container.textContent).toContain('이미 등록됨');
+  expect(container.querySelector('li img, li [aria-hidden="true"]')).not.toBeNull();
   expect(button('선택한 0개 추가').disabled).toBe(true);
   expect(addAppStoreApps).not.toHaveBeenCalled();
 
@@ -82,7 +85,7 @@ it('adds only the apps the admin selected and links to unassigned apps afterward
 
   await act(async () => added.resolve({ status: 'success', added: 1, skipped: 0 }));
   expect(container.querySelector('output')?.textContent).toContain('1개를 추가했습니다.');
-  expect(container.querySelector('output a')?.getAttribute('href')).toBe('/admin?filter=unassigned');
+  expect(push).toHaveBeenCalledExactlyOnceWith('/admin?sort=recent');
   expect(container.querySelector('ul')).toBeNull();
   expect(input().value).toBe('');
 });
@@ -102,6 +105,7 @@ it('selects every addable app at once and keeps the preview when adding fails', 
   });
   await act(async () => button('선택한 2개 추가').click());
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('저장하지 못했습니다');
+  expect(push).not.toHaveBeenCalled();
   expect(checkbox('id1').checked).toBe(true);
   expect(input().value).toBe('생산성 앱');
 });

@@ -1,7 +1,8 @@
 'use client';
 
+import { Notice } from '@/components/Notice';
 import { cardClassName, inputClassName, labelClassName } from '@/components/styles';
-import { AlertCircle, Button, CheckCircle2 } from '@darun/ui';
+import { Button } from '@darun/ui';
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { updatePassword } from '../actions';
@@ -30,26 +31,9 @@ export function PasswordChangeForm() {
       <h2 id="password-change-heading" className="text-lg font-bold text-foreground">
         비밀번호 변경
       </h2>
-      <p className="mt-1 text-sm text-muted-foreground">새 비밀번호를 두 번 입력해 주세요.</p>
       <form action={formAction} className="mt-5 space-y-4">
-        {state?.success && (
-          <div
-            role="status"
-            className="flex items-start gap-2 rounded-xl border border-success-border bg-success-subtle px-3 py-2.5 text-sm text-success"
-          >
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <p>{state.message}</p>
-          </div>
-        )}
-        {state?.error && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2.5 text-sm text-destructive"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <p>{state.error}</p>
-          </div>
-        )}
+        {state?.success && <Notice tone="success">{state.message}</Notice>}
+        {state?.error && <Notice tone="error">{state.error}</Notice>}
         <div className="space-y-2">
           <label htmlFor="password" className={labelClassName}>
             새 비밀번호

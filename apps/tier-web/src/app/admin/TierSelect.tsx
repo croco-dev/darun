@@ -2,7 +2,7 @@
 
 import { useIsMemoDirty } from '@/components/admin/unsaved-memos';
 import { selectClassName } from '@/components/styles';
-import { getTierLabel } from '@/utils/tier';
+import { getTierLabel, type TierValue } from '@/utils/tier';
 import { Check, ChevronDown, Loader2, useToast } from '@darun/ui';
 import { useOptimistic, useState, useTransition } from 'react';
 import { updateTier } from './actions';
@@ -11,9 +11,11 @@ interface TierSelectProps {
   appId: string;
   appName: string;
   assignment: { tier: number; assigned_at: string | null } | null;
-  /** True in the unassigned view, where a saved tier removes the row and everything shown inside it. */
+  /** True in a filtered view, where a changed tier removes the row and everything shown inside it. */
   leavesListOnSave?: boolean;
 }
+
+const PENDING_OPTION_VALUE = '';
 
 const TIER_OPTIONS = [
   { value: 0, label: '티어 없음' },
@@ -25,12 +27,13 @@ const TIER_OPTIONS = [
 type SaveResult = 'idle' | 'saved' | 'failed';
 
 export function TierSelect({ appId, appName, assignment, leavesListOnSave = false }: TierSelectProps) {
-  const initialTier = assignment?.tier ?? 0;
+  // An app without a tier row has not been reviewed yet.
+  const initialTier: TierValue = assignment ? assignment.tier : null;
   const [draft, setDraft] = useState<{ tier: number; reason: string; previous: TierSelectProps['assignment'] } | null>(
     null
   );
   // Shows the chosen tier while saving; once the save settles the latest server tier wins again.
-  const [displayedTier, setDisplayedTier] = useOptimistic(initialTier);
+  const [displayedTier, setDisplayedTier] = useOptimistic<TierValue>(initialTier);
   const [isSaving, startSaving] = useTransition();
   const [result, setResult] = useState<SaveResult>('idle');
   const { addToast } = useToast();
@@ -45,20 +48,22 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
         await updateTier(appId, tier, draft ? draft.previous : assignment, reason);
         setDraft(null);
         setResult('saved');
-        if (leavesListOnSave && tier !== 0)
-          addToast(`‘${appName}’ 앱을 ${getTierLabel(tier)}로 정했습니다.`, 'success');
+        if (leavesListOnSave)
+          addToast(`‘${appName}’ 앱을 ${getTierLabel(tier)}${tier === 0 ? '으로' : '로'} 정했습니다.`, 'success');
       } catch {
         setResult('failed');
       }
     });
   };
 
+  const shownTier = result === 'failed' ? displayedTier : (draft?.tier ?? displayedTier);
+
   return (
     <div className="space-y-1.5">
       <div className="relative w-36">
         <select
           aria-label={`${appName} 티어`}
-          value={String(result === 'failed' ? displayedTier : (draft?.tier ?? displayedTier))}
+          value={shownTier === null ? PENDING_OPTION_VALUE : String(shownTier)}
           disabled={isSaving || blockedByMemo}
           aria-describedby={blockedByMemo ? `${appId}-tier-blocked` : undefined}
           onChange={event => {
@@ -69,6 +74,12 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
           }}
           className={selectClassName}
         >
+          {shownTier === null && (
+            // Reviewing cannot be undone, so the pending state is shown but cannot be chosen again.
+            <option value={PENDING_OPTION_VALUE} disabled>
+              {getTierLabel(null)}
+            </option>
+          )}
           {TIER_OPTIONS.map(option => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -136,7 +147,7 @@ export function TierSelect({ appId, appName, assignment, leavesListOnSave = fals
       </p>
       {blockedByMemo && (
         <p id={`${appId}-tier-blocked`} className="max-w-xs text-xs text-warning">
-          메모를 먼저 저장해 주세요. 티어를 정하면 이 앱이 미분류 목록에서 빠집니다.
+          메모를 먼저 저장해 주세요. 티어를 바꾸면 이 앱이 지금 목록에서 빠집니다.
         </p>
       )}
       {!isSaving && result === 'failed' && (
