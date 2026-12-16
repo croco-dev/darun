@@ -24,6 +24,7 @@ import {
   AdminTextarea,
   useUnsavedChangesGuard,
 } from '@darun/ui-admin';
+import { getMissingGraphQLFields, withoutGraphQLFields } from '@darun/utils-apollo-client/client';
 import { notifications } from '@mantine/notifications';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -99,6 +100,9 @@ type ScreenshotOption = {
   title: string | null;
   platform: string | null;
 };
+
+const branchFields = new Set(['branchLabel', 'branchTargetScreenshotId']);
+const legacyFlowDocument = withoutGraphQLFields(GetProductFlowOnEditorDocument, branchFields);
 
 type StepDraft = {
   screenshotId: string;
@@ -203,10 +207,15 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const [pendingPlatform, setPendingPlatform] = useState<VisualPlatform | null>(null);
 
   const screenshotsResult = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
-  const flowResult = useQuery(GetProductFlowOnEditorDocument, {
-    variables: { id: flowId ?? '' },
-    skip: !isEdit,
+  const variables = { id: flowId ?? '' };
+  const currentFlow = useQuery(GetProductFlowOnEditorDocument, { variables, skip: !isEdit });
+  const legacy = isEdit && !!getMissingGraphQLFields(currentFlow.error, 'VisualFlowStep', branchFields);
+  const legacyFlow = useQuery<typeof currentFlow.data, typeof variables>(legacyFlowDocument, {
+    variables,
+    skip: !legacy,
+    fetchPolicy: 'no-cache',
   });
+  const flowResult = legacy ? legacyFlow : currentFlow;
 
   const screenshots: ScreenshotOption[] = useMemo(
     () =>
@@ -664,7 +673,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       aria-label={`단계 ${index + 1} 설명`}
                       className="bg-background"
                     />
-                    {(targets.length > 0 || step.branchTargetScreenshotId) && (
+                    {!legacy && (targets.length > 0 || step.branchTargetScreenshotId) && (
                       <div className="flex flex-col gap-2">
                         <AdminSelect
                           aria-label={`단계 ${index + 1} 분기 화면`}

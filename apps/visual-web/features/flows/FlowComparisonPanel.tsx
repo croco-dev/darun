@@ -2,7 +2,7 @@
 
 import { Button, ChevronLeft, ChevronRight, cn, EmptyState, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
 import { stepPath } from './stepPath';
 import { stepSearch } from './stepSearch';
@@ -12,6 +12,11 @@ type Props = Pick<InitialFlowDetail, 'id' | 'title' | 'steps'> & { appName: stri
 
 export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
   const headingId = useId();
+  const counter = useRef<HTMLSpanElement>(null);
+  const followPath = (index: number) => {
+    setStepIndex(index);
+    counter.current?.focus();
+  };
   const [stepIndex, setStepIndex] = useState(0);
   const step = steps[stepIndex];
   const { previous, end, targetIndex, originIndex } = stepPath(steps, stepIndex);
@@ -42,7 +47,12 @@ export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
               >
                 <ChevronLeft size={16} aria-hidden="true" />
               </Button>
-              <span aria-live="polite" className="text-sm tabular-nums text-muted-foreground">
+              <span
+                ref={counter}
+                tabIndex={-1}
+                aria-live="polite"
+                className="text-sm tabular-nums text-muted-foreground"
+              >
                 {stepIndex + 1} / {steps.length}
               </span>
               <Button
@@ -75,13 +85,13 @@ export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
               variant="shadow"
               color="secondary"
               className="h-auto min-h-11 whitespace-normal py-2"
-              onClick={() => setStepIndex(targetIndex)}
+              onClick={() => followPath(targetIndex)}
             >
               <span className="min-w-0 [overflow-wrap:anywhere]">{step.branchLabel}</span>
             </Button>
           )}
           {originIndex >= 0 && (
-            <Button type="button" variant="shadow" color="secondary" onClick={() => setStepIndex(originIndex)}>
+            <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(originIndex)}>
               분기점으로 돌아가기
             </Button>
           )}

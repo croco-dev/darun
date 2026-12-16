@@ -25,7 +25,7 @@ const screenshots = ['첫 화면', '둘째 화면', '추가 화면'].map((title,
   platform: 'WEB',
 }));
 
-function renderScreenshotRecovery(mode: 'create' | 'update') {
+function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false) {
   const reads: Array<{
     succeed: (shots: typeof screenshots) => void;
     fail: (kind: 'graphql' | 'transport') => void;
@@ -78,12 +78,12 @@ function renderScreenshotRecovery(mode: 'create' | 'update') {
                   description: '기존 설명',
                   platform: 'WEB',
                   flowType: 'ONBOARDING',
-                  steps: screenshots.slice(0, 2).map((screenshot, position) => ({
+                  steps: screenshots.slice(0, withBranch ? 3 : 2).map((screenshot, position) => ({
                     __typename: 'ProductFlowStep',
                     position,
                     caption: `원래 설명 ${position + 1}`,
-                    branchLabel: null,
-                    branchTargetScreenshotId: null,
+                    branchLabel: withBranch && position === 0 ? '승인 거절' : null,
+                    branchTargetScreenshotId: withBranch && position === 0 ? 'shot-3' : null,
                     screenshot,
                   })),
                 },
@@ -117,6 +117,66 @@ function renderScreenshotRecovery(mode: 'create' | 'update') {
   );
   return { reads, writes, onSaved };
 }
+
+it('분기 필드가 없는 API에서도 기존 플로는 편집하고 분기 설정은 제공하지 않는다', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+    if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+    const { query, operationName } = JSON.parse(init.body);
+    if (operationName === 'GetProductScreenshotsOnFlowEditor')
+      return Response.json({ data: { tempProductBySlug: { id: 'shop', screenshots } } });
+    if (query.includes('branchLabel') || query.includes('branchTargetScreenshotId'))
+      return Response.json(
+        {
+          errors: [
+            {
+              message: 'Cannot query field "branchLabel" on type "VisualFlowStep".',
+              extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    return Response.json({
+      data: {
+        adminProductFlow: {
+          id: 'flow',
+          product: { id: 'shop', slug: 'shop' },
+          title: '결제',
+          description: '',
+          platform: 'WEB',
+          flowType: 'CHECKOUT',
+          steps: screenshots.map((screenshot, position) => ({ screenshot, position, caption: '이전 단계' })),
+        },
+      },
+    });
+  });
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new HttpLink({ uri: 'http://127.0.0.1/graphql', fetch }),
+  });
+  clients.push(client);
+  render(
+    <ApolloProvider client={client}>
+      <ProductFlowEditor slug="shop" flowId="flow" onSaved={vi.fn()} onCancel={vi.fn()} />
+    </ApolloProvider>
+  );
+  expect((await screen.findByLabelText<HTMLInputElement>('단계 3 설명')).value).toBe('이전 단계');
+  expect(screen.queryByLabelText('단계 1 분기 화면')).toBeNull();
+  expect(screen.getByRole('button', { name: '저장' }).matches(':disabled')).toBe(false);
+});
+
+it('기존 분기를 해제하면 두 필드를 명시적으로 비워 저장한다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('update', true);
+  await screen.findByLabelText('단계 1 분기 조건');
+  await act(async () => reads[0].succeed(screenshots));
+  fireEvent.change(screen.getByLabelText('단계 1 분기 화면'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: { steps: [{ screenshotId: 'shot-1', branchLabel: null, branchTargetScreenshotId: null }, {}, {}] },
+    })
+  );
+});
 
 it('분기 대상을 이동하거나 제거하면 다시 선택하기 전에는 저장할 수 없다', async () => {
   const { reads, writes } = renderScreenshotRecovery('update');

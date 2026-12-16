@@ -5,6 +5,7 @@ import { HttpLink } from '@apollo/client/link/http';
 import { RetryLink } from '@apollo/client/link/retry';
 import { createTimeoutLink, getMissingGraphQLFields, shouldRetryOperation } from '@darun/utils-apollo-client/client';
 import { FirebaseAuthService } from '@darun/utils-auth-service-firebase';
+import { flowSchemaCompatibility } from '../features/flows/flowSchemaCompatibility';
 import {
   isScreenshotPatternExamplesSchemaMissing,
   isLegacyScreenshotSearch,
@@ -59,6 +60,7 @@ const apolloClient = new ApolloClient({
     httpErrorLink,
     createTimeoutLink(),
     screenshotDetailSchemaCompatibility,
+    flowSchemaCompatibility,
     screenshotSearchSchemaCompatibility,
     httpLink,
   ]),

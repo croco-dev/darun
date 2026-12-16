@@ -357,6 +357,7 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
       const before = await revision();
       expect((await update(changed)).errors).toBeUndefined();
       const after = await revision();
+      expect(await read(false)).toMatchObject({ flow: { steps: [{ ...branch, branchLabel: '취소' }, {}, {}, {}] } });
       expect(after.content_revision).toBe(before.content_revision);
       expect(after.presentation_revision).not.toBe(before.presentation_revision);
       expect((await update(steps)).errors).toBeUndefined();

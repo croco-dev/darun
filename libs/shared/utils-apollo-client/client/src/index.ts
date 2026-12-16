@@ -1,6 +1,7 @@
 export { createApolloClient } from './libs/createApolloClient';
 export { ApolloProvider } from './libs/ApolloProvider';
 export { getMissingGraphQLFields } from './libs/getMissingGraphQLFields';
+export { withoutGraphQLFields } from './libs/withoutGraphQLFields';
 export {
   createTimeoutLink,
   DEFAULT_APOLLO_TIMEOUT_MS,
