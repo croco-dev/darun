@@ -1860,6 +1860,7 @@ type Query {
   adminWorkExamples(productId: ID!): [AdminWorkExample!]!
   allCompanies(page: Int!): CompanyPagination!
   allProducts(after: String, before: String, first: Int, last: Int, pausedOnly: Boolean): ProductConnection!
+  canCreateFlowBranches: Boolean!
   categories(first: Int!, locale: String! = "ko"): [Category!]!
   categoryBySlug(slug: String!): Category
   companionProducts(slug: String!): [CompanionProduct!]!

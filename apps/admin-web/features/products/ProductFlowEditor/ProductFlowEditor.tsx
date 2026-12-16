@@ -30,6 +30,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 gql`
   query GetProductScreenshotsOnFlowEditor($slug: String!) {
+    canCreateFlowBranches
     tempProductBySlug(slug: $slug) {
       id
       screenshots {
@@ -103,6 +104,8 @@ type ScreenshotOption = {
 
 const branchFields = new Set(['branchLabel', 'branchTargetScreenshotId']);
 const legacyFlowDocument = withoutGraphQLFields(GetProductFlowOnEditorDocument, branchFields);
+const capabilityFields = new Set(['canCreateFlowBranches']);
+const legacyScreenshotsDocument = withoutGraphQLFields(GetProductScreenshotsOnFlowEditorDocument, capabilityFields);
 
 type StepDraft = {
   screenshotId: string;
@@ -206,7 +209,14 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const createFailureNotification = useRef<string | undefined>(undefined);
   const [pendingPlatform, setPendingPlatform] = useState<VisualPlatform | null>(null);
 
-  const screenshotsResult = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
+  const currentScreenshots = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
+  const missingCapability = !!getMissingGraphQLFields(currentScreenshots.error, 'Query', capabilityFields);
+  const legacyScreenshots = useQuery<typeof currentScreenshots.data, { slug: string }>(legacyScreenshotsDocument, {
+    variables: { slug },
+    skip: !missingCapability,
+    fetchPolicy: 'no-cache',
+  });
+  const screenshotsResult = missingCapability ? legacyScreenshots : currentScreenshots;
   const variables = { id: flowId ?? '' };
   const currentFlow = useQuery(GetProductFlowOnEditorDocument, { variables, skip: !isEdit });
   const legacy = isEdit && !!getMissingGraphQLFields(currentFlow.error, 'VisualFlowStep', branchFields);
@@ -216,6 +226,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     fetchPolicy: 'no-cache',
   });
   const flowResult = legacy ? legacyFlow : currentFlow;
+  const canBranch = isEdit ? !legacy : currentScreenshots.data?.canCreateFlowBranches === true && !missingCapability;
 
   const screenshots: ScreenshotOption[] = useMemo(
     () =>
@@ -673,7 +684,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       aria-label={`단계 ${index + 1} 설명`}
                       className="bg-background"
                     />
-                    {!legacy && (targets.length > 0 || step.branchTargetScreenshotId) && (
+                    {canBranch && (targets.length > 0 || step.branchTargetScreenshotId) && (
                       <div className="flex flex-col gap-2">
                         <AdminSelect
                           aria-label={`단계 ${index + 1} 분기 화면`}

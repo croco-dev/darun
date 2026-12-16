@@ -212,6 +212,12 @@ export class VisualFlowQueryResolver {
   }
 
   @Authorized([AuthRole.Admin])
+  @Query(() => Boolean)
+  public canCreateFlowBranches(): boolean {
+    return process.env['VISUAL_FLOW_WRITES_ENABLED'] === 'true';
+  }
+
+  @Authorized([AuthRole.Admin])
   @Query(() => [VisualFlow])
   public async adminProductFlows(@Arg('productSlug', () => String) productSlug: string): Promise<VisualFlow[]> {
     const result = await this.getAdminProductFlowsUseCase.execute({ productSlug });

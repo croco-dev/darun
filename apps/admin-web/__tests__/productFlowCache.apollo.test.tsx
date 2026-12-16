@@ -128,6 +128,7 @@ function setup({
             };
           } else if (name === 'GetProductScreenshotsOnFlowEditor') {
             data = {
+              canCreateFlowBranches: true,
               tempProductBySlug: {
                 __typename: 'Product',
                 id: operation.variables.slug,

@@ -77,6 +77,7 @@ function setup({ missing = false, failOnce = false } = {}) {
             const productFlow = flow(operation.variables.slug);
             observer.next({
               data: {
+                canCreateFlowBranches: true,
                 tempProductBySlug: {
                   ...productFlow.product,
                   screenshots: productFlow.steps.map(step => step.screenshot),

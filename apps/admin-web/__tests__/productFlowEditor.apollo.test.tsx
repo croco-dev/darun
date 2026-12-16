@@ -42,6 +42,7 @@ function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false)
               succeed: shots => {
                 observer.next({
                   data: {
+                    canCreateFlowBranches: true,
                     tempProductBySlug: {
                       __typename: 'Product',
                       id: 'product',
@@ -118,10 +119,22 @@ function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false)
   return { reads, writes, onSaved };
 }
 
-it('분기 필드가 없는 API에서도 기존 플로는 편집하고 분기 설정은 제공하지 않는다', async () => {
+it.each(['create', 'edit'])('분기 필드가 없는 API에서도 %s 화면은 열리고 분기 설정은 제공하지 않는다', async mode => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
     if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
     const { query, operationName } = JSON.parse(init.body);
+    if (query.includes('canCreateFlowBranches'))
+      return Response.json(
+        {
+          errors: [
+            {
+              message: 'Cannot query field "canCreateFlowBranches" on type "Query".',
+              extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+            },
+          ],
+        },
+        { status: 400 }
+      );
     if (operationName === 'GetProductScreenshotsOnFlowEditor')
       return Response.json({ data: { tempProductBySlug: { id: 'shop', screenshots } } });
     if (query.includes('branchLabel') || query.includes('branchTargetScreenshotId'))
@@ -157,12 +170,43 @@ it('분기 필드가 없는 API에서도 기존 플로는 편집하고 분기 �
   clients.push(client);
   render(
     <ApolloProvider client={client}>
-      <ProductFlowEditor slug="shop" flowId="flow" onSaved={vi.fn()} onCancel={vi.fn()} />
+      <ProductFlowEditor
+        slug="shop"
+        flowId={mode === 'edit' ? 'flow' : undefined}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />
     </ApolloProvider>
   );
-  expect((await screen.findByLabelText<HTMLInputElement>('단계 3 설명')).value).toBe('이전 단계');
+  if (mode === 'edit') expect((await screen.findByLabelText<HTMLInputElement>('단계 3 설명')).value).toBe('이전 단계');
+  else {
+    fireEvent.change(await screen.findByLabelText('제목'), { target: { value: '결제' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '단계 추가' }).matches(':disabled')).toBe(false));
+    for (const shot of screenshots) {
+      fireEvent.click(screen.getByRole('button', { name: '단계 추가' }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(shot.title) }));
+    }
+  }
   expect(screen.queryByLabelText('단계 1 분기 화면')).toBeNull();
-  expect(screen.getByRole('button', { name: '저장' }).matches(':disabled')).toBe(false);
+  expect(screen.getByRole('button', { name: mode === 'edit' ? '저장' : '추가' }).matches(':disabled')).toBe(false);
+});
+
+it('분기를 지원하는 API에서는 새 플로에 조건과 대체 화면을 저장한다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('create');
+  fireEvent.change(await screen.findByLabelText('제목'), { target: { value: '결제' } });
+  await act(async () => reads[0].succeed(screenshots));
+  for (const shot of screenshots) {
+    fireEvent.click(screen.getByRole('button', { name: '단계 추가' }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(shot.title) }));
+  }
+  fireEvent.change(screen.getByLabelText('단계 1 분기 화면'), { target: { value: 'shot-3' } });
+  fireEvent.change(screen.getByLabelText('단계 1 분기 조건'), { target: { value: '거절' } });
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: { steps: [{ branchLabel: '거절', branchTargetScreenshotId: 'shot-3' }, {}, {}] },
+    })
+  );
 });
 
 it('기존 분기를 해제하면 두 필드를 명시적으로 비워 저장한다', async () => {
@@ -306,7 +350,10 @@ async function prepareCreate(respond: (input: Record<string, unknown>, attempt: 
         };
         if (operationName === 'GetProductScreenshotsOnFlowEditor') {
           return Response.json({
-            data: { tempProductBySlug: { __typename: 'Product', id: 'product', screenshots } },
+            data: {
+              canCreateFlowBranches: true,
+              tempProductBySlug: { __typename: 'Product', id: 'product', screenshots },
+            },
           });
         }
         writes.push(variables.input);
@@ -423,7 +470,12 @@ it.each([
       operation =>
         new Observable(observer => {
           if (operation.operationName === 'GetProductScreenshotsOnFlowEditor') {
-            observer.next({ data: { tempProductBySlug: { __typename: 'Product', id: 'product', screenshots } } });
+            observer.next({
+              data: {
+                canCreateFlowBranches: true,
+                tempProductBySlug: { __typename: 'Product', id: 'product', screenshots },
+              },
+            });
             observer.complete();
           } else if (operation.operationName === 'GetProductFlowOnEditor') {
             observer.next({

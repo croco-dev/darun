@@ -124,6 +124,25 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
     };
   }
 
+  it('관리자에게만 플로 분기 생성 가능 여부를 알린다', async () => {
+    const capability = async (admin: boolean) => {
+      const result = await server.executeOperation(
+        { query: '{canCreateFlowBranches}' },
+        { contextValue: contextValue(admin) }
+      );
+      if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      return result.body.singleResult;
+    };
+    expect((await capability(false)).errors).toBeDefined();
+    expect((await capability(true)).data).toEqual({ canCreateFlowBranches: true });
+    vi.stubEnv('VISUAL_FLOW_WRITES_ENABLED', 'false');
+    try {
+      expect((await capability(true)).data).toEqual({ canCreateFlowBranches: false });
+    } finally {
+      vi.stubEnv('VISUAL_FLOW_WRITES_ENABLED', 'true');
+    }
+  });
+
   it('익명 플로 검색은 공개된 제목과 단계만 세 건까지 반환한다', async () => {
     async function search(query: string, explorer = false) {
       const result = await server.executeOperation(
