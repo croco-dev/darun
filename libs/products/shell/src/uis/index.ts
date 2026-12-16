@@ -1,5 +1,5 @@
 export { ProductItem } from './ProductItem';
-export { FeatureItem } from './FeatureItem';
+export { FeatureItem, featureItemClassName, featureListClassName } from './FeatureItem';
 export { ProductFeatureGridList } from './ProductFeatureGridList';
 export { VoteCountBadge } from './VoteCountBadge';
 export { RankBadge } from './RankBadge';

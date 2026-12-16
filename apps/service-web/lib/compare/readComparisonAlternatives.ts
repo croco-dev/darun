@@ -3,7 +3,6 @@ import { gql, type ApolloClient } from '@apollo/client';
 const comparableProductAlternatives = gql`
   query ComparableProductAlternatives($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
-      comparableAlternativeIds
       alternativeDetails(manualOnly: true) {
         product {
           id
@@ -27,12 +26,11 @@ export type ComparisonAlternative = {
 
 type ComparableProductAlternativesData = {
   productBySlug: {
-    comparableAlternativeIds: string[];
     alternativeDetails: { product: ComparisonAlternative }[];
   } | null;
 };
 
-// Admin-picked alternatives that share a comparison criterion with the service, so every candidate has rows to compare.
+// Admin-picked alternatives. Each one compares on its registered features even without a shared criterion.
 export async function readComparisonAlternatives(
   client: ApolloClient,
   slug: string,
@@ -48,8 +46,7 @@ export async function readComparisonAlternatives(
     const source = data?.productBySlug;
     if (!source) return [];
 
-    const comparableIds = new Set(source.comparableAlternativeIds);
-    return source.alternativeDetails.map(entry => entry.product).filter(product => comparableIds.has(product.id));
+    return source.alternativeDetails.map(entry => entry.product);
   } catch {
     // The deployed API can lag behind the web. Keep the main comparison usable.
     return null;

@@ -10,8 +10,9 @@ import { Link } from '../../../../i18n/navigation';
 import { buildAlternates, magazineArticlePath, normalizeLocale } from '../../../../lib/seo/url';
 import type { PublicLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { readGoalsWithResources } from '../../HomeSections';
 import { RefreshPageButton } from '../../RefreshPageButton';
-import { GoalNavigation, homeGoals } from '../GoalNavigation';
+import { GoalNavigation, homeGoals, type GoalSlug } from '../GoalNavigation';
 
 const publicResourcesQuery = graphql(`
   query PublicHomeGoalResourcesOnGoalPage($goal: HomeDiscoveryGoal!, $locale: String!) {
@@ -133,7 +134,9 @@ export default async function HomeGoalPage({ params }: Props) {
         <div className="flex flex-col gap-6">
           <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: title }]} />
           <PageHeading size="sm" title={title} subtitle={t('intro')} />
-          <GoalNavigation current={selected.slug} />
+          <Suspense fallback={null}>
+            <SiblingGoalNavigation current={selected.slug} locale={locale} />
+          </Suspense>
         </div>
         <Suspense
           key={`${locale}/${selected.slug}`}
@@ -148,4 +151,11 @@ export default async function HomeGoalPage({ params }: Props) {
       </ContentArea>
     </Layout>
   );
+}
+
+// Sibling goals without resources stay unlinked as on the home page; the open goal keeps its place.
+async function SiblingGoalNavigation({ current, locale }: { current: GoalSlug; locale: PublicLocale }) {
+  const linked = await readGoalsWithResources(locale).catch(() => homeGoals.map(({ slug }) => slug));
+  const goals = homeGoals.map(({ slug }) => slug).filter(slug => slug === current || linked.includes(slug));
+  return <GoalNavigation current={current} goals={goals} />;
 }

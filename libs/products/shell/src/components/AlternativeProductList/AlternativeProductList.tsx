@@ -17,43 +17,43 @@ type AlternativeProductListReturn = {
   slug: string;
   alternatives: AlternativeProduct[];
   locale?: string;
-  comparableIds?: readonly string[];
 };
 
 type AlternativeProductListProps = Parameters<typeof useAlternativeProductList>[0];
 
 export const AlternativeProductList = bind<AlternativeProductListProps, AlternativeProductListReturn>(
   useAlternativeProductList,
-  ({ slug, alternatives, locale = 'ko', comparableIds }: AlternativeProductListReturn) => {
+  ({ slug, alternatives, locale = 'ko' }: AlternativeProductListReturn) => {
     const t = useTranslations('Alternative.list');
     if (alternatives.length === 0) {
       return null;
     }
 
     return (
-      <div role="group" aria-label={t('ariaLabel')} className="grid w-full grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
+      // One row per alternative, so three alternatives never leave an empty grid cell.
+      <div role="group" aria-label={t('ariaLabel')} className="flex w-full flex-col gap-3 md:gap-4">
         {alternatives.map(({ product: alternative, reason, difference }) => (
           <div key={alternative.id} className={alternativeCardClassName}>
-            <Link
-              href={`/${locale}/products/${encodeURIComponent(alternative.slug)}?from=related`}
-              className={alternativeCardLinkClassName}
-            >
-              <ProductItem
-                name={alternative.name}
-                logoUrl={alternative.logoUrl}
-                logoSize="small"
-                summary={alternative.summary}
-                tags={alternative.tags.map(tag => tag.name)}
-                tagVariant="square"
-                maxTagItems={1}
-              />
-            </Link>
-            <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
-            {comparableIds?.includes(alternative.id) && (
-              <div className="relative z-10 w-full min-w-0">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <Link
+                href={`/${locale}/products/${encodeURIComponent(alternative.slug)}?from=related`}
+                className={alternativeCardLinkClassName}
+              >
+                <ProductItem
+                  name={alternative.name}
+                  logoUrl={alternative.logoUrl}
+                  logoSize="small"
+                  summary={alternative.summary}
+                  tags={alternative.tags.map(tag => tag.name)}
+                  tagVariant="square"
+                  maxTagItems={1}
+                />
+              </Link>
+              <div className="shrink-0 self-start">
                 <CompareWithLink currentSlug={slug} target={alternative} />
               </div>
-            )}
+            </div>
+            <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
           </div>
         ))}
       </div>

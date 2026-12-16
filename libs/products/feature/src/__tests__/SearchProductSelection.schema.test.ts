@@ -181,7 +181,6 @@ describe('검색 카드의 기능 selection', () => {
         id: `p7-f${index}`,
         name: locale === 'ko' ? `기능 ${index}` : `English name p7-f${index}`,
         summary: locale === 'ko' ? `기능 요약 ${index}` : `English summary p7-f${index}`,
-        emoji: '🔎',
         screenshots: [],
       })),
     });

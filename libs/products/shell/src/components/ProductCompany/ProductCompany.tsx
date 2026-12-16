@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, Calendar, Compass, EmptyState, formatCalendarDate, ShieldCheck } from '@darun/ui';
+import { EmptyState, formatCalendarDate } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Suspense } from 'react';
@@ -33,59 +33,39 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
     return <EmptyState size="inline" title={t('company.empty')} />;
   }
 
+  const rows = [
+    { key: 'name', label: t('company.field.name'), value: company?.name },
+    {
+      key: 'status',
+      label: t('company.field.status'),
+      value: company?.type && (getLocalizedCompanyType(company.type, locale) ?? company.type),
+    },
+    {
+      key: 'address',
+      label: t('company.field.address'),
+      value: company?.address && (getLocalizedCompanyAddress(company.address, locale) ?? company.address),
+    },
+    {
+      key: 'foundedAt',
+      label: t('company.field.foundedAt'),
+      value: company?.startAt && (
+        <time dateTime={new Date(company.startAt).toISOString()} className="tabular-nums">
+          {formatCalendarDate(company.startAt, '-', locale)}
+        </time>
+      ),
+    },
+  ].filter(row => row.value);
+
   return (
-    <div className="rounded-card-lg border border-border bg-background p-5 shadow-card sm:p-6 md:p-8">
-      <div className="flex flex-col gap-4">
-        <h3 className="text-xs font-bold tracking-tight text-muted-foreground">{t('company.basicInfo')}</h3>
-        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-          {company?.name && (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/60 p-3.5">
-              <div className="flex shrink-0 items-center gap-2 text-muted-foreground">
-                <Building2 size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
-                <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.name')}</dt>
-              </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
-                {company.name}
-              </dd>
-            </div>
-          )}
-          {company?.type && (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/60 p-3.5">
-              <div className="flex shrink-0 items-center gap-2 text-muted-foreground">
-                <ShieldCheck size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
-                <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.status')}</dt>
-              </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
-                {getLocalizedCompanyType(company.type, locale) ?? company.type}
-              </dd>
-            </div>
-          )}
-          {company?.address && (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/60 p-3.5">
-              <div className="flex shrink-0 items-center gap-2 text-muted-foreground">
-                <Compass size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
-                <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.address')}</dt>
-              </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
-                {getLocalizedCompanyAddress(company.address, locale) ?? company.address}
-              </dd>
-            </div>
-          )}
-          {company?.startAt && (
-            <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/60 p-3.5">
-              <div className="flex shrink-0 items-center gap-2 text-muted-foreground">
-                <Calendar size={15} className="shrink-0 stroke-[1.75]" aria-hidden="true" />
-                <dt className="text-xs font-semibold text-muted-foreground">{t('company.field.foundedAt')}</dt>
-              </div>
-              <dd className="min-w-0 flex-1 text-right text-sm font-bold text-foreground break-words break-keep">
-                <time dateTime={new Date(company.startAt).toISOString()} className="tabular-nums">
-                  {formatCalendarDate(company.startAt, '-', locale)}
-                </time>
-              </dd>
-            </div>
-          )}
-        </dl>
-      </div>
-    </div>
+    <dl className="divide-y divide-border rounded-card border border-border bg-background px-5 sm:px-6">
+      {rows.map(row => (
+        <div key={row.key} className="flex items-baseline justify-between gap-4 py-3.5">
+          <dt className="shrink-0 text-sm text-muted-foreground">{row.label}</dt>
+          <dd className="min-w-0 text-right text-sm font-semibold text-foreground break-words break-keep">
+            {row.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

@@ -21,6 +21,8 @@ type ProductFragment = {
 
 type ProductCardProps = {
   product: ProductFragment;
+  /** Tag names the surrounding list already states, compared without case or surrounding spaces. */
+  hiddenTags?: readonly string[];
   rank?: number;
   href: string;
   source:
@@ -55,8 +57,10 @@ export const ProductCard = ({
   onClick,
   onAuxClick,
   children,
+  hiddenTags = [],
 }: ProductCardProps) => {
-  const tags = product.tags.map(tag => tag.name);
+  const hidden = new Set(hiddenTags.map(normalizeTagName));
+  const tags = product.tags.map(tag => tag.name).filter(name => !hidden.has(normalizeTagName(name)));
 
   return (
     <div
@@ -124,3 +128,5 @@ export const ProductCardSkeleton = ({
     </div>
   </div>
 );
+
+const normalizeTagName = (name: string) => name.trim().toLocaleLowerCase();

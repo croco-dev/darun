@@ -42,7 +42,6 @@ describe('ProductFeatureList', () => {
       {
         id: 'feat-1',
         name: 'Feature A',
-        emoji: '🚀',
         summary: 'Summary of feature A',
         screenshots: [
           {

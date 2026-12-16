@@ -13,7 +13,7 @@ type AlternativeProductSectionProps = {
 
 export const AlternativeProductSection = ({ slug, alternativeSnapshot }: AlternativeProductSectionProps) => {
   const t = useTranslations('Alternative');
-  const { alternatives, locale, comparableIds, comparisonUnavailable } = useProductAlternativeList({
+  const { alternatives, locale } = useProductAlternativeList({
     slug,
     alternativeSnapshot,
   });
@@ -39,16 +39,7 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
 
   return (
     <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
-      <ProductAlternativeList.ViewComponent
-        slug={slug}
-        alternatives={alternatives}
-        locale={locale}
-        comparableIds={comparableIds}
-        comparisonUnavailable={comparisonUnavailable}
-      />
-      {comparisonUnavailable && (
-        <output className="block text-sm text-muted-foreground">{t('list.comparisonUnavailable')}</output>
-      )}
+      <ProductAlternativeList.ViewComponent slug={slug} alternatives={alternatives} locale={locale} />
     </section>
   );
 };

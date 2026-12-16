@@ -3,6 +3,7 @@
 import { Button, EmptyState, SectionHeader, Skeleton } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import { useTransition, type ReactNode } from 'react';
+import { featureItemClassName, featureListClassName } from '../uis';
 
 export function ProductSectionContent({
   error,
@@ -91,18 +92,13 @@ const skeletons = {
       </div>
     </div>
   ),
-  // Mirrors FeatureItem: a flat bordered card with an emoji glyph, the name and one summary line.
+  // Mirrors the feature list: rows of a name and one summary line inside one bordered list.
   features: () => (
-    <div className="flex flex-col gap-3.5 sm:gap-4">
+    <div className={featureListClassName}>
       {['w-36', 'w-40'].map(width => (
-        <div key={width} className="rounded-card border border-border bg-background p-5 sm:p-6">
-          <div className="flex items-start gap-3.5">
-            <Skeleton className="mt-0.5 h-5 w-5 shrink-0 rounded-md" />
-            <div className="flex flex-1 flex-col gap-2 pt-0.5">
-              <Skeleton className={`h-5 ${width} rounded`} />
-              <Skeleton className="h-4 w-3/4 rounded" />
-            </div>
-          </div>
+        <div key={width} className={featureItemClassName}>
+          <Skeleton className={`h-5 ${width} rounded`} />
+          <Skeleton className="h-4 w-3/4 rounded" />
         </div>
       ))}
     </div>
@@ -110,7 +106,7 @@ const skeletons = {
   // Mirrors the alternative card (logo, name, summary, one tag, compare link) and the link to every alternative below.
   alternatives: () => (
     <div className="flex flex-col gap-3 md:gap-4">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
+      <div className="flex flex-col gap-3 md:gap-4">
         {['w-28', 'w-32'].map(width => (
           <div key={width} className={`${cardClassName} flex flex-col gap-3.5 p-4 sm:p-5`}>
             <div className="flex items-start gap-3">

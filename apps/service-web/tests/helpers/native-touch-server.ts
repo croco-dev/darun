@@ -369,7 +369,10 @@ createServer((request, response) => {
   request.on('end', async () => {
     const { operationName, query, variables } = body ? JSON.parse(body) : {};
     response.setHeader('Content-Type', 'application/json');
-    if (operationName === 'PublicHomeGoalResourcesOnGoalPage') {
+    if (
+      operationName === 'PublicHomeGoalResourcesOnGoalPage' ||
+      operationName === 'PublicHomeGoalResourceSlugsOnHomePage'
+    ) {
       const goal: unknown = variables?.goal;
       if (goal !== 'TEAM_WIKI' && goal !== 'PROJECT_PLANNING' && goal !== 'CUSTOMER_SUPPORT') {
         response.end(JSON.stringify({ errors: [{ message: 'Unknown fixture goal' }] }));
