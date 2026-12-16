@@ -10,6 +10,7 @@ import { publicProduct } from './publicProduct';
 const fields = {
   featureId: productFeatureReleases.featureId,
   featureName: productFeatures.name,
+  productId: products.id,
   productName: products.name,
   productSlug: products.slug,
   releasedOn: productFeatureReleases.releasedOn,

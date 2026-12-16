@@ -317,6 +317,8 @@
   "featureReleases": {
     "title": "Recent feature releases",
     "older": "Older releases",
+    "retry": "Retry",
+    "retrying": "Retrying…",
     "latest": "Latest releases",
     "source": "Official announcement",
     "empty": "No confirmed feature releases yet.",

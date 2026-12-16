@@ -5,12 +5,13 @@ import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
 import { buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
+import { RefreshPageButton } from '../../RefreshPageButton';
 
 export const dynamic = 'force-dynamic';
 
 const releasesQuery = graphql(`
-  query RecentFeatureReleasesForArchive($after: String) {
-    recentFeatureReleases(after: $after) {
+  query RecentFeatureReleasesForArchive($after: String, $locale: String!) {
+    recentFeatureReleases(after: $after, locale: $locale) {
       nextCursor
       items {
         featureId
@@ -46,7 +47,7 @@ export default async function FeatureReleasesPage({
     getClient({ static: true })
       .query({
         query: releasesQuery,
-        variables: { after: typeof after === 'string' ? after : null },
+        variables: { locale, after: typeof after === 'string' ? after : null },
         fetchPolicy: 'no-cache',
       })
       .catch(() => null),
@@ -67,7 +68,11 @@ export default async function FeatureReleasesPage({
         />
         <PageHeading size="sm" title={t('title')} />
         {!releases ? (
-          <EmptyState tone="error" title={t('error')} />
+          <EmptyState
+            tone="error"
+            title={t('error')}
+            action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
+          />
         ) : releases.length === 0 ? (
           <EmptyState title={t('empty')} />
         ) : (

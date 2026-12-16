@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import type { ApolloServer } from '@apollo/server';
 import { PostgresqlProductFeatureReleases } from '@darun/products-datasource';
+import { PostgresqlTranslationRepository } from '@darun/translation-datasource';
+import { TranslationService, computeSourceHash } from '@darun/translation-domain';
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
@@ -47,7 +49,10 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     sql = postgres(url!, { connect_timeout: 5, max: 5 });
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
-    const resolver = new FeatureReleaseResolver(new PostgresqlProductFeatureReleases(db));
+    const resolver = new FeatureReleaseResolver(
+      new PostgresqlProductFeatureReleases(db),
+      new TranslationService(new PostgresqlTranslationRepository(db))
+    );
     server = createServer({
       options: {
         resolvers: [FeatureReleaseResolver],
@@ -117,6 +122,34 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     expect((await find('alice')).data).toEqual({ featureRelease: aliceRelease });
   });
 
+  it('영어 목록에서 현재 원문과 일치하는 상품명과 기능명 번역만 사용한다', async () => {
+    const store = new PostgresqlTranslationRepository(drizzle(sql));
+    for (const [entityType, entityId, source, value] of [
+      ['Product', 'prod', '달룬', 'Darun'],
+      ['ProductFeature', 'alice', 'CSV 내보내기', 'CSV export'],
+    ] as const) {
+      await store.upsert({
+        entityType,
+        entityId,
+        locale: 'en',
+        field: 'name',
+        value,
+        sourceHash: computeSourceHash(source, 'name'),
+        model: 'fixture',
+        promptVersion: 'fixture',
+      });
+    }
+    await put('alice', validInput);
+    const query = `{recentFeatureReleases(locale:"en"){items {productName featureName}}}`;
+    expect((await run(query, {})).data).toEqual({
+      recentFeatureReleases: { items: [{ productName: 'Darun', featureName: 'CSV export' }] },
+    });
+    expect((await page()).items).toEqual([aliceRelease]);
+    await sql`update product_features set name='표 저장' where id='alice'`;
+    expect((await run(query, {})).data).toEqual({
+      recentFeatureReleases: { items: [{ productName: 'Darun', featureName: '표 저장' }] },
+    });
+  });
   it('확인한 정식 출시만 받고 날짜·요약·원문을 검증한다', async () => {
     for (const input of [
       { ...validInput, confirmed: false },

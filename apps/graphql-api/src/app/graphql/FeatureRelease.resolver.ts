@@ -1,5 +1,6 @@
 import { PostgresqlProductFeatureReleases } from '@darun/products-datasource';
 import { normalizeFeatureReleaseInput } from '@darun/products-domain';
+import { TranslationService } from '@darun/translation-domain';
 import { AuthRole, Cursor } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
 import { Arg, Authorized, Field, ID, InputType, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
@@ -55,15 +56,39 @@ function validateFeatureId(featureId: string) {
 @Resolver()
 @Service()
 export class FeatureReleaseResolver {
-  constructor(private readonly releases: PostgresqlProductFeatureReleases) {}
+  constructor(
+    private readonly releases: PostgresqlProductFeatureReleases,
+    private readonly translations: TranslationService
+  ) {}
 
   @Query(() => FeatureReleasePage, { name: 'recentFeatureReleases' })
-  async recent(@Arg('after', () => String, { nullable: true }) after?: string | null) {
+  async recent(
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string,
+    @Arg('after', () => String, { nullable: true }) after?: string | null
+  ) {
     const limit = 50;
     const items = await this.releases.recent(limit + 1, after == null ? undefined : readCursor(after));
-    if (items.length <= limit) return { items, nextCursor: null };
-    items.pop();
-    return { items, nextCursor: Cursor.encode(items[limit - 1]!, [...cursorKeys]) };
+    const nextCursor = items.length > limit ? Cursor.encode(items[limit - 1]!, [...cursorKeys]) : null;
+    if (nextCursor) items.pop();
+    if (locale === 'en' && items.length) {
+      const [products, features] = await Promise.all([
+        this.translations.getTranslations({
+          entityType: 'Product',
+          locale,
+          entries: items.map(row => ({ entityId: row.productId, field: 'name', koreanValue: row.productName })),
+        }),
+        this.translations.getTranslations({
+          entityType: 'ProductFeature',
+          locale,
+          entries: items.map(row => ({ entityId: row.featureId, field: 'name', koreanValue: row.featureName })),
+        }),
+      ]);
+      for (const row of items) {
+        row.productName = products.get(`${row.productId}:name`) ?? row.productName;
+        row.featureName = features.get(`${row.featureId}:name`) ?? row.featureName;
+      }
+    }
+    return { items, nextCursor };
   }
 
   @Authorized([AuthRole.Admin])
