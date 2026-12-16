@@ -8,7 +8,18 @@ import { useProductFeatureTable } from './useProductFeatureTable';
 
 export const ProductFeatureTable = bind(
   useProductFeatureTable,
-  ({ features, productId, loading, error, editFeature, editScreenshots, refetch, editComparison, changeArchive }) => {
+  ({
+    features,
+    productId,
+    loading,
+    error,
+    editFeature,
+    editScreenshots,
+    editRelease,
+    refetch,
+    editComparison,
+    changeArchive,
+  }) => {
     const [showArchived, setShowArchived] = useState(false);
     if (loading) {
       return <AdminLoadingState />;
@@ -101,10 +112,15 @@ export const ProductFeatureTable = bind(
                       복원
                     </Button>
                   )}
-                  {(editScreenshots || (!showArchived && (editComparison || changeArchive))) && (
+                  {(editScreenshots || !showArchived) && (
                     <AdminMoreMenu label={`${feature.name} 작업 더보기`}>
                       {editScreenshots && (
                         <AdminMoreMenuItem onClick={() => editScreenshots(feature.id)}>화면 연결</AdminMoreMenuItem>
+                      )}
+                      {!showArchived && (
+                        <AdminMoreMenuItem onClick={() => editRelease({ id: feature.id, name: feature.name })}>
+                          정식 출시 관리
+                        </AdminMoreMenuItem>
                       )}
                       {!showArchived && editComparison && productId && (
                         <AdminMoreMenuItem

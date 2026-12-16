@@ -28,6 +28,7 @@ export { isVisualGuideSlug, PostgresqlVisualGuides, VisualGuideError } from './r
 export { WorkExampleKind } from './entities/WorkExamplesSchema';
 export { PostgresqlWorkExamples } from './repositories/PostgresqlWorkExamples';
 export { PostgresqlProductFeatureRepository } from './repositories/PostgresqlProductFeatureRepository';
+export { PostgresqlProductFeatureReleases } from './repositories/PostgresqlProductFeatureReleases';
 export { PostgresqlProductFeatureScreenshotRepository } from './repositories/PostgresqlProductFeatureScreenshotRepository';
 export { ProductDescriptionGeneratorImpl } from './services/ProductDescriptionGeneratorImpl';
 export { PostgresqlCategoryRepository } from './repositories/PostgresqlCategoryRepository';

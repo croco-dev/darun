@@ -13,6 +13,7 @@ import {
   FeatureComparisonLinkDialog,
   type FeatureComparisonTarget,
 } from './FeatureComparisonEditor';
+import { FeatureReleaseDialog } from './FeatureReleaseDialog';
 import { ProductFeatureArchiveDialog } from './ProductFeatureArchiveDialog';
 import { ProductFeatureScreenshotEditor } from './ProductFeatureScreenshotEditor';
 
@@ -24,6 +25,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
   const [editTarget, setEditTarget] = useState<{ featureId: string; productId: string } | null>(null);
   const [screenshotFeatureId, setScreenshotFeatureId] = useState<string | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<{ id: string; name: string } | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ProductFeatureArchiveTarget | null>(null);
   const [dictionaryOpened, setDictionaryOpened] = useState(false);
   const [comparisonTarget, setComparisonTarget] = useState<FeatureComparisonTarget | null>(null);
@@ -65,6 +67,7 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
             slug={slug}
             editFeature={editFeature}
             editScreenshots={setScreenshotFeatureId}
+            editRelease={setReleaseTarget}
             editComparison={setComparisonTarget}
             changeArchive={setArchiveTarget}
           />
@@ -85,6 +88,9 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
           </p>
         )}
       </AdminModal>
+      {releaseTarget && (
+        <FeatureReleaseDialog key={releaseTarget.id} feature={releaseTarget} onClose={() => setReleaseTarget(null)} />
+      )}
       {dictionaryOpened && <ComparisonDictionaryDialog onClose={() => setDictionaryOpened(false)} />}
       {comparisonTarget && (
         <FeatureComparisonLinkDialog

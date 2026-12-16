@@ -314,6 +314,12 @@
       "headlineWithoutCount": "Compare features and alternatives across services"
     }
   },
+  "featureReleases": {
+    "title": "Recent feature releases",
+    "source": "Official announcement",
+    "empty": "No confirmed feature releases yet.",
+    "error": "Could not load feature releases. Please try again later."
+  },
   "recentArchive": {
     "weekOf": "Week of {date}",
     "loadMore": "Load older services",
