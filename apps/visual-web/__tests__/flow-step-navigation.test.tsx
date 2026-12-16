@@ -32,17 +32,39 @@ const detail: FlowDetailData = {
   relatedFlowTotalCount: 0,
 };
 
-const view = () => (
+const view = (flow = detail) => (
   <ToastProvider>
     <FlowDetail.ViewComponent
       status="loaded"
-      detail={detail}
+      detail={flow}
       retry={() => {}}
       relatedStatus="loaded"
       retryRelated={() => {}}
     />
   </ToastProvider>
 );
+
+it('거절 화면과 기본 승인 화면을 같은 분기점에서 선택하고 기존 검색 조건을 유지한다', () => {
+  const flow = {
+    ...detail,
+    steps: [
+      { ...detail.steps[0], branchLabel: '승인 거절', branchTargetScreenshotId: 'step-2' },
+      ...detail.steps.slice(1),
+    ],
+  };
+  renderedSearch = '?from=search';
+  const { rerender } = render(view(flow));
+  fireEvent.click(screen.getByRole('button', { name: '승인 거절' }));
+  expect(window.location.search).toBe('?from=search&step=3');
+  renderedSearch = window.location.search;
+  rerender(view(flow));
+  fireEvent.click(screen.getByRole('button', { name: '분기점으로 돌아가기' }));
+  expect(window.location.search).toBe('?from=search');
+  renderedSearch = window.location.search;
+  rerender(view(flow));
+  fireEvent.click(screen.getByRole('button', { name: /기본 경로/ }));
+  expect(window.location.search).toBe('?from=search&step=2');
+});
 
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() });

@@ -29,6 +29,8 @@ export function toGraphFlowDetail(flow: VisualFlowDetail | null, fallbackId: str
     steps: flow.steps.map(step => ({
       position: step.position,
       caption: step.caption,
+      branchLabel: step.branchLabel,
+      branchTargetScreenshotId: step.branchTargetScreenshotId,
       screenshot: {
         id: step.screenshot.id,
         imageUrl: step.screenshot.imageUrl,
@@ -72,6 +74,8 @@ export function toGraphFlowFromSaved(
     return {
       position: index,
       caption: step.caption,
+      branchLabel: step.branchLabel,
+      branchTargetScreenshotId: step.branchTargetScreenshotId,
       screenshot: withAdminScreenshotScope({
         id: screenshot.id,
         imageUrl: screenshot.imageUrl,

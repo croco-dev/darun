@@ -82,6 +82,8 @@ function renderScreenshotRecovery(mode: 'create' | 'update') {
                     __typename: 'ProductFlowStep',
                     position,
                     caption: `원래 설명 ${position + 1}`,
+                    branchLabel: null,
+                    branchTargetScreenshotId: null,
                     screenshot,
                   })),
                 },
@@ -115,6 +117,35 @@ function renderScreenshotRecovery(mode: 'create' | 'update') {
   );
   return { reads, writes, onSaved };
 }
+
+it('분기 대상을 이동하거나 제거하면 다시 선택하기 전에는 저장할 수 없다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('update');
+  await screen.findByLabelText('단계 1 설명');
+  await act(async () => reads[0].succeed(screenshots));
+  const add = async () => {
+    fireEvent.click(screen.getByRole('button', { name: '단계 추가' }));
+    fireEvent.click(await screen.findByRole('button', { name: /추가 화면/ }));
+  };
+  await add();
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+  fireEvent.change(screen.getByLabelText('단계 1 분기 화면'), { target: { value: 'shot-3' } });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('단계 1 분기 조건'), { target: { value: ' 승인 거절 ' } });
+  expect(save.disabled).toBe(false);
+  fireEvent.click(screen.getByLabelText('단계 3 위로 이동'));
+  expect(save.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('단계 2 제거'));
+  expect(save.disabled).toBe(true);
+  await add();
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: {
+        steps: [{ screenshotId: 'shot-1', branchLabel: '승인 거절', branchTargetScreenshotId: 'shot-3' }, {}, {}],
+      },
+    })
+  );
+});
 
 it.each(['create', 'update'] as const)('recovers the %s screenshot read without resetting the draft', async mode => {
   const { reads, writes, onSaved } = renderScreenshotRecovery(mode);
@@ -349,6 +380,8 @@ it.each([
                     __typename: 'ProductFlowStep',
                     position,
                     caption: '',
+                    branchLabel: null,
+                    branchTargetScreenshotId: null,
                     screenshot,
                   })),
                 },

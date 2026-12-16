@@ -58,7 +58,12 @@ function toDomain(flow: FlowRow, steps: StepRow[]): ProductFlow {
     steps: steps
       .slice()
       .sort((a, b) => a.position - b.position)
-      .map(step => ({ screenshotId: step.screenshotId, caption: step.caption })),
+      .map(({ screenshotId, caption, branchLabel, branchTargetScreenshotId }) => ({
+        screenshotId,
+        caption,
+        branchLabel,
+        branchTargetScreenshotId,
+      })),
   });
 }
 
@@ -259,6 +264,8 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
           screenshotId: step.screenshotId,
           position: index,
           caption: step.caption,
+          branchLabel: step.branchLabel,
+          branchTargetScreenshotId: step.branchTargetScreenshotId,
         }))
       );
 
@@ -302,6 +309,8 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
           screenshotId: step.screenshotId,
           position: index,
           caption: step.caption,
+          branchLabel: step.branchLabel,
+          branchTargetScreenshotId: step.branchTargetScreenshotId,
         }))
       );
 
@@ -545,6 +554,8 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         step: {
           position: productFlowSteps.position,
           caption: productFlowSteps.caption,
+          branchLabel: productFlowSteps.branchLabel,
+          branchTargetScreenshotId: productFlowSteps.branchTargetScreenshotId,
         },
         screenshot: {
           id: productScreenshots.id,

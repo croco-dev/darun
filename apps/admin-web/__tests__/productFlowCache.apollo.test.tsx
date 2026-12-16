@@ -51,6 +51,8 @@ function makeFlow(id: string, slug: string) {
       __typename: 'ProductFlowStep',
       position,
       caption: `기존 안내 ${position + 1}`,
+      branchLabel: null,
+      branchTargetScreenshotId: null,
       screenshot,
     })),
   };
@@ -146,6 +148,8 @@ function setup({
                 __typename: 'ProductFlowStep',
                 position,
                 caption: step.caption,
+                branchLabel: null,
+                branchTargetScreenshotId: null,
                 screenshot: screenshots.find(shot => shot.id === step.screenshotId),
               })),
             });

@@ -11,6 +11,12 @@ export class ProductFlowStepInput {
 
   @Field(() => String)
   caption: string;
+
+  @Field(() => String, { nullable: true })
+  branchLabel?: string | null;
+
+  @Field(() => String, { nullable: true })
+  branchTargetScreenshotId?: string | null;
 }
 
 @InputType('CreateProductFlowInput')

@@ -16,6 +16,8 @@ import { filterSiblingFlows, siblingFlowDisplayTotalCount } from './relatedColle
 export type FlowDetailStep = {
   position: number;
   caption: string;
+  branchLabel?: string | null;
+  branchTargetScreenshotId?: string | null;
   screenshot: { id: string; imageUrl: string; imageAlt: string; title: string | null };
 };
 
@@ -95,6 +97,8 @@ export function useFlowDetail(id: string, initialDetail?: InitialFlowDetail): Fl
                   {
                     position: step.position ?? 0,
                     caption: step.caption ?? '',
+                    branchLabel: step.branchLabel,
+                    branchTargetScreenshotId: step.branchTargetScreenshotId,
                     screenshot: {
                       id: step.screenshot.id,
                       imageUrl: step.screenshot.imageUrl ?? '',

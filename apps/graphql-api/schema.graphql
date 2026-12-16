@@ -1572,6 +1572,8 @@ type ProductFileFormat {
 }
 
 input ProductFlowStepInput {
+  branchLabel: String
+  branchTargetScreenshotId: String
   caption: String!
   screenshotId: ID!
 }
@@ -2426,6 +2428,8 @@ type VisualFlowEdge {
 
 """플로의 한 단계. position은 0부터 시작한다"""
 type VisualFlowStep {
+  branchLabel: String
+  branchTargetScreenshotId: String
   caption: String!
   position: Int!
   screenshot: Screenshot!

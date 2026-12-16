@@ -1,6 +1,8 @@
 export type ProductFlowStep = {
   screenshotId: string;
   caption: string;
+  branchLabel?: string | null;
+  branchTargetScreenshotId?: string | null;
 };
 
 export class ProductFlow {

@@ -218,6 +218,8 @@ function writeFlowScreenshot(client: ApolloClient, imageUrl: string) {
           __typename: 'ProductFlowStep',
           position: 0,
           caption: '',
+          branchLabel: null,
+          branchTargetScreenshotId: null,
           screenshot: {
             __typename: 'Screenshot',
             id: 'A',

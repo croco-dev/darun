@@ -54,6 +54,8 @@ gql`
       steps {
         position
         caption
+        branchLabel
+        branchTargetScreenshotId
         screenshot {
           id
           imageUrl
@@ -100,6 +102,8 @@ type ScreenshotOption = {
 type StepDraft = {
   screenshotId: string;
   caption: string;
+  branchLabel?: string | null;
+  branchTargetScreenshotId?: string | null;
 };
 
 const PLATFORM_OPTIONS: Array<{ value: VisualPlatform; label: string }> = [
@@ -139,7 +143,11 @@ function isSameFlow(a: FlowDraft, b: FlowDraft) {
     a.flowType === b.flowType &&
     a.steps.length === b.steps.length &&
     a.steps.every(
-      (step, index) => step.screenshotId === b.steps[index]?.screenshotId && step.caption === b.steps[index]?.caption
+      (step, index) =>
+        step.screenshotId === b.steps[index]?.screenshotId &&
+        step.caption === b.steps[index]?.caption &&
+        step.branchLabel === b.steps[index]?.branchLabel &&
+        step.branchTargetScreenshotId === b.steps[index]?.branchTargetScreenshotId
     )
   );
 }
@@ -239,7 +247,16 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             platform: (serverFlow.platform as VisualPlatform) ?? 'WEB',
             flowType: (serverFlow.flowType as VisualFlowType) ?? 'ONBOARDING',
             steps: (serverFlow.steps ?? []).flatMap(step =>
-              step?.screenshot?.id ? [{ screenshotId: step.screenshot.id, caption: step.caption ?? '' }] : []
+              step?.screenshot?.id
+                ? [
+                    {
+                      screenshotId: step.screenshot.id,
+                      caption: step.caption ?? '',
+                      branchLabel: step.branchLabel ?? undefined,
+                      branchTargetScreenshotId: step.branchTargetScreenshotId ?? undefined,
+                    },
+                  ]
+                : []
             ),
           }
         : EMPTY_FLOW,
@@ -314,13 +331,21 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     applyPlatformChange(nextPlatform);
   };
 
-  const updateCaption = (index: number, caption: string) => {
-    setSteps(current => current.map((step, i) => (i === index ? { ...step, caption } : step)));
+  const updateStep = (index: number, patch: Partial<StepDraft>) => {
+    setSteps(current => current.map((step, i) => (i === index ? { ...step, ...patch } : step)));
   };
 
   const usableScreenshots = screenshots.filter(shot => shot.platform === platform);
   const pickedIds = new Set(steps.map(step => step.screenshotId));
   const selectableScreenshots = usableScreenshots.filter(shot => !pickedIds.has(shot.id));
+
+  const branchErrors = steps.map((step, index) => {
+    if (!step.branchTargetScreenshotId) return null;
+    if (steps.findIndex(candidate => candidate.screenshotId === step.branchTargetScreenshotId) <= index + 1) {
+      return '분기할 화면이 없어졌거나 순서가 바뀌었습니다. 다시 선택하거나 분기를 해제해 주세요.';
+    }
+    return step.branchLabel?.trim() ? null : '분기 조건을 입력해 주세요.';
+  });
 
   const canSave =
     (!isEdit || matchesProduct) &&
@@ -329,7 +354,8 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     !legacyCreateUnconfirmed &&
     title.trim().length > 0 &&
     steps.length >= MIN_STEPS &&
-    steps.length <= MAX_STEPS;
+    steps.length <= MAX_STEPS &&
+    !branchErrors.some(Boolean);
 
   const reportSaveFailure = (message: string, error?: unknown) => {
     if (legacyCreateSent.current) {
@@ -363,6 +389,13 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
       steps: steps.map(step => ({
         screenshotId: step.screenshotId,
         caption: step.caption.trim(),
+        ...(step.branchTargetScreenshotId
+          ? { branchLabel: step.branchLabel?.trim(), branchTargetScreenshotId: step.branchTargetScreenshotId }
+          : loadedFlow.steps.some(
+                previous => previous.screenshotId === step.screenshotId && previous.branchTargetScreenshotId
+              )
+            ? { branchLabel: null, branchTargetScreenshotId: null }
+            : {}),
       })),
     };
     saveInFlight.current = true;
@@ -604,6 +637,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           <ol className="flex flex-col gap-2">
             {steps.map((step, index) => {
               const shot = screenshotById.get(step.screenshotId);
+              const targets = steps.slice(index + 2);
               return (
                 <li
                   key={step.screenshotId}
@@ -618,15 +652,63 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       </span>
                     </div>
                   </div>
-                  <AdminInput
-                    type="text"
-                    value={step.caption}
-                    onChange={e => updateCaption(index, e.target.value)}
-                    maxLength={300}
-                    placeholder="이 단계에서 일어나는 일 (최대 300자)"
-                    aria-label={`단계 ${index + 1} 설명`}
-                    className="flex-1 bg-background"
-                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <AdminInput
+                      type="text"
+                      value={step.caption}
+                      onChange={e => updateStep(index, { caption: e.target.value })}
+                      maxLength={300}
+                      placeholder="이 단계에서 일어나는 일 (최대 300자)"
+                      aria-label={`단계 ${index + 1} 설명`}
+                      className="bg-background"
+                    />
+                    {(index + 2 < steps.length || step.branchTargetScreenshotId) && (
+                      <div className="flex flex-col gap-2">
+                        <AdminSelect
+                          aria-label={`단계 ${index + 1} 분기 화면`}
+                          value={step.branchTargetScreenshotId ?? ''}
+                          onChange={event =>
+                            updateStep(
+                              index,
+                              event.target.value
+                                ? { branchTargetScreenshotId: event.target.value }
+                                : { branchLabel: undefined, branchTargetScreenshotId: undefined }
+                            )
+                          }
+                        >
+                          <option value="">분기 없음</option>
+                          {step.branchTargetScreenshotId &&
+                            !targets.some(item => item.screenshotId === step.branchTargetScreenshotId) && (
+                              <option disabled value={step.branchTargetScreenshotId}>
+                                분기 화면 다시 선택
+                              </option>
+                            )}
+                          {targets.map((candidate, offset) => {
+                            const target = screenshotById.get(candidate.screenshotId);
+                            return (
+                              <option key={candidate.screenshotId} value={candidate.screenshotId}>
+                                분기 → 단계 {index + 3 + offset} · {target?.title || target?.imageAlt}
+                              </option>
+                            );
+                          })}
+                        </AdminSelect>
+                        {step.branchTargetScreenshotId && (
+                          <AdminInput
+                            aria-label={`단계 ${index + 1} 분기 조건`}
+                            maxLength={100}
+                            placeholder="분기 조건 (예: 승인 거절)"
+                            value={step.branchLabel ?? ''}
+                            onChange={event => updateStep(index, { branchLabel: event.target.value })}
+                          />
+                        )}
+                        {branchErrors[index] && (
+                          <p role="alert" className="text-sm text-destructive">
+                            {branchErrors[index]}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"

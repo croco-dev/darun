@@ -17,6 +17,8 @@ gql`
       steps {
         position
         caption
+        branchLabel
+        branchTargetScreenshotId
         screenshot {
           id
           imageUrl

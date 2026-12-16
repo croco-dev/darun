@@ -61,6 +61,8 @@ function renderEditor(mode: 'create' | 'update') {
                     __typename: 'ProductFlowStep',
                     position,
                     caption: '',
+                    branchLabel: null,
+                    branchTargetScreenshotId: null,
                     screenshot,
                   })),
                 },

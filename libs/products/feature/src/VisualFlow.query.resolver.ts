@@ -109,6 +109,8 @@ export class VisualFlowQueryResolver {
       steps: flow.steps.map(step => ({
         position: step.position,
         caption: step.caption,
+        branchLabel: step.branchLabel,
+        branchTargetScreenshotId: step.branchTargetScreenshotId,
         screenshot: withAdminScreenshotScope({
           id: step.screenshot.id,
           imageUrl: step.screenshot.imageUrl,
@@ -264,6 +266,8 @@ export class VisualFlowQueryResolver {
       steps: flow.steps.map(step => ({
         position: step.position,
         caption: step.caption,
+        branchLabel: step.branchLabel,
+        branchTargetScreenshotId: step.branchTargetScreenshotId,
         screenshot: {
           id: step.screenshot.id,
           imageUrl: step.screenshot.imageUrl,

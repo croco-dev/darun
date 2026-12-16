@@ -41,6 +41,8 @@ function flow(productSlug: string, id = 'flow-b') {
     steps: screenshots.map((screenshot, position) => ({
       position,
       caption: '',
+      branchLabel: null,
+      branchTargetScreenshotId: null,
       screenshot,
     })),
   };

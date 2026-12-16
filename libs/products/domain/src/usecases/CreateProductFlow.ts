@@ -1,5 +1,5 @@
 import { Inject, Service } from 'typedi';
-import { ProductFlow } from '../entities/ProductFlow';
+import { ProductFlow, type ProductFlowStep } from '../entities/ProductFlow';
 import type { ProductScreenshot } from '../entities/ProductScreenshot';
 import { productFlowInvalidArgs } from '../errors/productFlowError';
 import type { ProductFlowRepository } from '../repositories/ProductFlowRepository';
@@ -14,34 +14,29 @@ import {
   normalizeFlowType,
 } from './ProductFlowMetadata';
 
-export type ProductFlowStepInput = {
-  screenshotId: string;
-  caption: string;
-};
+export type ProductFlowStepInput = ProductFlowStep;
 
 export type ProductFlowDraft = {
   title: string;
   description: string;
   platform: string;
   flowType: string;
-  steps: Array<{ screenshotId: string; caption: string }>;
+  steps: ProductFlowStep[];
 };
 
 /**
  * 플로 본문과 단계를 정규화한다. 단계 수 2~50, 중복 화면 금지,
  * 제목/설명/caption 길이, platform·flowType enum을 DB 작업 전에 검증한다.
  */
-export function buildFlowDraft({
-  title,
-  description,
-  platform,
-  flowType,
-  steps,
-}: Omit<ProductFlowDraft, never> & { steps: ProductFlowStepInput[] }): ProductFlowDraft {
+export function buildFlowDraft(
+  { title, description, platform, flowType, steps }: ProductFlowDraft,
+  previousSteps: ProductFlowStep[] = []
+): ProductFlowDraft {
   if (steps.length < FLOW_MIN_STEPS || steps.length > FLOW_MAX_STEPS) {
     throw productFlowInvalidArgs('플로 단계는 2개 이상 50개 이하로 구성해 주세요.');
   }
-  if (new Set(steps.map(step => step.screenshotId)).size !== steps.length) {
+  const positions = new Map(steps.map((step, index) => [step.screenshotId, index]));
+  if (positions.size !== steps.length) {
     throw productFlowInvalidArgs('같은 화면을 플로에 여러 번 사용할 수 없습니다.');
   }
 
@@ -50,10 +45,21 @@ export function buildFlowDraft({
     description: normalizeFlowDescription(description),
     platform: normalizeFlowPlatform(platform),
     flowType: normalizeFlowType(flowType),
-    steps: steps.map(step => ({
-      screenshotId: step.screenshotId,
-      caption: normalizeFlowCaption(step.caption),
-    })),
+    steps: steps.map((step, index) => {
+      const normalized = { screenshotId: step.screenshotId, caption: normalizeFlowCaption(step.caption) };
+      // 분기 필드를 모르는 편집기의 저장은 잠긴 기존 단계의 연결을 유지한다.
+      const branch =
+        step.branchLabel === undefined && step.branchTargetScreenshotId === undefined
+          ? previousSteps.find(previous => previous.screenshotId === step.screenshotId)
+          : step;
+      const branchLabel = branch?.branchLabel?.trim();
+      const target = branch?.branchTargetScreenshotId;
+      if (branch?.branchLabel == null && target == null) return normalized;
+      if (!branchLabel || branchLabel.length > 100 || !target || (positions.get(target) ?? -1) <= index + 1) {
+        throw productFlowInvalidArgs('분기 조건은 1~100자로 입력하고 기본 다음 단계보다 뒤의 화면을 선택해 주세요.');
+      }
+      return { ...normalized, branchLabel, branchTargetScreenshotId: target };
+    }),
   };
 }
 

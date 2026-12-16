@@ -6,11 +6,13 @@ import {
 } from '@darun/products-datasource';
 import {
   CreateProductFlow,
+  type ProductFlowStep,
   DeleteProductFlow,
   GetAdminProductFlow,
   GetAdminProductFlows,
   GetProduct,
   GetVisualFlows,
+  GetVisualFlowById,
   GetProductScreenshots,
   UpdateProductFlow,
 } from '@darun/products-domain';
@@ -79,7 +81,7 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
     const getScreenshots = new GetProductScreenshots(new PostgresqlProductScreenshotRepository(db));
     const queryResolver = new VisualFlowQueryResolver(
       new GetVisualFlows(flows),
-      undefined!,
+      new GetVisualFlowById(flows),
       new GetAdminProductFlows(flows, getProduct),
       new GetAdminProductFlow(flows),
       undefined!,
@@ -304,6 +306,75 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
       await tx`delete from product_screenshots where product_id = ${productId}`;
     });
   }
+
+  it('공개 분기는 재정렬과 구버전 편집에서 화면을 유지하고 잘못된 변경은 반영하지 않는다', async () => {
+    const input = await createRegistrationFixture();
+    try {
+      const [start, success] = input.steps;
+      const extra = ['거절', '재시도'].map(caption => ({ screenshotId: randomUUID().slice(0, 26), caption }));
+      for (const step of extra) {
+        await client`insert into product_screenshots (id, product_id, image_url, image_alt, platform)
+          values (${step.screenshotId}, ${input.productSlug}, '/step.png', ${step.caption}, 'WEB')`;
+      }
+      const [denied, retry] = extra;
+      const branch = { branchLabel: '승인 거절', branchTargetScreenshotId: denied.screenshotId };
+      const steps = [{ ...start, ...branch }, success, denied, retry];
+      const created = await createFlow({ ...input, steps });
+      expect(created.errors).toBeUndefined();
+      const id = created.data!.createProductFlow.flow.id;
+      const changed = [{ ...steps[0], branchLabel: '취소' }, ...steps.slice(1)];
+      expect((await createFlow({ ...input, steps: changed })).errors?.[0].extensions?.code).toBe(
+        'IDEMPOTENCY_KEY_CONFLICT'
+      );
+      async function update(next: ProductFlowStep[]) {
+        const result = await server.executeOperation(
+          {
+            query: 'mutation($input: UpdateProductFlowInput!) { updateProductFlow(input: $input) { flow { id } } }',
+            variables: {
+              input: { id, title: input.title, description: '', platform: 'WEB', flowType: 'SEARCH', steps: next },
+            },
+          },
+          { contextValue: contextValue(true) }
+        );
+        if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+        return result.body.singleResult;
+      }
+      async function read(admin: boolean) {
+        const result = await server.executeOperation(
+          {
+            query: `query($id: String!) { flow: ${admin ? 'adminProductFlow' : 'visualFlow'}(id: $id) { steps { branchLabel branchTargetScreenshotId screenshot { id } } } }`,
+            variables: { id },
+          },
+          { contextValue: contextValue(admin) }
+        );
+        if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+        expect(result.body.singleResult.errors).toBeUndefined();
+        return result.body.singleResult.data;
+      }
+      expect(await read(false)).toMatchObject({ flow: { steps: [branch, {}, {}, {}] } });
+      expect((await update([start, success, retry, denied])).errors).toBeUndefined();
+      for (const invalid of [
+        [start, success, retry],
+        [denied, success, start, retry],
+        [start, denied, success, retry],
+        [{ ...start, ...branch, branchLabel: ' ' }, success, denied],
+      ]) {
+        expect((await update(invalid)).errors?.[0].extensions?.code).toBe('product-flow/invalid-args');
+      }
+      for (const admin of [true, false])
+        expect(await read(admin)).toMatchObject({
+          flow: { steps: [branch, {}, {}, { screenshot: { id: denied.screenshotId } }] },
+        });
+      expect(
+        (await update([{ ...start, branchLabel: null, branchTargetScreenshotId: null }, success])).errors
+      ).toBeUndefined();
+      expect(await read(false)).toMatchObject({
+        flow: { steps: [{ branchLabel: null, branchTargetScreenshotId: null }, {}] },
+      });
+    } finally {
+      await deleteRegistrationFixture(input.productSlug);
+    }
+  });
 
   it('동일한 동시 요청과 응답 유실 후 재시도는 플로 ID와 동기화 효과를 한 번만 확정한다', async () => {
     const input = await createRegistrationFixture();
