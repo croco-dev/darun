@@ -408,17 +408,20 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
       description: description.trim(),
       platform,
       flowType,
-      steps: steps.map(step => ({
-        screenshotId: step.screenshotId,
-        caption: step.caption.trim(),
-        ...(step.branchTargetScreenshotId
-          ? { branchLabel: step.branchLabel?.trim(), branchTargetScreenshotId: step.branchTargetScreenshotId }
-          : loadedFlow.steps.some(
-                previous => previous.screenshotId === step.screenshotId && previous.branchTargetScreenshotId
-              )
-            ? { branchLabel: null, branchTargetScreenshotId: null }
-            : {}),
-      })),
+      steps: steps.map(step => {
+        const inputStep = { screenshotId: step.screenshotId, caption: step.caption.trim() };
+        if (step.branchTargetScreenshotId) {
+          return {
+            ...inputStep,
+            branchLabel: step.branchLabel?.trim(),
+            branchTargetScreenshotId: step.branchTargetScreenshotId,
+          };
+        }
+        const cleared = loadedFlow.steps.some(
+          previous => previous.screenshotId === step.screenshotId && previous.branchTargetScreenshotId
+        );
+        return cleared ? { ...inputStep, branchLabel: null, branchTargetScreenshotId: null } : inputStep;
+      }),
     };
     saveInFlight.current = true;
     setSaving(true);

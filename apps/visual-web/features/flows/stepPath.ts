@@ -5,18 +5,20 @@ export function stepPath(steps: readonly FlowDetailStep[], current: number) {
   let originIndex = -1;
   let previous = current - 1;
   let end = steps.length;
-  for (let index = 0; index < current && index < steps.length; index++) {
+  let index = 0;
+  while (index < current && index < steps.length) {
     const targetId = steps[index].branchTargetScreenshotId;
-    if (!targetId) continue;
-    const target = steps.findIndex(step => step.screenshot.id === targetId);
-    if (target <= index + 1) continue;
-    originIndex = index;
-    if (target > current) {
+    const target = targetId ? steps.findIndex(step => step.screenshot.id === targetId) : -1;
+    if (target > index + 1) {
+      originIndex = index;
+      if (target <= current) {
+        if (target === current) previous = index;
+        index = target;
+        continue;
+      }
       end = Math.min(end, target);
-    } else {
-      if (target === current) previous = index;
-      index = target - 1;
     }
+    index++;
   }
   const targetId = steps[current]?.branchTargetScreenshotId;
   const targetIndex = targetId ? steps.findIndex(step => step.screenshot.id === targetId) : -1;

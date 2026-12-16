@@ -334,7 +334,8 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                 </div>
               )}
               {activeStep?.branchLabel && targetIndex > stepIndex + 1 && (
-                <div className="flex flex-col gap-2" role="group" aria-label="경로 선택">
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                  <legend className="sr-only">경로 선택</legend>
                   <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(stepIndex + 1)}>
                     <span className="truncate">
                       기본 경로 · {steps[stepIndex + 1].screenshot.title || steps[stepIndex + 1].screenshot.imageAlt}
@@ -350,7 +351,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                     <span className="min-w-0 [overflow-wrap:anywhere]">{activeStep.branchLabel}</span>
                     <ArrowRight size={16} aria-hidden="true" />
                   </Button>
-                </div>
+                </fieldset>
               )}
               {originIndex >= 0 && (
                 <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(originIndex)}>
