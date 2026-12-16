@@ -12,7 +12,7 @@ import { FeatureReleaseResolver } from '../src/app/graphql/FeatureRelease.resolv
 const url = process.env['FEATURE_RELEASES_TEST_DATABASE_URL'];
 const suite = url ? describe : describe.skip;
 const fields = 'featureId featureName productName productSlug releasedOn summary sourceUrl';
-const recentQuery = `{ recentFeatureReleases { ${fields} } }`;
+const recentQuery = `query ($after: String) { recentFeatureReleases(after: $after) { items { ${fields} } nextCursor } }`;
 const findQuery = `query ($featureId: ID!) { featureRelease(featureId: $featureId) { ${fields} } }`;
 const saveMutation = `mutation ($featureId: ID!, $input: FeatureReleaseInput) {
   saveFeatureRelease(featureId: $featureId, input: $input)
@@ -39,8 +39,9 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
   let server: ApolloServer;
 
   beforeAll(async () => {
+    vi.stubEnv('CURSOR_SIGNATURE_SECRET', 'feature-release-tests');
     const target = new URL(url!);
-    if (target.hostname !== '127.0.0.1' || target.pathname !== '/darun_feature_releases') {
+    if (target.hostname !== '127.0.0.1' || target.pathname !== '/darun_feature_releases' || target.search) {
       throw new Error('Requires isolated local darun_feature_releases database');
     }
     sql = postgres(url!, { connect_timeout: 5, max: 5 });
@@ -77,6 +78,7 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
   });
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await server?.stop();
     await sql?.end({ timeout: 5 });
   });
@@ -93,8 +95,14 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
   const put = (featureId: string, input: Record<string, unknown>, admin = true) =>
     run(saveMutation, { featureId, input }, admin);
   const find = (featureId: string, admin = true) => run(findQuery, { featureId }, admin);
-  const list = (result: { data?: Record<string, unknown> | null }) =>
-    (result.data?.['recentFeatureReleases'] ?? []) as { featureId: string; releasedOn: string }[];
+  async function page(after?: string) {
+    const result = await run(recentQuery, { after });
+    expect(result.errors).toBeUndefined();
+    return result.data?.['recentFeatureReleases'] as {
+      items: { featureId: string; releasedOn: string }[];
+      nextCursor: string | null;
+    };
+  }
 
   it('비관리자는 공개 정식 출시만 보고 관리자 조회·저장은 차단된다', async () => {
     for (const result of [
@@ -105,7 +113,7 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
       expect(result.errors).toHaveLength(1);
 
     expect(await put('alice', validInput)).toMatchObject({ data: { saveFeatureRelease: true } });
-    expect((await run(recentQuery, {}, false)).data).toEqual({ recentFeatureReleases: [aliceRelease] });
+    expect(await page()).toEqual({ items: [aliceRelease], nextCursor: null });
     expect((await find('alice')).data).toEqual({ featureRelease: aliceRelease });
   });
 
@@ -177,8 +185,9 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
         sourceUrl: 'https://example.com/corrected',
       },
     });
-    expect((await run(recentQuery, {})).data).toEqual({
-      recentFeatureReleases: [
+    expect(await page()).toEqual({
+      nextCursor: null,
+      items: [
         {
           ...aliceRelease,
           releasedOn: '2026-03-01',
@@ -209,7 +218,7 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
       data: { saveFeatureRelease: true },
     });
     expect((await find('alice')).data).toEqual({ featureRelease: null });
-    expect((await run(recentQuery, {})).data).toEqual({ recentFeatureReleases: [] });
+    expect(await page()).toEqual({ items: [], nextCursor: null });
     expect(await run(saveMutation, { featureId: 'alice', input: null }, true)).toMatchObject({
       data: { saveFeatureRelease: false },
     });
@@ -221,7 +230,7 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     }
     await sql`update product_features set archived_at = now() where id = 'carol'`;
 
-    expect((await run(recentQuery, {})).data).toEqual({ recentFeatureReleases: [aliceRelease] });
+    expect(await page()).toEqual({ items: [aliceRelease], nextCursor: null });
     for (const featureId of ['eve', 'frank', 'carol']) {
       expect(await find(featureId)).toMatchObject({ data: { featureRelease: { featureId } } });
     }
@@ -230,30 +239,32 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     });
   });
 
-  it('출시일 내림차순으로 안정 정렬해 최신 50개만 노출한다', async () => {
+  it('같은 날 출시된 기능이 50개를 넘어도 다음 페이지에서 빠짐없이 이어진다', async () => {
     for (const featureId of ['carol', 'alice', 'bob']) {
       expect(await put(featureId, { ...validInput, releasedOn: '2025-06-01' })).toMatchObject({
         data: { saveFeatureRelease: true },
       });
     }
-    expect(list(await run(recentQuery, {})).map(({ featureId }) => featureId)).toEqual(['alice', 'bob', 'carol']);
+    expect((await page()).items.map(({ featureId }) => featureId)).toEqual(['alice', 'bob', 'carol']);
 
     for (let k = 0; k < 55; k += 1) {
-      const releasedOn = new Date(Date.UTC(2025, 0, 1 + k)).toISOString().slice(0, 10);
+      const releasedOn = k === 0 ? '2025-04-01' : '2025-05-01';
       await sql`insert into product_features (id, product_id, name, emoji, summary)
         values (${`bulk-${k}`}, 'prod', ${`일괄 기능 ${k}`}, '📦', '일괄 요약')`;
       await sql`insert into product_feature_releases (feature_id, released_on, summary, source_url)
         values (${`bulk-${k}`}, ${releasedOn}, ${`일괄 요약 ${k}`}, ${`https://example.com/bulk/${k}`})`;
     }
 
-    const first = list(await run(recentQuery, {}));
-    const second = list(await run(recentQuery, {}));
-    expect(first).toHaveLength(50);
-    expect(first.slice(0, 3).map(({ featureId }) => featureId)).toEqual(['alice', 'bob', 'carol']);
-    expect(first.map(({ featureId }) => featureId)).not.toContain('bulk-7');
-    expect(first[49]?.featureId).toBe('bulk-8');
-    expect(second).toEqual(first);
-    const dates = first.map(({ releasedOn }) => releasedOn);
-    expect(dates).toEqual([...dates].sort((left, right) => right.localeCompare(left)));
+    const first = await page();
+    expect(first.items).toHaveLength(50);
+    expect(first.nextCursor).toBeTruthy();
+    const second = await page(first.nextCursor!);
+    expect(second.nextCursor).toBeNull();
+    expect(second.items).toHaveLength(8);
+    const all = [...first.items, ...second.items];
+    expect(all.slice(0, 3).map(row => row.featureId)).toEqual(['alice', 'bob', 'carol']);
+    expect(all.at(-1)?.featureId).toBe('bulk-0');
+    expect(new Set(all.map(row => row.featureId)).size).toBe(58);
+    expect((await run(recentQuery, { after: 'invalid' })).errors?.[0]?.extensions?.code).toBe('BAD_USER_INPUT');
   });
 });

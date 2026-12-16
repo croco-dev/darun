@@ -1,13 +1,12 @@
 import type { FeatureReleaseEntry } from '@darun/products-domain';
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { productFeatureReleases } from '../entities/ProductFeatureReleaseSchema';
 import { activeProductFeature, productFeatures } from '../entities/ProductFeaturesSchema';
 import { products } from '../entities/ProductSchema';
 import { publicProduct } from './publicProduct';
 
-const releaseLimit = 50;
 const fields = {
   featureId: productFeatureReleases.featureId,
   featureName: productFeatures.name,
@@ -23,15 +22,23 @@ export class PostgresqlProductFeatureReleases {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
 
   /** 공개 상품의 활성 기능에 등록된 정식 출시만 출시일 내림차순으로 노출한다. */
-  recent() {
+  recent(limit: number, after?: { releasedOn: string; featureId: string }) {
+    const { releasedOn, featureId } = productFeatureReleases;
     return this.db
       .select(fields)
       .from(productFeatureReleases)
       .innerJoin(productFeatures, eq(productFeatures.id, productFeatureReleases.featureId))
       .innerJoin(products, eq(products.id, productFeatures.productId))
-      .where(and(activeProductFeature, publicProduct))
-      .orderBy(desc(productFeatureReleases.releasedOn), asc(productFeatureReleases.featureId))
-      .limit(releaseLimit);
+      .where(
+        and(
+          activeProductFeature,
+          publicProduct,
+          after &&
+            or(lt(releasedOn, after.releasedOn), and(eq(releasedOn, after.releasedOn), gt(featureId, after.featureId)))
+        )
+      )
+      .orderBy(desc(releasedOn), asc(featureId))
+      .limit(limit);
   }
 
   async find(featureId: string) {

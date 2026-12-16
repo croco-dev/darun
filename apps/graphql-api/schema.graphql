@@ -944,6 +944,11 @@ input FeatureReleaseInput {
   summary: String!
 }
 
+type FeatureReleasePage {
+  items: [FeatureRelease!]!
+  nextCursor: String
+}
+
 type FeatureScreenshot {
   id: ID!
   imageAlt: String!
@@ -1899,7 +1904,7 @@ type Query {
   publishedMagazines(after: String, authorId: ID, changedOnly: Boolean, featuredProductId: ID, first: Int): PublishedMagazineConnection!
   publishedProductsForSitemap(after: String, first: Int! = 100, lowerBoundId: String, upperBoundId: String): [Product!]!
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
-  recentFeatureReleases: [FeatureRelease!]!
+  recentFeatureReleases(after: String): FeatureReleasePage!
   recentProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentProductsPage(after: String, first: Int!, locale: String! = "ko"): RecentProductPage!
   recentlyVotedProducts(first: Int!, locale: String! = "ko"): RecentlyVotedProducts!

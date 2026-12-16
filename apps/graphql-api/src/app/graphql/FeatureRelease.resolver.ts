@@ -1,6 +1,6 @@
 import { PostgresqlProductFeatureReleases } from '@darun/products-datasource';
 import { normalizeFeatureReleaseInput } from '@darun/products-domain';
-import { AuthRole } from '@darun/utils-apollo-server';
+import { AuthRole, Cursor } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
 import { Arg, Authorized, Field, ID, InputType, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
@@ -14,6 +14,24 @@ class FeatureRelease {
   @Field(() => String) releasedOn: string;
   @Field(() => String) summary: string;
   @Field(() => String) sourceUrl: string;
+}
+
+@ObjectType('FeatureReleasePage')
+class FeatureReleasePage {
+  @Field(() => [FeatureRelease]) items: FeatureRelease[];
+  @Field(() => String, { nullable: true }) nextCursor: string | null;
+}
+
+const cursorKeys = ['releasedOn', 'featureId'] as const;
+function readCursor(value: string) {
+  if (value.length > 512) badInput('잘못된 출시 목록 위치입니다.');
+  try {
+    const cursor = Cursor.decode(value, cursorKeys, { allowLegacy: false });
+    if (cursor.releasedOn && cursor.featureId) return cursor;
+  } catch (error) {
+    if (!(error instanceof Error && error.message === 'pagination/invalid-cursor')) throw error;
+  }
+  return badInput('잘못된 출시 목록 위치입니다.');
 }
 
 @InputType('FeatureReleaseInput')
@@ -39,9 +57,13 @@ function validateFeatureId(featureId: string) {
 export class FeatureReleaseResolver {
   constructor(private readonly releases: PostgresqlProductFeatureReleases) {}
 
-  @Query(() => [FeatureRelease], { name: 'recentFeatureReleases' })
-  recent() {
-    return this.releases.recent();
+  @Query(() => FeatureReleasePage, { name: 'recentFeatureReleases' })
+  async recent(@Arg('after', () => String, { nullable: true }) after?: string | null) {
+    const limit = 50;
+    const items = await this.releases.recent(limit + 1, after == null ? undefined : readCursor(after));
+    if (items.length <= limit) return { items, nextCursor: null };
+    items.pop();
+    return { items, nextCursor: Cursor.encode(items[limit - 1]!, [...cursorKeys]) };
   }
 
   @Authorized([AuthRole.Admin])

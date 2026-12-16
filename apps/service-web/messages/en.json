@@ -316,6 +316,8 @@
   },
   "featureReleases": {
     "title": "Recent feature releases",
+    "older": "Older releases",
+    "latest": "Latest releases",
     "source": "Official announcement",
     "empty": "No confirmed feature releases yet.",
     "error": "Could not load feature releases. Please try again later."

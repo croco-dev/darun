@@ -9,15 +9,18 @@ import { getClient } from '../../../getServerClient';
 export const dynamic = 'force-dynamic';
 
 const releasesQuery = graphql(`
-  query RecentFeatureReleasesForArchive {
-    recentFeatureReleases {
-      featureId
-      featureName
-      productName
-      productSlug
-      releasedOn
-      summary
-      sourceUrl
+  query RecentFeatureReleasesForArchive($after: String) {
+    recentFeatureReleases(after: $after) {
+      nextCursor
+      items {
+        featureId
+        featureName
+        productName
+        productSlug
+        releasedOn
+        summary
+        sourceUrl
+      }
     }
   }
 `);
@@ -30,17 +33,26 @@ export async function generateMetadata({ params }: Props) {
   return { title: t('title'), alternates: buildAlternates({ locale, pathname: '/recent/releases' }) };
 }
 
-export default async function FeatureReleasesPage({ params }: Props) {
+export default async function FeatureReleasesPage({
+  params,
+  searchParams,
+}: Props & { searchParams: Promise<{ after?: string | string[] }> }) {
+  const { after } = await searchParams;
   const locale = normalizeLocale((await params).locale);
   const [t, archive, recent, result] = await Promise.all([
     getTranslations({ locale, namespace: 'featureReleases' }),
     getTranslations({ locale, namespace: 'recentArchive' }),
     getTranslations({ locale, namespace: 'home.recent' }),
     getClient({ static: true })
-      .query({ query: releasesQuery, fetchPolicy: 'no-cache' })
+      .query({
+        query: releasesQuery,
+        variables: { after: typeof after === 'string' ? after : null },
+        fetchPolicy: 'no-cache',
+      })
       .catch(() => null),
   ]);
-  const releases = result?.data?.recentFeatureReleases;
+  const releases = result?.data?.recentFeatureReleases.items;
+  const nextCursor = result?.data?.recentFeatureReleases.nextCursor;
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
   const weeks = Map.groupBy(releases ?? [], ({ releasedOn }) => {
     const monday = new Date(releasedOn);
@@ -95,6 +107,21 @@ export default async function FeatureReleasesPage({ params }: Props) {
             </section>
           ))
         )}
+        <div className="flex flex-wrap justify-center gap-6">
+          {after && (
+            <Link className="py-2 underline underline-offset-4" href="/recent/releases">
+              {t('latest')}
+            </Link>
+          )}
+          {nextCursor && (
+            <Link
+              className="py-2 underline underline-offset-4"
+              href={{ pathname: '/recent/releases', query: { after: nextCursor } }}
+            >
+              {t('older')}
+            </Link>
+          )}
+        </div>
       </ContentArea>
     </Layout>
   );
