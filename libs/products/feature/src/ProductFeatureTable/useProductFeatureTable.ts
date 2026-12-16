@@ -31,6 +31,7 @@ type ProductFeatureTableProps = {
   slug: string;
   editFeature: (id: string, productId: string) => void;
   editScreenshots?: (id: string) => void;
+  editRelease: (feature: { id: string; name: string }) => void;
   editComparison?: (feature: Omit<ProductFeatureArchiveTarget, 'archived'>) => void;
   changeArchive?: (feature: ProductFeatureArchiveTarget) => void;
 };
@@ -39,6 +40,7 @@ export function useProductFeatureTable({
   slug,
   editFeature,
   editScreenshots,
+  editRelease,
   editComparison,
   changeArchive,
 }: ProductFeatureTableProps) {
@@ -54,6 +56,7 @@ export function useProductFeatureTable({
     error,
     editFeature,
     editScreenshots,
+    editRelease,
     refetch,
     editComparison,
     changeArchive,

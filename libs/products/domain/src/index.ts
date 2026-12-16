@@ -2,6 +2,14 @@ export { Product } from './entities/Product';
 export { FileFormatAction } from './entities/FileFormatAction';
 export { normalizeFileExtension, normalizeFileFormatSourceUrl } from './services/ProductFileFormats';
 export {
+  MAX_FEATURE_RELEASE_SOURCE_URL_LENGTH,
+  MAX_FEATURE_RELEASE_SUMMARY_LENGTH,
+  normalizeFeatureReleaseInput,
+  normalizeFeatureReleaseSourceUrl,
+  type FeatureReleaseEntry,
+  type FeatureReleaseValues,
+} from './services/ProductFeatureRelease';
+export {
   MAX_PRODUCT_PREVIOUS_NAME_LENGTH,
   MAX_PRODUCT_PREVIOUS_NAMES,
   getProductPreviousNamesError,

@@ -16,6 +16,9 @@ const groups = {
   'category-backfill': {
     '__tests__/seedCategories.pg.test.ts': 'CATEGORY_BACKFILL_TEST_DATABASE_URL',
   },
+  'feature-releases': {
+    '__tests__/featureReleases.pg.test.ts': 'FEATURE_RELEASES_TEST_DATABASE_URL',
+  },
   'feature-comparison': {
     '__tests__/productFeatureComparison.pg.test.ts': 'FEATURE_COMPARISON_TEST_DATABASE_URL',
   },

@@ -3,6 +3,7 @@ import type { TestModule, TestState } from 'vitest/node';
 import RequiredPostgresReporter from '../scripts/required-postgres-reporter';
 
 const urls = {
+  FEATURE_RELEASES_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_feature_releases',
   COMPANION_PRODUCTS_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_companion_products',
   MAGAZINE_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_magazine_pagination',
   WORK_EXAMPLES_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_work_examples',
@@ -44,6 +45,7 @@ const urls = {
   RECOVERY_TEST_DATABASE_URL: 'postgresql://sync:sync@127.0.0.1:55437/darun_recovery',
 };
 const groups = {
+  'feature-releases': ['__tests__/featureReleases.pg.test.ts'],
   companions: ['__tests__/companionProducts.pg.test.ts'],
   'link-checks': ['__tests__/adminProductLinkChecks.pg.test.ts'],
   'file-formats': ['__tests__/productFileFormats.pg.test.ts'],
@@ -121,6 +123,7 @@ describe('required PostgreSQL CI reporter rules', () => {
     ['link-checks', 'PRODUCT_LINK_CHECKS_TEST_DATABASE_URL'],
     ['llm', 'LLM_SETTING_TEST_DATABASE_URL'],
     ['feature-research', 'FEATURE_RESEARCH_TEST_DATABASE_URL'],
+    ['feature-releases', 'FEATURE_RELEASES_TEST_DATABASE_URL'],
     ['magazines', 'MAGAZINE_TEST_DATABASE_URL'],
     ['work-examples', 'WORK_EXAMPLES_TEST_DATABASE_URL'],
     ['home-goal-resources', 'HOME_GOAL_RESOURCES_TEST_DATABASE_URL'],

@@ -927,6 +927,31 @@ type FeatureCriterionProductPage {
   products: [ProductForFeatureCriterion!]!
 }
 
+type FeatureRelease {
+  featureId: ID!
+  featureName: String!
+  productName: String!
+  productSlug: String!
+  releasedOn: String!
+  sourceUrl: String!
+  summary: String!
+  summaryEn: String
+  version: String!
+}
+
+input FeatureReleaseInput {
+  confirmed: Boolean!
+  releasedOn: String!
+  sourceUrl: String!
+  summary: String!
+  summaryEn: String
+}
+
+type FeatureReleasePage {
+  items: [FeatureRelease!]!
+  nextCursor: String
+}
+
 type FeatureScreenshot {
   id: ID!
   imageAlt: String!
@@ -1245,6 +1270,7 @@ type Mutation {
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
+  saveFeatureRelease(expectedVersion: String, featureId: ID!, input: FeatureReleaseInput): Boolean!
   saveHomeGoalResource(input: HomeGoalResourceInput!): AdminHomeGoalResource!
   saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
@@ -1837,6 +1863,7 @@ type Query {
   companionProducts(slug: String!): [CompanionProduct!]!
   existingProductCandidates(name: String, officialUrl: String): ExistingProductCandidateResults!
   feature(id: ID!): Feature
+  featureRelease(featureId: ID!): FeatureRelease
   hello: String!
   llmSetting: LlmSetting!
   magazine(id: ID!): Magazine
@@ -1880,6 +1907,7 @@ type Query {
   publishedMagazines(after: String, authorId: ID, changedOnly: Boolean, featuredProductId: ID, first: Int): PublishedMagazineConnection!
   publishedProductsForSitemap(after: String, first: Int! = 100, lowerBoundId: String, upperBoundId: String): [Product!]!
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
+  recentFeatureReleases(after: String, locale: String! = "ko"): FeatureReleasePage!
   recentProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentProductsPage(after: String, first: Int!, locale: String! = "ko"): RecentProductPage!
   recentlyVotedProducts(first: Int!, locale: String! = "ko"): RecentlyVotedProducts!

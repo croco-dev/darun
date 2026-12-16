@@ -4,6 +4,7 @@ import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { redirect } from 'next/navigation';
+import { Link } from '../../../i18n/navigation';
 import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RECENT_ARCHIVE_PAGE_SIZE, recentProductsForArchive } from './query';
@@ -23,9 +24,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function RecentPage({ params }: Props) {
   const locale = normalizeLocale((await params).locale);
-  const [t, common, { data }] = await Promise.all([
+  const [t, common, releases, { data }] = await Promise.all([
     getTranslations({ locale, namespace: 'home.recent' }),
     getTranslations({ locale, namespace: 'Common' }),
+    getTranslations({ locale, namespace: 'featureReleases' }),
     getClient({ static: true })
       .query({
         query: recentProductsForArchive,
@@ -46,7 +48,12 @@ export default async function RecentPage({ params }: Props) {
     <Layout>
       <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
-        <PageHeading size="sm" title={t('title')} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PageHeading size="sm" title={t('title')} />
+          <Link href="/recent/releases" className="py-2 font-medium underline underline-offset-4">
+            {releases('title')}
+          </Link>
+        </div>
         <RecentProductArchive key={locale} locale={locale} initialPage={data.recentProductsPage} />
       </ContentArea>
     </Layout>
