@@ -4,6 +4,7 @@ import { Button, ChevronLeft, ChevronRight, cn, EmptyState, focusRingClassName }
 import { Link } from '@darun/utils-router';
 import { useId, useState } from 'react';
 import { ScreenshotImage } from '../screenshots/ScreenshotImage';
+import { stepPath } from './stepPath';
 import { stepSearch } from './stepSearch';
 import type { InitialFlowDetail } from './useFlowDetail';
 
@@ -13,6 +14,7 @@ export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
   const headingId = useId();
   const [stepIndex, setStepIndex] = useState(0);
   const step = steps[stepIndex];
+  const { previous, end, targetIndex, originIndex } = stepPath(steps, stepIndex);
   const detailHref = `/flows/${encodeURIComponent(id)}`;
 
   return (
@@ -35,7 +37,7 @@ export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
                 size="sm"
                 aria-label="이전 단계"
                 aria-disabled={stepIndex === 0}
-                onClick={() => setStepIndex(index => Math.max(0, index - 1))}
+                onClick={() => setStepIndex(Math.max(0, previous))}
                 className="min-h-11 min-w-11 aria-disabled:opacity-50"
               >
                 <ChevronLeft size={16} aria-hidden="true" />
@@ -49,8 +51,8 @@ export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
                 color="secondary"
                 size="sm"
                 aria-label="다음 단계"
-                aria-disabled={stepIndex === steps.length - 1}
-                onClick={() => setStepIndex(index => Math.min(steps.length - 1, index + 1))}
+                aria-disabled={stepIndex + 1 >= end}
+                onClick={() => setStepIndex(Math.min(end - 1, stepIndex + 1))}
                 className="min-h-11 min-w-11 aria-disabled:opacity-50"
               >
                 <ChevronRight size={16} aria-hidden="true" />
@@ -67,6 +69,22 @@ export function FlowComparisonPanel({ id, title, appName, steps }: Props) {
               원래 플로우의 {stepIndex + 1}단계 보기
             </Link>
           </div>
+          {step.branchLabel && targetIndex > stepIndex + 1 && (
+            <Button
+              type="button"
+              variant="shadow"
+              color="secondary"
+              className="h-auto min-h-11 whitespace-normal py-2"
+              onClick={() => setStepIndex(targetIndex)}
+            >
+              <span className="min-w-0 [overflow-wrap:anywhere]">{step.branchLabel}</span>
+            </Button>
+          )}
+          {originIndex >= 0 && (
+            <Button type="button" variant="shadow" color="secondary" onClick={() => setStepIndex(originIndex)}>
+              분기점으로 돌아가기
+            </Button>
+          )}
           <figure className="flex flex-col gap-3">
             {step.screenshot.imageUrl && (
               <div className="rounded-2xl bg-muted p-3">

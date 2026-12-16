@@ -363,6 +363,13 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
       expect((await update([start, success, retry, denied])).errors).toBeUndefined();
       for (const invalid of [
         [start, success, retry],
+        [steps[0], { ...success, branchLabel: '다시', branchTargetScreenshotId: retry.screenshotId }, denied, retry],
+        [
+          { ...start, ...branch, branchTargetScreenshotId: retry.screenshotId },
+          { ...success, ...branch, branchTargetScreenshotId: retry.screenshotId },
+          denied,
+          retry,
+        ],
         [denied, success, start, retry],
         [start, denied, success, retry],
         [{ ...start, ...branch, branchLabel: ' ' }, success, denied],

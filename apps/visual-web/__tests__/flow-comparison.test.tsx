@@ -22,6 +22,8 @@ function flow(id: string, appName: string, captions: string[], flowType: Initial
   const steps = captions.map((caption, position) => ({
     position,
     caption,
+    branchLabel: null as string | null,
+    branchTargetScreenshotId: null as string | null,
     screenshot: {
       id: `${id}-${position}`,
       imageUrl: `/${id}-${position}.png`,
@@ -76,6 +78,22 @@ async function renderPair(client = createClient()) {
   return render(<ApolloProvider client={client}>{page}</ApolloProvider>);
 }
 
+it('비교 패널에서 기본 경로와 거절 경로를 따로 탐색한다', async () => {
+  const checkout = flow('notebook', '결제 앱', ['신청', '성공', '거절']);
+  checkout.steps[0].branchLabel = '승인 거절';
+  checkout.steps[0].branchTargetScreenshotId = checkout.steps[2].screenshot.id;
+  respondWith(checkout, album);
+  await renderPair();
+  const panel = within(await screen.findByRole('region', { name: /결제 앱/ }));
+  const next = panel.getByRole('button', { name: '다음 단계' });
+  fireEvent.click(next);
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(panel.getByRole('button', { name: '이전 단계' }));
+  fireEvent.click(panel.getByRole('button', { name: '승인 거절' }));
+  expect(panel.getByText('거절')).toBeDefined();
+  fireEvent.click(panel.getByRole('button', { name: '이전 단계' }));
+  expect(panel.getByText('신청')).toBeDefined();
+});
 it('단계 수가 다른 두 앱에서 화면과 원래 단계 링크를 각자 바꾼다', async () => {
   respondWith(notebook, album);
   await renderPair();

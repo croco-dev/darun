@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./feature-text": "./src/feature/ProductFeatureText.ts",
+    "./flow-branches": "./src/flow-branches/flowBranchRanges.ts",
     "./info": "./src/info/ProductInfo.ts",
     "./link": "./src/link/index.ts",
     "./research": "./src/research/ProductResearchLimits.ts",

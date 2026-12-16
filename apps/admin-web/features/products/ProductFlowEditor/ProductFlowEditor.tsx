@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { flowBranchRanges } from '@darun/products-domain/flow-branches';
 import {
   CreateProductFlowOnEditorDocument,
   UpdateProductFlowOnEditorDocument,
@@ -339,10 +340,11 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const pickedIds = new Set(steps.map(step => step.screenshotId));
   const selectableScreenshots = usableScreenshots.filter(shot => !pickedIds.has(shot.id));
 
+  const ranges = flowBranchRanges(steps);
   const branchErrors = steps.map((step, index) => {
     if (!step.branchTargetScreenshotId) return null;
-    if (steps.findIndex(candidate => candidate.screenshotId === step.branchTargetScreenshotId) <= index + 1) {
-      return '분기할 화면이 없어졌거나 순서가 바뀌었습니다. 다시 선택하거나 분기를 해제해 주세요.';
+    if (!ranges[index].valid) {
+      return '현재 경로에서 갈 수 없는 화면입니다. 분기 화면을 다시 선택하거나 분기를 해제해 주세요.';
     }
     return step.branchLabel?.trim() ? null : '분기 조건을 입력해 주세요.';
   });
@@ -637,7 +639,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           <ol className="flex flex-col gap-2">
             {steps.map((step, index) => {
               const shot = screenshotById.get(step.screenshotId);
-              const targets = steps.slice(index + 2);
+              const targets = steps.slice(index + 2, ranges[index].end);
               return (
                 <li
                   key={step.screenshotId}
@@ -662,7 +664,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       aria-label={`단계 ${index + 1} 설명`}
                       className="bg-background"
                     />
-                    {(index + 2 < steps.length || step.branchTargetScreenshotId) && (
+                    {(targets.length > 0 || step.branchTargetScreenshotId) && (
                       <div className="flex flex-col gap-2">
                         <AdminSelect
                           aria-label={`단계 ${index + 1} 분기 화면`}
@@ -677,12 +679,11 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                           }
                         >
                           <option value="">분기 없음</option>
-                          {step.branchTargetScreenshotId &&
-                            !targets.some(item => item.screenshotId === step.branchTargetScreenshotId) && (
-                              <option disabled value={step.branchTargetScreenshotId}>
-                                분기 화면 다시 선택
-                              </option>
-                            )}
+                          {step.branchTargetScreenshotId && !ranges[index].valid && (
+                            <option disabled value={step.branchTargetScreenshotId}>
+                              분기 화면 다시 선택
+                            </option>
+                          )}
                           {targets.map((candidate, offset) => {
                             const target = screenshotById.get(candidate.screenshotId);
                             return (

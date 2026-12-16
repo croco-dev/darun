@@ -31,32 +31,12 @@ import { ScreenshotImage } from '../screenshots/ScreenshotImage';
 import { VISUAL_PLATFORM_LABELS, VISUAL_FLOW_TYPE_LABELS } from './flowClassifications';
 import { flowComparisonHref } from './flowComparisonHref';
 import { FlowEmbedShare } from './FlowEmbedShare';
+import { stepPath } from './stepPath';
 import { stepSearch } from './stepSearch';
 import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDetail';
 
 const STEP_QUERY_KEY = 'step';
 const FLOW_ZOOM_HEADING_ID = 'flow-zoom-heading';
-
-// 대체 경로의 시작 화면 직전에서 기본 경로가 끝난다. 단계 주소만으로도 같은 경로를 복원한다.
-function stepPath(steps: NonNullable<FlowDetailState['detail']>['steps'], current: number) {
-  let originIndex = -1;
-  let previous = current - 1;
-  let end = steps.length;
-  for (let index = 0; index < current; index++) {
-    const targetId = steps[index].branchTargetScreenshotId;
-    if (!targetId) continue;
-    const target = steps.findIndex(step => step.screenshot.id === targetId);
-    if (target <= index + 1) continue;
-    originIndex = index;
-    if (target > current) {
-      end = Math.min(end, target);
-    } else {
-      if (target === current) previous = index;
-      index = target - 1;
-    }
-  }
-  return { originIndex, previous, end };
-}
 
 const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetailState) => {
   const searchParams = useSearchParams();
@@ -73,7 +53,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     stepParam !== null && Number.isInteger(stepParam) && stepParam >= 1 && stepParam <= stepCount ? stepParam : 1;
 
   const activeStepNumber = currentStepNumber;
-  const { originIndex, previous, end } = stepPath(detail?.steps ?? [], activeStepNumber - 1);
+  const { originIndex, previous, end, targetIndex } = stepPath(detail?.steps ?? [], activeStepNumber - 1);
 
   const goToStep = useCallback(
     (stepNumber: number) => {
@@ -140,9 +120,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const steps = detail.steps;
   const stepIndex = Math.min(activeStepNumber, stepCount) - 1;
   const activeStep = steps[stepIndex];
-  const targetIndex = activeStep?.branchTargetScreenshotId
-    ? steps.findIndex(step => step.screenshot.id === activeStep.branchTargetScreenshotId)
-    : -1;
+
   const followPath = (index: number) => {
     goToStep(index + 1);
     stepImageRef.current?.focus();

@@ -2,6 +2,7 @@ import { Inject, Service } from 'typedi';
 import { ProductFlow, type ProductFlowStep } from '../entities/ProductFlow';
 import type { ProductScreenshot } from '../entities/ProductScreenshot';
 import { productFlowInvalidArgs } from '../errors/productFlowError';
+import { flowBranchRanges } from '../flow-branches/flowBranchRanges';
 import type { ProductFlowRepository } from '../repositories/ProductFlowRepository';
 import { ProductFlowRepositoryToken } from '../repositories/ProductFlowRepository';
 import {
@@ -35,31 +36,32 @@ export function buildFlowDraft(
   if (steps.length < FLOW_MIN_STEPS || steps.length > FLOW_MAX_STEPS) {
     throw productFlowInvalidArgs('플로 단계는 2개 이상 50개 이하로 구성해 주세요.');
   }
-  const positions = new Map(steps.map((step, index) => [step.screenshotId, index]));
-  if (positions.size !== steps.length) {
+  if (new Set(steps.map(step => step.screenshotId)).size !== steps.length) {
     throw productFlowInvalidArgs('같은 화면을 플로에 여러 번 사용할 수 없습니다.');
   }
 
+  const normalizedSteps = steps.map(step => {
+    const normalized = { screenshotId: step.screenshotId, caption: normalizeFlowCaption(step.caption) };
+    // 분기 필드를 모르는 편집기의 저장은 잠긴 기존 단계의 연결을 유지한다.
+    const branch =
+      step.branchLabel === undefined && step.branchTargetScreenshotId === undefined
+        ? previousSteps.find(previous => previous.screenshotId === step.screenshotId)
+        : step;
+    const branchLabel = branch?.branchLabel?.trim();
+    const target = branch?.branchTargetScreenshotId;
+    if (branch?.branchLabel == null && target == null) return normalized;
+    if (!branchLabel || branchLabel.length > 100 || !target)
+      throw productFlowInvalidArgs('분기 조건은 1~100자로 입력하고 대상 화면을 선택해 주세요.');
+    return { ...normalized, branchLabel, branchTargetScreenshotId: target };
+  });
+  if (flowBranchRanges(normalizedSteps).some(({ valid }) => !valid))
+    throw productFlowInvalidArgs('현재 경로 안에서 기본 다음 단계보다 뒤의 화면을 선택해 주세요.');
   return {
     title: normalizeFlowTitle(title),
     description: normalizeFlowDescription(description),
     platform: normalizeFlowPlatform(platform),
     flowType: normalizeFlowType(flowType),
-    steps: steps.map((step, index) => {
-      const normalized = { screenshotId: step.screenshotId, caption: normalizeFlowCaption(step.caption) };
-      // 분기 필드를 모르는 편집기의 저장은 잠긴 기존 단계의 연결을 유지한다.
-      const branch =
-        step.branchLabel === undefined && step.branchTargetScreenshotId === undefined
-          ? previousSteps.find(previous => previous.screenshotId === step.screenshotId)
-          : step;
-      const branchLabel = branch?.branchLabel?.trim();
-      const target = branch?.branchTargetScreenshotId;
-      if (branch?.branchLabel == null && target == null) return normalized;
-      if (!branchLabel || branchLabel.length > 100 || !target || (positions.get(target) ?? -1) <= index + 1) {
-        throw productFlowInvalidArgs('분기 조건은 1~100자로 입력하고 기본 다음 단계보다 뒤의 화면을 선택해 주세요.');
-      }
-      return { ...normalized, branchLabel, branchTargetScreenshotId: target };
-    }),
+    steps: normalizedSteps,
   };
 }
 
