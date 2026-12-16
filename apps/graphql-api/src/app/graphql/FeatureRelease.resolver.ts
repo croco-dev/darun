@@ -14,6 +14,7 @@ class FeatureRelease {
   @Field(() => String) productSlug: string;
   @Field(() => String) releasedOn: string;
   @Field(() => String) summary: string;
+  @Field(() => String) version: string;
   @Field(() => String) sourceUrl: string;
 }
 
@@ -102,20 +103,20 @@ export class FeatureReleaseResolver {
   @Mutation(() => Boolean, { name: 'saveFeatureRelease' })
   async save(
     @Arg('featureId', () => ID) featureId: string,
-    @Arg('input', () => FeatureReleaseInput, { nullable: true }) input?: FeatureReleaseInput | null
+    @Arg('input', () => FeatureReleaseInput, { nullable: true }) input?: FeatureReleaseInput | null,
+    @Arg('expectedVersion', () => String, { nullable: true }) expectedVersion?: string | null
   ): Promise<boolean> {
     validateFeatureId(featureId);
     // 삭제는 input에 null을 명시한 요청만 허용한다. input이 아예 누락된 요청은 실수로 기록을 지우지 않도록 거절한다.
     if (input === undefined) {
       badInput('정식 출시를 삭제하려면 input을 null로 명시해 주세요. 저장할 때는 정식 출시 정보를 입력해 주세요.');
     }
-    if (input === null) {
-      return this.releases.remove(featureId);
-    }
-    const normalized = normalizeFeatureReleaseInput(input);
-    if ('error' in normalized) badInput(normalized.error);
-    const saved = await this.releases.save(featureId, normalized.entry);
-    if (!saved) badInput('정식 출시는 활성 기능에만 저장할 수 있습니다.');
+    const normalized = input === null ? null : normalizeFeatureReleaseInput(input);
+    if (normalized && 'error' in normalized) badInput(normalized.error);
+    const saved = await this.releases.save(featureId, normalized?.entry ?? null, expectedVersion ?? null);
+    if (saved === 'conflict') return false;
+    if (saved === 'unavailable')
+      badInput('기능이 없거나 보관되어 저장할 수 없습니다. 기능 목록을 새로고침하고 확인해 주세요.');
     return true;
   }
 }

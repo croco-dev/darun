@@ -935,6 +935,7 @@ type FeatureRelease {
   releasedOn: String!
   sourceUrl: String!
   summary: String!
+  version: String!
 }
 
 input FeatureReleaseInput {
@@ -1267,7 +1268,7 @@ type Mutation {
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
   saveAdminProductUsageConditions(input: SaveAdminProductUsageConditionsInput!): AdminProductUsageConditions!
   saveAdminSearchSynonymGroup(draft: SaveAdminSearchSynonymGroupInput!): AdminSearchSynonymDictionary!
-  saveFeatureRelease(featureId: ID!, input: FeatureReleaseInput): Boolean!
+  saveFeatureRelease(expectedVersion: String, featureId: ID!, input: FeatureReleaseInput): Boolean!
   saveHomeGoalResource(input: HomeGoalResourceInput!): AdminHomeGoalResource!
   saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!

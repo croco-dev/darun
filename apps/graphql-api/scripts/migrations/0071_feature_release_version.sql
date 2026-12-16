@@ -1,0 +1,1 @@
+ALTER TABLE "product_feature_releases" ADD COLUMN "version" uuid DEFAULT gen_random_uuid() NOT NULL;

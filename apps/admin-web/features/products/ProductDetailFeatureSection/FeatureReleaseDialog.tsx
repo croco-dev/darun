@@ -1,6 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation, useQuery } from '@apollo/client/react';
 import {
   FeatureReleaseOnAdminDocument,
@@ -27,10 +28,11 @@ gql`
       releasedOn
       summary
       sourceUrl
+      version
     }
   }
-  mutation SaveFeatureReleaseOnAdmin($featureId: ID!, $input: FeatureReleaseInput) {
-    saveFeatureRelease(featureId: $featureId, input: $input)
+  mutation SaveFeatureReleaseOnAdmin($featureId: ID!, $input: FeatureReleaseInput, $expectedVersion: String) {
+    saveFeatureRelease(featureId: $featureId, input: $input, expectedVersion: $expectedVersion)
   }
 `;
 
@@ -61,18 +63,18 @@ export function FeatureReleaseDialog({
   async function submit(input: FeatureReleaseInput | null) {
     setFailure(null);
     try {
-      const result = await save({ variables: { featureId: feature.id, input } });
+      const result = await save({
+        variables: { featureId: feature.id, input, expectedVersion: release?.version ?? null },
+      });
       if (result.data?.saveFeatureRelease) {
         onClose();
         return;
       }
       setFailure('출시 기록이 변경되었습니다. 닫고 다시 열어 확인해 주세요.');
-    } catch {
-      setFailure(
-        input
-          ? '저장하지 못했습니다. 날짜와 공식 발표 주소를 확인한 후 다시 시도해 주세요.'
-          : '기록을 삭제하지 못했습니다. 다시 시도해 주세요.'
-      );
+    } catch (cause) {
+      const invalid =
+        CombinedGraphQLErrors.is(cause) && cause.errors.find(error => error.extensions?.code === 'BAD_USER_INPUT');
+      setFailure(invalid ? invalid.message : '변경하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.');
     }
     setConfirmation(null);
   }

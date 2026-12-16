@@ -498,6 +498,13 @@
       "when": 1797400180590,
       "tag": "0070_product_feature_releases",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797408962635,
+      "tag": "0071_feature_release_version",
+      "breakpoints": true
     }
   ]
 }

@@ -16,8 +16,8 @@ const suite = url ? describe : describe.skip;
 const fields = 'featureId featureName productName productSlug releasedOn summary sourceUrl';
 const recentQuery = `query ($after: String) { recentFeatureReleases(after: $after) { items { ${fields} } nextCursor } }`;
 const findQuery = `query ($featureId: ID!) { featureRelease(featureId: $featureId) { ${fields} } }`;
-const saveMutation = `mutation ($featureId: ID!, $input: FeatureReleaseInput) {
-  saveFeatureRelease(featureId: $featureId, input: $input)
+const saveMutation = `mutation ($featureId: ID!, $input: FeatureReleaseInput, $expectedVersion: String) {
+  saveFeatureRelease(featureId: $featureId, input: $input, expectedVersion: $expectedVersion)
 }`;
 const saveWithoutInput = `mutation ($featureId: ID!) { saveFeatureRelease(featureId: $featureId) }`;
 const validInput = {
@@ -100,6 +100,19 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
   const put = (featureId: string, input: Record<string, unknown>, admin = true) =>
     run(saveMutation, { featureId, input }, admin);
   const find = (featureId: string, admin = true) => run(findQuery, { featureId }, admin);
+  async function version(featureId: string) {
+    const result = await run(
+      'query ($featureId:ID!){featureRelease(featureId:$featureId){version}}',
+      { featureId },
+      true
+    );
+    expect(result.errors).toBeUndefined();
+    const record = result.data?.['featureRelease'] as { version: string };
+    expect(record.version).toBeTruthy();
+    return record.version;
+  }
+  const change = (featureId: string, expectedVersion: string, input: Record<string, unknown> | null) =>
+    run(saveMutation, { featureId, expectedVersion, input }, true);
   async function page(after?: string) {
     const result = await run(recentQuery, { after });
     expect(result.errors).toBeUndefined();
@@ -199,10 +212,28 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     expect((await find('bob')).data).toEqual({ featureRelease: null });
   });
 
+  it('동시 등록과 오래된 정정·삭제가 최신 내용을 덮어쓰거나 되살리지 않는다', async () => {
+    const results = await Promise.all([put('alice', validInput), put('alice', validInput)]);
+    expect(new Set(results.map(result => result.data?.['saveFeatureRelease']))).toEqual(new Set([false, true]));
+    const original = await version('alice');
+    expect((await change('alice', original, { ...validInput, summary: '정정' })).data).toEqual({
+      saveFeatureRelease: true,
+    });
+    expect((await change('alice', original, validInput)).data).toEqual({ saveFeatureRelease: false });
+    expect((await change('alice', original, null)).data).toEqual({ saveFeatureRelease: false });
+    expect((await find('alice')).data).toEqual({ featureRelease: { ...aliceRelease, summary: '정정' } });
+    const revised = await version('alice');
+    expect((await change('alice', revised, null)).data).toEqual({ saveFeatureRelease: true });
+    expect((await change('alice', revised, validInput)).data).toEqual({ saveFeatureRelease: false });
+    expect((await find('alice')).data).toEqual({ featureRelease: null });
+    expect((await put('alice', validInput)).data).toEqual({ saveFeatureRelease: true });
+    expect((await change('alice', original, null)).data).toEqual({ saveFeatureRelease: false });
+  });
+
   it('중복 저장은 정정으로 반영되고 유일한 한 행만 남긴다', async () => {
     expect(await put('alice', validInput)).toMatchObject({ data: { saveFeatureRelease: true } });
     expect(
-      await put('alice', {
+      await change('alice', await version('alice'), {
         releasedOn: '2026-03-01',
         summary: '정정된 요약',
         sourceUrl: 'https://example.com/corrected',
@@ -247,12 +278,13 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     }
     expect((await find('alice')).data).toEqual({ featureRelease: aliceRelease });
 
-    expect(await run(saveMutation, { featureId: 'alice', input: null }, true)).toMatchObject({
+    const current = await version('alice');
+    expect(await change('alice', current, null)).toMatchObject({
       data: { saveFeatureRelease: true },
     });
     expect((await find('alice')).data).toEqual({ featureRelease: null });
     expect(await page()).toEqual({ items: [], nextCursor: null });
-    expect(await run(saveMutation, { featureId: 'alice', input: null }, true)).toMatchObject({
+    expect(await change('alice', current, null)).toMatchObject({
       data: { saveFeatureRelease: false },
     });
   });
@@ -267,7 +299,7 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     for (const featureId of ['eve', 'frank', 'carol']) {
       expect(await find(featureId)).toMatchObject({ data: { featureRelease: { featureId } } });
     }
-    expect(await run(saveMutation, { featureId: 'carol', input: null }, true)).toMatchObject({
+    expect(await change('carol', await version('carol'), null)).toMatchObject({
       data: { saveFeatureRelease: true },
     });
   });

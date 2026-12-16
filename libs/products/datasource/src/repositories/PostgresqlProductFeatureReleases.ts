@@ -16,6 +16,7 @@ const fields = {
   releasedOn: productFeatureReleases.releasedOn,
   summary: productFeatureReleases.summary,
   sourceUrl: productFeatureReleases.sourceUrl,
+  version: productFeatureReleases.version,
 };
 
 @Service()
@@ -52,34 +53,32 @@ export class PostgresqlProductFeatureReleases {
     return row ?? null;
   }
 
-  /** 활성 기능에만 저장한다. 저장 대상이 없으면 null이며, 다시 저장하면 유일한 한 행이 정정된다. */
-  async save(featureId: string, values: FeatureReleaseEntry) {
-    const [saved] = await this.db
-      .insert(productFeatureReleases)
-      .select(
-        this.db
-          .select({
-            featureId: sql<string>`${featureId}`.as('feature_id'),
-            releasedOn: sql<string>`${values.releasedOn}`.as('released_on'),
-            summary: sql<string>`${values.summary}`.as('summary'),
-            sourceUrl: sql<string>`${values.sourceUrl}`.as('source_url'),
-          })
-          .from(productFeatures)
-          .where(and(eq(productFeatures.id, featureId), activeProductFeature))
-      )
-      .onConflictDoUpdate({
-        target: productFeatureReleases.featureId,
-        set: { releasedOn: values.releasedOn, summary: values.summary, sourceUrl: values.sourceUrl },
-      })
-      .returning({ featureId: productFeatureReleases.featureId });
-    return saved ?? null;
-  }
-
-  async remove(featureId: string) {
-    const removed = await this.db
-      .delete(productFeatureReleases)
-      .where(eq(productFeatureReleases.featureId, featureId))
-      .returning({ featureId: productFeatureReleases.featureId });
-    return removed.length > 0;
+  save(featureId: string, values: FeatureReleaseEntry | null, expectedVersion: string | null) {
+    return this.db.transaction(async tx => {
+      // 최초 등록에는 잠글 출시 행이 없으므로 기능 행에서 등록·정정·삭제를 직렬화한다.
+      const [feature] = await tx
+        .select({ archivedAt: productFeatures.archivedAt })
+        .from(productFeatures)
+        .where(eq(productFeatures.id, featureId))
+        .for('update');
+      if (!feature || (values && feature.archivedAt)) return 'unavailable';
+      const [current] = await tx
+        .select({ version: productFeatureReleases.version })
+        .from(productFeatureReleases)
+        .where(eq(productFeatureReleases.featureId, featureId));
+      if ((current?.version ?? null) !== expectedVersion) return 'conflict';
+      if (!values) {
+        if (!current) return 'conflict';
+        await tx.delete(productFeatureReleases).where(eq(productFeatureReleases.featureId, featureId));
+      } else if (current) {
+        await tx
+          .update(productFeatureReleases)
+          .set({ ...values, version: sql`gen_random_uuid()` })
+          .where(eq(productFeatureReleases.featureId, featureId));
+      } else {
+        await tx.insert(productFeatureReleases).values({ featureId, ...values });
+      }
+      return 'saved';
+    });
   }
 }

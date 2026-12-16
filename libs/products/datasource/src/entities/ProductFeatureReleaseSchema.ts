@@ -1,4 +1,4 @@
-import { date, pgTable, varchar } from 'drizzle-orm/pg-core';
+import { date, uuid, pgTable, varchar } from 'drizzle-orm/pg-core';
 import { productFeatures } from './ProductFeaturesSchema';
 
 /**
@@ -13,4 +13,5 @@ export const productFeatureReleases = pgTable('product_feature_releases', {
   releasedOn: date('released_on').notNull(),
   summary: varchar('summary', { length: 300 }).notNull(),
   sourceUrl: varchar('source_url', { length: 2048 }).notNull(),
+  version: uuid('version').notNull().defaultRandom(),
 });
