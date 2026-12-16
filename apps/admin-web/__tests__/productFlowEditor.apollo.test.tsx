@@ -25,7 +25,7 @@ const screenshots = ['첫 화면', '둘째 화면', '추가 화면'].map((title,
   platform: 'WEB',
 }));
 
-function renderScreenshotRecovery(mode: 'create' | 'update') {
+function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false) {
   const reads: Array<{
     succeed: (shots: typeof screenshots) => void;
     fail: (kind: 'graphql' | 'transport') => void;
@@ -42,6 +42,7 @@ function renderScreenshotRecovery(mode: 'create' | 'update') {
               succeed: shots => {
                 observer.next({
                   data: {
+                    canCreateFlowBranches: true,
                     tempProductBySlug: {
                       __typename: 'Product',
                       id: 'product',
@@ -78,10 +79,12 @@ function renderScreenshotRecovery(mode: 'create' | 'update') {
                   description: '기존 설명',
                   platform: 'WEB',
                   flowType: 'ONBOARDING',
-                  steps: screenshots.slice(0, 2).map((screenshot, position) => ({
+                  steps: screenshots.slice(0, withBranch ? 3 : 2).map((screenshot, position) => ({
                     __typename: 'ProductFlowStep',
                     position,
                     caption: `원래 설명 ${position + 1}`,
+                    branchLabel: withBranch && position === 0 ? '승인 거절' : null,
+                    branchTargetScreenshotId: withBranch && position === 0 ? 'shot-3' : null,
                     screenshot,
                   })),
                 },
@@ -115,6 +118,138 @@ function renderScreenshotRecovery(mode: 'create' | 'update') {
   );
   return { reads, writes, onSaved };
 }
+
+it.each(['create', 'edit'])('분기 필드가 없는 API에서도 %s 화면은 열리고 분기 설정은 제공하지 않는다', async mode => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+    if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+    const { query, operationName } = JSON.parse(init.body);
+    if (query.includes('canCreateFlowBranches'))
+      return Response.json(
+        {
+          errors: [
+            {
+              message: 'Cannot query field "canCreateFlowBranches" on type "Query".',
+              extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    if (operationName === 'GetProductScreenshotsOnFlowEditor')
+      return Response.json({ data: { tempProductBySlug: { id: 'shop', screenshots } } });
+    if (query.includes('branchLabel') || query.includes('branchTargetScreenshotId'))
+      return Response.json(
+        {
+          errors: [
+            {
+              message: 'Cannot query field "branchLabel" on type "VisualFlowStep".',
+              extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    return Response.json({
+      data: {
+        adminProductFlow: {
+          id: 'flow',
+          product: { id: 'shop', slug: 'shop' },
+          title: '결제',
+          description: '',
+          platform: 'WEB',
+          flowType: 'CHECKOUT',
+          steps: screenshots.map((screenshot, position) => ({ screenshot, position, caption: '이전 단계' })),
+        },
+      },
+    });
+  });
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new HttpLink({ uri: 'http://127.0.0.1/graphql', fetch }),
+  });
+  clients.push(client);
+  render(
+    <ApolloProvider client={client}>
+      <ProductFlowEditor
+        slug="shop"
+        flowId={mode === 'edit' ? 'flow' : undefined}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    </ApolloProvider>
+  );
+  if (mode === 'edit') expect((await screen.findByLabelText<HTMLInputElement>('단계 3 설명')).value).toBe('이전 단계');
+  else {
+    fireEvent.change(await screen.findByLabelText('제목'), { target: { value: '결제' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: '단계 추가' }).matches(':disabled')).toBe(false));
+    for (const shot of screenshots) {
+      fireEvent.click(screen.getByRole('button', { name: '단계 추가' }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(shot.title) }));
+    }
+  }
+  expect(screen.queryByLabelText('단계 1 분기 화면')).toBeNull();
+  expect(screen.getByRole('button', { name: mode === 'edit' ? '저장' : '추가' }).matches(':disabled')).toBe(false);
+});
+
+it('분기를 지원하는 API에서는 새 플로에 조건과 대체 화면을 저장한다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('create');
+  fireEvent.change(await screen.findByLabelText('제목'), { target: { value: '결제' } });
+  await act(async () => reads[0].succeed(screenshots));
+  for (const shot of screenshots) {
+    fireEvent.click(screen.getByRole('button', { name: '단계 추가' }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(shot.title) }));
+  }
+  fireEvent.change(screen.getByLabelText('단계 1 분기 화면'), { target: { value: 'shot-3' } });
+  fireEvent.change(screen.getByLabelText('단계 1 분기 조건'), { target: { value: '거절' } });
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: { steps: [{ branchLabel: '거절', branchTargetScreenshotId: 'shot-3' }, {}, {}] },
+    })
+  );
+});
+
+it('기존 분기를 해제하면 두 필드를 명시적으로 비워 저장한다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('update', true);
+  await screen.findByLabelText('단계 1 분기 조건');
+  await act(async () => reads[0].succeed(screenshots));
+  fireEvent.change(screen.getByLabelText('단계 1 분기 화면'), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: { steps: [{ screenshotId: 'shot-1', branchLabel: null, branchTargetScreenshotId: null }, {}, {}] },
+    })
+  );
+});
+
+it('분기 대상을 이동하거나 제거하면 다시 선택하기 전에는 저장할 수 없다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('update');
+  await screen.findByLabelText('단계 1 설명');
+  await act(async () => reads[0].succeed(screenshots));
+  const add = async () => {
+    fireEvent.click(screen.getByRole('button', { name: '단계 추가' }));
+    fireEvent.click(await screen.findByRole('button', { name: /추가 화면/ }));
+  };
+  await add();
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: '저장' });
+  fireEvent.change(screen.getByLabelText('단계 1 분기 화면'), { target: { value: 'shot-3' } });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('단계 1 분기 조건'), { target: { value: ' 승인 거절 ' } });
+  expect(save.disabled).toBe(false);
+  fireEvent.click(screen.getByLabelText('단계 3 위로 이동'));
+  expect(save.disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText('단계 2 제거'));
+  expect(save.disabled).toBe(true);
+  await add();
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: {
+        steps: [{ screenshotId: 'shot-1', branchLabel: '승인 거절', branchTargetScreenshotId: 'shot-3' }, {}, {}],
+      },
+    })
+  );
+});
 
 it.each(['create', 'update'] as const)('recovers the %s screenshot read without resetting the draft', async mode => {
   const { reads, writes, onSaved } = renderScreenshotRecovery(mode);
@@ -215,7 +350,10 @@ async function prepareCreate(respond: (input: Record<string, unknown>, attempt: 
         };
         if (operationName === 'GetProductScreenshotsOnFlowEditor') {
           return Response.json({
-            data: { tempProductBySlug: { __typename: 'Product', id: 'product', screenshots } },
+            data: {
+              canCreateFlowBranches: true,
+              tempProductBySlug: { __typename: 'Product', id: 'product', screenshots },
+            },
           });
         }
         writes.push(variables.input);
@@ -332,7 +470,12 @@ it.each([
       operation =>
         new Observable(observer => {
           if (operation.operationName === 'GetProductScreenshotsOnFlowEditor') {
-            observer.next({ data: { tempProductBySlug: { __typename: 'Product', id: 'product', screenshots } } });
+            observer.next({
+              data: {
+                canCreateFlowBranches: true,
+                tempProductBySlug: { __typename: 'Product', id: 'product', screenshots },
+              },
+            });
             observer.complete();
           } else if (operation.operationName === 'GetProductFlowOnEditor') {
             observer.next({
@@ -349,6 +492,8 @@ it.each([
                     __typename: 'ProductFlowStep',
                     position,
                     caption: '',
+                    branchLabel: null,
+                    branchTargetScreenshotId: null,
                     screenshot,
                   })),
                 },

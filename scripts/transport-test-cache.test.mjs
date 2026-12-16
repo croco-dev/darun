@@ -92,7 +92,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/admin-web/features/products/researchProductScopeSchemaCompatibility.ts',
       'apps/admin-web/features/products/screenshotCaptureFields.ts',
       'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
-      'apps/admin-web/features/products/withoutGraphQLFields.ts',
+      'apps/visual-web/features/flows/flowSchemaCompatibility.ts',
       'apps/service-web/app/container.ts',
       'apps/service-web/app/searchResultsSchemaCompatibility.ts',
       'apps/service-web/lib/seo/url.ts',
@@ -139,7 +139,7 @@ test('sibling transports invalidate the cached admin cancellation regression', (
       'apps/admin-web/features/products/researchProductScopeSchemaCompatibility.ts',
       'apps/admin-web/features/products/screenshotCaptureFields.ts',
       'apps/admin-web/features/products/screenshotCaptureSchemaCompatibility.ts',
-      'apps/admin-web/features/products/withoutGraphQLFields.ts',
+      'apps/visual-web/features/flows/flowSchemaCompatibility.ts',
       'apps/visual-web/features/screenshots/screenshotDetailSchemaCompatibility.ts',
     ]) {
       const target = path.join(fixture, relative);
@@ -152,13 +152,15 @@ test('sibling transports invalidate the cached admin cancellation regression', (
 
     // Isolate execution to the cancellation suite above, and inspect the full
     // dependency graph here to verify shared-link propagation through ^test.
-    const shared = path.join(fixture, 'libs/shared/utils-apollo-client/client/src/libs/getMissingGraphQLFields.ts');
-    const original = readFileSync(shared, 'utf8');
     const graphHash = task(true).hash;
-    writeFileSync(shared, `${original}\n// shared-link cache invalidation probe\n`);
-    assert.notEqual(task(true).hash, graphHash, 'shared link must invalidate admin test through its dependency task');
-    writeFileSync(shared, original);
-    assert.equal(task(true).hash, graphHash);
+    for (const file of ['getMissingGraphQLFields.ts', 'withoutGraphQLFields.ts']) {
+      const shared = path.join(fixture, 'libs/shared/utils-apollo-client/client/src/libs', file);
+      const original = readFileSync(shared, 'utf8');
+      writeFileSync(shared, `${original}\n// shared link changed\n`);
+      assert.notEqual(task(true).hash, graphHash, `${file} must invalidate admin test through its dependency task`);
+      writeFileSync(shared, original);
+      assert.equal(task(true).hash, graphHash);
+    }
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

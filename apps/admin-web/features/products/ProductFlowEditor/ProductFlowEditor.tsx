@@ -3,6 +3,7 @@
 import { gql } from '@apollo/client';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
+import { flowBranchRanges } from '@darun/products-domain/flow-branches';
 import {
   CreateProductFlowOnEditorDocument,
   UpdateProductFlowOnEditorDocument,
@@ -23,11 +24,13 @@ import {
   AdminTextarea,
   useUnsavedChangesGuard,
 } from '@darun/ui-admin';
+import { getMissingGraphQLFields, withoutGraphQLFields } from '@darun/utils-apollo-client/client';
 import { notifications } from '@mantine/notifications';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 gql`
   query GetProductScreenshotsOnFlowEditor($slug: String!) {
+    canCreateFlowBranches
     tempProductBySlug(slug: $slug) {
       id
       screenshots {
@@ -54,6 +57,8 @@ gql`
       steps {
         position
         caption
+        branchLabel
+        branchTargetScreenshotId
         screenshot {
           id
           imageUrl
@@ -97,9 +102,16 @@ type ScreenshotOption = {
   platform: string | null;
 };
 
+const branchFields = new Set(['branchLabel', 'branchTargetScreenshotId']);
+const legacyFlowDocument = withoutGraphQLFields(GetProductFlowOnEditorDocument, branchFields);
+const capabilityFields = new Set(['canCreateFlowBranches']);
+const legacyScreenshotsDocument = withoutGraphQLFields(GetProductScreenshotsOnFlowEditorDocument, capabilityFields);
+
 type StepDraft = {
   screenshotId: string;
   caption: string;
+  branchLabel?: string | null;
+  branchTargetScreenshotId?: string | null;
 };
 
 const PLATFORM_OPTIONS: Array<{ value: VisualPlatform; label: string }> = [
@@ -139,7 +151,11 @@ function isSameFlow(a: FlowDraft, b: FlowDraft) {
     a.flowType === b.flowType &&
     a.steps.length === b.steps.length &&
     a.steps.every(
-      (step, index) => step.screenshotId === b.steps[index]?.screenshotId && step.caption === b.steps[index]?.caption
+      (step, index) =>
+        step.screenshotId === b.steps[index]?.screenshotId &&
+        step.caption === b.steps[index]?.caption &&
+        step.branchLabel === b.steps[index]?.branchLabel &&
+        step.branchTargetScreenshotId === b.steps[index]?.branchTargetScreenshotId
     )
   );
 }
@@ -193,11 +209,24 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const createFailureNotification = useRef<string | undefined>(undefined);
   const [pendingPlatform, setPendingPlatform] = useState<VisualPlatform | null>(null);
 
-  const screenshotsResult = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
-  const flowResult = useQuery(GetProductFlowOnEditorDocument, {
-    variables: { id: flowId ?? '' },
-    skip: !isEdit,
+  const currentScreenshots = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
+  const missingCapability = !!getMissingGraphQLFields(currentScreenshots.error, 'Query', capabilityFields);
+  const legacyScreenshots = useQuery<typeof currentScreenshots.data, { slug: string }>(legacyScreenshotsDocument, {
+    variables: { slug },
+    skip: !missingCapability,
+    fetchPolicy: 'no-cache',
   });
+  const screenshotsResult = missingCapability ? legacyScreenshots : currentScreenshots;
+  const variables = { id: flowId ?? '' };
+  const currentFlow = useQuery(GetProductFlowOnEditorDocument, { variables, skip: !isEdit });
+  const legacy = isEdit && !!getMissingGraphQLFields(currentFlow.error, 'VisualFlowStep', branchFields);
+  const legacyFlow = useQuery<typeof currentFlow.data, typeof variables>(legacyFlowDocument, {
+    variables,
+    skip: !legacy,
+    fetchPolicy: 'no-cache',
+  });
+  const flowResult = legacy ? legacyFlow : currentFlow;
+  const canBranch = isEdit ? !legacy : currentScreenshots.data?.canCreateFlowBranches === true && !missingCapability;
 
   const screenshots: ScreenshotOption[] = useMemo(
     () =>
@@ -239,7 +268,16 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             platform: (serverFlow.platform as VisualPlatform) ?? 'WEB',
             flowType: (serverFlow.flowType as VisualFlowType) ?? 'ONBOARDING',
             steps: (serverFlow.steps ?? []).flatMap(step =>
-              step?.screenshot?.id ? [{ screenshotId: step.screenshot.id, caption: step.caption ?? '' }] : []
+              step?.screenshot?.id
+                ? [
+                    {
+                      screenshotId: step.screenshot.id,
+                      caption: step.caption ?? '',
+                      branchLabel: step.branchLabel ?? undefined,
+                      branchTargetScreenshotId: step.branchTargetScreenshotId ?? undefined,
+                    },
+                  ]
+                : []
             ),
           }
         : EMPTY_FLOW,
@@ -314,13 +352,22 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     applyPlatformChange(nextPlatform);
   };
 
-  const updateCaption = (index: number, caption: string) => {
-    setSteps(current => current.map((step, i) => (i === index ? { ...step, caption } : step)));
+  const updateStep = (index: number, patch: Partial<StepDraft>) => {
+    setSteps(current => current.map((step, i) => (i === index ? { ...step, ...patch } : step)));
   };
 
   const usableScreenshots = screenshots.filter(shot => shot.platform === platform);
   const pickedIds = new Set(steps.map(step => step.screenshotId));
   const selectableScreenshots = usableScreenshots.filter(shot => !pickedIds.has(shot.id));
+
+  const ranges = flowBranchRanges(steps);
+  const branchErrors = steps.map((step, index) => {
+    if (!step.branchTargetScreenshotId) return null;
+    if (!ranges[index].valid) {
+      return '현재 경로에서 갈 수 없는 화면입니다. 분기 화면을 다시 선택하거나 분기를 해제해 주세요.';
+    }
+    return step.branchLabel?.trim() ? null : '분기 조건을 입력해 주세요.';
+  });
 
   const canSave =
     (!isEdit || matchesProduct) &&
@@ -329,7 +376,8 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     !legacyCreateUnconfirmed &&
     title.trim().length > 0 &&
     steps.length >= MIN_STEPS &&
-    steps.length <= MAX_STEPS;
+    steps.length <= MAX_STEPS &&
+    !branchErrors.some(Boolean);
 
   const reportSaveFailure = (message: string, error?: unknown) => {
     if (legacyCreateSent.current) {
@@ -360,10 +408,20 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
       description: description.trim(),
       platform,
       flowType,
-      steps: steps.map(step => ({
-        screenshotId: step.screenshotId,
-        caption: step.caption.trim(),
-      })),
+      steps: steps.map(step => {
+        const inputStep = { screenshotId: step.screenshotId, caption: step.caption.trim() };
+        if (step.branchTargetScreenshotId) {
+          return {
+            ...inputStep,
+            branchLabel: step.branchLabel?.trim(),
+            branchTargetScreenshotId: step.branchTargetScreenshotId,
+          };
+        }
+        const cleared = loadedFlow.steps.some(
+          previous => previous.screenshotId === step.screenshotId && previous.branchTargetScreenshotId
+        );
+        return cleared ? { ...inputStep, branchLabel: null, branchTargetScreenshotId: null } : inputStep;
+      }),
     };
     saveInFlight.current = true;
     setSaving(true);
@@ -604,6 +662,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
           <ol className="flex flex-col gap-2">
             {steps.map((step, index) => {
               const shot = screenshotById.get(step.screenshotId);
+              const targets = steps.slice(index + 2, ranges[index].end);
               return (
                 <li
                   key={step.screenshotId}
@@ -618,15 +677,62 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       </span>
                     </div>
                   </div>
-                  <AdminInput
-                    type="text"
-                    value={step.caption}
-                    onChange={e => updateCaption(index, e.target.value)}
-                    maxLength={300}
-                    placeholder="이 단계에서 일어나는 일 (최대 300자)"
-                    aria-label={`단계 ${index + 1} 설명`}
-                    className="flex-1 bg-background"
-                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <AdminInput
+                      type="text"
+                      value={step.caption}
+                      onChange={e => updateStep(index, { caption: e.target.value })}
+                      maxLength={300}
+                      placeholder="이 단계에서 일어나는 일 (최대 300자)"
+                      aria-label={`단계 ${index + 1} 설명`}
+                      className="bg-background"
+                    />
+                    {canBranch && (targets.length > 0 || step.branchTargetScreenshotId) && (
+                      <div className="flex flex-col gap-2">
+                        <AdminSelect
+                          aria-label={`단계 ${index + 1} 분기 화면`}
+                          value={step.branchTargetScreenshotId ?? ''}
+                          onChange={event =>
+                            updateStep(
+                              index,
+                              event.target.value
+                                ? { branchTargetScreenshotId: event.target.value }
+                                : { branchLabel: undefined, branchTargetScreenshotId: undefined }
+                            )
+                          }
+                        >
+                          <option value="">분기 없음</option>
+                          {step.branchTargetScreenshotId && !ranges[index].valid && (
+                            <option disabled value={step.branchTargetScreenshotId}>
+                              분기 화면 다시 선택
+                            </option>
+                          )}
+                          {targets.map((candidate, offset) => {
+                            const target = screenshotById.get(candidate.screenshotId);
+                            return (
+                              <option key={candidate.screenshotId} value={candidate.screenshotId}>
+                                분기 → 단계 {index + 3 + offset} · {target?.title || target?.imageAlt}
+                              </option>
+                            );
+                          })}
+                        </AdminSelect>
+                        {step.branchTargetScreenshotId && (
+                          <AdminInput
+                            aria-label={`단계 ${index + 1} 분기 조건`}
+                            maxLength={100}
+                            placeholder="분기 조건 (예: 승인 거절)"
+                            value={step.branchLabel ?? ''}
+                            onChange={event => updateStep(index, { branchLabel: event.target.value })}
+                          />
+                        )}
+                        {branchErrors[index] && (
+                          <p role="alert" className="text-sm text-destructive">
+                            {branchErrors[index]}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"

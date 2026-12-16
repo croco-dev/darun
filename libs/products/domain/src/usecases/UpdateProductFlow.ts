@@ -26,8 +26,6 @@ export class UpdateProductFlow {
     flowType: string;
     steps: ProductFlowStepInput[];
   }): Promise<ProductFlow> {
-    const draft = buildFlowDraft({ title, description, platform, flowType, steps });
-
     return this.productFlowRepository.updateById(
       id,
       flow =>
@@ -35,18 +33,14 @@ export class UpdateProductFlow {
           id: flow.id,
           // 플로의 productId는 생성 후 변경할 수 없다.
           productId: flow.productId,
-          title: draft.title,
-          description: draft.description,
-          platform: draft.platform,
-          flowType: draft.flowType,
-          steps: draft.steps,
+          ...buildFlowDraft({ title, description, platform, flowType, steps }, flow.steps),
         }),
       // 잠금 규약(접근 2): flow row와 단계 screenshot rows를 잠근 뒤
       // 기존 플로의 productId 기준으로 단계 무결성을 검증한다.
       (lockedScreenshots, lockedFlow) =>
-        validateFlowSteps(lockedScreenshots, draft.steps, {
+        validateFlowSteps(lockedScreenshots, steps, {
           productId: lockedFlow.productId,
-          platform: draft.platform,
+          platform,
         })
     );
   }

@@ -60,7 +60,7 @@ export class ProductFlowMutationResolver {
       description: input.description,
       platform: input.platform,
       flowType: input.flowType,
-      steps: input.steps.map(step => ({ screenshotId: step.screenshotId, caption: step.caption })),
+      steps: input.steps,
     });
 
     return { flow: await this.toGraphFlow(savedFlow, product) };
@@ -77,7 +77,7 @@ export class ProductFlowMutationResolver {
       description: input.description,
       platform: input.platform,
       flowType: input.flowType,
-      steps: input.steps.map(step => ({ screenshotId: step.screenshotId, caption: step.caption })),
+      steps: input.steps,
     });
 
     const product = await this.getProductUseCase.execute({ id: savedFlow.productId });

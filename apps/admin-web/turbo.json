@@ -25,6 +25,7 @@
         "$TURBO_ROOT$/apps/service-web/app/searchResultsSchemaCompatibility.ts",
         "$TURBO_ROOT$/apps/service-web/lib/seo/**",
         "$TURBO_ROOT$/apps/visual-web/app/container.ts",
+        "$TURBO_ROOT$/apps/visual-web/features/flows/flowSchemaCompatibility.ts",
         "$TURBO_ROOT$/apps/visual-web/features/screenshots/screenshotDetailSchemaCompatibility.ts"
       ]
     }

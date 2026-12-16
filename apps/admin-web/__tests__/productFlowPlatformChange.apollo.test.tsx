@@ -39,6 +39,7 @@ function renderEditor(mode: 'create' | 'update') {
           if (operation.operationName === 'GetProductScreenshotsOnFlowEditor') {
             observer.next({
               data: {
+                canCreateFlowBranches: true,
                 tempProductBySlug: {
                   __typename: 'Product',
                   id: 'product',
@@ -61,6 +62,8 @@ function renderEditor(mode: 'create' | 'update') {
                     __typename: 'ProductFlowStep',
                     position,
                     caption: '',
+                    branchLabel: null,
+                    branchTargetScreenshotId: null,
                     screenshot,
                   })),
                 },

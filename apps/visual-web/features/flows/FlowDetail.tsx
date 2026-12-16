@@ -31,6 +31,7 @@ import { ScreenshotImage } from '../screenshots/ScreenshotImage';
 import { VISUAL_PLATFORM_LABELS, VISUAL_FLOW_TYPE_LABELS } from './flowClassifications';
 import { flowComparisonHref } from './flowComparisonHref';
 import { FlowEmbedShare } from './FlowEmbedShare';
+import { stepPath } from './stepPath';
 import { stepSearch } from './stepSearch';
 import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDetail';
 
@@ -52,6 +53,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     stepParam !== null && Number.isInteger(stepParam) && stepParam >= 1 && stepParam <= stepCount ? stepParam : 1;
 
   const activeStepNumber = currentStepNumber;
+  const { originIndex, previous, end, targetIndex } = stepPath(detail?.steps ?? [], activeStepNumber - 1);
 
   const goToStep = useCallback(
     (stepNumber: number) => {
@@ -67,13 +69,10 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     [detail?.id, searchParams, stepCount]
   );
 
-  const goToPreviousStep = useMemo(
-    () => (activeStepNumber > 1 ? () => goToStep(activeStepNumber - 1) : null),
-    [activeStepNumber, goToStep]
-  );
+  const goToPreviousStep = useMemo(() => (previous >= 0 ? () => goToStep(previous + 1) : null), [previous, goToStep]);
   const goToNextStep = useMemo(
-    () => (activeStepNumber < stepCount ? () => goToStep(activeStepNumber + 1) : null),
-    [activeStepNumber, goToStep, stepCount]
+    () => (activeStepNumber < end ? () => goToStep(activeStepNumber + 1) : null),
+    [activeStepNumber, goToStep, end]
   );
   useArrowKeyNavigation({
     onPrevious: goToPreviousStep,
@@ -121,6 +120,11 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const steps = detail.steps;
   const stepIndex = Math.min(activeStepNumber, stepCount) - 1;
   const activeStep = steps[stepIndex];
+
+  const followPath = (index: number) => {
+    goToStep(index + 1);
+    stepImageRef.current?.focus();
+  };
   const platformLabel = VISUAL_PLATFORM_LABELS[detail.platform] ?? detail.platform;
   const flowTypeLabel = VISUAL_FLOW_TYPE_LABELS[detail.flowType] ?? detail.flowType;
 
@@ -328,6 +332,31 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                     </span>
                   )}
                 </div>
+              )}
+              {activeStep?.branchLabel && targetIndex > stepIndex + 1 && (
+                <fieldset className="flex min-w-0 flex-col gap-2">
+                  <legend className="sr-only">경로 선택</legend>
+                  <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(stepIndex + 1)}>
+                    <span className="truncate">
+                      기본 경로 · {steps[stepIndex + 1].screenshot.title || steps[stepIndex + 1].screenshot.imageAlt}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="shadow"
+                    color="secondary"
+                    className="h-auto min-h-11 whitespace-normal py-2"
+                    onClick={() => followPath(targetIndex)}
+                  >
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{activeStep.branchLabel}</span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </Button>
+                </fieldset>
+              )}
+              {originIndex >= 0 && (
+                <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(originIndex)}>
+                  분기점으로 돌아가기
+                </Button>
               )}
               <div className="hidden gap-2 border-t border-border pt-4 lg:flex">
                 <Button

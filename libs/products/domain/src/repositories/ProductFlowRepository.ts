@@ -39,6 +39,8 @@ export type AdminProductFlowSummary = Pick<
 export type VisualFlowDetailStep = {
   position: number;
   caption: string;
+  branchLabel?: string | null;
+  branchTargetScreenshotId?: string | null;
   screenshot: { id: string; imageUrl: string; imageAlt: string; title: string | null };
 };
 

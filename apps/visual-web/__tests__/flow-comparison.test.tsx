@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
+import { ApolloClient, ApolloLink, HttpLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import { VisualFlowOnDetailDocument } from '@darun/provider-graphql';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import FlowComparisonPage from '../app/flows/compare/page';
+import { flowSchemaCompatibility } from '../features/flows/flowSchemaCompatibility';
 import type { InitialFlowDetail } from '../features/flows/useFlowDetail';
 
 const clients: ApolloClient[] = [];
@@ -22,6 +24,8 @@ function flow(id: string, appName: string, captions: string[], flowType: Initial
   const steps = captions.map((caption, position) => ({
     position,
     caption,
+    branchLabel: null as string | null,
+    branchTargetScreenshotId: null as string | null,
     screenshot: {
       id: `${id}-${position}`,
       imageUrl: `/${id}-${position}.png`,
@@ -76,6 +80,64 @@ async function renderPair(client = createClient()) {
   return render(<ApolloProvider client={client}>{page}</ApolloProvider>);
 }
 
+it.each([200, 400])('기존 API의 분기 필드 검증 오류(%s)에서만 단계 목록을 다시 읽는다', async status => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+    if (typeof init?.body !== 'string') throw new Error('Expected a JSON request body');
+    const { query } = JSON.parse(init.body);
+    const missing = ['branchLabel', 'branchTargetScreenshotId'].filter(field => query.includes(field));
+    if (missing.length)
+      return Response.json(
+        {
+          errors: missing.map(field => ({
+            message: `Cannot query field "${field}" on type "VisualFlowStep".`,
+            extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
+          })),
+        },
+        { status }
+      );
+    return Response.json({
+      data: {
+        visualFlow: {
+          ...notebook,
+          steps: notebook.steps.map(({ screenshot, position, caption }) => ({ screenshot, position, caption })),
+        },
+      },
+    });
+  });
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: flowSchemaCompatibility.concat(new HttpLink({ uri: 'http://127.0.0.1/graphql', fetch })),
+  });
+  clients.push(client);
+  const options = {
+    query: VisualFlowOnDetailDocument,
+    variables: { id: notebook.id },
+    fetchPolicy: 'no-cache' as const,
+  };
+  expect((await client.query(options)).data?.visualFlow?.steps).toEqual(notebook.steps);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  fetch.mockResolvedValueOnce(Response.json({ errors: [{ message: '권한 오류', extensions: { code: 'FORBIDDEN' } }] }));
+  await expect(client.query(options)).rejects.toThrow('권한 오류');
+  expect(fetch).toHaveBeenCalledTimes(3);
+});
+
+it('비교 패널에서 기본 경로와 거절 경로를 따로 탐색한다', async () => {
+  const checkout = flow('notebook', '결제 앱', ['신청', '성공', '거절']);
+  checkout.steps[0].branchLabel = '승인 거절';
+  checkout.steps[0].branchTargetScreenshotId = checkout.steps[2].screenshot.id;
+  respondWith(checkout, album);
+  await renderPair();
+  const panel = within(await screen.findByRole('region', { name: /결제 앱/ }));
+  const next = panel.getByRole('button', { name: '다음 단계' });
+  fireEvent.click(next);
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(panel.getByRole('button', { name: '이전 단계' }));
+  fireEvent.click(panel.getByRole('button', { name: '승인 거절' }));
+  expect(panel.getByText('거절')).toBeDefined();
+  expect(document.activeElement).toBe(panel.getByText('3 / 3'));
+  fireEvent.click(panel.getByRole('button', { name: '이전 단계' }));
+  expect(panel.getByText('신청')).toBeDefined();
+});
 it('단계 수가 다른 두 앱에서 화면과 원래 단계 링크를 각자 바꾼다', async () => {
   respondWith(notebook, album);
   await renderPair();

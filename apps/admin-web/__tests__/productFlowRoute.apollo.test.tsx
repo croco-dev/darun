@@ -41,6 +41,8 @@ function flow(productSlug: string, id = 'flow-b') {
     steps: screenshots.map((screenshot, position) => ({
       position,
       caption: '',
+      branchLabel: null,
+      branchTargetScreenshotId: null,
       screenshot,
     })),
   };
@@ -75,6 +77,7 @@ function setup({ missing = false, failOnce = false } = {}) {
             const productFlow = flow(operation.variables.slug);
             observer.next({
               data: {
+                canCreateFlowBranches: true,
                 tempProductBySlug: {
                   ...productFlow.product,
                   screenshots: productFlow.steps.map(step => step.screenshot),

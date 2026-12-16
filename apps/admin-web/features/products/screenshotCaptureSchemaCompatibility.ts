@@ -1,8 +1,7 @@
 import { Observable } from '@apollo/client';
 import { ErrorLink } from '@apollo/client/link/error';
-import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
+import { getMissingGraphQLFields, withoutGraphQLFields } from '@darun/utils-apollo-client/client';
 import { SCREENSHOT_CAPTURE_FIELDS } from './screenshotCaptureFields';
-import { withoutGraphQLFields } from './withoutGraphQLFields';
 
 const captureFieldNames = new Set<string>(['captureImageUrl', ...SCREENSHOT_CAPTURE_FIELDS.map(field => field.name)]);
 

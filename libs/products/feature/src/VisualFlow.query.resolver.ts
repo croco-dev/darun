@@ -109,6 +109,8 @@ export class VisualFlowQueryResolver {
       steps: flow.steps.map(step => ({
         position: step.position,
         caption: step.caption,
+        branchLabel: step.branchLabel,
+        branchTargetScreenshotId: step.branchTargetScreenshotId,
         screenshot: withAdminScreenshotScope({
           id: step.screenshot.id,
           imageUrl: step.screenshot.imageUrl,
@@ -210,6 +212,12 @@ export class VisualFlowQueryResolver {
   }
 
   @Authorized([AuthRole.Admin])
+  @Query(() => Boolean)
+  public canCreateFlowBranches(): boolean {
+    return process.env['VISUAL_FLOW_WRITES_ENABLED'] === 'true';
+  }
+
+  @Authorized([AuthRole.Admin])
   @Query(() => [VisualFlow])
   public async adminProductFlows(@Arg('productSlug', () => String) productSlug: string): Promise<VisualFlow[]> {
     const result = await this.getAdminProductFlowsUseCase.execute({ productSlug });
@@ -264,6 +272,8 @@ export class VisualFlowQueryResolver {
       steps: flow.steps.map(step => ({
         position: step.position,
         caption: step.caption,
+        branchLabel: step.branchLabel,
+        branchTargetScreenshotId: step.branchTargetScreenshotId,
         screenshot: {
           id: step.screenshot.id,
           imageUrl: step.screenshot.imageUrl,

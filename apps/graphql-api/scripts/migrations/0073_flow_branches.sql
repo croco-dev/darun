@@ -1,0 +1,4 @@
+ALTER TABLE "product_flow_steps" ADD COLUMN "branch_label" varchar(100);--> statement-breakpoint
+ALTER TABLE "product_flow_steps" ADD COLUMN "branch_target_screenshot_id" varchar(26);--> statement-breakpoint
+ALTER TABLE "product_flow_steps" ADD CONSTRAINT "product_flow_steps_branch_target_fk" FOREIGN KEY ("flow_id","branch_target_screenshot_id") REFERENCES "public"."product_flow_steps"("flow_id","screenshot_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "product_flow_steps" ADD CONSTRAINT "product_flow_steps_branch_check" CHECK (("product_flow_steps"."branch_label" IS NULL AND "product_flow_steps"."branch_target_screenshot_id" IS NULL) OR ("product_flow_steps"."branch_label" IS NOT NULL AND length(btrim("product_flow_steps"."branch_label")) > 0 AND "product_flow_steps"."branch_target_screenshot_id" IS NOT NULL AND "product_flow_steps"."branch_target_screenshot_id" <> "product_flow_steps"."screenshot_id"));
