@@ -14,6 +14,7 @@ class FeatureRelease {
   @Field(() => String) productSlug: string;
   @Field(() => String) releasedOn: string;
   @Field(() => String) summary: string;
+  @Field(() => String, { nullable: true }) summaryEn?: string | null;
   @Field(() => String) version: string;
   @Field(() => String) sourceUrl: string;
 }
@@ -40,6 +41,7 @@ function readCursor(value: string) {
 class FeatureReleaseInput {
   @Field(() => String) releasedOn: string;
   @Field(() => String) summary: string;
+  @Field(() => String, { nullable: true }) summaryEn?: string | null;
   @Field(() => String) sourceUrl: string;
   @Field(() => Boolean) confirmed: boolean;
 }
@@ -87,6 +89,7 @@ export class FeatureReleaseResolver {
       for (const row of items) {
         row.productName = products.get(`${row.productId}:name`) ?? row.productName;
         row.featureName = features.get(`${row.featureId}:name`) ?? row.featureName;
+        row.summary = row.summaryEn ?? row.summary;
       }
     }
     return { items, nextCursor };

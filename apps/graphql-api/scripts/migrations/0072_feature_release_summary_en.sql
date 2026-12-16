@@ -1,0 +1,1 @@
+ALTER TABLE "product_feature_releases" ADD COLUMN "summary_en" varchar(300);

@@ -12,6 +12,7 @@ export const productFeatureReleases = pgTable('product_feature_releases', {
     .references(() => productFeatures.id, { onDelete: 'cascade' }),
   releasedOn: date('released_on').notNull(),
   summary: varchar('summary', { length: 300 }).notNull(),
+  summaryEn: varchar('summary_en', { length: 300 }),
   sourceUrl: varchar('source_url', { length: 2048 }).notNull(),
   version: uuid('version').notNull().defaultRandom(),
 });

@@ -15,6 +15,7 @@ const fields = {
   productSlug: products.slug,
   releasedOn: productFeatureReleases.releasedOn,
   summary: productFeatureReleases.summary,
+  summaryEn: productFeatureReleases.summaryEn,
   sourceUrl: productFeatureReleases.sourceUrl,
   version: productFeatureReleases.version,
 };

@@ -5,6 +5,7 @@ export const MAX_FEATURE_RELEASE_SOURCE_URL_LENGTH = 2048;
 
 /** 편집자가 입력하는 정식 출시 정보. 조사 예고·제한 베타가 아니라 확인된 정식 출시만 담는다. */
 export type FeatureReleaseValues = {
+  summaryEn?: string | null;
   releasedOn: string;
   summary: string;
   sourceUrl: string;
@@ -13,6 +14,7 @@ export type FeatureReleaseValues = {
 
 /** 검증을 통과해 저장되는 정식 출시 값. */
 export type FeatureReleaseEntry = {
+  summaryEn: string | null;
   releasedOn: string;
   summary: string;
   sourceUrl: string;
@@ -57,12 +59,13 @@ export function normalizeFeatureReleaseInput(
   }
 
   const summary = input.summary.trim();
-  const summaryLength = Array.from(summary).length;
-  if (summaryLength < 1 || summaryLength > MAX_FEATURE_RELEASE_SUMMARY_LENGTH) {
-    return { error: `요약은 1자 이상 ${MAX_FEATURE_RELEASE_SUMMARY_LENGTH}자 이하로 입력해 주세요.` };
-  }
-  if (/[\0\r\n]/.test(summary)) {
-    return { error: '요약에 줄바꿈 없이 한 줄로 입력해 주세요.' };
+  const summaryEn = input.summaryEn?.trim() || null;
+  for (const text of [summary, summaryEn]) {
+    if (text === null) continue;
+    if (!text || Array.from(text).length > MAX_FEATURE_RELEASE_SUMMARY_LENGTH) {
+      return { error: `요약은 1자 이상 ${MAX_FEATURE_RELEASE_SUMMARY_LENGTH}자 이하로 입력해 주세요.` };
+    }
+    if (/[\0\r\n]/.test(text)) return { error: '요약에 줄바꿈 없이 한 줄로 입력해 주세요.' };
   }
 
   const sourceUrl = normalizeFeatureReleaseSourceUrl(input.sourceUrl);
@@ -70,5 +73,5 @@ export function normalizeFeatureReleaseInput(
     return { error: `원문 주소는 ${MAX_FEATURE_RELEASE_SOURCE_URL_LENGTH}자 이하의 안전한 https URL이어야 합니다.` };
   }
 
-  return { entry: { releasedOn, summary, sourceUrl } };
+  return { entry: { releasedOn, summary, summaryEn, sourceUrl } };
 }

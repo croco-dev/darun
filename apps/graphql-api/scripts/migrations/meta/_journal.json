@@ -505,6 +505,13 @@
       "when": 1797408962635,
       "tag": "0071_feature_release_version",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797409426873,
+      "tag": "0072_feature_release_summary_en",
+      "breakpoints": true
     }
   ]
 }

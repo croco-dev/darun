@@ -152,15 +152,18 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
         promptVersion: 'fixture',
       });
     }
-    await put('alice', validInput);
-    const query = `{recentFeatureReleases(locale:"en"){items {productName featureName}}}`;
+    await put('alice', { ...validInput, summaryEn: 'Export as CSV.' });
+    const query = `{recentFeatureReleases(locale:"en"){items {productName featureName summary}}}`;
     expect((await run(query, {})).data).toEqual({
-      recentFeatureReleases: { items: [{ productName: 'Darun', featureName: 'CSV export' }] },
+      recentFeatureReleases: {
+        items: [{ productName: 'Darun', featureName: 'CSV export', summary: 'Export as CSV.' }],
+      },
     });
     expect((await page()).items).toEqual([aliceRelease]);
     await sql`update product_features set name='표 저장' where id='alice'`;
+    await change('alice', await version('alice'), validInput);
     expect((await run(query, {})).data).toEqual({
-      recentFeatureReleases: { items: [{ productName: 'Darun', featureName: '표 저장' }] },
+      recentFeatureReleases: { items: [{ productName: 'Darun', featureName: '표 저장', summary: validInput.summary }] },
     });
   });
   it('확인한 정식 출시만 받고 날짜·요약·원문을 검증한다', async () => {
@@ -173,6 +176,7 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
       { ...validInput, releasedOn: '2999-12-31' },
       { ...validInput, summary: '   ' },
       { ...validInput, summary: '가'.repeat(301) },
+      { ...validInput, summaryEn: 'a'.repeat(301) },
       { ...validInput, summary: '두 줄\n요약' },
       { ...validInput, sourceUrl: 'http://example.com/a' },
       { ...validInput, sourceUrl: 'javascript:alert(1)' },
@@ -230,6 +234,35 @@ suite('기능 정식 출시의 GraphQL 및 PostgreSQL 계약', () => {
     expect((await change('alice', original, null)).data).toEqual({ saveFeatureRelease: false });
   });
 
+  it('같은 버전의 정정과 삭제가 겹치면 먼저 잠근 정정만 반영한다', async () => {
+    await put('alice', validInput);
+    const original = await version('alice');
+    const waitForLocks = async (count: number) => {
+      await vi.waitFor(
+        async () => {
+          const [row] =
+            await sql`select count(*)::int as waiting from pg_stat_activity where datname=current_database() and wait_event_type='Lock'`;
+          expect(row?.['waiting']).toBe(count);
+        },
+        { timeout: 3000 }
+      );
+    };
+    const pending: Promise<{ data?: Record<string, unknown> | null }>[] = [];
+    try {
+      await sql.begin(async tx => {
+        await tx`select feature_id from product_feature_releases where feature_id='alice' for update`;
+        pending.push(change('alice', original, { ...validInput, summary: '먼저 정정' }));
+        await waitForLocks(1);
+        pending.push(change('alice', original, null));
+        await waitForLocks(2);
+      });
+    } finally {
+      await Promise.allSettled(pending);
+    }
+    const results = await Promise.all(pending);
+    expect(results.map(result => result.data)).toEqual([{ saveFeatureRelease: true }, { saveFeatureRelease: false }]);
+    expect((await page()).items).toEqual([{ ...aliceRelease, summary: '먼저 정정' }]);
+  });
   it('중복 저장은 정정으로 반영되고 유일한 한 행만 남긴다', async () => {
     expect(await put('alice', validInput)).toMatchObject({ data: { saveFeatureRelease: true } });
     expect(

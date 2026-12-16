@@ -935,6 +935,7 @@ type FeatureRelease {
   releasedOn: String!
   sourceUrl: String!
   summary: String!
+  summaryEn: String
   version: String!
 }
 
@@ -943,6 +944,7 @@ input FeatureReleaseInput {
   releasedOn: String!
   sourceUrl: String!
   summary: String!
+  summaryEn: String
 }
 
 type FeatureReleasePage {

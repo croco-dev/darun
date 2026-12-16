@@ -27,6 +27,7 @@ gql`
     featureRelease(featureId: $featureId) {
       releasedOn
       summary
+      summaryEn
       sourceUrl
       version
     }
@@ -51,7 +52,6 @@ export function FeatureReleaseDialog({
   const [failure, setFailure] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<'remove' | 'discard' | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [today] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date()));
   const release = data?.featureRelease;
 
   function close() {
@@ -104,6 +104,7 @@ export function FeatureReleaseDialog({
               void submit({
                 releasedOn: form.get('releasedOn') as string,
                 summary: form.get('summary') as string,
+                summaryEn: form.get('summaryEn') as string,
                 sourceUrl: form.get('sourceUrl') as string,
                 confirmed: form.has('confirmed'),
               });
@@ -111,10 +112,13 @@ export function FeatureReleaseDialog({
           >
             <fieldset disabled={saving} className="flex min-w-0 flex-col gap-4">
               <AdminField label="정식 출시일" help="날짜가 불분명하면 등록하지 마세요. 예고와 제한 베타는 제외합니다.">
-                <AdminInput type="date" required name="releasedOn" defaultValue={release?.releasedOn} max={today} />
+                <AdminInput type="date" required name="releasedOn" defaultValue={release?.releasedOn} />
               </AdminField>
               <AdminField label="달라진 점">
                 <AdminInput required name="summary" maxLength={300} pattern=".*\S.*" defaultValue={release?.summary} />
+              </AdminField>
+              <AdminField label="달라진 점 (영어)" optional help="비워 두면 영어 목록에도 한국어 요약이 표시됩니다.">
+                <AdminInput name="summaryEn" maxLength={300} defaultValue={release?.summaryEn ?? ''} />
               </AdminField>
               <AdminField label="공식 발표 주소">
                 <AdminInput
@@ -163,6 +167,7 @@ export function FeatureReleaseDialog({
           <p className="break-words">
             {release.releasedOn} · {release.summary}
           </p>
+          {release.summaryEn && <p className="break-words">{release.summaryEn}</p>}
           <p className="break-all">{release.sourceUrl}</p>
           <p>출시 목록에서 이 기록이 사라집니다. 기능 자체는 삭제되지 않습니다.</p>
         </AdminConfirmDialog>
