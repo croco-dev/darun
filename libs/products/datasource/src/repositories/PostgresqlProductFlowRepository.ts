@@ -330,7 +330,14 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       if (!updated) {
         throw productFlowNotFound();
       }
-      await finishContentWrite();
+      const branchChanged = currentSteps.some(step => {
+        const replacement = next.steps[step.position];
+        return (
+          step.branchLabel !== (replacement?.branchLabel ?? null) ||
+          step.branchTargetScreenshotId !== (replacement?.branchTargetScreenshotId ?? null)
+        );
+      });
+      await finishContentWrite(branchChanged);
       return toDomain(updated, await this.findSteps(tx, id));
     });
   }

@@ -37,12 +37,32 @@ import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDeta
 const STEP_QUERY_KEY = 'step';
 const FLOW_ZOOM_HEADING_ID = 'flow-zoom-heading';
 
+// 대체 경로의 시작 화면 직전에서 기본 경로가 끝난다. 단계 주소만으로도 같은 경로를 복원한다.
+function stepPath(steps: NonNullable<FlowDetailState['detail']>['steps'], current: number) {
+  let originIndex = -1;
+  let previous = current - 1;
+  let end = steps.length;
+  for (let index = 0; index < current; index++) {
+    const targetId = steps[index].branchTargetScreenshotId;
+    if (!targetId) continue;
+    const target = steps.findIndex(step => step.screenshot.id === targetId);
+    if (target <= index + 1) continue;
+    originIndex = index;
+    if (target > current) {
+      end = Math.min(end, target);
+    } else {
+      if (target === current) previous = index;
+      index = target - 1;
+    }
+  }
+  return { originIndex, previous, end };
+}
+
 const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetailState) => {
   const searchParams = useSearchParams();
   const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const stepImageRef = useRef<HTMLElement>(null);
   const [zoomedFlowId, setZoomedFlowId] = useState<string | null>(null);
-  const [branchOrigin, setBranchOrigin] = useState<string | null>(null);
 
   // UI와 URL은 1부터 시작하는 단계 번호를 사용한다. GraphQL steps의 position은 0부터 시작한다.
   const stepCount = detail?.steps.length ?? 0;
@@ -53,6 +73,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     stepParam !== null && Number.isInteger(stepParam) && stepParam >= 1 && stepParam <= stepCount ? stepParam : 1;
 
   const activeStepNumber = currentStepNumber;
+  const { originIndex, previous, end } = stepPath(detail?.steps ?? [], activeStepNumber - 1);
 
   const goToStep = useCallback(
     (stepNumber: number) => {
@@ -68,13 +89,10 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     [detail?.id, searchParams, stepCount]
   );
 
-  const goToPreviousStep = useMemo(
-    () => (activeStepNumber > 1 ? () => goToStep(activeStepNumber - 1) : null),
-    [activeStepNumber, goToStep]
-  );
+  const goToPreviousStep = useMemo(() => (previous >= 0 ? () => goToStep(previous + 1) : null), [previous, goToStep]);
   const goToNextStep = useMemo(
-    () => (activeStepNumber < stepCount ? () => goToStep(activeStepNumber + 1) : null),
-    [activeStepNumber, goToStep, stepCount]
+    () => (activeStepNumber < end ? () => goToStep(activeStepNumber + 1) : null),
+    [activeStepNumber, goToStep, end]
   );
   useArrowKeyNavigation({
     onPrevious: goToPreviousStep,
@@ -125,9 +143,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const targetIndex = activeStep?.branchTargetScreenshotId
     ? steps.findIndex(step => step.screenshot.id === activeStep.branchTargetScreenshotId)
     : -1;
-  const originIndex = branchOrigin ? steps.findIndex(step => step.screenshot.id === branchOrigin) : -1;
-  const followPath = (index: number, origin: string | null) => {
-    setBranchOrigin(origin);
+  const followPath = (index: number) => {
     goToStep(index + 1);
     stepImageRef.current?.focus();
   };
@@ -341,12 +357,7 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
               )}
               {activeStep?.branchLabel && targetIndex > stepIndex + 1 && (
                 <div className="flex flex-col gap-2" role="group" aria-label="경로 선택">
-                  <Button
-                    type="button"
-                    variant="shadow"
-                    color="secondary"
-                    onClick={() => followPath(stepIndex + 1, activeStep.screenshot.id)}
-                  >
+                  <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(stepIndex + 1)}>
                     <span className="truncate">
                       기본 경로 · {steps[stepIndex + 1].screenshot.title || steps[stepIndex + 1].screenshot.imageAlt}
                     </span>
@@ -356,15 +367,15 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
                     variant="shadow"
                     color="secondary"
                     className="h-auto min-h-11 whitespace-normal py-2"
-                    onClick={() => followPath(targetIndex, activeStep.screenshot.id)}
+                    onClick={() => followPath(targetIndex)}
                   >
                     <span className="min-w-0 [overflow-wrap:anywhere]">{activeStep.branchLabel}</span>
                     <ArrowRight size={16} aria-hidden="true" />
                   </Button>
                 </div>
               )}
-              {originIndex >= 0 && originIndex < stepIndex && (
-                <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(originIndex, null)}>
+              {originIndex >= 0 && (
+                <Button type="button" variant="shadow" color="secondary" onClick={() => followPath(originIndex)}>
                   분기점으로 돌아가기
                 </Button>
               )}

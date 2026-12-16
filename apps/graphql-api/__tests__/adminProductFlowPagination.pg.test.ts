@@ -352,6 +352,14 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
         return result.body.singleResult.data;
       }
       expect(await read(false)).toMatchObject({ flow: { steps: [branch, {}, {}, {}] } });
+      const revision = async () =>
+        (await client`select content_revision, presentation_revision from products where id = ${input.productSlug}`)[0];
+      const before = await revision();
+      expect((await update(changed)).errors).toBeUndefined();
+      const after = await revision();
+      expect(after.content_revision).toBe(before.content_revision);
+      expect(after.presentation_revision).not.toBe(before.presentation_revision);
+      expect((await update(steps)).errors).toBeUndefined();
       expect((await update([start, success, retry, denied])).errors).toBeUndefined();
       for (const invalid of [
         [start, success, retry],

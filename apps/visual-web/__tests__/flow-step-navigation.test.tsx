@@ -64,6 +64,32 @@ it('거절 화면과 기본 승인 화면을 같은 분기점에서 선택하고
   rerender(view(flow));
   fireEvent.click(screen.getByRole('button', { name: /기본 경로/ }));
   expect(window.location.search).toBe('?from=search&step=2');
+  renderedSearch = window.location.search;
+  rerender(view(flow));
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(window.location.search).toBe('?from=search&step=2');
+  expect(screen.getByRole('button', { name: '다음 단계' }).matches(':disabled')).toBe(true);
+});
+
+it('복구 주소를 새로 열어도 거쳐 온 분기점으로 차례대로 복귀한다', () => {
+  const flow = {
+    ...detail,
+    stepCount: 5,
+    steps: ['요청', '성공', '거절', '재시도', '다른 카드'].map((title, index) => ({
+      position: index,
+      caption: title,
+      screenshot: { id: `s${index}`, title, imageAlt: title, imageUrl: `/${index}.png` },
+      ...(index === 0 || index === 2 ? { branchLabel: '다른 경로', branchTargetScreenshotId: `s${index + 2}` } : {}),
+    })),
+  };
+  renderedSearch = '?step=5';
+  const { rerender } = render(view(flow));
+  fireEvent.click(screen.getByRole('button', { name: '분기점으로 돌아가기' }));
+  expect(window.location.search).toBe('?step=3');
+  renderedSearch = window.location.search;
+  rerender(view(flow));
+  fireEvent.click(screen.getByRole('button', { name: '분기점으로 돌아가기' }));
+  expect(window.location.search).toBe('');
 });
 
 beforeEach(() => {
