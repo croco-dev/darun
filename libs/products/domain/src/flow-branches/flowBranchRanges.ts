@@ -5,8 +5,8 @@ export function flowBranchRanges(steps: readonly ProductFlowStep[]) {
   const positions = new Map(steps.map((step, index) => [step.screenshotId, index]));
   const ends: number[] = [];
   return steps.map(({ branchTargetScreenshotId }, index) => {
-    if (ends.at(-1) === index) ends.pop();
-    const end = ends.at(-1) ?? steps.length;
+    if (ends[ends.length - 1] === index) ends.pop();
+    const end = ends[ends.length - 1] ?? steps.length;
     if (!branchTargetScreenshotId) return { end, valid: true };
     const target = positions.get(branchTargetScreenshotId);
     const valid = target !== undefined && target > index + 1 && target < end;
