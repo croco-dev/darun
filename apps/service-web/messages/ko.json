@@ -440,6 +440,7 @@
       "featureComparisonUnavailable": "기능 비교를 불러오지 못했습니다.",
       "features": "기능",
       "otherFeatures": "그 밖의 기능",
+      "sharedFeature": "기능 · {name}",
       "onlyOneSide": "한쪽에만 있는 기능",
       "available": "있음",
       "unconfirmedFeature": "미확인",

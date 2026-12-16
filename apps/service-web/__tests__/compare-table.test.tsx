@@ -203,7 +203,7 @@ it('puts features with the same name in one row and lists the rest under the ser
     );
 
     // Pairs follow the first service's order, and a name match ignores case and spacing.
-    expect(rowHeaders(markup).slice(0, 3)).toEqual(['Share', 'AI', '한쪽에만 있는 기능']);
+    expect(rowHeaders(markup).slice(0, 3)).toEqual(['기능 · Share', '기능 · AI', '한쪽에만 있는 기능']);
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-1"[^>]*>Share pages with the team</);
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-2"[^>]*>Share spaces</);
     // A paired feature without a summary still reads as present, not as a missing value.

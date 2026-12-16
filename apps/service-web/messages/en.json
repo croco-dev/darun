@@ -448,6 +448,7 @@
       "featureComparisonUnavailable": "Feature comparison is unavailable.",
       "features": "Features",
       "otherFeatures": "Other features",
+      "sharedFeature": "Feature · {name}",
       "onlyOneSide": "In one service only",
       "available": "Available",
       "unconfirmedFeature": "Unconfirmed",

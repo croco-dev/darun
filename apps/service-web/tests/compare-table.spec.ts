@@ -14,8 +14,8 @@ const productNames = ['Figma E2E', 'Collaboration and Project Planning Workspace
 for (const [locale, title, rowNames] of [
   // Features come first, and both fixtures register "Touch feature", so it gets a row of its own.
   // Company is left out because neither fixture product has one.
-  ['ko', '상세 비교표', ['Touch feature', '설명', '추천 수', '태그']],
-  ['en', 'Detailed comparison', ['Touch feature', 'Overview', 'Upvotes', 'Tags']],
+  ['ko', '상세 비교표', ['기능 · Touch feature', '설명', '추천 수', '태그']],
+  ['en', 'Detailed comparison', ['Feature · Touch feature', 'Overview', 'Upvotes', 'Tags']],
 ] as const) {
   for (const width of [390, 1280]) {
     test(`${locale} comparison exposes both headers and retains keyboard controls at ${width}px`, async ({
