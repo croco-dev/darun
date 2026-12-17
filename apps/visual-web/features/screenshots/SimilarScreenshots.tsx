@@ -85,6 +85,14 @@ async function rankScreenshots(
   if (!signal.aborted) setMessage(resultMessage(best.length, skipped));
 }
 
+function isTextEntry(target: EventTarget | null) {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
 export function SimilarScreenshots() {
   const client = useApolloClient();
   const current = useRef<AbortController | null>(null);
@@ -95,6 +103,7 @@ export function SimilarScreenshots() {
   useEffect(() => () => current.current?.abort(), []);
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
+      if (isTextEntry(event.target)) return;
       const file = [...(event.clipboardData?.files ?? [])].find(item => item.type.startsWith('image/'));
       if (!file) return;
       event.preventDefault();

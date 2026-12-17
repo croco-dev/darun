@@ -77,6 +77,7 @@ it('gives the screen detail one primary action, the save button', () => {
   expect(primaryActions().map(element => element.textContent)).toEqual(['저장']);
   const sameApp = screen.getByRole('link', { name: '이 앱의 화면 모두 보기' });
   expect(sameApp.getAttribute('href')).toBe('/?product=shop');
+  expect(screen.getByRole('region', { name: product.name }).textContent).toContain('화면 1개');
 });
 
 const flow: FlowDetailData = {

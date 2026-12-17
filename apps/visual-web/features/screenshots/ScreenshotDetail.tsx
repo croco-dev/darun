@@ -149,12 +149,17 @@ const View = ({
               height={40}
               className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-border"
             />
-            <h2
-              id="screenshot-app-heading"
-              className="min-w-0 truncate text-base font-bold text-foreground group-hover:underline"
-            >
-              {product.name}
-            </h2>
+            <div className="flex min-w-0 flex-col">
+              <h2
+                id="screenshot-app-heading"
+                className="min-w-0 truncate text-base font-bold text-foreground group-hover:underline"
+              >
+                {product.name}
+              </h2>
+              {relatedStatus === 'loaded' && (
+                <span className="text-sm text-muted-foreground">화면 {relatedScreenshotTotalCount + 1}개</span>
+              )}
+            </div>
           </Link>
           <div className="flex flex-col gap-2">
             <Button

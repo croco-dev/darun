@@ -1,5 +1,5 @@
 import { gql } from '@apollo/client';
-import { VisualNavAvailabilityDocument } from '@darun/provider-graphql';
+import { VisualNavAvailabilityDocument, type VisualWritingIntent } from '@darun/provider-graphql';
 import { windowCachedRoute } from '../../../features/layout/windowCachedRoute';
 import { container } from '../../serverContainer';
 
@@ -47,8 +47,15 @@ async function loadEmptyVisualTabs(): Promise<{ emptyTabs: string[] }> {
   if (data.visualFlows?.totalCount === 0) emptyTabs.push('/flows');
   if (data.visualScreenshotComparisonIndex?.nodes.length === 0) emptyTabs.push('/comparisons');
   if (data.visualGuides?.nodes.length === 0) emptyTabs.push('/guides');
-  const writingIntents = [data.deleteConfirmation, data.permissionRationale, data.retryAfterFailure];
-  if (writingIntents.every(intent => intent?.nodes.length === 0)) emptyTabs.push('/writing-examples');
+  // Keyed by every intent so a new intent fails here until the query reads it too.
+  const writingExamplesByIntent: Record<VisualWritingIntent, { nodes: unknown[] } | null | undefined> = {
+    DELETE_CONFIRMATION: data.deleteConfirmation,
+    PERMISSION_RATIONALE: data.permissionRationale,
+    RETRY_AFTER_FAILURE: data.retryAfterFailure,
+  };
+  if (Object.values(writingExamplesByIntent).every(examples => examples?.nodes.length === 0)) {
+    emptyTabs.push('/writing-examples');
+  }
   return { emptyTabs };
 }
 
