@@ -100,7 +100,16 @@ export function ProductRow({
   );
 }
 
-export function ProductRowListSkeleton({ rows, ranked = false }: { rows: number; ranked?: boolean }) {
+export function ProductRowListSkeleton({
+  rows,
+  ranked = false,
+  trailing = true,
+}: {
+  rows: number;
+  ranked?: boolean;
+  /** Off for lists whose rows end without a count or date, so the loaded rows do not lose a column. */
+  trailing?: boolean;
+}) {
   return (
     <div aria-hidden="true" className={listClassName}>
       {Array.from({ length: rows }, (_, index) => (
@@ -111,7 +120,7 @@ export function ProductRowListSkeleton({ rows, ranked = false }: { rows: number;
             <Skeleton className="h-4 w-1/3 rounded" />
             <Skeleton className="h-3.5 w-2/3 rounded" />
           </div>
-          <Skeleton className="h-4 w-12 rounded" />
+          {trailing && <Skeleton className="h-4 w-12 rounded" />}
         </div>
       ))}
     </div>

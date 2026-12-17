@@ -30,7 +30,7 @@ export default function Loading() {
               <Skeleton className="h-12 w-44 rounded-full" />
               <Skeleton className="h-4 w-72 rounded max-w-md" />
             </div>
-            <ProductRowListSkeleton rows={8} ranked />
+            <ProductRowListSkeleton rows={8} ranked trailing={false} />
           </div>
         </SectionWrapper>
       </main>
