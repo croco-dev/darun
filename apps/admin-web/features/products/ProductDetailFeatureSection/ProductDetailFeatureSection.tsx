@@ -1,7 +1,7 @@
 'use client';
 
 import { EditProductFeatureItem, ProductFeatureTable, type ProductFeatureArchiveTarget } from '@darun/products-feature';
-import { Button } from '@darun/ui';
+import { Button, Plus } from '@darun/ui';
 import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
@@ -53,8 +53,10 @@ export const ProductDetailFeatureSection = ({ slug }: ProductDetailFeatureSectio
                 variant="contained"
                 color="secondary"
                 size="sm"
+                className="flex items-center gap-1.5"
               >
-                <span className="whitespace-nowrap">새 기능 추가</span>
+                <Plus size={16} className="shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">기능 추가</span>
               </Button>
               <AdminMoreMenu label="기능 도구 더보기">
                 <AdminMoreMenuItem onClick={() => setDictionaryOpened(true)}>비교 기준 사전</AdminMoreMenuItem>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Chip, LogoImage, cn, focusRingClassName, formatDate } from '@darun/ui';
+import { Button, Chip, LogoImage, cn, focusRingClassName, formatDate } from '@darun/ui';
 import {
   AdminListBody,
   AdminListFilter,
@@ -8,6 +8,7 @@ import {
   AdminListSearch,
   AdminListSortSelect,
   AdminListToolbar,
+  listButtonTouchClassName,
 } from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useProductListTable } from './useProductListTable';
@@ -53,7 +54,18 @@ export function ProductListTable() {
         onClearNarrowing={list.clearSearchAndFilter}
         pageNumber={list.pageNumber}
         onFirstPage={list.goFirst}
-        emptyDescription="오른쪽 위 '서비스 추가'로 첫 서비스를 등록해 보세요."
+        emptyAction={
+          <Button
+            as={Link}
+            href="/products/new"
+            variant="contained"
+            color="primary"
+            size="sm"
+            className={listButtonTouchClassName}
+          >
+            서비스 추가
+          </Button>
+        }
       >
         <table className="w-full table-fixed border-collapse" aria-label="서비스 목록">
           <thead>

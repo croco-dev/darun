@@ -86,7 +86,7 @@ it('편집자가 확인한 이전 이름을 등록하고 검색 문서 갱신 �
   );
 
   await screen.findByText('옛 이름');
-  fireEvent.click(screen.getByRole('button', { name: '이전 이름 편집' }));
+  fireEvent.click(screen.getByRole('button', { name: '이전 이름 수정' }));
   await screen.findByRole('textbox', { name: '이전 이름 1' });
   fireEvent.click(screen.getByRole('button', { name: '이전 이름 추가' }));
   fireEvent.change(screen.getByRole('textbox', { name: '이전 이름 2' }), {
@@ -134,7 +134,7 @@ it('현재 이름을 이전 이름으로 저장하지 않는다', async () => {
   );
 
   await screen.findByText('등록된 이전 이름이 없습니다.');
-  fireEvent.click(screen.getByRole('button', { name: '이전 이름 편집' }));
+  fireEvent.click(screen.getByRole('button', { name: '이전 이름 수정' }));
   await screen.findByRole('button', { name: '이전 이름 추가' });
   await waitFor(() => expect(screen.getByRole('button', { name: '이전 이름 추가' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: '이전 이름 추가' }));

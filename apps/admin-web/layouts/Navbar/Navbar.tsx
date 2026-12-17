@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   CheckCircle2,
+  Compass,
   Home,
   Layers,
   Newspaper,
@@ -35,7 +36,7 @@ export const navGroups: ReadonlyArray<{ label: string | null; items: readonly Na
       { link: '/categories', label: '카테고리', icon: Layers },
       { link: '/magazines', label: '매거진', icon: Newspaper },
       { link: '/visual-guides', label: '화면 자료집', icon: BookOpen },
-      { link: '/home-goals', label: '홈 목적별 자료', icon: Home },
+      { link: '/home-goals', label: '홈 목적별 자료', icon: Compass },
     ],
   },
   {

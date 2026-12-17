@@ -60,7 +60,7 @@ describe('대안 서비스 편집 취소', () => {
   it('저장하는 동안에는 ESC로 modal이 닫히지 않는다', () => {
     mockProduct();
     render(<ProductDetailAlternativeSection slug="test-slug" />);
-    fireEvent.click(screen.getByRole('button', { name: '대안 서비스 수정/추가' }));
+    fireEvent.click(screen.getByRole('button', { name: '대안 수정' }));
 
     fireEvent.click(screen.getByRole('button', { name: '저장 시작' }));
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -82,12 +82,12 @@ describe('대안 서비스 편집 취소', () => {
     } as unknown as ReturnType<typeof useQuery>);
     render(<ProductDetailAlternativeSection slug="test-slug" />);
 
-    fireEvent.click(screen.getByRole('button', { name: '대안 서비스 수정/추가' }));
+    fireEvent.click(screen.getByRole('button', { name: '대안 수정' }));
     fireEvent.click(screen.getByRole('button', { name: '쿠팡 제거' }));
     expect(screen.getByText('쿠팡 제거 예정')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '대안 서비스 수정/추가' }));
+    fireEvent.click(screen.getByRole('button', { name: '대안 수정' }));
     expect(screen.getByText('쿠팡 연결됨')).toBeTruthy();
   });
 });

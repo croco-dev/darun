@@ -40,7 +40,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
       <div>
         <AdminSectionHeader
           className={detailSectionHeaderClassName}
-          title="다른 서비스(대안)"
+          title="대안"
           rightSide={
             <Button
               type="button"
@@ -50,7 +50,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
               color="secondary"
               size="sm"
             >
-              <span className="whitespace-nowrap">대안 서비스 수정/추가</span>
+              <span className="whitespace-nowrap">대안 수정</span>
             </Button>
           }
         />
@@ -115,7 +115,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
           // Reopening mid-save would start a fresh editor from the pre-save list and could overwrite the save.
           if (!isSavingAlternatives) closeEditModal();
         }}
-        title="다른 서비스(대안) 관리"
+        title="대안 수정"
       >
         {isEditModalOpened && (
           <EditAlternativeProducts
