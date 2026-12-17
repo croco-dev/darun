@@ -1,3 +1,4 @@
+'use client';
 import { useNavigate, usePathname, useSearchParams } from '@darun/utils-router';
 import { useMemo, useState } from 'react';
 import { routing } from '../../i18n/routing';
