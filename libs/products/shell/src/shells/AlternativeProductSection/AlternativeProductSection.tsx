@@ -3,22 +3,66 @@
 import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
+import { Suspense, useState } from 'react';
 import { ProductAlternativeList } from '../../components/ProductAlternativeList';
 import { useProductAlternativeList } from '../../components/ProductAlternativeList/useProductAlternativeList';
+import { MigrationAlternatives } from './MigrationAlternatives';
 
 type AlternativeProductSectionProps = {
   slug: string;
   alternativeSnapshot?: string;
+  migrationView?: boolean;
 };
 
-export const AlternativeProductSection = ({ slug, alternativeSnapshot }: AlternativeProductSectionProps) => {
+export const AlternativeProductSection = ({
+  slug,
+  alternativeSnapshot,
+  migrationView = false,
+}: AlternativeProductSectionProps) => {
   const t = useTranslations('Alternative');
-  const { alternatives, locale, comparableIds, comparisonUnavailable } = useProductAlternativeList({
+  const [showMigration, setShowMigration] = useState(migrationView);
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant={showMigration ? 'shadow' : 'contained'}
+          color={showMigration ? 'secondary' : 'primary'}
+          aria-pressed={!showMigration}
+          onClick={() => setShowMigration(false)}
+        >
+          {t('section.title')}
+        </Button>
+        <Button
+          type="button"
+          variant={showMigration ? 'contained' : 'shadow'}
+          color={showMigration ? 'primary' : 'secondary'}
+          aria-pressed={showMigration}
+          onClick={() => setShowMigration(true)}
+        >
+          {t('migration.title')}
+        </Button>
+      </div>
+      {showMigration ? (
+        <MigrationAlternatives key={slug} slug={slug} />
+      ) : (
+        <Suspense fallback={<output>{t('migration.loading')}</output>}>
+          <RecommendedAlternatives slug={slug} alternativeSnapshot={alternativeSnapshot} />
+        </Suspense>
+      )}
+    </div>
+  );
+};
+
+function RecommendedAlternatives({ slug, alternativeSnapshot }: AlternativeProductSectionProps) {
+  const t = useTranslations('Alternative');
+  const result = useProductAlternativeList({
     slug,
     alternativeSnapshot,
   });
 
-  if (!alternatives?.length) {
+  const { alternatives, locale, comparisonUnavailable, failure } = result;
+  if (!failure && !alternatives?.length) {
     return (
       <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
         <div data-testid="alt-empty">
@@ -39,16 +83,10 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
 
   return (
     <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
-      <ProductAlternativeList.ViewComponent
-        slug={slug}
-        alternatives={alternatives}
-        locale={locale}
-        comparableIds={comparableIds}
-        comparisonUnavailable={comparisonUnavailable}
-      />
+      <ProductAlternativeList.ViewComponent {...result} />
       {comparisonUnavailable && (
         <output className="block text-sm text-muted-foreground">{t('list.comparisonUnavailable')}</output>
       )}
     </section>
   );
-};
+}

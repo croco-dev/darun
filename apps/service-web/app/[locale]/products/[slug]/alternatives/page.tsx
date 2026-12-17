@@ -1,4 +1,5 @@
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { ProductAlternativePage } from '@darun/pages-shell';
 import { serializeAlternativeDetails } from '@darun/products-shell';
 import { notFound } from '@darun/utils-router';
@@ -11,7 +12,7 @@ import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../..
 import { getClient } from '../../../../getServerClient';
 
 const productQuery = gql`
-  query ProductBySlugOnProductAlternativePageMetadata($slug: String!, $locale: String!) {
+  query ProductBySlugOnProductAlternativePageMetadata($slug: String!, $locale: String!, $migrationView: Boolean!) {
     productBySlug(slug: $slug, locale: $locale) {
       name
       summary
@@ -19,7 +20,7 @@ const productQuery = gql`
       tags {
         name
       }
-      alternativeDetails {
+      alternativeDetails @skip(if: $migrationView) {
         reason
         difference
         product {
@@ -36,36 +37,50 @@ type ProductQueryData = {
     summary?: string;
     logoUrl?: string;
     tags: { name: string }[];
-    alternativeDetails: { product: { id: string }; reason: string | null; difference: string | null }[];
+    alternativeDetails?: { product: { id: string }; reason: string | null; difference: string | null }[];
   };
 };
 
 type Props = {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams?: Promise<{ view?: string | string[] }>;
 };
 
-const getProduct = cache(async (slug: string, locale: string) => {
-  const { data } = await getClient().query<ProductQueryData>({
-    query: productQuery,
-    variables: { slug, locale },
-    fetchPolicy: 'no-cache',
-    context: { fetchOptions: { cache: 'no-store' } },
-  });
-  return data;
+const getProduct = cache(async (slug: string, locale: string, migrationView: boolean) => {
+  const read = (skipRecommendations: boolean) =>
+    getClient().query<ProductQueryData>({
+      query: productQuery,
+      variables: { slug, locale, migrationView: skipRecommendations },
+      fetchPolicy: 'no-cache',
+      context: { fetchOptions: { cache: 'no-store' } },
+    });
+  try {
+    return (await read(migrationView)).data;
+  } catch (error) {
+    if (
+      migrationView ||
+      !CombinedGraphQLErrors.is(error) ||
+      !error.errors.every(({ path }) => path?.[0] === 'productBySlug' && path[1] === 'alternativeDetails')
+    )
+      throw error;
+    // A non-null recommendation failure also nulls the parent product. Read its metadata independently.
+    return (await read(true)).data;
+  }
 });
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
 
-  const data = await getProduct(resolvedParams.slug, currentLocale);
+  const migrationView = (await searchParams)?.view === 'migration';
+  const data = await getProduct(resolvedParams.slug, currentLocale, migrationView);
 
   if (!data?.productBySlug?.name) {
     return notFound();
   }
 
   const { name, summary, logoUrl } = data.productBySlug;
-  const hasAlternatives = data.productBySlug.alternativeDetails.length > 0;
+  const empty = data.productBySlug.alternativeDetails?.length === 0;
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
   const pageTitle =
@@ -87,7 +102,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: pageTitle,
     description,
     alternates,
-    robots: hasAlternatives ? undefined : NO_INDEX_ROBOTS,
+    robots: migrationView || empty ? NO_INDEX_ROBOTS : undefined,
     openGraph: {
       title: pageTitle,
       description,
@@ -122,11 +137,12 @@ const createOgImageUrl = ({ name, summary, logoUrl }: { name: string; summary?: 
   return url.toString();
 };
 
-export default async function ProductAlternativePageWrapper({ params }: Props) {
+export default async function ProductAlternativePageWrapper({ params, searchParams }: Props) {
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
 
-  const data = await getProduct(resolvedParams.slug, currentLocale);
+  const migrationView = (await searchParams)?.view === 'migration';
+  const data = await getProduct(resolvedParams.slug, currentLocale, migrationView);
 
   if (!data?.productBySlug?.name) {
     notFound();
@@ -165,7 +181,10 @@ export default async function ProductAlternativePageWrapper({ params }: Props) {
       <ProductAlternativePage
         params={resolvedParams}
         productName={productName}
-        alternativeSnapshot={serializeAlternativeDetails(data.productBySlug.alternativeDetails)}
+        migrationView={migrationView}
+        alternativeSnapshot={
+          data.productBySlug.alternativeDetails && serializeAlternativeDetails(data.productBySlug.alternativeDetails)
+        }
       />
     </>
   );

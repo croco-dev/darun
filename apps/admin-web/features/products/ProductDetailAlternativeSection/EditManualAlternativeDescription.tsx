@@ -31,6 +31,16 @@ gql`
         differenceKo
         reasonEn
         differenceEn
+        migration {
+          exportFormat
+          importFormat
+          omissions
+          exportFormatEn
+          importFormatEn
+          omissionsEn
+          sourceUrl
+          checkedOn
+        }
       }
     }
   }
@@ -64,22 +74,65 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
   const current = draft ?? description;
   const [saveError, setSaveError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [englishConfirmed, setEnglishConfirmed] = useState(false);
+  const original = description?.migration;
+  const edited = current?.migration;
+  const needsConfirmation = Boolean(
+    original &&
+    edited &&
+    [edited.exportFormatEn, edited.importFormatEn, edited.omissionsEn].some(value => value?.trim()) &&
+    (['exportFormat', 'importFormat', 'omissions', 'sourceUrl', 'checkedOn'] as const).some(
+      key => original[key] !== edited[key]
+    )
+  );
   const saving = useRef(false);
   const close = () => {
     if (!saving.current) onClose();
   };
 
   async function save() {
-    if (!current || saving.current) return;
+    if (!current || saving.current || (needsConfirmation && !englishConfirmed)) return;
     saving.current = true;
     setPending(true);
     setSaveError(undefined);
     try {
       const { id, version, reasonKo, differenceKo, reasonEn, differenceEn } = current;
+      const details = current.migration;
+      const migration =
+        details &&
+        [
+          details.exportFormat,
+          details.importFormat,
+          details.omissions,
+          details.sourceUrl,
+          details.checkedOn,
+          details.exportFormatEn,
+          details.importFormatEn,
+          details.omissionsEn,
+        ].some(value => value?.trim())
+          ? {
+              exportFormat: details.exportFormat,
+              importFormat: details.importFormat,
+              omissions: details.omissions,
+              exportFormatEn: details.exportFormatEn,
+              importFormatEn: details.importFormatEn,
+              omissionsEn: details.omissionsEn,
+              sourceUrl: details.sourceUrl,
+              checkedOn: details.checkedOn,
+            }
+          : null;
       const result = await updateDescription({
         variables: {
           slug,
-          input: { relationId: id, expectedVersion: version, reasonKo, differenceKo, reasonEn, differenceEn },
+          input: {
+            relationId: id,
+            expectedVersion: version,
+            reasonKo,
+            differenceKo,
+            reasonEn,
+            differenceEn,
+            migration,
+          },
         },
       });
       if (result.data?.updateManualAlternativeDescription !== true) throw new Error('Missing save confirmation');
@@ -135,6 +188,66 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
               </AdminField>
             ))}
           </div>
+          <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={pending}>
+            <legend className="mb-2 font-semibold">데이터 이전 대상: {alternative.name}</legend>
+            <p className="text-sm text-dark-700 sm:col-span-2">
+              공식 자료로 확인한 내용만 입력하세요. 한국어 세 항목과 주소, 확인일은 필수입니다. 영어는 세 항목을 함께
+              입력하세요. 모든 칸을 비우면 이전 정보가 삭제됩니다.
+            </p>
+            {(
+              [
+                ['exportFormat', '내보내기 형식', 'text'],
+                ['exportFormatEn', '내보내기 형식 (영어)', 'text'],
+                ['importFormat', '가져오기 형식', 'text'],
+                ['importFormatEn', '가져오기 형식 (영어)', 'text'],
+                ['omissions', '빠지는 데이터', 'text'],
+                ['omissionsEn', '빠지는 데이터 (영어)', 'text'],
+                ['sourceUrl', '공식 자료 주소 (HTTPS)', 'url'],
+                ['checkedOn', '확인일 (한국 기준 오늘까지)', 'date'],
+              ] as const
+            ).map(([name, label, type]) => (
+              <label key={name} className="flex min-w-0 flex-col gap-1 text-sm">
+                {label}
+                <input
+                  className="min-w-0 rounded-lg border border-dark-300 px-3 py-2"
+                  type={type}
+                  name={name}
+                  value={current.migration?.[name] ?? ''}
+                  onChange={event => {
+                    setEnglishConfirmed(false);
+                    setDraft({
+                      ...current,
+                      migration: {
+                        ...(current.migration ?? {
+                          exportFormat: '',
+                          importFormat: '',
+                          omissions: '',
+                          exportFormatEn: null,
+                          importFormatEn: null,
+                          omissionsEn: null,
+                          sourceUrl: '',
+                          checkedOn: '',
+                        }),
+                        [name]: event.target.value,
+                      },
+                    });
+                  }}
+                />
+              </label>
+            ))}
+            {needsConfirmation && (
+              <label className="flex items-start gap-2 text-sm sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={englishConfirmed}
+                  onChange={event => setEnglishConfirmed(event.target.checked)}
+                />
+                <span>
+                  변경한 이전 정보와 영어 내용이 일치하는지 확인했습니다. 확인하지 못했다면 영어 세 항목을 비워 주세요.
+                </span>
+              </label>
+            )}
+          </fieldset>
           {saveError && (
             <p role="alert" className="text-sm text-cherry-700">
               {saveError}
@@ -144,7 +257,12 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
             <Button type="button" variant="contained" color="secondary" disabled={pending} onClick={close}>
               취소
             </Button>
-            <Button type="submit" variant="contained" color="primary" disabled={pending}>
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              disabled={pending || (needsConfirmation && !englishConfirmed)}
+            >
               {pending ? '저장 중...' : '설명 저장'}
             </Button>
           </AdminActions>

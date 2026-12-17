@@ -292,6 +292,27 @@
     "more": {
       "pageTitle": "Alternatives to {name}"
     },
+    "migration": {
+      "title": "Shared alternatives and data migration",
+      "search": "Search for another service you use",
+      "submit": "Search",
+      "remove": "Remove {name}",
+      "single": "Editor picks for {name}",
+      "common": "Alternatives to both {first} and {second}",
+      "empty": "No editor picks yet.",
+      "none": "No shared alternatives for these services.",
+      "noResults": "No other services found.",
+      "loading": "Loading…",
+      "error": "Could not load this information.",
+      "retry": "Try again",
+      "unknown": "Data migration unverified",
+      "noReason": "No reason provided",
+      "exportFormat": "Export",
+      "importFormat": "Import",
+      "omissions": "Data left out",
+      "source": "Official documentation",
+      "checked": "Checked {date}"
+    },
     "list": {
       "reason": "Why we picked it",
       "difference": "How it differs",

@@ -73,6 +73,7 @@ describe('ProductAlternativeList', () => {
           locale="ko"
           comparableIds={[mockProducts[0].id]}
           comparisonUnavailable={false}
+          failure={undefined}
         />
       );
     });
@@ -90,6 +91,7 @@ describe('ProductAlternativeList', () => {
           locale="ko"
           comparableIds={[]}
           comparisonUnavailable={false}
+          failure={undefined}
         />
       );
     });

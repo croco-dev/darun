@@ -284,6 +284,27 @@
     "more": {
       "pageTitle": "{name} 대안"
     },
+    "migration": {
+      "title": "공통 대안과 데이터 이전",
+      "search": "함께 쓰는 서비스 검색",
+      "submit": "검색",
+      "remove": "{name} 제외",
+      "single": "{name}의 수동 추천 대안",
+      "common": "{first} · {second} 공통 대안",
+      "empty": "등록된 수동 대안이 없습니다.",
+      "none": "두 서비스의 공통 대안이 없습니다.",
+      "noResults": "추가할 서비스가 없습니다.",
+      "loading": "불러오는 중…",
+      "error": "정보를 불러오지 못했습니다.",
+      "retry": "다시 시도",
+      "unknown": "데이터 이전 미확인",
+      "noReason": "추천 이유 미등록",
+      "exportFormat": "내보내기",
+      "importFormat": "가져오기",
+      "omissions": "빠지는 데이터",
+      "source": "공식 자료",
+      "checked": "{date} 확인"
+    },
     "list": {
       "reason": "고른 이유",
       "difference": "차이점",
