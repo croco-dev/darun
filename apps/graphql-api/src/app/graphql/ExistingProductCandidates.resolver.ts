@@ -85,7 +85,15 @@ function lookupUrl(value: string, context: GraphQLContext) {
   const parsed = parseProductCandidateUrl(value);
   if (!parsed || /\p{Cc}/u.test(parsed)) throw productInvalidArgs('공식 사이트 주소를 확인해 주세요.');
   const { hostname } = new URL(parsed);
-  if (!/^[a-z0-9.-]+$/.test(hostname) || isIP(hostname)) throw productInvalidArgs('공개 도메인 주소를 입력해 주세요.');
+  const labels = hostname.split('.');
+  if (
+    hostname.length > 253 ||
+    labels.length < 2 ||
+    isIP(hostname) ||
+    labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  ) {
+    throw productInvalidArgs('공개 도메인 주소를 입력해 주세요.');
+  }
   return parsed;
 }
 

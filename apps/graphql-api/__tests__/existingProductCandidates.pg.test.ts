@@ -93,6 +93,7 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     expect(over.body.singleResult.errors?.[0]?.message).toContain('4개');
     expect((await operation(one)).errors).toBeUndefined();
     expect((await operation(lookup('http://127.0.0.1'))).errors).toHaveLength(1);
+    expect((await operation(lookup('http://intranet'))).errors).toHaveLength(1);
   });
 
   it('공개 공식 주소만 일치와 같은 호스트로 구분하고 제출 시 다시 대조한다', async () => {
@@ -132,6 +133,9 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
       for (const input of [
         'https://u:p@catalog.example',
         'https://localhost/',
+        'http://intranet',
+        'https://not..valid/',
+        'https://host.internal/',
         'http://[::1]/',
         `${address}/`,
         `${address}?token=private`,
