@@ -63,7 +63,7 @@ function AdminLayout({ children }: { children: ReactNode }) {
         ref={mainRef}
         id="admin-main-content"
         tabIndex={-1}
-        className="min-h-0 min-w-0 flex-1 overflow-auto motion-reduce:transition-none focus:outline-none"
+        className="relative min-h-0 min-w-0 flex-1 overflow-auto motion-reduce:transition-none focus:outline-none"
       >
         {children}
       </main>

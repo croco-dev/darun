@@ -28,7 +28,7 @@ export function ProductDetailHeaderActions({ slug }: SlugProps) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-end gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           as="a"
           href={`https://darun.io/ko/products/${encodeURIComponent(slug)}`}
@@ -44,7 +44,7 @@ export function ProductDetailHeaderActions({ slug }: SlugProps) {
         </Button>
         {logoOnly && (
           <Button as="a" href="#product-edit-description" variant="text" color="secondary" size="sm">
-            이름·요약 수정본
+            이름·요약 수정
           </Button>
         )}
         <Button

@@ -232,7 +232,7 @@ function TranslationRecoveryControls({
   const summary = freshness.loading ? (
     <Chip color="filledGray">번역 확인 중</Chip>
   ) : freshness.error ? (
-    <Chip color="danger">번역 상태 확인 실패</Chip>
+    <Chip color="warning">번역 상태를 불러오지 못함</Chip>
   ) : (
     <Chip color={outdated ? 'warning' : 'success'}>{outdated ? '영어 번역 확인 필요' : '영어 번역 최신'}</Chip>
   );
