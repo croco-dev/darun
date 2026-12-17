@@ -5,6 +5,7 @@ import {
   ProductWithFeaturesOnProductAlternativeListDocument,
 } from '@darun/provider-graphql';
 import { useLocale } from 'next-intl';
+import { useEffect } from 'react';
 import { serializeAlternativeDetails } from '../../utils/alternativeSnapshot';
 
 gql`
@@ -49,14 +50,23 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
     ? client.readQuery({ query: ProductWithFeaturesOnProductAlternativeListDocument, variables })?.productBySlug
         ?.alternativeDetails
     : undefined;
-  const changed = cachedAlternatives && serializeAlternativeDetails(cachedAlternatives) !== alternativeSnapshot;
+  const reuse = cachedAlternatives && serializeAlternativeDetails(cachedAlternatives) === alternativeSnapshot;
   const { data, error, refetch } = useSuspenseQuery(ProductWithFeaturesOnProductAlternativeListDocument, {
     errorPolicy: 'all',
     variables,
     queryKey: alternativeSnapshot,
-    fetchPolicy: !alternativeSnapshot ? 'no-cache' : changed ? 'network-only' : 'cache-first',
+    fetchPolicy: reuse ? 'cache-first' : 'no-cache',
   });
-  const alternatives = data?.productBySlug?.alternativeDetails;
+  useEffect(() => {
+    if (!reuse && alternativeSnapshot && !error && data?.productBySlug) {
+      client.writeQuery({
+        query: ProductWithFeaturesOnProductAlternativeListDocument,
+        variables: { slug, locale },
+        data,
+      });
+    }
+  }, [client, slug, locale, reuse, alternativeSnapshot, data, error]);
+  const alternatives = error ? undefined : data?.productBySlug?.alternativeDetails;
   // Only alternatives sharing a comparison criterion with this product get a compare link.
   const comparable = useQuery(ComparableProductAlternativeIdsDocument, {
     variables,

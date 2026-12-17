@@ -1,6 +1,7 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { print } from '@apollo/client/utilities';
+import { ProductWithFeaturesOnProductAlternativeListDocument } from '@darun/provider-graphql';
 import { NextIntlClientProvider } from 'next-intl';
 import React, { act, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -142,14 +143,19 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
   }
 });
 
-it('keeps migration routes available after the recommendations tab fails', async () => {
+it.each(['network', 'partial'])('keeps migration routes and cached data after a %s failure', async failure => {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
-          if (operation.operationName === featureOperation) observer.error(new Error('unavailable'));
-          else {
+          if (operation.operationName === featureOperation) {
+            if (failure === 'network') observer.error(new Error('unavailable'));
+            else {
+              observer.next({ data: { productBySlug: null }, errors: [{ message: 'unavailable' }] });
+              observer.complete();
+            }
+          } else {
             observer.next({ data: { first: { name: 'Docs', migrationAlternatives: [] } } });
             observer.complete();
           }
@@ -163,13 +169,37 @@ it('keeps migration routes available after the recommendations tab fails', async
       root.render(
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
           <ApolloProvider client={client}>
-            <AlternativeProductSection slug="docs" migrationView />
+            <AlternativeProductSection
+              slug="docs"
+              migrationView
+              alternativeSnapshot={failure === 'partial' ? '[]' : undefined}
+            />
           </ApolloProvider>
         </NextIntlClientProvider>
       )
     );
+    const cacheEntry = {
+      query: ProductWithFeaturesOnProductAlternativeListDocument,
+      variables: { slug: 'docs', locale: 'en' },
+    };
+    client.writeQuery({
+      ...cacheEntry,
+      data: {
+        productBySlug: {
+          id: 'docs',
+          alternativeDetails: [
+            {
+              product: { id: 'a', name: 'A', slug: 'a', logoUrl: '', summary: '', tags: [], features: [] },
+              reason: null,
+              difference: null,
+            },
+          ],
+        },
+      },
+    });
     await act(async () => container.querySelectorAll('button')[0].click());
     expect(container.textContent).toContain('Could not load recommendations');
+    expect(client.readQuery(cacheEntry)?.productBySlug?.id).toBe('docs');
     await act(async () => container.querySelectorAll('button')[1].click());
     expect(container.textContent).toContain('For Docs');
   } finally {
