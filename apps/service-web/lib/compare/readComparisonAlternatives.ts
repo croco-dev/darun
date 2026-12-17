@@ -1,4 +1,5 @@
 import { gql, type ApolloClient } from '@apollo/client';
+import { hasFeaturesToCompare } from '@darun/products-shell';
 
 const comparableProductAlternatives = gql`
   query ComparableProductAlternatives($slug: String!, $locale: String!) {
@@ -60,8 +61,8 @@ export async function readComparisonAlternatives(
 // A swap pairs a candidate with the column that stays; the comparison lines up registered features by name.
 export async function withFeaturesToCompare(
   candidates: Promise<ComparisonAlternative[] | null>,
-  kept: Promise<{ features: unknown[] } | null>
+  kept: Promise<{ features: readonly unknown[] } | null>
 ): Promise<ComparisonAlternative[] | null> {
   const [list, column] = await Promise.all([candidates, kept]);
-  return list?.filter(candidate => Boolean(column?.features.length || candidate.features?.length)) ?? null;
+  return list?.filter(candidate => hasFeaturesToCompare(column, candidate)) ?? null;
 }

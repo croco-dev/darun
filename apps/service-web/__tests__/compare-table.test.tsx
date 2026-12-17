@@ -82,9 +82,11 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@darun/ui-layout', () => ({
   Layout: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('@darun/products-shell', () => ({
+vi.mock('@darun/products-shell', async () => ({
   compareProductHref: (locale: string, first: string, second: string) => `/${locale}/compare/${first}/${second}`,
   getLocalizedTag: (tag: string) => tag,
+  hasFeaturesToCompare: (await import('../../../libs/products/shell/src/utils/compareProductHref'))
+    .hasFeaturesToCompare,
 }));
 
 // Inline every resolved boundary so the markup reads in the order the browser shows it.
