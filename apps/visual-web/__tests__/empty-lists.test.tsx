@@ -128,8 +128,7 @@ const moreLinks = (container: HTMLElement) =>
 
 it('leaves out the flow section and count of an app without flows', () => {
   const container = renderApp({ screenshots: [shot('a'), shot('b')], screenshotTotalCount: 2 });
-  expect(container.textContent).toContain('화면 2개');
-  expect(container.textContent).not.toContain('플로우 0개');
+  expect(container.textContent).not.toContain('플로우');
   expect(headings(container)).toEqual(['화면2']);
   expect(moreLinks(container)).toHaveLength(0);
 });

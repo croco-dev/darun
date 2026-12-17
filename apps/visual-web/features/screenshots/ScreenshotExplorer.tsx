@@ -149,6 +149,16 @@ function View(props: ScreenshotExplorerState & { resultPage?: ResultPage; restor
     props.query || platform || screenType || element || product || capturePeriod || screenLanguage
   );
   const hasFilters = Boolean(searchInput.trim()) || hasAppliedFilters;
+  const appliedConditionCount = [
+    props.query,
+    platform,
+    screenType,
+    element,
+    product,
+    capturePeriod,
+    screenLanguage,
+  ].filter(Boolean).length;
+  const onlyQueryApplied = Boolean(props.query) && appliedConditionCount === 1;
   const productName = product ? (cards.find(card => card.product.slug === product)?.product.name ?? product) : null;
   const platformOptions = availableFilterOptions(VISUAL_PLATFORM_OPTIONS, 'platform', counts, platform);
   const screenTypeOptions = availableFilterOptions(VISUAL_SCREEN_TYPE_OPTIONS, 'screenType', counts, screenType);
@@ -287,6 +297,10 @@ function View(props: ScreenshotExplorerState & { resultPage?: ResultPage; restor
       }
       resourceName="화면"
       emptyTitle="아직 공개된 화면이 없어요."
+      emptyDescription={onlyQueryApplied ? '다른 검색어로 찾아보세요.' : undefined}
+      emptyActionsReplaceReset={
+        appliedConditionCount === 1 && props.relaxations.length > 0 && searchInput.trim() === (props.query ?? '')
+      }
       emptyActions={
         <RelaxedSearchLinks
           relaxations={props.relaxations}
