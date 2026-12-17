@@ -3,6 +3,7 @@
 import type { ApolloClient } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { VisualScreenshotsOnExplorerDocument } from '@darun/provider-graphql';
+import { cn, ImageUp } from '@darun/ui';
 import { useEffect, useRef, useState } from 'react';
 import { ExplorerHeading } from '../explorer/ExplorerHeading';
 import { GalleryCard, GalleryGrid } from '../gallery/GalleryCard';
@@ -84,12 +85,33 @@ async function rankScreenshots(
   if (!signal.aborted) setMessage(resultMessage(best.length, skipped));
 }
 
+function isTextEntry(target: EventTarget | null) {
+  return (
+    (target instanceof HTMLInputElement && target.type !== 'file') ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
 export function SimilarScreenshots() {
   const client = useApolloClient();
   const current = useRef<AbortController | null>(null);
   const [results, setResults] = useState<Result[]>([]);
   const [message, setMessage] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const searchRef = useRef<(file: File) => Promise<void>>(async () => {});
   useEffect(() => () => current.current?.abort(), []);
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (isTextEntry(event.target)) return;
+      const file = [...(event.clipboardData?.files ?? [])].find(item => item.type.startsWith('image/'));
+      if (!file) return;
+      event.preventDefault();
+      void searchRef.current(file);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, []);
 
   async function search(file: File) {
     current.current?.abort();
@@ -118,6 +140,9 @@ export function SimilarScreenshots() {
       }
     }
   }
+  useEffect(() => {
+    searchRef.current = search;
+  });
 
   return (
     <div className="space-y-5">
@@ -125,11 +150,37 @@ export function SimilarScreenshots() {
         title="이미지로 비슷한 화면 찾기"
         description="공개 화면과 배치를 비교해 최대 12개를 보여드려요. 선택한 이미지는 이 기기에서만 사용해요."
       />
-      <label className="inline-flex min-h-12 cursor-pointer items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
-        <span>이미지 선택</span>
+      <label
+        onDragOver={event => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => {
+          event.preventDefault();
+          setDragging(false);
+          const file = event.dataTransfer.files[0];
+          if (file) void search(file);
+        }}
+        className={cn(
+          'flex min-h-56 cursor-pointer flex-col items-center justify-center gap-3 rounded-card border-2 border-dashed px-6 py-10 text-center focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
+          dragging ? 'border-foreground bg-muted' : 'border-border hover:border-border-strong'
+        )}
+      >
+        <ImageUp size={28} className="text-muted-foreground" aria-hidden="true" />
+        <span className="text-base font-semibold text-foreground [word-break:keep-all]">
+          이미지를 끌어 놓거나 붙여 넣으세요
+        </span>
+        <span className="inline-flex min-h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground">
+          이미지 선택
+        </span>
+        <span id="formats" className="text-xs text-muted-foreground">
+          JPG, PNG, WebP · 최대 10MB
+        </span>
         <input
           type="file"
           className="sr-only"
+          aria-label="이미지 선택"
           accept={formats.join(',')}
           aria-describedby="formats"
           onChange={event => {
@@ -139,9 +190,6 @@ export function SimilarScreenshots() {
           }}
         />
       </label>
-      <span id="formats" className="ml-3 text-xs text-muted-foreground">
-        JPG, PNG, WebP · 최대 10MB
-      </span>
       <output className="block text-sm">{message}</output>
       {results.length > 0 && (
         <GalleryGrid>

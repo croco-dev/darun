@@ -76,11 +76,6 @@ const View = (props: AppDetailState & { slug: string }) => {
           <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight text-foreground [overflow-wrap:anywhere] [word-break:keep-all] md:text-2xl">
             {detail.name}
           </h1>
-          {relatedStatus === 'loaded' && (
-            <p className="text-xs text-muted-foreground tabular-nums">
-              화면 {detail.screenshotTotalCount}개{detail.flowTotalCount > 0 && ` · 플로우 ${detail.flowTotalCount}개`}
-            </p>
-          )}
           {detail.summary.trim().length > 0 && (
             <p className="max-w-2xl text-sm text-muted-foreground break-words [word-break:keep-all]">
               {detail.summary}
@@ -157,7 +152,7 @@ const View = (props: AppDetailState & { slug: string }) => {
       {detail.description !== null && detail.description.trim().length > 0 && (
         <details className="border-t border-border">
           <summary className="cursor-pointer py-4 text-sm font-semibold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
-            앱 정보
+            앱 설명
           </summary>
           <div className="pb-4">
             <AppDescription description={detail.description} />

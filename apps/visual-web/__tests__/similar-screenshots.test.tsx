@@ -90,3 +90,46 @@ it('recovers from invalid input, ranks across pages and drops withdrawn results 
   expect(screen.queryByText('App second')).toBeNull();
   client.stop();
 });
+
+it('searches with an image pasted on the page but leaves a paste into a text field alone', async () => {
+  const fetchImage = vi.fn();
+  vi.stubGlobal('fetch', fetchImage);
+  const client = new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() });
+  render(
+    <ApolloProvider client={client}>
+      <input aria-label="검색어" />
+      <SimilarScreenshots />
+    </ApolloProvider>
+  );
+  const pasteImage = (target: EventTarget) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files: [new File(['x'], 'shot.gif', { type: 'image/gif' })] },
+    });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const intoField = pasteImage(screen.getByLabelText('검색어'));
+  expect(intoField.defaultPrevented).toBe(false);
+  expect(screen.queryByText(/10MB 이하/)).toBeNull();
+  const intoFilePicker = pasteImage(screen.getByLabelText('이미지 선택'));
+  expect(intoFilePicker.defaultPrevented).toBe(true);
+  const onPage = pasteImage(document.body);
+  expect(onPage.defaultPrevented).toBe(true);
+  await screen.findByText(/10MB 이하/);
+  client.stop();
+});
+
+it('searches with an image dropped on the drop area', async () => {
+  const client = new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() });
+  render(
+    <ApolloProvider client={client}>
+      <SimilarScreenshots />
+    </ApolloProvider>
+  );
+  fireEvent.drop(screen.getByLabelText('이미지 선택').closest('label') ?? document.body, {
+    dataTransfer: { files: [new File(['x'], 'shot.gif', { type: 'image/gif' })] },
+  });
+  await screen.findByText(/10MB 이하/);
+  client.stop();
+});

@@ -30,7 +30,7 @@ describe('앱 상세의 설명', () => {
     const container = document.createElement('div');
     container.innerHTML = renderToStaticMarkup(<AppDetail slug="sdk-app" />);
     const info = container.querySelector('details');
-    expect(info?.querySelector('summary')?.textContent).toBe('앱 정보');
+    expect(info?.querySelector('summary')?.textContent).toBe('앱 설명');
     expect(info?.querySelector('p')?.textContent).toBe(
       'SDK는 Promise<T>와 Array<string>를 지원합니다.\n<사용자명>: 5 < 3 그리고 a > b'
     );

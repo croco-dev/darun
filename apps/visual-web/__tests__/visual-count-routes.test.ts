@@ -70,6 +70,9 @@ describe('cached count routes', () => {
         visualFlows: { totalCount: 0 },
         visualScreenshotComparisonIndex: { nodes: [{ id: 'comparison' }] },
         visualGuides: { nodes: [] },
+        deleteConfirmation: { nodes: [] },
+        permissionRationale: { nodes: [{ id: 'example' }] },
+        retryAfterFailure: { nodes: [] },
       },
     });
 
@@ -79,6 +82,23 @@ describe('cached count routes', () => {
     expect(response.headers.get('Cache-Control')).toBe('public, s-maxage=500, stale-while-revalidate=60');
     expect(await response.json()).toEqual({ emptyTabs: ['/flows', '/guides'] });
     expect(query).toHaveBeenCalledWith(expect.objectContaining({ query: VisualNavAvailabilityDocument }));
+  });
+
+  it('hides the writing examples tab only when no intent has an example', async () => {
+    query.mockResolvedValue({
+      data: {
+        visualFlows: { totalCount: 1 },
+        visualScreenshotComparisonIndex: { nodes: [{ id: 'comparison' }] },
+        visualGuides: { nodes: [{ slug: 'guide' }] },
+        deleteConfirmation: { nodes: [] },
+        permissionRationale: { nodes: [] },
+        retryAfterFailure: { nodes: [] },
+      },
+    });
+
+    const response = await getNavAvailability();
+
+    expect(await response.json()).toEqual({ emptyTabs: ['/writing-examples'] });
   });
 
   it('reads under a new cache key once the ten-minute window passes', async () => {

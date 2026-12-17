@@ -34,6 +34,8 @@ export function ExplorerShell({
   emptyTitle,
   resultsControls,
   emptyActions,
+  emptyDescription = '검색어를 바꾸거나 필터를 줄여 보세요.',
+  emptyActionsReplaceReset = false,
   filterError,
   children,
 }: {
@@ -49,6 +51,10 @@ export function ExplorerShell({
   emptyTitle: string;
   resultsControls?: ReactNode;
   emptyActions?: ReactNode;
+  /** Shown under the no-match title when a search or filter is applied. */
+  emptyDescription?: string;
+  /** The empty actions already undo every applied condition, so the reset button would repeat them. */
+  emptyActionsReplaceReset?: boolean;
   filterError?: string;
   children?: ReactNode;
 }) {
@@ -113,14 +119,14 @@ export function ExplorerShell({
       <EmptyState
         icon={<Search size={22} />}
         title={state.hasAppliedFilters ? '조건에 맞는 결과가 없어요.' : emptyTitle}
-        description={state.hasAppliedFilters ? '검색어를 바꾸거나 필터를 줄여 보세요.' : undefined}
+        description={state.hasAppliedFilters ? emptyDescription : undefined}
         titleAs="p"
         className="rounded-2xl bg-muted"
         action={
           emptyActions || state.hasFilters || backToFirstPage ? (
             <div className="flex flex-col items-center gap-3">
               {emptyActions}
-              {state.hasFilters ? (
+              {emptyActionsReplaceReset ? null : state.hasFilters ? (
                 <Button
                   type="button"
                   variant="shadow"
