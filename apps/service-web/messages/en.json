@@ -170,7 +170,7 @@
       "exact": "Exact URL match",
       "domain": "Different URL on the same domain",
       "missing": "No public service matches this URL. If it’s an official site, let our editors know.",
-      "home": "No public service matches this URL. To suggest a service, enter a short public homepage URL without query parameters or personal information.",
+      "home": "No public service matches this URL. To suggest a service, enter a public domain URL without a trailing slash in the path or query parameters.",
       "send": "Suggest this URL",
       "sending": "Sending…",
       "sent": "Thanks! An editor will review your suggestion.",

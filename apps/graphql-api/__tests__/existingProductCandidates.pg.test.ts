@@ -105,7 +105,20 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
         matches: expected.matches.map(item => ({ ...item, exact: false })),
         canSuggest: false,
       });
-      for (const input of ['https://u:p@catalog.example', 'https://localhost/', `${address}?token=private`]) {
+      expect((await operation(lookup(`${address}/`))).data?.productsByOfficialUrl).toMatchObject({
+        matches: [
+          { slug: 'desk', exact: false },
+          { slug: 'maps', exact: false },
+        ],
+        canSuggest: false,
+      });
+      for (const input of [
+        'https://u:p@catalog.example',
+        'https://localhost/',
+        'http://[::1]/',
+        `${address}/`,
+        `${address}?token=private`,
+      ]) {
         expect((await operation(suggest(input))).errors).toHaveLength(1);
       }
       expect(await db`select url from official_url_suggestions`).toEqual([]);
@@ -118,10 +131,27 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
     try {
       const url = 'https://new.example/Plan';
-      const results = await Promise.all([
-        operation(suggest(url)),
-        operation(suggest('https://NEW.example:443/Plan#here'), false, '192.0.2.11'),
-      ]);
+      const pending: Promise<{ data?: Record<string, unknown> | null }>[] = [];
+      try {
+        await db.begin(async tx => {
+          await tx`lock table official_url_suggestions in share mode`;
+          pending.push(
+            operation(suggest(url)),
+            operation(suggest('https://NEW.example:443/Plan#here'), false, '192.0.2.11')
+          );
+          await vi.waitFor(
+            async () => {
+              const [row] = await db`select count(distinct pid)::int as waiting from pg_locks
+              where relation = 'official_url_suggestions'::regclass and mode = 'RowExclusiveLock' and not granted`;
+              expect(row.waiting).toBe(2);
+            },
+            { timeout: 3000 }
+          );
+        });
+      } finally {
+        await Promise.allSettled(pending);
+      }
+      const results = await Promise.all(pending);
       for (const result of results) expect(result.data?.suggestOfficialUrl).toEqual({ matches: [], canSuggest: true });
       expect(await db`select url from official_url_suggestions`).toEqual([{ url }]);
       expect(await db`select id from product_research_jobs`).toEqual([]);

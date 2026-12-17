@@ -143,8 +143,10 @@ export class PostgresqlExistingProductCandidates {
   async lookupOfficialUrl(input: string, senderHash?: string) {
     const url = comparableUrl(input);
     if (!url) throw productInvalidArgs('공식 사이트 주소를 확인해 주세요.');
-    const { hostname, search } = new URL(url);
-    const canSuggest = !search && url.length <= 255 && normalizeResearchRequestUrl(url).ok;
+    const { hostname } = new URL(url);
+    const research = normalizeResearchRequestUrl(url);
+    const canSuggest =
+      research.ok && research.url === url && !isIP(hostname.replace(/^\[|\]$/g, '')) && !hostname.endsWith('.');
     return this.db.transaction(async tx => {
       const deadline = performance.now() + lookupBudgetMs;
       const exact = new Map<string, string>();
