@@ -241,6 +241,14 @@ Compose는 `INFRA_ENV=local` API에만 로컬 커서 키 기본값을 제공합�
 
 배포 순서는 `0076_search_candidates` 적용 → GraphQL API → 관리자 웹입니다. 격리 로컬 `darun_search_candidates` DB의 주소를 `SEARCH_CANDIDATES_TEST_DATABASE_URL`로 지정하고 `pnpm --filter graphql-api exec vitest run __tests__/searchCandidates.pg.test.ts`로 권한과 저장·재분류를 검증합니다.
 
+### 공식 주소 검색과 제보
+
+검색창에 `https://` 또는 `http://`로 시작하는 주소를 넣거나 검색 결과가 없을 때 공식 주소를 확인합니다. 공개 서비스의 공식 링크만 대조하며, 같은 도메인의 다른 주소는 구분해 표시합니다. 링크 역할이 없는 기존 자료는 편집자가 공식 링크로 지정해야 검색됩니다.
+
+일치하는 주소가 없으면 검색 매개변수가 없는 공개 홈페이지 주소를 제보할 수 있습니다. 같은 주소의 미처리 제보는 한 건으로 남습니다. 관리자는 `/products/new`에서 **독자가 제보한 주소 보기**를 열어 기존 서비스와 대조하고, 필요한 경우 **조사 요청**을 누릅니다. **검토 완료**는 조사나 발행 없이 제보를 삭제합니다.
+
+DB 마이그레이션 → API → 웹 순으로 적용합니다. 격리 로컬 `darun_product_candidates` DB의 주소를 `PRODUCT_CANDIDATES_TEST_DATABASE_URL`로 지정하고 `pnpm --filter graphql-api exec vitest run __tests__/existingProductCandidates.pg.test.ts`로 공개 범위와 동시 제보를 확인합니다.
+
 ## 로컬 MongoDB Search
 
 실제 `$search`를 실행하려면 기본 Compose 파일에 검색용 설정을 함께 적용합니다.

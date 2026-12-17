@@ -1,10 +1,14 @@
 import { companies } from '@darun/companies-datasource';
+import { productInvalidArgs } from '@darun/products-domain';
+import { normalizeResearchRequestUrl } from '@darun/products-domain/research';
 import { databaseReadFailed, Drizzle, DrizzleToken } from '@darun/provider-database';
-import { sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { isIP } from 'node:net';
 import { productLinks } from '../../../../libs/products/datasource/src/entities/ProductLinksSchema';
 import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
+import { publicProduct } from '../../../../libs/products/datasource/src/repositories/publicProduct';
+import { officialUrlSuggestions as suggestions } from './SearchCandidatesSchema';
 
 const candidateLimit = 10;
 const linksPerCandidate = 5;
@@ -53,13 +57,20 @@ function catalogHostnameFilter(hostname: string) {
   return sql`where host.value is null or host.value = ${hostname} or host.value ~ '[^a-z0-9.-]'`;
 }
 
+function catalogLinks(hostname: string) {
+  const linkHostname = sql`lower(substring(btrim(l.link) from '^[Hh][Tt][Tt][Pp][Ss]?://([^:/?#]+)') collate "C")`;
+  return sql`(
+    select l.* from ${productLinks} l
+    cross join lateral (select ${linkHostname} as value) host
+    ${catalogHostnameFilter(hostname)}
+  ) l`;
+}
+
 async function matchingCatalogLinks(db: QueryExecutor, name: string | null, officialUrl: string, deadline: number) {
   const hostname = new URL(officialUrl).hostname;
   const target = comparableUrl(officialUrl);
   if (!target) return [];
   const byName = candidateNameMatches(name);
-  const linkHostname = sql`lower(substring(btrim(l.link) from '^[Hh][Tt][Tt][Pp][Ss]?://([^:/?#]+)') collate "C")`;
-  const hostFilter = catalogHostnameFilter(hostname);
 
   const hits = new Map<string, string>();
   let boundary: CatalogLink | undefined;
@@ -71,12 +82,7 @@ async function matchingCatalogLinks(db: QueryExecutor, name: string | null, offi
     const links = await db.execute<CatalogLink>(sql`
       select p.id, l.id as "linkId", l.link, ${byName} as "byName"
       from ${products} p
-      join (
-        select l.*
-        from ${productLinks} l
-        cross join lateral (select ${linkHostname} as value) host
-        ${hostFilter}
-      ) l on l.product_id = p.id
+      join ${catalogLinks(hostname)} on l.product_id = p.id
       ${after}
       order by "byName" desc, p.id desc, l.id desc
       limit ${linkBatchSize}
@@ -133,6 +139,77 @@ async function readCandidates(
 @Service()
 export class PostgresqlExistingProductCandidates {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
+
+  async lookupOfficialUrl(input: string, senderHash?: string) {
+    const url = comparableUrl(input);
+    if (!url) throw productInvalidArgs('공식 사이트 주소를 확인해 주세요.');
+    const { hostname, search } = new URL(url);
+    const canSuggest = !search && url.length <= 255 && normalizeResearchRequestUrl(url).ok;
+    return this.db.transaction(async tx => {
+      const deadline = performance.now() + lookupBudgetMs;
+      const exact = new Map<string, string>();
+      const related = new Map<string, string>();
+      let after: string | undefined;
+      do {
+        await applyRemainingLookupTime(tx, deadline);
+        const rows: { id: string; slug: string; name: string; link: string }[] = await tx.execute(sql`
+          select l.id, ${products.slug}, ${products.name}, l.link
+          from ${products} join ${catalogLinks(hostname)} on l.product_id = ${products.id}
+          where ${publicProduct} and l.role = 'official' ${after ? sql`and l.id > ${after}` : sql``}
+          order by l.id limit ${linkBatchSize}
+        `);
+        for (const row of rows) {
+          const link = comparableUrl(row.link);
+          if (link === url) {
+            exact.set(row.slug, row.name);
+            related.delete(row.slug);
+          } else if (
+            link &&
+            !exact.has(row.slug) &&
+            related.size < candidateLimit &&
+            new URL(link).hostname === hostname
+          ) {
+            related.set(row.slug, row.name);
+          }
+          if (exact.size === candidateLimit) break;
+        }
+        after = rows.length === linkBatchSize ? rows[rows.length - 1].id : undefined;
+      } while (after && exact.size < candidateLimit);
+      const matches = Array.from(exact, ([slug, name]) => ({ slug, name, exact: true }));
+      for (const [slug, name] of related) matches.push({ slug, name, exact: false });
+      if (exact.size) return { matches, canSuggest: false };
+      if (senderHash) {
+        if (!canSuggest) throw productInvalidArgs('공개 홈페이지 주소를 확인해 주세요.');
+        await applyRemainingLookupTime(tx, deadline);
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${senderHash},0))`);
+        const [recent] = await tx
+          .select({ total: count() })
+          .from(suggestions)
+          .where(
+            and(
+              eq(suggestions.senderHash, senderHash),
+              gt(suggestions.createdAt, sql`statement_timestamp() - interval '1 minute'`)
+            )
+          );
+        if (recent.total >= 10) throw productInvalidArgs('잠시 후 다시 제보해 주세요.');
+        await tx.insert(suggestions).values({ url, senderHash }).onConflictDoNothing({ target: suggestions.url });
+      }
+      return { matches, canSuggest };
+    });
+  }
+
+  pendingSuggestions() {
+    return this.db
+      .select({ id: suggestions.id, url: suggestions.url })
+      .from(suggestions)
+      .orderBy(asc(suggestions.createdAt), asc(suggestions.id))
+      .limit(20);
+  }
+
+  async finishSuggestion(id: string) {
+    await this.db.delete(suggestions).where(eq(suggestions.id, id));
+    return true;
+  }
 
   async find(name: string | null, officialUrl: string | null) {
     try {

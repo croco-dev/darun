@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { check, pgTable, text, varchar } from 'drizzle-orm/pg-core';
+import { check, index, pgTable, text, timestamp, varchar, uuid } from 'drizzle-orm/pg-core';
+
+export const officialUrlSuggestions = pgTable(
+  'official_url_suggestions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    url: varchar('url', { length: 255 }).notNull().unique(),
+    senderHash: varchar('sender_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  table => [index('official_url_sender_time').on(table.senderHash, table.createdAt)]
+);
 
 export const searchCandidateTermLimit = 200;
 export const searchCandidateProductIdLimit = 26;

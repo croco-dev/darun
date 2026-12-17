@@ -165,6 +165,7 @@ export class PostgresqlProductResearchMaterializationRepository implements Produ
         await tx.insert(productLinks).values({
           productId,
           title: `${input.name} 공식 사이트`,
+          role: 'official',
           iconUrl: input.logoUrl,
           link: input.officialUrl,
           displayLink: hostname,

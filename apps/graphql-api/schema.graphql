@@ -185,6 +185,11 @@ enum AdminMagazineStatus {
   PUBLISHED
 }
 
+type AdminOfficialUrlSuggestion {
+  id: ID!
+  url: String!
+}
+
 type AdminProductCategorySelection {
   categories: [Category!]!
   categoryIds: [ID!]!
@@ -1279,6 +1284,7 @@ type Mutation {
   discardAdminProductContentDraft(input: AdminProductContentDraftTargetInput!): Boolean!
   editMagazine(input: EditMagazineInput!, slug: String!): EditMagazinePayload!
   editProduct(input: EditProductInput!, slug: String!): EditProductPayload!
+  finishOfficialUrlSuggestion(id: ID!): Boolean!
   generateProductDescription(input: GenerateProductDescriptionInput!): GenerateProductDescriptionPayload!
   generateProductDescriptionFromEvidence(input: GenerateProductDescriptionFromEvidenceInput!): GenerateProductDescriptionPayload!
   importAdminProductContentCandidate(input: ImportAdminProductContentCandidateInput!): AdminProductContentDraft!
@@ -1334,6 +1340,7 @@ type Mutation {
   setVisualScreenshotSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   signImageUpload(input: SignImageUploadInput!): SignImageUploadPayload!
   submitMagazineQuestion(input: SubmitMagazineQuestionInput!): Boolean!
+  suggestOfficialUrl(url: String!): OfficialUrlResult!
   toggleVisualFlowSave(id: String!): ToggleVisualSavePayload!
   toggleVisualScreenshotSave(id: String!): ToggleVisualSavePayload!
   trackVisualFlowView(id: String!): TrackVisualViewPayload!
@@ -1350,6 +1357,17 @@ type Mutation {
   updateProductTags(input: UpdateProductTagsInput!, slug: String!): UpdateProductTagsPayload!
   updateScreenshotVisibleText(input: UpdateScreenshotVisibleTextInput!): AdminScreenshotVisibleText!
   upvoteProduct(slug: String!): UpvoteProductPayload!
+}
+
+type OfficialUrlMatch {
+  exact: Boolean!
+  name: String!
+  slug: String!
+}
+
+type OfficialUrlResult {
+  canSuggest: Boolean!
+  matches: [OfficialUrlMatch!]!
 }
 
 type PageInfo {
@@ -1826,6 +1844,7 @@ type Query {
     """없으면 모든 상태를 조회합니다."""
     status: AdminMagazineStatus
   ): MagazineConnection!
+  adminOfficialUrlSuggestions: [AdminOfficialUrlSuggestion!]!
   adminProductCategorySelection(slug: String!): AdminProductCategorySelection
   adminProductContentDraft(slug: String!): AdminProductContentDraftState
   adminProductContentHistory(before: String, slug: String!): AdminProductContentHistoryPage
@@ -1956,6 +1975,7 @@ type Query {
   productsByCategory(after: String, first: Int! = 24, locale: String! = "ko", slug: String!): ProductConnection!
   productsByFeatureCriterion(after: ID, criterionId: ID!, first: Int!, locale: String! = "ko"): FeatureCriterionProductPage!
   productsByFileFormat(action: FileFormatAction!, after: ID, extension: String!): FileFormatProductPage!
+  productsByOfficialUrl(url: String!): OfficialUrlResult!
   productsByTag(after: String, first: Int! = 24, locale: String! = "ko", tagId: ID!): ProductConnection!
   productsCount: Int!
   productsWithFreeExport(after: ID): FreeExportPage!

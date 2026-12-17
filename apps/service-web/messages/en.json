@@ -161,6 +161,21 @@
     "browseRanking": "View popular ranking"
   },
   "Search": {
+    "official": {
+      "title": "Find a service by its official URL",
+      "check": "Check URL",
+      "loading": "Checking the official URL…",
+      "error": "We couldn’t check this URL. Check the address and try again.",
+      "retry": "Try again",
+      "exact": "Exact URL match",
+      "domain": "Different URL on the same domain",
+      "missing": "No public service matches this URL. If it’s an official site, let our editors know.",
+      "home": "No public service matches this URL. To suggest a service, enter a short public homepage URL without query parameters or personal information.",
+      "send": "Suggest this URL",
+      "sending": "Sending…",
+      "sent": "Thanks! An editor will review your suggestion.",
+      "failed": "We couldn’t send your suggestion. Please try again later."
+    },
     "page": {
       "title": "Browse services",
       "resultTitle": "‘{query}’ search results",

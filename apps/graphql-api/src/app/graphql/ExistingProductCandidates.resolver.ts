@@ -1,9 +1,10 @@
 import { productInvalidArgs } from '@darun/products-domain';
 import { getProductInfoLengthError } from '@darun/products-domain/info';
 import { parseProductCandidateUrl } from '@darun/products-domain/link';
-import { AuthRole } from '@darun/utils-apollo-server';
-import { Arg, Authorized, Field, ID, ObjectType, Query, Resolver } from 'type-graphql';
+import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
+import { Arg, Authorized, Ctx, Field, ID, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
+import { createHmac } from 'node:crypto';
 import { PostgresqlExistingProductCandidates } from '../../adapters/PostgresqlExistingProductCandidates';
 
 @ObjectType('ExistingProductCandidateLink')
@@ -54,10 +55,65 @@ class ExistingProductCandidateResults {
   hasMore: boolean;
 }
 
+@ObjectType('OfficialUrlMatch')
+class OfficialUrlMatch {
+  @Field(() => String) name: string;
+  @Field(() => String) slug: string;
+  @Field(() => Boolean) exact: boolean;
+}
+
+@ObjectType('OfficialUrlResult')
+class OfficialUrlResult {
+  @Field(() => [OfficialUrlMatch]) matches: OfficialUrlMatch[];
+  @Field(() => Boolean) canSuggest: boolean;
+}
+
+@ObjectType('AdminOfficialUrlSuggestion')
+class AdminOfficialUrlSuggestion {
+  @Field(() => ID) id: string;
+  @Field(() => String) url: string;
+}
+
+function lookupUrl(value: string) {
+  const parsed = parseProductCandidateUrl(value);
+  if (!parsed || /\p{Cc}/u.test(parsed)) throw productInvalidArgs('공식 사이트 주소를 확인해 주세요.');
+  return parsed;
+}
+
 @Resolver()
 @Service()
 export class ExistingProductCandidatesResolver {
   constructor(private readonly candidates: PostgresqlExistingProductCandidates) {}
+
+  @Query(() => OfficialUrlResult)
+  productsByOfficialUrl(@Arg('url', () => String) url: string) {
+    return this.candidates.lookupOfficialUrl(lookupUrl(url));
+  }
+
+  @Mutation(() => OfficialUrlResult)
+  suggestOfficialUrl(
+    @Arg('url', () => String) url: string,
+    @Ctx() context: GraphQLContext & { questionViewer?: string }
+  ) {
+    const sender = context.questionViewer ?? context.clientIp;
+    const salt = process.env.VOTE_IP_SALT;
+    if (!sender || !salt) throw new Error('제보 요청을 확인할 수 없습니다.');
+    const senderHash = createHmac('sha256', salt).update(`official-url:${sender}`).digest('hex');
+    return this.candidates.lookupOfficialUrl(lookupUrl(url), senderHash);
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Query(() => [AdminOfficialUrlSuggestion])
+  adminOfficialUrlSuggestions() {
+    return this.candidates.pendingSuggestions();
+  }
+
+  @Authorized([AuthRole.Admin])
+  @Mutation(() => Boolean)
+  finishOfficialUrlSuggestion(@Arg('id', () => ID) id: string) {
+    if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id)) throw productInvalidArgs('제보 번호를 확인해 주세요.');
+    return this.candidates.finishSuggestion(id);
+  }
 
   @Authorized([AuthRole.Admin])
   @Query(() => ExistingProductCandidateResults, { name: 'existingProductCandidates' })
