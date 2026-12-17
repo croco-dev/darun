@@ -46,6 +46,7 @@ import { AdminProductTagsResolver } from './graphql/AdminProductTags.resolver';
 import { AdminProductTranslationsResolver } from './graphql/AdminProductTranslations.resolver';
 import { AdminProductUsageConditionsResolver } from './graphql/AdminProductUsageConditions.resolver';
 import { AdminProductVisibilityResolver } from './graphql/AdminProductVisibility.resolver';
+import { AdminSearchCandidatesResolver } from './graphql/AdminSearchCandidates.resolver';
 import { AdminSearchSynonymsResolver } from './graphql/AdminSearchSynonyms.resolver';
 import { CompanionProductsResolver } from './graphql/CompanionProducts.resolver';
 import { ExistingProductCandidatesResolver } from './graphql/ExistingProductCandidates.resolver';
@@ -63,6 +64,7 @@ export const resolvers: NonEmptyArray<Function> = [
   HealthResolver,
   FeatureReleaseResolver,
   HomeGoalResourcesResolver,
+  AdminSearchCandidatesResolver,
   AdminSearchSynonymsResolver,
   AdminCompanyCorrectionsResolver,
   AdminCompanyMergesResolver,

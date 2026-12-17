@@ -339,7 +339,12 @@ function redactSensitiveArguments(
       const privateSynonymDraft =
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
-      const privateSynonymQueries = node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview';
+      const privateSearchText =
+        (fieldName === 'searchProducts' &&
+          node.name.value === 'query' &&
+          getOperationAST(document, operationName)?.name?.value === 'SearchCandidateProducts') ||
+        (node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview') ||
+        (fieldName === 'saveSearchCandidate' && (node.name.value === 'term' || node.name.value === 'phrases'));
       const privateEditorialDraft =
         node.name.value === 'draft' && (fieldName === 'saveVisualGuide' || fieldName === 'saveScreenshotComparison');
       const privateInputFields =
@@ -358,12 +363,12 @@ function redactSensitiveArguments(
         !privateConditions &&
         !lookupUrl &&
         !privateIdentifiers &&
-        !privateSynonymQueries &&
+        !privateSearchText &&
         !privateEditorialDraft &&
         !Object.prototype.hasOwnProperty.call(SECRET_ARGUMENTS, node.name.value)
       )
         return;
-      if (privateSynonymQueries) {
+      if (privateSearchText) {
         collectLiteralOccurrences(node.value, collectBoundedSynonymText, true);
       } else if (privateIdentifiers) {
         const active = operationName ? (activeDefinitions ??= collectActiveDefinitions(document, operationName)) : null;
