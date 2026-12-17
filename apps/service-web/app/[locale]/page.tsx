@@ -70,10 +70,13 @@ export default async function HomePage({ params }: HomePageProps) {
           <HomeGoalSection locale={currentLocale} />
         </Suspense>
         <Suspense fallback={<CategoryNavigationSkeleton />}>
-          <CategoryNavigationSection />
-        </Suspense>
-        <Suspense fallback={null}>
-          <HomeDiscoveryLinks locale={currentLocale} />
+          <CategoryNavigationSection
+            footer={
+              <Suspense fallback={null}>
+                <HomeDiscoveryLinks locale={currentLocale} />
+              </Suspense>
+            }
+          />
         </Suspense>
         <ResumeDiscovery />
         <Suspense fallback={<TrendingProductSkeleton />}>

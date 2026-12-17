@@ -330,7 +330,8 @@
     "category": {
       "title": "카테고리",
       "more": "전체 보기",
-      "empty": "카테고리 준비 중입니다"
+      "empty": "카테고리 준비 중입니다",
+      "otherWays": "다른 방법으로 찾기"
     },
     "trending": {
       "title": "인기 랭킹",

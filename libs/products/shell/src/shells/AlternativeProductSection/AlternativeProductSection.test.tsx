@@ -42,13 +42,6 @@ it.each([
       name: `${locale} product ${index}`,
       summary: `${locale} summary ${index}`,
       logoUrl: '/logo.svg',
-      tags: [
-        {
-          __typename: 'Tag',
-          id: `tag-${index}`,
-          name: `${locale} tag ${index}`,
-        },
-      ],
       description: 'Unused body',
       features: [
         {
@@ -129,7 +122,6 @@ it.each([
         const card = list?.children[index];
         expect(card?.contains(links[index])).toBe(true);
         expect(card?.textContent).toContain(product.name);
-        expect(card?.textContent).toContain(product.tags[0].name);
         expect(card?.textContent).toContain(product.features[0].name);
       }
       // Every alternative compares with the source service on its registered features.

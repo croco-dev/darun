@@ -51,7 +51,7 @@ vi.mock('../components/RankedProductList/useRankedProductList', () => ({
 }));
 
 vi.mock('../uis', () => ({
-  ProductItem: ({ name }: { name: string }) => <div data-testid="product-item">{name}</div>,
+  RankBadge: ({ rank }: { rank: number }) => <span data-testid="rank">{rank}</span>,
   VoteCountBadge: ({ count }: { count: number }) => <div data-testid="vote-count">{count}</div>,
 }));
 
@@ -107,13 +107,14 @@ describe('RankedProductList', () => {
       );
     });
 
-    const items = container.querySelectorAll('[data-testid="product-item"]');
+    const items = container.querySelectorAll('ol > li');
     expect(items).toHaveLength(2);
-    expect(items[0]?.textContent).toBe('Notion');
-    expect(items[1]?.textContent).toBe('Figma');
+    expect(items[0]?.querySelector('h2')?.textContent).toBe('Notion');
+    expect(items[1]?.querySelector('h2')?.textContent).toBe('Figma');
+    expect([...container.querySelectorAll('[data-testid="rank"]')].map(rank => rank.textContent)).toEqual(['1', '2']);
   });
 
-  it('추천 0인 순위 카드는 추천 수를 숨긴다', () => {
+  it('추천 0인 순위 행은 추천 수를 숨긴다', () => {
     vi.mocked(useRankedProductList).mockReturnValue({
       products: [mockProducts[0], { ...mockProducts[1], voteCount: 0 }],
       locale: 'ko',
@@ -159,8 +160,7 @@ describe('RankedProductList', () => {
       );
     });
 
-    const items = container.querySelectorAll('[data-testid="product-item"]');
-    expect(items).toHaveLength(0);
+    expect(container.querySelectorAll('li')).toHaveLength(0);
     expect(container.textContent).toContain('집계된 랭킹 서비스가 없습니다');
   });
 });

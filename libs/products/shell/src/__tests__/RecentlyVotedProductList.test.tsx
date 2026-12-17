@@ -5,7 +5,7 @@ import { ApolloProvider } from '@apollo/client/react';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { RankedProductCard } from '../components/RankedProductList/RankedProductList';
+import { ProductRow } from '../components/ProductRowList';
 import { RecentlyVotedProductList } from '../components/RecentlyVotedProductList';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -66,8 +66,16 @@ it('sends readers to the overall ranking when no service was recommended this we
   client.stop();
 });
 
-it('draws the last-7-days ranking with the same ranked card as the overall ranking', async () => {
-  const product = { __typename: 'Product', id: 'p1', name: 'Notion', slug: 'notion', logoUrl: null, summary: 'Docs' };
+it('draws the last-7-days ranking with the same ranked row as the overall ranking', async () => {
+  const product = {
+    __typename: 'Product',
+    id: 'p1',
+    name: 'Notion',
+    slug: 'notion',
+    logoUrl: null,
+    summary: 'Docs',
+    tags: [{ __typename: 'Tag', id: 't1', name: '생산성' }],
+  };
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
@@ -99,11 +107,12 @@ it('draws the last-7-days ranking with the same ranked card as the overall ranki
   });
 
   const recentCard = container.querySelector('ol > li')!;
+  expect(recentCard.textContent).toContain('votes');
   act(() =>
     root.render(
-      <RankedProductCard product={product} rank={1} locale="ko">
-        {null}
-      </RankedProductCard>
+      <ol>
+        <ProductRow product={product} rank={1} href="/ko/products/notion?from=trending" />
+      </ol>
     )
   );
   const overallCard = container.querySelector('li')!;

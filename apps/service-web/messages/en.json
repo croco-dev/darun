@@ -338,7 +338,8 @@
     "category": {
       "title": "Categories",
       "more": "View all",
-      "empty": "Categories Coming Soon"
+      "empty": "Categories Coming Soon",
+      "otherWays": "Other ways to browse"
     },
     "trending": {
       "title": "Popular ranking",

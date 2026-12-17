@@ -31,15 +31,7 @@ export const ProductAlternativeList = bind(
                 href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=related`}
                 className={alternativeCardLinkClassName}
               >
-                <ProductItem
-                  name={product.name}
-                  summary={product.summary}
-                  logoSize="small"
-                  logoUrl={product.logoUrl}
-                  tagVariant="square"
-                  tags={product.tags.map(tag => tag.name)}
-                  maxTagItems={2}
-                />
+                <ProductItem name={product.name} summary={product.summary} logoSize="small" logoUrl={product.logoUrl} />
               </Link>
               <div className="shrink-0 self-start">
                 <CompareWithLink currentSlug={slug} target={product} />

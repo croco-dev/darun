@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 // @vitest-environment jsdom
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -8,7 +9,21 @@ import { RecentProductArchive } from '../app/[locale]/recent/RecentProductArchiv
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('@apollo/client/react', () => ({ useApolloClient: () => ({ query }) }));
 vi.mock('@darun/products-shell', () => ({
-  ProductCard: ({ product, href }: { product: { name: string }; href: string }) => <a href={href}>{product.name}</a>,
+  ProductRowList: ({ children }: { children: ReactNode }) => <ul>{children}</ul>,
+  ProductRow: ({
+    product,
+    href,
+    itemRef,
+  }: {
+    product: { name: string };
+    href: string;
+    itemRef?: (item: HTMLLIElement | null) => void;
+  }) => (
+    <li ref={itemRef}>
+      <a href={href}>{product.name}</a>
+    </li>
+  ),
+  ProductRowListSkeleton: () => null,
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('../i18n/navigation', () => ({ Link: 'a' }));

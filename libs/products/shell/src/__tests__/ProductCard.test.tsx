@@ -25,6 +25,8 @@ vi.mock('@darun/utils-router', () => ({
   ),
 }));
 
+vi.mock('next-intl', () => ({ useLocale: () => 'ko' }));
+
 vi.mock('../uis', () => ({
   ProductItem: ({
     name,
@@ -47,15 +49,6 @@ vi.mock('../uis', () => ({
     </div>
   ),
   RankBadge: ({ rank }: { rank: number }) => <span>{rank}</span>,
-  ProductTags: ({ tags }: { tags: string[] }) => (
-    <>
-      {tags.map(tag => (
-        <span key={tag} data-testid="product-tag">
-          {tag}
-        </span>
-      ))}
-    </>
-  ),
   VoteCountBadge: ({ count }: { count: number }) => <div data-testid="vote-count">{count}</div>,
 }));
 
@@ -95,6 +88,23 @@ describe('ProductCard', () => {
     expect(link).not.toBeNull();
     expect(link?.getAttribute('href')).toBe('/products/notion');
     expect(container.querySelector('[data-testid="product-name"]')?.textContent).toBe('Notion');
+  });
+
+  it('names only the main category, without a count of the other tags', () => {
+    const product = {
+      ...mockProduct,
+      tags: [
+        { id: 't1', name: '생산성' },
+        { id: 't2', name: '비즈니스' },
+      ],
+    };
+    act(() => {
+      root?.render(<ProductCard product={product} href="/products/notion" source="trending" />);
+    });
+
+    expect(container.textContent).toContain('생산성');
+    expect(container.textContent).not.toContain('비즈니스');
+    expect(container.textContent).not.toContain('+1');
   });
 
   it('rank가 주어지면 rank 뱃지를 표시한다', () => {

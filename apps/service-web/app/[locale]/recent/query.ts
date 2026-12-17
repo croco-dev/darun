@@ -20,4 +20,4 @@ export const recentProductsForArchive = graphql(`
   }
 `);
 
-export const RECENT_ARCHIVE_PAGE_SIZE = 16;
+export const RECENT_ARCHIVE_PAGE_SIZE = 30;

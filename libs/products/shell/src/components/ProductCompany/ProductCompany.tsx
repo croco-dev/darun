@@ -59,11 +59,12 @@ function ProductCompanyContent({ company }: ProductCompanyViewProps) {
   return (
     <dl className="divide-y divide-border rounded-card border border-border bg-background px-5 sm:px-6">
       {rows.map(row => (
-        <div key={row.key} className="flex items-baseline justify-between gap-4 py-3.5">
-          <dt className="shrink-0 text-sm text-muted-foreground">{row.label}</dt>
-          <dd className="min-w-0 text-right text-sm font-semibold text-foreground break-words break-keep">
-            {row.value}
-          </dd>
+        <div
+          key={row.key}
+          className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-4 py-3.5 sm:grid-cols-[7rem_minmax(0,1fr)]"
+        >
+          <dt className="text-sm text-muted-foreground">{row.label}</dt>
+          <dd className="m-0 text-sm font-medium text-foreground break-words break-keep">{row.value}</dd>
         </div>
       ))}
     </dl>

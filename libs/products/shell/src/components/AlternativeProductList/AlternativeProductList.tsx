@@ -44,9 +44,6 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
                   logoUrl={alternative.logoUrl}
                   logoSize="small"
                   summary={alternative.summary}
-                  tags={alternative.tags.map(tag => tag.name)}
-                  tagVariant="square"
-                  maxTagItems={1}
                 />
               </Link>
               <div className="shrink-0 self-start">
@@ -63,7 +60,7 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
 
 // The whole card opens the alternative; the compare link sits above the stretched link.
 export const alternativeCardClassName =
-  'relative flex h-full flex-col gap-3.5 rounded-card-lg border border-border bg-background p-4 shadow-card transition-[border-color,box-shadow] duration-200 hover:border-border-strong hover:shadow-card-hover has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 motion-reduce:transition-none sm:p-5';
+  'relative flex h-full flex-col gap-3.5 rounded-card border border-border bg-background p-4 transition-colors duration-150 hover:border-border-strong has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring/60 has-[a:focus-visible]:ring-offset-2 motion-reduce:transition-none sm:p-5';
 
 export const alternativeCardLinkClassName =
-  "flex min-w-0 flex-1 items-start rounded-xl focus-visible:outline-none after:absolute after:inset-0 after:rounded-card-lg after:content-['']";
+  "flex min-w-0 flex-1 items-start rounded-xl focus-visible:outline-none after:absolute after:inset-0 after:rounded-card after:content-['']";

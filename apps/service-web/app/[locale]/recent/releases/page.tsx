@@ -40,10 +40,11 @@ export default async function FeatureReleasesPage({
 }: Props & { searchParams: Promise<{ after?: string | string[] }> }) {
   const { after } = await searchParams;
   const locale = normalizeLocale((await params).locale);
-  const [t, archive, recent, result] = await Promise.all([
+  const [t, archive, recent, common, result] = await Promise.all([
     getTranslations({ locale, namespace: 'featureReleases' }),
     getTranslations({ locale, namespace: 'recentArchive' }),
     getTranslations({ locale, namespace: 'home.recent' }),
+    getTranslations({ locale, namespace: 'Common' }),
     getClient({ static: true })
       .query({
         query: releasesQuery,
@@ -64,7 +65,11 @@ export default async function FeatureReleasesPage({
       <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
         <Breadcrumb
           locale={locale}
-          items={[{ label: recent('title'), href: `/${locale}/recent` }, { label: t('title') }]}
+          items={[
+            { label: common('home'), href: `/${locale}` },
+            { label: recent('title'), href: `/${locale}/recent` },
+            { label: t('title'), ariaCurrent: 'page' },
+          ]}
         />
         <PageHeading size="sm" title={t('title')} />
         {!releases ? (

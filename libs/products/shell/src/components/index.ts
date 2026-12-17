@@ -16,3 +16,4 @@ export { FAQSection, type FAQItem } from './FAQSection';
 export { ProductVoteCount } from './ProductVoteCount';
 export { ProductSectionSkeleton } from './ProductSectionContent';
 export { ProductSectionContent } from './ProductSectionContent';
+export { ProductRow, ProductRowList, ProductRowListSkeleton } from './ProductRowList';

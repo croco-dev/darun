@@ -59,7 +59,6 @@ describe('AlternativeProductList', () => {
         slug: 'alt-1-slug',
         summary: '요약 1',
         logoUrl: '/logo1.png',
-        tags: [{ id: 'tag-1', name: '태그1' }],
       },
       {
         id: 'alt-2',
@@ -67,7 +66,6 @@ describe('AlternativeProductList', () => {
         slug: 'alt-2-slug',
         summary: '요약 2',
         logoUrl: '/logo2.png',
-        tags: [],
       },
     ];
 

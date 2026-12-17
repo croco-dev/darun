@@ -3,7 +3,7 @@
 import { EmptyState } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
-import { ProductCard } from '../ProductCard';
+import { ProductCard, productCardGridClassName } from '../ProductCard';
 import { ProductSectionContent } from '../ProductSectionContent';
 import { useRecentProductList } from './useRecentProductList';
 
@@ -24,7 +24,7 @@ function RecentProductListContent({
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
+    <div className={productCardGridClassName}>
       {products.map(product => (
         <ProductCard
           key={product.id}

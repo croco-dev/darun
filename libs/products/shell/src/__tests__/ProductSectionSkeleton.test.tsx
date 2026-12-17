@@ -25,17 +25,8 @@ it('draws the feature placeholder with the same list frame and row spacing as lo
 
 it('draws each alternative placeholder with the loaded card frame and the link to every alternative', () => {
   const view = parse(renderToStaticMarkup(<ProductSectionSkeleton kind="alternatives" />));
-  const cards = view.querySelectorAll('.rounded-card-lg');
-  const frame = [
-    'rounded-card-lg',
-    'border',
-    'border-border',
-    'bg-background',
-    'shadow-card',
-    'p-4',
-    'sm:p-5',
-    'gap-3.5',
-  ];
+  const cards = view.querySelectorAll('.rounded-card');
+  const frame = ['rounded-card', 'border', 'border-border', 'bg-background', 'p-4', 'sm:p-5', 'gap-3.5'];
 
   expect(cards).toHaveLength(2);
   for (const name of frame) {

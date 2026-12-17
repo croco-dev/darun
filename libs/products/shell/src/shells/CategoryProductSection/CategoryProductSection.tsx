@@ -223,16 +223,17 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
           ]}
         />
 
-        <div className="flex flex-col items-start gap-2">
-          {collection.kind === 'tag' && (
-            <Chip variant="square" color="outlineGray">
-              {t('tagLabel')}
-            </Chip>
-          )}
-          <PageHeading size="sm" title={label} subtitle={products.length > 0 ? countLabel : undefined} />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col items-start gap-2">
+            {collection.kind === 'tag' && (
+              <Chip variant="square" color="outlineGray">
+                {t('tagLabel')}
+              </Chip>
+            )}
+            <PageHeading size="sm" title={label} subtitle={products.length > 0 ? countLabel : undefined} />
+          </div>
+          {collection.kind === 'category' && collection.savedControls}
         </div>
-
-        {collection.kind === 'category' && collection.savedControls}
         {products.length === 0 ? (
           <EmptyState
             titleAs="p"

@@ -1,7 +1,7 @@
 'use client';
 
 import { useApolloClient } from '@apollo/client/react';
-import { ProductCard } from '@darun/products-shell';
+import { ProductRow, ProductRowList } from '@darun/products-shell';
 import { Button, EmptyState } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import { type MouseEvent, useRef, useState } from 'react';
@@ -13,21 +13,14 @@ import { RECENT_ARCHIVE_PAGE_SIZE, recentProductsForArchive } from './query';
 type ProductPage = RecentProductsForArchiveQuery['recentProductsPage'];
 type Product = ProductPage['products'][number];
 
-const seoulCalendar = new Intl.DateTimeFormat('en', {
-  timeZone: 'Asia/Seoul',
-  year: 'numeric',
-  month: 'numeric',
-  day: 'numeric',
-});
+const seoulCalendar = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'numeric' });
 
-function startOfSeoulWeek(publishedAt: string) {
+// Services are grouped by the Korean calendar month they were published in.
+function seoulMonthKey(publishedAt: string) {
   const parts = Object.fromEntries(
     seoulCalendar.formatToParts(new Date(publishedAt)).map(({ type, value }) => [type, value])
   );
-  // Represent the Korean calendar date at midnight UTC to do day-of-week arithmetic.
-  const monday = new Date(Date.UTC(Number(parts['year']), Number(parts['month']) - 1, Number(parts['day'])));
-  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
-  return monday.getTime();
+  return Date.UTC(Number(parts['year']), Number(parts['month']) - 1, 1);
 }
 
 export function RecentProductArchive({ locale, initialPage }: { locale: string; initialPage: ProductPage }) {
@@ -41,21 +34,22 @@ export function RecentProductArchive({ locale, initialPage }: { locale: string; 
   const focusProduct = useRef<string>(null);
   const pages = [initialPage, ...additionalPages];
   const cursor = pages.at(-1)?.nextCursor;
-  const weeks = new Map<number, Product[]>();
+  const months = new Map<number, Product[]>();
   const seen = new Set<string>();
   for (const { products } of pages) {
     for (const product of products) {
       if (seen.has(product.id)) continue;
       if (!product.publishedAt) throw new Error('Recent product is missing its publication date');
       seen.add(product.id);
-      const week = startOfSeoulWeek(product.publishedAt);
-      const group = weeks.get(week) ?? [];
+      const month = seoulMonthKey(product.publishedAt);
+      const group = months.get(month) ?? [];
       group.push(product);
-      weeks.set(week, group);
+      months.set(month, group);
     }
   }
 
-  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' });
+  const monthFormat = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long', timeZone: 'UTC' });
+  const dayFormat = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'Asia/Seoul' });
 
   const loadMore = async (event: MouseEvent<HTMLButtonElement>) => {
     if (!cursor || inFlight.current) return;
@@ -90,7 +84,7 @@ export function RecentProductArchive({ locale, initialPage }: { locale: string; 
     }
   };
 
-  if (weeks.size === 0)
+  if (months.size === 0)
     return (
       <EmptyState
         size="inline"
@@ -105,31 +99,37 @@ export function RecentProductArchive({ locale, initialPage }: { locale: string; 
 
   return (
     <>
-      {[...weeks].map(([week, products]) => (
-        <section key={week} aria-labelledby={`week-${week}`} className="flex flex-col gap-4">
-          <h2 id={`week-${week}`} className="text-lg font-bold text-foreground">
-            {t('weekOf', { date: dateFormat.format(week) })}
+      {[...months].map(([month, products]) => (
+        <section key={month} aria-labelledby={`month-${month}`} className="flex flex-col gap-3">
+          <h2 id={`month-${month}`} className="text-base font-bold text-foreground">
+            {monthFormat.format(month)}
           </h2>
-          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5">
+          <ProductRowList label={monthFormat.format(month)}>
             {products.map(product => (
-              <li
+              <ProductRow
                 key={product.id}
-                className="min-w-0"
-                ref={item => {
+                product={product}
+                nameAs="h3"
+                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=recent`}
+                trailing={
+                  product.publishedAt && (
+                    <time
+                      dateTime={product.publishedAt}
+                      className="whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground"
+                    >
+                      {dayFormat.format(new Date(product.publishedAt))}
+                    </time>
+                  )
+                }
+                itemRef={item => {
                   if (item && focusProduct.current === product.id) {
                     focusProduct.current = null;
                     item.querySelector('a')?.focus();
                   }
                 }}
-              >
-                <ProductCard
-                  product={product}
-                  href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=recent`}
-                  source="recent"
-                />
-              </li>
+              />
             ))}
-          </ul>
+          </ProductRowList>
         </section>
       ))}
       {failed && <EmptyState tone="error" title={t('loadMoreFailed')} />}

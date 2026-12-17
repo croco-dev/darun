@@ -17,10 +17,6 @@ gql`
           name
           logoUrl
           summary
-          tags {
-            id
-            name
-          }
           features {
             id
             name

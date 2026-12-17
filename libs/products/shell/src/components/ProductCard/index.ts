@@ -1,1 +1,1 @@
-export { ProductCard, ProductCardSkeleton } from './ProductCard';
+export { ProductCard, productCardGridClassName, ProductCardSkeleton } from './ProductCard';

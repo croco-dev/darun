@@ -27,7 +27,7 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
     <div
       ref={cardRef}
       tabIndex={-1}
-      className={cn('group relative shrink-0 snap-start', state !== 'original' && 'h-56 w-72 sm:h-64 sm:w-80')}
+      className={cn('group relative shrink-0 snap-start', state !== 'original' && 'h-64 w-80 sm:h-80 sm:w-[25rem]')}
     >
       {state !== 'failed' && (
         <div
@@ -50,7 +50,7 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
                   setState('recovered');
                 }
               }}
-              className="mx-auto h-56 w-auto rounded-xl border border-border bg-background object-contain p-1 shadow-2xs transition-all duration-200 hover:border-border-strong hover:shadow-md cursor-zoom-in sm:h-64"
+              className="mx-auto h-64 w-auto rounded-xl border border-border bg-background object-contain transition-colors duration-150 hover:border-border-strong cursor-zoom-in sm:h-80"
             />
           </Zoom>
           <div className="pointer-events-none select-none absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-lg bg-dark-900/70 text-white opacity-80 backdrop-blur-sm transition-opacity duration-200 sm:opacity-0 group-hover:opacity-100">
@@ -104,17 +104,15 @@ function ProductPhotosContent({ photos }: ProductPhotosViewProps) {
     );
   }
   return (
-    <div className="overflow-hidden rounded-card-lg border border-border bg-background p-4 shadow-card sm:p-5 md:p-6">
-      <div
-        role="region"
-        aria-label={t('photo.title')}
-        tabIndex={0}
-        className={`${focusRingClassName} flex w-full gap-3.5 overflow-x-auto px-0.5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x snap-mandatory scroll-smooth scroll-pl-1 rounded-xl`}
-      >
-        {photos.map(photo => (
-          <ProductPhotoItem key={photo.imageUrl} photo={photo} />
-        ))}
-      </div>
+    <div
+      role="region"
+      aria-label={t('photo.title')}
+      tabIndex={0}
+      className={`${focusRingClassName} flex w-full gap-3.5 overflow-x-auto px-0.5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x snap-mandatory scroll-smooth scroll-pl-1 rounded-xl`}
+    >
+      {photos.map(photo => (
+        <ProductPhotoItem key={photo.imageUrl} photo={photo} />
+      ))}
     </div>
   );
 }

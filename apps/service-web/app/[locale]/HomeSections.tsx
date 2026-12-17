@@ -135,58 +135,58 @@ export async function HomeHeroHeadline({ locale, fallback }: { locale: Locale; f
 
 // Entry points stay visible when their counts cannot be read; each destination has its own retry.
 export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
-  const [destinations, actions, featureDiscovery, workExamples, fileFormats] = await Promise.all([
+  const [destinations, actions, featureDiscovery, workExamples, fileFormats, home] = await Promise.all([
     readDiscoveryDestinations(locale).catch(() => undefined),
     getTranslations({ locale, namespace: 'ActionDiscovery' }),
     getTranslations({ locale, namespace: 'FeatureDiscovery' }),
     getTranslations({ locale, namespace: 'WorkExamples' }),
     getTranslations({ locale, namespace: 'FileFormats' }),
+    getTranslations({ locale, namespace: 'home.category' }),
   ]);
   const showFeatures = destinations?.hasFeatures ?? true;
   const shownActionRoles = destinations?.actionRoles ?? actionRoles;
   const workExampleType = destinations ? destinations.workExampleType : 'roadmap';
 
   return (
-    <SectionWrapper background="white" spacing="sm">
-      <div className="flex flex-wrap gap-2">
-        {showFeatures && (
-          <Link href="/feature-discovery" prefetch={false} className={linkButtonClassName()}>
-            {featureDiscovery('title')}
-          </Link>
-        )}
-        {workExampleType && (
-          <Link
-            href={
-              workExampleType === 'roadmap'
-                ? '/work-examples'
-                : { pathname: '/work-examples', query: { type: workExampleType } }
-            }
-            prefetch={false}
-            className={linkButtonClassName()}
-          >
-            {workExamples('title')}
-          </Link>
-        )}
-        {/* A search form, not a list: there is nothing to count before the visitor types an extension. */}
-        <Link href="/file-formats" prefetch={false} className={linkButtonClassName()}>
-          {fileFormats('title')}
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="mr-1 text-sm text-muted-foreground">{home('otherWays')}</p>
+      {showFeatures && (
+        <Link href="/feature-discovery" prefetch={false} className={linkButtonClassName()}>
+          {featureDiscovery('title')}
         </Link>
-        {shownActionRoles.length > 0 && (
-          <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
-            {shownActionRoles.map(role => (
-              <Link
-                key={role}
-                href={{ pathname: '/actions', query: { role } }}
-                prefetch={false}
-                className={linkButtonClassName()}
-              >
-                {actions(role)}
-              </Link>
-            ))}
-          </nav>
-        )}
-      </div>
-    </SectionWrapper>
+      )}
+      {workExampleType && (
+        <Link
+          href={
+            workExampleType === 'roadmap'
+              ? '/work-examples'
+              : { pathname: '/work-examples', query: { type: workExampleType } }
+          }
+          prefetch={false}
+          className={linkButtonClassName()}
+        >
+          {workExamples('title')}
+        </Link>
+      )}
+      {/* A search form, not a list: there is nothing to count before the visitor types an extension. */}
+      <Link href="/file-formats" prefetch={false} className={linkButtonClassName()}>
+        {fileFormats('title')}
+      </Link>
+      {shownActionRoles.length > 0 && (
+        <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
+          {shownActionRoles.map(role => (
+            <Link
+              key={role}
+              href={{ pathname: '/actions', query: { role } }}
+              prefetch={false}
+              className={linkButtonClassName()}
+            >
+              {actions(role)}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </div>
   );
 }
 

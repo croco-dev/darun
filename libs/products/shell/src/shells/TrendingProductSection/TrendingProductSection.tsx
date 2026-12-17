@@ -7,9 +7,8 @@ import { ChevronRight, EmptyState, focusRingClassName, SectionHeader, SectionWra
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { ProductCard } from '../../components/ProductCard';
+import { ProductCard, productCardGridClassName } from '../../components/ProductCard';
 import { ProductSectionContent } from '../../components/ProductSectionContent';
-import { trendingGridClassName } from './TrendingProductSkeleton';
 
 const TRENDING_PRODUCTS_QUERY = gql`
   query TrendingProductsOnTrendingProductSection($locale: String!) {
@@ -113,7 +112,7 @@ const TrendingProductsView = ({
           {products.length === 0 ? (
             <EmptyState size="inline" title={emptyLabel} />
           ) : (
-            <div role="group" aria-label={title} className={trendingGridClassName}>
+            <div role="group" aria-label={title} className={productCardGridClassName}>
               {products.map((product, index) => (
                 <ProductCard
                   key={product.id}
