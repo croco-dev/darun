@@ -17,6 +17,7 @@ import Image from 'next/image';
 import { Suspense, useRef, useState, type MouseEvent } from 'react';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
+import { OfficialUrlSearch } from './OfficialUrlSearch';
 import { SearchProduct, useSearchProductList, useSearchProductListQuery } from './useSearchProductList';
 
 const POPULAR_QUERIES: Record<string, string[]> = {
@@ -200,6 +201,7 @@ function EmptySearchResults({ query }: { query: string }) {
         </div>
       </div>
 
+      <OfficialUrlSearch />
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-foreground break-words break-keep">

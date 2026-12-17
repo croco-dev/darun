@@ -18,7 +18,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const resolvedSearchParams = (await searchParams) ?? {};
   const query = normalizeSearchQuery(resolvedSearchParams.query);
 
-  const sanitizedQuery = query ? sanitizeQuery(query) : undefined;
+  const sanitizedQuery = query && !/^https?:\/\//i.test(query) ? sanitizeQuery(query) : undefined;
 
   const title = sanitizedQuery
     ? (currentLocale === 'en'

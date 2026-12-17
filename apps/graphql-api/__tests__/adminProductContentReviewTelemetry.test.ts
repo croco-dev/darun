@@ -31,7 +31,7 @@ import type { AlternativeProductDescription } from '@darun/recommendation-domain
 import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { createSentryApolloLogPlugin, sentryRequestRedaction } from '@darun/utils-sentry';
 import * as Sentry from '@sentry/node';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { AdminCategoryDictionaryResolver } from '../../../libs/products/feature/src/AdminCategoryDictionary.resolver';
 import { AdminProductCategoriesResolver } from '../../../libs/products/feature/src/AdminProductCategories.resolver';
@@ -93,6 +93,9 @@ beforeAll(async () => {
   const candidates = new ExistingProductCandidatesResolver({
     async find(_name, officialUrl) {
       throw new Error(`Synthetic lookup failure: ${officialUrl}`);
+    },
+    async lookupOfficialUrl(url) {
+      throw new Error(`Synthetic lookup failure: ${url}`);
     },
   } as PostgresqlExistingProductCandidates);
   const product = Object.assign(Object.create(ProductMutationResolver.prototype) as ProductMutationResolver, {
@@ -604,11 +607,19 @@ it.each([
   ['lookup', 'variables'],
   ['lookup', 'inline'],
   ['lookup', 'default'],
+  ['productsByOfficialUrl', 'inline'],
+  ['productsByOfficialUrl', 'variables'],
+  ['suggestOfficialUrl', 'inline'],
+  ['suggestOfficialUrl', 'variables'],
   ['create', 'variables'],
   ['create', 'inline'],
   ['create', 'default'],
   ['create', 'field-default'],
 ] as const)('공식 URL을 %s %s 입력의 진단과 요청 사본에서 가린다', async (operation, encoding) => {
+  vi.stubEnv('VOTE_IP_SALT', 'catalog-fixture');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
   const url = `https://example.invalid/product?ticket=${randomUUID()}#${randomUUID()}`;
   const entered = ` ${url}\t`;
   const fields = 'name: "Fixture", slug: "fixture", summary: "A summary", logoUrl: "https://assets.invalid/logo"';
@@ -620,8 +631,9 @@ it.each([
     officialUrl: entered,
   };
   const literal = `{ ${fields}, officialUrl: ${JSON.stringify(entered)} }`;
-  const variableDeclaration = operation === 'lookup' ? 'String' : 'CreateProductInput!';
-  const variableValue = operation === 'lookup' ? JSON.stringify(entered) : literal;
+  const variableDeclaration =
+    operation === 'create' ? 'CreateProductInput!' : operation === 'lookup' ? 'String' : 'String!';
+  const variableValue = operation === 'create' ? literal : JSON.stringify(entered);
   const declaration =
     encoding === 'inline'
       ? ''
@@ -637,10 +649,12 @@ it.each([
   const query =
     operation === 'lookup'
       ? `query CatalogTelemetry${declaration} { report: existingProductCandidates(officialUrl: ${argument}) { hasMore } }`
-      : `mutation CatalogTelemetry${declaration} { report: createProduct(input: ${argument}) { product { id } } }`;
+      : operation === 'create'
+        ? `mutation CatalogTelemetry${declaration} { report: createProduct(input: ${argument}) { product { id } } }`
+        : `${operation === 'suggestOfficialUrl' ? 'mutation' : 'query'} CatalogTelemetry${declaration} { report: ${operation}(url: ${argument}) { canSuggest } }`;
   const body = {
     query,
-    ...(encoding === 'variables' ? { variables: { value: operation === 'lookup' ? entered : input } } : {}),
+    ...(encoding === 'variables' ? { variables: { value: operation === 'create' ? input : entered } } : {}),
   };
 
   events.length = 0;
@@ -650,7 +664,7 @@ it.each([
     headers.set('content-type', 'application/json');
     const response = await server.executeHTTPGraphQLRequest({
       httpGraphQLRequest: { method: 'POST', headers, search: '', body },
-      context: async () => ({ getRoles: async () => [AuthRole.Admin] }),
+      context: async () => ({ clientIp: '192.0.2.1', getRoles: async () => [AuthRole.Admin] }),
     });
     if (response.body.kind !== 'complete') throw new Error('Expected a complete GraphQL response');
     expect(JSON.parse(response.body.string).errors[0].path).toEqual(['report']);
@@ -659,7 +673,7 @@ it.each([
   expect(events).toHaveLength(1);
   expect(events[0].extra?.query).toContain('CatalogTelemetry');
   expect(events[0].exception?.values?.[0].value).toContain(
-    operation === 'lookup' ? 'Synthetic lookup failure' : 'Synthetic creation failure'
+    operation === 'create' ? 'Synthetic creation failure' : 'Synthetic lookup failure'
   );
   expect(events[0].request?.data).toBeUndefined();
   const serialized = JSON.stringify(events[0]);
@@ -674,6 +688,13 @@ it.each([
   ]) {
     expect(serialized).not.toContain(value);
   }
+});
+
+it('공식 주소 입력의 진단 예산을 넘으면 요청 사본을 전송하지 않는다', () => {
+  const query = 'query Lookup($url: String!) { result: productsByOfficialUrl(url: $url) { canSuggest } }';
+  const request = { method: 'POST', data: { query, variables: { url: `https://example.org/${'a'.repeat(8193)}` } } };
+  expect(sentryRequestRedaction.beforeSend({ request, message: 'Storage failure' })).toBeNull();
+  expect(sentryRequestRedaction.beforeSendTransaction({ request, type: 'transaction' })).toBeNull();
 });
 
 it.each(['variables', 'inline'] as const)('기능 재조사에서 거절한 공식 URL을 %s 진단에서 가린다', async encoding => {
