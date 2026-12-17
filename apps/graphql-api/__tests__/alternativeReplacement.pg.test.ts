@@ -13,7 +13,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres, { type Sql } from 'postgres';
 import { buildSchemaSync } from 'type-graphql';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { AutoRecommender } from '../../../libs/recommendation/domain/src/services/AutoRecommender';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
@@ -392,6 +392,44 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         expect((await run(write, { input })).errors?.[0].extensions?.code).toBe('alternative-product/conflict');
         expect(await repository.findExclusionsByProductId('source')).toEqual([]);
       } finally {
+        await server.stop();
+      }
+    });
+
+    it.each([
+      ['2026-02-28T14:59:59Z', '2026-02-28', '2026-03-01'],
+      ['2026-02-28T15:00:00Z', '2026-03-01', '2026-03-02'],
+    ])('한국 시간 자정 전후에 오늘까지만 확인일로 저장한다: %s', async (now, today, tomorrow) => {
+      const { server, run } = alternativeServer();
+      const save = (checkedOn: string) =>
+        run(
+          `mutation($input: UpdateManualAlternativeDescriptionInput!) {
+        updateManualAlternativeDescription(slug: "source", input: $input)
+      }`,
+          {
+            input: {
+              relationId: 'row-manual-3',
+              expectedVersion: 0,
+              migration: {
+                exportFormat: 'CSV',
+                importFormat: 'CSV',
+                omissions: '댓글',
+                sourceUrl: 'https://example.org/docs',
+                checkedOn,
+              },
+            },
+          }
+        );
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(new Date(now));
+        expect((await save(tomorrow)).errors?.[0].extensions?.code).toBe('alternative-product/invalid-args');
+        expect((await save(today)).data).toEqual({ updateManualAlternativeDescription: true });
+        expect(
+          (await client`select migration->>'checkedOn' as day from alternative_products where id='row-manual-3'`)[0].day
+        ).toBe(today);
+      } finally {
+        vi.useRealTimers();
         await server.stop();
       }
     });

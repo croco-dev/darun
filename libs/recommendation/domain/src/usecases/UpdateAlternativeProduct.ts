@@ -47,7 +47,7 @@ function validateMigration(migration: AlternativeMigration | null | undefined) {
   ) {
     throw createDomainError('alternative-product/invalid-args', '확인일을 연도-월-일 형식으로 입력해 주세요.');
   }
-  if (checkedOn > seoulToday.format()) {
+  if (checkedOn > seoulToday.format(new Date())) {
     throw createDomainError('alternative-product/invalid-args', '확인일은 한국 기준 오늘까지 입력할 수 있습니다.');
   }
   return {
