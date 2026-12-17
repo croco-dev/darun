@@ -100,27 +100,29 @@ it('공개되지 않은 자료의 저장 오류와 입력을 유지하고, 다�
     </MockedProvider>
   );
 
-  fireEvent.click(await screen.findByRole('button', { name: '매거진 wiki-handbook 편집' }));
+  fireEvent.click(await screen.findByRole('button', { name: '매거진 wiki-handbook 수정' }));
   expect(document.activeElement).toBe(input('한국어 추천 이유'));
   expect(input('한국어 추천 이유').value).toBe(magazine.reasonKo);
   expect(input('영어 추천 이유').value).toBe(magazine.reasonEn);
   const kind = screen.getByRole<HTMLSelectElement>('combobox', { name: '자료 유형' });
   expect(kind.value).toBe('MAGAZINE');
   fireEvent.change(kind, { target: { value: 'VISUAL_GUIDE' } });
-  change('공개 상세 slug', 'private-guide');
+  change('공개 주소', 'private-guide');
   change('한국어 추천 이유', reasonKo);
   change('영어 추천 이유', reasonEn);
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  expect(screen.getByRole('heading', { name: '자료 추가' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
 
   expect((await screen.findByRole('alert')).textContent).toBe(rejection);
   expect(kind.value).toBe('VISUAL_GUIDE');
-  expect(input('공개 상세 slug').value).toBe('private-guide');
+  expect(input('공개 주소').value).toBe('private-guide');
   expect(input('한국어 추천 이유').value).toBe(reasonKo);
   expect(input('영어 추천 이유').value).toBe(reasonEn);
   expect(screen.getByText(magazine.reasonEn)).toBeTruthy();
 
   fireEvent.change(kind, { target: { value: 'MAGAZINE' } });
-  change('공개 상세 slug', 'wiki-handbook');
+  change('공개 주소', 'wiki-handbook');
+  expect(screen.getByRole('heading', { name: '자료 수정' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await screen.findByText(reasonEn);
   expect(screen.getByText(reasonKo)).toBeTruthy();
@@ -130,7 +132,7 @@ it('공개되지 않은 자료의 저장 오류와 입력을 유지하고, 다�
   fireEvent.click(screen.getByRole('button', { name: '매거진 wiki-handbook 제거' }));
   await screen.findByText('목록에서 자료를 제거했습니다.');
   await screen.findByText(wiki.reasonEn);
-  expect(screen.queryByRole('button', { name: '매거진 wiki-handbook 편집' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '매거진 wiki-handbook 수정' })).toBeNull();
 });
 
 it('목적을 바꾸면 이전 목록과 초안을 섞지 않고, 늦게 온 응답이 있어도 선택한 목적의 목록만 다시 불러온다', async () => {

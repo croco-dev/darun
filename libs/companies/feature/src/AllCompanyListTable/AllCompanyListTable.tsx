@@ -1,7 +1,13 @@
 'use client';
 
-import { cn, focusRingClassName, formatCalendarDate } from '@darun/ui';
-import { AdminListBody, AdminListPager, AdminListSearch, AdminListToolbar } from '@darun/ui-admin';
+import { Button, cn, focusRingClassName, formatCalendarDate } from '@darun/ui';
+import {
+  AdminListBody,
+  AdminListPager,
+  AdminListSearch,
+  AdminListToolbar,
+  listButtonTouchClassName,
+} from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useAllCompanyListTable } from './useAllCompanyListTable';
@@ -27,7 +33,18 @@ export const AllCompanyListTable = bind(
         onClearNarrowing={list.clearSearchAndFilter}
         pageNumber={list.pageNumber}
         onFirstPage={list.goFirst}
-        emptyDescription="오른쪽 위 '회사 추가'로 첫 회사를 등록해 보세요."
+        emptyAction={
+          <Button
+            as={Link}
+            href="/companies/new"
+            variant="contained"
+            color="primary"
+            size="sm"
+            className={listButtonTouchClassName}
+          >
+            회사 추가
+          </Button>
+        }
       >
         <table className="w-full table-fixed border-collapse" aria-label="회사 목록">
           <thead>

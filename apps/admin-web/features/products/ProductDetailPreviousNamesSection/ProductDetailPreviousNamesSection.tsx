@@ -34,11 +34,11 @@ export function ProductDetailPreviousNamesSection({ slug }: { slug: string }) {
           variant="text"
           color="secondary"
           size="sm"
-          aria-label="이전 이름 편집"
+          aria-label="이전 이름 수정"
           className={railActionClassName}
           onClick={open}
         >
-          편집
+          수정
         </Button>
       }
     >
@@ -59,7 +59,7 @@ export function ProductDetailPreviousNamesSection({ slug }: { slug: string }) {
       ) : (
         <p className="text-sm text-muted-foreground">등록된 이전 이름이 없습니다.</p>
       )}
-      <AdminModal opened={opened} onClose={close} title="이전 이름 편집">
+      <AdminModal opened={opened} onClose={close} title="이전 이름 수정">
         <ProductPreviousNamesForm slug={slug} />
       </AdminModal>
     </DetailRailSection>

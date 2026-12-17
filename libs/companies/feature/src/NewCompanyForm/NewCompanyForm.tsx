@@ -14,7 +14,7 @@ export const NewCompanyForm = bind(
         <AdminField label="회사 이름" error={form.errors.name}>
           <AdminInput
             type="text"
-            placeholder="ex) 네이버 주식회사"
+            placeholder="예: 네이버 주식회사"
             disabled={loading}
             key={form.key('name')}
             {...form.getInputProps('name')}
@@ -30,15 +30,24 @@ export const NewCompanyForm = bind(
               {...form.getInputProps('type')}
             />
           </AdminField>
-          <AdminField label="설립일" optional>
-            <AdminInput
-              type="date"
-              key={form.key('startAt')}
-              {...form.getInputProps('startAt')}
-              className="font-mono tabular-nums"
-              disabled={loading || startAtIsDisabled}
+          <div className="flex flex-col gap-2">
+            <AdminField label="설립일" optional>
+              <AdminInput
+                type="date"
+                key={form.key('startAt')}
+                {...form.getInputProps('startAt')}
+                className="font-mono tabular-nums"
+                disabled={loading || startAtIsDisabled}
+              />
+            </AdminField>
+            <AdminCheckbox
+              id="startAtIsDisabled"
+              label="설립일 모름"
+              checked={startAtIsDisabled}
+              disabled={loading}
+              onChange={event => handleToggleStartAtDisabled(event.currentTarget.checked)}
             />
-          </AdminField>
+          </div>
         </div>
         <AdminField label="주소" error={form.errors.address}>
           <AdminInput
@@ -49,13 +58,6 @@ export const NewCompanyForm = bind(
             {...form.getInputProps('address')}
           />
         </AdminField>
-        <AdminCheckbox
-          id="startAtIsDisabled"
-          label="설립일 모름"
-          checked={startAtIsDisabled}
-          disabled={loading}
-          onChange={event => handleToggleStartAtDisabled(event.currentTarget.checked)}
-        />
       </div>
 
       <AdminActions error={submitError}>

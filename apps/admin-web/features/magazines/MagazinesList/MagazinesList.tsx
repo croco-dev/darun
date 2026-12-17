@@ -1,7 +1,14 @@
 'use client';
 
-import { Chip, ExternalLink, cn, focusRingClassName, formatDate } from '@darun/ui';
-import { AdminListBody, AdminListFilter, AdminListPager, AdminListSearch, AdminListToolbar } from '@darun/ui-admin';
+import { Button, Chip, ExternalLink, cn, focusRingClassName, formatDate } from '@darun/ui';
+import {
+  AdminListBody,
+  AdminListFilter,
+  AdminListPager,
+  AdminListSearch,
+  AdminListToolbar,
+  listButtonTouchClassName,
+} from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useState } from 'react';
@@ -60,7 +67,18 @@ export const MagazinesList = bind(
         onClearNarrowing={list.clearSearchAndFilter}
         pageNumber={list.pageNumber}
         onFirstPage={list.goFirst}
-        emptyDescription="오른쪽 위 '새 매거진 작성'으로 첫 글을 써 보세요."
+        emptyAction={
+          <Button
+            as={Link}
+            href="/magazines/create"
+            variant="contained"
+            color="primary"
+            size="sm"
+            className={listButtonTouchClassName}
+          >
+            새 매거진 작성
+          </Button>
+        }
       >
         <ul aria-label="매거진 목록" className="divide-y divide-border">
           {magazines.map(item => {

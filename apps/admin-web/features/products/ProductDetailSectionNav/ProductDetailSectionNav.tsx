@@ -4,7 +4,7 @@ export const productDetailSections = [
   { id: 'product-edit-description', label: '소개' },
   { id: 'product-edit-features', label: '기능' },
   { id: 'product-edit-screenshots', label: '스크린샷' },
-  { id: 'product-edit-flows', label: '플로' },
+  { id: 'product-edit-flows', label: 'UX 플로' },
   { id: 'product-edit-links', label: '링크' },
   { id: 'product-edit-alternatives', label: '대안' },
   { id: 'product-edit-companions', label: '함께 쓰는 서비스' },

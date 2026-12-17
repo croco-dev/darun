@@ -202,7 +202,10 @@ export function ProductTagDictionary() {
                 }
               />
             ) : matches.length === 0 ? (
-              <AdminEmptyState title="일치하는 태그가 없습니다." size="sm" />
+              <AdminEmptyState
+                title={query.trim() ? '일치하는 태그가 없습니다.' : '등록된 태그가 없습니다.'}
+                size="sm"
+              />
             ) : (
               <ul
                 className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border"

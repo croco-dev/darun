@@ -4,6 +4,31 @@ import { describe, expect, it } from 'vitest';
 import { parseErrorInfo } from '../AdminState';
 
 describe('parseErrorInfo', () => {
+  it('explains a permission rejection in Korean and keeps the server message in the details', () => {
+    const error = new CombinedGraphQLErrors({
+      errors: [
+        { message: "Access denied! You don't have permission for this action!", extensions: { code: 'UNAUTHORIZED' } },
+      ],
+    });
+    const result = parseErrorInfo(error);
+    expect(result.summary).toBe(
+      '이 작업을 할 권한이 없습니다. 관리자 권한이 있는 계정으로 로그인했는지 확인해 주세요.'
+    );
+    expect(result.technicalDetails).toContain("Access denied! You don't have permission for this action!");
+  });
+
+  it('asks to sign in again when the API reports an expired session', () => {
+    const error = new CombinedGraphQLErrors({
+      errors: [
+        {
+          message: 'Access denied! You need to be authenticated to perform this action!',
+          extensions: { code: 'UNAUTHENTICATED' },
+        },
+      ],
+    });
+    expect(parseErrorInfo(error).summary).toBe('로그인이 끝났습니다. 다시 로그인해 주세요.');
+  });
+
   it.each([
     [401, '인증 오류', '{"message":"Session timeout"}'],
     [403, '권한 오류', '{"errors":[{"message":"Permission check aborted"}]}'],

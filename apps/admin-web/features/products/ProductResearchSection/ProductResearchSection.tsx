@@ -1234,7 +1234,7 @@ export const ProductResearchSection = () => {
               name="officialUrl"
               value={officialUrl}
               onChange={event => setOfficialUrl(event.currentTarget.value)}
-              placeholder="ex) https://linear.app"
+              placeholder="예: https://linear.app"
               disabled={isRequesting}
             />
           </AdminField>
@@ -1632,7 +1632,7 @@ export const ProductResearchSection = () => {
                       setTagsInput(nextValue);
                       setReview(previous => ({ ...previous, tags: parseTagsInput(nextValue) }));
                     }}
-                    placeholder="ex) 협업, 생산성"
+                    placeholder="예: 협업, 생산성"
                   />
                 </AdminField>
 

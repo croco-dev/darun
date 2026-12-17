@@ -60,7 +60,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
         ) : undefined
       }
       rightSide={
-        <div className="flex max-w-[calc(100vw-2.5rem)] flex-wrap items-center gap-1 sm:max-w-none">
+        <div className="flex max-w-[calc(100vw-2.5rem)] flex-wrap items-center gap-2 sm:max-w-none">
           <ProductDetailHeaderActions slug={slug} />
           {product && (
             <Button

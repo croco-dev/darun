@@ -9,7 +9,7 @@ import {
   SaveScreenshotComparisonDocument,
   type AdminScreenshotComparisonEditorQuery,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
+import { Button, ChevronRight, cn } from '@darun/ui';
 import { AdminConfirmDialog, AdminInput, AdminSelect, AdminTextarea } from '@darun/ui-admin';
 import { useId, useRef, useState } from 'react';
 
@@ -177,12 +177,20 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
         color="secondary"
         type="button"
         size="sm"
-        className="-ml-2 min-h-10 px-2 py-1 font-medium xl:min-h-8 text-muted-foreground hover:text-foreground"
+        className="-ml-2 inline-flex min-h-10 items-center gap-1.5 px-2 py-1 font-medium xl:min-h-8 text-foreground hover:text-muted-foreground"
         aria-expanded={active}
         aria-controls={sectionId}
         onClick={() => setActive(value => !value)}
         disabled={busy}
       >
+        <ChevronRight
+          size={16}
+          aria-hidden="true"
+          className={cn(
+            'shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+            active && 'rotate-90'
+          )}
+        />
         화면 비교 묶음
       </Button>
       <div id={sectionId} hidden={!active} className="mt-4 space-y-4">
