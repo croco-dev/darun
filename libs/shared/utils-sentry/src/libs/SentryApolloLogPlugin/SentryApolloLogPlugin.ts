@@ -340,6 +340,9 @@ function redactSensitiveArguments(
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
       const privateSearchText =
+        (fieldName === 'searchProducts' &&
+          node.name.value === 'query' &&
+          getOperationAST(document, operationName)?.name?.value === 'SearchCandidateProducts') ||
         (node.name.value === 'queries' && fieldName === 'adminSearchSynonymPreview') ||
         (fieldName === 'saveSearchCandidate' && (node.name.value === 'term' || node.name.value === 'phrases'));
       const privateEditorialDraft =

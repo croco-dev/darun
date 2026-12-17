@@ -5,7 +5,7 @@ import { skipToken, useMutation, useQuery } from '@apollo/client/react';
 import {
   ReadSearchCandidatesDocument,
   SaveSearchCandidateDocument,
-  MagazineProductOptionsDocument,
+  SearchCandidateProductsDocument,
 } from '@darun/provider-graphql';
 import { Button } from '@darun/ui';
 import { AdminField, AdminInput, AdminPanel } from '@darun/ui-admin';
@@ -14,6 +14,13 @@ import { useState } from 'react';
 import { aggregateSearches, repeatedSearchSql, type SearchGroup } from './aggregate';
 
 gql`
+  query SearchCandidateProducts($query: String!) {
+    searchProducts(query: $query) {
+      id
+      name
+      slug
+    }
+  }
   query ReadSearchCandidates {
     adminSearchCandidates {
       term
@@ -108,7 +115,7 @@ function Classify({ term, phrases }: Readonly<{ term: string; phrases: string[] 
   const [debounced] = useDebouncedValue(value.trim(), 250);
   const active = debounced && debounced === value.trim();
   const { data, loading, error, refetch } = useQuery(
-    MagazineProductOptionsDocument,
+    SearchCandidateProductsDocument,
     active ? { variables: { query: debounced }, fetchPolicy: 'no-cache' } : skipToken
   );
   const [save, state] = useMutation(SaveSearchCandidateDocument, {

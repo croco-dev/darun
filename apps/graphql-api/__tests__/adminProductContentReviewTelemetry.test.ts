@@ -351,6 +351,25 @@ it.each([
   }
 });
 
+it('후보 대조 검색 실패 시 검색어를 요청과 예외에서 가린다', async () => {
+  const term = `후보-${randomUUID()}`;
+  const body = {
+    query: 'query SearchCandidateProducts($query:String!){searchProducts(query:$query){id name slug}}',
+    variables: { query: term },
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const result = await server.executeOperation(body, { contextValue: { getRoles: async () => [AuthRole.Admin] } });
+    if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+    expect(result.body.singleResult.errors?.[0]?.path).toEqual(['searchProducts']);
+  });
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(events[0].exception?.values?.[0].value).toContain('Synthetic lookup unavailable');
+  expect(JSON.stringify(events)).not.toContain(term);
+});
+
 it.each(['variables', 'inline'] as const)('검색 후보 %s 원문과 식별 키를 오류 전송에서 가린다', async encoding => {
   const term = `term-${randomUUID()}`;
   const phrase = `표현-${randomUUID()}`;
