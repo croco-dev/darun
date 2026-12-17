@@ -1,18 +1,23 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, pgTable, timestamp, unique, uuid, varchar } from 'drizzle-orm/pg-core';
+import { bigint, check, index, pgTable, timestamp, unique, uuid, varchar } from 'drizzle-orm/pg-core';
 import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
 
 export const shortlistTokenHashLimit = 64;
 export const shortlistItemReasonLimit = 160;
 export const shortlistItemLimit = 12;
 
-export const shortlists = pgTable('shortlists', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  // 원본 토큰은 저장하지 않으며, 토큰에서 도메인을 나누어 파생한 해시만 보관한다.
-  addTokenHash: varchar('add_token_hash', { length: shortlistTokenHashLimit }).notNull().unique(),
-  viewTokenHash: varchar('view_token_hash', { length: shortlistTokenHashLimit }).notNull().unique(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+export const shortlists = pgTable(
+  'shortlists',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    // 원본 토큰은 저장하지 않으며, 토큰에서 도메인을 나누어 파생한 해시만 보관한다.
+    addTokenHash: varchar('add_token_hash', { length: shortlistTokenHashLimit }).notNull().unique(),
+    viewTokenHash: varchar('view_token_hash', { length: shortlistTokenHashLimit }).notNull().unique(),
+    creatorHash: varchar('creator_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  table => [index('shortlist_creator_time').on(table.creatorHash, table.createdAt)]
+);
 
 export const shortlistItems = pgTable(
   'shortlist_items',

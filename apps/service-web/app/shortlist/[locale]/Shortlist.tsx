@@ -15,8 +15,8 @@ const create = gql`
   }
 `;
 const read = gql`
-  query TeamShortlist($shareToken: String!) {
-    shortlist(shareToken: $shareToken) {
+  query TeamShortlist($shareToken: String!, $locale: String!) {
+    shortlist(shareToken: $shareToken, locale: $locale) {
       canAdd
       viewToken
       items {
@@ -147,7 +147,7 @@ function TeamList({ token }: { token: string }) {
   const locale = useLocale();
   const [selection, setSelection] = useState<string[]>([]);
   const { data, loading, error, refetch } = useQuery<{ shortlist: List | null }>(read, {
-    variables: { shareToken: token },
+    variables: { shareToken: token, locale },
     fetchPolicy: 'no-cache',
   });
   const refresh = () => refetch().catch(() => undefined);
@@ -247,7 +247,7 @@ function AddItem({ token, refresh, disabled }: { token: string; refresh: () => P
       onSubmit={async event => {
         event.preventDefault();
         const slug = productSlug(address);
-        if (!slug || !reason.trim()) {
+        if (!slug || !reason.trim() || Array.from(reason.trim()).length > 160) {
           setStatus('addError');
           return;
         }
@@ -282,7 +282,6 @@ function AddItem({ token, refresh, disabled }: { token: string; refresh: () => P
         <input
           className={input}
           required
-          maxLength={160}
           value={reason}
           disabled={loading}
           onChange={event => setReason(event.target.value)}

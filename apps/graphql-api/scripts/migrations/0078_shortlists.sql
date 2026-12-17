@@ -12,10 +12,12 @@ CREATE TABLE "shortlists" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"add_token_hash" varchar(64) NOT NULL,
 	"view_token_hash" varchar(64) NOT NULL,
+	"creator_hash" varchar(64) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "shortlists_add_token_hash_unique" UNIQUE("add_token_hash"),
 	CONSTRAINT "shortlists_view_token_hash_unique" UNIQUE("view_token_hash")
 );
 --> statement-breakpoint
 ALTER TABLE "shortlist_items" ADD CONSTRAINT "shortlist_items_shortlist_id_shortlists_id_fk" FOREIGN KEY ("shortlist_id") REFERENCES "public"."shortlists"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "shortlist_items" ADD CONSTRAINT "shortlist_items_product_id_products_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."products"("id") ON DELETE no action ON UPDATE no action;
+ALTER TABLE "shortlist_items" ADD CONSTRAINT "shortlist_items_product_id_products_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."products"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "shortlist_creator_time" ON "shortlists" USING btree ("creator_hash","created_at");

@@ -1,5 +1,5 @@
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, count, eq, inArray, or } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, not, or, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { createHash, randomBytes } from 'node:crypto';
 import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
@@ -26,8 +26,19 @@ function hashViewToken(viewToken: string) {
 export class PostgresqlShortlists {
   constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
 
-  async create(slugs: [string, string]): Promise<string | null> {
+  async create(slugs: [string, string], creatorHash: string): Promise<string | null> {
     return this.db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${creatorHash},0))`);
+      const [recent] = await tx
+        .select({ total: count() })
+        .from(shortlists)
+        .where(
+          and(
+            eq(shortlists.creatorHash, creatorHash),
+            gt(shortlists.createdAt, sql`statement_timestamp() - interval '1 hour'`)
+          )
+        );
+      if (recent.total >= 10) return null;
       const linked = await tx
         .select({ id: products.id, slug: products.slug })
         .from(products)
@@ -44,6 +55,7 @@ export class PostgresqlShortlists {
       const [saved] = await tx
         .insert(shortlists)
         .values({
+          creatorHash,
           addTokenHash: hashAddToken(addToken),
           viewTokenHash: hashViewToken(deriveShortlistViewToken(addToken)),
         })
@@ -63,7 +75,7 @@ export class PostgresqlShortlists {
       if (!list) return null;
       const canAdd = list.addTokenHash === addTokenHash;
       const items = await tx
-        .select({ slug: products.slug, name: products.name, reason: shortlistItems.reason })
+        .select({ productId: products.id, slug: products.slug, name: products.name, reason: shortlistItems.reason })
         .from(shortlistItems)
         .innerJoin(products, eq(shortlistItems.productId, products.id))
         .where(and(eq(shortlistItems.shortlistId, list.id), publicProduct))
@@ -100,7 +112,18 @@ export class PostgresqlShortlists {
         .select({ value: count() })
         .from(shortlistItems)
         .where(eq(shortlistItems.shortlistId, list.id));
-      if (total.value >= shortlistItemLimit) return null;
+      if (total.value >= shortlistItemLimit) {
+        const [hidden] = await tx
+          .select({ id: shortlistItems.id })
+          .from(shortlistItems)
+          .innerJoin(products, eq(products.id, shortlistItems.productId))
+          .where(and(eq(shortlistItems.shortlistId, list.id), not(publicProduct)))
+          .orderBy(asc(shortlistItems.id))
+          .limit(1)
+          .for('share');
+        if (!hidden) return null;
+        await tx.delete(shortlistItems).where(eq(shortlistItems.id, hidden.id));
+      }
       await tx.insert(shortlistItems).values({ shortlistId: list.id, productId: product.id, reason });
       return true;
     });

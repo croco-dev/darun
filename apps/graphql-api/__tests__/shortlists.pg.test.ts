@@ -1,10 +1,12 @@
 import 'reflect-metadata';
 import type { ApolloServer } from '@apollo/server';
+import { PostgresqlTranslationRepository } from '@darun/translation-datasource';
+import { TranslationService, computeSourceHash } from '@darun/translation-domain';
 import { createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import type { Sql } from 'postgres';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { PostgresqlShortlists } from '../src/adapters/PostgresqlShortlists';
 import { ShortlistsResolver } from '../src/app/graphql/Shortlists.resolver';
@@ -36,7 +38,11 @@ suite('공유 비교 후보 목록의 토큰 권한과 추가 규칙', () => {
     sql = openTestDatabase(url!, 'darun_shortlists');
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
-    const resolver = new ShortlistsResolver(new PostgresqlShortlists(db));
+    vi.stubEnv('VOTE_IP_SALT', 'shortlist-fixture');
+    const resolver = new ShortlistsResolver(
+      new PostgresqlShortlists(db),
+      new TranslationService(new PostgresqlTranslationRepository(db))
+    );
     server = createServer({
       options: {
         resolvers: [ShortlistsResolver],
@@ -51,6 +57,7 @@ suite('공유 비교 후보 목록의 토큰 권한과 추가 규칙', () => {
   beforeEach(async () => {
     await sql`delete from shortlist_items`;
     await sql`delete from shortlists`;
+    await sql`delete from translations where entity_id='product-a'`;
     await sql`delete from products`;
     await sql`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused) values
       ('product-a', 'alpha-tool', '알파 도구', '', '', '2026-01-01', false),
@@ -62,11 +69,12 @@ suite('공유 비교 후보 목록의 토큰 권한과 추가 규칙', () => {
   });
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await server?.stop();
     await sql?.end({ timeout: 5 });
   });
 
-  const { execute, data } = adminRequests(() => server);
+  const { execute, data } = adminRequests(() => server, '192.0.2.1');
   const createList = async (...slugs: string[]) => {
     const result = (await data(createShortlist, { slugs })) as { createShortlist: string };
     return result.createShortlist;
@@ -189,18 +197,67 @@ suite('공유 비교 후보 목록의 토큰 권한과 추가 규칙', () => {
     ).toMatchObject([badInput]);
   });
 
-  it('목록당 후보 12개까지만 추가한다', async () => {
+  it('같은 요청자의 동시 생성도 시간당 10개까지만 허용한다', async () => {
+    const variables = { slugs: ['alpha-tool', 'beta-tool'] };
+    const attempts = await Promise.all(Array.from({ length: 11 }, () => execute(createShortlist, variables)));
+    expect(attempts.filter(result => result.data?.createShortlist)).toHaveLength(10);
+    expect(attempts.flatMap(result => result.errors ?? [])).toMatchObject([badInput]);
+    const other = adminRequests(() => server, '192.0.2.2');
+    expect((await other.execute(createShortlist, variables)).data?.createShortlist).toBeTruthy();
+    await sql`update shortlists set created_at = now() - interval '61 minutes'`;
+    expect((await execute(createShortlist, variables)).data?.createShortlist).toBeTruthy();
+  });
+
+  it('영어 목록은 공개 상품의 현재 번역을 사용하고 번역이 없으면 원래 이름을 쓴다', async () => {
+    const store = new PostgresqlTranslationRepository(drizzle(sql));
+    await store.upsert({
+      entityType: 'Product',
+      entityId: 'product-a',
+      locale: 'en',
+      field: 'name',
+      value: 'Alpha',
+      sourceHash: computeSourceHash('알파 도구', 'name'),
+      model: 'fixture',
+      promptVersion: 'fixture',
+    });
+    const shareToken = await createList('alpha-tool', 'beta-tool');
+    expect(
+      await data('query($key:String!){shortlist(shareToken:$key,locale:"en"){items{name}}}', { key: shareToken })
+    ).toEqual({ shortlist: { items: [{ name: 'Alpha' }, { name: '베타 도구' }] } });
+  });
+
+  it('마지막 한 자리에는 동시 요청 중 하나만 추가되고 공개 중지된 후보 자리를 다시 쓴다', async () => {
     await sql`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused)
       select 'extra-' || n::text, 'extra-' || n::text, '여분 ' || n::text, '', '', '2026-01-01', false
       from generate_series(1, 11) as n`;
     const addToken = await createList('alpha-tool', 'beta-tool');
-    for (let n = 1; n <= 10; n += 1) {
+    for (let n = 1; n <= 9; n += 1) {
       expect(await add(addToken, `extra-${n}`, `여분 이유 ${n}`)).toBe(true);
     }
-    expect(
-      (await execute(addShortlistItem, { shareToken: addToken, slug: 'extra-11', shortlistReason: '초과' })).errors
-    ).toMatchObject([badInput]);
+    const { pending } = await sql.begin(async tx => {
+      // 읽기는 허용하고 INSERT만 막아 두 요청이 마지막 자리를 놓고 경쟁하게 한다.
+      await tx`lock table shortlist_items in share mode`;
+      const pending = ['extra-10', 'extra-11'].map(slug =>
+        execute(addShortlistItem, { shareToken: addToken, slug, shortlistReason: '마지막 자리' })
+      );
+      await vi.waitFor(
+        async () => {
+          const [waiters] =
+            await sql`select count(*)::int as total from pg_stat_activity where datname=current_database() and wait_event_type='Lock'`;
+          expect(waiters.total).toBe(2);
+        },
+        { timeout: 3000, interval: 10 }
+      );
+      return { pending };
+    });
+    const results = await Promise.all(pending);
+    expect(results.filter(result => result.data?.addShortlistItem)).toHaveLength(1);
+    expect(results.flatMap(result => result.errors ?? [])).toMatchObject([badInput]);
     expect((await readList(addToken))?.items).toHaveLength(12);
+    await sql`update products set visibility_paused=true where slug='beta-tool'`;
+    expect(await add(addToken, 'gamma-tool', '새 후보')).toBe(true);
+    expect((await readList(addToken))?.items).toHaveLength(12);
+    expect((await readList(addToken))?.items.at(-1)?.slug).toBe('gamma-tool');
   });
 
   it('이유와 후보 입력을 검증하고 공백을 정리한다', async () => {

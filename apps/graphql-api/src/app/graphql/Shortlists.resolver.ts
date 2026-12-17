@@ -1,7 +1,10 @@
 import { getProductSlugError } from '@darun/products-domain/info';
+import { TranslationService } from '@darun/translation-domain';
+import type { GraphQLContext } from '@darun/utils-apollo-server';
 import { GraphQLError } from 'graphql';
-import { Arg, Field, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
+import { Arg, Ctx, Field, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
+import { createHmac } from 'node:crypto';
 import { PostgresqlShortlists } from '../../adapters/PostgresqlShortlists';
 import { shortlistItemReasonLimit } from '../../adapters/ShortlistsSchema';
 
@@ -48,10 +51,20 @@ function normalizeReason(value: string) {
 @Resolver()
 @Service()
 export class ShortlistsResolver {
-  constructor(private readonly shortlists: PostgresqlShortlists) {}
+  constructor(
+    private readonly shortlists: PostgresqlShortlists,
+    private readonly translations: TranslationService
+  ) {}
 
   @Mutation(() => String, { name: 'createShortlist' })
-  async createShortlist(@Arg('slugs', () => [String]) slugs: string[]): Promise<string> {
+  async createShortlist(
+    @Arg('slugs', () => [String]) slugs: string[],
+    @Ctx() context: GraphQLContext & { questionViewer?: string }
+  ): Promise<string> {
+    const sender = context.questionViewer ?? context.clientIp;
+    const salt = process.env.VOTE_IP_SALT;
+    if (!sender || !salt) throw new Error('목록 생성 요청을 확인하지 못했습니다.');
+    const creatorHash = createHmac('sha256', salt).update(`shortlist:${sender}`).digest('hex');
     if (slugs.length !== 2) throw badInput('비교할 공개 상품 두 개를 선택해 주세요.');
     for (const slug of slugs) {
       const error = getProductSlugError(slug);
@@ -59,20 +72,32 @@ export class ShortlistsResolver {
     }
     const [first, second] = slugs;
     if (first === second) throw badInput('서로 다른 공개 상품 두 개를 선택해 주세요.');
-    const addToken = await this.shortlists.create([first, second]).catch(() => {
+    const addToken = await this.shortlists.create([first, second], creatorHash).catch(() => {
       // DB 예외에는 요청 원문과 토큰 해시가 포함된다.
       throw new Error('비교 목록을 만들지 못했습니다.');
     });
-    if (!addToken) throw badInput('공개 상품만 비교 목록에 담을 수 있습니다. 상품과 공개 상태를 확인해 주세요.');
+    if (!addToken) throw badInput('두 서비스의 공개 상태와 시간당 목록 생성 한도를 확인해 주세요.');
     return addToken;
   }
 
   @Query(() => Shortlist, { name: 'shortlist', nullable: true })
-  shortlist(@Arg('shareToken', () => String) shareToken: string): Promise<Shortlist | null> {
-    if (!validToken.test(shareToken)) return Promise.resolve(null);
-    return this.shortlists.read(shareToken).catch(() => {
+  async shortlist(
+    @Arg('shareToken', () => String) shareToken: string,
+    @Arg('locale', () => String, { defaultValue: 'ko' }) locale: string
+  ): Promise<Shortlist | null> {
+    if (!validToken.test(shareToken)) return null;
+    const list = await this.shortlists.read(shareToken).catch(() => {
       throw new Error('비교 목록을 불러오지 못했습니다.');
     });
+    if (list && locale === 'en' && list.items.length) {
+      const names = await this.translations.getTranslations({
+        entityType: 'Product',
+        locale,
+        entries: list.items.map(item => ({ entityId: item.productId, field: 'name', koreanValue: item.name })),
+      });
+      for (const item of list.items) item.name = names.get(`${item.productId}:name`) ?? item.name;
+    }
+    return list;
   }
 
   @Mutation(() => Boolean, { name: 'addShortlistItem' })

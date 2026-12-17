@@ -487,7 +487,7 @@
     "title": "Team shortlist",
     "start": "Start with {first} and {second}. Send the contributor link to teammates so they can add services and explain why they’re worth considering.",
     "create": "Create shared list",
-    "createError": "Could not create the list. Check that both services are public and try again.",
+    "createError": "Could not create the list. Check that both services are public. Each network can create up to 10 lists per hour.",
     "view": "View only",
     "edit": "Can add services",
     "copyRead": "Copy view-only link",

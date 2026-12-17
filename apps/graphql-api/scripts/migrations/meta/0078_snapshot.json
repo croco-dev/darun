@@ -1,5 +1,5 @@
 {
-  "id": "63e4252e-4684-4c87-90f8-7b9f9fa1df89",
+  "id": "ac027fbb-900c-4e6c-984d-a160820f0127",
   "prevId": "c7b31390-e39b-4396-af3b-d0d4a622e052",
   "version": "7",
   "dialect": "postgresql",
@@ -289,6 +289,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "creator_hash": {
+          "name": "creator_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -297,7 +303,29 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "shortlist_creator_time": {
+          "name": "shortlist_creator_time",
+          "columns": [
+            {
+              "expression": "creator_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
