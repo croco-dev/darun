@@ -20,6 +20,7 @@ import type { DocumentNode, GraphQLSchema } from 'graphql';
 import postgres, { type Sql } from 'postgres';
 import { buildSchema } from 'type-graphql';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import {
@@ -28,7 +29,9 @@ import {
 } from '../../../libs/__generated__/graphql';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
 import { postgresqlMagazineProductCatalog } from '../src/adapters/PostgresqlMagazineProductCatalog';
+import { PostgresqlMagazineQuestions } from '../src/adapters/PostgresqlMagazineQuestions';
 import { MagazineProductsResolver } from '../src/app/graphql/MagazineProducts.resolver';
+import { MagazineQuestionsResolver } from '../src/app/graphql/MagazineQuestions.resolver';
 
 const { graphql } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 const { ApolloServer } = createRequire(import.meta.url)('@apollo/server') as typeof import('@apollo/server');
@@ -61,7 +64,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     await migrate(drizzle(client), {
       migrationsFolder: resolve(__dirname, '../scripts/migrations'),
     });
-    await client`truncate magazine_citations, magazine_prerequisites, magazine_product_references, magazines, profiles`;
+    await client`truncate magazine_questions, magazine_citations, magazine_prerequisites, magazine_product_references, magazines, profiles`;
     await client`insert into profiles (id,user_id,display_name) values ('author-a','user-a','작성자 A'), ('author-b','user-b','작성자 B')`;
     await client`insert into magazines (id,slug,title,author_id,background_image_url,content,published_at,created_at)
       select 'm-' || lpad(i::text,4,'0'), 'article-' || i, 'Article ' || i,
@@ -86,12 +89,19 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       new EditMagazine(repo)
     );
     const featured = new MagazineProductsResolver(repo, new PostgresqlProductRepository(db));
+    const questions = new MagazineQuestionsResolver(new PostgresqlMagazineQuestions(db));
     schema = await buildSchema({
-      resolvers: [MagazineQueryResolver, MagazineMutationResolver, MagazineProductsResolver],
+      resolvers: [MagazineQueryResolver, MagazineMutationResolver, MagazineProductsResolver, MagazineQuestionsResolver],
       authChecker: createAuthChecker(),
       container: {
         get: target =>
-          target === MagazineProductsResolver ? featured : target === MagazineMutationResolver ? mutations : resolver,
+          target === MagazineQuestionsResolver
+            ? questions
+            : target === MagazineProductsResolver
+              ? featured
+              : target === MagazineMutationResolver
+                ? mutations
+                : resolver,
       },
     });
     server = new ApolloServer({
@@ -104,6 +114,73 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     else process.env.CURSOR_SIGNATURE_SECRET = previousSecret;
     await server?.stop();
     await client?.end({ timeout: 5 });
+  });
+
+  it('같은 제출은 한 번만 받고 검토한 문구와 현재 발행된 답변만 원래 글에 표시한다', async () => {
+    queries = [];
+    vi.stubEnv('VOTE_IP_SALT', 'magazine-test');
+    try {
+      const run = (source: string, input?: object, admin = false, clientIp = '192.0.2.1') =>
+        graphql({
+          schema,
+          source,
+          variableValues: { input },
+          contextValue: { clientIp, getRoles: async () => (admin ? [AuthRole.Admin] : []) },
+        });
+      const submit = 'mutation($input:SubmitMagazineQuestionInput!){submitMagazineQuestion(input:$input)}';
+      const input = { magazineId: 'm-0001', requestId: randomUUID(), question: '비공개 원문' };
+      for (const invalid of [
+        { question: ' ' },
+        { question: '가'.repeat(301) },
+        { magazineId: 'm-0260' },
+        { requestId: 'bad' },
+      ])
+        expect((await run(submit, { ...input, ...invalid })).errors).toBeDefined();
+      const results = await Promise.all([run(submit, input), run(submit, input, false, '192.0.2.2')]);
+      for (const result of results) expect(result).toEqual({ data: { submitMagazineQuestion: true } });
+      expect((await run(submit, { ...input, question: '다른 질문' })).errors).toBeDefined();
+      const inbox = '{adminMagazineQuestions(magazineId:"m-0001"){items{id question revision}}}';
+      expect((await run(inbox)).errors).toBeDefined();
+      const rows = await run(inbox, undefined, true);
+      expect(rows).toEqual({
+        data: {
+          adminMagazineQuestions: { items: [{ id: expect.any(String), question: input.question, revision: 0 }] },
+        },
+      });
+      const [{ id }] = await client`select id from magazine_questions where request_id=${input.requestId}`;
+      const review = 'mutation($input:ReviewMagazineQuestionInput!){reviewMagazineQuestion(input:$input)}';
+      const link = {
+        id,
+        expectedRevision: 0,
+        publicQuestion: '게스트 10명을 초대할 수 있나요?',
+        answerSlug: 'article-2',
+      };
+      const answers = '{magazineAnswers(magazineId:"m-0001"){question title slug}}';
+      expect((await run(review, link)).errors).toBeDefined();
+      for (const invalid of [{ answerSlug: 'article-260' }, { answerSlug: 'article-1' }, { publicQuestion: ' ' }])
+        expect((await run(review, { ...link, ...invalid }, true)).errors).toBeDefined();
+      expect(await run(answers)).toEqual({ data: { magazineAnswers: [] } });
+      expect(await run(review, link, true)).toEqual({ data: { reviewMagazineQuestion: true } });
+      expect((await run(review, link, true)).errors).toBeDefined();
+      expect(await run(answers)).toEqual({
+        data: { magazineAnswers: [{ question: link.publicQuestion, title: 'Article 2', slug: 'article-2' }] },
+      });
+      expect(await run(answers.replace('m-0001', 'm-0002'))).toEqual({ data: { magazineAnswers: [] } });
+      await client`update magazine_questions set answer_id='m-0260' where id=${id}`;
+      expect(await run(answers)).toEqual({ data: { magazineAnswers: [] } });
+      await client`update magazine_questions set answer_id='m-0002' where id=${id}`;
+      expect(await run(review, { id, expectedRevision: 1, publicQuestion: null, answerSlug: null }, true)).toEqual({
+        data: { reviewMagazineQuestion: true },
+      });
+      expect(await run(answers)).toEqual({ data: { magazineAnswers: [] } });
+      const burst = await Promise.all(
+        Array.from({ length: 11 }, () => run(submit, { ...input, requestId: randomUUID() }, false, '192.0.2.3'))
+      );
+      expect(burst.filter(result => result.data?.submitMagazineQuestion)).toHaveLength(10);
+      expect(await client`select count(*)::int as total from magazine_questions`).toEqual([{ total: 11 }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('공개 제목만 검색하고 초안과 본문은 제외한다', async () => {

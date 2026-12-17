@@ -381,6 +381,17 @@
     }
   },
   "Magazine": {
+    "questions": {
+      "heading": "Articles answering reader questions",
+      "label": "What would help you decide?",
+      "hint": "Our editors may rephrase selected questions and publish them with a follow-up article. Leave out personal information.",
+      "send": "Send question",
+      "sending": "Sending…",
+      "sent": "Your question was sent to the editors.",
+      "failed": "We couldn’t send your question. Please try again later.",
+      "unavailable": "We couldn’t load follow-up articles.",
+      "retry": "Try again"
+    },
     "index": {
       "title": "Magazines",
       "changed": "Updated articles",
