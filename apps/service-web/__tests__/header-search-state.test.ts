@@ -4,8 +4,8 @@ import React, { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
-  getOfficialSearchAddress,
   useHeaderSearchForm,
+  useOfficialSearchAddress,
 } from '../../../libs/shared/ui-layout/src/libs/HeaderSearchForm/useHeaderSearchForm';
 
 const router = vi.hoisted(() => ({ query: 'first', pathname: '/en/search/product', navigate: vi.fn() }));
@@ -48,8 +48,14 @@ it('preserves the draft until the URL query changes and submits the current loca
   act(() => state.onSubmit({ preventDefault: vi.fn() }));
   const destination = router.navigate.mock.lastCall![0] as string;
   expect(destination).toMatch(/^\/en\/search\/product\?official=[a-f0-9-]+$/);
-  expect(getOfficialSearchAddress(destination.split('=')[1])).toBe('https://example.org/team?plan=basic');
-  expect(getOfficialSearchAddress('previous')).toBe('');
+  function Result() {
+    return React.createElement('output', null, useOfficialSearchAddress(destination.split('=')[1]));
+  }
+  act(() => root.render(React.createElement(Result)));
+  expect(container.textContent).toBe('https://example.org/team?plan=basic');
+  act(() => root.render(React.createElement(Result, { key: 'back' })));
+  expect(container.textContent).toBe('');
+  act(() => root.render(React.createElement(Form)));
   router.query = 'second';
   act(() => root.render(React.createElement(Form)));
   expect(container.querySelector('input')?.value).toBe('second');

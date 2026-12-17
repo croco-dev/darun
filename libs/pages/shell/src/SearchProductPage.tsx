@@ -3,11 +3,16 @@
 import { ProductCardSkeleton } from '@darun/products-shell';
 import { CategoryShortcutGrid, OfficialUrlSearch, SearchResults, TrendingProductPreview } from '@darun/search-shell';
 import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton } from '@darun/ui';
-import { getOfficialSearchAddress, Layout, SearchForm } from '@darun/ui-layout';
+import { Layout, SearchForm, useOfficialSearchAddress } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
 import { normalizeSearchQuery } from './normalizeSearchQuery';
 
 type Props = { searchParams: { [key: string]: string | string[] | undefined } };
+
+function OfficialSearch({ id }: { id: string }) {
+  const address = useOfficialSearchAddress(id);
+  return <OfficialUrlSearch initialUrl={address} />;
+}
 
 export function SearchProductPage({ searchParams }: Props) {
   const t = useTranslations('Search');
@@ -21,10 +26,7 @@ export function SearchProductPage({ searchParams }: Props) {
         <main className="min-h-[calc(100vh-4rem)] py-8">
           <ContentArea className="grid gap-5">
             <PageHeading title={t('page.title')} />
-            <OfficialUrlSearch
-              key={searchParams.official}
-              initialUrl={getOfficialSearchAddress(searchParams.official)}
-            />
+            <OfficialSearch key={searchParams.official} id={searchParams.official} />
           </ContentArea>
         </main>
       </Layout>
