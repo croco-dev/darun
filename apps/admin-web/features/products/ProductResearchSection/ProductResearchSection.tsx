@@ -33,6 +33,7 @@ import { useImageUpload } from '@darun/utils-image-upload';
 import { Link, useNavigate, useSearchParams } from '@darun/utils-router';
 import { notifications } from '@mantine/notifications';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { OfficialUrlSuggestions } from './OfficialUrlSuggestions';
 import { ProductResearchSupplements, useProductResearchSupplements } from './ProductResearchSupplements';
 import {
   HeldResearchFeatures,
@@ -1226,6 +1227,7 @@ export const ProductResearchSection = () => {
             </ul>
           </details>
         )}
+        <OfficialUrlSuggestions onSelect={setOfficialUrl} disabled={isRequesting || isRetrying || isMaterializing} />
         <form onSubmit={handleRequest} className="flex flex-col gap-3">
           <AdminField label="공식 사이트 URL" error={mutationError?.message}>
             <AdminInput

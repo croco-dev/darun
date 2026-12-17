@@ -8,6 +8,7 @@ import { Link } from '@darun/utils-router';
 import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale } from 'next-intl';
 import { Component, type ReactNode } from 'react';
+import { OfficialUrlSearch } from '../components/SearchProductList/OfficialUrlSearch';
 import { SearchProductResult } from './SearchProductResult';
 
 gql`
@@ -143,6 +144,7 @@ function ContentResults({ query }: { query: string }) {
 export function SearchResults({ query }: { query: string }) {
   const locale = useLocale();
   const ko = locale === 'ko';
+  if (/^https?:\/\//i.test(query)) return <OfficialUrlSearch key={query} initialUrl={query} />;
   return (
     <>
       {query.length > 100 ? (

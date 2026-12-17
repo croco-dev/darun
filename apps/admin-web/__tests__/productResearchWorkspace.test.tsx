@@ -133,7 +133,11 @@ function makeClient(scenario: Scenario) {
     return new Observable(observer => {
       try {
         const name = operation.operationName;
-        if (name === 'RequestProductResearchWorkspace') {
+        if (name === 'AdminOfficialUrlSuggestions') {
+          observer.next({
+            data: { adminOfficialUrlSuggestions: [{ id: 'tip', url: 'https://suggested.example/desk' }] },
+          });
+        } else if (name === 'RequestProductResearchWorkspace') {
           const requestJob = scenario.requestJobs[Math.min(requestCall, scenario.requestJobs.length - 1)];
           scenario.requestInputs.push(operation.variables.input);
           requestCall += 1;
@@ -1206,6 +1210,23 @@ it('초안 저장 실패를 알리고 입력을 유지한 채 같은 화면에�
 });
 
 describe('admin research workspace flow', () => {
+  it('제보 주소를 입력해도 편집자가 조사를 요청하기 전에는 작업을 만들지 않는다', async () => {
+    const scenario = newScenario();
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: '독자가 제보한 주소 보기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '조사 주소에 입력' }));
+    expect(screen.getByDisplayValue('https://suggested.example/desk')).toBeTruthy();
+    expect(scenario.requestInputs).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: '조사 요청' }));
+    await waitFor(() =>
+      expect(scenario.requestInputs).toMatchObject([{ officialUrl: 'https://suggested.example/desk' }])
+    );
+  });
+
   it('keeps the edited draft and sends only the explicitly accepted supplement at registration', async () => {
     testGlobal().researchSearchParams = { researchJobId: 'job-1' };
     const scenario = newScenario();

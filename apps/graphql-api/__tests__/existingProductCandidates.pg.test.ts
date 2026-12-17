@@ -62,6 +62,145 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     return response.body.singleResult;
   }
 
+  async function operation(document: string, admin = false, clientIp = '192.0.2.10') {
+    const response = await server.executeOperation(
+      { query: document },
+      {
+        contextValue: { clientIp, getRoles: async () => (admin ? [AuthRole.Admin] : []) },
+      }
+    );
+    if (response.body.kind !== 'single') throw new Error('Expected one result');
+    return response.body.singleResult;
+  }
+
+  const fields = '{ matches { name slug exact } canSuggest }';
+  const lookup = (url: string) => `{ productsByOfficialUrl(url: ${JSON.stringify(url)}) ${fields} }`;
+  const suggest = (url: string) => `mutation { suggestOfficialUrl(url: ${JSON.stringify(url)}) ${fields} }`;
+  const inbox = '{ adminOfficialUrlSuggestions { id url } }';
+
+  it('공식 주소 조회 한도를 별칭과 HTTP 배치에서 공유하되 다음 요청에는 적용하지 않는다', async () => {
+    const requestScope = {};
+    const one = lookup('https://limit.example');
+    const field = one.slice(1, -1);
+    const batch = await server.executeOperation(
+      { query: `{ a:${field} b:${field} c:${field} d:${field} }` },
+      { contextValue: { requestScope } }
+    );
+    if (batch.body.kind !== 'single') throw new Error('Expected one result');
+    expect(batch.body.singleResult.errors).toBeUndefined();
+    const over = await server.executeOperation({ query: one }, { contextValue: { requestScope } });
+    if (over.body.kind !== 'single') throw new Error('Expected one result');
+    expect(over.body.singleResult.errors?.[0]?.message).toContain('4개');
+    expect((await operation(one)).errors).toBeUndefined();
+    expect((await operation(lookup('http://127.0.0.1'))).errors).toHaveLength(1);
+    expect((await operation(lookup('http://intranet'))).errors).toHaveLength(1);
+  });
+
+  it('공개 공식 주소만 일치와 같은 호스트로 구분하고 제출 시 다시 대조한다', async () => {
+    vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
+    try {
+      const address = 'https://catalog.example/Desk';
+      expect((await operation(lookup(address))).data?.productsByOfficialUrl).toEqual({ matches: [], canSuggest: true });
+      await db`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused)
+        select id, id, id, '', '', case when id <> 'draft' then now() end, id = 'paused'
+        from unnest(array['desk','maps','draft','paused','docs']) as p(id)`;
+      await db`insert into product_links (id, product_id, title, icon_url, link, display_link, role)
+        select id, id, '링크', '', case when id = 'maps' then 'https://catalog.example/maps' else ${address} end,
+        '', (case when id = 'docs' then 'documentation' else 'official' end)::product_link_role
+        from products where id in ('desk','maps','draft','paused','docs')`;
+      const expected = {
+        matches: [
+          { name: 'desk', slug: 'desk', exact: true },
+          { name: 'maps', slug: 'maps', exact: false },
+        ],
+        canSuggest: false,
+      };
+      expect((await operation(lookup('https://CATALOG.example:443/Desk#team'))).data?.productsByOfficialUrl).toEqual(
+        expected
+      );
+      expect((await operation(suggest(address))).data?.suggestOfficialUrl).toEqual(expected);
+      expect((await operation(lookup(`${address}?plan=pro`))).data?.productsByOfficialUrl).toEqual({
+        matches: expected.matches.map(item => ({ ...item, exact: false })),
+        canSuggest: false,
+      });
+      expect((await operation(lookup(`${address}/`))).data?.productsByOfficialUrl).toMatchObject({
+        matches: [
+          { slug: 'desk', exact: false },
+          { slug: 'maps', exact: false },
+        ],
+        canSuggest: false,
+      });
+      for (const input of [
+        'https://u:p@catalog.example',
+        'https://localhost/',
+        'http://intranet',
+        'https://not..valid/',
+        'https://host.internal/',
+        'http://[::1]/',
+        `${address}/`,
+        `${address}?token=private`,
+      ]) {
+        expect((await operation(suggest(input))).errors).toHaveLength(1);
+      }
+      expect(await db`select url from official_url_suggestions`).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('제보 저장 실패 시 정규화된 주소나 SQL 매개변수를 노출하지 않는다', async () => {
+    vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
+    try {
+      await db`alter table official_url_suggestions add constraint reject_suggestion check (false)`;
+      const failed = await operation(suggest('https://EXAMPLE.test:443/private-code'));
+      expect(failed.errors?.[0]?.extensions?.code).toBe('database/read-failed');
+      expect(JSON.stringify(failed)).not.toContain('private-code');
+    } finally {
+      vi.unstubAllEnvs();
+      await db`alter table official_url_suggestions drop constraint if exists reject_suggestion`;
+    }
+  });
+
+  it('동시 제보를 한 건으로 합치고 관리자만 조사 없이 검토를 마칠 수 있다', async () => {
+    vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
+    try {
+      const url = 'https://new.example/Plan';
+      const pending: Promise<{ data?: Record<string, unknown> | null }>[] = [];
+      try {
+        await db.begin(async tx => {
+          await tx`lock table official_url_suggestions in share mode`;
+          pending.push(
+            operation(suggest(url)),
+            operation(suggest('https://NEW.example:443/Plan#here'), false, '192.0.2.11')
+          );
+          await vi.waitFor(
+            async () => {
+              const [row] = await db`select count(distinct pid)::int as waiting from pg_locks
+              where relation = 'official_url_suggestions'::regclass and mode = 'RowExclusiveLock' and not granted`;
+              expect(row.waiting).toBe(2);
+            },
+            { timeout: 3000 }
+          );
+        });
+      } finally {
+        await Promise.allSettled(pending);
+      }
+      const results = await Promise.all(pending);
+      for (const result of results) expect(result.data?.suggestOfficialUrl).toEqual({ matches: [], canSuggest: true });
+      expect(await db`select url from official_url_suggestions`).toEqual([{ url }]);
+      expect(await db`select id from product_research_jobs`).toEqual([]);
+      expect((await operation(inbox)).errors).toHaveLength(1);
+      const [{ id }] = await db`select id from official_url_suggestions`;
+      const finish = `mutation { finishOfficialUrlSuggestion(id: "${id}") }`;
+      expect((await operation(finish)).errors).toHaveLength(1);
+      expect((await operation(inbox, true)).data?.adminOfficialUrlSuggestions).toEqual([{ id, url }]);
+      expect((await operation(finish, true)).data?.finishOfficialUrlSuggestion).toBe(true);
+      expect((await operation(inbox, true)).data?.adminOfficialUrlSuggestions).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps exact name and URL reasons independent, including a draft and a legacy link', async () => {
     await db`insert into companies (id, name, address, type)
       values ('fixture-co', 'North Labs', 'Fixture Address', 'company')`;

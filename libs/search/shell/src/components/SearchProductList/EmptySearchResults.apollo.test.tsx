@@ -135,6 +135,36 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     );
   }
 
+  it('주소 조회 실패를 미등록으로 표시하지 않고 재시도 후 새로 등록된 서비스로 연결한다', async () => {
+    await render();
+    const input = container.querySelector('input[type=url]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'https://orbit.example');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => input.form!.requestSubmit());
+    expect(requests[requests.length - 1]?.name).toBe('LookupOfficialUrl');
+    await act(async () => requests[requests.length - 1]!.reject(true));
+    const section = input.closest('section')!;
+    expect(section.textContent).not.toContain('missing');
+    await act(async () => section.querySelector<HTMLButtonElement>('[role=alert] button')!.click());
+    await act(async () =>
+      requests[requests.length - 1]!.resolve({ productsByOfficialUrl: { matches: [], canSuggest: true } })
+    );
+    await act(async () =>
+      Array.from(section.querySelectorAll('button'))
+        .find(button => button.textContent === 'send')!
+        .click()
+    );
+    expect(requests[requests.length - 1]?.name).toBe('SuggestOfficialUrl');
+    await act(async () =>
+      requests[requests.length - 1]!.resolve({
+        suggestOfficialUrl: { matches: [{ slug: 'orbit', name: 'Orbit', exact: true }], canSuggest: false },
+      })
+    );
+    expect(section.querySelector('a')?.getAttribute('href')).toBe('/ko/products/orbit?from=search');
+    expect(section.textContent).not.toContain('sent');
+  });
   function expectStaticResults() {
     expect(container.textContent).toContain('list.empty.noResults');
     expect(container.querySelector('[data-testid="search-empty-popular-queries"] a')).not.toBeNull();
@@ -176,7 +206,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(container.textContent).toContain(healthy === categories ? '디자인' : 'Orbit');
     expect(container.textContent).not.toContain('private');
     expect(container.querySelector('[role="alert"]')).not.toBeNull();
-    const retry = container.querySelector<HTMLButtonElement>('button')!;
+    const retry = container.querySelector<HTMLButtonElement>('[role="alert"] + button')!;
     expect(retry?.textContent).toContain('list.empty.retry');
     await act(async () => retry.click());
     expect(requests.map(request => request.name)).toEqual([search, categories, trending, failed]);
@@ -184,7 +214,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(container.textContent).toContain(healthy === categories ? '디자인' : 'Orbit');
     await act(async () => requests[3].reject(graphql));
     expectStaticResults();
-    await act(async () => container.querySelector<HTMLButtonElement>('button')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="alert"] + button')!.click());
     await act(async () => requests[4].resolve(responses[failed]));
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.textContent).toContain('디자인');
@@ -256,6 +286,6 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     });
     expect(container.textContent).toContain('list.empty.categoriesEmpty');
     expect(container.textContent).toContain('list.empty.trendingEmpty');
-    expect(container.querySelector('button, [role="alert"], output, [role="status"]')).toBeNull();
+    expect(container.querySelector('button:not([type="submit"]), [role="alert"], output, [role="status"]')).toBeNull();
   });
 });
