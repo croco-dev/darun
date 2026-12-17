@@ -5,6 +5,7 @@ module.exports = defineConfig({
   dialect: 'postgresql',
   schema: [
     './src/adapters/HomeGoalResourcesSchema.ts',
+    './src/adapters/SearchCandidatesSchema.ts',
     '../../libs/accounts/datasource/src/entities/ProfileSchema.ts',
     '../../libs/companies/datasource/src/entities/CompanySchema.ts',
     '../../libs/magazines/datasource/src/entities/MagazineSchema.ts',

@@ -1,12 +1,14 @@
 import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
 import { print } from '@apollo/client/utilities';
+import { ProductWithFeaturesOnProductAlternativeListDocument } from '@darun/provider-graphql';
 import { NextIntlClientProvider } from 'next-intl';
 import React, { act, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { serializeAlternativeDetails } from '../../utils/alternativeSnapshot';
 import { AlternativeProductSection } from './AlternativeProductSection';
+import { MigrationAlternatives } from './MigrationAlternatives';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -16,6 +18,25 @@ const featureOperation = 'ProductWithFeaturesOnProductAlternativeList';
 const messages = {
   Alternative: {
     more: { title: 'Alternatives' },
+    section: { title: 'Alternatives' },
+    migration: {
+      title: 'Data migration',
+      search: 'Search tools',
+      submit: 'Search',
+      single: 'For {name}',
+      common: '{first} and {second}',
+      remove: 'Remove {name}',
+      loading: 'Loading',
+      unknown: 'Unverified',
+      noReason: 'Not provided',
+      exportFormat: 'Export',
+      importFormat: 'Import',
+      omissions: 'Missing',
+      source: 'Source',
+      checked: 'Checked {date}',
+      none: 'No common tools',
+      empty: 'No editor picks',
+    },
     empty: {
       title: 'No alternatives',
       description: 'Explore the catalog',
@@ -24,9 +45,177 @@ const messages = {
     list: { feature: { title: 'Key features' }, reason: 'Reason', difference: 'Difference' },
   },
   ProductDetail: {
+    sectionStatus: { error: 'Could not load recommendations', retry: 'Retry' },
     compareButton: { add: 'Add to comparison', compareWith: 'Compare', compareWithLabel: 'Compare {name}' },
   },
 };
+
+it('shows each shared target once and keeps the evidence on its own route', async () => {
+  const route = (id: string, reason: string | null, migration: object | null = null) => ({
+    __typename: 'ProductAlternative',
+    product: { id, slug: id, name: id },
+    reason,
+    difference: null,
+    migration,
+  });
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          const { other, paired } = operation.variables;
+          observer.next({
+            data:
+              operation.operationName === 'MigrationSourceSearch'
+                ? {
+                    searchProducts: [
+                      { id: 'b', slug: 'b', name: 'Notes' },
+                      { id: 'x', slug: 'x', name: 'Photos' },
+                    ],
+                  }
+                : {
+                    first: {
+                      name: 'Docs',
+                      migrationAlternatives: [
+                        route('archive', 'Keeps files', {
+                          exportFormat: 'ZIP',
+                          importFormat: 'Markdown',
+                          omissions: 'Comments',
+                          sourceUrl: 'https://example.org/docs',
+                          checkedOn: '2026-02-28',
+                        }),
+                        route('solo', null),
+                      ],
+                    },
+                    ...(paired && {
+                      second: {
+                        name: 'Notes',
+                        migrationAlternatives: other === 'b' ? [route('archive', 'Tagging')] : [],
+                      },
+                    }),
+                  },
+          });
+          observer.complete();
+        })
+    ),
+  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const choose = async (name: string) => {
+    container.querySelector('input')!.value = name;
+    await act(async () =>
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    );
+    await act(async () =>
+      [...container.querySelectorAll('button')].find(button => button.textContent === name)!.click()
+    );
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+          <ApolloProvider client={client}>
+            <MigrationAlternatives slug="docs" />
+          </ApolloProvider>
+        </NextIntlClientProvider>
+      )
+    );
+    expect(container.querySelectorAll('article')).toHaveLength(2);
+    expect(container.querySelectorAll('article')[1].textContent).toContain('Not provided');
+    await choose('Notes');
+    expect(container.querySelectorAll('article')).toHaveLength(1);
+    expect(container.querySelector('article a')?.getAttribute('href')).toBe('/en/products/archive');
+    const [first, second] = container.querySelectorAll('article section');
+    expect(first.querySelector('h4')?.textContent).toBe('Docs → archive');
+    expect(second.querySelector('h4')?.textContent).toBe('Notes → archive');
+    expect(first.textContent).toContain('Keeps files');
+    const details = Object.fromEntries(
+      [...first.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling?.textContent])
+    );
+    expect(details).toMatchObject({
+      Export: 'ZIP',
+      Import: 'Markdown',
+      Missing: 'Comments',
+      Source: 'Checked 2026-02-28',
+    });
+    expect(first.querySelector('a')?.getAttribute('href')).toBe('https://example.org/docs');
+    expect(second.textContent).toContain('Tagging');
+    expect(second.textContent).toContain('Unverified');
+    expect(second.querySelector('a')).toBeNull();
+    await act(async () => container.querySelector('button')!.click());
+    await choose('Photos');
+    expect(container.textContent).toContain('No common tools');
+    expect(container.querySelector('article')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    client.stop();
+  }
+});
+
+it.each(['network', 'partial'])('keeps migration routes and cached data after a %s failure', async failure => {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === featureOperation) {
+            if (failure === 'network') observer.error(new Error('unavailable'));
+            else {
+              observer.next({ data: { productBySlug: null }, errors: [{ message: 'unavailable' }] });
+              observer.complete();
+            }
+          } else {
+            observer.next({ data: { first: { name: 'Docs', migrationAlternatives: [] } } });
+            observer.complete();
+          }
+        })
+    ),
+  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+          <ApolloProvider client={client}>
+            <AlternativeProductSection
+              slug="docs"
+              migrationView
+              alternativeSnapshot={failure === 'partial' ? '[]' : undefined}
+            />
+          </ApolloProvider>
+        </NextIntlClientProvider>
+      )
+    );
+    const cacheEntry = {
+      query: ProductWithFeaturesOnProductAlternativeListDocument,
+      variables: { slug: 'docs', locale: 'en' },
+    };
+    client.writeQuery({
+      ...cacheEntry,
+      data: {
+        productBySlug: {
+          id: 'docs',
+          alternativeDetails: [
+            {
+              product: { id: 'a', name: 'A', slug: 'a', logoUrl: '', summary: '', features: [] },
+              reason: null,
+              difference: null,
+            },
+          ],
+        },
+      },
+    });
+    await act(async () => container.querySelectorAll('button')[0].click());
+    expect(container.textContent).toContain('Could not load recommendations');
+    expect(client.readQuery(cacheEntry)?.productBySlug?.id).toBe('docs');
+    await act(async () => container.querySelectorAll('button')[1].click());
+    expect(container.textContent).toContain('For Docs');
+  } finally {
+    await act(async () => root.unmount());
+    client.stop();
+  }
+});
 
 it.each([
   [0, 'en'],

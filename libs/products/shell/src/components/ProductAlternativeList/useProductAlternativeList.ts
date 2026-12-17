@@ -2,6 +2,7 @@ import { gql } from '@apollo/client';
 import { useApolloClient, useSuspenseQuery } from '@apollo/client/react';
 import { ProductWithFeaturesOnProductAlternativeListDocument } from '@darun/provider-graphql';
 import { useLocale } from 'next-intl';
+import { useEffect } from 'react';
 import { serializeAlternativeDetails } from '../../utils/alternativeSnapshot';
 
 gql`
@@ -41,11 +42,26 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
     ? client.readQuery({ query: ProductWithFeaturesOnProductAlternativeListDocument, variables })?.productBySlug
         ?.alternativeDetails
     : undefined;
-  const changed = cachedAlternatives && serializeAlternativeDetails(cachedAlternatives) !== alternativeSnapshot;
-  const { data } = useSuspenseQuery(ProductWithFeaturesOnProductAlternativeListDocument, {
+  const reuse = cachedAlternatives && serializeAlternativeDetails(cachedAlternatives) === alternativeSnapshot;
+  const { data, error, refetch } = useSuspenseQuery(ProductWithFeaturesOnProductAlternativeListDocument, {
+    errorPolicy: 'all',
     variables,
     queryKey: alternativeSnapshot,
-    fetchPolicy: !alternativeSnapshot || changed ? 'network-only' : 'cache-first',
+    fetchPolicy: reuse ? 'cache-first' : 'no-cache',
   });
-  return { slug, alternatives: data?.productBySlug?.alternativeDetails, locale };
+  useEffect(() => {
+    if (!reuse && alternativeSnapshot && !error && data?.productBySlug) {
+      client.writeQuery({
+        query: ProductWithFeaturesOnProductAlternativeListDocument,
+        variables: { slug, locale },
+        data,
+      });
+    }
+  }, [client, slug, locale, reuse, alternativeSnapshot, data, error]);
+  return {
+    slug,
+    alternatives: error ? undefined : data?.productBySlug?.alternativeDetails,
+    locale,
+    failure: error ? { error, refetch } : undefined,
+  };
 };

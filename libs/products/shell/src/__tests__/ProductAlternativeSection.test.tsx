@@ -50,6 +50,12 @@ function render(count: number) {
   return new DOMParser().parseFromString(renderToStaticMarkup(<ProductAlternativeSection slug="base" />), 'text/html');
 }
 
+it.each([0, 2, 5])('offers migration routes from a product with %i alternatives', count => {
+  expect(render(count).querySelector('a[href="/ko/products/base/alternatives?view=migration"]')?.textContent).toBe(
+    'migration.title'
+  );
+});
+
 it('shows the first three alternatives and links to the full list only when more exist', () => {
   const many = render(5);
   expect([...many.querySelectorAll('li')].map(item => item.textContent)).toEqual(['p0', 'p1', 'p2']);

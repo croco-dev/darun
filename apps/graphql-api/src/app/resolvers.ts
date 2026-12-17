@@ -46,6 +46,7 @@ import { AdminProductTagsResolver } from './graphql/AdminProductTags.resolver';
 import { AdminProductTranslationsResolver } from './graphql/AdminProductTranslations.resolver';
 import { AdminProductUsageConditionsResolver } from './graphql/AdminProductUsageConditions.resolver';
 import { AdminProductVisibilityResolver } from './graphql/AdminProductVisibility.resolver';
+import { AdminSearchCandidatesResolver } from './graphql/AdminSearchCandidates.resolver';
 import { AdminSearchSynonymsResolver } from './graphql/AdminSearchSynonyms.resolver';
 import { CompanionProductsResolver } from './graphql/CompanionProducts.resolver';
 import { ExistingProductCandidatesResolver } from './graphql/ExistingProductCandidates.resolver';
@@ -53,6 +54,7 @@ import { FeatureReleaseResolver } from './graphql/FeatureRelease.resolver';
 import { HealthResolver } from './graphql/Health.resolver';
 import { HomeGoalResourcesResolver } from './graphql/HomeGoalResources.resolver';
 import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
+import { MagazineQuestionsResolver } from './graphql/MagazineQuestions.resolver';
 import { ProductFileFormatsResolver } from './graphql/ProductFileFormats.resolver';
 import { ScreenshotComparisonsResolver } from './graphql/ScreenshotComparisons.resolver';
 import { VisualGuidesResolver } from './graphql/VisualGuides.resolver';
@@ -62,6 +64,7 @@ export const resolvers: NonEmptyArray<Function> = [
   HealthResolver,
   FeatureReleaseResolver,
   HomeGoalResourcesResolver,
+  AdminSearchCandidatesResolver,
   AdminSearchSynonymsResolver,
   AdminCompanyCorrectionsResolver,
   AdminCompanyMergesResolver,
@@ -110,6 +113,7 @@ export const resolvers: NonEmptyArray<Function> = [
   MagazineMutationResolver,
   MagazineQueryResolver,
   MagazineProductsResolver,
+  MagazineQuestionsResolver,
   TranslationMutationResolver,
   TranslationQueryResolver,
   LlmSettingResolver,

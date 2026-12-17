@@ -9,10 +9,12 @@ export const ProductAlternativePage = ({
   params: { slug },
   productName,
   alternativeSnapshot,
+  migrationView = false,
 }: {
   params: { slug: string };
   productName: string;
   alternativeSnapshot?: string;
+  migrationView?: boolean;
 }) => {
   const locale = useLocale();
   const t = useTranslations('Alternative');
@@ -31,7 +33,12 @@ export const ProductAlternativePage = ({
             ]}
           />
           <PageHeading size="sm" title={t('more.pageTitle', { name: productName || slug })} />
-          <AlternativeProductSection slug={slug} alternativeSnapshot={alternativeSnapshot} />
+          <AlternativeProductSection
+            key={`${slug}:${migrationView}`}
+            slug={slug}
+            alternativeSnapshot={alternativeSnapshot}
+            migrationView={migrationView}
+          />
         </ContentArea>
         <CompareTray />
       </main>

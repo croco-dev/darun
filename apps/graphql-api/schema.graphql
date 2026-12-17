@@ -163,6 +163,19 @@ type AdminMagazineProductReference {
   productId: ID!
 }
 
+type AdminMagazineQuestion {
+  answerSlug: String
+  id: ID!
+  publicQuestion: String
+  question: String!
+  revision: Int!
+}
+
+type AdminMagazineQuestionPage {
+  hasMore: Boolean!
+  items: [AdminMagazineQuestion!]!
+}
+
 """관리자 매거진 목록의 발행 상태 필터."""
 enum AdminMagazineStatus {
   """한 번도 발행하지 않은 매거진."""
@@ -563,6 +576,13 @@ type AdminScreenshotVisibleText {
   writingExamples: [ScreenshotWritingExample!]!
 }
 
+type AdminSearchCandidate {
+  phrases: [String!]!
+  productId: ID
+  productName: String
+  term: String!
+}
+
 type AdminSearchSynonymDictionary {
   groups: [AdminSearchSynonymGroup!]!
   revision: Int!
@@ -673,6 +693,28 @@ type AdminWorkExample {
   templateUrl: String
   titleEn: String!
   titleKo: String!
+}
+
+type AlternativeMigration {
+  checkedOn: String!
+  exportFormat: String!
+  exportFormatEn: String
+  importFormat: String!
+  importFormatEn: String
+  omissions: String!
+  omissionsEn: String
+  sourceUrl: String!
+}
+
+input AlternativeMigrationInput {
+  checkedOn: String!
+  exportFormat: String!
+  exportFormatEn: String
+  importFormat: String!
+  importFormatEn: String
+  omissions: String!
+  omissionsEn: String
+  sourceUrl: String!
 }
 
 type ApplyProductDescriptionCandidatePayload {
@@ -1092,6 +1134,12 @@ type Magazine {
   updatedAt: DateTimeISO
 }
 
+type MagazineAnswer {
+  question: String!
+  slug: String!
+  title: String!
+}
+
 type MagazineCitation {
   relatedArticles: [MagazineReadingLink!]!
   title: String!
@@ -1178,6 +1226,7 @@ type ManualAlternativeDescription {
   differenceEn: String
   differenceKo: String
   id: ID!
+  migration: AlternativeMigration
   reasonEn: String
   reasonKo: String
   version: Int!
@@ -1265,6 +1314,7 @@ type Mutation {
   retryProductDescriptionJob(id: String!, requestId: String): ProductDescriptionJob!
   retryProductResearch(input: RetryProductResearchInput, jobId: String!): ProductResearchJob
   retryTranslationJob(id: String!): TranslationJob!
+  reviewMagazineQuestion(input: ReviewMagazineQuestionInput!): Boolean!
   saveAdminProductContentDraft(input: SaveAdminProductContentDraftInput!): AdminProductContentDraft!
   saveAdminProductFileFormat(input: SaveAdminProductFileFormatInput!): ProductFileFormat!
   saveAdminProductTranslationOverride(input: SaveAdminProductTranslationOverrideInput!): Boolean!
@@ -1273,6 +1323,7 @@ type Mutation {
   saveFeatureRelease(expectedVersion: String, featureId: ID!, input: FeatureReleaseInput): Boolean!
   saveHomeGoalResource(input: HomeGoalResourceInput!): AdminHomeGoalResource!
   saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
+  saveSearchCandidate(phrases: [String!], productId: ID, term: String!): AdminSearchCandidate!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
   saveWorkExample(input: WorkExampleInput!): AdminWorkExample!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
@@ -1282,6 +1333,7 @@ type Mutation {
   setVisualFlowSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   setVisualScreenshotSave(input: SetVisualSaveInput!): SetVisualSavePayload!
   signImageUpload(input: SignImageUploadInput!): SignImageUploadPayload!
+  submitMagazineQuestion(input: SubmitMagazineQuestionInput!): Boolean!
   toggleVisualFlowSave(id: String!): ToggleVisualSavePayload!
   toggleVisualScreenshotSave(id: String!): ToggleVisualSavePayload!
   trackVisualFlowView(id: String!): TrackVisualViewPayload!
@@ -1324,6 +1376,7 @@ type Product {
   logoUrl: String!
   manualAlternativeDescription(alternativeProductId: ID!): ManualAlternativeDescription
   manualAlternatives: [Product!]!
+  migrationAlternatives: [ProductAlternative!]!
   name: String!
   ownedCompany: Company
   ownedCompanyId: String
@@ -1355,6 +1408,7 @@ type ProductActionLinkPage {
 
 type ProductAlternative {
   difference: String
+  migration: AlternativeMigration
   product: Product!
   reason: String
 }
@@ -1754,6 +1808,7 @@ type Query {
   adminFeatureComparisonLink(featureId: ID!, productId: ID!): FeatureComparisonLink!
   adminFeatureScreenshotEditor(featureId: ID!): AdminFeatureScreenshotEditor!
   adminHomeGoalResources(goal: HomeDiscoveryGoal!): [AdminHomeGoalResource!]!
+  adminMagazineQuestions(before: ID, magazineId: ID!): AdminMagazineQuestionPage!
 
   """
   관리자 매거진 목록. 최근 작성순이며 초안을 포함합니다. `totalCount`는 검색어와 상태 필터를 적용한 전체 건수이고, 앞으로만 넘기는 목록이라 `hasPreviousPage`는 항상 false입니다. 본문 `content`는 요청했을 때만 읽습니다. cursor는 같은 검색어·필터에서만 쓸 수 있습니다.
@@ -1834,6 +1889,7 @@ type Query {
   adminScreenshotComparisonEditor(productId: ID!): AdminScreenshotComparisonEditor!
   adminScreenshotComparisonReferences(screenshotId: ID!): [String!]!
   adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
+  adminSearchCandidates: [AdminSearchCandidate!]!
   adminSearchSynonymDictionary: AdminSearchSynonymDictionary!
   adminSearchSynonymPreview(draft: SaveAdminSearchSynonymGroupInput!, queries: [String!]!): AdminSearchSynonymPreview!
   adminVisualGuide(slug: String!): AdminVisualGuide
@@ -1870,6 +1926,7 @@ type Query {
   hello: String!
   llmSetting: LlmSetting!
   magazine(id: ID!): Magazine
+  magazineAnswers(magazineId: ID!): [MagazineAnswer!]!
   magazineBySlug(slug: String!): Magazine
   magazineReading(slug: String!): MagazineReading
 
@@ -2070,6 +2127,13 @@ input RetryProductResearchInput {
   requestId: String
 }
 
+input ReviewMagazineQuestionInput {
+  answerSlug: String
+  expectedRevision: Int!
+  id: ID!
+  publicQuestion: String
+}
+
 input ReviewedResearchFeatureInput {
   emoji: String
   name: String!
@@ -2240,6 +2304,12 @@ type SignImageUploadPayload {
   timestamp: Float!
 }
 
+input SubmitMagazineQuestionInput {
+  magazineId: ID!
+  question: String!
+  requestId: String!
+}
+
 type Tag {
   count: Int!
   id: ID!
@@ -2308,6 +2378,9 @@ input UpdateManualAlternativeDescriptionInput {
   differenceEn: String
   differenceKo: String
   expectedVersion: Int!
+
+  """이전 정보. 생략하면 기존 값을 유지하고 null이면 삭제합니다."""
+  migration: AlternativeMigrationInput
   reasonEn: String
   reasonKo: String
   relationId: ID!

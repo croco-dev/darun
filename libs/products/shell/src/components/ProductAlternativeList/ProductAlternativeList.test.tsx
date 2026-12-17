@@ -70,6 +70,7 @@ describe('ProductAlternativeList', () => {
           slug="base-slug"
           alternatives={mockProducts.map(product => ({ product, reason: null, difference: null }))}
           locale="ko"
+          failure={undefined}
         />
       );
     });

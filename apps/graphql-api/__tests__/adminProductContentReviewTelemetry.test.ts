@@ -45,8 +45,10 @@ import { AdminProductContentReviewsResolver } from '../src/app/graphql/AdminProd
 import { AdminProductTranslationsResolver } from '../src/app/graphql/AdminProductTranslations.resolver';
 import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminProductUsageConditions.resolver';
 import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
+import { AdminSearchCandidatesResolver } from '../src/app/graphql/AdminSearchCandidates.resolver';
 import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
+import { MagazineQuestionsResolver } from '../src/app/graphql/MagazineQuestions.resolver';
 import { VisualGuidesResolver } from '../src/app/graphql/VisualGuides.resolver';
 import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
@@ -248,6 +250,14 @@ beforeAll(async () => {
     [AdminProductUsageConditionsResolver, conditions],
     [AdminProductTranslationsResolver, translation],
     [TranslationQueryResolver, magazineFreshness],
+    [
+      AdminSearchCandidatesResolver,
+      new AdminSearchCandidatesResolver({
+        save: async (key: string) => {
+          throw new Error(`Failed query: insert\nparams: ${key}`);
+        },
+      } as never),
+    ],
     [AdminSearchSynonymsResolver, synonyms],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
@@ -257,6 +267,7 @@ beforeAll(async () => {
     [ProductScreenshotOrderMutationResolver, order],
     [ScreenshotVisibleTextResolver, screenshotText],
     [VisualGuidesResolver, guides],
+    [MagazineQuestionsResolver, new MagazineQuestionsResolver({} as never)],
   ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
@@ -284,6 +295,7 @@ beforeAll(async () => {
         AdminProductContentReviewsResolver,
         AdminProductUsageConditionsResolver,
         AdminProductVisibilityResolver,
+        AdminSearchCandidatesResolver,
         AdminSearchSynonymsResolver,
         AdminProductTranslationsResolver,
         TranslationQueryResolver,
@@ -296,6 +308,7 @@ beforeAll(async () => {
         ProductScreenshotOrderMutationResolver,
         ScreenshotVisibleTextResolver,
         VisualGuidesResolver,
+        MagazineQuestionsResolver,
       ],
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
@@ -343,6 +356,81 @@ it.each([
     expect(events[0].exception?.values?.[0].value).toContain('Synthetic category storage failure');
     for (const id of [product, ...before, ...next]) expect(JSON.stringify(events[0])).not.toContain(id);
   }
+});
+
+it('후보 대조 검색 실패 시 검색어를 요청과 예외에서 가린다', async () => {
+  const term = `후보-${randomUUID()}`;
+  const body = {
+    query: 'query SearchCandidateProducts($query:String!){searchProducts(query:$query){id name slug}}',
+    variables: { query: term },
+  };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const result = await server.executeOperation(body, { contextValue: { getRoles: async () => [AuthRole.Admin] } });
+    if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+    expect(result.body.singleResult.errors?.[0]?.path).toEqual(['searchProducts']);
+  });
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(events[0].exception?.values?.[0].value).toContain('Synthetic lookup unavailable');
+  expect(JSON.stringify(events)).not.toContain(term);
+});
+
+it('후보 저장 실패 시 DB 매개변수의 정규화된 검색어도 노출하지 않는다', async () => {
+  events.length = 0;
+  const body = {
+    query: 'mutation Save($key:String!){saveSearchCandidate(term:$key){term}}',
+    variables: { key: 'Team Wiki' },
+  };
+  const result = await server.executeOperation(body, { contextValue: { getRoles: async () => [AuthRole.Admin] } });
+  if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+  expect(result.body.singleResult.errors?.[0]?.extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(JSON.stringify([events, result.body.singleResult])).not.toMatch(/Team Wiki|teamwiki|params:/);
+});
+
+it.each(['variables', 'inline'] as const)('검색 후보 %s 원문과 식별 키를 오류 전송에서 가린다', async encoding => {
+  const term = `term-${randomUUID()}`;
+  const phrase = `표현-${randomUUID()}`;
+  const body =
+    encoding === 'variables'
+      ? {
+          query: 'mutation Save($key:String!, $text:[String!]!){ saveSearchCandidate(term:$key, phrases:$text){term} }',
+          variables: { key: term, text: [phrase] },
+        }
+      : { query: `mutation Save { saveSearchCandidate(term:"${term}", phrases:["${phrase}"]){term} }` };
+  events.length = 0;
+  await Sentry.withIsolationScope(async scope => {
+    scope.addEventProcessor(event => ({ ...event, request: { method: 'POST', data: body } }));
+    const result = await server.executeOperation(body, { contextValue: { getRoles: async () => [] } });
+    if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+    expect(result.body.singleResult.errors?.[0]?.path).toEqual(['saveSearchCandidate']);
+  });
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain(term);
+  expect(JSON.stringify(events)).not.toContain(phrase);
+});
+
+it.each(['variables', 'inline'] as const)('독자 질문 %s 원문은 오류에 남지 않는다', async encoding => {
+  const question = `private-${randomUUID()}`;
+  const input = { magazineId: 'article', requestId: randomUUID(), question };
+  const query =
+    encoding === 'variables'
+      ? 'mutation ReaderTelemetry($input:SubmitMagazineQuestionInput!){submitMagazineQuestion(input:$input)}'
+      : `mutation ReaderTelemetry{submitMagazineQuestion(input:{magazineId:"article",requestId:"${input.requestId}",question:"${question}"})}`;
+  events.length = 0;
+  const result = await server.executeOperation(
+    { query, variables: encoding === 'variables' ? { input } : {} },
+    { contextValue: {} }
+  );
+  if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+  expect(result.body.singleResult.errors?.[0]?.path).toEqual(['submitMagazineQuestion']);
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain(question);
 });
 
 it.each(['variables', 'inline'] as const)('보충 질문의 %s 입력을 오류 전송에서 가린다', async encoding => {

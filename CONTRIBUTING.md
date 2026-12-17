@@ -233,7 +233,15 @@ Compose는 `INFRA_ENV=local` API에만 로컬 커서 키 기본값을 제공합�
 `pageInfo { hasNextPage endCursor }`를 조회합니다. API를 재시작한 후 같은 카테고리의
 `after`에 `endCursor`를 전달해 다음 상품이 조회되는지 확인합니다.
 
-### 로컬 MongoDB Search
+## 검색 결과가 없었던 검색어 분류
+
+관리자 **운영 → 검색 결과 0건**에서 한국 시간 기준 시작일과 종료일을 선택합니다. 화면에 나온 SQL을 서비스의 PostHog 프로젝트에서 실행하고 `repeated` 열의 값만 한 줄에 하나씩 붙여 넣습니다. 예를 들어 `["2026-12-01","2026-12-07","팀 위키",0,3]`은 1일부터 7일까지 ‘팀 위키’로 검색해 결과가 없었던 횟수가 3회라는 뜻입니다. 결과가 없으면 빈칸으로 두고, 10,000행을 넘으면 기간을 줄여 다시 조회합니다. 원문별로 두 번 이상인 검색만 가져오며 사용자 식별자나 개별 이벤트는 가져오지 않습니다.
+
+집계는 PostHog에 도착한 `search_performed`만 포함합니다. 분석 설정이 없거나 수집이 차단된 검색은 집계되지 않습니다. 집계를 다시 읽으면 화면의 횟수를 교체합니다. **대조 및 분류**에서 공개 서비스를 연결하면 검색어 보강 후보, 연결 없이 저장하면 취재 후보입니다. 같은 검색어는 마지막으로 저장한 분류만 남습니다. 서비스가 삭제돼도 보강 후보는 남습니다. 동의어 사전이나 조사 작업은 바뀌지 않습니다.
+
+배포 순서는 `0076_search_candidates` 적용 → GraphQL API → 관리자 웹입니다. 격리 로컬 `darun_search_candidates` DB의 주소를 `SEARCH_CANDIDATES_TEST_DATABASE_URL`로 지정하고 `pnpm --filter graphql-api exec vitest run __tests__/searchCandidates.pg.test.ts`로 권한과 저장·재분류를 검증합니다.
+
+## 로컬 MongoDB Search
 
 실제 `$search`를 실행하려면 기본 Compose 파일에 검색용 설정을 함께 적용합니다.
 Docker Engine 28.0.0 이상과 Compose 2.24.4 이상이 필요합니다. 검색 MongoDB는 호스트의 `127.0.0.1:27017`에서

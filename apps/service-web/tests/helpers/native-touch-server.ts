@@ -478,6 +478,10 @@ createServer((request, response) => {
       );
       return;
     }
+    if (operationName === 'MagazineAnswersForReaders') {
+      response.end(JSON.stringify({ data: { magazineAnswers: [] } }));
+      return;
+    }
     if (operationName === 'OtherCompanyProducts') {
       if (variables?.slug === 'company-retry') {
         response.end(JSON.stringify({ errors: [{ message: 'Fixture peer lookup unavailable' }] }));

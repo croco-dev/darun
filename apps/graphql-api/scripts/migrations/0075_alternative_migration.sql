@@ -1,0 +1,1 @@
+ALTER TABLE "alternative_products" ADD COLUMN "migration" jsonb;

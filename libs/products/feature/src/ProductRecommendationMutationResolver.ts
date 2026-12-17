@@ -89,6 +89,8 @@ export class ProductRecommendationMutationResolver extends ProductPublishMutatio
       differenceKo: input.differenceKo ?? null,
       reasonEn: input.reasonEn ?? null,
       differenceEn: input.differenceEn ?? null,
+      // 생략이면 기존 migration을 유지하고, 명시적 null만 삭제한다.
+      migration: input.migration,
     });
     return true;
   }
