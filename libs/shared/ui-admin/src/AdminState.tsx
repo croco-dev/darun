@@ -64,13 +64,14 @@ function summarizeAuthorizationError(entries: readonly unknown[]): string | unde
     return extensions && typeof extensions === 'object' ? (extensions as Record<string, unknown>)['code'] : undefined;
   });
   const messages = errors.map(e => (typeof e['message'] === 'string' ? e['message'] : ''));
-  if (
-    codes.includes('UNAUTHENTICATED') ||
-    messages.some(m => m.startsWith('Access denied! You need to be authorized'))
-  ) {
+  if (codes.includes('UNAUTHENTICATED') || messages.some(m => m.includes('need to be authenticated'))) {
     return '로그인이 끝났습니다. 다시 로그인해 주세요.';
   }
-  if (codes.includes('FORBIDDEN') || messages.some(m => m.startsWith('Access denied!'))) {
+  if (
+    codes.includes('UNAUTHORIZED') ||
+    codes.includes('FORBIDDEN') ||
+    messages.some(m => m.startsWith('Access denied!'))
+  ) {
     return '이 작업을 할 권한이 없습니다. 관리자 권한이 있는 계정으로 로그인했는지 확인해 주세요.';
   }
   return undefined;

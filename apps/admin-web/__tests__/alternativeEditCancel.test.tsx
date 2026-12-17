@@ -91,3 +91,15 @@ describe('대안 서비스 편집 취소', () => {
     expect(screen.getByText('쿠팡 연결됨')).toBeTruthy();
   });
 });
+
+it('대안이 없으면 머리 버튼을 「대안 추가」로 보인다', () => {
+  vi.mocked(useQuery).mockReturnValue({
+    data: { tempProductBySlug: { id: 'product-a', alternatives: [], manualAlternatives: [] } },
+    loading: false,
+    error: undefined,
+    refetch: vi.fn(),
+  } as unknown as ReturnType<typeof useQuery>);
+  render(<ProductDetailAlternativeSection slug="test-slug" />);
+  expect(screen.getByRole('button', { name: '대안 추가' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '대안 수정' })).toBeNull();
+});

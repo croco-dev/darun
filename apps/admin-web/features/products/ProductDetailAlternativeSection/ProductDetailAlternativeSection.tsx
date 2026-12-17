@@ -50,7 +50,9 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
               color="secondary"
               size="sm"
             >
-              <span className="whitespace-nowrap">대안 수정</span>
+              <span className="whitespace-nowrap">
+                {data?.tempProductBySlug && alternatives.length === 0 ? '대안 추가' : '대안 수정'}
+              </span>
             </Button>
           }
         />
@@ -81,7 +83,7 @@ export const ProductDetailAlternativeSection = ({ slug }: ProductDetailAlternati
                   <button
                     key={alt.id}
                     type="button"
-                    aria-label={`${alt.name} 대안 설명 편집`}
+                    aria-label={`${alt.name} 대안 설명 수정`}
                     onClick={() => setDescriptionTarget({ slug, id: alt.id, name: alt.name })}
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 xl:min-h-8 transition hover:border-dark-300 hover:bg-surface-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-900/60 motion-reduce:transition-none"
                   >

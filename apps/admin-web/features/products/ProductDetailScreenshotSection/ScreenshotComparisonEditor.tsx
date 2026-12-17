@@ -9,7 +9,7 @@ import {
   SaveScreenshotComparisonDocument,
   type AdminScreenshotComparisonEditorQuery,
 } from '@darun/provider-graphql';
-import { Button, ChevronRight } from '@darun/ui';
+import { Button, ChevronRight, cn } from '@darun/ui';
 import { AdminConfirmDialog, AdminInput, AdminSelect, AdminTextarea } from '@darun/ui-admin';
 import { useId, useRef, useState } from 'react';
 
@@ -186,7 +186,10 @@ export function ScreenshotComparisonEditor({ productId }: { productId: string })
         <ChevronRight
           size={16}
           aria-hidden="true"
-          className={`shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${active ? 'rotate-90' : ''}`}
+          className={cn(
+            'shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+            active && 'rotate-90'
+          )}
         />
         화면 비교 묶음
       </Button>

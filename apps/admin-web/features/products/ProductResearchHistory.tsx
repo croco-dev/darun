@@ -7,7 +7,13 @@ import {
   type AdminProductResearchJobsOnProductResearchHistoryQuery,
 } from '@darun/provider-graphql';
 import { Button, Chip, type ChipColor } from '@darun/ui';
-import { AdminEmptyState, AdminErrorState, AdminLoadingState, AdminPanel } from '@darun/ui-admin';
+import {
+  AdminEmptyState,
+  AdminErrorState,
+  AdminLoadingState,
+  AdminPanel,
+  listButtonTouchClassName,
+} from '@darun/ui-admin';
 import { Link } from '@darun/utils-router';
 import { useRef, useState } from 'react';
 import { formatAsKst } from '../../lib/datetime';
@@ -120,7 +126,14 @@ export function ProductResearchHistory() {
           <AdminEmptyState
             title={emptyTitle}
             action={
-              <Button as={Link} href="/products/new" size="sm" variant="contained" color="primary">
+              <Button
+                as={Link}
+                href="/products/new"
+                size="sm"
+                variant="contained"
+                color="primary"
+                className={listButtonTouchClassName}
+              >
                 URL로 조사 요청
               </Button>
             }

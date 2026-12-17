@@ -6,7 +6,9 @@ import { parseErrorInfo } from '../AdminState';
 describe('parseErrorInfo', () => {
   it('explains a permission rejection in Korean and keeps the server message in the details', () => {
     const error = new CombinedGraphQLErrors({
-      errors: [{ message: "Access denied! You don't have permission for this action!" }],
+      errors: [
+        { message: "Access denied! You don't have permission for this action!", extensions: { code: 'UNAUTHORIZED' } },
+      ],
     });
     const result = parseErrorInfo(error);
     expect(result.summary).toBe(
@@ -19,7 +21,7 @@ describe('parseErrorInfo', () => {
     const error = new CombinedGraphQLErrors({
       errors: [
         {
-          message: 'Access denied! You need to be authorized to perform this action!',
+          message: 'Access denied! You need to be authenticated to perform this action!',
           extensions: { code: 'UNAUTHENTICATED' },
         },
       ],

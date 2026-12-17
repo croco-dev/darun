@@ -141,6 +141,7 @@ function GoalResources({
   const reasonKo = draft.reasonKo.trim();
   const reasonEn = draft.reasonEn.trim();
   const canSave = !loading && !error && !pending && !!slug && !!reasonKo && !!reasonEn;
+  const editing = draft.source?.kind === kind && draft.source.slug === slug;
 
   async function refresh() {
     // The query renders its own error; a refresh failure does not undo a successful mutation.
@@ -153,7 +154,7 @@ function GoalResources({
     setPending('save');
     setNotice(undefined);
     try {
-      const reference = draft.source?.kind === kind && draft.source.slug === slug ? draft.source.reference : undefined;
+      const reference = editing ? draft.source?.reference : undefined;
       await saveResource({ variables: { input: { goal, kind, slug, reasonKo, reasonEn, reference } } });
       setDraft({ ...emptyDraft, kind });
       setNotice({ action: 'save', message: '자료를 저장했습니다.' });
@@ -177,6 +178,9 @@ function GoalResources({
           ? { action: 'remove', message: '목록에서 자료를 제거했습니다.' }
           : { action: 'remove', message: '자료를 제거하지 못했습니다. 새로 불러온 목록을 확인해 주세요.', error: true }
       );
+      if (result.data?.removeHomeGoalResource && draft.source?.reference === resource.reference) {
+        setDraft({ ...draft, source: undefined });
+      }
       listHeading.current?.focus();
       await refresh();
     } catch (cause) {
@@ -276,7 +280,7 @@ function GoalResources({
       </section>
 
       <AdminPanel className="min-w-0">
-        <AdminSectionHeader title={draft.source ? '자료 수정' : '자료 추가'} />
+        <AdminSectionHeader title={editing ? '자료 수정' : '자료 추가'} />
         <AdminSectionBody>
           <form onSubmit={event => void save(event)}>
             <div className="flex min-w-0 flex-col gap-4">
@@ -338,7 +342,7 @@ function GoalResources({
               </AdminField>
               <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" variant="contained" color="primary" disabled={!canSave}>
-                  {pending === 'save' ? '저장 중…' : '저장'}
+                  {editing ? (pending === 'save' ? '저장 중…' : '저장') : pending === 'save' ? '추가 중…' : '추가'}
                 </Button>
                 <p className="min-w-0 text-xs text-muted-foreground">
                   {slug && reasonKo && reasonEn

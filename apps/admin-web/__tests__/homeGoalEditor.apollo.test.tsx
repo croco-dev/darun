@@ -110,7 +110,8 @@ it('공개되지 않은 자료의 저장 오류와 입력을 유지하고, 다�
   change('공개 주소', 'private-guide');
   change('한국어 추천 이유', reasonKo);
   change('영어 추천 이유', reasonEn);
-  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  expect(screen.getByRole('heading', { name: '자료 추가' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '추가' }));
 
   expect((await screen.findByRole('alert')).textContent).toBe(rejection);
   expect(kind.value).toBe('VISUAL_GUIDE');
@@ -121,6 +122,7 @@ it('공개되지 않은 자료의 저장 오류와 입력을 유지하고, 다�
 
   fireEvent.change(kind, { target: { value: 'MAGAZINE' } });
   change('공개 주소', 'wiki-handbook');
+  expect(screen.getByRole('heading', { name: '자료 수정' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '저장' }));
   await screen.findByText(reasonEn);
   expect(screen.getByText(reasonKo)).toBeTruthy();
