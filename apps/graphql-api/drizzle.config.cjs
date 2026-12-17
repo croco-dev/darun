@@ -6,6 +6,7 @@ module.exports = defineConfig({
   schema: [
     './src/adapters/HomeGoalResourcesSchema.ts',
     './src/adapters/SearchCandidatesSchema.ts',
+    './src/adapters/ShortlistsSchema.ts',
     '../../libs/accounts/datasource/src/entities/ProfileSchema.ts',
     '../../libs/companies/datasource/src/entities/CompanySchema.ts',
     '../../libs/magazines/datasource/src/entities/MagazineSchema.ts',

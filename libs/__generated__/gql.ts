@@ -125,6 +125,9 @@ type Documents = {
     "\n  query CategoryBySlugOnCategoryPageMetadata($slug: String!) {\n    categoryBySlug(slug: $slug) {\n      id\n      slug\n      labelKo\n      labelEn\n    }\n  }\n": typeof types.CategoryBySlugOnCategoryPageMetadataDocument,
     "\n  query PublishedMagazinesForRss($first: Int!) {\n    publishedMagazines(first: $first) {\n      edges {\n        node {\n          id\n          slug\n          title\n          summary\n          publishedAt\n        }\n      }\n    }\n  }\n": typeof types.PublishedMagazinesForRssDocument,
     "\n  query LegacyProductsOnSearchProductList($query: String!, $locale: String!) {\n    searchProducts(query: $query, locale: $locale) {\n      __typename\n      id\n      slug\n      name\n      logoUrl\n      summary\n      tags {\n        __typename\n        id\n        name\n      }\n    }\n  }\n": typeof types.LegacyProductsOnSearchProductListDocument,
+    "\n  mutation CreateShortlist($slugs: [String!]!) {\n    createShortlist(slugs: $slugs)\n  }\n": typeof types.CreateShortlistDocument,
+    "\n  query TeamShortlist($shareToken: String!) {\n    shortlist(shareToken: $shareToken) {\n      canAdd\n      viewToken\n      items {\n        slug\n        name\n        reason\n      }\n    }\n  }\n": typeof types.TeamShortlistDocument,
+    "\n  mutation AddShortlistItem($shareToken: String!, $slug: String!, $shortlistReason: String!) {\n    addShortlistItem(shareToken: $shareToken, slug: $slug, shortlistReason: $shortlistReason)\n  }\n": typeof types.AddShortlistItemDocument,
     "\n  query PublishedProductsForSitemap($first: Int!, $after: String, $lowerBoundId: String, $upperBoundId: String) {\n    publishedProductsForSitemap(\n      first: $first\n      after: $after\n      lowerBoundId: $lowerBoundId\n      upperBoundId: $upperBoundId\n    ) {\n      id\n      slug\n      updatedAt\n      publishedAt\n      hasAlternatives\n    }\n  }\n": typeof types.PublishedProductsForSitemapDocument,
     "\n  query CategoriesForSitemap($first: Int!, $locale: String!) {\n    categories(first: $first, locale: $locale) {\n      id\n      slug\n    }\n  }\n": typeof types.CategoriesForSitemapDocument,
     "\n  query PublishedMagazinesForSitemap($first: Int!, $after: String) {\n    publishedMagazines(first: $first, after: $after) {\n      edges {\n        node {\n          id\n          slug\n          updatedAt\n          publishedAt\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": typeof types.PublishedMagazinesForSitemapDocument,
@@ -352,6 +355,9 @@ const documents: Documents = {
     "\n  query CategoryBySlugOnCategoryPageMetadata($slug: String!) {\n    categoryBySlug(slug: $slug) {\n      id\n      slug\n      labelKo\n      labelEn\n    }\n  }\n": types.CategoryBySlugOnCategoryPageMetadataDocument,
     "\n  query PublishedMagazinesForRss($first: Int!) {\n    publishedMagazines(first: $first) {\n      edges {\n        node {\n          id\n          slug\n          title\n          summary\n          publishedAt\n        }\n      }\n    }\n  }\n": types.PublishedMagazinesForRssDocument,
     "\n  query LegacyProductsOnSearchProductList($query: String!, $locale: String!) {\n    searchProducts(query: $query, locale: $locale) {\n      __typename\n      id\n      slug\n      name\n      logoUrl\n      summary\n      tags {\n        __typename\n        id\n        name\n      }\n    }\n  }\n": types.LegacyProductsOnSearchProductListDocument,
+    "\n  mutation CreateShortlist($slugs: [String!]!) {\n    createShortlist(slugs: $slugs)\n  }\n": types.CreateShortlistDocument,
+    "\n  query TeamShortlist($shareToken: String!) {\n    shortlist(shareToken: $shareToken) {\n      canAdd\n      viewToken\n      items {\n        slug\n        name\n        reason\n      }\n    }\n  }\n": types.TeamShortlistDocument,
+    "\n  mutation AddShortlistItem($shareToken: String!, $slug: String!, $shortlistReason: String!) {\n    addShortlistItem(shareToken: $shareToken, slug: $slug, shortlistReason: $shortlistReason)\n  }\n": types.AddShortlistItemDocument,
     "\n  query PublishedProductsForSitemap($first: Int!, $after: String, $lowerBoundId: String, $upperBoundId: String) {\n    publishedProductsForSitemap(\n      first: $first\n      after: $after\n      lowerBoundId: $lowerBoundId\n      upperBoundId: $upperBoundId\n    ) {\n      id\n      slug\n      updatedAt\n      publishedAt\n      hasAlternatives\n    }\n  }\n": types.PublishedProductsForSitemapDocument,
     "\n  query CategoriesForSitemap($first: Int!, $locale: String!) {\n    categories(first: $first, locale: $locale) {\n      id\n      slug\n    }\n  }\n": types.CategoriesForSitemapDocument,
     "\n  query PublishedMagazinesForSitemap($first: Int!, $after: String) {\n    publishedMagazines(first: $first, after: $after) {\n      edges {\n        node {\n          id\n          slug\n          updatedAt\n          publishedAt\n        }\n      }\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": types.PublishedMagazinesForSitemapDocument,
@@ -926,6 +932,18 @@ export function graphql(source: "\n  query PublishedMagazinesForRss($first: Int!
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  query LegacyProductsOnSearchProductList($query: String!, $locale: String!) {\n    searchProducts(query: $query, locale: $locale) {\n      __typename\n      id\n      slug\n      name\n      logoUrl\n      summary\n      tags {\n        __typename\n        id\n        name\n      }\n    }\n  }\n"): (typeof documents)["\n  query LegacyProductsOnSearchProductList($query: String!, $locale: String!) {\n    searchProducts(query: $query, locale: $locale) {\n      __typename\n      id\n      slug\n      name\n      logoUrl\n      summary\n      tags {\n        __typename\n        id\n        name\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateShortlist($slugs: [String!]!) {\n    createShortlist(slugs: $slugs)\n  }\n"): (typeof documents)["\n  mutation CreateShortlist($slugs: [String!]!) {\n    createShortlist(slugs: $slugs)\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query TeamShortlist($shareToken: String!) {\n    shortlist(shareToken: $shareToken) {\n      canAdd\n      viewToken\n      items {\n        slug\n        name\n        reason\n      }\n    }\n  }\n"): (typeof documents)["\n  query TeamShortlist($shareToken: String!) {\n    shortlist(shareToken: $shareToken) {\n      canAdd\n      viewToken\n      items {\n        slug\n        name\n        reason\n      }\n    }\n  }\n"];
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation AddShortlistItem($shareToken: String!, $slug: String!, $shortlistReason: String!) {\n    addShortlistItem(shareToken: $shareToken, slug: $slug, shortlistReason: $shortlistReason)\n  }\n"): (typeof documents)["\n  mutation AddShortlistItem($shareToken: String!, $slug: String!, $shortlistReason: String!) {\n    addShortlistItem(shareToken: $shareToken, slug: $slug, shortlistReason: $shortlistReason)\n  }\n"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -3,7 +3,10 @@ import { AuthRole } from '@darun/utils-apollo-server';
 import postgres from 'postgres';
 import { expect } from 'vitest';
 
-export function openTestDatabase(url: string, database: 'darun_home_goal_resources' | 'darun_search_candidates') {
+export function openTestDatabase(
+  url: string,
+  database: 'darun_home_goal_resources' | 'darun_search_candidates' | 'darun_shortlists'
+) {
   const target = new URL(url);
   if (
     !['postgres:', 'postgresql:'].includes(target.protocol) ||

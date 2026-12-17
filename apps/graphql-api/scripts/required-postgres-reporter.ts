@@ -10,6 +10,9 @@ const groups = {
   'work-examples': {
     '__tests__/workExamples.pg.test.ts': 'WORK_EXAMPLES_TEST_DATABASE_URL',
   },
+  shortlists: {
+    '__tests__/shortlists.pg.test.ts': 'SHORTLIST_TEST_DATABASE_URL',
+  },
   'search-candidates': {
     '__tests__/searchCandidates.pg.test.ts': 'SEARCH_CANDIDATES_TEST_DATABASE_URL',
   },

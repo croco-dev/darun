@@ -1602,6 +1602,18 @@ it.each(['inline', 'variables'] as const)('플로 등록의 %s 요청 ID를 진�
   expect(JSON.stringify(event)).not.toContain(requestId);
 });
 
+it('공유 목록의 추가 권한과 검토 이유를 진단 전송 전에 가린다', () => {
+  const key = randomUUID();
+  const note = `내부 검토 ${randomUUID()}`;
+  const query =
+    'mutation Add($key:String!,$note:String!){addShortlistItem(shareToken:$key,slug:"example",shortlistReason:$note)}';
+  const event = sentryRequestRedaction.beforeSend({
+    request: { method: 'POST', data: { query, variables: { key, note } } },
+    extra: { failure: `${key}: ${note}` },
+  });
+  expect(event?.extra?.['failure']).toBe('[REDACTED]: [REDACTED]');
+});
+
 it('화면 비교 묶음 제목과 목적, 라벨을 진단 전송 전에 가린다', () => {
   const title = `비공개 묶음 ${randomUUID()}`;
   const purpose = `비공개 비교 목적 ${randomUUID()}`;
