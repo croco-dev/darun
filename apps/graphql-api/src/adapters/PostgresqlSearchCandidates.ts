@@ -1,5 +1,5 @@
 import { Drizzle, DrizzleToken } from '@darun/provider-database';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { Inject, Service } from 'typedi';
 import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
 import { publicProduct } from '../../../../libs/products/datasource/src/repositories/publicProduct';
@@ -34,11 +34,21 @@ export class PostgresqlSearchCandidates {
         if (!linked) return null;
         productName = linked.name;
       }
-      await tx
+      const [saved] = await tx
         .insert(searchCandidates)
         .values({ term, productId, phrases })
-        .onConflictDoUpdate({ target: searchCandidates.term, set: { productId, phrases } });
-      return { term, productId, productName, phrases };
+        .onConflictDoUpdate({
+          target: searchCandidates.term,
+          set: {
+            productId,
+            phrases: sql`ARRAY(
+              SELECT phrase FROM unnest(${searchCandidates.phrases} || excluded.phrases) WITH ORDINALITY AS spellings(phrase, pos)
+              GROUP BY phrase ORDER BY min(pos)
+            )`,
+          },
+        })
+        .returning();
+      return { ...saved, productName };
     });
   }
 }

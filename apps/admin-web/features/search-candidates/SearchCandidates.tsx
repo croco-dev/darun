@@ -256,7 +256,7 @@ export function SearchCandidates() {
                   {term === selected && (
                     <Classify
                       term={term}
-                      phrases={Array.from(new Set([...(item?.phrases ?? []), ...phrases.keys()]))}
+                      phrases={item && !report ? item.phrases.slice(0, 1) : Array.from(phrases.keys())}
                     />
                   )}
                 </li>

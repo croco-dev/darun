@@ -127,6 +127,17 @@ suite('반복된 0건 검색어 후보의 분류 저장과 GraphQL 범위', () =
     });
   });
 
+  it('두 편집자가 다른 표기를 동시에 추가해도 앞서 저장한 표기와 새 표기를 한 번씩 보존한다', async () => {
+    const query = 'mutation($phrases:[String!]!){ saveSearchCandidate(term:"wiki", phrases:$phrases){phrases} }';
+    await data(query, { phrases: ['Wiki'] }, true);
+    await Promise.all(['WI KI', 'wiki'].map(phrase => data(query, { phrases: ['Wiki', phrase] }, true)));
+    const result = await data('query { adminSearchCandidates { term phrases } }', {}, true);
+    expect(result).toEqual({
+      adminSearchCandidates: [{ term: 'wiki', phrases: expect.arrayContaining(['Wiki', 'WI KI', 'wiki']) }],
+    });
+    expect(result).toHaveProperty('adminSearchCandidates.0.phrases.length', 3);
+  });
+
   it('중복 저장은 같은 키 한 행을 원자적으로 재분류한다', async () => {
     await save('위키', 'product-note');
     expect(await save('위키', 'product-wiki')).toEqual({
