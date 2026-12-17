@@ -365,7 +365,7 @@ export default function AppsClient({
             titleAs="p"
             description={
               requestedTerm
-                ? `${tier === undefined ? '' : `「${getTierLabel(tier)}」에서 `}이름이나 설명에 ‘${requestedTerm}’ 검색어가 들어간 앱이 없습니다.`
+                ? `${tier === undefined ? '' : `${getTierLabel(tier)} 앱 중에는 `}‘${requestedTerm}’ 검색어가 들어간 앱이 없습니다.`
                 : '이 분류에 들어간 앱이 아직 없습니다.'
             }
             className="rounded-2xl bg-muted"
