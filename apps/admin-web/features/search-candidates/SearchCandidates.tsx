@@ -32,7 +32,7 @@ gql`
   }
 `;
 
-function ImportSearches({ onImport }: { onImport: (groups: SearchGroup[], period: string) => void }) {
+function ImportSearches({ onImport }: Readonly<{ onImport: (groups: SearchGroup[], period: string) => void }>) {
   const [from, setFrom] = useState('');
   const [through, setThrough] = useState('');
   const [input, setInput] = useState('');
@@ -103,7 +103,7 @@ function ImportSearches({ onImport }: { onImport: (groups: SearchGroup[], period
   );
 }
 
-function Classify({ term, phrases }: { term: string; phrases: string[] }) {
+function Classify({ term, phrases }: Readonly<{ term: string; phrases: string[] }>) {
   const [value, setValue] = useState('');
   const [debounced] = useDebouncedValue(value.trim(), 250);
   const active = debounced && debounced === value.trim();
@@ -127,41 +127,38 @@ function Classify({ term, phrases }: { term: string; phrases: string[] }) {
           onChange={event => setValue(event.currentTarget.value)}
         />
       </AdminField>
-      {value.trim() && (!active || loading) && <p role="status">검색 중입니다.</p>}
+      {value.trim() && (!active || loading) && <output>검색 중입니다.</output>}
+      {active && !loading && error && (
+        <div role="alert">
+          서비스를 찾지 못했습니다.{' '}
+          <Button variant="contained" color="secondary" onClick={() => void refetch().catch(() => {})}>
+            다시 시도
+          </Button>
+        </div>
+      )}
+      {active && !loading && !error && data && !data.searchProducts.length && (
+        <output>일치하는 공개 서비스가 없습니다.</output>
+      )}
       {active &&
         !loading &&
-        (error ? (
-          <div role="alert">
-            서비스를 찾지 못했습니다.{' '}
-            <Button variant="contained" color="secondary" onClick={() => void refetch().catch(() => {})}>
-              다시 시도
+        !error &&
+        data?.searchProducts.map(product => (
+          <div className="flex flex-wrap items-center justify-between gap-2" key={product.id}>
+            <span>
+              {product.name} ({product.slug})
+            </span>
+            <Button variant="contained" color="secondary" disabled={state.loading} onClick={() => classify(product.id)}>
+              검색어 보강 후보로 저장
             </Button>
           </div>
-        ) : data && !data.searchProducts.length ? (
-          <p role="status">일치하는 공개 서비스가 없습니다.</p>
-        ) : (
-          data?.searchProducts.map(product => (
-            <div className="flex flex-wrap items-center justify-between gap-2" key={product.id}>
-              <span>
-                {product.name} ({product.slug})
-              </span>
-              <Button
-                variant="contained"
-                color="secondary"
-                disabled={state.loading}
-                onClick={() => classify(product.id)}
-              >
-                검색어 보강 후보로 저장
-              </Button>
-            </div>
-          ))
         ))}
       {state.error && (
         <p role="alert" className="text-destructive">
           저장을 확인하지 못했습니다. 서비스 공개 상태와 저장 목록을 확인해 주세요.
         </p>
       )}
-      {state.loading ? <p role="status">저장 중입니다.</p> : state.data && <p role="status">분류를 저장했습니다.</p>}
+      {state.loading && <output>저장 중입니다.</output>}
+      {!state.loading && state.data && <output>분류를 저장했습니다.</output>}
       <div>
         <Button variant="contained" color="secondary" disabled={state.loading} onClick={() => classify(null)}>
           취재 후보로 저장
@@ -201,16 +198,16 @@ export function SearchCandidates() {
           </Button>
         )}
       </div>
-      {error ? (
+      {error && (
         <div role="alert">
           저장한 분류를 불러오지 못했습니다.{' '}
           <Button variant="contained" color="secondary" onClick={() => void refetch().catch(() => {})}>
             다시 불러오기
           </Button>
         </div>
-      ) : loading && !data ? (
-        <p role="status">분류를 불러오는 중입니다.</p>
-      ) : (
+      )}
+      {!error && loading && !data && <output>분류를 불러오는 중입니다.</output>}
+      {!error && data && (
         <>
           {report && (
             <p className="text-muted-foreground">
@@ -218,12 +215,13 @@ export function SearchCandidates() {
               원문 800자를 넘는 검색어는 제외합니다.
             </p>
           )}
-          {!rows.length && (
-            <p role="status">{report ? '기간 내 반복된 검색어가 없습니다.' : '저장한 후보가 없습니다.'}</p>
-          )}
+          {!rows.length && <output>{report ? '기간 내 반복된 검색어가 없습니다.' : '저장한 후보가 없습니다.'}</output>}
           <ul className="divide-y divide-border rounded-xl border border-border bg-background empty:hidden">
             {rows.map(({ term, total, phrases }) => {
               const item = saved.get(term);
+              const classification = item?.productId
+                ? `검색어 보강 후보 · ${item.productName ?? '삭제된 서비스'}`
+                : '취재 후보';
               return (
                 <li key={term} className="min-w-0 p-4 [overflow-wrap:anywhere]">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -236,13 +234,7 @@ export function SearchCandidates() {
                           ? [...phrases].map(([text, count]) => `${text} ${count}회`).join(' · ')
                           : item?.phrases.join(' · ')}
                       </p>
-                      <p className="mt-1">
-                        {!item
-                          ? '미분류'
-                          : item.productId
-                            ? `검색어 보강 후보 · ${item.productName ?? '삭제된 서비스'}`
-                            : '취재 후보'}
-                      </p>
+                      <p className="mt-1">{item ? classification : '미분류'}</p>
                     </div>
                     <Button
                       variant="contained"

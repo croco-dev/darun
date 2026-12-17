@@ -19,7 +19,7 @@ export class PostgresqlSearchCandidates {
       })
       .from(searchCandidates)
       .leftJoin(products, eq(searchCandidates.productId, products.id))
-      .orderBy(asc(searchCandidates.term));
+      .orderBy(asc(sql`${searchCandidates.term} COLLATE "C"`));
   }
 
   save(term: string, productId: string | null, phrases: string[]) {

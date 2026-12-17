@@ -1,13 +1,14 @@
 import 'reflect-metadata';
 import type { ApolloServer } from '@apollo/server';
-import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
+import { createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import postgres, { type Sql } from 'postgres';
+import type { Sql } from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { PostgresqlSearchCandidates } from '../src/adapters/PostgresqlSearchCandidates';
 import { AdminSearchCandidatesResolver } from '../src/app/graphql/AdminSearchCandidates.resolver';
+import { adminRequests, openTestDatabase } from './adminGraphql.fixture';
 
 const url = process.env['SEARCH_CANDIDATES_TEST_DATABASE_URL'];
 const suite = url ? describe : describe.skip;
@@ -25,19 +26,7 @@ suite('반복된 0건 검색어 후보의 분류 저장과 GraphQL 범위', () =
   let server: ApolloServer;
 
   beforeAll(async () => {
-    const target = new URL(url!);
-    if (
-      !['postgres:', 'postgresql:'].includes(target.protocol) ||
-      target.hostname !== '127.0.0.1' ||
-      target.pathname !== '/darun_search_candidates' ||
-      target.search ||
-      target.hash
-    ) {
-      throw new Error(
-        'SEARCH_CANDIDATES_TEST_DATABASE_URL에는 격리된 로컬 darun_search_candidates DB를 지정해 주세요.'
-      );
-    }
-    sql = postgres(target.href, { connect_timeout: 5 });
+    sql = openTestDatabase(url!, 'darun_search_candidates');
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
     const resolver = new AdminSearchCandidatesResolver(new PostgresqlSearchCandidates(db));
@@ -67,22 +56,7 @@ suite('반복된 0건 검색어 후보의 분류 저장과 GraphQL 범위', () =
     await sql?.end({ timeout: 5 });
   });
 
-  async function execute(query: string, variables: Record<string, unknown>, admin = false) {
-    const result = await server.executeOperation(
-      { query, variables },
-      {
-        contextValue: { getRoles: async () => (admin ? [AuthRole.Admin] : []) },
-      }
-    );
-    if (result.body.kind !== 'single') throw new Error('단일 GraphQL 결과가 필요합니다.');
-    return result.body.singleResult;
-  }
-
-  async function data(query: string, variables: Record<string, unknown>, admin = false) {
-    const result = await execute(query, variables, admin);
-    expect(result.errors).toBeUndefined();
-    return result.data;
-  }
+  const { execute, data } = adminRequests(() => server);
 
   const save = (term: string, productId?: string | null) =>
     data(saveCandidate, productId === undefined ? { term } : { term, productId }, true);

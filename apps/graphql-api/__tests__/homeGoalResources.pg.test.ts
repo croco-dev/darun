@@ -1,13 +1,14 @@
 import 'reflect-metadata';
 import type { ApolloServer } from '@apollo/server';
-import { AuthRole, createAuthChecker, createServer } from '@darun/utils-apollo-server';
+import { createAuthChecker, createServer } from '@darun/utils-apollo-server';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import postgres, { type Sql } from 'postgres';
+import type { Sql } from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { PostgresqlHomeGoalResources } from '../src/adapters/PostgresqlHomeGoalResources';
 import { HomeGoalResourcesResolver } from '../src/app/graphql/HomeGoalResources.resolver';
+import { adminRequests, openTestDatabase } from './adminGraphql.fixture';
 
 const url = process.env['HOME_GOAL_RESOURCES_TEST_DATABASE_URL'];
 const suite = url ? describe : describe.skip;
@@ -46,19 +47,7 @@ suite('목적별 자료의 GraphQL 편집과 공개 범위', () => {
   let server: ApolloServer;
 
   beforeAll(async () => {
-    const target = new URL(url!);
-    if (
-      !['postgres:', 'postgresql:'].includes(target.protocol) ||
-      target.hostname !== '127.0.0.1' ||
-      target.pathname !== '/darun_home_goal_resources' ||
-      target.search ||
-      target.hash
-    ) {
-      throw new Error(
-        'HOME_GOAL_RESOURCES_TEST_DATABASE_URL에는 격리된 로컬 darun_home_goal_resources DB를 지정해 주세요.'
-      );
-    }
-    sql = postgres(target.href, { connect_timeout: 5 });
+    sql = openTestDatabase(url!, 'darun_home_goal_resources');
     const db = drizzle(sql);
     await migrate(db, { migrationsFolder: resolve(__dirname, '../scripts/migrations') });
     const resolver = new HomeGoalResourcesResolver(new PostgresqlHomeGoalResources(db));
@@ -100,22 +89,7 @@ suite('목적별 자료의 GraphQL 편집과 공개 범위', () => {
     await sql?.end({ timeout: 5 });
   });
 
-  async function execute(query: string, variables: Record<string, unknown>, admin = false) {
-    const result = await server.executeOperation(
-      { query, variables },
-      {
-        contextValue: { getRoles: async () => (admin ? [AuthRole.Admin] : []) },
-      }
-    );
-    if (result.body.kind !== 'single') throw new Error('단일 GraphQL 결과가 필요합니다.');
-    return result.body.singleResult;
-  }
-
-  async function data(query: string, variables: Record<string, unknown>, admin = false) {
-    const result = await execute(query, variables, admin);
-    expect(result.errors).toBeUndefined();
-    return result.data;
-  }
+  const { execute, data } = adminRequests(() => server);
 
   const save = (resource: typeof service, selectedGoal = goal) =>
     data(saveResource, { input: { goal: selectedGoal, ...resource } }, true);

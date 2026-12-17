@@ -19,6 +19,21 @@ LIMIT 10001`;
 
 export type SearchGroup = { term: string; total: number; phrases: Map<string, number> };
 
+function readRepeatedSearch(line: string, from: string, through: string, invalid: Error) {
+  let row: unknown;
+  try {
+    row = JSON.parse(line);
+  } catch {
+    throw invalid;
+  }
+  if (!Array.isArray(row) || row.length !== 5) throw invalid;
+  const [start, end, phrase, hits, count] = row as unknown[];
+  if (start !== from || end !== through || typeof phrase !== 'string') throw invalid;
+  if (hits !== 0) return null;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) throw invalid;
+  return count > 1 ? { phrase, count } : null;
+}
+
 export function aggregateSearches(input: string, from: string, through: string): SearchGroup[] {
   if (!input.trim()) return [];
   const rows = input.trim().split(/\r?\n/);
@@ -26,18 +41,9 @@ export function aggregateSearches(input: string, from: string, through: string):
   const groups = new Map<string, SearchGroup>();
   for (const [index, line] of rows.entries()) {
     const invalid = new Error(`${index + 1}번째 행을 확인해 주세요. 선택한 기간의 repeated 열만 붙여 넣어 주세요.`);
-    let row: unknown;
-    try {
-      row = JSON.parse(line);
-    } catch {
-      throw invalid;
-    }
-    if (!Array.isArray(row) || row.length !== 5) throw invalid;
-    const [start, end, phrase, hits, count] = row as unknown[];
-    if (start !== from || end !== through || typeof phrase !== 'string') throw invalid;
-    if (hits !== 0) continue;
-    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) throw invalid;
-    if (count === 1) continue;
+    const row = readRepeatedSearch(line, from, through, invalid);
+    if (!row) continue;
+    const { phrase, count } = row;
     const term = searchCandidateKey(phrase);
     if (!term || phrase.length > 800) continue;
     const group = groups.get(term) ?? { term, total: 0, phrases: new Map<string, number>() };

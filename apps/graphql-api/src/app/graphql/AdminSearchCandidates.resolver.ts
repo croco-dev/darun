@@ -21,7 +21,7 @@ class AdminSearchCandidate {
   productName: string | null;
 }
 
-const controlCharacters = /[\p{Cc}]/u;
+const controlCharacters = /\p{Cc}/u;
 
 function badInput(message: string) {
   return new GraphQLError(message, { extensions: { code: 'BAD_USER_INPUT' } });
