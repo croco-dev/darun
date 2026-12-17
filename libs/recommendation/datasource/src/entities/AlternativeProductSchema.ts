@@ -1,5 +1,6 @@
+import type { AlternativeMigration } from '@darun/recommendation-domain';
 import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, primaryKey, unique, varchar, timestamp } from 'drizzle-orm/pg-core';
+import { check, integer, jsonb, pgTable, primaryKey, unique, varchar, timestamp } from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
 export const alternativeProducts = pgTable(
@@ -12,6 +13,7 @@ export const alternativeProducts = pgTable(
     differenceKo: varchar('difference_ko', { length: 500 }),
     reasonEn: varchar('reason_en', { length: 500 }),
     differenceEn: varchar('difference_en', { length: 500 }),
+    migration: jsonb('migration').$type<AlternativeMigration | null>(),
     descriptionVersion: integer('description_version').notNull().default(0),
     createdAt: timestamp('created_at')
       .notNull()

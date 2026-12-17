@@ -2,7 +2,7 @@ import { Drizzle } from '@darun/provider-database';
 import { DrizzleToken } from '@darun/provider-database';
 import {
   AlternativeProduct,
-  type AlternativeProductDescription,
+  type AlternativeProductDescriptionUpdate,
   type AlternativeProductRepository,
   type AlternativeProductExclusion,
   alternativeProductConflict,
@@ -71,6 +71,7 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
         differenceKo: doc.differenceKo,
         reasonEn: doc.reasonEn,
         differenceEn: doc.differenceEn,
+        migration: doc.migration,
         version: doc.descriptionVersion,
       },
     });
@@ -80,13 +81,19 @@ export class PostgresqlAlternativeProductRepository implements AlternativeProduc
     productId: string,
     relationId: string,
     expectedVersion: number,
-    description: AlternativeProductDescription
+    description: AlternativeProductDescriptionUpdate
   ): Promise<void> {
     await this.db.transaction(async tx => {
       await lockProduct(tx, productId);
+      // migration이 없는 수정은 기존 값을 유지하고, null만 삭제한다.
+      const { migration, ...textDescription } = description;
       const updated = await tx
         .update(alternativeProducts)
-        .set({ ...description, descriptionVersion: sql`${alternativeProducts.descriptionVersion} + 1` })
+        .set({
+          ...textDescription,
+          ...(migration !== undefined && { migration }),
+          descriptionVersion: sql`${alternativeProducts.descriptionVersion} + 1`,
+        })
         .where(
           and(
             eq(alternativeProducts.productId, productId),

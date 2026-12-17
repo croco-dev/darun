@@ -36,20 +36,25 @@ export class GetAlternativeProducts {
   }
 
   async executePublicManual(productId: string) {
+    return (await this.publishedManual(productId)).slice(0, DEFAULT_ALTERNATIVE_LIMIT);
+  }
+
+  async executeMigrationAlternatives(productId: string) {
+    const [manual, exclusions] = await Promise.all([
+      this.publishedManual(productId),
+      this.alternativeProductRepository.findExclusionsByProductId(productId),
+    ]);
+    const excluded = new Set(exclusions.map(row => row.alternativeProductId));
+    return manual.filter(row => !excluded.has(row.alternativeProductId));
+  }
+
+  private async publishedManual(productId: string) {
     const manualRows = (await this.executeManual({ productId })).filter(row => row.alternativeProductId !== productId);
     const publishedProducts = await this.productRepository.findPublishedByIds(
       manualRows.map(alternative => alternative.alternativeProductId)
     );
-    const publishedIds = new Set(publishedProducts.flatMap(product => (product ? [product.id] : [])));
-    const seenIds = new Set<string>();
-    return manualRows
-      .filter(alternative => {
-        const id = alternative.alternativeProductId;
-        if (!publishedIds.has(id) || seenIds.has(id)) return false;
-        seenIds.add(id);
-        return true;
-      })
-      .slice(0, DEFAULT_ALTERNATIVE_LIMIT);
+    const remaining = new Set(publishedProducts.flatMap(product => (product ? [product.id] : [])));
+    return manualRows.filter(row => remaining.delete(row.alternativeProductId));
   }
 
   private async recommendations(

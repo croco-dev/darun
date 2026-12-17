@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { serializeAlternativeDetails } from '../../utils/alternativeSnapshot';
 import { AlternativeProductSection } from './AlternativeProductSection';
+import { MigrationAlternatives } from './MigrationAlternatives';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -16,6 +17,23 @@ const featureOperation = 'ProductWithFeaturesOnProductAlternativeList';
 const messages = {
   Alternative: {
     more: { title: 'Alternatives' },
+    section: { title: 'Alternatives' },
+    migration: {
+      title: 'Data migration',
+      search: 'Search tools',
+      submit: 'Search',
+      single: 'For {name}',
+      common: '{first} and {second}',
+      remove: 'Remove {name}',
+      loading: 'Loading',
+      unknown: 'Unverified',
+      exportFormat: 'Export',
+      importFormat: 'Import',
+      omissions: 'Missing',
+      source: 'Source',
+      checked: 'Checked {date}',
+      none: 'No common tools',
+    },
     empty: {
       title: 'No alternatives',
       description: 'Explore the catalog',
@@ -27,6 +45,96 @@ const messages = {
     compareButton: { add: 'Add to comparison', compareWith: 'Compare', compareWithLabel: 'Compare {name}' },
   },
 };
+
+it('shows each shared target once and keeps the evidence on its own route', async () => {
+  const route = (id: string, reason: string, migration: object | null = null) => ({
+    __typename: 'ProductAlternative',
+    product: { id, slug: id, name: id },
+    reason,
+    difference: null,
+    migration,
+  });
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          const { other, paired } = operation.variables;
+          observer.next({
+            data:
+              operation.operationName === 'MigrationSourceSearch'
+                ? {
+                    searchProducts: [
+                      { id: 'b', slug: 'b', name: 'Notes' },
+                      { id: 'x', slug: 'x', name: 'Photos' },
+                    ],
+                  }
+                : {
+                    first: {
+                      name: 'Docs',
+                      migrationAlternatives: [
+                        route('archive', 'Keeps files', {
+                          exportFormat: 'ZIP',
+                          importFormat: 'Markdown',
+                          omissions: 'Comments',
+                          sourceUrl: 'https://example.org/docs',
+                          checkedOn: '2026-02-28',
+                        }),
+                        route('solo', 'Offline'),
+                      ],
+                    },
+                    ...(paired && {
+                      second: {
+                        name: 'Notes',
+                        migrationAlternatives: other === 'b' ? [route('archive', 'Tagging')] : [],
+                      },
+                    }),
+                  },
+          });
+          observer.complete();
+        })
+    ),
+  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const choose = async (name: string) => {
+    container.querySelector('input')!.value = name;
+    await act(async () =>
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    );
+    await act(async () =>
+      [...container.querySelectorAll('button')].find(button => button.textContent === name)!.click()
+    );
+  };
+  try {
+    await act(async () =>
+      root.render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+          <ApolloProvider client={client}>
+            <MigrationAlternatives slug="docs" />
+          </ApolloProvider>
+        </NextIntlClientProvider>
+      )
+    );
+    expect(container.querySelectorAll('article')).toHaveLength(2);
+    await choose('Notes');
+    expect(container.querySelectorAll('article')).toHaveLength(1);
+    expect(container.querySelector('article a')?.getAttribute('href')).toBe('/en/products/archive');
+    const [first, second] = container.querySelectorAll('article section');
+    expect(first.textContent).toContain('Keeps files');
+    expect(first.textContent).toContain('Comments');
+    expect(second.textContent).toContain('Tagging');
+    expect(second.textContent).toContain('Unverified');
+    expect(second.querySelector('a')).toBeNull();
+    await act(async () => container.querySelector('button')!.click());
+    await choose('Photos');
+    expect(container.textContent).toContain('No common tools');
+    expect(container.querySelector('article')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    client.stop();
+  }
+});
 
 it.each([
   [0, 'en'],

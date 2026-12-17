@@ -21,7 +21,7 @@ import {
   normalizeVisualQuery,
 } from '@darun/products-domain';
 import { ProductRepositoryToken } from '@darun/products-domain';
-import { GetAlternativeProducts } from '@darun/recommendation-domain';
+import { GetAlternativeProducts, type AlternativeProduct } from '@darun/recommendation-domain';
 import { ProductSearchMatchField, SearchProduct, type ProductSearchMatch } from '@darun/search-domain';
 import { TranslationService } from '@darun/translation-domain';
 import { ConnectionArgs, type GraphQLContext } from '@darun/utils-apollo-server';
@@ -660,18 +660,49 @@ export class ProductQueryResolver {
     if (!(await this.getPublishedProductUseCase.execute({ id: product.id }))) return [];
     const locale = this.normalizeLocale(product.locale ?? 'ko');
     return (
-      await this.readPublicAlternativeProducts(product, selectsProductDescription(info, ['product']), manualOnly)
-    ).map(({ product, description }) => ({
+      await this.readPublicAlternativeProducts(
+        product,
+        selectsProductDescription(info, ['product']),
+        manualOnly ? 'manual' : 'all'
+      )
+    ).map(item => this.toProductAlternative(item, locale));
+  }
+
+  @FieldResolver(() => [ProductAlternative], { name: 'migrationAlternatives' })
+  public async migrationAlternatives(
+    @Root() product: ProductRead,
+    @Info() info?: GraphQLResolveInfo
+  ): Promise<ProductAlternative[]> {
+    if (!(await this.getPublishedProductUseCase.execute({ id: product.id }))) return [];
+    const locale = this.normalizeLocale(product.locale ?? 'ko');
+    return (
+      await this.readPublicAlternativeProducts(product, selectsProductDescription(info, ['product']), 'migration')
+    ).map(item => this.toProductAlternative(item, locale));
+  }
+
+  private toProductAlternative(
+    { product, description }: { product: ProductRead; description: AlternativeProduct['description'] },
+    locale: 'ko' | 'en'
+  ): ProductAlternative {
+    return {
       product,
       reason: (locale === 'en' ? description?.reasonEn : description?.reasonKo) ?? null,
       difference: (locale === 'en' ? description?.differenceEn : description?.differenceKo) ?? null,
-    }));
+      migration: description?.migration ?? null,
+    };
   }
 
-  private async readPublicAlternativeProducts(product: ProductRead, includeDescription: boolean, manualOnly = false) {
-    const alternativeProducts = manualOnly
-      ? await this.getAlternativeProductsUseCase.executePublicManual(product.id)
-      : await this.getAlternativeProductsUseCase.execute({ productId: product.id });
+  private async readPublicAlternativeProducts(
+    product: ProductRead,
+    includeDescription: boolean,
+    selection: 'all' | 'manual' | 'migration' = 'all'
+  ) {
+    const alternativeProducts =
+      selection === 'manual'
+        ? await this.getAlternativeProductsUseCase.executePublicManual(product.id)
+        : selection === 'migration'
+          ? await this.getAlternativeProductsUseCase.executeMigrationAlternatives(product.id)
+          : await this.getAlternativeProductsUseCase.execute({ productId: product.id });
     const results = await this.getPublishedProductUseCase.execute({
       ids: alternativeProducts.map(alternative => alternative.alternativeProductId),
     });

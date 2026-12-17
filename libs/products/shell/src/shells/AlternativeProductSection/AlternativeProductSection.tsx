@@ -3,8 +3,10 @@
 import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { ProductAlternativeList } from '../../components/ProductAlternativeList';
 import { useProductAlternativeList } from '../../components/ProductAlternativeList/useProductAlternativeList';
+import { MigrationAlternatives } from './MigrationAlternatives';
 
 type AlternativeProductSectionProps = {
   slug: string;
@@ -12,6 +14,40 @@ type AlternativeProductSectionProps = {
 };
 
 export const AlternativeProductSection = ({ slug, alternativeSnapshot }: AlternativeProductSectionProps) => {
+  const t = useTranslations('Alternative');
+  const [showMigration, setShowMigration] = useState(false);
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant={showMigration ? 'shadow' : 'contained'}
+          color={showMigration ? 'secondary' : 'primary'}
+          aria-pressed={!showMigration}
+          onClick={() => setShowMigration(false)}
+        >
+          {t('section.title')}
+        </Button>
+        <Button
+          type="button"
+          variant={showMigration ? 'contained' : 'shadow'}
+          color={showMigration ? 'primary' : 'secondary'}
+          aria-pressed={showMigration}
+          onClick={() => setShowMigration(true)}
+        >
+          {t('migration.title')}
+        </Button>
+      </div>
+      {showMigration ? (
+        <MigrationAlternatives key={slug} slug={slug} />
+      ) : (
+        <RecommendedAlternatives slug={slug} alternativeSnapshot={alternativeSnapshot} />
+      )}
+    </div>
+  );
+};
+
+function RecommendedAlternatives({ slug, alternativeSnapshot }: AlternativeProductSectionProps) {
   const t = useTranslations('Alternative');
   const { alternatives, locale, comparableIds, comparisonUnavailable } = useProductAlternativeList({
     slug,
@@ -51,4 +87,4 @@ export const AlternativeProductSection = ({ slug, alternativeSnapshot }: Alterna
       )}
     </section>
   );
-};
+}

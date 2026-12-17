@@ -86,6 +86,7 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
       differenceKo: null,
       reasonEn: null,
       differenceEn: null,
+      migration: null,
       version: 0,
     });
     const blocked = Promise.withResolvers<void>();
@@ -129,7 +130,7 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
     await client`create trigger reject_description_edit after update on alternative_products for each row when (new.reason_ko = '이 변경은 롤백됩니다.') execute function reject_alternative_description()`;
     try {
       await expect(repository.updateDescription('source', 'kept-id', 1, badWrite)).rejects.toThrow();
-      expect((await kept())?.description).toEqual({ ...koreanDescription, version: 1 });
+      expect((await kept())?.description).toEqual({ ...koreanDescription, migration: null, version: 1 });
     } finally {
       await client`drop trigger reject_description_edit on alternative_products`;
       await client`drop function reject_alternative_description()`;
@@ -390,6 +391,72 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         });
         expect((await run(write, { input })).errors?.[0].extensions?.code).toBe('alternative-product/conflict');
         expect(await repository.findExclusionsByProductId('source')).toEqual([]);
+      } finally {
+        await server.stop();
+      }
+    });
+
+    it('이전 근거는 해당 방향에만 저장하고 중지·제외된 수동 대안은 제공하지 않는다', async () => {
+      const { server, run } = alternativeServer();
+      const migration = {
+        exportFormat: '문서 ZIP',
+        importFormat: 'Markdown',
+        omissions: '댓글',
+        sourceUrl: 'https://example.org/docs',
+        checkedOn: '2026-02-28',
+      };
+      const input = { relationId: 'row-manual-3', expectedVersion: 0, reasonKo: '문서 편집' };
+      const write = `mutation($input: UpdateManualAlternativeDescriptionInput!) {
+        updateManualAlternativeDescription(slug: "source", input: $input)
+      }`;
+      const read = async (slug: string) =>
+        (
+          await run(
+            `query($slug: String!) {
+        productBySlug(slug: $slug) { migrationAlternatives { product { id } reason migration { exportFormat importFormat omissions sourceUrl checkedOn } } }
+      }`,
+            { slug },
+            []
+          )
+        ).data?.productBySlug;
+      try {
+        await client`update products set published_at = '2026-01-01' where id in ('manual-3','manual-1')`;
+        await client`insert into alternative_products (id, product_id, alternative_product_id) values ('reverse', 'manual-3', 'source'), ('other', 'manual-1', 'manual-3')`;
+        await client`insert into alternative_product_exclusions (product_id, alternative_product_id) values ('source','manual-1')`;
+        for (const invalid of [
+          { checkedOn: '2026-02-29' },
+          { sourceUrl: 'javascript:alert(1)' },
+          { sourceUrl: 'https://user@example.org' },
+          { omissions: ' ' },
+        ]) {
+          expect(
+            (await run(write, { input: { ...input, migration: { ...migration, ...invalid } } })).errors?.[0].extensions
+              ?.code
+          ).toBe('alternative-product/invalid-args');
+        }
+        expect((await run(write, { input: { ...input, migration } })).data).toEqual({
+          updateManualAlternativeDescription: true,
+        });
+        expect((await run(write, { input: { ...input, expectedVersion: 1 } })).data).toEqual({
+          updateManualAlternativeDescription: true,
+        });
+        expect(await read('source')).toEqual({
+          migrationAlternatives: [{ product: { id: 'manual-3' }, reason: input.reasonKo, migration }],
+        });
+        for (const [slug, id] of [
+          ['manual-3', 'source'],
+          ['manual-1', 'manual-3'],
+        ] as const) {
+          expect(await read(slug)).toEqual({
+            migrationAlternatives: [{ product: { id }, reason: null, migration: null }],
+          });
+        }
+        expect((await run(write, { input: { ...input, expectedVersion: 2, migration: null } })).data).toEqual({
+          updateManualAlternativeDescription: true,
+        });
+        expect(await read('source')).toMatchObject({ migrationAlternatives: [{ migration: null }] });
+        await client`update products set visibility_paused = true where id = 'manual-3'`;
+        expect(await read('source')).toEqual({ migrationAlternatives: [] });
       } finally {
         await server.stop();
       }

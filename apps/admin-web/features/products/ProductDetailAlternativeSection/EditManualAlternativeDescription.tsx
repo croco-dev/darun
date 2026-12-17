@@ -31,6 +31,13 @@ gql`
         differenceKo
         reasonEn
         differenceEn
+        migration {
+          exportFormat
+          importFormat
+          omissions
+          sourceUrl
+          checkedOn
+        }
       }
     }
   }
@@ -76,10 +83,32 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
     setSaveError(undefined);
     try {
       const { id, version, reasonKo, differenceKo, reasonEn, differenceEn } = current;
+      const details = current.migration;
+      const migration =
+        details &&
+        [details.exportFormat, details.importFormat, details.omissions, details.sourceUrl, details.checkedOn].some(
+          value => value.trim()
+        )
+          ? {
+              exportFormat: details.exportFormat,
+              importFormat: details.importFormat,
+              omissions: details.omissions,
+              sourceUrl: details.sourceUrl,
+              checkedOn: details.checkedOn,
+            }
+          : null;
       const result = await updateDescription({
         variables: {
           slug,
-          input: { relationId: id, expectedVersion: version, reasonKo, differenceKo, reasonEn, differenceEn },
+          input: {
+            relationId: id,
+            expectedVersion: version,
+            reasonKo,
+            differenceKo,
+            reasonEn,
+            differenceEn,
+            migration,
+          },
         },
       });
       if (result.data?.updateManualAlternativeDescription !== true) throw new Error('Missing save confirmation');
@@ -135,6 +164,46 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
               </AdminField>
             ))}
           </div>
+          <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={pending}>
+            <legend className="mb-2 font-semibold">데이터 이전 대상: {alternative.name}</legend>
+            <p className="text-sm text-dark-700 sm:col-span-2">
+              공식 자료로 확인한 경우에만 다섯 항목을 모두 입력하세요. 모두 비우면 이전 정보가 삭제됩니다.
+            </p>
+            {(
+              [
+                ['exportFormat', '내보내기 형식', 'text'],
+                ['importFormat', '가져오기 형식', 'text'],
+                ['omissions', '빠지는 데이터', 'text'],
+                ['sourceUrl', '공식 자료 주소 (HTTPS)', 'url'],
+                ['checkedOn', '확인일', 'date'],
+              ] as const
+            ).map(([name, label, type]) => (
+              <label key={name} className="flex min-w-0 flex-col gap-1 text-sm">
+                {label}
+                <input
+                  className="min-w-0 rounded-lg border border-dark-300 px-3 py-2"
+                  type={type}
+                  name={name}
+                  value={current.migration?.[name] ?? ''}
+                  onChange={event =>
+                    setDraft({
+                      ...current,
+                      migration: {
+                        ...(current.migration ?? {
+                          exportFormat: '',
+                          importFormat: '',
+                          omissions: '',
+                          sourceUrl: '',
+                          checkedOn: '',
+                        }),
+                        [name]: event.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </fieldset>
           {saveError && (
             <p role="alert" className="text-sm text-cherry-700">
               {saveError}

@@ -688,6 +688,22 @@ type AdminWorkExample {
   titleKo: String!
 }
 
+type AlternativeMigration {
+  checkedOn: String!
+  exportFormat: String!
+  importFormat: String!
+  omissions: String!
+  sourceUrl: String!
+}
+
+input AlternativeMigrationInput {
+  checkedOn: String!
+  exportFormat: String!
+  importFormat: String!
+  omissions: String!
+  sourceUrl: String!
+}
+
 type ApplyProductDescriptionCandidatePayload {
   alreadyApplied: Boolean!
   job: ProductDescriptionJob!
@@ -1197,6 +1213,7 @@ type ManualAlternativeDescription {
   differenceEn: String
   differenceKo: String
   id: ID!
+  migration: AlternativeMigration
   reasonEn: String
   reasonKo: String
   version: Int!
@@ -1345,6 +1362,7 @@ type Product {
   logoUrl: String!
   manualAlternativeDescription(alternativeProductId: ID!): ManualAlternativeDescription
   manualAlternatives: [Product!]!
+  migrationAlternatives: [ProductAlternative!]!
   name: String!
   ownedCompany: Company
   ownedCompanyId: String
@@ -1376,6 +1394,7 @@ type ProductActionLinkPage {
 
 type ProductAlternative {
   difference: String
+  migration: AlternativeMigration
   product: Product!
   reason: String
 }
@@ -2344,6 +2363,9 @@ input UpdateManualAlternativeDescriptionInput {
   differenceEn: String
   differenceKo: String
   expectedVersion: Int!
+
+  """이전 정보. 생략하면 기존 값을 유지하고 null이면 삭제합니다."""
+  migration: AlternativeMigrationInput
   reasonEn: String
   reasonKo: String
   relationId: ID!
