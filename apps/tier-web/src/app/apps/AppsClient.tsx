@@ -325,7 +325,9 @@ export default function AppsClient({
       </section>
 
       <section className="space-y-3">
-        {!queryError && <p className="text-sm text-muted-foreground">총 {totalCount}개 결과 · 이름순</p>}
+        {!queryError && apps.length > 0 && (
+          <p className="text-sm text-muted-foreground">총 {totalCount}개 결과 · 이름순</p>
+        )}
         <div className="grid gap-3 md:grid-cols-2">
           {apps.map(app => (
             <AppCard
@@ -358,7 +360,42 @@ export default function AppsClient({
           </div>
         )}
         {!queryError && !isRefreshing && apps.length === 0 && (
-          <EmptyState size="inline" title="검색 결과가 없습니다." />
+          <EmptyState
+            title="검색 결과가 없습니다."
+            titleAs="p"
+            description={
+              requestedTerm
+                ? `이름이나 설명에 ‘${requestedTerm}’ 검색어가 들어간 앱이 없습니다.`
+                : '이 분류에 들어간 앱이 아직 없습니다.'
+            }
+            className="rounded-2xl bg-muted"
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                {requestedTerm && tier !== undefined && (
+                  <Button
+                    as={Link}
+                    href={buildAppsHref(requestedTerm, undefined)}
+                    variant="shadow"
+                    color="secondary"
+                    size="sm"
+                    className="min-h-10"
+                  >
+                    전체 티어에서 찾기
+                  </Button>
+                )}
+                <Button
+                  as={Link}
+                  href={requestedTerm ? buildAppsHref('', tier) : buildAppsHref('', undefined)}
+                  variant="shadow"
+                  color="secondary"
+                  size="sm"
+                  className="min-h-10"
+                >
+                  {requestedTerm ? '검색어 지우기' : '전체 앱 보기'}
+                </Button>
+              </div>
+            }
+          />
         )}
 
         {isRefreshing && (
