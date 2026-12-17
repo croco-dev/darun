@@ -145,8 +145,7 @@ export class PostgresqlExistingProductCandidates {
     if (!url) throw productInvalidArgs('공식 사이트 주소를 확인해 주세요.');
     const { hostname } = new URL(url);
     const research = normalizeResearchRequestUrl(url);
-    const canSuggest =
-      research.ok && research.url === url && !isIP(hostname.replace(/^\[|\]$/g, '')) && !hostname.endsWith('.');
+    const canSuggest = research.ok && research.url === url && !hostname.endsWith('.');
     return this.db.transaction(async tx => {
       const deadline = performance.now() + lookupBudgetMs;
       const exact = new Map<string, string>();

@@ -78,6 +78,23 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
   const suggest = (url: string) => `mutation { suggestOfficialUrl(url: ${JSON.stringify(url)}) ${fields} }`;
   const inbox = '{ adminOfficialUrlSuggestions { id url } }';
 
+  it('공식 주소 조회 한도를 별칭과 HTTP 배치에서 공유하되 다음 요청에는 적용하지 않는다', async () => {
+    const requestScope = {};
+    const one = lookup('https://limit.example');
+    const field = one.slice(1, -1);
+    const batch = await server.executeOperation(
+      { query: `{ a:${field} b:${field} c:${field} d:${field} }` },
+      { contextValue: { requestScope } }
+    );
+    if (batch.body.kind !== 'single') throw new Error('Expected one result');
+    expect(batch.body.singleResult.errors).toBeUndefined();
+    const over = await server.executeOperation({ query: one }, { contextValue: { requestScope } });
+    if (over.body.kind !== 'single') throw new Error('Expected one result');
+    expect(over.body.singleResult.errors?.[0]?.message).toContain('4개');
+    expect((await operation(one)).errors).toBeUndefined();
+    expect((await operation(lookup('http://127.0.0.1'))).errors).toHaveLength(1);
+  });
+
   it('공개 공식 주소만 일치와 같은 호스트로 구분하고 제출 시 다시 대조한다', async () => {
     vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
     try {

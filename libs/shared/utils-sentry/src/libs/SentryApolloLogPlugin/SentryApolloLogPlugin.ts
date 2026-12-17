@@ -351,7 +351,9 @@ function redactSensitiveArguments(
         node.name.value === 'input' && fieldName ? PRIVATE_INPUT_FIELDS.get(fieldName) : undefined;
       const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
       const privateConditions = node.name.value === 'input' && fieldName === 'saveAdminProductUsageConditions';
-      const lookupUrl = node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates';
+      const lookupUrl =
+        (node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates') ||
+        (node.name.value === 'url' && (fieldName === 'productsByOfficialUrl' || fieldName === 'suggestOfficialUrl'));
       const privateIdentifier = fieldName && PRIVATE_IDENTIFIER_ARGUMENTS.get(fieldName)?.has(node.name.value);
       const privateGuideSlug =
         (fieldName === 'adminVisualGuide' && node.name.value === 'slug') ||

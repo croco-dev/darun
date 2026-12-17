@@ -5,6 +5,7 @@ import { AuthRole, type GraphQLContext } from '@darun/utils-apollo-server';
 import { Arg, Authorized, Ctx, Field, ID, Mutation, ObjectType, Query, Resolver } from 'type-graphql';
 import { Service } from 'typedi';
 import { createHmac } from 'node:crypto';
+import { isIP } from 'node:net';
 import { PostgresqlExistingProductCandidates } from '../../adapters/PostgresqlExistingProductCandidates';
 
 @ObjectType('ExistingProductCandidateLink')
@@ -74,9 +75,17 @@ class AdminOfficialUrlSuggestion {
   @Field(() => String) url: string;
 }
 
-function lookupUrl(value: string) {
+const lookupCounts = new WeakMap<object, number>();
+
+function lookupUrl(value: string, context: GraphQLContext) {
+  const scope = context.requestScope ?? context;
+  const count = lookupCounts.get(scope) ?? 0;
+  if (count >= 4) throw productInvalidArgs('한 요청에서 공식 주소를 4개까지 확인할 수 있습니다.');
+  lookupCounts.set(scope, count + 1);
   const parsed = parseProductCandidateUrl(value);
   if (!parsed || /\p{Cc}/u.test(parsed)) throw productInvalidArgs('공식 사이트 주소를 확인해 주세요.');
+  const { hostname } = new URL(parsed);
+  if (!/^[a-z0-9.-]+$/.test(hostname) || isIP(hostname)) throw productInvalidArgs('공개 도메인 주소를 입력해 주세요.');
   return parsed;
 }
 
@@ -86,8 +95,8 @@ export class ExistingProductCandidatesResolver {
   constructor(private readonly candidates: PostgresqlExistingProductCandidates) {}
 
   @Query(() => OfficialUrlResult)
-  productsByOfficialUrl(@Arg('url', () => String) url: string) {
-    return this.candidates.lookupOfficialUrl(lookupUrl(url));
+  productsByOfficialUrl(@Arg('url', () => String) url: string, @Ctx() context: GraphQLContext) {
+    return this.candidates.lookupOfficialUrl(lookupUrl(url, context));
   }
 
   @Mutation(() => OfficialUrlResult)
@@ -99,7 +108,7 @@ export class ExistingProductCandidatesResolver {
     const salt = process.env.VOTE_IP_SALT;
     if (!sender || !salt) throw new Error('제보 요청을 확인할 수 없습니다.');
     const senderHash = createHmac('sha256', salt).update(`official-url:${sender}`).digest('hex');
-    return this.candidates.lookupOfficialUrl(lookupUrl(url), senderHash);
+    return this.candidates.lookupOfficialUrl(lookupUrl(url, context), senderHash);
   }
 
   @Authorized([AuthRole.Admin])
