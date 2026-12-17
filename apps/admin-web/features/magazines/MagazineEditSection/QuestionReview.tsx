@@ -144,7 +144,10 @@ export function QuestionReview({ magazineId }: { magazineId: string }) {
             type="button"
             className="justify-self-start text-sm underline"
             disabled={loading}
-            onClick={() => void refetch().catch(() => {})}
+            onClick={() => {
+              if (pages.length) setPages([]);
+              else void refetch().catch(() => {});
+            }}
           >
             최신 목록 불러오기
           </button>

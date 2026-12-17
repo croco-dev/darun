@@ -46,20 +46,21 @@ export class MagazineQuestionsResolver {
   @Mutation(() => Boolean)
   submitMagazineQuestion(
     @Arg('input', () => SubmitMagazineQuestionInput) input: SubmitMagazineQuestionInput,
-    @Ctx() context: GraphQLContext
+    @Ctx() context: GraphQLContext & { questionViewer?: string }
   ) {
     const question = input.question.trim();
+    const sender = context.questionViewer ?? context.clientIp;
     if (
       !question ||
       question.length > 300 ||
       question.includes('\0') ||
-      !context.clientIp ||
+      !sender ||
       !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(input.requestId)
     )
       throw magazineInvalidArgs('질문을 확인해 주세요.');
     const salt = process.env.VOTE_IP_SALT;
     if (!salt) throw new Error('Missing required env: VOTE_IP_SALT');
-    const senderHash = createHmac('sha256', salt).update(`magazine-question:${context.clientIp}`).digest('hex');
+    const senderHash = createHmac('sha256', salt).update(`magazine-question:${sender}`).digest('hex');
     return this.questions.submit(input.magazineId, input.requestId, question, senderHash);
   }
 

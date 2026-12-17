@@ -1,6 +1,18 @@
 import type { ApolloServerPlugin } from '@apollo/server';
 import { GetAccount } from '@darun/accounts-domain';
 import { GraphQLError } from 'graphql';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
+
+export function verifiedQuestionViewer(header: string | undefined): string | undefined {
+  const salt = process.env.VOTE_IP_SALT;
+  if (!header || !salt) return;
+  const [ip, signature, extra] = header.split(',');
+  if (extra !== undefined || !isIP(ip) || !signature || !/^[0-9a-f]{64}$/.test(signature)) return;
+  const key = createHmac('sha256', salt).update('magazine-viewer-v1').digest('hex');
+  const expected = createHmac('sha256', key).update(ip).digest();
+  return timingSafeEqual(expected, Buffer.from(signature, 'hex')) ? ip : undefined;
+}
 
 export type GraphQLContext = {
   requestId: string;

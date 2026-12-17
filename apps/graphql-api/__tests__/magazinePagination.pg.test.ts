@@ -120,12 +120,12 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     queries = [];
     vi.stubEnv('VOTE_IP_SALT', 'magazine-test');
     try {
-      const run = (source: string, input?: object, admin = false, clientIp = '192.0.2.1') =>
+      const run = (source: string, input?: object, admin = false, clientIp = '192.0.2.1', questionViewer?: string) =>
         graphql({
           schema,
           source,
           variableValues: { input },
-          contextValue: { clientIp, getRoles: async () => (admin ? [AuthRole.Admin] : []) },
+          contextValue: { clientIp, questionViewer, getRoles: async () => (admin ? [AuthRole.Admin] : []) },
         });
       const submit = 'mutation($input:SubmitMagazineQuestionInput!){submitMagazineQuestion(input:$input)}';
       const input = { magazineId: 'm-0001', requestId: randomUUID(), question: '비공개 원문' };
@@ -178,6 +178,13 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
       );
       expect(burst.filter(result => result.data?.submitMagazineQuestion)).toHaveLength(10);
       expect(await client`select count(*)::int as total from magazine_questions`).toEqual([{ total: 11 }]);
+      const behindProxy = { ...input, requestId: randomUUID() };
+      expect(await run(submit, behindProxy, false, '192.0.2.3', '2001:db8::1')).toEqual({
+        data: { submitMagazineQuestion: true },
+      });
+      expect(
+        (await run(submit, { ...input, requestId: randomUUID() }, false, '192.0.2.4', '192.0.2.3')).errors
+      ).toBeDefined();
     } finally {
       vi.unstubAllEnvs();
     }

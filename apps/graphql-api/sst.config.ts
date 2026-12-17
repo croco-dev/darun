@@ -1,5 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./.sst/platform/config.d.ts" />
+import { createHmac } from 'node:crypto';
 
 export default $config({
   app(input) {
@@ -256,7 +257,19 @@ export default $config({
       },
     });
 
+    // A public function URL also accepts direct requests, so forwarded addresses need proof of origin.
+    const questionKey = createHmac('sha256', environment.VOTE_IP_SALT).update('magazine-viewer-v1').digest('hex');
     const router = new sst.aws.Router('GraphqlRouter', {
+      edge: {
+        viewerRequest: {
+          injection: $util.secret(`if(event.request.method==='POST'){
+            var ip=event.viewer.ip;
+            var proof=require('crypto').createHmac('sha256','${questionKey}');
+            proof.update(ip);
+            event.request.headers['x-darun-question-viewer']={value:ip+','+proof.digest('hex')};
+          }`),
+        },
+      },
       domain: {
         name: 'api.darun.io',
         dns: false,
