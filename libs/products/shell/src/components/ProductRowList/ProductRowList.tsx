@@ -8,7 +8,7 @@ import { RankBadge } from '../../uis';
 import { getLocalizedTag } from '../../utils/localization';
 
 const listClassName =
-  'flex w-full max-w-3xl flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-background';
+  'flex w-full flex-col divide-y divide-border overflow-hidden rounded-card border border-border bg-background';
 const rowClassName = 'flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5';
 
 /** One bordered list whose rows are separated by hairlines; ranked lists render an ordered list. */
@@ -85,7 +85,9 @@ export function ProductRow({
           {product.name}
         </Name>
         {product.summary && (
-          <p className="m-0 truncate text-sm leading-normal text-muted-foreground">{product.summary}</p>
+          <p className="m-0 line-clamp-2 text-sm leading-normal text-muted-foreground sm:line-clamp-1">
+            {product.summary}
+          </p>
         )}
       </Link>
       {category && (

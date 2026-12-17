@@ -117,7 +117,13 @@ export const ProductUserAction = bind(
               aria-hidden="true"
               className="border-l border-border pl-2 text-muted-foreground tabular-nums select-none"
             >
-              {voteCount === null ? '—' : voteCount.toLocaleString(locale)}
+              {voteCount !== null ? (
+                voteCount.toLocaleString(locale)
+              ) : voteCountLoading ? (
+                <span data-testid="upvote-count-loading" className="block h-3 w-4 animate-pulse rounded bg-muted" />
+              ) : (
+                '—'
+              )}
             </span>
           </Button>
         </div>

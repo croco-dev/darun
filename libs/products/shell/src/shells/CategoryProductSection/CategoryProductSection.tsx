@@ -206,9 +206,6 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
       ? { label: categoryLabel, emptyLabel: t('empty'), emptyDescription: t('emptyDescription') }
       : { label: collection.label, emptyLabel: t('tagEmpty'), emptyDescription: t('tagEmptyDescription') };
   const source = collection.kind;
-  // Every card here already belongs to this collection, so a chip naming it again adds nothing.
-  const collectionTagNames =
-    collection.kind === 'category' ? [category?.labelKo, category?.labelEn].filter(isPresent) : [collection.label];
   const countLabel = t('count', { count: page.totalCount });
 
   return (
@@ -264,7 +261,7 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
                   product={product}
                   href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=${source}`}
                   source={source}
-                  hiddenTags={collectionTagNames}
+                  showCategory={false}
                 />
               </div>
             ))}
@@ -289,8 +286,4 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
       </div>
     </SectionWrapper>
   );
-}
-
-function isPresent(value: string | null | undefined): value is string {
-  return Boolean(value);
 }

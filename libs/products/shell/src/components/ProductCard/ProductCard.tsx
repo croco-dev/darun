@@ -23,8 +23,8 @@ type ProductFragment = {
 
 type ProductCardProps = {
   product: ProductFragment;
-  /** Tag names the surrounding list already states, compared without case or surrounding spaces. */
-  hiddenTags?: readonly string[];
+  /** A list of one category leaves the chip out: every card would repeat it or name a secondary tag. */
+  showCategory?: boolean;
   rank?: number;
   href: string;
   source:
@@ -62,11 +62,10 @@ export const ProductCard = ({
   onClick,
   onAuxClick,
   children,
-  hiddenTags = [],
+  showCategory = true,
 }: ProductCardProps) => {
   const locale = useLocale();
-  const hidden = new Set(hiddenTags.map(normalizeTagName));
-  const tags = product.tags.map(tag => tag.name).filter(name => !hidden.has(normalizeTagName(name)));
+  const category = showCategory ? product.tags[0]?.name : undefined;
 
   return (
     <div
@@ -103,9 +102,9 @@ export const ProductCard = ({
       <div className={productCardFooterClassName}>
         <div className="flex min-w-0 items-center overflow-hidden">
           {/* A card names its main category only; the full tag list lives on the detail page. */}
-          {tags[0] && (
+          {category && (
             <Chip color="filledGray" variant="square" className="min-w-0 shrink">
-              {getLocalizedTag(tags[0], locale)}
+              {getLocalizedTag(category, locale)}
             </Chip>
           )}
         </div>
@@ -139,5 +138,3 @@ export const ProductCardSkeleton = ({
     </div>
   </div>
 );
-
-const normalizeTagName = (name: string) => name.trim().toLocaleLowerCase();
