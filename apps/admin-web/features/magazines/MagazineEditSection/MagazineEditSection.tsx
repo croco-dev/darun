@@ -38,6 +38,7 @@ import { Link, useRouter } from '@darun/utils-router';
 import { useRef, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
 import { MagazineProductPicker, MagazineProductReferenceList } from './MagazineProductPicker';
+import { QuestionReview } from './QuestionReview';
 
 gql`
   query MagazineOnAdminEditor($slug: String!) {
@@ -947,6 +948,9 @@ export function MagazineEditSection({ slug }: { slug: string }) {
   return (
     <AdminPanel className="max-w-4xl">
       <AdminSectionBody>{content}</AdminSectionBody>
+      {data?.tempMagazineBySlug?.publishedAt && (
+        <QuestionReview key={data.tempMagazineBySlug.id} magazineId={data.tempMagazineBySlug.id} />
+      )}
     </AdminPanel>
   );
 }

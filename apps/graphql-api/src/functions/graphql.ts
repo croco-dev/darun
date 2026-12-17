@@ -12,7 +12,7 @@ import { createGraphQLDiagnostics } from '../app/graphqlDiagnostics';
 import { resolvers } from '../app/resolvers';
 import { createPostgresConnection } from '../config/database';
 import { IS_LOCAL } from '../config/environment';
-import { createGraphQLContext, screenshotRegistrationPlugin } from './context';
+import { createGraphQLContext, screenshotRegistrationPlugin, verifiedQuestionViewer } from './context';
 
 export const handler: APIGatewayProxyHandlerV2 = Sentry.wrapHandler(
   createLambdaHandler(
@@ -38,12 +38,15 @@ export const handler: APIGatewayProxyHandlerV2 = Sentry.wrapHandler(
         // must never feed auth, rate-limit, or vote-fraud decisions.
         const clientIp = event.requestContext?.http?.sourceIp;
 
-        return createGraphQLContext({
-          requestId: event.requestContext.requestId,
-          authToken,
-          clientIp,
-          getAccountUseCase: Container.get(GetAccount),
-        });
+        return {
+          ...createGraphQLContext({
+            requestId: event.requestContext.requestId,
+            authToken,
+            clientIp,
+            getAccountUseCase: Container.get(GetAccount),
+          }),
+          questionViewer: verifiedQuestionViewer(event.headers?.['x-darun-question-viewer']),
+        };
       },
     }
   )

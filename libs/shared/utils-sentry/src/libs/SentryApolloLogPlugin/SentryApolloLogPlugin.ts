@@ -36,6 +36,8 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['createProduct', ['officialUrl']],
   ['requestProductFeatureResearch', ['officialUrl']],
   ['requestProductResearchSupplement', ['question']],
+  ['submitMagazineQuestion', ['question', 'requestId']],
+  ['reviewMagazineQuestion', ['publicQuestion', 'answerSlug']],
   ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);
 const PRIVATE_IDENTIFIER_ARGUMENTS = new Map([

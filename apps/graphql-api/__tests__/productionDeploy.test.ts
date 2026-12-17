@@ -1,12 +1,13 @@
 import postgres from 'postgres';
 import ts from 'typescript';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { verifiedQuestionViewer } from '../src/functions/context';
 
 const { parse } = createRequire(__filename)('yaml') as { parse: (_source: string) => DeploymentWorkflow };
 
@@ -92,7 +93,10 @@ fi
   };
 }
 
-async function lambdaFlowSettings(value: string | undefined): Promise<string[]> {
+async function lambdaFlowSettings(
+  value: string | undefined,
+  inspectViewer?: (code: string) => void
+): Promise<string[]> {
   const environments: Array<Record<string, string>> = [];
   class Queue {
     arn = { apply: (project: (arn: string) => string) => project('synthetic-queue-arn') };
@@ -103,7 +107,9 @@ async function lambdaFlowSettings(value: string | undefined): Promise<string[]> 
   const exports: { default?: { run: () => Promise<unknown> } } = {};
   runInNewContext(compiledSstConfig, {
     exports,
-    process: { env: { VISUAL_FLOW_WRITES_ENABLED: value } },
+    require: createRequire(__filename),
+    $util: { secret: (value: string) => value },
+    process: { env: { VISUAL_FLOW_WRITES_ENABLED: value, VOTE_IP_SALT: 'magazine-test' } },
     $app: { stage: 'prod' },
     $config: (config: unknown) => config,
     aws: {
@@ -134,6 +140,9 @@ async function lambdaFlowSettings(value: string | undefined): Promise<string[]> 
         },
         Router: class {
           url = 'https://synthetic.invalid';
+          constructor(_name: string, options: { edge: { viewerRequest: { injection: string } } }) {
+            inspectViewer?.(options.edge.viewerRequest.injection);
+          }
         },
       },
     },
@@ -148,6 +157,30 @@ afterEach(() => {
 });
 
 describe('production deployment entrypoints', () => {
+  it('같은 프록시의 독자를 구분하며 위조한 질문 발신자 헤더는 신뢰하지 않는다', async () => {
+    let code = '';
+    await lambdaFlowSettings(undefined, value => {
+      code = value;
+    });
+    vi.stubEnv('VOTE_IP_SALT', 'magazine-test');
+    try {
+      for (const ip of ['192.0.2.1', '2001:db8::2']) {
+        const headers = { 'x-darun-question-viewer': { value: 'spoofed' } };
+        runInNewContext(code, {
+          require: createRequire(__filename),
+          event: { viewer: { ip }, request: { method: 'POST', headers } },
+        });
+        const header = headers['x-darun-question-viewer'].value;
+        expect(verifiedQuestionViewer(header)).toBe(ip);
+        expect(verifiedQuestionViewer(header.replace(ip, '192.0.2.99'))).toBeUndefined();
+        expect(verifiedQuestionViewer(`${header},${header}`)).toBeUndefined();
+      }
+      expect(verifiedQuestionViewer(undefined)).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('CI validates and deploys prod even when the old runtime secret contains a different environment', () => {
     const workflow = parse(readFileSync(resolve(directory, '../../.github/workflows/Deploy.yaml'), 'utf8'));
     const legacySecrets: Record<string, string> = { RUNNING_ENV: 'local' };

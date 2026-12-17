@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, varchar, timestamp, text, integer, primaryKey, unique, check, index } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  varchar,
+  timestamp,
+  text,
+  integer,
+  primaryKey,
+  unique,
+  check,
+  index,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { ulid } from 'ulid';
 
 export const magazines = pgTable(
@@ -48,6 +59,33 @@ export const magazines = pgTable(
     index('magazines_published_series_idx')
       .on(table.seriesName, table.seriesPosition, table.id)
       .where(sql`${table.publishedAt} is not null and ${table.seriesName} is not null`),
+  ]
+);
+
+export const magazineQuestions = pgTable(
+  'magazine_questions',
+  {
+    id: varchar('id', { length: 26 }).primaryKey().$default(ulid),
+    magazineId: varchar('magazine_id', { length: 26 })
+      .notNull()
+      .references(() => magazines.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id').notNull().unique(),
+    senderHash: varchar('sender_hash', { length: 64 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    question: varchar('question', { length: 300 }).notNull(),
+    publicQuestion: varchar('public_question', { length: 300 }),
+    answerId: varchar('answer_id', { length: 26 }).references(() => magazines.id, { onDelete: 'set null' }),
+    revision: integer('revision').notNull().default(0),
+  },
+  table => [
+    index('magazine_questions_article_idx').on(table.magazineId, table.id),
+    index('magazine_questions_sender_idx').on(table.senderHash, table.createdAt),
+    check(
+      'magazine_question_answer',
+      sql`${table.answerId} is null or (${table.answerId} <> ${table.magazineId} and ${table.publicQuestion} is not null and length(trim(${table.publicQuestion})) > 0)`
+    ),
   ]
 );
 

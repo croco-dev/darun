@@ -8,6 +8,7 @@ import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale, useTranslations } from 'next-intl';
 import { productMentionHref } from '../../mentions';
 import { MagazineArticle } from './MagazineArticle';
+import { ReaderQuestions } from './ReaderQuestions';
 
 const MAGAZINE_QUERY = gql`
   query MagazineBySlugOnInfoSection($slug: String!) {
@@ -179,6 +180,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
           </ul>
         </section>
       )}
+      <ReaderQuestions key={magazine.id} magazineId={magazine.id} />
     </>
   );
 };

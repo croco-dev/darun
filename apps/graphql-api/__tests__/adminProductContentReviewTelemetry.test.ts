@@ -47,6 +47,7 @@ import { AdminProductUsageConditionsResolver } from '../src/app/graphql/AdminPro
 import { AdminProductVisibilityResolver } from '../src/app/graphql/AdminProductVisibility.resolver';
 import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
+import { MagazineQuestionsResolver } from '../src/app/graphql/MagazineQuestions.resolver';
 import { VisualGuidesResolver } from '../src/app/graphql/VisualGuides.resolver';
 import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
@@ -257,6 +258,7 @@ beforeAll(async () => {
     [ProductScreenshotOrderMutationResolver, order],
     [ScreenshotVisibleTextResolver, screenshotText],
     [VisualGuidesResolver, guides],
+    [MagazineQuestionsResolver, new MagazineQuestionsResolver({} as never)],
   ]);
   Sentry.init({
     dsn: 'https://synthetic@telemetry.invalid/1',
@@ -296,6 +298,7 @@ beforeAll(async () => {
         ProductScreenshotOrderMutationResolver,
         ScreenshotVisibleTextResolver,
         VisualGuidesResolver,
+        MagazineQuestionsResolver,
       ],
       container: { get: target => resolvers.get(target) },
       authChecker: createAuthChecker(),
@@ -343,6 +346,25 @@ it.each([
     expect(events[0].exception?.values?.[0].value).toContain('Synthetic category storage failure');
     for (const id of [product, ...before, ...next]) expect(JSON.stringify(events[0])).not.toContain(id);
   }
+});
+
+it.each(['variables', 'inline'] as const)('독자 질문 %s 원문은 오류에 남지 않는다', async encoding => {
+  const question = `private-${randomUUID()}`;
+  const input = { magazineId: 'article', requestId: randomUUID(), question };
+  const query =
+    encoding === 'variables'
+      ? 'mutation ReaderTelemetry($input:SubmitMagazineQuestionInput!){submitMagazineQuestion(input:$input)}'
+      : `mutation ReaderTelemetry{submitMagazineQuestion(input:{magazineId:"article",requestId:"${input.requestId}",question:"${question}"})}`;
+  events.length = 0;
+  const result = await server.executeOperation(
+    { query, variables: encoding === 'variables' ? { input } : {} },
+    { contextValue: {} }
+  );
+  if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+  expect(result.body.singleResult.errors?.[0]?.path).toEqual(['submitMagazineQuestion']);
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain(question);
 });
 
 it.each(['variables', 'inline'] as const)('보충 질문의 %s 입력을 오류 전송에서 가린다', async encoding => {

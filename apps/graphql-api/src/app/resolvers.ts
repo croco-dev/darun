@@ -53,6 +53,7 @@ import { FeatureReleaseResolver } from './graphql/FeatureRelease.resolver';
 import { HealthResolver } from './graphql/Health.resolver';
 import { HomeGoalResourcesResolver } from './graphql/HomeGoalResources.resolver';
 import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
+import { MagazineQuestionsResolver } from './graphql/MagazineQuestions.resolver';
 import { ProductFileFormatsResolver } from './graphql/ProductFileFormats.resolver';
 import { ScreenshotComparisonsResolver } from './graphql/ScreenshotComparisons.resolver';
 import { VisualGuidesResolver } from './graphql/VisualGuides.resolver';
@@ -110,6 +111,7 @@ export const resolvers: NonEmptyArray<Function> = [
   MagazineMutationResolver,
   MagazineQueryResolver,
   MagazineProductsResolver,
+  MagazineQuestionsResolver,
   TranslationMutationResolver,
   TranslationQueryResolver,
   LlmSettingResolver,
