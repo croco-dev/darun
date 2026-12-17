@@ -117,46 +117,55 @@ export function ProductResearchHistory() {
         ) : page?.jobs.length ? (
           <ResearchJobList jobs={page.jobs} />
         ) : (
-          <AdminEmptyState title={emptyTitle} />
+          <AdminEmptyState
+            title={emptyTitle}
+            action={
+              <Button as={Link} href="/products/new" size="sm" variant="contained" color="primary">
+                URL로 조사 요청
+              </Button>
+            }
+          />
         )}
       </div>
 
-      <nav
-        aria-label="조사 이력 페이지"
-        className="flex flex-wrap items-center justify-center gap-3 border-t border-border p-3"
-      >
-        <Button
-          type="button"
-          size="sm"
-          variant="contained"
-          color="secondary"
-          aria-disabled={loading || cursors.length === 0}
-          className="aria-disabled:opacity-50"
-          onClick={() => {
-            if (!loading && after !== null) {
-              setCursors(current => (current.at(-1) === after ? current.slice(0, -1) : current));
-            }
-          }}
+      {(cursors.length > 0 || nextCursor) && (
+        <nav
+          aria-label="조사 이력 페이지"
+          className="flex flex-wrap items-center justify-center gap-3 border-t border-border p-3"
         >
-          이전 페이지
-        </Button>
-        <span className="text-sm font-medium tabular-nums text-foreground">{pageNumber} 페이지</span>
-        <Button
-          type="button"
-          size="sm"
-          variant="contained"
-          color="secondary"
-          aria-disabled={loading || Boolean(error) || !nextCursor}
-          className="aria-disabled:opacity-50"
-          onClick={() => {
-            if (!loading && !error && nextCursor) {
-              setCursors(current => ((current.at(-1) ?? null) === after ? [...current, nextCursor] : current));
-            }
-          }}
-        >
-          다음 페이지
-        </Button>
-      </nav>
+          <Button
+            type="button"
+            size="sm"
+            variant="contained"
+            color="secondary"
+            aria-disabled={loading || cursors.length === 0}
+            className="aria-disabled:opacity-50"
+            onClick={() => {
+              if (!loading && after !== null) {
+                setCursors(current => (current.at(-1) === after ? current.slice(0, -1) : current));
+              }
+            }}
+          >
+            이전 페이지
+          </Button>
+          <span className="text-sm font-medium tabular-nums text-foreground">{pageNumber} 페이지</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="contained"
+            color="secondary"
+            aria-disabled={loading || Boolean(error) || !nextCursor}
+            className="aria-disabled:opacity-50"
+            onClick={() => {
+              if (!loading && !error && nextCursor) {
+                setCursors(current => ((current.at(-1) ?? null) === after ? [...current, nextCursor] : current));
+              }
+            }}
+          >
+            다음 페이지
+          </Button>
+        </nav>
+      )}
     </AdminPanel>
   );
 }

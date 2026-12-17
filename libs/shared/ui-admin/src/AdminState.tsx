@@ -56,6 +56,26 @@ function isAbortError(err: unknown): boolean {
   return false;
 }
 
+// The API rejects role checks with English type-graphql messages; operators get the cause in Korean and the original stays in the details.
+function summarizeAuthorizationError(entries: readonly unknown[]): string | undefined {
+  const errors = entries.filter((e): e is Record<string, unknown> => typeof e === 'object' && e !== null);
+  const codes = errors.map(e => {
+    const extensions = e['extensions'];
+    return extensions && typeof extensions === 'object' ? (extensions as Record<string, unknown>)['code'] : undefined;
+  });
+  const messages = errors.map(e => (typeof e['message'] === 'string' ? e['message'] : ''));
+  if (
+    codes.includes('UNAUTHENTICATED') ||
+    messages.some(m => m.startsWith('Access denied! You need to be authorized'))
+  ) {
+    return '로그인이 끝났습니다. 다시 로그인해 주세요.';
+  }
+  if (codes.includes('FORBIDDEN') || messages.some(m => m.startsWith('Access denied!'))) {
+    return '이 작업을 할 권한이 없습니다. 관리자 권한이 있는 계정으로 로그인했는지 확인해 주세요.';
+  }
+  return undefined;
+}
+
 export function parseErrorInfo(error: unknown): ParsedErrorInfo {
   if (!error) {
     return { summary: '일시적인 오류가 발생했습니다. 다시 시도해 주세요.' };
@@ -98,6 +118,8 @@ export function parseErrorInfo(error: unknown): ParsedErrorInfo {
   } else if (!httpError && isAbortError(error)) {
     summary = '요청이 중단되었습니다.';
   }
+
+  summary = summarizeAuthorizationError(graphQLErrors) ?? summary;
 
   if (!summary && (httpError || networkError)) {
     if (serverResult && typeof serverResult === 'object') {

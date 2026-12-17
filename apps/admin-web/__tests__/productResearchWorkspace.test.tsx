@@ -438,7 +438,7 @@ function seedResearchWorkspace() {
 }
 
 function submitResearchRequest(url: string) {
-  fireEvent.change(screen.getAllByPlaceholderText('ex) https://linear.app')[0], {
+  fireEvent.change(screen.getAllByPlaceholderText('예: https://linear.app')[0], {
     target: { value: url },
   });
   fireEvent.click(
@@ -456,7 +456,7 @@ function nextTurn(ms = 0) {
 }
 
 function requestWorkspace() {
-  fireEvent.change(screen.getAllByPlaceholderText('ex) https://linear.app')[0], {
+  fireEvent.change(screen.getAllByPlaceholderText('예: https://linear.app')[0], {
     target: { value: 'https://linear.app/' },
   });
   fireEvent.click(
@@ -2685,7 +2685,7 @@ describe('admin research workspace flow', () => {
     fireEvent.change(await screen.findByDisplayValue('Linear'), { target: { value: 'Linear 편집' } });
     fireEvent.change(screen.getByPlaceholderText('https://...'), { target: { value: 'https://x/logo.png' } });
 
-    fireEvent.change(screen.getAllByPlaceholderText('ex) https://linear.app')[0], {
+    fireEvent.change(screen.getAllByPlaceholderText('예: https://linear.app')[0], {
       target: { value: 'https://notion.so/' },
     });
     fireEvent.click(
@@ -2849,7 +2849,7 @@ describe('admin research workspace flow', () => {
     const clearedBeforeInputChange = clearedIntervals.length;
 
     // 폴링 활성 중 무관한 입력 변경이 타이머를 중단하지 않는다.
-    fireEvent.change(screen.getAllByPlaceholderText('ex) https://linear.app')[0], {
+    fireEvent.change(screen.getAllByPlaceholderText('예: https://linear.app')[0], {
       target: { value: 'https://linear.app/docs' },
     });
     expect(screen.getByRole('button', { name: '자동 확인 중...' })).toBeTruthy();
@@ -2941,7 +2941,7 @@ describe('admin research workspace flow', () => {
       </ApolloProvider>
     );
 
-    fireEvent.change(screen.getAllByPlaceholderText('ex) https://linear.app')[0], {
+    fireEvent.change(screen.getAllByPlaceholderText('예: https://linear.app')[0], {
       target: { value: 'https://stale.example/' },
     });
     fireEvent.click(
@@ -2954,7 +2954,7 @@ describe('admin research workspace flow', () => {
     });
 
     // 새 Job 요청을 먼저 전환한 뒤 이전 Job 응답을 뒤늦게 도착시킨다.
-    fireEvent.change(screen.getAllByPlaceholderText('ex) https://linear.app')[0], {
+    fireEvent.change(screen.getAllByPlaceholderText('예: https://linear.app')[0], {
       target: { value: 'https://linear.app/' },
     });
     fireEvent.click(
@@ -3026,7 +3026,7 @@ describe('admin research workspace flow', () => {
       .getByText('URL로 서비스 조사')
       .closest('div')!
       .parentElement!.querySelector('form') as HTMLFormElement;
-    const urlInput = screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement;
+    const urlInput = screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement;
     // 버튼 disabled 렌더 이전의 연속 제출을 재현하려고 폼 submit을 직접 두 번 보낸다.
     fireEvent.change(urlInput, { target: { value: 'https://first.example/' } });
     fireEvent.submit(form);
@@ -3069,7 +3069,7 @@ describe('admin research workspace flow', () => {
     });
     expect(navigated()).toEqual([]);
     expect(lookups).toEqual(['job-1']);
-    const urlInput = screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement;
+    const urlInput = screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement;
     expect(urlInput.value).toBe('https://notion.so/');
     expect(screen.queryByText(/작업 ID: job-retry/)).toBeNull();
     expect(screen.queryByText(/작업 ID: job-1/)).toBeTruthy();
@@ -3109,7 +3109,7 @@ describe('admin research workspace flow', () => {
       await nextTurn();
     });
     expect(navigated()).toEqual(['/products/new?researchJobId=job-new']);
-    const urlInput = screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement;
+    const urlInput = screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement;
     expect(urlInput.value).toBe('https://notion.so/');
     expect(screen.queryByText(/작업 ID: job-retry/)).toBeNull();
     const workspace = JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!);
@@ -3273,7 +3273,7 @@ describe('admin research workspace flow', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByText(/이전 재조사 .* 실패/)).toBeNull();
       expect(screen.getByText(/작업 ID: job-new/)).toBeTruthy();
-      expect((screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement).value).toBe(
+      expect((screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement).value).toBe(
         'https://notion.so/'
       );
       expect((screen.getByRole('button', { name: '조사 요청' }) as HTMLButtonElement).disabled).toBe(false);
@@ -3303,7 +3303,7 @@ describe('admin research workspace flow', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByText(/대기 중 이전 재조사 .* 실패/)).toBeNull();
       expect(screen.getByText(/작업 ID: job-1/)).toBeTruthy();
-      expect((screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement).value).toBe(
+      expect((screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement).value).toBe(
         'https://notion.so/'
       );
       const waiting = JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!);
@@ -3349,7 +3349,7 @@ describe('admin research workspace flow', () => {
         kind === 'GraphQL' ? '역순 현재 재조사 GraphQL 실패' : '역순 현재 재조사 network 실패'
       );
       expect(screen.getByText(/작업 ID: job-1/)).toBeTruthy();
-      expect((screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement).value).toBe(
+      expect((screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement).value).toBe(
         'https://notion.so/'
       );
       const failedWorkspace = JSON.parse(readSavedWorkspace(RESEARCH_WORKSPACE_STORAGE_KEY)!);
@@ -3488,7 +3488,7 @@ describe('admin research workspace flow', () => {
 
     expect(navigated()).toEqual([]);
     expect(screen.getByText(/작업 ID: job-1/)).toBeTruthy();
-    expect((screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement).value).toBe(
+    expect((screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement).value).toBe(
       'ftp://example.com/'
     );
     expect(screen.getByRole('alert').textContent).toContain('http 또는 https URL만 사용할 수 있습니다.');
@@ -3514,7 +3514,7 @@ describe('admin research workspace flow', () => {
         kind === 'GraphQL' ? '현재 요청 GraphQL 실패' : '현재 요청 network 실패'
       );
       expect(screen.getByText(/작업 ID: job-1/)).toBeTruthy();
-      expect((screen.getAllByPlaceholderText('ex) https://linear.app')[0] as HTMLInputElement).value).toBe(
+      expect((screen.getAllByPlaceholderText('예: https://linear.app')[0] as HTMLInputElement).value).toBe(
         'https://notion.so/'
       );
 

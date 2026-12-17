@@ -16,7 +16,7 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
         <AdminField label="표시 링크" error={form.errors.displayLink}>
           <AdminInput
             type="text"
-            placeholder="ex) toss.im"
+            placeholder="예: toss.im"
             disabled={loading}
             key={form.key('displayLink')}
             {...form.getInputProps('displayLink')}
@@ -25,7 +25,7 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
         <AdminField label="링크" error={form.errors.link}>
           <AdminInput
             type="text"
-            placeholder="ex) https://toss.im/"
+            placeholder="예: https://toss.im/"
             disabled={loading}
             key={form.key('link')}
             {...form.getInputProps('link')}
@@ -34,7 +34,7 @@ export const NewProductLinkSection = ({ productSlug }: NewProductLinkSectionProp
         <AdminField label="이름" help="비워 두면 링크 역할의 기본 이름을 사용합니다." error={form.errors.title}>
           <AdminInput
             type="text"
-            placeholder="ex) 공식 홈페이지"
+            placeholder="예: 공식 홈페이지"
             disabled={loading}
             key={form.key('title')}
             {...form.getInputProps('title')}

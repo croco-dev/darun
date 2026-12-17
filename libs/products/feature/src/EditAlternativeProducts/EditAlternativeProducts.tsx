@@ -109,7 +109,7 @@ export const EditAlternativeProducts = bind(
             <AdminField label="서비스 검색해서 추가">
               <AdminInput
                 type="text"
-                placeholder="ex) 토스"
+                placeholder="예: 토스"
                 onChange={updateQuery}
                 disabled={disabled}
                 onKeyDownCapture={event => {

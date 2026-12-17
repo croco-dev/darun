@@ -54,7 +54,7 @@ export function EditProductLinkItem(
           <AdminField label="표시 링크" error={form.errors.displayLink}>
             <AdminInput
               type="text"
-              placeholder="ex) toss.im"
+              placeholder="예: toss.im"
               disabled={loading}
               key={form.key('displayLink')}
               {...form.getInputProps('displayLink')}
@@ -63,7 +63,7 @@ export function EditProductLinkItem(
           <AdminField label="링크" error={form.errors.link}>
             <AdminInput
               type="text"
-              placeholder="ex) https://toss.im/"
+              placeholder="예: https://toss.im/"
               disabled={loading}
               key={form.key('link')}
               {...form.getInputProps('link')}
@@ -76,7 +76,7 @@ export function EditProductLinkItem(
           >
             <AdminInput
               type="text"
-              placeholder="ex) 공식 홈페이지"
+              placeholder="예: 공식 홈페이지"
               disabled={loading}
               key={form.key('title')}
               {...form.getInputProps('title')}

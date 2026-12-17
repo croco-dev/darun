@@ -215,7 +215,7 @@ function edit(title: string) {
   fireEvent.click(screen.getByRole('button', { name: `${title} 정보 수정` }));
 }
 
-const titleInput = () => screen.getByPlaceholderText<HTMLInputElement>('ex) 공식 홈페이지');
+const titleInput = () => screen.getByPlaceholderText<HTMLInputElement>('예: 공식 홈페이지');
 const dialog = () => screen.queryByRole('dialog', { name: '링크 정보 수정' });
 
 function save() {
@@ -236,7 +236,7 @@ describe('상품 링크 재편집', () => {
 
     edit('Updated title');
     expect(titleInput().value).toBe('Updated title');
-    fireEvent.change(screen.getByPlaceholderText('ex) toss.im'), {
+    fireEvent.change(screen.getByPlaceholderText('예: toss.im'), {
       target: { value: 'New display' },
     });
     save();
@@ -290,7 +290,7 @@ describe('상품 링크 재편집', () => {
 
     edit('Updated title');
     expect(titleInput().value).toBe('Updated title');
-    fireEvent.change(screen.getByPlaceholderText('ex) toss.im'), { target: { value: 'New display' } });
+    fireEvent.change(screen.getByPlaceholderText('예: toss.im'), { target: { value: 'New display' } });
     save();
     await fixture.resolveSave();
     expect(fixture.writes[1]?.variables.input).toEqual({ displayLink: 'New display' });

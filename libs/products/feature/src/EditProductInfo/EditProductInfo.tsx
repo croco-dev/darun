@@ -69,7 +69,7 @@ function EditProductInfoForm({
               <AdminInput
                 ref={nameInput}
                 disabled={!canEdit}
-                placeholder="ex) 다른"
+                placeholder="예: 다른"
                 key={form.key('name')}
                 {...form.getInputProps('name')}
               />
@@ -77,7 +77,7 @@ function EditProductInfoForm({
             <AdminField label="서비스 요약 (summary)" error={form.errors.summary}>
               <AdminTextarea
                 disabled={!canEdit}
-                placeholder="ex) 다른에서 여러가지 서비스를 비교, 분석해보세요."
+                placeholder="예: 다른에서 여러가지 서비스를 비교, 분석해보세요."
                 key={form.key('summary')}
                 {...form.getInputProps('summary')}
               />
