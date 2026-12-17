@@ -80,7 +80,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   }
 
   const { name, summary, logoUrl } = data.productBySlug;
-  const hasAlternatives = Boolean(data.productBySlug.alternativeDetails?.length);
+  const empty = data.productBySlug.alternativeDetails?.length === 0;
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
   const pageTitle =
@@ -102,7 +102,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title: pageTitle,
     description,
     alternates,
-    robots: hasAlternatives ? undefined : NO_INDEX_ROBOTS,
+    robots: migrationView || empty ? NO_INDEX_ROBOTS : undefined,
     openGraph: {
       title: pageTitle,
       description,

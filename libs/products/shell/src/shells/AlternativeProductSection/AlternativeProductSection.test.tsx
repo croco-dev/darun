@@ -129,7 +129,16 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     expect(first.querySelector('h4')?.textContent).toBe('Docs → archive');
     expect(second.querySelector('h4')?.textContent).toBe('Notes → archive');
     expect(first.textContent).toContain('Keeps files');
-    expect(first.textContent).toContain('Comments');
+    const details = Object.fromEntries(
+      [...first.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling?.textContent])
+    );
+    expect(details).toMatchObject({
+      Export: 'ZIP',
+      Import: 'Markdown',
+      Missing: 'Comments',
+      Source: 'Checked 2026-02-28',
+    });
+    expect(first.querySelector('a')?.getAttribute('href')).toBe('https://example.org/docs');
     expect(second.textContent).toContain('Tagging');
     expect(second.textContent).toContain('Unverified');
     expect(second.querySelector('a')).toBeNull();
