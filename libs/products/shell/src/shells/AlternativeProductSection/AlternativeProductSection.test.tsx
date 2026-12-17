@@ -196,9 +196,10 @@ it.each(['network', 'partial'])('keeps migration routes and cached data after a 
       data: {
         productBySlug: {
           id: 'docs',
+          features: [],
           alternativeDetails: [
             {
-              product: { id: 'a', name: 'A', slug: 'a', logoUrl: '', summary: '', tags: [], features: [] },
+              product: { id: 'a', name: 'A', slug: 'a', logoUrl: '', summary: '', features: [] },
               reason: null,
               difference: null,
             },
@@ -231,13 +232,6 @@ it.each([
       name: `${locale} product ${index}`,
       summary: `${locale} summary ${index}`,
       logoUrl: '/logo.svg',
-      tags: [
-        {
-          __typename: 'Tag',
-          id: `tag-${index}`,
-          name: `${locale} tag ${index}`,
-        },
-      ],
       description: 'Unused body',
       features: [
         {
@@ -245,7 +239,6 @@ it.each([
           id: `feature-${index}`,
           name: `${locale} feature ${index}`,
           summary: null,
-          emoji: '⭐',
         },
       ],
     })).reverse();
@@ -265,21 +258,6 @@ it.each([
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
-            if (operation.operationName === 'ComparableProductAlternativeIds') {
-              // alternative-0 shares no comparison criteria, so it gets no compare link.
-              observer.next({
-                data: {
-                  productBySlug: {
-                    __typename: 'Product',
-                    comparableAlternativeIds: alternatives
-                      .map(product => product.id)
-                      .filter(id => id !== 'alternative-0'),
-                  },
-                },
-              });
-              observer.complete();
-              return;
-            }
             operations.push({
               name: operation.operationName,
               variables: operation.variables,
@@ -334,14 +312,10 @@ it.each([
         const card = list?.children[index];
         expect(card?.contains(links[index])).toBe(true);
         expect(card?.textContent).toContain(product.name);
-        expect(card?.textContent).toContain(product.tags[0].name);
         expect(card?.textContent).toContain(product.features[0].name);
       }
-      const comparableCount = (list: typeof currentAlternatives) =>
-        list.filter(({ product }) => product.id !== 'alternative-0').length;
-      expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(
-        comparableCount(currentAlternatives)
-      );
+      // Every alternative compares with the source service on its registered features.
+      expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(currentAlternatives.length);
 
       await renderSection('warm');
       expect(operations).toHaveLength(1);
@@ -363,7 +337,7 @@ it.each([
         expect(container.textContent).not.toContain(removedProduct.name);
         expect(!!container.querySelector('[data-testid="alt-empty"]')).toBe(count === 1);
         expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(
-          comparableCount(currentAlternatives)
+          currentAlternatives.length
         );
         await renderSection('after-exclusion-warm');
         expect(operations).toHaveLength(3);

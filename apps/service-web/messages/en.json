@@ -244,9 +244,8 @@
     },
     "company": {
       "title": "Company Information",
-      "description": "We provide information about the company operating this service. Since it may differ from actual information, please use it for reference only.",
+      "description": "This may differ from the company’s current details.",
       "empty": "Company information is not registered yet.",
-      "basicInfo": "Basic Information",
       "otherProducts": "Other services from this company",
       "field": {
         "name": "Name",
@@ -335,8 +334,7 @@
         "toggle": "{count, plural, one {See # feature} other {See # features}}"
       },
       "ariaLabel": "Alternative products",
-      "comparisonAriaLabel": "Alternative products comparison",
-      "comparisonUnavailable": "Comparison links are unavailable."
+      "comparisonAriaLabel": "Alternative products comparison"
     },
     "empty": {
       "title": "No alternatives registered yet",
@@ -376,7 +374,8 @@
     "category": {
       "title": "Categories",
       "more": "View all",
-      "empty": "Categories Coming Soon"
+      "empty": "Categories Coming Soon",
+      "otherWays": "Other ways to browse"
     },
     "trending": {
       "title": "Popular ranking",
@@ -524,6 +523,9 @@
       "featureComparisonUnavailable": "Feature comparison is unavailable.",
       "features": "Features",
       "otherFeatures": "Other features",
+      "sharedFeature": "Feature · {name}",
+      "onlyOneSide": "In one service only",
+      "available": "Available",
       "unconfirmedFeature": "Unconfirmed",
       "expand": "Show more",
       "collapse": "Show less",

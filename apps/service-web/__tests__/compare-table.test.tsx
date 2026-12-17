@@ -32,9 +32,15 @@ type Column = {
   features: { id: string; name: string; summary: string | null }[];
 };
 type Alternatives = {
-  comparableAlternativeIds: string[];
   alternativeDetails: {
-    product: { id: string; name: string; slug: string; logoUrl?: string | null; summary?: string | null };
+    product: {
+      id: string;
+      name: string;
+      slug: string;
+      logoUrl?: string | null;
+      summary?: string | null;
+      features: { id: string }[];
+    };
   }[];
 };
 const featureComparison: { current: unknown } = { current: [] };
@@ -52,7 +58,7 @@ vi.mock('../app/getServerClient', () => ({
       if (name === 'ComparableProductAlternatives') {
         const candidates = alternatives[variables.slug];
         if (candidates instanceof Error) throw candidates;
-        return { data: { productBySlug: candidates ?? { comparableAlternativeIds: [], alternativeDetails: [] } } };
+        return { data: { productBySlug: candidates ?? { alternativeDetails: [] } } };
       }
       if (name === 'ProductFeaturesForComparison') {
         if (featureComparison.current instanceof Error) throw featureComparison.current;
@@ -76,9 +82,11 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@darun/ui-layout', () => ({
   Layout: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('@darun/products-shell', () => ({
+vi.mock('@darun/products-shell', async () => ({
   compareProductHref: (locale: string, first: string, second: string) => `/${locale}/compare/${first}/${second}`,
   getLocalizedTag: (tag: string) => tag,
+  hasFeaturesToCompare: (await import('../../../libs/products/shell/src/utils/compareProductHref'))
+    .hasFeaturesToCompare,
 }));
 
 // Inline every resolved boundary so the markup reads in the order the browser shows it.
@@ -130,7 +138,7 @@ it('leaves out rows where neither product has a value', async () => {
   expect(withoutCompany).not.toContain('>Company<');
 });
 
-it('compares registered features without a criterion and offers each column its own comparable alternatives', async () => {
+it('compares registered features without a criterion and offers each column its own alternatives', async () => {
   columns[product1.slug] = {
     links: [
       { id: 'l0', link: 'https://docs.studio.example', role: 'documentation' },
@@ -140,16 +148,15 @@ it('compares registered features without a criterion and offers each column its 
   };
   columns[product2.slug] = { links: [], features: [] };
   alternatives[product1.slug] = {
-    comparableAlternativeIds: ['2', '3'],
     alternativeDetails: [
-      { product: { id: '2', name: 'Workshop', slug: 'workshop' } },
-      { product: { id: '3', name: 'Atelier', slug: 'atelier' } },
-      { product: { id: '5', name: 'Kiln', slug: 'kiln' } },
+      { product: { id: '2', name: 'Workshop', slug: 'workshop', features: [] } },
+      { product: { id: '3', name: 'Atelier', slug: 'atelier', features: [{ id: 'f3' }] } },
+      { product: { id: '5', name: 'Kiln', slug: 'kiln', features: [{ id: 'f5' }] } },
+      { product: { id: '6', name: 'Clay', slug: 'clay', features: [] } },
     ],
   };
   alternatives[product2.slug] = {
-    comparableAlternativeIds: ['4'],
-    alternativeDetails: [{ product: { id: '4', name: 'Foundry', slug: 'foundry' } }],
+    alternativeDetails: [{ product: { id: '4', name: 'Foundry', slug: 'foundry', features: [] } }],
   };
 
   // Column details stream behind Suspense, so wait for every boundary.
@@ -169,8 +176,9 @@ it('compares registered features without a criterion and offers each column its 
   expect(markup).toContain('href="/ko/compare/atelier/workshop"');
   expect(markup).toContain('href="/ko/compare/studio/foundry"');
   expect(markup).not.toContain('href="/ko/compare/workshop/workshop"');
-  // An alternative that shares no comparison criterion is not offered as a partner.
-  expect(markup).not.toContain('/ko/compare/kiln/workshop');
+  // A pick is offered when it or the column that stays has registered features to line up.
+  expect(markup).toContain('href="/ko/compare/kiln/workshop"');
+  expect(markup).not.toContain('href="/ko/compare/clay/workshop"');
 
   expect(markup).toMatch(/data-testid="compare-row-vote-count-1"[^>]*><span class="tabular-nums">2<\/span>/);
   expect(markup).toMatch(/data-testid="compare-row-vote-count-2"[^>]*><span class="tabular-nums font-bold">7<\/span>/);
@@ -178,6 +186,43 @@ it('compares registered features without a criterion and offers each column its 
   delete columns[product2.slug];
   delete alternatives[product1.slug];
   delete alternatives[product2.slug];
+});
+
+it('puts features with the same name in one row and lists the rest under the service that has them', async () => {
+  columns[product1.slug] = {
+    links: [],
+    features: [
+      { id: 'a1', name: 'Share', summary: 'Share pages with the team' },
+      { id: 'a2', name: 'Release calendar', summary: null },
+      { id: 'a3', name: 'AI', summary: null },
+    ],
+  };
+  columns[product2.slug] = {
+    links: [],
+    features: [
+      { id: 'b1', name: 'ai', summary: 'Drafts documents' },
+      { id: 'b2', name: ' share ', summary: 'Share spaces' },
+      { id: 'b3', name: 'Whiteboard', summary: null },
+    ],
+  };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    // Pairs follow the first service's order, and a name match ignores case and spacing.
+    expect(rowHeaders(markup).slice(0, 3)).toEqual(['기능 · Share', '기능 · AI', '한쪽에만 있는 기능']);
+    expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-1"[^>]*>Share pages with the team</);
+    expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-2"[^>]*>Share spaces</);
+    // A paired feature without a summary still reads as present, not as a missing value.
+    expect(markup).toMatch(/data-testid="compare-row-shared-feature-a3-1"[^>]*>있음</);
+    expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
+    expect(markup).toMatch(/data-testid="compare-row-registered-features-2"[^>]*>.*Whiteboard/);
+    expect(markup).not.toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Share/);
+  } finally {
+    delete columns[product1.slug];
+    delete columns[product2.slug];
+  }
 });
 
 it('keeps the official link and registered features when the switch candidates cannot be read', async () => {

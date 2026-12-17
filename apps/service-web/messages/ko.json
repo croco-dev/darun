@@ -236,9 +236,8 @@
     },
     "company": {
       "title": "운영사 정보",
-      "description": "서비스를 운영하는 기업에 대한 정보를 제공합니다. 실제 정보와 다를 수 있으므로, 참고용으로만 확인하세요.",
+      "description": "실제 운영사 정보와 다를 수 있습니다.",
       "empty": "운영사 정보가 등록되지 않았습니다.",
-      "basicInfo": "기본 정보",
       "otherProducts": "같은 운영사의 다른 서비스",
       "field": {
         "name": "이름",
@@ -327,8 +326,7 @@
         "toggle": "기능 {count}개 보기"
       },
       "ariaLabel": "비슷한 서비스 목록",
-      "comparisonAriaLabel": "대체 서비스 비교 목록",
-      "comparisonUnavailable": "비교 링크를 불러오지 못했습니다."
+      "comparisonAriaLabel": "대체 서비스 비교 목록"
     },
     "empty": {
       "title": "아직 등록된 대안이 없습니다",
@@ -368,7 +366,8 @@
     "category": {
       "title": "카테고리",
       "more": "전체 보기",
-      "empty": "카테고리 준비 중입니다"
+      "empty": "카테고리 준비 중입니다",
+      "otherWays": "다른 방법으로 찾기"
     },
     "trending": {
       "title": "인기 랭킹",
@@ -516,6 +515,9 @@
       "featureComparisonUnavailable": "기능 비교를 불러오지 못했습니다.",
       "features": "기능",
       "otherFeatures": "그 밖의 기능",
+      "sharedFeature": "기능 · {name}",
+      "onlyOneSide": "한쪽에만 있는 기능",
+      "available": "있음",
       "unconfirmedFeature": "미확인",
       "expand": "펼치기",
       "collapse": "접기",

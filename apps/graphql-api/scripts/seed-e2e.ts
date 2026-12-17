@@ -170,7 +170,7 @@ async function main() {
           .values({ productId: figma.id, alternativeProductId })
           .onConflictDoNothing();
       }
-      // Only Sketch shares a comparison criterion with Figma, so only its alternative card offers a comparison.
+      // Figma and Sketch share a comparison criterion through their "공동 편집" features.
       const sketch = result.find(p => p.slug === 'sketch-e2e')!;
       const criterion = {
         id: 'E2ECOMPARECRITERION0000001',

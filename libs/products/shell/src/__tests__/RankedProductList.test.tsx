@@ -51,7 +51,7 @@ vi.mock('../components/RankedProductList/useRankedProductList', () => ({
 }));
 
 vi.mock('../uis', () => ({
-  ProductItem: ({ name }: { name: string }) => <div data-testid="product-item">{name}</div>,
+  RankBadge: ({ rank }: { rank: number }) => <span data-testid="rank">{rank}</span>,
   VoteCountBadge: ({ count }: { count: number }) => <div data-testid="vote-count">{count}</div>,
 }));
 
@@ -107,17 +107,14 @@ describe('RankedProductList', () => {
       );
     });
 
-    const items = container.querySelectorAll('[data-testid="product-item"]');
+    const items = container.querySelectorAll('ol > li');
     expect(items).toHaveLength(2);
-    expect(items[0]?.textContent).toBe('Notion');
-    expect(items[1]?.textContent).toBe('Figma');
+    expect(items[0]?.querySelector('h2')?.textContent).toBe('Notion');
+    expect(items[1]?.querySelector('h2')?.textContent).toBe('Figma');
+    expect([...container.querySelectorAll('[data-testid="rank"]')].map(rank => rank.textContent)).toEqual(['1', '2']);
   });
 
-  it('추천 0인 순위 카드는 추천 수를 숨긴다', () => {
-    vi.mocked(useRankedProductList).mockReturnValue({
-      products: [mockProducts[0], { ...mockProducts[1], voteCount: 0 }],
-      locale: 'ko',
-    });
+  it('종합 순위 행은 순위와 어긋나 보이는 추천 수를 보이지 않는다', () => {
     act(() => {
       root?.render(
         <ApolloProvider client={new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() })}>
@@ -126,9 +123,8 @@ describe('RankedProductList', () => {
       );
     });
 
-    expect([...container.querySelectorAll('[data-testid="vote-count"]')].map(badge => badge.textContent)).toEqual([
-      '100',
-    ]);
+    expect(container.querySelectorAll('[data-testid="vote-count"]')).toHaveLength(0);
+    expect(container.textContent).not.toContain('100');
   });
 
   it('각 상품 링크가 /{locale}/products/{slug}?from=trending 경로를 가진다', () => {
@@ -159,8 +155,7 @@ describe('RankedProductList', () => {
       );
     });
 
-    const items = container.querySelectorAll('[data-testid="product-item"]');
-    expect(items).toHaveLength(0);
+    expect(container.querySelectorAll('li')).toHaveLength(0);
     expect(container.textContent).toContain('집계된 랭킹 서비스가 없습니다');
   });
 });

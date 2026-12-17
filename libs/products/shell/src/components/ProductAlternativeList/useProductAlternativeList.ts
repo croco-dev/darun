@@ -1,9 +1,6 @@
 import { gql } from '@apollo/client';
-import { useApolloClient, useQuery, useSuspenseQuery } from '@apollo/client/react';
-import {
-  ComparableProductAlternativeIdsDocument,
-  ProductWithFeaturesOnProductAlternativeListDocument,
-} from '@darun/provider-graphql';
+import { useApolloClient, useSuspenseQuery } from '@apollo/client/react';
+import { ProductWithFeaturesOnProductAlternativeListDocument } from '@darun/provider-graphql';
 import { useLocale } from 'next-intl';
 import { useEffect } from 'react';
 import { serializeAlternativeDetails } from '../../utils/alternativeSnapshot';
@@ -12,6 +9,9 @@ gql`
   query ProductWithFeaturesOnProductAlternativeList($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
       id
+      features {
+        id
+      }
       alternativeDetails {
         reason
         difference
@@ -21,12 +21,7 @@ gql`
           name
           logoUrl
           summary
-          tags {
-            id
-            name
-          }
           features {
-            emoji
             id
             name
             summary
@@ -66,20 +61,11 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
       });
     }
   }, [client, slug, locale, reuse, alternativeSnapshot, data, error]);
-  const alternatives = error ? undefined : data?.productBySlug?.alternativeDetails;
-  // Only alternatives sharing a comparison criterion with this product get a compare link.
-  const comparable = useQuery(ComparableProductAlternativeIdsDocument, {
-    variables,
-    skip: !alternatives?.length,
-    fetchPolicy: 'no-cache',
-    context: { timeout: 3000 },
-  });
   return {
     slug,
-    alternatives,
+    alternatives: error ? undefined : data?.productBySlug?.alternativeDetails,
+    base: { features: data?.productBySlug?.features },
     locale,
     failure: error ? { error, refetch } : undefined,
-    comparableIds: comparable.data?.productBySlug?.comparableAlternativeIds,
-    comparisonUnavailable: Boolean(comparable.error),
   };
 };

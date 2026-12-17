@@ -6,6 +6,7 @@ import { AnalyticsEvents, track } from '@darun/analytics-client';
 import { ChevronRight, EmptyState, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import { ProductSectionContent } from '../../components/ProductSectionContent';
 
 const CATEGORIES_QUERY = gql`
@@ -22,7 +23,8 @@ const CATEGORIES_QUERY = gql`
 type Category = { id: string; slug: string; labelKo: string; labelEn: string };
 type CategoriesQueryResult = { categories?: Category[] | null };
 
-export const CategoryNavigationSection = () => {
+/** `footer` holds the other ways to browse, so they read as part of the same choice rather than a stray button. */
+export const CategoryNavigationSection = ({ footer }: { footer?: ReactNode }) => {
   const t = useTranslations();
   const locale = useLocale();
   const { data, error, refetch } = useSuspenseQuery<CategoriesQueryResult>(CATEGORIES_QUERY, {
@@ -76,6 +78,7 @@ export const CategoryNavigationSection = () => {
             <EmptyState size="inline" title={t('home.category.empty')} />
           )}
         </ProductSectionContent>
+        {footer}
       </div>
     </SectionWrapper>
   );

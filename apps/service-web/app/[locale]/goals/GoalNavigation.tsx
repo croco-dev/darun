@@ -8,14 +8,20 @@ export const homeGoals = [
   { slug: 'customer-support', goal: 'CUSTOMER_SUPPORT' },
 ] as const;
 
-type GoalSlug = (typeof homeGoals)[number]['slug'];
+export type GoalSlug = (typeof homeGoals)[number]['slug'];
 
-export async function GoalNavigation({ current }: { current?: GoalSlug }) {
+export async function GoalNavigation({
+  current,
+  goals = homeGoals.map(({ slug }) => slug),
+}: {
+  current?: GoalSlug;
+  goals?: readonly GoalSlug[];
+}) {
   const t = await getTranslations('HomeGoals');
 
   return (
     <nav aria-label={t('title')} className="flex flex-wrap gap-2">
-      {homeGoals.map(({ slug }) => (
+      {goals.map(slug => (
         <Link
           key={slug}
           href={`/goals/${slug}`}

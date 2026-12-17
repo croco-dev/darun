@@ -54,7 +54,6 @@ describe.each(['UTC', 'Asia/Seoul', 'America/Los_Angeles'])('%s 회사 개업일
               messages={{
                 ProductDetail: {
                   company: {
-                    basicInfo: 'Company',
                     field: { name: 'Name', foundedAt: 'Founded' },
                   },
                 },

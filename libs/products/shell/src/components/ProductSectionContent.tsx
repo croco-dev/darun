@@ -3,6 +3,7 @@
 import { Button, EmptyState, SectionHeader, Skeleton } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import { useTransition, type ReactNode } from 'react';
+import { featureItemClassName, featureListClassName } from '../uis';
 
 export function ProductSectionContent({
   error,
@@ -75,7 +76,7 @@ export function ProductDetailSection({
   );
 }
 
-const cardClassName = 'rounded-card-lg border border-border bg-background shadow-card';
+const cardClassName = 'rounded-card border border-border bg-background';
 
 const skeletons = {
   links: () => (
@@ -84,33 +85,26 @@ const skeletons = {
     </div>
   ),
   photos: () => (
-    <div className={`${cardClassName} overflow-hidden p-4 sm:p-5 md:p-6`}>
-      <div className="flex gap-3.5 overflow-hidden">
-        <Skeleton className="h-56 w-80 shrink-0 rounded-xl sm:h-64 sm:w-96" />
-        <Skeleton className="h-56 w-80 shrink-0 rounded-xl sm:h-64 sm:w-96" />
-      </div>
+    <div className="flex gap-3.5 overflow-hidden">
+      <Skeleton className="h-64 w-80 shrink-0 rounded-xl sm:h-80 sm:w-[25rem]" />
+      <Skeleton className="h-64 w-80 shrink-0 rounded-xl sm:h-80 sm:w-[25rem]" />
     </div>
   ),
-  // Mirrors FeatureItem: a flat bordered card with an emoji glyph, the name and one summary line.
+  // Mirrors the feature list: rows of a name and one summary line inside one bordered list.
   features: () => (
-    <div className="flex flex-col gap-3.5 sm:gap-4">
+    <div className={featureListClassName}>
       {['w-36', 'w-40'].map(width => (
-        <div key={width} className="rounded-card border border-border bg-background p-5 sm:p-6">
-          <div className="flex items-start gap-3.5">
-            <Skeleton className="mt-0.5 h-5 w-5 shrink-0 rounded-md" />
-            <div className="flex flex-1 flex-col gap-2 pt-0.5">
-              <Skeleton className={`h-5 ${width} rounded`} />
-              <Skeleton className="h-4 w-3/4 rounded" />
-            </div>
-          </div>
+        <div key={width} className={featureItemClassName}>
+          <Skeleton className={`h-5 ${width} rounded`} />
+          <Skeleton className="h-4 w-3/4 rounded" />
         </div>
       ))}
     </div>
   ),
-  // Mirrors the alternative card (logo, name, summary, one tag, compare link) and the link to every alternative below.
+  // Mirrors the alternative card (logo, name, summary, compare link) and the link to every alternative below.
   alternatives: () => (
     <div className="flex flex-col gap-3 md:gap-4">
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
+      <div className="flex flex-col gap-3 md:gap-4">
         {['w-28', 'w-32'].map(width => (
           <div key={width} className={`${cardClassName} flex flex-col gap-3.5 p-4 sm:p-5`}>
             <div className="flex items-start gap-3">
@@ -118,7 +112,6 @@ const skeletons = {
               <div className="flex flex-1 flex-col gap-2">
                 <Skeleton className={`h-5 ${width} rounded`} />
                 <Skeleton className="h-4 w-44 max-w-full rounded" />
-                <Skeleton className="h-5 w-12 rounded-md" />
               </div>
             </div>
             <Skeleton className="h-10 w-36 rounded-xl sm:h-11" />
@@ -131,14 +124,14 @@ const skeletons = {
     </div>
   ),
   company: () => (
-    <div className={`${cardClassName} p-5 sm:p-6 md:p-8`}>
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-3 w-14 rounded" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-          <Skeleton className="h-12 rounded-xl" />
-          <Skeleton className="h-12 rounded-xl" />
+    // Mirrors the company facts: label and value rows inside one bordered list.
+    <div className={`${cardClassName} divide-y divide-border px-5 sm:px-6`}>
+      {['w-32', 'w-20', 'w-40', 'w-24'].map(width => (
+        <div key={width} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-4 py-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
+          <Skeleton className="h-4 w-12 rounded" />
+          <Skeleton className={`h-4 ${width} rounded`} />
         </div>
-      </div>
+      ))}
     </div>
   ),
 } as const;

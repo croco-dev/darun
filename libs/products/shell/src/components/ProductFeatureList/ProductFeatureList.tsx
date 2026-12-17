@@ -3,7 +3,7 @@
 import { EmptyState } from '@darun/ui';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
-import { FeatureItem } from '../../uis';
+import { FeatureItem, featureListClassName } from '../../uis';
 import { ProductSectionContent } from '../ProductSectionContent';
 import { useProductFeatureList } from './useProductFeatureList';
 
@@ -25,12 +25,11 @@ function ProductFeatureListContent({ features }: Pick<ReturnType<typeof useProdu
   }
 
   return (
-    <div role="list" aria-label={t('title')} className="flex flex-col gap-3.5 sm:gap-4">
+    <div role="list" aria-label={t('title')} className={featureListClassName}>
       {features.map(feature => (
         <FeatureItem
           key={feature.id}
           name={feature.name}
-          emoji={feature.emoji || undefined}
           description={feature.summary ?? undefined}
           screenshots={feature.screenshots.map(item => ({
             id: item.id,

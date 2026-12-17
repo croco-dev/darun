@@ -6,8 +6,8 @@ import { RecentlyVotedProductsOnRankingDocument } from '@darun/provider-graphql'
 import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { ProductCardSkeleton } from './ProductCard';
-import { RankedProductCard, RankedProductGrid } from './RankedProductList/RankedProductList';
+import { ProductRow, ProductRowList, ProductRowListSkeleton } from './ProductRowList';
+import { rankedProductHref, trackRankedProductClick } from './RankedProductList/RankedProductList';
 
 gql`
   query RecentlyVotedProductsOnRanking($locale: String!) {
@@ -22,6 +22,10 @@ gql`
           slug
           logoUrl
           summary
+          tags {
+            id
+            name
+          }
         }
       }
     }
@@ -42,11 +46,7 @@ export function RecentlyVotedProductList() {
     return (
       <div role="status">
         <span className="sr-only">{t('loading')}</span>
-        <div aria-hidden="true" className="grid w-full grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2">
-          {Array.from({ length: 4 }, (_, index) => (
-            <ProductCardSkeleton key={index} ranked />
-          ))}
-        </div>
+        <ProductRowListSkeleton rows={6} ranked />
       </div>
     );
   }
@@ -75,12 +75,9 @@ export function RecentlyVotedProductList() {
 
   const period = format.dateTimeRange(new Date(ranking.startsAt), new Date(ranking.endsAt), {
     year: 'numeric',
-    month: 'short',
+    month: 'long',
     day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
     timeZone: 'Asia/Seoul',
-    timeZoneName: 'short',
   });
 
   return (
@@ -97,15 +94,22 @@ export function RecentlyVotedProductList() {
           }
         />
       ) : (
-        <RankedProductGrid label={t('title')}>
+        <ProductRowList ordered label={t('title')}>
           {ranking.entries.map(({ product, voteCount }, index) => (
-            <RankedProductCard key={product.id} product={product} rank={index + 1} locale={locale}>
-              <span className="text-sm font-semibold text-foreground tabular-nums">
-                {t('votes', { count: voteCount })}
-              </span>
-            </RankedProductCard>
+            <ProductRow
+              key={product.id}
+              product={product}
+              rank={index + 1}
+              href={rankedProductHref(locale, product.slug)}
+              onClick={() => trackRankedProductClick(product.slug)}
+              trailing={
+                <span className="whitespace-nowrap text-xs font-medium tabular-nums text-muted-foreground">
+                  {t('votes', { count: voteCount })}
+                </span>
+              }
+            />
           ))}
-        </RankedProductGrid>
+        </ProductRowList>
       )}
     </div>
   );

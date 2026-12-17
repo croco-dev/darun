@@ -1,9 +1,11 @@
 'use client';
 
-import { Skeleton } from '@darun/ui';
+import { Chip, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
+import { useLocale } from 'next-intl';
 import type { MouseEventHandler, ReactNode } from 'react';
-import { ProductItem, ProductTags, RankBadge } from '../../uis';
+import { ProductItem, RankBadge } from '../../uis';
+import { getLocalizedTag } from '../../utils/localization';
 import { ProductVoteCount } from '../ProductVoteCount';
 
 type ProductFragment = {
@@ -21,6 +23,8 @@ type ProductFragment = {
 
 type ProductCardProps = {
   product: ProductFragment;
+  /** A list of one category leaves the chip out: every card would repeat it or name a secondary tag. */
+  showCategory?: boolean;
   rank?: number;
   href: string;
   source:
@@ -40,6 +44,9 @@ type ProductCardProps = {
   onAuxClick?: MouseEventHandler<HTMLAnchorElement>;
 };
 
+// Home sections lay out four cards per row on wide screens and two on phones.
+export const productCardGridClassName = 'grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4 lg:gap-5';
+
 export const productCardClassName =
   'relative flex h-full min-w-0 flex-col rounded-card border border-border bg-background p-4 sm:p-5';
 
@@ -55,8 +62,10 @@ export const ProductCard = ({
   onClick,
   onAuxClick,
   children,
+  showCategory = true,
 }: ProductCardProps) => {
-  const tags = product.tags.map(tag => tag.name);
+  const locale = useLocale();
+  const category = showCategory ? product.tags[0]?.name : undefined;
 
   return (
     <div
@@ -91,8 +100,13 @@ export const ProductCard = ({
         </div>
       </Link>
       <div className={productCardFooterClassName}>
-        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-          {tags.length > 0 && <ProductTags tags={tags} maxTagItems={1} />}
+        <div className="flex min-w-0 items-center overflow-hidden">
+          {/* A card names its main category only; the full tag list lives on the detail page. */}
+          {category && (
+            <Chip color="filledGray" variant="square" className="min-w-0 shrink">
+              {getLocalizedTag(category, locale)}
+            </Chip>
+          )}
         </div>
         {product.voteCount !== undefined && (
           <ProductVoteCount key={product.id} slug={product.slug} count={product.voteCount} compact hideZero />

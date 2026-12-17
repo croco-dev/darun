@@ -6,7 +6,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import React from 'react';
 import { getLocalizedTag } from '../../utils/localization';
 import { ProductTags } from '../ProductTags';
-import { RankBadge } from '../RankBadge';
 
 type ProductItemProps = {
   as?: 'div' | 'a' | 'button';
@@ -24,9 +23,6 @@ type ProductItemProps = {
   isSummaryNoWrap?: boolean;
   isStacked?: boolean;
   isHero?: boolean;
-  isRanked?: boolean;
-  rank?: number;
-  headerRight?: React.ReactNode;
   footerRight?: React.ReactNode;
 };
 
@@ -55,9 +51,6 @@ export const ProductItem = ({
   isSummaryNoWrap = false,
   isStacked = false,
   isHero = false,
-  isRanked = false,
-  rank,
-  headerRight,
   footerRight,
 }: ProductItemProps) => {
   const effectiveT = useTranslations('ProductDetail');
@@ -65,52 +58,6 @@ export const ProductItem = ({
   const Component = as;
   const NameTag = nameAs;
   const effectiveLogoSize = isHero ? 'large' : logoSize;
-
-  if (isRanked) {
-    return (
-      <Component className="flex w-full flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            {rank !== undefined && <RankBadge rank={rank} size="md" />}
-            <div className={`h-11 w-11 rounded-xl ${logoFrameClassName}`}>
-              <LogoImage
-                src={logoUrl}
-                fallbackSrc="/images/default-product-icon.svg"
-                fallbackLabel={name}
-                alt={effectiveT('productItem.logoAlt', { name })}
-                width={44}
-                height={44}
-                className="h-full w-full object-contain"
-              />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
-              <NameTag className="m-0 truncate text-base font-semibold leading-snug tracking-tight text-foreground">
-                {name}
-              </NameTag>
-              {tags && tags.length > 0 && (
-                <div className="flex items-center gap-1.5 overflow-hidden py-0.5">
-                  <Chip color="filledGray" variant="square">
-                    {getLocalizedTag(tags[0], locale)}
-                  </Chip>
-                  {tags.length > 1 && (
-                    <Chip color="filledGray" variant="square" className="shrink-0 tabular-nums select-none">
-                      +{tags.length - 1}
-                    </Chip>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-          {headerRight && <div className="shrink-0 pt-0.5">{headerRight}</div>}
-        </div>
-        {summary && (
-          <p className="line-clamp-2 text-xs leading-normal text-muted-foreground break-words break-keep sm:text-sm sm:leading-relaxed">
-            {summary}
-          </p>
-        )}
-      </Component>
-    );
-  }
 
   return (
     <Component

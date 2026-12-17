@@ -7,7 +7,6 @@ import {
   TrendingProductSection,
   TrendingProductSkeleton,
 } from '@darun/products-shell';
-import { SectionHeader, SectionWrapper } from '@darun/ui';
 import { Layout, SearchForm } from '@darun/ui-layout';
 import { ResumeDiscovery } from '../ResumeDiscovery';
 
@@ -17,8 +16,7 @@ import { Suspense } from 'react';
 import { JsonLd } from '../../lib/seo/json-ld';
 import { buildHomePageMetadata, getSiteName } from '../../lib/seo/metadata';
 import { normalizeLocale } from '../../lib/seo/url';
-import { GoalNavigation } from './goals/GoalNavigation';
-import { HomeDiscoveryLinks, HomeHeroHeadline, HomeMagazineSection } from './HomeSections';
+import { HomeDiscoveryLinks, HomeGoalSection, HomeHeroHeadline, HomeMagazineSection } from './HomeSections';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,10 +51,7 @@ function getWebSiteJsonLd(locale: 'ko' | 'en') {
 export default async function HomePage({ params }: HomePageProps) {
   const { locale } = await params;
   const currentLocale = normalizeLocale(locale);
-  const [t, homeGoals] = await Promise.all([
-    getTranslations({ locale: currentLocale, namespace: 'Main.hero' }),
-    getTranslations({ locale: currentLocale, namespace: 'HomeGoals' }),
-  ]);
+  const t = await getTranslations({ locale: currentLocale, namespace: 'Main.hero' });
   const fallbackHeadline = t('headlineWithoutCount');
 
   return (
@@ -71,17 +66,17 @@ export default async function HomePage({ params }: HomePageProps) {
           }
           search={<SearchForm />}
         />
-        <SectionWrapper background="white" spacing="sm">
-          <div className="flex flex-col gap-3">
-            <SectionHeader title={homeGoals('title')} />
-            <GoalNavigation />
-          </div>
-        </SectionWrapper>
-        <Suspense fallback={<CategoryNavigationSkeleton />}>
-          <CategoryNavigationSection />
-        </Suspense>
         <Suspense fallback={null}>
-          <HomeDiscoveryLinks locale={currentLocale} />
+          <HomeGoalSection locale={currentLocale} />
+        </Suspense>
+        <Suspense fallback={<CategoryNavigationSkeleton />}>
+          <CategoryNavigationSection
+            footer={
+              <Suspense fallback={null}>
+                <HomeDiscoveryLinks locale={currentLocale} />
+              </Suspense>
+            }
+          />
         </Suspense>
         <ResumeDiscovery />
         <Suspense fallback={<TrendingProductSkeleton />}>

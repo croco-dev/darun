@@ -78,7 +78,7 @@ const product = (slug: string) => ({
   description: `<p>${slug} 공개 본문</p>${contentHtml}${tableHtml.replace('A | B', `${slug} A | B`)}${mergedTableHtml.replace('>개인<', `>${slug} 개인<`)}`,
   updatedAt: '2026-10-01T00:00:00.000Z',
   publishedAt: '2026-09-01T00:00:00.000Z',
-  tags: () => readField(slug, 'tags', [{ name: '태그' }]),
+  tags: () => readField(slug, 'tags', [{ id: 'tag', name: '태그' }]),
   features: () => readField(slug, 'features', [{ name: '기능', emoji: '📋', summary: '기능 요약' }]),
   ownedCompany: () => readField(slug, 'ownedCompany', slug === 'alpha' ? { name: companyName } : null),
   links: () =>

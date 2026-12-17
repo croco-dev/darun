@@ -1,9 +1,9 @@
 import { gql, type ApolloClient } from '@apollo/client';
+import { hasFeaturesToCompare } from '@darun/products-shell';
 
 const comparableProductAlternatives = gql`
   query ComparableProductAlternatives($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
-      comparableAlternativeIds
       alternativeDetails(manualOnly: true) {
         product {
           id
@@ -11,6 +11,9 @@ const comparableProductAlternatives = gql`
           slug
           logoUrl
           summary
+          features {
+            id
+          }
         }
       }
     }
@@ -23,16 +26,16 @@ export type ComparisonAlternative = {
   slug: string;
   logoUrl: string | null;
   summary: string | null;
+  features: { id: string }[] | null;
 };
 
 type ComparableProductAlternativesData = {
   productBySlug: {
-    comparableAlternativeIds: string[];
     alternativeDetails: { product: ComparisonAlternative }[];
   } | null;
 };
 
-// Admin-picked alternatives that share a comparison criterion with the service, so every candidate has rows to compare.
+// Admin-picked alternatives. The page keeps those whose registered features line up with the other column.
 export async function readComparisonAlternatives(
   client: ApolloClient,
   slug: string,
@@ -48,10 +51,18 @@ export async function readComparisonAlternatives(
     const source = data?.productBySlug;
     if (!source) return [];
 
-    const comparableIds = new Set(source.comparableAlternativeIds);
-    return source.alternativeDetails.map(entry => entry.product).filter(product => comparableIds.has(product.id));
+    return source.alternativeDetails.map(entry => entry.product);
   } catch {
     // The deployed API can lag behind the web. Keep the main comparison usable.
     return null;
   }
+}
+
+// A swap pairs a candidate with the column that stays; the comparison lines up registered features by name.
+export async function withFeaturesToCompare(
+  candidates: Promise<ComparisonAlternative[] | null>,
+  kept: Promise<{ features: readonly unknown[] } | null>
+): Promise<ComparisonAlternative[] | null> {
+  const [list, column] = await Promise.all([candidates, kept]);
+  return list?.filter(candidate => hasFeaturesToCompare(column, candidate)) ?? null;
 }

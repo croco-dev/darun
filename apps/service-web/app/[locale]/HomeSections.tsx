@@ -1,6 +1,6 @@
 import { gql } from '@apollo/client';
 import { MagazineFeatureSection } from '@darun/magazines-shell';
-import { SectionWrapper } from '@darun/ui';
+import { SectionHeader, SectionWrapper } from '@darun/ui';
 import { captureException } from '@sentry/nextjs';
 import { getTranslations } from 'next-intl/server';
 import { unstable_cache } from 'next/cache';
@@ -8,6 +8,7 @@ import { Link } from '../../i18n/navigation';
 import { linkButtonClassName } from '../../lib/linkButtonClassName';
 import { magazineArticlePath, normalizeLocale, publicPath } from '../../lib/seo/url';
 import { getClient } from '../getServerClient';
+import { GoalNavigation, homeGoals, type GoalSlug } from './goals/GoalNavigation';
 import { publishedMagazinesQuery } from './magazines/query';
 import { homeDiscoveryDestinations } from './query';
 
@@ -64,6 +65,49 @@ const readHomeMagazines = cacheHomePublicRead('home-published-magazines', async 
   return data.publishedMagazines.edges;
 });
 
+const goalResourcesQuery = gql`
+  query PublicHomeGoalResourceSlugsOnHomePage($goal: HomeDiscoveryGoal!, $locale: String!) {
+    publicHomeGoalResources(goal: $goal, locale: $locale) {
+      slug
+    }
+  }
+`;
+
+// A goal without picked resources would open an empty page, so only goals with at least one are linked.
+export const readGoalsWithResources = cacheHomePublicRead('home-goals-with-resources', async (locale: Locale) => {
+  const client = getClient({ static: true });
+  const shown = await Promise.all(
+    homeGoals.map(async ({ slug, goal }) => {
+      const { data } = await client.query<{ publicHomeGoalResources: { slug: string }[] }>({
+        query: goalResourcesQuery,
+        variables: { goal, locale },
+        fetchPolicy: 'no-cache',
+      });
+      if (!data) throw new Error(`Missing home goal resources for ${slug}`);
+      return data.publicHomeGoalResources.length > 0 ? slug : null;
+    })
+  );
+  return shown.filter((slug): slug is GoalSlug => slug !== null);
+});
+
+// Every goal stays linked when the counts cannot be read; each goal page has its own retry.
+export async function HomeGoalSection({ locale }: { locale: Locale }) {
+  const [goals, t] = await Promise.all([
+    readGoalsWithResources(locale).catch(() => homeGoals.map(({ slug }) => slug)),
+    getTranslations({ locale, namespace: 'HomeGoals' }),
+  ]);
+  if (goals.length === 0) return null;
+
+  return (
+    <SectionWrapper background="white" spacing="sm">
+      <div className="flex flex-col gap-3">
+        <SectionHeader title={t('title')} />
+        <GoalNavigation goals={goals} />
+      </div>
+    </SectionWrapper>
+  );
+}
+
 const productsCountQuery = gql`
   query ProductsCountOnHomePage {
     productsCount
@@ -91,58 +135,58 @@ export async function HomeHeroHeadline({ locale, fallback }: { locale: Locale; f
 
 // Entry points stay visible when their counts cannot be read; each destination has its own retry.
 export async function HomeDiscoveryLinks({ locale }: { locale: Locale }) {
-  const [destinations, actions, featureDiscovery, workExamples, fileFormats] = await Promise.all([
+  const [destinations, actions, featureDiscovery, workExamples, fileFormats, home] = await Promise.all([
     readDiscoveryDestinations(locale).catch(() => undefined),
     getTranslations({ locale, namespace: 'ActionDiscovery' }),
     getTranslations({ locale, namespace: 'FeatureDiscovery' }),
     getTranslations({ locale, namespace: 'WorkExamples' }),
     getTranslations({ locale, namespace: 'FileFormats' }),
+    getTranslations({ locale, namespace: 'home.category' }),
   ]);
   const showFeatures = destinations?.hasFeatures ?? true;
   const shownActionRoles = destinations?.actionRoles ?? actionRoles;
   const workExampleType = destinations ? destinations.workExampleType : 'roadmap';
 
   return (
-    <SectionWrapper background="white" spacing="sm">
-      <div className="flex flex-wrap gap-2">
-        {showFeatures && (
-          <Link href="/feature-discovery" prefetch={false} className={linkButtonClassName()}>
-            {featureDiscovery('title')}
-          </Link>
-        )}
-        {workExampleType && (
-          <Link
-            href={
-              workExampleType === 'roadmap'
-                ? '/work-examples'
-                : { pathname: '/work-examples', query: { type: workExampleType } }
-            }
-            prefetch={false}
-            className={linkButtonClassName()}
-          >
-            {workExamples('title')}
-          </Link>
-        )}
-        {/* A search form, not a list: there is nothing to count before the visitor types an extension. */}
-        <Link href="/file-formats" prefetch={false} className={linkButtonClassName()}>
-          {fileFormats('title')}
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="mr-1 text-sm text-muted-foreground">{home('otherWays')}</p>
+      {showFeatures && (
+        <Link href="/feature-discovery" prefetch={false} className={linkButtonClassName()}>
+          {featureDiscovery('title')}
         </Link>
-        {shownActionRoles.length > 0 && (
-          <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
-            {shownActionRoles.map(role => (
-              <Link
-                key={role}
-                href={{ pathname: '/actions', query: { role } }}
-                prefetch={false}
-                className={linkButtonClassName()}
-              >
-                {actions(role)}
-              </Link>
-            ))}
-          </nav>
-        )}
-      </div>
-    </SectionWrapper>
+      )}
+      {workExampleType && (
+        <Link
+          href={
+            workExampleType === 'roadmap'
+              ? '/work-examples'
+              : { pathname: '/work-examples', query: { type: workExampleType } }
+          }
+          prefetch={false}
+          className={linkButtonClassName()}
+        >
+          {workExamples('title')}
+        </Link>
+      )}
+      {/* A search form, not a list: there is nothing to count before the visitor types an extension. */}
+      <Link href="/file-formats" prefetch={false} className={linkButtonClassName()}>
+        {fileFormats('title')}
+      </Link>
+      {shownActionRoles.length > 0 && (
+        <nav aria-label={actions('title')} className="flex flex-wrap gap-2">
+          {shownActionRoles.map(role => (
+            <Link
+              key={role}
+              href={{ pathname: '/actions', query: { role } }}
+              prefetch={false}
+              className={linkButtonClassName()}
+            >
+              {actions(role)}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </div>
   );
 }
 

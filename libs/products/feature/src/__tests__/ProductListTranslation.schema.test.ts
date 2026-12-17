@@ -154,7 +154,6 @@ describe('상품 카드 목록의 선택적 본문 번역', () => {
         logoUrl: product.logoUrl,
         summary: product.summary,
         tags: [],
-        ...(field === 'rankedProducts' ? { voteCount: 42 } : {}),
       }))
     );
     expect(findMany).toHaveBeenCalledTimes(1);

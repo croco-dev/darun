@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
-import { Button, cn, EmptyState, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
+import { Bookmark, Button, cn, EmptyState, focusRingClassName, SectionHeader, SectionWrapper } from '@darun/ui';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -313,7 +313,7 @@ export function ResumeDiscovery() {
   );
 }
 
-const savedControlClassName = cn('min-h-11 rounded-lg underline', focusRingClassName);
+const savedControlClassName = cn('min-h-11 rounded-lg underline pointer-fine:min-h-0', focusRingClassName);
 
 export function useSavedCategory(category: Omit<Category, 'checked'>, locale: string) {
   const t = useTranslations('ResumeDiscovery.savedCategory');
@@ -330,13 +330,14 @@ export function useSavedCategory(category: Omit<Category, 'checked'>, locale: st
     since: saved?.checked,
     openedAt,
     controls: (
-      <div className="flex flex-wrap items-center gap-x-4 text-sm">
-        <button type="button" className={cn(savedControlClassName, 'font-semibold')} onClick={save}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-row-reverse">
+        <Button variant="shadow" color="secondary" size="sm" className="gap-1.5" onClick={save}>
+          <Bookmark size={16} aria-hidden="true" className={cn('shrink-0', saved && 'fill-current')} />
           {saved ? t('markSeen') : t('save')}
-        </button>
+        </Button>
         {saved && (
           <>
-            <span>
+            <span className="text-muted-foreground">
               {t('lastChecked', { date: new Date(saved.checked).toLocaleString(locale === 'ko' ? 'ko-KR' : 'en-US') })}
             </span>
             <button

@@ -51,7 +51,7 @@ describe('AlternativeProductList', () => {
     document.body.replaceChildren();
   });
 
-  it('links a comparable alternative to a comparison with the current product outside the card link', () => {
+  it('links every alternative to a comparison with the current product outside the card link', () => {
     const mockAlternatives = [
       {
         id: 'alt-1',
@@ -59,7 +59,7 @@ describe('AlternativeProductList', () => {
         slug: 'alt-1-slug',
         summary: '요약 1',
         logoUrl: '/logo1.png',
-        tags: [{ id: 'tag-1', name: '태그1' }],
+        features: [{ id: 'feat-1' }],
       },
       {
         id: 'alt-2',
@@ -67,7 +67,7 @@ describe('AlternativeProductList', () => {
         slug: 'alt-2-slug',
         summary: '요약 2',
         logoUrl: '/logo2.png',
-        tags: [],
+        features: [],
       },
     ];
 
@@ -77,7 +77,6 @@ describe('AlternativeProductList', () => {
           slug="base-slug"
           alternatives={mockAlternatives.map(product => ({ product, reason: null, difference: null }))}
           locale="ko"
-          comparableIds={['alt-1']}
         />
       );
     });
@@ -96,7 +95,7 @@ describe('AlternativeProductList', () => {
       targetSlug: 'base-slug',
     });
 
-    // An alternative without a shared comparison criterion gets no compare link.
+    // Neither side has registered features to line up, so this pair offers no comparison.
     expect(container.querySelector('a[href="/ko/compare/base-slug/alt-2-slug"]')).toBeNull();
     expect(container.querySelectorAll('a[href^="/ko/compare/"]')).toHaveLength(1);
   });

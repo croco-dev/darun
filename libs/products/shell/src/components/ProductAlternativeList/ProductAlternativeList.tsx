@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductFeatureGridList, ProductItem } from '../../uis';
+import { hasFeaturesToCompare } from '../../utils/compareProductHref';
 import { AlternativeDescription } from '../AlternativeDescription';
 import {
   alternativeCardClassName,
@@ -18,7 +19,7 @@ type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeLi
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,
-  ({ slug, alternatives, locale, comparableIds, failure }: ProductAlternativeListViewProps) => {
+  ({ slug, alternatives, base, locale, failure }: ProductAlternativeListViewProps) => {
     const t = useTranslations('Alternative');
 
     if (failure) return <ProductSectionContent {...failure}>{null}</ProductSectionContent>;
@@ -33,17 +34,9 @@ export const ProductAlternativeList = bind(
                 href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=related`}
                 className={alternativeCardLinkClassName}
               >
-                <ProductItem
-                  name={product.name}
-                  summary={product.summary}
-                  logoSize="small"
-                  logoUrl={product.logoUrl}
-                  tagVariant="square"
-                  tags={product.tags.map(tag => tag.name)}
-                  maxTagItems={2}
-                />
+                <ProductItem name={product.name} summary={product.summary} logoSize="small" logoUrl={product.logoUrl} />
               </Link>
-              {comparableIds?.includes(product.id) && (
+              {hasFeaturesToCompare(base, product) && (
                 <div className="shrink-0 self-start">
                   <CompareWithLink currentSlug={slug} target={product} />
                 </div>
@@ -51,9 +44,10 @@ export const ProductAlternativeList = bind(
             </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
             {product.features && product.features.length > 0 && (
-              <details className="group/features relative z-10 rounded-xl border border-border">
+              // A text toggle keeps the card short; the features open below it when asked for.
+              <details className="group/features relative z-10">
                 <summary
-                  className={`${focusRingClassName} flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 text-sm font-semibold text-foreground hover:bg-muted [&::-webkit-details-marker]:hidden`}
+                  className={`${focusRingClassName} inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground pointer-fine:min-h-0 [&::-webkit-details-marker]:hidden`}
                 >
                   {t('list.feature.toggle', { count: product.features.length })}
                   <ChevronDown
@@ -62,7 +56,7 @@ export const ProductAlternativeList = bind(
                     className="shrink-0 text-muted-foreground transition-transform group-open/features:rotate-180 motion-reduce:transition-none"
                   />
                 </summary>
-                <div className="border-t border-border p-3">
+                <div className="pt-3">
                   <ProductFeatureGridList
                     features={product.features.map(item => ({
                       ...item,

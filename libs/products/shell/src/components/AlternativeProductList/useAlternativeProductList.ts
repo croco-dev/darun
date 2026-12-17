@@ -7,6 +7,9 @@ gql`
   query ProductBySlugOnAlternativeProductList($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
       id
+      features {
+        id
+      }
       alternativeDetails {
         reason
         difference
@@ -16,9 +19,8 @@ gql`
           slug
           summary
           logoUrl
-          tags {
+          features {
             id
-            name
           }
         }
       }
@@ -40,6 +42,7 @@ export function useAlternativeProductList({ slug }: AlternativeProductListProps)
   return {
     slug,
     alternatives: data?.productBySlug?.alternativeDetails ?? [],
+    base: data?.productBySlug,
     locale,
   };
 }

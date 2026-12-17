@@ -61,7 +61,7 @@ function RecommendedAlternatives({ slug, alternativeSnapshot }: AlternativeProdu
     alternativeSnapshot,
   });
 
-  const { alternatives, locale, comparisonUnavailable, failure } = result;
+  const { alternatives, locale, failure } = result;
   if (!failure && !alternatives?.length) {
     return (
       <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
@@ -84,9 +84,6 @@ function RecommendedAlternatives({ slug, alternativeSnapshot }: AlternativeProdu
   return (
     <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
       <ProductAlternativeList.ViewComponent {...result} />
-      {comparisonUnavailable && (
-        <output className="block text-sm text-muted-foreground">{t('list.comparisonUnavailable')}</output>
-      )}
     </section>
   );
 }

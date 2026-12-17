@@ -5,7 +5,7 @@ import { useLocale } from 'next-intl';
 
 gql`
   query RecentProductsOnRecentProductList($locale: String!) {
-    recentProducts(first: 8, locale: $locale) {
+    recentProducts(first: 4, locale: $locale) {
       id
       name
       slug

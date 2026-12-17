@@ -12,9 +12,10 @@ async function expectColumns(page: Page, names: readonly string[]) {
 const productNames = ['Figma E2E', 'Collaboration and Project Planning Workspace for Distributed Product Teams'];
 
 for (const [locale, title, rowNames] of [
-  // Features come first. Company is left out because neither fixture product has one.
-  ['ko', '상세 비교표', ['기능', '설명', '추천 수', '태그']],
-  ['en', 'Detailed comparison', ['Features', 'Overview', 'Upvotes', 'Tags']],
+  // Features come first, and both fixtures register "Touch feature", so it gets a row of its own.
+  // Company is left out because neither fixture product has one.
+  ['ko', '상세 비교표', ['기능 · Touch feature', '설명', '추천 수', '태그']],
+  ['en', 'Detailed comparison', ['Feature · Touch feature', 'Overview', 'Upvotes', 'Tags']],
 ] as const) {
   for (const width of [390, 1280]) {
     test(`${locale} comparison exposes both headers and retains keyboard controls at ${width}px`, async ({
@@ -235,8 +236,8 @@ test.describe('Pinned comparison partner', () => {
       await expect(card.locator('dt')).toHaveCount(0);
       const candidateName = card.getByRole('heading', { name: 'Recent Fixture', exact: true });
       expect((await candidateName.boundingBox())?.width ?? 0).toBeGreaterThan(20);
-      // Compare Fixture shares no comparison criterion with Linked Editor, so its card has no compare link.
-      await expect(page.locator('a[href$="/compare/linked-editor/compare-fixture"]')).toHaveCount(0);
+      // Compare Fixture shares no comparison criterion with Linked Editor, yet still compares on registered features.
+      await expect(page.locator('a[href$="/compare/linked-editor/compare-fixture"]')).toHaveCount(1);
       await startComparison.scrollIntoViewIfNeeded();
       const screenshotStyle = 'nextjs-portal, .firebase-emulator-warning { visibility: hidden }';
       await page.screenshot({ path: info.outputPath('alternative-link.png'), style: screenshotStyle });

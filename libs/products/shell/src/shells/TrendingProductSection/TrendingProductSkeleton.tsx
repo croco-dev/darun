@@ -1,8 +1,5 @@
 import { SectionWrapper, Skeleton } from '@darun/ui';
-import { ProductCardSkeleton } from '../../components/ProductCard';
-
-// Shared with the section so the skeleton and the four ranked cards keep the same grid.
-export const trendingGridClassName = 'grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4 lg:gap-5';
+import { productCardGridClassName, ProductCardSkeleton } from '../../components/ProductCard';
 
 export const TrendingProductSkeleton = () => {
   return (
@@ -17,9 +14,9 @@ export const TrendingProductSkeleton = () => {
           <Skeleton className="h-7 w-48 rounded-lg" />
           <Skeleton className="h-5 w-16 rounded" />
         </div>
-        <div className={trendingGridClassName}>
+        <div className={productCardGridClassName}>
           {Array.from({ length: 4 }).map((_, i) => (
-            <ProductCardSkeleton key={String(i)} ranked />
+            <ProductCardSkeleton key={String(i)} ranked voteCount={false} />
           ))}
         </div>
       </div>

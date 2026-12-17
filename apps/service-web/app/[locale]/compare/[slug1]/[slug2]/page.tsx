@@ -19,9 +19,14 @@ import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { cache, Suspense, use } from 'react';
-import { comparisonFeatureRows, type FeatureComparison } from '../../../../../lib/compare/featureRows';
+import {
+  comparisonFeatureRows,
+  pairFeaturesByName,
+  type FeatureComparison,
+} from '../../../../../lib/compare/featureRows';
 import {
   readComparisonAlternatives,
+  withFeaturesToCompare,
   type ComparisonAlternative,
 } from '../../../../../lib/compare/readComparisonAlternatives';
 import { readComparisonColumn, type ComparisonColumn } from '../../../../../lib/compare/readComparisonColumn';
@@ -154,8 +159,14 @@ export default async function ComparePage({ params }: Props) {
   const firstColumn = readComparisonColumn(client, product1.slug, locale);
   const secondColumn = readComparisonColumn(client, product2.slug, locale);
   const bothColumns = Promise.all([firstColumn, secondColumn]);
-  const firstAlternatives = readComparisonAlternatives(client, product1.slug, locale);
-  const secondAlternatives = readComparisonAlternatives(client, product2.slug, locale);
+  const firstAlternatives = withFeaturesToCompare(
+    readComparisonAlternatives(client, product1.slug, locale),
+    secondColumn
+  );
+  const secondAlternatives = withFeaturesToCompare(
+    readComparisonAlternatives(client, product2.slug, locale),
+    firstColumn
+  );
   const [firstFeatures, secondFeatures] = await readComparisonFeatures(
     client,
     resolvedParams.slug1,
@@ -355,10 +366,15 @@ export default async function ComparePage({ params }: Props) {
                 ))
               )}
               <Suspense fallback={null}>
-                <RegisteredFeaturesRow
+                <RegisteredFeatureRows
                   pending={bothColumns}
                   shownFeatureIds={criterionFeatureIds}
-                  label={t(featureRows?.length ? 'table.otherFeatures' : 'table.features')}
+                  labels={{
+                    unpaired: t(featureRows?.length ? 'table.otherFeatures' : 'table.features'),
+                    oneSide: t('table.onlyOneSide'),
+                    shared: (name: string) => t('table.sharedFeature', { name }),
+                    available: t('table.available'),
+                  }}
                   columnIds={columnIds}
                 />
               </Suspense>
@@ -489,15 +505,16 @@ function SwitchPartnerMenu({
 }
 
 // Registered features that no comparison criterion already shows, so products without criteria still compare.
-function RegisteredFeaturesRow({
+// Features with the same name share a row; the rest are listed under each service in one row.
+function RegisteredFeatureRows({
   pending,
   shownFeatureIds,
-  label,
+  labels,
   columnIds,
 }: Readonly<{
   pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
   shownFeatureIds: ReadonlySet<string>;
-  label: string;
+  labels: { unpaired: string; oneSide: string; available: string; shared: (name: string) => string };
   columnIds: readonly [string, string];
 }>) {
   const [first, second] = use(pending);
@@ -506,15 +523,29 @@ function RegisteredFeaturesRow({
   const [left, right] = [first, second].map(column =>
     column.features.filter(feature => !shownFeatureIds.has(feature.id))
   );
-  if (left.length === 0 && right.length === 0) return null;
+  const { shared, leftOnly, rightOnly } = pairFeaturesByName(left, right);
+  const describe = (feature: { summary?: string | null }) => feature.summary || labels.available;
 
   return (
-    <CompareRow
-      field="registered-features"
-      label={label}
-      columnIds={columnIds}
-      values={[renderRegisteredFeatures(left), renderRegisteredFeatures(right)]}
-    />
+    <>
+      {shared.map(pair => (
+        <CompareRow
+          key={pair.left.id}
+          field={`shared-feature-${pair.left.id}`}
+          label={labels.shared(pair.left.name)}
+          columnIds={columnIds}
+          values={[describe(pair.left), describe(pair.right)]}
+        />
+      ))}
+      {(leftOnly.length > 0 || rightOnly.length > 0) && (
+        <CompareRow
+          field="registered-features"
+          label={shared.length > 0 ? labels.oneSide : labels.unpaired}
+          columnIds={columnIds}
+          values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
+        />
+      )}
+    </>
   );
 }
 

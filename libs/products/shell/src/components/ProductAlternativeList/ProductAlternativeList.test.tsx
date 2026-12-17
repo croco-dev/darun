@@ -53,12 +53,10 @@ describe('ProductAlternativeList', () => {
         slug: 'prod-1-slug',
         summary: '요약 1',
         logoUrl: '/logo1.png',
-        tags: [{ id: 'tag-1', name: '태그1' }],
         features: [
           {
             id: 'feat-1',
             name: '기능 1',
-            emoji: '🌟',
             summary: '요약',
           },
         ],
@@ -70,9 +68,8 @@ describe('ProductAlternativeList', () => {
         <ProductAlternativeList.ViewComponent
           slug="base-slug"
           alternatives={mockProducts.map(product => ({ product, reason: null, difference: null }))}
+          base={{ features: [] }}
           locale="ko"
-          comparableIds={[mockProducts[0].id]}
-          comparisonUnavailable={false}
           failure={undefined}
         />
       );
@@ -82,20 +79,27 @@ describe('ProductAlternativeList', () => {
     expect(compareLink).not.toBeNull();
     expect(compareLink?.parentElement?.closest('a')).toBeNull();
     expect(container.querySelector('details')?.open).toBe(false);
+  });
 
-    act(() => {
-      root?.render(
-        <ProductAlternativeList.ViewComponent
-          slug="base-slug"
-          alternatives={mockProducts.map(product => ({ product, reason: null, difference: null }))}
-          locale="ko"
-          comparableIds={[]}
-          comparisonUnavailable={false}
-          failure={undefined}
-        />
-      );
-    });
-    // An alternative without a shared comparison criterion gets no compare link.
-    expect(container.querySelector('a[href="/ko/compare/base-slug/prod-1-slug"]')).toBeNull();
+  it('offers a comparison only when either side has registered features to line up', () => {
+    const bare = { id: 'prod-2', name: '대안 제품 2', slug: 'prod-2-slug', summary: '', logoUrl: '', features: [] };
+    const render = (baseFeatures: { id: string }[]) =>
+      act(() => {
+        root?.render(
+          <ProductAlternativeList.ViewComponent
+            slug="base-slug"
+            alternatives={[{ product: bare, reason: null, difference: null }]}
+            base={{ features: baseFeatures }}
+            locale="ko"
+            failure={undefined}
+          />
+        );
+      });
+
+    render([]);
+    expect(container.querySelector('a[href="/ko/compare/base-slug/prod-2-slug"]')).toBeNull();
+
+    render([{ id: 'base-feature' }]);
+    expect(container.querySelector('a[href="/ko/compare/base-slug/prod-2-slug"]')).not.toBeNull();
   });
 });
