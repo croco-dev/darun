@@ -4,6 +4,13 @@ import type { AlternativeMigration, AlternativeProductDescriptionUpdate } from '
 import type { AlternativeProductRepository } from '../repositories/AlternativeProductRepository';
 import { AlternativeProductRepositoryToken } from '../repositories/AlternativeProductRepository';
 
+const seoulToday = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 function validateMigration(migration: AlternativeMigration | null | undefined) {
   if (migration == null) return migration;
   const { exportFormat, importFormat, omissions, checkedOn } = migration;
@@ -34,10 +41,14 @@ function validateMigration(migration: AlternativeMigration | null | undefined) {
   const date = new Date(`${checkedOn}T00:00:00Z`);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(checkedOn) ||
+    checkedOn.startsWith('0000') ||
     !Number.isFinite(date.getTime()) ||
     date.toISOString().slice(0, 10) !== checkedOn
   ) {
     throw createDomainError('alternative-product/invalid-args', '확인일을 연도-월-일 형식으로 입력해 주세요.');
+  }
+  if (checkedOn > seoulToday.format()) {
+    throw createDomainError('alternative-product/invalid-args', '확인일은 한국 기준 오늘까지 입력할 수 있습니다.');
   }
   return {
     exportFormat,

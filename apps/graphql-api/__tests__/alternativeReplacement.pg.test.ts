@@ -425,6 +425,8 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         await client`insert into alternative_product_exclusions (product_id, alternative_product_id) values ('source','manual-1')`;
         for (const invalid of [
           { checkedOn: '2026-02-29' },
+          { checkedOn: '9999-12-31' },
+          { checkedOn: '0000-01-01' },
           { sourceUrl: 'javascript:alert(1)' },
           { sourceUrl: 'https://user@example.org' },
           { omissions: ' ' },

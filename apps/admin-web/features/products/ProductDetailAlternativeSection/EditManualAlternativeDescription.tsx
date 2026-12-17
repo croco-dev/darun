@@ -203,7 +203,7 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
                 ['omissions', '빠지는 데이터', 'text'],
                 ['omissionsEn', '빠지는 데이터 (영어)', 'text'],
                 ['sourceUrl', '공식 자료 주소 (HTTPS)', 'url'],
-                ['checkedOn', '확인일', 'date'],
+                ['checkedOn', '확인일 (한국 기준 오늘까지)', 'date'],
               ] as const
             ).map(([name, label, type]) => (
               <label key={name} className="flex min-w-0 flex-col gap-1 text-sm">
