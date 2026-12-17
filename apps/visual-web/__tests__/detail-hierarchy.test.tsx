@@ -75,7 +75,7 @@ it('gives the screen detail one primary action, the save button', () => {
     </ToastProvider>
   );
   expect(primaryActions().map(element => element.textContent)).toEqual(['저장']);
-  const sameApp = screen.getByRole('link', { name: '이 서비스의 화면 모두 보기' });
+  const sameApp = screen.getByRole('link', { name: '이 앱의 화면 모두 보기' });
   expect(sameApp.getAttribute('href')).toBe('/?product=shop');
 });
 

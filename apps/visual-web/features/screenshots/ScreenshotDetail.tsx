@@ -131,31 +131,57 @@ const View = ({
             )}
           </dl>
         )}
-        <div className="flex flex-col gap-2">
-          <Button
-            as={Link}
-            href={`/?product=${encodeURIComponent(product.slug)}`}
-            variant="shadow"
-            color="secondary"
-            size="md"
-            className="min-h-11 w-full motion-reduce:transform-none"
+        <section
+          aria-labelledby="screenshot-app-heading"
+          className="flex min-w-0 flex-col gap-4 rounded-card border border-border bg-background p-4"
+        >
+          <Link
+            href={appHref}
+            className="group flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2"
           >
-            <span className="whitespace-nowrap">이 서비스의 화면 모두 보기</span>
-          </Button>
-          <Button
-            as="a"
-            href={`https://darun.io/ko/products/${encodeURIComponent(product.slug)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            variant="shadow"
-            color="secondary"
-            size="md"
-            className="min-h-11 w-full gap-1.5"
-          >
-            <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">서비스 소개</span>
-          </Button>
-        </div>
+            <LogoImage
+              src={product.logoUrl}
+              fallbackSrc="/images/default-product-icon.svg"
+              fallbackLabel={product.name}
+              alt=""
+              aria-hidden
+              width={40}
+              height={40}
+              className="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-inset ring-border"
+            />
+            <h2
+              id="screenshot-app-heading"
+              className="min-w-0 truncate text-base font-bold text-foreground group-hover:underline"
+            >
+              {product.name}
+            </h2>
+          </Link>
+          <div className="flex flex-col gap-2">
+            <Button
+              as={Link}
+              href={`/?product=${encodeURIComponent(product.slug)}`}
+              variant="shadow"
+              color="secondary"
+              size="md"
+              className="min-h-11 w-full motion-reduce:transform-none"
+            >
+              <span className="whitespace-nowrap">이 앱의 화면 모두 보기</span>
+            </Button>
+            <Button
+              as="a"
+              href={`https://darun.io/ko/products/${encodeURIComponent(product.slug)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="text"
+              color="secondary"
+              size="md"
+              className="min-h-11 w-full gap-1.5"
+            >
+              <ExternalLink size={16} className="shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">서비스 소개</span>
+            </Button>
+          </div>
+        </section>
         {visibleText && (
           <section aria-labelledby="screenshot-visible-text-heading" className="min-w-0 border-t border-border pt-4">
             <h2 id="screenshot-visible-text-heading" className="mb-2 text-sm font-bold text-foreground">
