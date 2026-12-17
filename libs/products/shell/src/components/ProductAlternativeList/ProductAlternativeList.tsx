@@ -11,15 +11,17 @@ import {
   alternativeCardLinkClassName,
 } from '../AlternativeProductList/AlternativeProductList';
 import { CompareWithLink } from '../CompareButton';
+import { ProductSectionContent } from '../ProductSectionContent';
 import { useProductAlternativeList } from './useProductAlternativeList';
 
 type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeList>;
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,
-  ({ slug, alternatives, locale, comparableIds }: ProductAlternativeListViewProps) => {
+  ({ slug, alternatives, locale, comparableIds, failure }: ProductAlternativeListViewProps) => {
     const t = useTranslations('Alternative');
 
+    if (failure) return <ProductSectionContent {...failure}>{null}</ProductSectionContent>;
     if (!alternatives) return <></>;
 
     return (

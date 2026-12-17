@@ -34,6 +34,7 @@ const messages = {
       source: 'Source',
       checked: 'Checked {date}',
       none: 'No common tools',
+      empty: 'No editor picks',
     },
     empty: {
       title: 'No alternatives',
@@ -43,6 +44,7 @@ const messages = {
     list: { feature: { title: 'Key features' }, reason: 'Reason', difference: 'Difference' },
   },
   ProductDetail: {
+    sectionStatus: { error: 'Could not load recommendations', retry: 'Retry' },
     compareButton: { add: 'Add to comparison', compareWith: 'Compare', compareWithLabel: 'Compare {name}' },
   },
 };
@@ -134,6 +136,42 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     await choose('Photos');
     expect(container.textContent).toContain('No common tools');
     expect(container.querySelector('article')).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    client.stop();
+  }
+});
+
+it('keeps migration routes available after the recommendations tab fails', async () => {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === featureOperation) observer.error(new Error('unavailable'));
+          else {
+            observer.next({ data: { first: { name: 'Docs', migrationAlternatives: [] } } });
+            observer.complete();
+          }
+        })
+    ),
+  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+          <ApolloProvider client={client}>
+            <AlternativeProductSection slug="docs" migrationView />
+          </ApolloProvider>
+        </NextIntlClientProvider>
+      )
+    );
+    await act(async () => container.querySelectorAll('button')[0].click());
+    expect(container.textContent).toContain('Could not load recommendations');
+    await act(async () => container.querySelectorAll('button')[1].click());
+    expect(container.textContent).toContain('For Docs');
   } finally {
     await act(async () => root.unmount());
     client.stop();

@@ -3,7 +3,7 @@
 import { Button, EmptyState } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { ProductAlternativeList } from '../../components/ProductAlternativeList';
 import { useProductAlternativeList } from '../../components/ProductAlternativeList/useProductAlternativeList';
 import { MigrationAlternatives } from './MigrationAlternatives';
@@ -46,7 +46,9 @@ export const AlternativeProductSection = ({
       {showMigration ? (
         <MigrationAlternatives key={slug} slug={slug} />
       ) : (
-        <RecommendedAlternatives slug={slug} alternativeSnapshot={alternativeSnapshot} />
+        <Suspense fallback={<output>{t('migration.loading')}</output>}>
+          <RecommendedAlternatives slug={slug} alternativeSnapshot={alternativeSnapshot} />
+        </Suspense>
       )}
     </div>
   );
@@ -54,12 +56,13 @@ export const AlternativeProductSection = ({
 
 function RecommendedAlternatives({ slug, alternativeSnapshot }: AlternativeProductSectionProps) {
   const t = useTranslations('Alternative');
-  const { alternatives, locale, comparableIds, comparisonUnavailable } = useProductAlternativeList({
+  const result = useProductAlternativeList({
     slug,
     alternativeSnapshot,
   });
 
-  if (!alternatives?.length) {
+  const { alternatives, locale, comparisonUnavailable, failure } = result;
+  if (!failure && !alternatives?.length) {
     return (
       <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
         <div data-testid="alt-empty">
@@ -80,13 +83,7 @@ function RecommendedAlternatives({ slug, alternativeSnapshot }: AlternativeProdu
 
   return (
     <section aria-label={t('section.title')} className="flex flex-col gap-4 md:gap-5">
-      <ProductAlternativeList.ViewComponent
-        slug={slug}
-        alternatives={alternatives}
-        locale={locale}
-        comparableIds={comparableIds}
-        comparisonUnavailable={comparisonUnavailable}
-      />
+      <ProductAlternativeList.ViewComponent {...result} />
       {comparisonUnavailable && (
         <output className="block text-sm text-muted-foreground">{t('list.comparisonUnavailable')}</output>
       )}

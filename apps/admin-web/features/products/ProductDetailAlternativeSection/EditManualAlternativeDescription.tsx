@@ -74,13 +74,24 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
   const current = draft ?? description;
   const [saveError, setSaveError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [englishConfirmed, setEnglishConfirmed] = useState(false);
+  const original = description?.migration;
+  const edited = current?.migration;
+  const needsConfirmation = Boolean(
+    original &&
+    edited &&
+    [edited.exportFormatEn, edited.importFormatEn, edited.omissionsEn].some(value => value?.trim()) &&
+    (['exportFormat', 'importFormat', 'omissions', 'sourceUrl', 'checkedOn'] as const).some(
+      key => original[key] !== edited[key]
+    )
+  );
   const saving = useRef(false);
   const close = () => {
     if (!saving.current) onClose();
   };
 
   async function save() {
-    if (!current || saving.current) return;
+    if (!current || saving.current || (needsConfirmation && !englishConfirmed)) return;
     saving.current = true;
     setPending(true);
     setSaveError(undefined);
@@ -202,7 +213,8 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
                   type={type}
                   name={name}
                   value={current.migration?.[name] ?? ''}
-                  onChange={event =>
+                  onChange={event => {
+                    setEnglishConfirmed(false);
                     setDraft({
                       ...current,
                       migration: {
@@ -218,11 +230,21 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
                         }),
                         [name]: event.target.value,
                       },
-                    })
-                  }
+                    });
+                  }}
                 />
               </label>
             ))}
+            {needsConfirmation && (
+              <label className="flex items-start gap-2 text-sm sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={englishConfirmed}
+                  onChange={event => setEnglishConfirmed(event.target.checked)}
+                />
+                변경한 이전 정보와 영어 내용이 일치하는지 확인했습니다. 확인하지 못했다면 영어 세 항목을 비워 주세요.
+              </label>
+            )}
           </fieldset>
           {saveError && (
             <p role="alert" className="text-sm text-cherry-700">
@@ -233,7 +255,12 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
             <Button type="button" variant="contained" color="secondary" disabled={pending} onClick={close}>
               취소
             </Button>
-            <Button type="submit" variant="contained" color="primary" disabled={pending}>
+            <Button
+              type="submit"
+              variant="contained"
+              color="primary"
+              disabled={pending || (needsConfirmation && !englishConfirmed)}
+            >
               {pending ? '저장 중...' : '설명 저장'}
             </Button>
           </AdminActions>

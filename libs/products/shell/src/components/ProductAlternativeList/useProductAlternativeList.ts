@@ -50,10 +50,11 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
         ?.alternativeDetails
     : undefined;
   const changed = cachedAlternatives && serializeAlternativeDetails(cachedAlternatives) !== alternativeSnapshot;
-  const { data } = useSuspenseQuery(ProductWithFeaturesOnProductAlternativeListDocument, {
+  const { data, error, refetch } = useSuspenseQuery(ProductWithFeaturesOnProductAlternativeListDocument, {
+    errorPolicy: 'all',
     variables,
     queryKey: alternativeSnapshot,
-    fetchPolicy: !alternativeSnapshot || changed ? 'network-only' : 'cache-first',
+    fetchPolicy: !alternativeSnapshot ? 'no-cache' : changed ? 'network-only' : 'cache-first',
   });
   const alternatives = data?.productBySlug?.alternativeDetails;
   // Only alternatives sharing a comparison criterion with this product get a compare link.
@@ -67,6 +68,7 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
     slug,
     alternatives,
     locale,
+    failure: error ? { error, refetch } : undefined,
     comparableIds: comparable.data?.productBySlug?.comparableAlternativeIds,
     comparisonUnavailable: Boolean(comparable.error),
   };
