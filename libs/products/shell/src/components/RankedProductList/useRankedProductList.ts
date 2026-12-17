@@ -11,7 +11,6 @@ gql`
       slug
       logoUrl
       summary
-      voteCount
       tags {
         id
         name

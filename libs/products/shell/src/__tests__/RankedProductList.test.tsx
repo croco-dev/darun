@@ -114,11 +114,7 @@ describe('RankedProductList', () => {
     expect([...container.querySelectorAll('[data-testid="rank"]')].map(rank => rank.textContent)).toEqual(['1', '2']);
   });
 
-  it('추천 0인 순위 행은 추천 수를 숨긴다', () => {
-    vi.mocked(useRankedProductList).mockReturnValue({
-      products: [mockProducts[0], { ...mockProducts[1], voteCount: 0 }],
-      locale: 'ko',
-    });
+  it('종합 순위 행은 순위와 어긋나 보이는 추천 수를 보이지 않는다', () => {
     act(() => {
       root?.render(
         <ApolloProvider client={new ApolloClient({ cache: new InMemoryCache(), link: ApolloLink.empty() })}>
@@ -127,9 +123,8 @@ describe('RankedProductList', () => {
       );
     });
 
-    expect([...container.querySelectorAll('[data-testid="vote-count"]')].map(badge => badge.textContent)).toEqual([
-      '100',
-    ]);
+    expect(container.querySelectorAll('[data-testid="vote-count"]')).toHaveLength(0);
+    expect(container.textContent).not.toContain('100');
   });
 
   it('각 상품 링크가 /{locale}/products/{slug}?from=trending 경로를 가진다', () => {
