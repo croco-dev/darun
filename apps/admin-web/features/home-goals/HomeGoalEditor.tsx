@@ -188,81 +188,6 @@ function GoalResources({
 
   return (
     <>
-      <AdminPanel className="min-w-0">
-        <AdminSectionHeader title="자료 등록·편집" />
-        <AdminSectionBody>
-          <form onSubmit={event => void save(event)}>
-            <div className="flex min-w-0 flex-col gap-4">
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <AdminField label="자료 유형" className="min-w-0">
-                  <AdminSelect
-                    className="w-full min-w-0"
-                    value={kind}
-                    disabled={pending !== null}
-                    onChange={event => {
-                      const value = event.currentTarget.value;
-                      if (isKind(value)) setDraft({ ...draft, kind: value });
-                    }}
-                  >
-                    {Object.entries(kindLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </AdminSelect>
-                </AdminField>
-                <AdminField
-                  label="공개 상세 slug"
-                  help="공개 상세 주소의 마지막 부분만 입력하세요."
-                  className="min-w-0"
-                >
-                  <AdminInput
-                    ref={slugInput}
-                    className="w-full min-w-0"
-                    value={draft.slug}
-                    onChange={event => setDraft({ ...draft, slug: event.currentTarget.value })}
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    readOnly={pending !== null}
-                    required
-                  />
-                </AdminField>
-              </div>
-              <AdminField label="한국어 추천 이유" help="이 목적에 도움이 되는 이유를 한 줄로 적어 주세요.">
-                <AdminInput
-                  ref={reasonInput}
-                  className="w-full min-w-0"
-                  lang="ko"
-                  readOnly={pending !== null}
-                  required
-                  value={draft.reasonKo}
-                  onChange={event => setDraft({ ...draft, reasonKo: event.currentTarget.value })}
-                />
-              </AdminField>
-              <AdminField label="영어 추천 이유">
-                <AdminInput
-                  className="w-full min-w-0"
-                  lang="en"
-                  readOnly={pending !== null}
-                  required
-                  value={draft.reasonEn}
-                  onChange={event => setDraft({ ...draft, reasonEn: event.currentTarget.value })}
-                />
-              </AdminField>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" variant="contained" color="primary" disabled={!canSave}>
-                  {pending === 'save' ? '저장 중…' : '저장'}
-                </Button>
-                <p className="min-w-0 text-xs text-muted-foreground">
-                  같은 목적에 같은 자료를 저장하면 추천 이유가 바뀝니다.
-                </p>
-              </div>
-            </div>
-          </form>
-          {notice?.action === 'save' && <ActionNotice notice={notice} />}
-        </AdminSectionBody>
-      </AdminPanel>
-
       <section aria-labelledby={listHeadingId} className="min-w-0">
         <AdminPanel>
           <AdminSectionHeader>
@@ -317,7 +242,7 @@ function GoalResources({
                         size="sm"
                         variant="contained"
                         color="secondary"
-                        aria-label={`${kindLabels[resource.kind]} ${resource.slug} 편집`}
+                        aria-label={`${kindLabels[resource.kind]} ${resource.slug} 수정`}
                         disabled={pending !== null}
                         onClick={() => {
                           const { kind, slug, reference, reasonKo, reasonEn } = resource;
@@ -326,7 +251,7 @@ function GoalResources({
                           reasonInput.current?.focus();
                         }}
                       >
-                        편집
+                        수정
                       </Button>
                       <Button
                         type="button"
@@ -349,6 +274,83 @@ function GoalResources({
           </AdminSectionBody>
         </AdminPanel>
       </section>
+
+      <AdminPanel className="min-w-0">
+        <AdminSectionHeader title={draft.source ? '자료 수정' : '자료 추가'} />
+        <AdminSectionBody>
+          <form onSubmit={event => void save(event)}>
+            <div className="flex min-w-0 flex-col gap-4">
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <AdminField label="자료 유형" className="min-w-0">
+                  <AdminSelect
+                    className="w-full min-w-0"
+                    value={kind}
+                    disabled={pending !== null}
+                    onChange={event => {
+                      const value = event.currentTarget.value;
+                      if (isKind(value)) setDraft({ ...draft, kind: value });
+                    }}
+                  >
+                    {Object.entries(kindLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </AdminSelect>
+                </AdminField>
+                <AdminField
+                  label="공개 주소"
+                  help="공개 상세 페이지 주소의 마지막 부분입니다. 예: notion"
+                  className="min-w-0"
+                >
+                  <AdminInput
+                    ref={slugInput}
+                    className="w-full min-w-0"
+                    value={draft.slug}
+                    onChange={event => setDraft({ ...draft, slug: event.currentTarget.value })}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    readOnly={pending !== null}
+                    required
+                  />
+                </AdminField>
+              </div>
+              <AdminField label="한국어 추천 이유" help="이 목적에 도움이 되는 이유를 한 줄로 적어 주세요.">
+                <AdminInput
+                  ref={reasonInput}
+                  className="w-full min-w-0"
+                  lang="ko"
+                  readOnly={pending !== null}
+                  required
+                  value={draft.reasonKo}
+                  onChange={event => setDraft({ ...draft, reasonKo: event.currentTarget.value })}
+                />
+              </AdminField>
+              <AdminField label="영어 추천 이유">
+                <AdminInput
+                  className="w-full min-w-0"
+                  lang="en"
+                  readOnly={pending !== null}
+                  required
+                  value={draft.reasonEn}
+                  onChange={event => setDraft({ ...draft, reasonEn: event.currentTarget.value })}
+                />
+              </AdminField>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="submit" variant="contained" color="primary" disabled={!canSave}>
+                  {pending === 'save' ? '저장 중…' : '저장'}
+                </Button>
+                <p className="min-w-0 text-xs text-muted-foreground">
+                  {slug && reasonKo && reasonEn
+                    ? '이 목적에 같은 자료가 있으면 추천 이유를 새로 바꿉니다.'
+                    : '공개 주소와 한국어·영어 추천 이유를 모두 입력하면 저장할 수 있습니다.'}
+                </p>
+              </div>
+            </div>
+          </form>
+          {notice?.action === 'save' && <ActionNotice notice={notice} />}
+        </AdminSectionBody>
+      </AdminPanel>
     </>
   );
 }
