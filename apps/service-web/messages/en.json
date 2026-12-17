@@ -306,6 +306,7 @@
       "error": "Could not load this information.",
       "retry": "Try again",
       "unknown": "Data migration unverified",
+      "noReason": "No reason provided",
       "exportFormat": "Export",
       "importFormat": "Import",
       "omissions": "Data left out",

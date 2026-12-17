@@ -27,6 +27,7 @@ const messages = {
       remove: 'Remove {name}',
       loading: 'Loading',
       unknown: 'Unverified',
+      noReason: 'Not provided',
       exportFormat: 'Export',
       importFormat: 'Import',
       omissions: 'Missing',
@@ -47,7 +48,7 @@ const messages = {
 };
 
 it('shows each shared target once and keeps the evidence on its own route', async () => {
-  const route = (id: string, reason: string, migration: object | null = null) => ({
+  const route = (id: string, reason: string | null, migration: object | null = null) => ({
     __typename: 'ProductAlternative',
     product: { id, slug: id, name: id },
     reason,
@@ -80,7 +81,7 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
                           sourceUrl: 'https://example.org/docs',
                           checkedOn: '2026-02-28',
                         }),
-                        route('solo', 'Offline'),
+                        route('solo', null),
                       ],
                     },
                     ...(paired && {
@@ -117,6 +118,7 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
       )
     );
     expect(container.querySelectorAll('article')).toHaveLength(2);
+    expect(container.querySelectorAll('article')[1].textContent).toContain('Not provided');
     await choose('Notes');
     expect(container.querySelectorAll('article')).toHaveLength(1);
     expect(container.querySelector('article a')?.getAttribute('href')).toBe('/en/products/archive');

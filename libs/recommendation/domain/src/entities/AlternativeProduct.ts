@@ -2,6 +2,9 @@ export type AlternativeMigration = {
   exportFormat: string;
   importFormat: string;
   omissions: string;
+  exportFormatEn?: string | null;
+  importFormatEn?: string | null;
+  omissionsEn?: string | null;
   sourceUrl: string;
   checkedOn: string;
 };

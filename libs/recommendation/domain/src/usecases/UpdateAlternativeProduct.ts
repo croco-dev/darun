@@ -7,7 +7,12 @@ import { AlternativeProductRepositoryToken } from '../repositories/AlternativePr
 function validateMigration(migration: AlternativeMigration | null | undefined) {
   if (migration == null) return migration;
   const { exportFormat, importFormat, omissions, checkedOn } = migration;
-  for (const text of [exportFormat, importFormat, omissions]) {
+  const { exportFormatEn, importFormatEn, omissionsEn } = migration;
+  const english = [exportFormatEn, importFormatEn, omissionsEn];
+  const hasEnglish = english.some(text => text?.trim());
+  const texts = [exportFormat, importFormat, omissions];
+  if (hasEnglish) texts.push(...english.map(text => text ?? ''));
+  for (const text of texts) {
     if (!text.trim() || text.includes('\0') || Array.from(text).length > 500) {
       throw createDomainError(
         'alternative-product/invalid-args',
@@ -34,7 +39,14 @@ function validateMigration(migration: AlternativeMigration | null | undefined) {
   ) {
     throw createDomainError('alternative-product/invalid-args', '확인일을 연도-월-일 형식으로 입력해 주세요.');
   }
-  return { exportFormat, importFormat, omissions, checkedOn, sourceUrl: url.href };
+  return {
+    exportFormat,
+    importFormat,
+    omissions,
+    checkedOn,
+    sourceUrl: url.href,
+    ...(hasEnglish && { exportFormatEn, importFormatEn, omissionsEn }),
+  };
 }
 
 @Service()

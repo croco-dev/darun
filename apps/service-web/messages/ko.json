@@ -298,6 +298,7 @@
       "error": "정보를 불러오지 못했습니다.",
       "retry": "다시 시도",
       "unknown": "데이터 이전 미확인",
+      "noReason": "추천 이유 미등록",
       "exportFormat": "내보내기",
       "importFormat": "가져오기",
       "omissions": "빠지는 데이터",

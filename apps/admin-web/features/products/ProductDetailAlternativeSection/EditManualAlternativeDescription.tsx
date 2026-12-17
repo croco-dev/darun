@@ -35,6 +35,9 @@ gql`
           exportFormat
           importFormat
           omissions
+          exportFormatEn
+          importFormatEn
+          omissionsEn
           sourceUrl
           checkedOn
         }
@@ -86,13 +89,23 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
       const details = current.migration;
       const migration =
         details &&
-        [details.exportFormat, details.importFormat, details.omissions, details.sourceUrl, details.checkedOn].some(
-          value => value.trim()
-        )
+        [
+          details.exportFormat,
+          details.importFormat,
+          details.omissions,
+          details.sourceUrl,
+          details.checkedOn,
+          details.exportFormatEn,
+          details.importFormatEn,
+          details.omissionsEn,
+        ].some(value => value?.trim())
           ? {
               exportFormat: details.exportFormat,
               importFormat: details.importFormat,
               omissions: details.omissions,
+              exportFormatEn: details.exportFormatEn,
+              importFormatEn: details.importFormatEn,
+              omissionsEn: details.omissionsEn,
               sourceUrl: details.sourceUrl,
               checkedOn: details.checkedOn,
             }
@@ -167,13 +180,17 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
           <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={pending}>
             <legend className="mb-2 font-semibold">데이터 이전 대상: {alternative.name}</legend>
             <p className="text-sm text-dark-700 sm:col-span-2">
-              공식 자료로 확인한 경우에만 다섯 항목을 모두 입력하세요. 모두 비우면 이전 정보가 삭제됩니다.
+              공식 자료로 확인한 내용만 입력하세요. 한국어 세 항목과 주소, 확인일은 필수입니다. 영어는 세 항목을 함께
+              입력하세요. 모든 칸을 비우면 이전 정보가 삭제됩니다.
             </p>
             {(
               [
                 ['exportFormat', '내보내기 형식', 'text'],
+                ['exportFormatEn', '내보내기 형식 (영어)', 'text'],
                 ['importFormat', '가져오기 형식', 'text'],
+                ['importFormatEn', '가져오기 형식 (영어)', 'text'],
                 ['omissions', '빠지는 데이터', 'text'],
+                ['omissionsEn', '빠지는 데이터 (영어)', 'text'],
                 ['sourceUrl', '공식 자료 주소 (HTTPS)', 'url'],
                 ['checkedOn', '확인일', 'date'],
               ] as const
@@ -193,6 +210,9 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
                           exportFormat: '',
                           importFormat: '',
                           omissions: '',
+                          exportFormatEn: null,
+                          importFormatEn: null,
+                          omissionsEn: null,
                           sourceUrl: '',
                           checkedOn: '',
                         }),

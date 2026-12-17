@@ -409,13 +409,13 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
       const write = `mutation($input: UpdateManualAlternativeDescriptionInput!) {
         updateManualAlternativeDescription(slug: "source", input: $input)
       }`;
-      const read = async (slug: string) =>
+      const read = async (slug: string, locale = 'ko') =>
         (
           await run(
-            `query($slug: String!) {
-        productBySlug(slug: $slug) { migrationAlternatives { product { id } reason migration { exportFormat importFormat omissions sourceUrl checkedOn } } }
+            `query($slug: String!, $locale:String!) {
+        productBySlug(slug: $slug, locale:$locale) { migrationAlternatives { product { id } reason migration { exportFormat importFormat omissions sourceUrl checkedOn } } }
       }`,
-            { slug },
+            { slug, locale },
             []
           )
         ).data?.productBySlug;
@@ -428,12 +428,16 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
           { sourceUrl: 'javascript:alert(1)' },
           { sourceUrl: 'https://user@example.org' },
           { omissions: ' ' },
+          { omissionsEn: 'Comments' },
         ]) {
           expect(
             (await run(write, { input: { ...input, migration: { ...migration, ...invalid } } })).errors?.[0].extensions
               ?.code
           ).toBe('alternative-product/invalid-args');
         }
+        expect((await run(write, { input: { ...input, migration } }, [])).errors?.[0].path).toEqual([
+          'updateManualAlternativeDescription',
+        ]);
         expect((await run(write, { input: { ...input, migration } })).data).toEqual({
           updateManualAlternativeDescription: true,
         });
@@ -451,7 +455,20 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
             migrationAlternatives: [{ product: { id }, reason: null, migration: null }],
           });
         }
-        expect((await run(write, { input: { ...input, expectedVersion: 2, migration: null } })).data).toEqual({
+        expect(await read('source', 'en')).toMatchObject({ migrationAlternatives: [{ migration: null }] });
+        const translated = {
+          ...migration,
+          exportFormatEn: 'Document ZIP',
+          importFormatEn: 'Markdown',
+          omissionsEn: 'Comments',
+        };
+        expect((await run(write, { input: { ...input, expectedVersion: 2, migration: translated } })).data).toEqual({
+          updateManualAlternativeDescription: true,
+        });
+        expect(await read('source', 'en')).toMatchObject({
+          migrationAlternatives: [{ migration: { ...migration, exportFormat: 'Document ZIP', omissions: 'Comments' } }],
+        });
+        expect((await run(write, { input: { ...input, expectedVersion: 3, migration: null } })).data).toEqual({
           updateManualAlternativeDescription: true,
         });
         expect(await read('source')).toMatchObject({ migrationAlternatives: [{ migration: null }] });

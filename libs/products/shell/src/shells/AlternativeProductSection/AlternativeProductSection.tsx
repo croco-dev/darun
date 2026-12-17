@@ -11,11 +11,16 @@ import { MigrationAlternatives } from './MigrationAlternatives';
 type AlternativeProductSectionProps = {
   slug: string;
   alternativeSnapshot?: string;
+  migrationView?: boolean;
 };
 
-export const AlternativeProductSection = ({ slug, alternativeSnapshot }: AlternativeProductSectionProps) => {
+export const AlternativeProductSection = ({
+  slug,
+  alternativeSnapshot,
+  migrationView = false,
+}: AlternativeProductSectionProps) => {
   const t = useTranslations('Alternative');
-  const [showMigration, setShowMigration] = useState(false);
+  const [showMigration, setShowMigration] = useState(migrationView);
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap gap-2">

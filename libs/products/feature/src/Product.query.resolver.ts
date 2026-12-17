@@ -684,11 +684,24 @@ export class ProductQueryResolver {
     { product, description }: { product: ProductRead; description: AlternativeProduct['description'] },
     locale: 'ko' | 'en'
   ): ProductAlternative {
+    const details = description?.migration;
+    const migration =
+      locale === 'ko'
+        ? (details ?? null)
+        : details?.exportFormatEn && details.importFormatEn && details.omissionsEn
+          ? {
+              exportFormat: details.exportFormatEn,
+              importFormat: details.importFormatEn,
+              omissions: details.omissionsEn,
+              sourceUrl: details.sourceUrl,
+              checkedOn: details.checkedOn,
+            }
+          : null;
     return {
       product,
       reason: (locale === 'en' ? description?.reasonEn : description?.reasonKo) ?? null,
       difference: (locale === 'en' ? description?.differenceEn : description?.differenceKo) ?? null,
-      migration: description?.migration ?? null,
+      migration,
     };
   }
 

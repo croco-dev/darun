@@ -42,6 +42,7 @@ type ProductQueryData = {
 
 type Props = {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams?: Promise<{ view?: string | string[] }>;
 };
 
 const getProduct = cache(async (slug: string, locale: string) => {
@@ -122,7 +123,7 @@ const createOgImageUrl = ({ name, summary, logoUrl }: { name: string; summary?: 
   return url.toString();
 };
 
-export default async function ProductAlternativePageWrapper({ params }: Props) {
+export default async function ProductAlternativePageWrapper({ params, searchParams }: Props) {
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
 
@@ -165,6 +166,7 @@ export default async function ProductAlternativePageWrapper({ params }: Props) {
       <ProductAlternativePage
         params={resolvedParams}
         productName={productName}
+        migrationView={(await searchParams)?.view === 'migration'}
         alternativeSnapshot={serializeAlternativeDetails(data.productBySlug.alternativeDetails)}
       />
     </>

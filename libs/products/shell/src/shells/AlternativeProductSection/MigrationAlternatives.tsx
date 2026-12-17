@@ -63,7 +63,7 @@ function RouteDetails({ from, route }: { from: string; route: MigrationRouteFrag
       <h4 className="font-semibold">
         {from} → {product.name}
       </h4>
-      <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
+      <AlternativeDescription reason={reason ?? t('noReason')} difference={difference ?? null} />
       {migration ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           {(['exportFormat', 'importFormat', 'omissions'] as const).map(field => (

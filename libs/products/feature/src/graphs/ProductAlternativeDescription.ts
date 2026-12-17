@@ -12,6 +12,15 @@ export class AlternativeMigration {
   @Field(() => String)
   omissions: string;
 
+  @Field(() => String, { nullable: true })
+  exportFormatEn?: string | null;
+
+  @Field(() => String, { nullable: true })
+  importFormatEn?: string | null;
+
+  @Field(() => String, { nullable: true })
+  omissionsEn?: string | null;
+
   @Field(() => String)
   sourceUrl: string;
 
@@ -29,6 +38,15 @@ export class AlternativeMigrationInput {
 
   @Field(() => String)
   omissions: string;
+
+  @Field(() => String, { nullable: true })
+  exportFormatEn?: string | null;
+
+  @Field(() => String, { nullable: true })
+  importFormatEn?: string | null;
+
+  @Field(() => String, { nullable: true })
+  omissionsEn?: string | null;
 
   @Field(() => String)
   sourceUrl: string;

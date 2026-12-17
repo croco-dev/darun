@@ -691,16 +691,22 @@ type AdminWorkExample {
 type AlternativeMigration {
   checkedOn: String!
   exportFormat: String!
+  exportFormatEn: String
   importFormat: String!
+  importFormatEn: String
   omissions: String!
+  omissionsEn: String
   sourceUrl: String!
 }
 
 input AlternativeMigrationInput {
   checkedOn: String!
   exportFormat: String!
+  exportFormatEn: String
   importFormat: String!
+  importFormatEn: String
   omissions: String!
+  omissionsEn: String
   sourceUrl: String!
 }
 

@@ -56,11 +56,20 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
     variables: { slug, locale },
   });
   const alternatives = data?.productBySlug?.alternativeDetails ?? [];
+  const migrationLink = (
+    <Link
+      className={cn('self-start text-sm font-semibold underline underline-offset-4', focusRingClassName)}
+      href={`/${locale}/products/${encodeURIComponent(slug)}/alternatives?view=migration`}
+    >
+      {t('migration.title')}
+    </Link>
+  );
   if (!error && alternatives.length === 0) {
     // Without a section id the empty section keeps its heading but stays out of the table of contents.
     return (
       <section className="flex flex-col gap-4 md:gap-5">
         <SectionHeader title={t('section.title')} />
+        {migrationLink}
         <EmptyState
           size="inline"
           title={t('empty.title')}
@@ -82,6 +91,7 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
 
   return (
     <ProductDetailSection id="alternatives" title={t('section.title')}>
+      {migrationLink}
       <ProductSectionContent error={error} refetch={refetch}>
         <ProductAlternativesContent slug={slug} locale={locale} alternatives={alternatives} />
       </ProductSectionContent>
