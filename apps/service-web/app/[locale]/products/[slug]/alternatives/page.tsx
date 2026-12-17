@@ -11,7 +11,7 @@ import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../..
 import { getClient } from '../../../../getServerClient';
 
 const productQuery = gql`
-  query ProductBySlugOnProductAlternativePageMetadata($slug: String!, $locale: String!) {
+  query ProductBySlugOnProductAlternativePageMetadata($slug: String!, $locale: String!, $migrationView: Boolean!) {
     productBySlug(slug: $slug, locale: $locale) {
       name
       summary
@@ -19,7 +19,7 @@ const productQuery = gql`
       tags {
         name
       }
-      alternativeDetails {
+      alternativeDetails @skip(if: $migrationView) {
         reason
         difference
         product {
@@ -36,7 +36,7 @@ type ProductQueryData = {
     summary?: string;
     logoUrl?: string;
     tags: { name: string }[];
-    alternativeDetails: { product: { id: string }; reason: string | null; difference: string | null }[];
+    alternativeDetails?: { product: { id: string }; reason: string | null; difference: string | null }[];
   };
 };
 
@@ -45,28 +45,29 @@ type Props = {
   searchParams?: Promise<{ view?: string | string[] }>;
 };
 
-const getProduct = cache(async (slug: string, locale: string) => {
+const getProduct = cache(async (slug: string, locale: string, migrationView: boolean) => {
   const { data } = await getClient().query<ProductQueryData>({
     query: productQuery,
-    variables: { slug, locale },
+    variables: { slug, locale, migrationView },
     fetchPolicy: 'no-cache',
     context: { fetchOptions: { cache: 'no-store' } },
   });
   return data;
 });
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
 
-  const data = await getProduct(resolvedParams.slug, currentLocale);
+  const migrationView = (await searchParams)?.view === 'migration';
+  const data = await getProduct(resolvedParams.slug, currentLocale, migrationView);
 
   if (!data?.productBySlug?.name) {
     return notFound();
   }
 
   const { name, summary, logoUrl } = data.productBySlug;
-  const hasAlternatives = data.productBySlug.alternativeDetails.length > 0;
+  const hasAlternatives = Boolean(data.productBySlug.alternativeDetails?.length);
 
   const titleSuffix = currentLocale === 'en' ? 'Darun: Compare Services in One Place' : '다른: 서비스 비교를 한 곳에서';
   const pageTitle =
@@ -127,7 +128,8 @@ export default async function ProductAlternativePageWrapper({ params, searchPara
   const resolvedParams = await params;
   const currentLocale = normalizeLocale(resolvedParams.locale);
 
-  const data = await getProduct(resolvedParams.slug, currentLocale);
+  const migrationView = (await searchParams)?.view === 'migration';
+  const data = await getProduct(resolvedParams.slug, currentLocale, migrationView);
 
   if (!data?.productBySlug?.name) {
     notFound();
@@ -166,8 +168,10 @@ export default async function ProductAlternativePageWrapper({ params, searchPara
       <ProductAlternativePage
         params={resolvedParams}
         productName={productName}
-        migrationView={(await searchParams)?.view === 'migration'}
-        alternativeSnapshot={serializeAlternativeDetails(data.productBySlug.alternativeDetails)}
+        migrationView={migrationView}
+        alternativeSnapshot={
+          data.productBySlug.alternativeDetails && serializeAlternativeDetails(data.productBySlug.alternativeDetails)
+        }
       />
     </>
   );

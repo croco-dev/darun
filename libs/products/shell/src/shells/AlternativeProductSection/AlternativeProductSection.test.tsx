@@ -123,6 +123,8 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     expect(container.querySelectorAll('article')).toHaveLength(1);
     expect(container.querySelector('article a')?.getAttribute('href')).toBe('/en/products/archive');
     const [first, second] = container.querySelectorAll('article section');
+    expect(first.querySelector('h4')?.textContent).toBe('Docs → archive');
+    expect(second.querySelector('h4')?.textContent).toBe('Notes → archive');
     expect(first.textContent).toContain('Keeps files');
     expect(first.textContent).toContain('Comments');
     expect(second.textContent).toContain('Tagging');

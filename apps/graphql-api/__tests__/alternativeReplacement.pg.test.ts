@@ -459,14 +459,23 @@ suite('대안 교체 PostgreSQL 무결성 (ALTERNATIVE_TEST_DATABASE_URL 필요)
         const translated = {
           ...migration,
           exportFormatEn: 'Document ZIP',
-          importFormatEn: 'Markdown',
+          importFormatEn: 'Markdown files',
           omissionsEn: 'Comments',
         };
         expect((await run(write, { input: { ...input, expectedVersion: 2, migration: translated } })).data).toEqual({
           updateManualAlternativeDescription: true,
         });
         expect(await read('source', 'en')).toMatchObject({
-          migrationAlternatives: [{ migration: { ...migration, exportFormat: 'Document ZIP', omissions: 'Comments' } }],
+          migrationAlternatives: [
+            {
+              migration: {
+                ...migration,
+                exportFormat: 'Document ZIP',
+                importFormat: 'Markdown files',
+                omissions: 'Comments',
+              },
+            },
+          ],
         });
         expect((await run(write, { input: { ...input, expectedVersion: 3, migration: null } })).data).toEqual({
           updateManualAlternativeDescription: true,
