@@ -2,6 +2,7 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { VisualWritingDictionaryDocument, type VisualWritingIntent } from '@darun/provider-graphql';
 import { cn, EmptyState } from '@darun/ui';
 import { Link, notFound } from '@darun/utils-router';
+import { BrowseScreensButton } from '../../features/explorer/BrowseScreensButton';
 import { ExplorerHeading } from '../../features/explorer/ExplorerHeading';
 import { ListPagination } from '../../features/explorer/ListPagination';
 import { buildPageNavigation, firstPageHref } from '../../features/explorer/pageTrail';
@@ -114,7 +115,9 @@ export default async function WritingExamplesPage({
                 >
                   첫 페이지로
                 </Link>
-              ) : undefined
+              ) : (
+                <BrowseScreensButton />
+              )
             }
           />
         )}

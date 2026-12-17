@@ -18,6 +18,21 @@ gql`
         slug
       }
     }
+    deleteConfirmation: visualWritingExamples(intent: DELETE_CONFIRMATION) {
+      nodes {
+        id
+      }
+    }
+    permissionRationale: visualWritingExamples(intent: PERMISSION_RATIONALE) {
+      nodes {
+        id
+      }
+    }
+    retryAfterFailure: visualWritingExamples(intent: RETRY_AFTER_FAILURE) {
+      nodes {
+        id
+      }
+    }
   }
 `;
 
@@ -32,6 +47,8 @@ async function loadEmptyVisualTabs(): Promise<{ emptyTabs: string[] }> {
   if (data.visualFlows?.totalCount === 0) emptyTabs.push('/flows');
   if (data.visualScreenshotComparisonIndex?.nodes.length === 0) emptyTabs.push('/comparisons');
   if (data.visualGuides?.nodes.length === 0) emptyTabs.push('/guides');
+  const writingIntents = [data.deleteConfirmation, data.permissionRationale, data.retryAfterFailure];
+  if (writingIntents.every(intent => intent?.nodes.length === 0)) emptyTabs.push('/writing-examples');
   return { emptyTabs };
 }
 
