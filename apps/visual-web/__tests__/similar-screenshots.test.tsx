@@ -112,6 +112,8 @@ it('searches with an image pasted on the page but leaves a paste into a text fie
   const intoField = pasteImage(screen.getByLabelText('검색어'));
   expect(intoField.defaultPrevented).toBe(false);
   expect(screen.queryByText(/10MB 이하/)).toBeNull();
+  const intoFilePicker = pasteImage(screen.getByLabelText('이미지 선택'));
+  expect(intoFilePicker.defaultPrevented).toBe(true);
   const onPage = pasteImage(document.body);
   expect(onPage.defaultPrevented).toBe(true);
   await screen.findByText(/10MB 이하/);

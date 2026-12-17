@@ -87,7 +87,7 @@ async function rankScreenshots(
 
 function isTextEntry(target: EventTarget | null) {
   return (
-    target instanceof HTMLInputElement ||
+    (target instanceof HTMLInputElement && target.type !== 'file') ||
     target instanceof HTMLTextAreaElement ||
     (target instanceof HTMLElement && target.isContentEditable)
   );

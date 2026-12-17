@@ -159,6 +159,7 @@ const View = ({
               {relatedStatus === 'loaded' && (
                 <span className="text-sm text-muted-foreground">화면 {relatedScreenshotTotalCount + 1}개</span>
               )}
+              {relatedStatus === 'loading' && <span aria-hidden="true" className="h-5" />}
             </div>
           </Link>
           <div className="flex flex-col gap-2">
