@@ -690,6 +690,13 @@ it.each([
   }
 });
 
+it('공식 주소 입력의 진단 예산을 넘으면 요청 사본을 전송하지 않는다', () => {
+  const query = 'query Lookup($url: String!) { result: productsByOfficialUrl(url: $url) { canSuggest } }';
+  const request = { method: 'POST', data: { query, variables: { url: `https://example.org/${'a'.repeat(8193)}` } } };
+  expect(sentryRequestRedaction.beforeSend({ request, message: 'Storage failure' })).toBeNull();
+  expect(sentryRequestRedaction.beforeSendTransaction({ request, type: 'transaction' })).toBeNull();
+});
+
 it.each(['variables', 'inline'] as const)('기능 재조사에서 거절한 공식 URL을 %s 진단에서 가린다', async encoding => {
   const credential = `fixture-${randomUUID()}`;
   const officialUrl = `https://editor:${credential}@example.invalid/research`;

@@ -1,9 +1,9 @@
 'use client';
 
 import { ProductCardSkeleton } from '@darun/products-shell';
-import { CategoryShortcutGrid, SearchResults, TrendingProductPreview } from '@darun/search-shell';
+import { CategoryShortcutGrid, OfficialUrlSearch, SearchResults, TrendingProductPreview } from '@darun/search-shell';
 import { Breadcrumb, ContentArea, PageHeading, SectionHeader, Skeleton } from '@darun/ui';
-import { Layout, SearchForm } from '@darun/ui-layout';
+import { getOfficialSearchAddress, Layout, SearchForm } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
 import { normalizeSearchQuery } from './normalizeSearchQuery';
 
@@ -14,6 +14,22 @@ export function SearchProductPage({ searchParams }: Props) {
   const locale = useLocale();
   const common = useTranslations('Common');
   const query = normalizeSearchQuery(searchParams.query);
+
+  if (typeof searchParams.official === 'string') {
+    return (
+      <Layout>
+        <main className="min-h-[calc(100vh-4rem)] py-8">
+          <ContentArea className="grid gap-5">
+            <PageHeading title={t('page.title')} />
+            <OfficialUrlSearch
+              key={searchParams.official}
+              initialUrl={getOfficialSearchAddress(searchParams.official)}
+            />
+          </ContentArea>
+        </main>
+      </Layout>
+    );
+  }
 
   if (!query) {
     return (

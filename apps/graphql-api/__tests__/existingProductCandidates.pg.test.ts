@@ -144,6 +144,19 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     }
   });
 
+  it('제보 저장 실패 시 정규화된 주소나 SQL 매개변수를 노출하지 않는다', async () => {
+    vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
+    try {
+      await db`alter table official_url_suggestions add constraint reject_suggestion check (false)`;
+      const failed = await operation(suggest('https://EXAMPLE.test:443/private-code'));
+      expect(failed.errors?.[0]?.extensions?.code).toBe('database/read-failed');
+      expect(JSON.stringify(failed)).not.toContain('private-code');
+    } finally {
+      vi.unstubAllEnvs();
+      await db`alter table official_url_suggestions drop constraint if exists reject_suggestion`;
+    }
+  });
+
   it('동시 제보를 한 건으로 합치고 관리자만 조사 없이 검토를 마칠 수 있다', async () => {
     vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
     try {

@@ -27,6 +27,13 @@ function resolveSearchPath(pathname: string | null): string {
   return `/${localePrefix}/search/product`;
 }
 
+// 검색 주소는 페이지 URL이나 영구 저장소에 남기지 않고 현재 탭의 다음 화면에만 전달한다.
+let pendingAddress: { id: string; url: string } | undefined;
+
+export function getOfficialSearchAddress(id: string) {
+  return pendingAddress?.id === id ? pendingAddress.url : '';
+}
+
 export function useHeaderSearchForm() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -44,6 +51,15 @@ export function useHeaderSearchForm() {
   const onSubmit = (e: SubmitEventLike) => {
     e.preventDefault();
     const normalizedQuery = query.trim();
+
+    pendingAddress = undefined;
+    if (/^https?:\/\//i.test(normalizedQuery)) {
+      const id = crypto.randomUUID();
+      pendingAddress = { id, url: normalizedQuery.split('#', 1)[0] };
+      setQuery('');
+      navigate(`${searchPath}?official=${id}`);
+      return;
+    }
 
     if (!normalizedQuery) {
       navigate(searchPath);

@@ -1,2 +1,3 @@
 export { SearchProductList } from './SearchProductList';
+export { OfficialUrlSearch } from './SearchProductList/OfficialUrlSearch';
 export { SearchProductListSkeleton } from './SearchProductListSkeleton';

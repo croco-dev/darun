@@ -168,7 +168,7 @@ function redactSensitiveArguments(
       collectSecret(id);
     }
   };
-  const collectBoundedSynonymText = (value: unknown) => {
+  const collectBoundedText = (value: unknown) => {
     collectBoundedIdentifier(value);
     if (identifierBudget.exceeded) return;
     for (const item of Array.isArray(value) ? value : [value]) {
@@ -217,7 +217,7 @@ function redactSensitiveArguments(
       },
       Variable(node) {
         (boundedIdentifiers ? boundedIdentifierVariables : secretVariables).add(node.name.value);
-        if (collectValue === collectBoundedSynonymText) boundedSynonymVariables.add(node.name.value);
+        if (collectValue === collectBoundedText) boundedSynonymVariables.add(node.name.value);
         if (collectVariables) collectValue(variables?.[node.name.value]);
       },
     });
@@ -268,14 +268,16 @@ function redactSensitiveArguments(
     });
   };
   const collectLookupUrl = (value: unknown) => {
-    collectTrimmedValue(value);
-    if (typeof value === 'string') collectSecret(value.split('#', 1)[0]?.trim());
+    collectBoundedText(value);
+    if (identifierBudget.exceeded || typeof value !== 'string') return;
+    const address = value.split('#', 1)[0]?.trim();
+    if (address && address !== value.trim()) collectBoundedIdentifier(address);
   };
   const collectPrivateInputField = (name: string, value: unknown) => {
     if (name === 'evidenceIds') {
       if (value != null) collectBoundedIdentifier(value);
     } else if (name === 'terms') {
-      if (value != null) collectBoundedSynonymText(value);
+      if (value != null) collectBoundedText(value);
     } else {
       collectTrimmedValue(value);
     }
@@ -309,7 +311,7 @@ function redactSensitiveArguments(
       if (field.name.value === 'evidenceIds') {
         collectLiteralOccurrences(field.value, collectBoundedIdentifier, true);
       } else if (field.name.value === 'terms') {
-        collectLiteralOccurrences(field.value, collectBoundedSynonymText, true);
+        collectLiteralOccurrences(field.value, collectBoundedText, true);
       } else {
         if (field.value.kind === Kind.VARIABLE) trimmedFieldVariables.add(field.value.name.value);
         collectLiteralOccurrences(field.value, collectTrimmedValue);
@@ -371,7 +373,7 @@ function redactSensitiveArguments(
       )
         return;
       if (privateSearchText) {
-        collectLiteralOccurrences(node.value, collectBoundedSynonymText, true);
+        collectLiteralOccurrences(node.value, collectBoundedText, true);
       } else if (privateIdentifiers) {
         const active = operationName ? (activeDefinitions ??= collectActiveDefinitions(document, operationName)) : null;
         const inActiveOperation =
@@ -384,7 +386,7 @@ function redactSensitiveArguments(
       } else if (privateFields) {
         collectPrivateLiteral(node.value, new Set(privateFields));
       } else {
-        collectLiteralOccurrences(node.value, lookupUrl ? collectLookupUrl : collectSecret);
+        collectLiteralOccurrences(node.value, lookupUrl ? collectLookupUrl : collectSecret, lookupUrl);
       }
       return { ...node, value: { kind: Kind.STRING, value: REDACTED } };
     },
@@ -406,7 +408,7 @@ function redactSensitiveArguments(
           (node.type.kind === Kind.NON_NULL_TYPE && node.type.type.kind === Kind.LIST_TYPE) ||
           !isSecret)
       ) {
-        const collect = boundedSynonymVariables.has(name) ? collectBoundedSynonymText : collectBoundedIdentifier;
+        const collect = boundedSynonymVariables.has(name) ? collectBoundedText : collectBoundedIdentifier;
         collectLiteralOccurrences(node.defaultValue, collect, true);
       } else if (guideDraftVariables.has(name)) {
         collectGuideDraftLiteral(node.defaultValue);
@@ -415,7 +417,7 @@ function redactSensitiveArguments(
       } else {
         const collectFieldValue = trimmedFieldVariables.has(name) ? collectTrimmedValue : collectSecret;
         const collect = lookupUrlVariables.has(name) ? collectLookupUrl : collectFieldValue;
-        collectLiteralOccurrences(node.defaultValue, collect);
+        collectLiteralOccurrences(node.defaultValue, collect, lookupUrlVariables.has(name));
       }
       return { ...node, defaultValue: { kind: Kind.STRING, value: REDACTED } };
     },

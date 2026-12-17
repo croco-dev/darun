@@ -146,57 +146,62 @@ export class PostgresqlExistingProductCandidates {
     const { hostname } = new URL(url);
     const research = normalizeResearchRequestUrl(url);
     const canSuggest = research.ok && research.url === url && !hostname.endsWith('.');
-    return this.db.transaction(async tx => {
-      const deadline = performance.now() + lookupBudgetMs;
-      const exact = new Map<string, string>();
-      const related = new Map<string, string>();
-      let after: string | undefined;
-      do {
-        await applyRemainingLookupTime(tx, deadline);
-        const rows: { id: string; slug: string; name: string; link: string }[] = await tx.execute(sql`
+    return this.db
+      .transaction(async tx => {
+        const deadline = performance.now() + lookupBudgetMs;
+        const exact = new Map<string, string>();
+        const related = new Map<string, string>();
+        let after: string | undefined;
+        do {
+          await applyRemainingLookupTime(tx, deadline);
+          const rows: { id: string; slug: string; name: string; link: string }[] = await tx.execute(sql`
           select l.id, ${products.slug}, ${products.name}, l.link
           from ${products} join ${catalogLinks(hostname)} on l.product_id = ${products.id}
           where ${publicProduct} and l.role = 'official' ${after ? sql`and l.id > ${after}` : sql``}
           order by l.id limit ${linkBatchSize}
         `);
-        for (const row of rows) {
-          const link = comparableUrl(row.link);
-          if (link === url) {
-            exact.set(row.slug, row.name);
-            related.delete(row.slug);
-          } else if (
-            link &&
-            !exact.has(row.slug) &&
-            related.size < candidateLimit &&
-            new URL(link).hostname === hostname
-          ) {
-            related.set(row.slug, row.name);
+          for (const row of rows) {
+            const link = comparableUrl(row.link);
+            if (link === url) {
+              exact.set(row.slug, row.name);
+              related.delete(row.slug);
+            } else if (
+              link &&
+              !exact.has(row.slug) &&
+              related.size < candidateLimit &&
+              new URL(link).hostname === hostname
+            ) {
+              related.set(row.slug, row.name);
+            }
+            if (exact.size === candidateLimit) break;
           }
-          if (exact.size === candidateLimit) break;
+          after = rows.length === linkBatchSize ? rows[rows.length - 1].id : undefined;
+        } while (after && exact.size < candidateLimit);
+        const matches = Array.from(exact, ([slug, name]) => ({ slug, name, exact: true }));
+        for (const [slug, name] of related) matches.push({ slug, name, exact: false });
+        if (exact.size) return { matches, canSuggest: false };
+        if (senderHash) {
+          if (!canSuggest) throw productInvalidArgs('공개 홈페이지 주소를 확인해 주세요.');
+          await applyRemainingLookupTime(tx, deadline);
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${senderHash},0))`);
+          const [recent] = await tx
+            .select({ total: count() })
+            .from(suggestions)
+            .where(
+              and(
+                eq(suggestions.senderHash, senderHash),
+                gt(suggestions.createdAt, sql`statement_timestamp() - interval '1 minute'`)
+              )
+            );
+          if (recent.total >= 10) throw productInvalidArgs('잠시 후 다시 제보해 주세요.');
+          await tx.insert(suggestions).values({ url, senderHash }).onConflictDoNothing({ target: suggestions.url });
         }
-        after = rows.length === linkBatchSize ? rows[rows.length - 1].id : undefined;
-      } while (after && exact.size < candidateLimit);
-      const matches = Array.from(exact, ([slug, name]) => ({ slug, name, exact: true }));
-      for (const [slug, name] of related) matches.push({ slug, name, exact: false });
-      if (exact.size) return { matches, canSuggest: false };
-      if (senderHash) {
-        if (!canSuggest) throw productInvalidArgs('공개 홈페이지 주소를 확인해 주세요.');
-        await applyRemainingLookupTime(tx, deadline);
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${senderHash},0))`);
-        const [recent] = await tx
-          .select({ total: count() })
-          .from(suggestions)
-          .where(
-            and(
-              eq(suggestions.senderHash, senderHash),
-              gt(suggestions.createdAt, sql`statement_timestamp() - interval '1 minute'`)
-            )
-          );
-        if (recent.total >= 10) throw productInvalidArgs('잠시 후 다시 제보해 주세요.');
-        await tx.insert(suggestions).values({ url, senderHash }).onConflictDoNothing({ target: suggestions.url });
-      }
-      return { matches, canSuggest };
-    });
+        return { matches, canSuggest };
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && 'code' in error && error.code === 'product/invalid-args') throw error;
+        throw databaseReadFailed(error);
+      });
   }
 
   pendingSuggestions() {
