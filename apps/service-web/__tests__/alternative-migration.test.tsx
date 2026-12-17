@@ -33,7 +33,23 @@ it('opens migration routes even when automatic recommendations fail', async () =
   );
   const params = Promise.resolve({ locale: 'ko', slug: 'docs' });
   const direct = { params, searchParams: Promise.resolve({ view: 'migration' }) };
-  await expect(Page({ params })).rejects.toThrow('recommendations unavailable');
+  expect((await generateMetadata({ params })).title).toContain('Docs');
+  expect(renderToStaticMarkup(await Page({ params }))).toContain('Recommendations');
   expect((await generateMetadata(direct)).title).toContain('Docs');
   expect(renderToStaticMarkup(await Page(direct))).toContain('Migration');
+  getClient.mockReturnValue(
+    new ApolloClient({
+      cache: new InMemoryCache(),
+      link: new SchemaLink({
+        schema,
+        validate: true,
+        rootValue: {
+          productBySlug: () => {
+            throw new Error('product unavailable');
+          },
+        },
+      }),
+    })
+  );
+  await expect(Page({ params })).rejects.toThrow('product unavailable');
 });

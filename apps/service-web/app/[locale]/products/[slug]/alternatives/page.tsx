@@ -1,4 +1,5 @@
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { ProductAlternativePage } from '@darun/pages-shell';
 import { serializeAlternativeDetails } from '@darun/products-shell';
 import { notFound } from '@darun/utils-router';
@@ -46,13 +47,25 @@ type Props = {
 };
 
 const getProduct = cache(async (slug: string, locale: string, migrationView: boolean) => {
-  const { data } = await getClient().query<ProductQueryData>({
-    query: productQuery,
-    variables: { slug, locale, migrationView },
-    fetchPolicy: 'no-cache',
-    context: { fetchOptions: { cache: 'no-store' } },
-  });
-  return data;
+  const read = (skipRecommendations: boolean) =>
+    getClient().query<ProductQueryData>({
+      query: productQuery,
+      variables: { slug, locale, migrationView: skipRecommendations },
+      fetchPolicy: 'no-cache',
+      context: { fetchOptions: { cache: 'no-store' } },
+    });
+  try {
+    return (await read(migrationView)).data;
+  } catch (error) {
+    if (
+      migrationView ||
+      !CombinedGraphQLErrors.is(error) ||
+      !error.errors.every(({ path }) => path?.[0] === 'productBySlug' && path[1] === 'alternativeDetails')
+    )
+      throw error;
+    // A non-null recommendation failure also nulls the parent product. Read its metadata independently.
+    return (await read(true)).data;
+  }
 });
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
