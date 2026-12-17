@@ -62,11 +62,12 @@ export class AdminSearchCandidatesResolver {
     ) {
       throw badInput('같은 검색어의 표기만 함께 저장할 수 있습니다.');
     }
-    const saved = await this.candidates.save(
-      key,
-      productId == null ? null : normalizeProductId(productId),
-      Array.from(new Set(originals))
-    );
+    const saved = await this.candidates
+      .save(key, productId == null ? null : normalizeProductId(productId), Array.from(new Set(originals)))
+      .catch(() => {
+        // DB 예외에는 요청 원문과 다른 정규화 키와 배열 매개변수도 포함된다.
+        throw new Error('검색 후보를 저장하지 못했습니다.');
+      });
     if (!saved) throw badInput('공개 상품만 검색어 보강 후보로 연결할 수 있습니다. 상품과 공개 상태를 확인해 주세요.');
     return saved;
   }

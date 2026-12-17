@@ -250,7 +250,14 @@ beforeAll(async () => {
     [AdminProductUsageConditionsResolver, conditions],
     [AdminProductTranslationsResolver, translation],
     [TranslationQueryResolver, magazineFreshness],
-    [AdminSearchCandidatesResolver, new AdminSearchCandidatesResolver({} as never)],
+    [
+      AdminSearchCandidatesResolver,
+      new AdminSearchCandidatesResolver({
+        save: async (key: string) => {
+          throw new Error(`Failed query: insert\nparams: ${key}`);
+        },
+      } as never),
+    ],
     [AdminSearchSynonymsResolver, synonyms],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
@@ -368,6 +375,20 @@ it('후보 대조 검색 실패 시 검색어를 요청과 예외에서 가린�
   expect(events).toHaveLength(1);
   expect(events[0].exception?.values?.[0].value).toContain('Synthetic lookup unavailable');
   expect(JSON.stringify(events)).not.toContain(term);
+});
+
+it('후보 저장 실패 시 DB 매개변수의 정규화된 검색어도 노출하지 않는다', async () => {
+  events.length = 0;
+  const body = {
+    query: 'mutation Save($key:String!){saveSearchCandidate(term:$key){term}}',
+    variables: { key: 'Team Wiki' },
+  };
+  const result = await server.executeOperation(body, { contextValue: { getRoles: async () => [AuthRole.Admin] } });
+  if (result.body.kind !== 'single') throw new Error('Expected single GraphQL result');
+  expect(result.body.singleResult.errors?.[0]?.extensions?.code).toBe('INTERNAL_SERVER_ERROR');
+  await Sentry.flush(2000);
+  expect(events).toHaveLength(1);
+  expect(JSON.stringify([events, result.body.singleResult])).not.toMatch(/Team Wiki|teamwiki|params:/);
 });
 
 it.each(['variables', 'inline'] as const)('검색 후보 %s 원문과 식별 키를 오류 전송에서 가린다', async encoding => {
