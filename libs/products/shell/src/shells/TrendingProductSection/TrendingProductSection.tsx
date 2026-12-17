@@ -18,7 +18,6 @@ const TRENDING_PRODUCTS_QUERY = gql`
       slug
       logoUrl
       summary
-      voteCount
       tags {
         id
         name
@@ -33,7 +32,6 @@ type TrendingProduct = {
   slug: string;
   logoUrl?: string | null;
   summary?: string | null;
-  voteCount: number | null;
   tags: Array<{
     id: string;
     name: string;

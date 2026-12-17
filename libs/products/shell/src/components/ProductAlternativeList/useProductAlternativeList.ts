@@ -9,6 +9,9 @@ gql`
   query ProductWithFeaturesOnProductAlternativeList($slug: String!, $locale: String!) {
     productBySlug(slug: $slug, locale: $locale) {
       id
+      features {
+        id
+      }
       alternativeDetails {
         reason
         difference
@@ -61,6 +64,7 @@ export const useProductAlternativeList = ({ slug, alternativeSnapshot }: Product
   return {
     slug,
     alternatives: error ? undefined : data?.productBySlug?.alternativeDetails,
+    base: { features: data?.productBySlug?.features },
     locale,
     failure: error ? { error, refetch } : undefined,
   };

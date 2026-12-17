@@ -59,6 +59,7 @@ describe('AlternativeProductList', () => {
         slug: 'alt-1-slug',
         summary: '요약 1',
         logoUrl: '/logo1.png',
+        features: [{ id: 'feat-1' }],
       },
       {
         id: 'alt-2',
@@ -66,6 +67,7 @@ describe('AlternativeProductList', () => {
         slug: 'alt-2-slug',
         summary: '요약 2',
         logoUrl: '/logo2.png',
+        features: [],
       },
     ];
 
@@ -93,8 +95,8 @@ describe('AlternativeProductList', () => {
       targetSlug: 'base-slug',
     });
 
-    // Registered features compare by name, so an alternative without a shared criterion still opens a comparison.
-    expect(container.querySelector('a[href="/ko/compare/base-slug/alt-2-slug"]')).not.toBeNull();
-    expect(container.querySelectorAll('a[href^="/ko/compare/"]')).toHaveLength(2);
+    // Neither side has registered features to line up, so this pair offers no comparison.
+    expect(container.querySelector('a[href="/ko/compare/base-slug/alt-2-slug"]')).toBeNull();
+    expect(container.querySelectorAll('a[href^="/ko/compare/"]')).toHaveLength(1);
   });
 });

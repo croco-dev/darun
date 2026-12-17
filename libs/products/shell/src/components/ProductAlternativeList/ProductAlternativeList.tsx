@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductFeatureGridList, ProductItem } from '../../uis';
+import { hasFeaturesToCompare } from '../../utils/compareProductHref';
 import { AlternativeDescription } from '../AlternativeDescription';
 import {
   alternativeCardClassName,
@@ -18,7 +19,7 @@ type ProductAlternativeListViewProps = ReturnType<typeof useProductAlternativeLi
 
 export const ProductAlternativeList = bind(
   useProductAlternativeList,
-  ({ slug, alternatives, locale, failure }: ProductAlternativeListViewProps) => {
+  ({ slug, alternatives, base, locale, failure }: ProductAlternativeListViewProps) => {
     const t = useTranslations('Alternative');
 
     if (failure) return <ProductSectionContent {...failure}>{null}</ProductSectionContent>;
@@ -35,9 +36,11 @@ export const ProductAlternativeList = bind(
               >
                 <ProductItem name={product.name} summary={product.summary} logoSize="small" logoUrl={product.logoUrl} />
               </Link>
-              <div className="shrink-0 self-start">
-                <CompareWithLink currentSlug={slug} target={product} />
-              </div>
+              {hasFeaturesToCompare(base, product) && (
+                <div className="shrink-0 self-start">
+                  <CompareWithLink currentSlug={slug} target={product} />
+                </div>
+              )}
             </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
             {product.features && product.features.length > 0 && (

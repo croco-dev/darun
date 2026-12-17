@@ -10,6 +10,9 @@ const comparableProductAlternatives = gql`
           slug
           logoUrl
           summary
+          features {
+            id
+          }
         }
       }
     }
@@ -22,6 +25,7 @@ export type ComparisonAlternative = {
   slug: string;
   logoUrl: string | null;
   summary: string | null;
+  features: { id: string }[] | null;
 };
 
 type ComparableProductAlternativesData = {
@@ -30,7 +34,7 @@ type ComparableProductAlternativesData = {
   } | null;
 };
 
-// Admin-picked alternatives. Each one compares on its registered features even without a shared criterion.
+// Admin-picked alternatives. The page keeps those whose registered features line up with the other column.
 export async function readComparisonAlternatives(
   client: ApolloClient,
   slug: string,
@@ -51,4 +55,13 @@ export async function readComparisonAlternatives(
     // The deployed API can lag behind the web. Keep the main comparison usable.
     return null;
   }
+}
+
+// A swap pairs a candidate with the column that stays; the comparison lines up registered features by name.
+export async function withFeaturesToCompare(
+  candidates: Promise<ComparisonAlternative[] | null>,
+  kept: Promise<{ features: unknown[] } | null>
+): Promise<ComparisonAlternative[] | null> {
+  const [list, column] = await Promise.all([candidates, kept]);
+  return list?.filter(candidate => Boolean(column?.features.length || candidate.features?.length)) ?? null;
 }

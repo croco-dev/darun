@@ -19,7 +19,6 @@ const nativeTouchProduct = {
   description: '<h2>Overview</h2><p>Native scrolling with product photos and features.</p>',
   logoUrl: '/images/default-product-icon.svg',
   featureComparison: [],
-  comparableAlternativeIds: [],
   tags: Array.from({ length: 8 }, (_, index) => ({
     __typename: 'Tag',
     id: `touch-tag-${index}`,
@@ -571,7 +570,7 @@ createServer((request, response) => {
           JSON.stringify({
             errors: [
               {
-                message: 'Cannot query field "comparableAlternativeIds" on type "Product".',
+                message: 'Cannot query field "features" on type "Product".',
                 extensions: { code: 'GRAPHQL_VALIDATION_FAILED' },
               },
             ],
@@ -585,23 +584,16 @@ createServer((request, response) => {
         return;
       }
       // Compare Fixture is picked for Linked Editor but shares no comparison criterion with it.
-      const alternatives: Record<string, { slugs: string[]; comparableIds: string[] }> = {
-        'linked-editor': {
-          slugs: ['linked-workspace', 'recent-fixture', 'compare-fixture'],
-          comparableIds: ['linked-workspace', 'home-recent'],
-        },
-        'linked-workspace': {
-          slugs: ['linked-editor', 'recent-fixture'],
-          comparableIds: ['linked-editor', 'home-recent'],
-        },
+      const alternatives: Record<string, string[]> = {
+        'linked-editor': ['linked-workspace', 'recent-fixture', 'compare-fixture'],
+        'linked-workspace': ['linked-editor', 'recent-fixture'],
       };
-      const { slugs, comparableIds } = alternatives[variables.slug] ?? { slugs: [], comparableIds: [] };
+      const slugs = alternatives[variables.slug] ?? [];
       response.end(
         JSON.stringify({
           data: {
             productBySlug: {
               ...linkedCompareProduct(variables.slug, variables.locale),
-              comparableAlternativeIds: comparableIds,
               alternativeDetails: slugs.map(slug => ({
                 __typename: 'ProductAlternative',
                 product: linkedCompareProduct(slug, variables.locale),
@@ -672,7 +664,7 @@ createServer((request, response) => {
           logoUrl: null,
           summary: '',
           tags: [],
-          publishedAt: number === '18' ? '2026-12-06T14:59:59.999Z' : '2026-12-06T15:00:00.000Z',
+          publishedAt: number === '18' ? '2026-11-30T14:59:59.999Z' : '2026-11-30T15:00:00.000Z',
         };
       });
       response.end(
@@ -903,14 +895,6 @@ createServer((request, response) => {
     const companyDelayed = variables?.slug === 'delayed-company' && readsCompany;
     if (companyDelayed) await companyRead.promise;
     if (variables?.slug === 'linked-editor') {
-      if (operationName === 'ComparableProductAlternativeIds') {
-        response.end(
-          JSON.stringify({
-            data: { productBySlug: { comparableAlternativeIds: ['linked-workspace', 'home-recent'] } },
-          })
-        );
-        return;
-      }
       const project = (slug: string, reason: string | null, difference: string | null) => ({
         __typename: 'ProductAlternative',
         product: linkedCompareProduct(slug, variables.locale),
@@ -922,7 +906,6 @@ createServer((request, response) => {
           data: {
             productBySlug: {
               ...linkedCompareProduct(variables.slug, variables.locale),
-              comparableAlternativeIds: ['linked-workspace', 'home-recent'],
               alternativeDetails: [
                 project(
                   'linked-workspace',

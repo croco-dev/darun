@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { ProductItem } from '../../uis';
+import { hasFeaturesToCompare } from '../../utils/compareProductHref';
 import { AlternativeDescription } from '../AlternativeDescription';
 import { CompareWithLink } from '../CompareButton/CompareWithLink';
 import { useAlternativeProductList } from './useAlternativeProductList';
@@ -16,6 +17,7 @@ type AlternativeProduct = NonNullable<
 type AlternativeProductListReturn = {
   slug: string;
   alternatives: AlternativeProduct[];
+  base?: { readonly features?: readonly unknown[] | null } | null;
   locale?: string;
 };
 
@@ -23,7 +25,7 @@ type AlternativeProductListProps = Parameters<typeof useAlternativeProductList>[
 
 export const AlternativeProductList = bind<AlternativeProductListProps, AlternativeProductListReturn>(
   useAlternativeProductList,
-  ({ slug, alternatives, locale = 'ko' }: AlternativeProductListReturn) => {
+  ({ slug, alternatives, base, locale = 'ko' }: AlternativeProductListReturn) => {
     const t = useTranslations('Alternative.list');
     if (alternatives.length === 0) {
       return null;
@@ -46,9 +48,11 @@ export const AlternativeProductList = bind<AlternativeProductListProps, Alternat
                   summary={alternative.summary}
                 />
               </Link>
-              <div className="shrink-0 self-start">
-                <CompareWithLink currentSlug={slug} target={alternative} />
-              </div>
+              {hasFeaturesToCompare(base, alternative) && (
+                <div className="shrink-0 self-start">
+                  <CompareWithLink currentSlug={slug} target={alternative} />
+                </div>
+              )}
             </div>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
           </div>

@@ -81,7 +81,12 @@ function ProductAlternatives({ slug }: ProductAlternativeSectionProps) {
     <ProductDetailSection id="alternatives" title={t('section.title')}>
       {migrationLink}
       <ProductSectionContent error={error} refetch={refetch}>
-        <ProductAlternativesContent slug={slug} locale={locale} alternatives={alternatives} />
+        <ProductAlternativesContent
+          slug={slug}
+          locale={locale}
+          alternatives={alternatives}
+          base={data?.productBySlug}
+        />
       </ProductSectionContent>
     </ProductDetailSection>
   );
@@ -91,6 +96,7 @@ function ProductAlternativesContent({
   slug,
   locale,
   alternatives,
+  base,
 }: ComponentProps<typeof AlternativeProductList.ViewComponent>) {
   const t = useTranslations('Alternative');
   const hasMore = alternatives.length > DETAIL_ALTERNATIVE_LIMIT;
@@ -100,6 +106,7 @@ function ProductAlternativesContent({
       <AlternativeProductList.ViewComponent
         slug={slug}
         alternatives={alternatives.slice(0, DETAIL_ALTERNATIVE_LIMIT)}
+        base={base}
         locale={locale}
       />
       {hasMore && (

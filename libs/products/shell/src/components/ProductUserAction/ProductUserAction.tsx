@@ -120,7 +120,10 @@ export const ProductUserAction = bind(
               {voteCount !== null ? (
                 voteCount.toLocaleString(locale)
               ) : voteCountLoading ? (
-                <span data-testid="upvote-count-loading" className="block h-3 w-4 animate-pulse rounded bg-muted" />
+                <span
+                  data-testid="upvote-count-loading"
+                  className="block h-3 w-4 animate-pulse rounded bg-muted motion-reduce:animate-none"
+                />
               ) : (
                 '—'
               )}

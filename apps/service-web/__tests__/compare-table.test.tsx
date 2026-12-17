@@ -32,9 +32,15 @@ type Column = {
   features: { id: string; name: string; summary: string | null }[];
 };
 type Alternatives = {
-  comparableAlternativeIds: string[];
   alternativeDetails: {
-    product: { id: string; name: string; slug: string; logoUrl?: string | null; summary?: string | null };
+    product: {
+      id: string;
+      name: string;
+      slug: string;
+      logoUrl?: string | null;
+      summary?: string | null;
+      features: { id: string }[];
+    };
   }[];
 };
 const featureComparison: { current: unknown } = { current: [] };
@@ -52,7 +58,7 @@ vi.mock('../app/getServerClient', () => ({
       if (name === 'ComparableProductAlternatives') {
         const candidates = alternatives[variables.slug];
         if (candidates instanceof Error) throw candidates;
-        return { data: { productBySlug: candidates ?? { comparableAlternativeIds: [], alternativeDetails: [] } } };
+        return { data: { productBySlug: candidates ?? { alternativeDetails: [] } } };
       }
       if (name === 'ProductFeaturesForComparison') {
         if (featureComparison.current instanceof Error) throw featureComparison.current;
@@ -140,16 +146,15 @@ it('compares registered features without a criterion and offers each column its 
   };
   columns[product2.slug] = { links: [], features: [] };
   alternatives[product1.slug] = {
-    comparableAlternativeIds: ['2', '3'],
     alternativeDetails: [
-      { product: { id: '2', name: 'Workshop', slug: 'workshop' } },
-      { product: { id: '3', name: 'Atelier', slug: 'atelier' } },
-      { product: { id: '5', name: 'Kiln', slug: 'kiln' } },
+      { product: { id: '2', name: 'Workshop', slug: 'workshop', features: [] } },
+      { product: { id: '3', name: 'Atelier', slug: 'atelier', features: [{ id: 'f3' }] } },
+      { product: { id: '5', name: 'Kiln', slug: 'kiln', features: [{ id: 'f5' }] } },
+      { product: { id: '6', name: 'Clay', slug: 'clay', features: [] } },
     ],
   };
   alternatives[product2.slug] = {
-    comparableAlternativeIds: ['4'],
-    alternativeDetails: [{ product: { id: '4', name: 'Foundry', slug: 'foundry' } }],
+    alternativeDetails: [{ product: { id: '4', name: 'Foundry', slug: 'foundry', features: [] } }],
   };
 
   // Column details stream behind Suspense, so wait for every boundary.
@@ -169,8 +174,9 @@ it('compares registered features without a criterion and offers each column its 
   expect(markup).toContain('href="/ko/compare/atelier/workshop"');
   expect(markup).toContain('href="/ko/compare/studio/foundry"');
   expect(markup).not.toContain('href="/ko/compare/workshop/workshop"');
-  // Every admin-picked alternative is offered; registered features give it rows even without a shared criterion.
+  // A pick is offered when it or the column that stays has registered features to line up.
   expect(markup).toContain('href="/ko/compare/kiln/workshop"');
+  expect(markup).not.toContain('href="/ko/compare/clay/workshop"');
 
   expect(markup).toMatch(/data-testid="compare-row-vote-count-1"[^>]*><span class="tabular-nums">2<\/span>/);
   expect(markup).toMatch(/data-testid="compare-row-vote-count-2"[^>]*><span class="tabular-nums font-bold">7<\/span>/);

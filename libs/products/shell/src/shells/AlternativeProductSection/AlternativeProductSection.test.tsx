@@ -196,6 +196,7 @@ it.each(['network', 'partial'])('keeps migration routes and cached data after a 
       data: {
         productBySlug: {
           id: 'docs',
+          features: [],
           alternativeDetails: [
             {
               product: { id: 'a', name: 'A', slug: 'a', logoUrl: '', summary: '', features: [] },

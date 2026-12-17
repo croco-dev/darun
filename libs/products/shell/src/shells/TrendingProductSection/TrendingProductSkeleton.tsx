@@ -16,7 +16,7 @@ export const TrendingProductSkeleton = () => {
         </div>
         <div className={productCardGridClassName}>
           {Array.from({ length: 4 }).map((_, i) => (
-            <ProductCardSkeleton key={String(i)} ranked />
+            <ProductCardSkeleton key={String(i)} ranked voteCount={false} />
           ))}
         </div>
       </div>

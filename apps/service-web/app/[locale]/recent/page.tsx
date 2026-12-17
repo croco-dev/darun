@@ -1,6 +1,7 @@
 import { Breadcrumb, ChevronRight, ContentArea, focusRingClassName, PageHeading } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
+import { captureException } from '@sentry/nextjs';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { redirect } from 'next/navigation';
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic';
 const archiveQueryFields = new Set(['recentProductsPage']);
 
 const releaseAvailabilityQuery = graphql(`
-  query RecentFeatureReleaseAvailability($locale: String!) {
+  query RecentFeatureReleasesOnRecentPage($locale: String!) {
     recentFeatureReleases(locale: $locale) {
       items {
         featureId
@@ -43,7 +44,10 @@ export default async function RecentPage({ params }: Props) {
     getClient({ static: true })
       .query({ query: releaseAvailabilityQuery, variables: { locale }, fetchPolicy: 'no-cache' })
       .then(({ data }) => data?.recentFeatureReleases.items.length)
-      .catch(() => undefined),
+      .catch((error: unknown) => {
+        captureException(error);
+        return undefined;
+      }),
     getClient({ static: true })
       .query({
         query: recentProductsForArchive,

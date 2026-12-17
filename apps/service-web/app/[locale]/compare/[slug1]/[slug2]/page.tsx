@@ -26,6 +26,7 @@ import {
 } from '../../../../../lib/compare/featureRows';
 import {
   readComparisonAlternatives,
+  withFeaturesToCompare,
   type ComparisonAlternative,
 } from '../../../../../lib/compare/readComparisonAlternatives';
 import { readComparisonColumn, type ComparisonColumn } from '../../../../../lib/compare/readComparisonColumn';
@@ -158,8 +159,14 @@ export default async function ComparePage({ params }: Props) {
   const firstColumn = readComparisonColumn(client, product1.slug, locale);
   const secondColumn = readComparisonColumn(client, product2.slug, locale);
   const bothColumns = Promise.all([firstColumn, secondColumn]);
-  const firstAlternatives = readComparisonAlternatives(client, product1.slug, locale);
-  const secondAlternatives = readComparisonAlternatives(client, product2.slug, locale);
+  const firstAlternatives = withFeaturesToCompare(
+    readComparisonAlternatives(client, product1.slug, locale),
+    secondColumn
+  );
+  const secondAlternatives = withFeaturesToCompare(
+    readComparisonAlternatives(client, product2.slug, locale),
+    firstColumn
+  );
   const [firstFeatures, secondFeatures] = await readComparisonFeatures(
     client,
     resolvedParams.slug1,

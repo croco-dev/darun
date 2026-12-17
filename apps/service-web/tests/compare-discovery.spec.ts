@@ -131,10 +131,11 @@ test.describe('Compare discovery journey', () => {
       page,
     }) => {
       await page.goto(`/ko/products/figma-e2e${suffix}`);
-      // Only Sketch shares a comparison criterion with Figma in the E2E seed; the other alternatives get no link.
-      const compare = page.getByRole('group', { name: groupName, exact: true }).getByTestId('compare-with-link');
-      await expect(compare).toHaveCount(1, { timeout: 15000 });
-      await expect(compare).toHaveAttribute('href', '/ko/compare/figma-e2e/sketch-e2e');
+      // Figma has registered features in the E2E seed, so each of its three alternatives offers a comparison.
+      const links = page.getByRole('group', { name: groupName, exact: true }).getByTestId('compare-with-link');
+      await expect(links).toHaveCount(3, { timeout: 15000 });
+      const compare = links.and(page.locator('[href="/ko/compare/figma-e2e/sketch-e2e"]'));
+      await expect(compare).toHaveCount(1);
       await compare.click();
       await page.waitForURL(/\/ko\/compare\/figma-e2e\/sketch-e2e$/, { timeout: 15000 });
       const columns = page.getByTestId('compare-column');
