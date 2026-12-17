@@ -577,6 +577,7 @@ type AdminScreenshotVisibleText {
 }
 
 type AdminSearchCandidate {
+  phrases: [String!]!
   productId: ID
   productName: String
   term: String!
@@ -1322,7 +1323,7 @@ type Mutation {
   saveFeatureRelease(expectedVersion: String, featureId: ID!, input: FeatureReleaseInput): Boolean!
   saveHomeGoalResource(input: HomeGoalResourceInput!): AdminHomeGoalResource!
   saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
-  saveSearchCandidate(productId: ID, term: String!): AdminSearchCandidate!
+  saveSearchCandidate(phrases: [String!], productId: ID, term: String!): AdminSearchCandidate!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
   saveWorkExample(input: WorkExampleInput!): AdminWorkExample!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!

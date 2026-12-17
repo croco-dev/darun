@@ -11,6 +11,9 @@ class AdminSearchCandidate {
   @Field(() => String)
   term: string;
 
+  @Field(() => [String])
+  phrases: string[];
+
   @Field(() => ID, { nullable: true })
   productId: string | null;
 
@@ -46,11 +49,24 @@ export class AdminSearchCandidatesResolver {
   @Mutation(() => AdminSearchCandidate, { name: 'saveSearchCandidate' })
   async save(
     @Arg('term', () => String) term: string,
-    @Arg('productId', () => ID, { nullable: true }) productId?: string | null
+    @Arg('productId', () => ID, { nullable: true }) productId?: string | null,
+    @Arg('phrases', () => [String], { nullable: true }) phrases?: string[] | null
   ): Promise<AdminSearchCandidate> {
     const key = searchCandidateKey(term);
     if (!key) throw badInput('검색어는 제어 문자 없이 1~200자로 입력해 주세요.');
-    const saved = await this.candidates.save(key, productId == null ? null : normalizeProductId(productId));
+    const originals = phrases ?? [term];
+    if (
+      !originals.length ||
+      originals.length > 10000 ||
+      originals.some(text => text.length > 800 || searchCandidateKey(text) !== key)
+    ) {
+      throw badInput('같은 검색어의 표기만 함께 저장할 수 있습니다.');
+    }
+    const saved = await this.candidates.save(
+      key,
+      productId == null ? null : normalizeProductId(productId),
+      Array.from(new Set(originals))
+    );
     if (!saved) throw badInput('공개 상품만 검색어 보강 후보로 연결할 수 있습니다. 상품과 공개 상태를 확인해 주세요.');
     return saved;
   }

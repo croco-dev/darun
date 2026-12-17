@@ -117,6 +117,16 @@ suite('반복된 0건 검색어 후보의 분류 저장과 GraphQL 범위', () =
     });
   });
 
+  it('같은 키의 표기를 다시 읽고 무관한 표현으로 덮어쓰지 않는다', async () => {
+    const query = 'mutation($phrases:[String!]!){ saveSearchCandidate(term:"팀위키", phrases:$phrases){term} }';
+    const phrases = ['팀 위키', '팀위키'];
+    await data(query, { phrases }, true);
+    expect((await execute(query, { phrases: ['달력'] }, true)).errors).toMatchObject([badInput]);
+    expect(await data('query { adminSearchCandidates { term phrases } }', {}, true)).toEqual({
+      adminSearchCandidates: [{ term: '팀위키', phrases }],
+    });
+  });
+
   it('중복 저장은 같은 키 한 행을 원자적으로 재분류한다', async () => {
     await save('위키', 'product-note');
     expect(await save('위키', 'product-wiki')).toEqual({

@@ -1,60 +1,52 @@
 import { searchCandidateKey } from '@darun/products-domain/search-candidate';
 
-export function dailySearchSql(from: string, through: string) {
-  return `SELECT concat('[', toJSONString(day), ',', toJSONString(phrase), ',', hits, ',', toString(searches), ']') AS daily
+export function repeatedSearchSql(from: string, through: string) {
+  const end = new Date(through);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return `SELECT concat('["${from}","${through}",', toJSONString(phrase), ',0,', toString(searches), ']') AS repeated
 FROM (
-  SELECT toString(toDate(toTimeZone(timestamp, 'Asia/Seoul'))) AS day,
-    JSONExtractString(properties, 'query') AS phrase,
-    JSONExtractRaw(properties, 'resultCount') AS hits,
-    count() AS searches
+  SELECT JSONExtractString(properties, 'query') AS phrase, count() AS searches
   FROM events
   WHERE event = 'search_performed' AND JSONExtractRaw(properties, 'resultCount') = '0'
     AND timestamp >= toDateTime('${from} 00:00:00', 'Asia/Seoul')
-    AND timestamp < toDateTime('${through} 00:00:00', 'Asia/Seoul') + INTERVAL 1 DAY
-  GROUP BY day, phrase, hits
-)
-ORDER BY day, phrase
+    AND timestamp < toDateTime('${end.toISOString().slice(0, 10)} 00:00:00', 'Asia/Seoul')
+  GROUP BY phrase
+  HAVING count() >= 2
+) AS totals
+ORDER BY searches DESC, phrase
 LIMIT 10001`;
 }
 
 export type SearchGroup = { term: string; total: number; phrases: Map<string, number> };
 
 export function aggregateSearches(input: string, from: string, through: string): SearchGroup[] {
+  if (!input.trim()) return [];
   const rows = input.trim().split(/\r?\n/);
   if (rows.length > 10000) throw new Error('조회 기간을 줄여 10,000행 이하로 가져와 주세요.');
   const groups = new Map<string, SearchGroup>();
-  const seen = new Set<string>();
   for (const [index, line] of rows.entries()) {
-    const invalid = new Error(`${index + 1}번째 행을 확인해 주세요. daily 열의 값만 붙여 넣어 주세요.`);
+    const invalid = new Error(`${index + 1}번째 행을 확인해 주세요. 선택한 기간의 repeated 열만 붙여 넣어 주세요.`);
     let row: unknown;
     try {
       row = JSON.parse(line);
     } catch {
       throw invalid;
     }
-    if (!Array.isArray(row) || row.length !== 4) throw invalid;
-    const [day, phrase, hits, count] = row as unknown[];
-    if (
-      typeof day !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
-      !Number.isFinite(Date.parse(day)) ||
-      new Date(day).toISOString().slice(0, 10) !== day ||
-      typeof phrase !== 'string'
-    )
-      throw invalid;
-    if (day < from || day > through || hits !== 0) continue;
+    if (!Array.isArray(row) || row.length !== 5) throw invalid;
+    const [start, end, phrase, hits, count] = row as unknown[];
+    if (start !== from || end !== through || typeof phrase !== 'string') throw invalid;
+    if (hits !== 0) continue;
     if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) throw invalid;
+    if (count === 1) continue;
     const term = searchCandidateKey(phrase);
-    if (!term) continue;
-    const identity = day + phrase;
-    if (seen.has(identity))
-      throw new Error(`${index + 1}번째 행의 날짜와 검색어가 중복됩니다. 집계 한 벌만 넣어 주세요.`);
-    seen.add(identity);
+    if (!term || phrase.length > 800) continue;
     const group = groups.get(term) ?? { term, total: 0, phrases: new Map<string, number>() };
+    if (group.phrases.has(phrase))
+      throw new Error(`${index + 1}번째 행의 검색어가 중복됩니다. 집계 한 벌만 넣어 주세요.`);
     group.total += count;
     if (!Number.isSafeInteger(group.total)) throw invalid;
-    group.phrases.set(phrase, (group.phrases.get(phrase) ?? 0) + count);
+    group.phrases.set(phrase, count);
     groups.set(term, group);
   }
-  return [...groups.values()].filter(group => group.total >= 2).sort((a, b) => b.total - a.total);
+  return [...groups.values()].sort((a, b) => b.total - a.total);
 }

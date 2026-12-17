@@ -13,6 +13,7 @@ export class PostgresqlSearchCandidates {
     return this.db
       .select({
         term: searchCandidates.term,
+        phrases: searchCandidates.phrases,
         productId: searchCandidates.productId,
         productName: products.name,
       })
@@ -21,7 +22,7 @@ export class PostgresqlSearchCandidates {
       .orderBy(asc(searchCandidates.term));
   }
 
-  save(term: string, productId: string | null) {
+  save(term: string, productId: string | null, phrases: string[]) {
     return this.db.transaction(async tx => {
       let productName: string | null = null;
       if (productId) {
@@ -35,9 +36,9 @@ export class PostgresqlSearchCandidates {
       }
       await tx
         .insert(searchCandidates)
-        .values({ term, productId })
-        .onConflictDoUpdate({ target: searchCandidates.term, set: { productId } });
-      return { term, productId, productName };
+        .values({ term, productId, phrases })
+        .onConflictDoUpdate({ target: searchCandidates.term, set: { productId, phrases } });
+      return { term, productId, productName, phrases };
     });
   }
 }

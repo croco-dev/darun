@@ -11,19 +11,21 @@ import { Button } from '@darun/ui';
 import { AdminField, AdminInput, AdminPanel } from '@darun/ui-admin';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useState } from 'react';
-import { aggregateSearches, dailySearchSql, type SearchGroup } from './aggregate';
+import { aggregateSearches, repeatedSearchSql, type SearchGroup } from './aggregate';
 
 gql`
   query ReadSearchCandidates {
     adminSearchCandidates {
       term
+      phrases
       productId
       productName
     }
   }
-  mutation SaveSearchCandidate($term: String!, $productId: ID) {
-    saveSearchCandidate(term: $term, productId: $productId) {
+  mutation SaveSearchCandidate($term: String!, $productId: ID, $phrases: [String!]!) {
+    saveSearchCandidate(term: $term, productId: $productId, phrases: $phrases) {
       term
+      phrases
       productId
       productName
     }
@@ -38,7 +40,7 @@ function ImportSearches({ onImport }: { onImport: (groups: SearchGroup[], period
   const valid = from && through && from <= through;
   return (
     <AdminPanel className="min-w-0 p-4">
-      <h2 className="mb-3 font-semibold">PostHog 일별 집계</h2>
+      <h2 className="mb-3 font-semibold">PostHog 기간별 집계</h2>
       <div className="flex flex-wrap gap-3">
         <AdminField label="시작일 (한국 시간)">
           <AdminInput type="date" value={from} onChange={e => setFrom(e.currentTarget.value)} />
@@ -58,10 +60,10 @@ function ImportSearches({ onImport }: { onImport: (groups: SearchGroup[], period
               rows={7}
               onFocus={e => e.currentTarget.select()}
               className="w-full rounded border p-2 font-mono text-xs"
-              value={dailySearchSql(from, through)}
+              value={repeatedSearchSql(from, through)}
             />
           </details>
-          <AdminField label="daily 열 붙여넣기">
+          <AdminField label="repeated 열 붙여넣기" help="결과가 없으면 비워 두세요.">
             <textarea
               className="w-full rounded border p-2 text-sm"
               rows={3}
@@ -70,7 +72,7 @@ function ImportSearches({ onImport }: { onImport: (groups: SearchGroup[], period
             />
           </AdminField>
           <p className="text-sm text-muted-foreground">
-            사용자 정보 없이 위 쿼리의 결과만 넣어 주세요. 집계는 이 화면에만 남고 저장한 분류만 관리자끼리 공유합니다.
+            사용자 정보 없이 위 쿼리의 결과만 넣어 주세요. 저장한 검색어와 분류는 관리자끼리 공유합니다.
           </p>
           {error && (
             <p role="alert" className="text-destructive">
@@ -82,7 +84,6 @@ function ImportSearches({ onImport }: { onImport: (groups: SearchGroup[], period
               type="button"
               variant="contained"
               color="primary"
-              disabled={!input.trim()}
               onClick={() => {
                 try {
                   onImport(aggregateSearches(input, from, through), `${from} ~ ${through}`);
@@ -102,7 +103,7 @@ function ImportSearches({ onImport }: { onImport: (groups: SearchGroup[], period
   );
 }
 
-function Classify({ term }: { term: string }) {
+function Classify({ term, phrases }: { term: string; phrases: string[] }) {
   const [value, setValue] = useState('');
   const [debounced] = useDebouncedValue(value.trim(), 250);
   const active = debounced && debounced === value.trim();
@@ -114,7 +115,7 @@ function Classify({ term }: { term: string }) {
     refetchQueries: [ReadSearchCandidatesDocument],
     awaitRefetchQueries: true,
   });
-  const classify = (productId: string | null) => void save({ variables: { term, productId } }).catch(() => {});
+  const classify = (productId: string | null) => void save({ variables: { term, productId, phrases } }).catch(() => {});
   return (
     <div className="mt-3 grid gap-3 border-t pt-3">
       <AdminField label="공개 서비스 대조">
@@ -213,14 +214,14 @@ export function SearchCandidates() {
         <>
           {report && (
             <p className="text-muted-foreground">
-              대소문자와 띄어쓰기만 다른 표현은 합산합니다. 제어 문자가 있거나 공백 제외 200자를 넘는 검색어는
-              제외합니다.
+              두 번 이상 검색한 표현끼리 대소문자와 띄어쓰기 차이를 합산합니다. 제어 문자가 있거나 공백 제외 200자 또는
+              원문 800자를 넘는 검색어는 제외합니다.
             </p>
           )}
           {!rows.length && (
             <p role="status">{report ? '기간 내 반복된 검색어가 없습니다.' : '저장한 후보가 없습니다.'}</p>
           )}
-          <ul className="divide-y rounded-xl border bg-background">
+          <ul className="divide-y divide-border rounded-xl border border-border bg-background empty:hidden">
             {rows.map(({ term, total, phrases }) => {
               const item = saved.get(term);
               return (
@@ -230,11 +231,11 @@ export function SearchCandidates() {
                       <h3 className="text-base font-semibold">
                         {term} {report && <span className="ml-2 tabular-nums text-muted-foreground">{total}회</span>}
                       </h3>
-                      {report && (
-                        <p className="mt-1 text-muted-foreground">
-                          {[...phrases].map(([text, count]) => `${text} ${count}회`).join(' · ')}
-                        </p>
-                      )}
+                      <p className="mt-1 text-muted-foreground">
+                        {report
+                          ? [...phrases].map(([text, count]) => `${text} ${count}회`).join(' · ')
+                          : item?.phrases.join(' · ')}
+                      </p>
                       <p className="mt-1">
                         {!item
                           ? '미분류'
@@ -252,7 +253,12 @@ export function SearchCandidates() {
                       {term === selected ? '닫기' : '대조 및 분류'}
                     </Button>
                   </div>
-                  {term === selected && <Classify term={term} />}
+                  {term === selected && (
+                    <Classify
+                      term={term}
+                      phrases={Array.from(new Set([...(item?.phrases ?? []), ...phrases.keys()]))}
+                    />
+                  )}
                 </li>
               );
             })}
