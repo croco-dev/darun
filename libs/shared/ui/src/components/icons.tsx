@@ -27,6 +27,7 @@ export {
   Heart,
   Home,
   ImageOff,
+  ImageUp,
   Info,
   Layers,
   Link2,

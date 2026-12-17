@@ -7,7 +7,14 @@ export function ListPagination({ previousHref, nextHref, page, previousIsFirst }
   return (
     <nav aria-label="결과 페이지" className="flex items-center justify-center gap-2 pt-2">
       {previousHref !== null ? (
-        <Button as={Link} href={previousHref} variant="shadow" color="secondary" size="md" className="min-h-11">
+        <Button
+          as={Link}
+          href={previousHref}
+          variant="shadow"
+          color="secondary"
+          size="md"
+          className="min-h-11 min-w-24"
+        >
           <ChevronLeft size={16} aria-hidden="true" />
           <span className="whitespace-nowrap">{page === null && previousIsFirst ? '처음으로' : '이전'}</span>
         </Button>
@@ -23,7 +30,7 @@ export function ListPagination({ previousHref, nextHref, page, previousIsFirst }
         </span>
       )}
       {nextHref !== null ? (
-        <Button as={Link} href={nextHref} variant="shadow" color="secondary" size="md" className="min-h-11">
+        <Button as={Link} href={nextHref} variant="shadow" color="secondary" size="md" className="min-h-11 min-w-24">
           <span className="whitespace-nowrap">다음</span>
           <ChevronRight size={16} aria-hidden="true" />
         </Button>
