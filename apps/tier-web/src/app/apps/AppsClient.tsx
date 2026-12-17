@@ -303,7 +303,7 @@ export default function AppsClient({
           />
         </div>
 
-        <nav aria-label="티어" className="-mx-1 flex flex-wrap gap-1">
+        <nav aria-label="티어" className="-mx-1 flex gap-1 overflow-x-auto">
           {TIER_FILTERS.map(filter => {
             const isActive = filter === tier;
             return (
@@ -312,7 +312,7 @@ export default function AppsClient({
                 href={buildAppsHref(requestedTerm, filter)}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'inline-flex min-h-10 items-center rounded-lg px-3 text-sm transition-colors motion-reduce:transition-none',
+                  'inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-2.5 text-sm transition-colors motion-reduce:transition-none sm:px-3',
                   focusRingClassName,
                   isActive ? 'bg-muted font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
                 )}
@@ -365,7 +365,7 @@ export default function AppsClient({
             titleAs="p"
             description={
               requestedTerm
-                ? `이름이나 설명에 ‘${requestedTerm}’ 검색어가 들어간 앱이 없습니다.`
+                ? `${tier === undefined ? '' : `「${getTierLabel(tier)}」에서 `}이름이나 설명에 ‘${requestedTerm}’ 검색어가 들어간 앱이 없습니다.`
                 : '이 분류에 들어간 앱이 아직 없습니다.'
             }
             className="rounded-2xl bg-muted"
