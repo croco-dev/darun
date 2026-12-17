@@ -1,0 +1,43 @@
+import { Drizzle, DrizzleToken } from '@darun/provider-database';
+import { and, asc, eq } from 'drizzle-orm';
+import { Inject, Service } from 'typedi';
+import { products } from '../../../../libs/products/datasource/src/entities/ProductSchema';
+import { publicProduct } from '../../../../libs/products/datasource/src/repositories/publicProduct';
+import { searchCandidates } from './SearchCandidatesSchema';
+
+@Service()
+export class PostgresqlSearchCandidates {
+  constructor(@Inject(DrizzleToken) private readonly db: Drizzle) {}
+
+  list() {
+    return this.db
+      .select({
+        term: searchCandidates.term,
+        productId: searchCandidates.productId,
+        productName: products.name,
+      })
+      .from(searchCandidates)
+      .leftJoin(products, eq(searchCandidates.productId, products.id))
+      .orderBy(asc(searchCandidates.term));
+  }
+
+  save(term: string, productId: string | null) {
+    return this.db.transaction(async tx => {
+      let productName: string | null = null;
+      if (productId) {
+        const [linked] = await tx
+          .select({ name: products.name })
+          .from(products)
+          .where(and(eq(products.id, productId), publicProduct))
+          .for('share');
+        if (!linked) return null;
+        productName = linked.name;
+      }
+      await tx
+        .insert(searchCandidates)
+        .values({ term, productId })
+        .onConflictDoUpdate({ target: searchCandidates.term, set: { productId } });
+      return { term, productId, productName };
+    });
+  }
+}

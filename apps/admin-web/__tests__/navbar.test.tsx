@@ -83,6 +83,7 @@ describe('Navbar Component', () => {
     for (const [label, href] of [
       ['검토 목록', '/product-reviews'],
       ['카테고리', '/categories'],
+      ['검색 결과 0건', '/search-candidates'],
       ['검색 동의어', '/settings/search-synonyms'],
       ['태그 사전', '/settings/product-tags'],
     ]) {

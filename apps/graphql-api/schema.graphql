@@ -576,6 +576,12 @@ type AdminScreenshotVisibleText {
   writingExamples: [ScreenshotWritingExample!]!
 }
 
+type AdminSearchCandidate {
+  productId: ID
+  productName: String
+  term: String!
+}
+
 type AdminSearchSynonymDictionary {
   groups: [AdminSearchSynonymGroup!]!
   revision: Int!
@@ -1316,6 +1322,7 @@ type Mutation {
   saveFeatureRelease(expectedVersion: String, featureId: ID!, input: FeatureReleaseInput): Boolean!
   saveHomeGoalResource(input: HomeGoalResourceInput!): AdminHomeGoalResource!
   saveScreenshotComparison(draft: ScreenshotComparisonDraftInput!): ID!
+  saveSearchCandidate(productId: ID, term: String!): AdminSearchCandidate!
   saveVisualGuide(draft: VisualGuideDraftInput!, publish: Boolean!): Int!
   saveWorkExample(input: WorkExampleInput!): AdminWorkExample!
   setAdminProductVisibility(input: SetAdminProductVisibilityInput!): AdminProductVisibility!
@@ -1881,6 +1888,7 @@ type Query {
   adminScreenshotComparisonEditor(productId: ID!): AdminScreenshotComparisonEditor!
   adminScreenshotComparisonReferences(screenshotId: ID!): [String!]!
   adminScreenshotVisibleText(id: ID!, productId: ID!): AdminScreenshotVisibleText!
+  adminSearchCandidates: [AdminSearchCandidate!]!
   adminSearchSynonymDictionary: AdminSearchSynonymDictionary!
   adminSearchSynonymPreview(draft: SaveAdminSearchSynonymGroupInput!, queries: [String!]!): AdminSearchSynonymPreview!
   adminVisualGuide(slug: String!): AdminVisualGuide
