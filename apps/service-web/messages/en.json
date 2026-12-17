@@ -483,7 +483,34 @@
       "featuredProducts": "Services featured in this article"
     }
   },
+  "Shortlist": {
+    "title": "Team shortlist",
+    "start": "Start with {first} and {second}. Send the contributor link to teammates so they can add services and explain why they’re worth considering.",
+    "create": "Create shared list",
+    "createError": "Could not create the list. Check that both services are public. Each network can create up to 10 lists per hour.",
+    "view": "View only",
+    "edit": "Can add services",
+    "copyRead": "Copy view-only link",
+    "copyAdd": "Copy contributor link",
+    "copied": "Link copied.",
+    "copyError": "Could not copy the link. Copy the address below instead.",
+    "notice": "Anyone with a link can read the list and reasons. Only send the contributor link to teammates who should be able to add services.",
+    "pick": "Select two services to compare.",
+    "compare": "Compare selected services (opens in a new tab)",
+    "empty": "No public services on this list.",
+    "add": "Add service",
+    "product": "Service page URL on Darun",
+    "reason": "Why consider it? (one line, up to 160 characters)",
+    "added": "Service added.",
+    "duplicate": "Already on the list. The original reason was kept.",
+    "addError": "Could not add this service. Check the public service URL and reason. A list can hold up to 12 services.",
+    "invalid": "List not found. Check your link.",
+    "refresh": "Refresh list",
+    "loading": "Loading list…",
+    "error": "Could not load this list."
+  },
   "Compare": {
+    "shortlist": "Collect options with your team",
     "title": "{name1} vs {name2} Comparison",
     "breadcrumb": {
       "home": "Home",

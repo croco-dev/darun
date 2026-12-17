@@ -160,6 +160,7 @@ jobs:
             -c 'CREATE DATABASE darun_visual_guides' \
             -c 'CREATE DATABASE darun_work_examples' \
             -c 'CREATE DATABASE darun_home_goal_resources' \
+            -c 'CREATE DATABASE darun_shortlists' \
             -c 'CREATE DATABASE darun_search_candidates' \
             -c 'CREATE DATABASE darun_admin_list_search' \
             -c 'CREATE DATABASE darun_description_integrity' \
@@ -202,6 +203,11 @@ jobs:
           WORK_EXAMPLES_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_work_examples
           REQUIRED_POSTGRES_GROUP: work-examples
         run: pnpm --filter graphql-api exec vitest run __tests__/workExamples.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
+      - name: Verify shared shortlist permissions and concurrent additions
+        env:
+          SHORTLIST_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_shortlists
+          REQUIRED_POSTGRES_GROUP: shortlists
+        run: pnpm --filter graphql-api exec vitest run __tests__/shortlists.pg.test.ts --reporter=default --reporter="$GITHUB_WORKSPACE/apps/graphql-api/scripts/required-postgres-reporter.ts"
       - name: Verify search candidate classification and administrator access
         env:
           SEARCH_CANDIDATES_TEST_DATABASE_URL: postgresql://sync:sync@127.0.0.1:55437/darun_search_candidates

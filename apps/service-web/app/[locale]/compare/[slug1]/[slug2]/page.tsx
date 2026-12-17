@@ -256,6 +256,12 @@ export default async function ComparePage({ params }: Props) {
             title={t('heading')}
           />
 
+          <a
+            className={cn('w-fit py-2 text-sm font-semibold underline underline-offset-4', focusRingClassName)}
+            href={`/shortlist/${locale}?${new URLSearchParams({ first: product1.slug, second: product2.slug })}`}
+          >
+            {t('shortlist')}
+          </a>
           <table
             role="table"
             aria-label={t('tableLabel', { title: compareTitle })}

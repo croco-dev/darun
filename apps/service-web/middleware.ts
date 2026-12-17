@@ -39,6 +39,7 @@ function routeHtml(request: NextRequest, isHeadOrGet: boolean) {
 export default function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const isHeadOrGet = request.method === 'GET' || request.method === 'HEAD';
+  if (/^\/shortlist\/(ko|en)\/?$/.test(pathname)) return NextResponse.next();
 
   // 1. Check for explicit .md sibling requests
   if (isHeadOrGet && pathname.endsWith('.md')) {

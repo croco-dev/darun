@@ -57,6 +57,7 @@ import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
 import { MagazineQuestionsResolver } from './graphql/MagazineQuestions.resolver';
 import { ProductFileFormatsResolver } from './graphql/ProductFileFormats.resolver';
 import { ScreenshotComparisonsResolver } from './graphql/ScreenshotComparisons.resolver';
+import { ShortlistsResolver } from './graphql/Shortlists.resolver';
 import { VisualGuidesResolver } from './graphql/VisualGuides.resolver';
 import { WorkExamplesResolver } from './graphql/WorkExamples.resolver';
 
@@ -87,6 +88,7 @@ export const resolvers: NonEmptyArray<Function> = [
   CategoryQueryResolver,
   ProductQueryResolver,
   ProductFileFormatsResolver,
+  ShortlistsResolver,
   ScreenshotFieldResolver,
   VisualFlowQueryResolver,
   ProductFeatureComparisonResolver,

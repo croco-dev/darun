@@ -342,6 +342,9 @@ function redactSensitiveArguments(
         node.name.value === 'draft' &&
         (fieldName === 'saveAdminSearchSynonymGroup' || fieldName === 'adminSearchSynonymPreview');
       const privateSearchText =
+        (fieldName === 'shortlist' && node.name.value === 'shareToken') ||
+        (fieldName === 'addShortlistItem' && ['shareToken', 'shortlistReason', 'slug'].includes(node.name.value)) ||
+        (fieldName === 'createShortlist' && node.name.value === 'slugs') ||
         (fieldName === 'searchProducts' &&
           node.name.value === 'query' &&
           getOperationAST(document, operationName)?.name?.value === 'SearchCandidateProducts') ||

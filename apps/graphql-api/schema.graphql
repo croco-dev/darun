@@ -1264,6 +1264,7 @@ type Mutation {
   addCompanionProduct(input: AddCompanionProductInput!): Boolean!
   addProductLink(input: AddProductLinkInput!, slug: String!): AddProductLinkPayload!
   addProductScreenshot(input: AddProductScreenshotInput!, slug: String!): AddProductScreenshotPayload!
+  addShortlistItem(shareToken: String!, shortlistReason: String!, slug: String!): Boolean!
   adminCreateCategory(input: AdminCreateCategoryInput!): Category!
   adminCreateComparisonCriterion(input: ComparisonCriterionTextInput!): ComparisonCriterion!
   adminRenameCategory(input: AdminRenameCategoryInput!): Category!
@@ -1278,6 +1279,7 @@ type Mutation {
   createProduct(input: CreateProductInput!): CreateProductPayload!
   createProductFeature(input: CreateProductFeatureInput!): CreateProductFeaturePayload!
   createProductFlow(input: CreateProductFlowInput!): CreateProductFlowPayload!
+  createShortlist(slugs: [String!]!): String!
   deleteAdminSearchSynonymGroup(expectedVersion: Int!, id: ID!): AdminSearchSynonymDictionary!
   deleteProductFlow(input: DeleteProductFlowInput!): DeleteProductFlowPayload!
   deleteProductScreenshot(id: String!): DeleteProductScreenshotPayload!
@@ -1995,6 +1997,7 @@ type Query {
   searchCompanies(first: Int, query: String!): [Company!]!
   searchMagazineTitles(query: String!): [Magazine!]!
   searchProducts(locale: String! = "ko", query: String!): [Product!]!
+  shortlist(locale: String! = "ko", shareToken: String!): Shortlist
   tempAllMagazines(page: Int!): MagazinePagination!
   tempMagazineBySlug(slug: String!): Magazine
   tempProductBySlug(locale: String! = "ko", slug: String!): Product
@@ -2311,6 +2314,18 @@ input SetVisualSaveInput {
 
 type SetVisualSavePayload {
   saved: Boolean!
+}
+
+type Shortlist {
+  canAdd: Boolean!
+  items: [ShortlistItem!]!
+  viewToken: String!
+}
+
+type ShortlistItem {
+  name: String!
+  reason: String
+  slug: String!
 }
 
 input SignImageUploadInput {

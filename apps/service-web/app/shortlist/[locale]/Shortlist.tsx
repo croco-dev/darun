@@ -1,0 +1,296 @@
+'use client';
+
+import { ApolloClient, ApolloLink, gql, HttpLink, InMemoryCache } from '@apollo/client';
+import { ApolloProvider, useMutation, useQuery } from '@apollo/client/react';
+import { compareProductHref } from '@darun/products-shell';
+import { Button } from '@darun/ui';
+import { createTimeoutLink } from '@darun/utils-apollo-client/client';
+import { useLocale, useTranslations } from 'next-intl';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { PUBLIC_ORIGIN } from '../../../lib/seo/url';
+
+const create = gql`
+  mutation CreateShortlist($slugs: [String!]!) {
+    createShortlist(slugs: $slugs)
+  }
+`;
+const read = gql`
+  query TeamShortlist($shareToken: String!, $locale: String!) {
+    shortlist(shareToken: $shareToken, locale: $locale) {
+      canAdd
+      viewToken
+      items {
+        slug
+        name
+        reason
+      }
+    }
+  }
+`;
+const add = gql`
+  mutation AddShortlistItem($shareToken: String!, $slug: String!, $shortlistReason: String!) {
+    addShortlistItem(shareToken: $shareToken, slug: $slug, shortlistReason: $shortlistReason)
+  }
+`;
+type List = { canAdd: boolean; viewToken: string; items: { slug: string; name: string; reason: string | null }[] };
+
+function subscribe(onChange: () => void) {
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
+}
+
+export function Shortlist({ first, second }: { first?: string; second?: string }) {
+  const [client] = useState(
+    () =>
+      new ApolloClient({
+        cache: new InMemoryCache(),
+        link: ApolloLink.from([
+          createTimeoutLink(),
+          new HttpLink({
+            uri: process.env['NEXT_PUBLIC_GRAPHQL_URL'] ?? 'http://localhost:4000/graphql',
+            credentials: 'omit',
+          }),
+        ]),
+      })
+  );
+  const token = useSyncExternalStore(
+    subscribe,
+    () => window.location.hash.slice(1),
+    () => null
+  );
+  const t = useTranslations('Shortlist');
+  return (
+    <ApolloProvider client={client}>
+      {token === null ? (
+        <p role="status">{t('loading')}</p>
+      ) : token ? (
+        <TeamList key={token} token={token} />
+      ) : typeof first === 'string' && typeof second === 'string' ? (
+        <CreateList first={first} second={second} />
+      ) : (
+        <p role="alert">{t('invalid')}</p>
+      )}
+    </ApolloProvider>
+  );
+}
+
+function CreateList({ first, second }: { first: string; second: string }) {
+  const t = useTranslations('Shortlist');
+  const [start, { loading, error }] = useMutation<{ createShortlist: string }>(create, { fetchPolicy: 'no-cache' });
+  return (
+    <>
+      <p>{t('start', { first, second })}</p>
+      <Button
+        disabled={loading}
+        onClick={async () => {
+          const result = await start({ variables: { slugs: [first, second] } }).catch(() => null);
+          if (result?.data) window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
+        }}
+      >
+        {t('create')}
+      </Button>
+      {error && <p role="alert">{t('createError')}</p>}
+    </>
+  );
+}
+
+function ShareLinks({ list, token }: { list: List; token: string }) {
+  const t = useTranslations('Shortlist');
+  const [notice, setNotice] = useState<string>();
+  async function copy(key: string) {
+    const url = `${window.location.origin}${window.location.pathname}#${key}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice('copied');
+    } catch {
+      setNotice(url);
+    }
+  }
+  return (
+    <section className="space-y-3 rounded-xl bg-muted p-4">
+      <h2 className="font-semibold">{t(list.canAdd ? 'edit' : 'view')}</h2>
+      {list.canAdd && <p className="text-sm text-muted-foreground">{t('notice')}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button color="secondary" onClick={() => copy(list.viewToken)}>
+          {t('copyRead')}
+        </Button>
+        {list.canAdd && (
+          <Button color="secondary" onClick={() => copy(token)}>
+            {t('copyAdd')}
+          </Button>
+        )}
+      </div>
+      {notice && (
+        <p role="status" className="text-sm">
+          {notice === 'copied' ? (
+            t('copied')
+          ) : (
+            <>
+              {t('copyError')}
+              <input
+                className="block w-full"
+                readOnly
+                value={notice}
+                onFocus={event => event.target.select()}
+                aria-label={t('copyError')}
+              />
+            </>
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function TeamList({ token }: { token: string }) {
+  const t = useTranslations('Shortlist');
+  const locale = useLocale();
+  const [selection, setSelection] = useState<string[]>([]);
+  const { data, loading, error, refetch } = useQuery<{ shortlist: List | null }>(read, {
+    variables: { shareToken: token, locale },
+    fetchPolicy: 'no-cache',
+  });
+  const refresh = () => refetch().catch(() => undefined);
+  useEffect(() => {
+    const update = () => {
+      void refetch().catch(() => undefined);
+    };
+    window.addEventListener('focus', update);
+    window.addEventListener('pageshow', update);
+    return () => {
+      window.removeEventListener('focus', update);
+      window.removeEventListener('pageshow', update);
+    };
+  }, [refetch]);
+  const list = data?.shortlist;
+  const selected = selection.filter(slug => list?.items.some(item => item.slug === slug));
+  return (
+    <>
+      {loading ? (
+        <p role="status">{t('loading')}</p>
+      ) : error ? (
+        <p role="alert">{t('error')}</p>
+      ) : !list ? (
+        <p role="alert">{t('invalid')}</p>
+      ) : (
+        <>
+          <ShareLinks list={list} token={token} />
+          <fieldset className="space-y-2">
+            <legend className="mb-3 font-semibold">{t(list.items.length ? 'pick' : 'empty')}</legend>
+            {list.items.map(item => {
+              const checked = selected.includes(item.slug);
+              return (
+                <label
+                  key={item.slug}
+                  className="flex items-start gap-3 rounded-xl border border-border p-4 has-checked:border-foreground has-disabled:opacity-60"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-1 size-4 shrink-0"
+                    aria-label={item.name}
+                    checked={checked}
+                    disabled={!checked && selected.length === 2}
+                    onChange={() =>
+                      setSelection(checked ? selected.filter(slug => slug !== item.slug) : [...selected, item.slug])
+                    }
+                  />
+                  <span>
+                    <strong>{item.name}</strong>
+                    {item.reason && <span className="mt-1 block text-sm text-muted-foreground">{item.reason}</span>}
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+          {selected.length === 2 && (
+            <a
+              className="rounded-lg bg-foreground p-3 text-center font-semibold text-background"
+              href={compareProductHref(locale, selected[0], selected[1])}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('compare')}
+            </a>
+          )}
+        </>
+      )}
+      <button
+        type="button"
+        className="w-fit py-2 text-sm underline underline-offset-4"
+        disabled={loading}
+        onClick={refresh}
+      >
+        {t('refresh')}
+      </button>
+      {list?.canAdd && <AddItem token={token} refresh={refresh} disabled={loading || Boolean(error)} />}
+    </>
+  );
+}
+
+function productSlug(value: string) {
+  const url = URL.parse(value.trim());
+  if (!url || ![location.origin, PUBLIC_ORIGIN, 'https://darun.io'].includes(url.origin)) return null;
+  return /^\/(?:ko|en)\/products\/([a-z0-9-]+)\/?$/.exec(url.pathname)?.[1];
+}
+
+function AddItem({ token, refresh, disabled }: { token: string; refresh: () => Promise<unknown>; disabled: boolean }) {
+  const t = useTranslations('Shortlist');
+  const [submit, { loading }] = useMutation<{ addShortlistItem: boolean }>(add, { fetchPolicy: 'no-cache' });
+  const locale = useLocale();
+  const [address, setAddress] = useState('');
+  const [reason, setReason] = useState('');
+  const [status, setStatus] = useState<'added' | 'duplicate' | 'addError'>();
+  const input = 'mt-2 block min-h-11 w-full rounded-lg border border-border bg-background px-3 text-base';
+  return (
+    <form
+      className="space-y-4 border-t border-border pt-5"
+      onSubmit={async event => {
+        event.preventDefault();
+        const slug = productSlug(address);
+        if (!slug || !reason.trim() || Array.from(reason.trim()).length > 160) {
+          setStatus('addError');
+          return;
+        }
+        setStatus(undefined);
+        const result = await submit({ variables: { shareToken: token, slug, shortlistReason: reason } }).catch(
+          () => null
+        );
+        if (!result?.data) {
+          setStatus('addError');
+          return;
+        }
+        setStatus(result.data.addShortlistItem ? 'added' : 'duplicate');
+        setAddress('');
+        setReason('');
+        await refresh();
+      }}
+    >
+      <label className="block text-sm">
+        {t('product')}
+        <input
+          className={input}
+          type="url"
+          placeholder={`${PUBLIC_ORIGIN}/${locale}/products/figma`}
+          required
+          value={address}
+          disabled={loading}
+          onChange={event => setAddress(event.target.value)}
+        />
+      </label>
+      <label className="block text-sm">
+        {t('reason')}
+        <input
+          className={input}
+          required
+          value={reason}
+          disabled={loading}
+          onChange={event => setReason(event.target.value)}
+        />
+      </label>
+      <Button type="submit" disabled={loading || disabled}>
+        {t('add')}
+      </Button>
+      {status && <p role="status">{t(status)}</p>}
+    </form>
+  );
+}
