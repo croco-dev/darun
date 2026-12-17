@@ -242,7 +242,9 @@ export function EditManualAlternativeDescription({ slug, alternative, onClose }:
                   checked={englishConfirmed}
                   onChange={event => setEnglishConfirmed(event.target.checked)}
                 />
-                변경한 이전 정보와 영어 내용이 일치하는지 확인했습니다. 확인하지 못했다면 영어 세 항목을 비워 주세요.
+                <span>
+                  변경한 이전 정보와 영어 내용이 일치하는지 확인했습니다. 확인하지 못했다면 영어 세 항목을 비워 주세요.
+                </span>
               </label>
             )}
           </fieldset>
