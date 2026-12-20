@@ -3,7 +3,12 @@ import { resolve } from 'node:path';
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['native-touch-scroll.spec.ts', 'product-section-retry.spec.ts', 'compare-table.spec.ts'],
+  testMatch: [
+    'native-touch-scroll.spec.ts',
+    'product-section-retry.spec.ts',
+    'compare-table.spec.ts',
+    'discontinuation-notice.spec.ts',
+  ],
   forbidOnly: !!process.env.CI,
   workers: 1,
   reporter: [['list']],

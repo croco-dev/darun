@@ -160,6 +160,16 @@
     "nextPage": "Next page",
     "browseRanking": "View popular ranking"
   },
+  "DiscontinuationNotice": {
+    "label": "Service discontinuation notice",
+    "title": "{name} discontinuation notice",
+    "description": "Read the official notice for this service. Its end date is {date}.",
+    "endedOn": "Ended on",
+    "officialNotice": "Official discontinuation notice",
+    "successor": "Official successor",
+    "unconfirmed": "No official successor has been confirmed.",
+    "alternatives": "Other alternatives"
+  },
   "Search": {
     "official": {
       "title": "Find a service by its official URL",
@@ -188,6 +198,8 @@
     },
     "list": {
       "resultCount": "{count, plural, one {# service found} other {# services found}}",
+      "discontinuationNotices": "Discontinuation notices",
+      "discontinuationError": "Could not load discontinuation notices.",
       "screenView": "Show screenshots",
       "noCoverScreenshot": "No cover screenshot",
       "matchField": {

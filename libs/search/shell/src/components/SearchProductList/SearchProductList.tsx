@@ -11,14 +11,20 @@ import {
 } from '@darun/provider-graphql';
 import { Button, canOptimizeImage, cn, focusRingClassName, Search } from '@darun/ui';
 import { Link } from '@darun/utils-router';
-import { bind } from '@darun/utils-structure-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { Suspense, useRef, useState, type MouseEvent } from 'react';
+import { Component, Suspense, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
+import { SearchResultFailure } from '../SearchResultFailure';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
 import { OfficialUrlSearch } from './OfficialUrlSearch';
-import { SearchProduct, useSearchProductList, useSearchProductListQuery } from './useSearchProductList';
+import {
+  type SearchProduct,
+  type SearchResultRef,
+  useSearchDiscontinuationNotices,
+  useSearchProductList,
+  useSearchProductListQuery,
+} from './useSearchProductList';
 
 const POPULAR_QUERIES: Record<string, string[]> = {
   ko: ['프로덕트헌트', '노션', '피그마'],
@@ -71,33 +77,114 @@ gql`
   }
 `;
 
-type SearchProductListViewProps = {
-  products: SearchProduct[];
-  query: string;
-};
-
 export function SearchProductList({ query }: { query: string }) {
   const locale = useLocale();
-  return <SearchProductRequest key={JSON.stringify([locale, query])} query={query} locale={locale} />;
+  return <SearchProductMatches key={JSON.stringify([locale, query])} query={query} locale={locale} />;
 }
 
-function SearchProductRequest({ query, locale }: { query: string; locale: string }) {
+type EmptyProductSearchState = 'loading' | 'hidden' | 'no-matches';
+
+function SearchProductMatches({ query, locale }: { query: string; locale: string }) {
+  const t = useTranslations('Search');
+  const { data, loading, error, refetch } = useSearchDiscontinuationNotices(query.trim());
+  const notices = !loading && !error ? data?.searchProductDiscontinuationNotices : undefined;
+  const emptyState = loading ? 'loading' : error || notices?.length ? 'hidden' : 'no-matches';
+
+  return (
+    <div className="flex flex-col gap-6">
+      {!!notices?.length && (
+        <section
+          aria-labelledby="search-discontinuation-notices"
+          className="flex flex-col gap-2 rounded-xl border border-border p-4"
+        >
+          <h2 id="search-discontinuation-notices" className="text-sm font-semibold text-muted-foreground">
+            {t('list.discontinuationNotices')}
+          </h2>
+          <ul className="space-y-2">
+            {notices.map(notice => (
+              <li key={notice.slug}>
+                <Link
+                  className="font-semibold text-primary underline underline-offset-4 [overflow-wrap:anywhere]"
+                  href={`/${locale}/products/${encodeURIComponent(notice.slug)}?from=search`}
+                >
+                  {notice.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!loading && error && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-muted-foreground">
+            {t('list.discontinuationError')}
+          </p>
+          <Button type="button" size="sm" variant="text" onClick={() => void refetch().catch(() => {})}>
+            {t('list.empty.retry')}
+          </Button>
+        </div>
+      )}
+      <ProductBoundary>
+        <SearchProductRequest query={query} locale={locale} emptyState={emptyState} />
+      </ProductBoundary>
+    </div>
+  );
+}
+
+class ProductBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <SearchResultFailure retry={() => this.setState({ failed: false })} />
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+function SearchProductRequest({
+  query,
+  locale,
+  emptyState,
+}: {
+  query: string;
+  locale: string;
+  emptyState: EmptyProductSearchState;
+}) {
   // Keep the request mounted while Suspense is showing the skeleton so leaving the page releases it.
   const result = useSearchProductListQuery(query, locale);
   return (
     <Suspense fallback={<SearchProductListSkeleton />}>
-      <SearchProductListContent query={query} result={result} />
+      <SearchProductListContent query={query} result={result} emptyState={emptyState} />
     </Suspense>
   );
 }
 
-const SearchProductListContent = bind(useSearchProductList, ({ products, query }: SearchProductListViewProps) => {
+function SearchProductListContent({
+  query,
+  result,
+  emptyState,
+}: {
+  query: string;
+  result: SearchResultRef;
+  emptyState: EmptyProductSearchState;
+}) {
+  const products = useSearchProductList(query, result);
+  if (products.length) return <PublishedSearchResults products={products} query={query.trim()} />;
+  if (emptyState === 'loading') return <SearchProductListSkeleton />;
+  if (emptyState === 'no-matches') return <EmptySearchResults query={query.trim()} />;
+  return null;
+}
+
+function PublishedSearchResults({ products, query }: { products: SearchProduct[]; query: string }) {
   const t = useTranslations('Search');
   const locale = useLocale();
 
   const [showScreens, setShowScreens] = useState(false);
 
-  if (products.length === 0) return <EmptySearchResults key={query} query={query} />;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -155,7 +242,7 @@ const SearchProductListContent = bind(useSearchProductList, ({ products, query }
       </div>
     </div>
   );
-});
+}
 
 function EmptySearchResults({ query }: { query: string }) {
   const t = useTranslations('Search');

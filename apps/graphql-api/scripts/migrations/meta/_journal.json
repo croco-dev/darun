@@ -568,6 +568,13 @@
       "when": 1797760745797,
       "tag": "0080_magazine_usage_record",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1797775028061,
+      "tag": "0081_product_discontinuation_notices",
+      "breakpoints": true
     }
   ]
 }

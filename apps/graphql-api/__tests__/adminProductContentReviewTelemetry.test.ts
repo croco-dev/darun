@@ -49,6 +49,7 @@ import { AdminSearchCandidatesResolver } from '../src/app/graphql/AdminSearchCan
 import { AdminSearchSynonymsResolver } from '../src/app/graphql/AdminSearchSynonyms.resolver';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
 import { MagazineQuestionsResolver } from '../src/app/graphql/MagazineQuestions.resolver';
+import { ProductDiscontinuationNoticeResolver } from '../src/app/graphql/ProductDiscontinuationNotice.resolver';
 import { VisualGuidesResolver } from '../src/app/graphql/VisualGuides.resolver';
 import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 import { CorrectCompany } from '../src/app/usecases/CorrectCompany';
@@ -263,6 +264,7 @@ beforeAll(async () => {
     ],
     [AdminSearchSynonymsResolver, synonyms],
     [AdminProductVisibilityResolver, new AdminProductVisibilityResolver({} as never)],
+    [ProductDiscontinuationNoticeResolver, new ProductDiscontinuationNoticeResolver({} as never)],
     [ExistingProductCandidatesResolver, candidates],
     [ProductMutationResolver, product],
     [AdminCompanyCorrectionsResolver, corrections],
@@ -306,6 +308,7 @@ beforeAll(async () => {
         ProductMutationResolver,
         ProductQueryResolver,
         ProductResearchMutationResolver,
+        ProductDiscontinuationNoticeResolver,
         AdminCompanyCorrectionsResolver,
         FeatureMutationResolver,
         ProductScreenshotOrderMutationResolver,
@@ -1263,6 +1266,38 @@ async function recordAdminMutationError(
   expect(events[0].extra?.query).toContain(operationName);
   return JSON.stringify(events[0]);
 }
+
+it.each(['variables', 'inline', 'coercion'] as const)(
+  '거절된 종료 안내의 %s 입력을 진단에서 가린다',
+  async encoding => {
+    const notice = {
+      name: '비공개 종료 안내 초안',
+      endedOn: '2042-02-31',
+      officialUrl: 'https://closure.invalid/preview?private=draft',
+      successorSlug: 'unconfirmed-replacement-slug',
+    };
+    const literal = Object.entries(notice)
+      .map(([field, value]) => `${field}: ${JSON.stringify(value)}`)
+      .join(', ');
+    const body = {
+      query: `mutation DiscontinuationTelemetry${encoding === 'inline' ? '' : '($draft: PublishDiscontinuationNoticeInput!)'} {
+        rejected: publishAdminProductDiscontinuationNotice(productId: "fixture-product", expectedVersion: "0:0",
+          notice: ${encoding === 'inline' ? `{ ${literal} }` : '$draft'}) { version }
+      }`,
+      ...(encoding === 'inline'
+        ? {}
+        : { variables: { draft: encoding === 'coercion' ? { ...notice, endedOn: [notice.endedOn] } : notice } }),
+    };
+    const serialized = await recordAdminMutationError(
+      body,
+      'DiscontinuationTelemetry',
+      encoding === 'coercion'
+        ? { message: expect.stringContaining(notice.endedOn), extensions: { code: 'BAD_USER_INPUT' } }
+        : { path: ['rejected'], extensions: { code: 'BAD_USER_INPUT' } }
+    );
+    for (const value of Object.values(notice)) expect(serialized).not.toContain(value);
+  }
+);
 
 it('스크린샷 메타데이터 입력 오류에서 변경 전 이미지 주소와 캡처 값을 가린다', async () => {
   const expectedImageUrl = `https://fixture.invalid/image.png?private=${randomUUID()}`;

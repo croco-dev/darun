@@ -1,8 +1,10 @@
 import { gql } from '@apollo/client';
 import { ProductDetailPage } from '@darun/pages-shell';
 import { getLocalizedTag } from '@darun/products-shell';
+import { ProductDiscontinuationNoticeOnDetailDocument } from '@darun/provider-graphql';
 import { notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { cache, Suspense } from 'react';
 import { JsonLd } from '../../../../lib/seo/json-ld';
 import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
@@ -10,6 +12,7 @@ import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../..
 import { getClient } from '../../../getServerClient';
 import { RecordView } from '../../../ResumeDiscovery';
 import { CompanionProductSection } from './CompanionProductSection';
+import { DiscontinuationNoticePage } from './DiscontinuationNoticePage';
 import { ProductMagazineSection } from './ProductMagazineSection';
 
 const productQuery = gql`
@@ -56,9 +59,21 @@ const getProductBySlug = cache(async (slug: string, locale: string) => {
   const { data } = await getClient().query<ProductBySlugData>({
     query: productQuery,
     variables: { slug, locale },
+    fetchPolicy: 'no-cache',
+    context: { fetchOptions: { cache: 'no-store' } },
   });
 
   return data?.productBySlug;
+});
+
+const getDiscontinuationNotice = cache(async (slug: string) => {
+  const { data } = await getClient({ static: true }).query({
+    query: ProductDiscontinuationNoticeOnDetailDocument,
+    variables: { slug },
+    fetchPolicy: 'no-cache',
+    context: { fetchOptions: { cache: 'no-store' } },
+  });
+  return data?.productDiscontinuationNotice;
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -68,7 +83,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await getProductBySlug(resolvedParams.slug, currentLocale);
 
   if (!product?.name) {
-    return notFound();
+    const notice = await getDiscontinuationNotice(resolvedParams.slug);
+    if (!notice) return notFound();
+    const t = await getTranslations({ locale: currentLocale, namespace: 'DiscontinuationNotice' });
+    const title = t('title', { name: notice.name });
+    const description = t('description', { date: notice.endedOn });
+    const alternates = buildAlternates({
+      locale: currentLocale,
+      pathname: `/products/${encodeURIComponent(resolvedParams.slug)}`,
+      includeMarkdownAlternate: true,
+    });
+    return { title, description, alternates, openGraph: { title, description, url: alternates.canonical } };
   }
 
   const name = product.name;
@@ -183,7 +208,9 @@ async function ProductDetailPageWithJsonLd({ params }: Props) {
   const product = await getProductBySlug(slug, currentLocale);
 
   if (!product?.name) {
-    return notFound();
+    const notice = await getDiscontinuationNotice(slug);
+    if (!notice) return notFound();
+    return <DiscontinuationNoticePage notice={notice} locale={currentLocale} />;
   }
 
   const canonicalUrl = absolutePublicUrl(currentLocale, `/products/${encodeURIComponent(slug)}`);

@@ -3,12 +3,12 @@
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { FlowMatchesDocument, MagazineMatchesDocument } from '@darun/provider-graphql';
-import { Button, SectionHeader, Skeleton } from '@darun/ui';
+import { SectionHeader, Skeleton } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale } from 'next-intl';
-import { Component, type ReactNode } from 'react';
 import { OfficialUrlSearch } from '../components/SearchProductList/OfficialUrlSearch';
+import { SearchResultFailure } from '../components/SearchResultFailure';
 import { SearchProductResult } from './SearchProductResult';
 
 gql`
@@ -37,28 +37,6 @@ gql`
   }
 `;
 
-function Failure({ retry }: { retry: () => void }) {
-  const ko = useLocale() === 'ko';
-  return (
-    <div className="flex flex-wrap items-center gap-3" role="alert">
-      {ko ? '검색 결과를 불러오지 못했습니다.' : 'Could not load results.'}
-      <Button size="sm" variant="shadow" color="secondary" onClick={retry}>
-        {ko ? '다시 시도' : 'Try again'}
-      </Button>
-    </div>
-  );
-}
-
-class ProductBoundary extends Component<{ children: ReactNode }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  render() {
-    return this.state.failed ? <Failure retry={() => this.setState({ failed: false })} /> : this.props.children;
-  }
-}
-
 function Matches({
   title,
   loading,
@@ -79,7 +57,7 @@ function Matches({
       {loading ? (
         <Skeleton className="h-12 w-full" />
       ) : error ? (
-        <Failure retry={retry} />
+        <SearchResultFailure retry={retry} />
       ) : (
         <ul className="divide-y divide-border rounded-card border border-border">
           {items.map(item => (
@@ -158,9 +136,7 @@ export function SearchResults({ query }: { query: string }) {
       )}
       <section className="space-y-4">
         <SectionHeader size="sm" title={ko ? '서비스' : 'Services'} />
-        <ProductBoundary key={JSON.stringify([query, locale])}>
-          <SearchProductResult query={query} />
-        </ProductBoundary>
+        <SearchProductResult query={query} />
       </section>
     </>
   );

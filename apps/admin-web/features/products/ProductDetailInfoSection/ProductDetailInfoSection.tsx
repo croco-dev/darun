@@ -15,6 +15,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { useState, type ReactNode } from 'react';
 import { ProductTranslationRecovery, ProductTranslationReviewSection } from '../../llm-jobs/TranslationRecovery';
 import { useRefreshTranslationFreshness } from '../../llm-jobs/useRefreshTranslationFreshness';
+import { ProductDiscontinuationNoticeControl } from './ProductDiscontinuationNoticeControl';
 import { ProductVisibilityControl } from './ProductVisibilityControl';
 
 type SlugProps = { slug: string };
@@ -115,6 +116,9 @@ export function ProductDetailStatus({ slug }: SlugProps) {
             refreshTranslation({ productId });
           }}
         />
+      </StatusRow>
+      <StatusRow label="종료 안내">
+        <ProductDiscontinuationNoticeControl key={`${slug}:${searchStatusVersion}`} slug={slug} />
       </StatusRow>
       <StatusRow label="영어 번역">
         <div id="product-edit-translation" tabIndex={-1} className="scroll-mt-20 space-y-1 focus:outline-none">

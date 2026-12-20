@@ -1,7 +1,8 @@
 import { gql, NetworkStatus } from '@apollo/client';
-import { useBackgroundQuery, useReadQuery, type QueryRef } from '@apollo/client/react';
+import { skipToken, useBackgroundQuery, useQuery, useReadQuery, type QueryRef } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
 import {
+  SearchDiscontinuationNoticesDocument,
   SearchProductsOnSearchProductListDocument,
   SearchProductsOnSearchProductListQuery,
 } from '@darun/provider-graphql';
@@ -35,7 +36,16 @@ gql`
   }
 `;
 
-type SearchResultRef = QueryRef<SearchProductsOnSearchProductListQuery>;
+gql`
+  query SearchDiscontinuationNotices($query: String!) {
+    searchProductDiscontinuationNotices(query: $query) {
+      slug
+      name
+    }
+  }
+`;
+
+export type SearchResultRef = QueryRef<SearchProductsOnSearchProductListQuery>;
 
 type SearchResult = SearchProductsOnSearchProductListQuery['productSearchResults'][number];
 export type SearchProduct = SearchResult['product'] & Pick<SearchResult, 'match' | 'coverScreenshot'>;
@@ -51,7 +61,14 @@ export function useSearchProductListQuery(query: string, locale: string): Search
   return result;
 }
 
-export function useSearchProductList({ query, result }: { query: string; result: SearchResultRef }) {
+export function useSearchDiscontinuationNotices(query: string) {
+  return useQuery(
+    SearchDiscontinuationNoticesDocument,
+    query ? { variables: { query }, fetchPolicy: 'no-cache', context: { queryDeduplication: false } } : skipToken
+  );
+}
+
+export function useSearchProductList(query: string, result: SearchResultRef): SearchProduct[] {
   const locale = useLocale();
   const { data, dataState, error, networkStatus } = useReadQuery(result);
   const lastTrackedSearch = useRef<{
@@ -71,13 +88,11 @@ export function useSearchProductList({ query, result }: { query: string; result:
     });
   }, [query, locale, data, dataState, error, networkStatus]);
 
-  return {
-    products:
-      data?.productSearchResults.map(({ product, match, coverScreenshot }) => ({
-        ...product,
-        match,
-        coverScreenshot,
-      })) ?? [],
-    query: query.trim(),
-  };
+  return (
+    data?.productSearchResults.map(({ product, match, coverScreenshot }) => ({
+      ...product,
+      match,
+      coverScreenshot,
+    })) ?? []
+  );
 }

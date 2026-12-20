@@ -152,6 +152,16 @@
     "nextPage": "다음 페이지",
     "browseRanking": "인기 랭킹 보기"
   },
+  "DiscontinuationNotice": {
+    "label": "서비스 종료 안내",
+    "title": "{name} 종료 안내",
+    "description": "서비스 종료일은 {date}입니다. 공식 종료 공지를 확인하세요.",
+    "endedOn": "종료일",
+    "officialNotice": "공식 종료 공지",
+    "successor": "공식 후속 제품",
+    "unconfirmed": "공식 후속 제품이 확인되지 않았습니다.",
+    "alternatives": "일반 대안"
+  },
   "Search": {
     "official": {
       "title": "공식 사이트 주소로 찾기",
@@ -180,6 +190,8 @@
     },
     "list": {
       "resultCount": "총 {count}개의 서비스",
+      "discontinuationNotices": "종료 안내",
+      "discontinuationError": "종료 안내 검색 결과를 불러오지 못했습니다.",
       "screenView": "화면으로 보기",
       "noCoverScreenshot": "대표 화면 없음",
       "matchField": {

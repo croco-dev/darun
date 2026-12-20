@@ -134,6 +134,13 @@ input AdminCreateCategoryInput {
   slug: String!
 }
 
+type AdminDiscontinuationNoticeDetails {
+  endedOn: String!
+  name: String!
+  officialUrl: String!
+  successorSlug: String
+}
+
 type AdminFeatureScreenshotEditor {
   availableScreenshots: [Screenshot!]!
   legacyScreenshots: [FeatureScreenshot!]!
@@ -324,6 +331,16 @@ type AdminProductContentSnapshot {
   name: String!
   revision: String!
   summary: String!
+}
+
+type AdminProductDiscontinuationNotice {
+  canPublish: Boolean!
+  canWithdraw: Boolean!
+  notice: AdminDiscontinuationNoticeDetails
+  productId: ID!
+  productName: String!
+  published: Boolean!
+  version: String!
 }
 
 type AdminProductEditableContent {
@@ -896,6 +913,11 @@ type DeleteProductScreenshotPayload {
   success: Boolean!
 }
 
+type DiscontinuationProductLink {
+  name: String!
+  slug: String!
+}
+
 input EditMagazineInput {
   backgroundImageUrl: String
   changeReason: String
@@ -1325,6 +1347,7 @@ type Mutation {
   mergeAdminCompanies(input: MergeAdminCompaniesInput!): AdminCompanyMergeReceipt!
   mergeAdminProductTags(pair: AdminProductTagMergePair!, previewKey: String!): Int!
   publishAdminProductContentDraft(input: AdminProductContentDraftRevisionInput!): Product!
+  publishAdminProductDiscontinuationNotice(expectedVersion: String!, notice: PublishDiscontinuationNoticeInput!, productId: ID!): AdminProductDiscontinuationNotice!
   publishMagazine(input: PublishMagazineInput!): PublishMagazinePayload!
   publishProduct(input: PublishProductInput!): PublishProductPayload!
   recordAdminProductContentReview(input: RecordAdminProductContentReviewInput!): AdminProductContentReviewRecord!
@@ -1390,6 +1413,7 @@ type Mutation {
   updateProductTags(input: UpdateProductTagsInput!, slug: String!): UpdateProductTagsPayload!
   updateScreenshotVisibleText(input: UpdateScreenshotVisibleTextInput!): AdminScreenshotVisibleText!
   upvoteProduct(slug: String!): UpvoteProductPayload!
+  withdrawAdminProductDiscontinuationNotice(expectedVersion: String!, productId: ID!): AdminProductDiscontinuationNotice!
 }
 
 type OfficialUrlMatch {
@@ -1612,6 +1636,15 @@ type ProductDescriptionReviewSection {
   title: String!
 }
 
+type ProductDiscontinuationNotice {
+  alternatives: [DiscontinuationProductLink!]!
+  endedOn: String!
+  name: String!
+  officialUrl: String!
+  slug: String!
+  successor: DiscontinuationProductLink
+}
+
 type ProductEdge {
   cursor: String!
   node: Product!
@@ -1809,6 +1842,13 @@ type PublicWorkExample {
   titleKo: String!
 }
 
+input PublishDiscontinuationNoticeInput {
+  endedOn: String!
+  name: String!
+  officialUrl: String!
+  successorSlug: String
+}
+
 input PublishMagazineInput {
   expectedRevision: Int!
   slug: String!
@@ -1904,6 +1944,7 @@ type Query {
     query: String
   ): AdminProductContentReviewConnection!
   adminProductContentSnapshot(before: Boolean! = false, productId: ID!, sourceRevision: String): AdminProductContentSnapshot
+  adminProductDiscontinuationNotice(slug: String!): AdminProductDiscontinuationNotice
   adminProductFeatureAdoptedEvidence(featureId: ID!, jobId: ID!, slug: String!): ProductFeatureResearchAdoptedEvidence
   adminProductFeatureResearch(jobId: ID, slug: String!): ProductFeatureResearchWorkspace
   adminProductFileFormats(slug: String!): AdminProductFileFormats
@@ -2006,6 +2047,7 @@ type Query {
   productDescriptionJob(id: String!): ProductDescriptionJob
   productDescriptionJobPage(after: String, first: Int, status: String): ProductDescriptionJobPage!
   productDescriptionJobs(limit: Int, offset: Int, status: String): [ProductDescriptionJob!]!
+  productDiscontinuationNotice(slug: String!): ProductDiscontinuationNotice
   productResearchJob(id: String!): ProductResearchJob
   productResearchSupplements(parentJobId: ID!): ProductResearchSupplementWorkspace!
   productSearchResults(locale: String! = "ko", query: String!): [ProductSearchResult!]!
@@ -2031,6 +2073,7 @@ type Query {
   screenshotImageReplacementReview(id: ID!, productId: ID!): ScreenshotImageReplacementReview!
   searchCompanies(first: Int, query: String!): [Company!]!
   searchMagazineTitles(query: String!): [Magazine!]!
+  searchProductDiscontinuationNotices(query: String!): [DiscontinuationProductLink!]!
   searchProducts(locale: String! = "ko", query: String!): [Product!]!
   shortlist(locale: String! = "ko", shareToken: String!): Shortlist
   tempAllMagazines(page: Int!): MagazinePagination!

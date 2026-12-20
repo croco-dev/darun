@@ -1,6 +1,7 @@
 import { productMentionHref } from '@darun/magazines-shell/mentions';
 import { defaultTreeAdapter, DefaultTreeAdapterTypes, parseFragment } from 'parse5';
 import { comparisonFeatureRows, type FeatureComparison } from '../compare/featureRows';
+import type { DiscontinuationNotice } from '../productDiscontinuationNotice';
 import { absolutePublicUrl, magazineArticlePath, magazineCanonicalUrl, PublicLocale } from './url';
 
 export function escapeMarkdown(text: string): string {
@@ -546,6 +547,44 @@ function markdownAlternative(locale: PublicLocale, alternative: MarkdownAlternat
     if (value) lines.push(`  - **${label}:** ${markdownText(value, { keepNonBreakingSpaces: true })}`);
   }
   return lines;
+}
+
+export function buildDiscontinuationNoticeMarkdown({
+  locale,
+  notice,
+  title,
+  endedOn,
+  officialNotice,
+  successor,
+  unconfirmed,
+  alternatives,
+}: {
+  locale: PublicLocale;
+  notice: DiscontinuationNotice;
+  title: string;
+  endedOn: string;
+  officialNotice: string;
+  successor: string;
+  unconfirmed: string;
+  alternatives: string;
+}) {
+  const productLink = (product: { slug: string; name: string }) =>
+    `[${markdownText(product.name)}](<${absolutePublicUrl(locale, `/products/${encodeURIComponent(product.slug)}`)}>)`;
+  const lines = [
+    `# ${markdownText(title)}`,
+    '',
+    `${endedOn}: ${notice.endedOn}`,
+    '',
+    externalMarkdownLink(notice.officialUrl, officialNotice) ?? '',
+    '',
+    `## ${successor}`,
+    '',
+    notice.successor ? productLink(notice.successor) : unconfirmed,
+  ];
+  if (notice.alternatives.length) {
+    lines.push('', `## ${alternatives}`, '', ...notice.alternatives.map(product => `- ${productLink(product)}`));
+  }
+  return lines.join('\n');
 }
 
 export function buildProductMarkdown(params: {
