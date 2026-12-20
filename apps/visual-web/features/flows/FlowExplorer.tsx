@@ -25,13 +25,19 @@ import {
 } from './flowClassifications';
 import { FlowExplorerState, FlowCard, useFlowExplorer } from './useFlowExplorer';
 
-function FlowCardGrid({ cards, transition }: { cards: FlowCard[]; transition: boolean }) {
+function flowHref(card: FlowCard, transition: boolean) {
+  const path = `/flows/${encodeURIComponent(card.id)}`;
+  if (!card.matchedStep) return path;
+  return `${path}?step=${card.matchedStep}${transition ? '&study=1' : ''}`;
+}
+
+function FlowCardGrid({ cards, transition }: Readonly<{ cards: FlowCard[]; transition: boolean }>) {
   return (
     <GalleryGrid>
       {cards.map(card => (
         <GalleryCard
           key={card.id}
-          href={`/flows/${encodeURIComponent(card.id)}${card.matchedStep ? `?step=${card.matchedStep}${transition ? '&study=1' : ''}` : ''}`}
+          href={flowHref(card, transition)}
           imageUrl={card.coverImageUrl}
           imageAlt={card.coverImageAlt || (card.title ? `${card.title} 플로우 첫 화면` : '플로우 첫 화면')}
           title={card.title}
@@ -186,10 +192,10 @@ const View = (props: FlowExplorerState) => {
                   {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
                 </div>
                 {!transition && (props.fromScreenType || props.toScreenType) && (
-                  <p role="status" className="text-sm text-muted-foreground">
+                  <output className="text-sm text-muted-foreground">
                     {props.fromScreenType ? '도착' : '출발'} 화면도 선택하면 두 화면이 바로 이어지는 플로우만 보여
                     드려요.
-                  </p>
+                  </output>
                 )}
               </form>
             )

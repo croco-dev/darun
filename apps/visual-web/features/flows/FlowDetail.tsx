@@ -38,7 +38,10 @@ import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDeta
 const STEP_QUERY_KEY = 'step';
 const FLOW_ZOOM_HEADING_ID = 'flow-zoom-heading';
 
-function StudyAnswer({ image, explanation }: { image: { imageUrl: string; imageAlt: string }; explanation: string }) {
+function StudyAnswer({
+  image,
+  explanation,
+}: Readonly<{ image: { imageUrl: string; imageAlt: string }; explanation: string }>) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col gap-4">

@@ -7,8 +7,9 @@ import {
   FlowExplorerResultsFragmentDoc,
   useFragment as readFragment,
   type VisualFlowsOnExplorerQuery,
+  type VisualFlowType,
+  type VisualPlatform,
 } from '@darun/provider-graphql';
-import type { VisualFlowType, VisualPlatform } from '@darun/provider-graphql';
 import {
   readExplorerProductParam,
   readExplorerQueryParam,

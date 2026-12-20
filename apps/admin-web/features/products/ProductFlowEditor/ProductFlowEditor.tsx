@@ -9,6 +9,7 @@ import {
   UpdateProductFlowOnEditorDocument,
   GetProductScreenshotsOnFlowEditorDocument,
   GetProductFlowOnEditorDocument,
+  type ProductFlowStepInput,
   type VisualFlowType,
   type VisualPlatform,
 } from '@darun/provider-graphql';
@@ -449,19 +450,17 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
       platform,
       flowType,
       steps: steps.map((step, index) => {
-        const study =
-          step.studyTargetScreenshotId && step.studyTargetScreenshotId === studyTargets[index]
-            ? {
-                studyTargetScreenshotId: step.studyTargetScreenshotId,
-                studyQuestion: step.studyQuestion?.trim(),
-                studyExplanation: step.studyExplanation?.trim(),
-              }
-            : loadedFlow.steps.some(
-                  previous => previous.screenshotId === step.screenshotId && previous.studyTargetScreenshotId
-                )
-              ? { studyTargetScreenshotId: null, studyQuestion: null, studyExplanation: null }
-              : {};
-        const inputStep = { screenshotId: step.screenshotId, caption: step.caption.trim(), ...study };
+        const previous = loadedFlow.steps.find(savedStep => savedStep.screenshotId === step.screenshotId);
+        const inputStep: ProductFlowStepInput = { screenshotId: step.screenshotId, caption: step.caption.trim() };
+        if (step.studyTargetScreenshotId && step.studyTargetScreenshotId === studyTargets[index]) {
+          inputStep.studyTargetScreenshotId = step.studyTargetScreenshotId;
+          inputStep.studyQuestion = step.studyQuestion?.trim();
+          inputStep.studyExplanation = step.studyExplanation?.trim();
+        } else if (previous?.studyTargetScreenshotId) {
+          inputStep.studyTargetScreenshotId = null;
+          inputStep.studyQuestion = null;
+          inputStep.studyExplanation = null;
+        }
         if (step.branchTargetScreenshotId) {
           return {
             ...inputStep,
@@ -469,10 +468,9 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
             branchTargetScreenshotId: step.branchTargetScreenshotId,
           };
         }
-        const cleared = loadedFlow.steps.some(
-          previous => previous.screenshotId === step.screenshotId && previous.branchTargetScreenshotId
-        );
-        return cleared ? { ...inputStep, branchLabel: null, branchTargetScreenshotId: null } : inputStep;
+        return previous?.branchTargetScreenshotId
+          ? { ...inputStep, branchLabel: null, branchTargetScreenshotId: null }
+          : inputStep;
       }),
     };
     saveInFlight.current = true;
@@ -742,9 +740,9 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                     {canStudy &&
                       step.studyTargetScreenshotId &&
                       step.studyTargetScreenshotId !== studyTargets[index] && (
-                        <p role="status" className="text-sm text-muted-foreground">
+                        <output className="text-sm text-muted-foreground">
                           다음 화면이 바뀌어 저장하면 기존 질문과 해설이 삭제됩니다.
-                        </p>
+                        </output>
                       )}
                     {canStudy && studyTargets[index] && (
                       <fieldset className="flex min-w-0 flex-col gap-2">

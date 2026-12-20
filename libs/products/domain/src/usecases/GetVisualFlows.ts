@@ -9,6 +9,17 @@ import { normalizeVisualQuery } from './ProductScreenshotMetadata';
 
 export const VISUAL_FLOWS_MAX_FIRST = 48;
 
+function screenTransition(fromScreenType?: string | null, toScreenType?: string | null) {
+  if (fromScreenType == null && toScreenType == null) return undefined;
+  if (fromScreenType == null || toScreenType == null) {
+    throw productInvalidArgs('출발 화면과 도착 화면의 유형을 함께 선택해 주세요.');
+  }
+  if (!isVisualScreenType(fromScreenType) || !isVisualScreenType(toScreenType)) {
+    throw productInvalidArgs('지원하지 않는 화면 유형 값입니다.');
+  }
+  return { fromScreenType, toScreenType };
+}
+
 type GetVisualFlowsArgs = {
   titleOrCaptionOnly?: boolean;
   query?: string | null;
@@ -67,16 +78,7 @@ export class GetVisualFlows {
       throw productInvalidArgs('지원하지 않는 플로 유형 값입니다.');
     }
 
-    let transition: VisualFlowFilter['transition'];
-    if (fromScreenType != null || toScreenType != null) {
-      if (fromScreenType == null || toScreenType == null) {
-        throw productInvalidArgs('출발 화면과 도착 화면의 유형을 함께 선택해 주세요.');
-      }
-      if (!isVisualScreenType(fromScreenType) || !isVisualScreenType(toScreenType)) {
-        throw productInvalidArgs('지원하지 않는 화면 유형 값입니다.');
-      }
-      transition = { fromScreenType, toScreenType };
-    }
+    const transition = screenTransition(fromScreenType, toScreenType);
 
     const filter: VisualFlowFilter = {
       query: normalizedQuery,

@@ -108,13 +108,7 @@ export class VisualFlowQueryResolver {
       }),
       stepCount: flow.steps.length,
       steps: flow.steps.map(step => ({
-        position: step.position,
-        caption: step.caption,
-        branchLabel: step.branchLabel,
-        branchTargetScreenshotId: step.branchTargetScreenshotId,
-        studyQuestion: step.studyQuestion,
-        studyExplanation: step.studyExplanation,
-        studyTargetScreenshotId: step.studyTargetScreenshotId,
+        ...step,
         screenshot: withAdminScreenshotScope({
           id: step.screenshot.id,
           imageUrl: step.screenshot.imageUrl,
@@ -284,21 +278,7 @@ export class VisualFlowQueryResolver {
         title: flow.steps[0]?.screenshot.title ?? null,
       },
       stepCount: flow.steps.length,
-      steps: flow.steps.map(step => ({
-        position: step.position,
-        caption: step.caption,
-        branchLabel: step.branchLabel,
-        branchTargetScreenshotId: step.branchTargetScreenshotId,
-        studyQuestion: step.studyQuestion,
-        studyExplanation: step.studyExplanation,
-        studyTargetScreenshotId: step.studyTargetScreenshotId,
-        screenshot: {
-          id: step.screenshot.id,
-          imageUrl: step.screenshot.imageUrl,
-          imageAlt: step.screenshot.imageAlt,
-          title: step.screenshot.title,
-        },
-      })),
+      steps: flow.steps,
     };
   }
 }

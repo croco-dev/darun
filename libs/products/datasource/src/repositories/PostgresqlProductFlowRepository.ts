@@ -180,6 +180,27 @@ const stepCountForFlow = (flowId: SQLWrapper) => sql<number>`(
 )`;
 const stepCountExpr = stepCountForFlow(productFlows.id);
 
+function visualSummaryColumns(filter: VisualFlowFilter) {
+  const transition = !!filter.transition;
+  return {
+    id: productFlows.id,
+    title: productFlows.title,
+    description: productFlows.description,
+    platform: productFlows.platform,
+    flowType: productFlows.flowType,
+    stepCount: stepCountExpr,
+    matchedStep: matchedStep(filter),
+    coverId: coverColumn('id', transition),
+    coverImageUrl: coverColumn('image_url', transition),
+    coverImageAlt: coverColumn('image_alt', transition),
+    productId: productFlows.productId,
+    productName: products.name,
+    productSlug: products.slug,
+    productLogoUrl: products.logoUrl,
+    productSummary: products.summary,
+  };
+}
+
 /**
  * M1 인기순 ORDER BY 식.
  * (ln(1+v30) + ln(1+9*saves)*3.0) * (0.5+0.5*exp(-ageDays/60)), 동점 tiebreak id DESC.
@@ -314,19 +335,9 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         throw productFlowNotFound();
       }
 
-      await tx.insert(productFlowSteps).values(
-        steps.map((step, index) => ({
-          flowId: insertedFlow.id,
-          screenshotId: step.screenshotId,
-          position: index,
-          caption: step.caption,
-          branchLabel: step.branchLabel,
-          branchTargetScreenshotId: step.branchTargetScreenshotId,
-          studyQuestion: step.studyQuestion,
-          studyExplanation: step.studyExplanation,
-          studyTargetScreenshotId: step.studyTargetScreenshotId,
-        }))
-      );
+      await tx
+        .insert(productFlowSteps)
+        .values(steps.map((step, position) => ({ ...step, flowId: insertedFlow.id, position })));
 
       await finishContentWrite();
       return toDomain(insertedFlow, await this.findSteps(tx, insertedFlow.id));
@@ -362,19 +373,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       validateSteps(locked, toDomain(current, currentSteps));
 
       await tx.delete(productFlowSteps).where(eq(productFlowSteps.flowId, id));
-      await tx.insert(productFlowSteps).values(
-        next.steps.map((step, index) => ({
-          flowId: id,
-          screenshotId: step.screenshotId,
-          position: index,
-          caption: step.caption,
-          branchLabel: step.branchLabel,
-          branchTargetScreenshotId: step.branchTargetScreenshotId,
-          studyQuestion: step.studyQuestion,
-          studyExplanation: step.studyExplanation,
-          studyTargetScreenshotId: step.studyTargetScreenshotId,
-        }))
-      );
+      await tx.insert(productFlowSteps).values(next.steps.map((step, position) => ({ ...step, flowId: id, position })));
 
       const updatedFlows = await tx
         .update(productFlows)
@@ -531,23 +530,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
     }
 
     const rows = await this.db
-      .select({
-        id: productFlows.id,
-        title: productFlows.title,
-        description: productFlows.description,
-        platform: productFlows.platform,
-        flowType: productFlows.flowType,
-        stepCount: stepCountExpr,
-        matchedStep: matchedStep(filter),
-        coverId: coverColumn('id', !!filter.transition),
-        coverImageUrl: coverColumn('image_url', !!filter.transition),
-        coverImageAlt: coverColumn('image_alt', !!filter.transition),
-        productId: productFlows.productId,
-        productName: products.name,
-        productSlug: products.slug,
-        productLogoUrl: products.logoUrl,
-        productSummary: products.summary,
-      })
+      .select(visualSummaryColumns(filter))
       .from(productFlows)
       .innerJoin(products, eq(products.id, productFlows.productId))
       .where(and(...conditions))
@@ -567,23 +550,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
   ): Promise<VisualFlowSummary[]> {
     const offset = (page - 1) * (limit - 1);
     const rows = await this.db
-      .select({
-        id: productFlows.id,
-        title: productFlows.title,
-        description: productFlows.description,
-        platform: productFlows.platform,
-        flowType: productFlows.flowType,
-        stepCount: stepCountExpr,
-        matchedStep: matchedStep(filter),
-        coverId: coverColumn('id', !!filter.transition),
-        coverImageUrl: coverColumn('image_url', !!filter.transition),
-        coverImageAlt: coverColumn('image_alt', !!filter.transition),
-        productId: productFlows.productId,
-        productName: products.name,
-        productSlug: products.slug,
-        productLogoUrl: products.logoUrl,
-        productSummary: products.summary,
-      })
+      .select(visualSummaryColumns(filter))
       .from(productFlows)
       .innerJoin(products, eq(products.id, productFlows.productId))
       .where(buildVisualFlowFilterConditions(filter))
