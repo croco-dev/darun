@@ -38,8 +38,8 @@ function AdjacentLink({ direction, neighbor }: { direction: 'previous' | 'next';
       aria-label={neighbor.label}
       title={neighbor.title}
       className={cn(
-        'absolute top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-card backdrop-blur transition hover:bg-background',
-        isPrevious ? 'left-2 md:left-3' : 'right-2 md:right-3',
+        'inline-flex h-11 w-11 items-center justify-center rounded-full border border-border bg-background/95 text-foreground shadow-card backdrop-blur transition hover:bg-background md:absolute md:top-1/2 md:-translate-y-1/2',
+        isPrevious ? 'md:left-3' : 'ml-auto md:right-3',
         focusRingClassName
       )}
     >
@@ -75,8 +75,13 @@ function Stage({
           className="relative min-w-0 touch-pan-y touch-pinch-zoom rounded-2xl bg-muted p-3 md:p-5"
         >
           {image}
-          {previous && <AdjacentLink direction="previous" neighbor={previous} />}
-          {next && <AdjacentLink direction="next" neighbor={next} />}
+          {/* On a phone the arrows sit under the screen so they never cover the reference; wider stages float them beside it. */}
+          {(previous || next) && (
+            <div className="mt-3 flex items-center md:contents">
+              {previous && <AdjacentLink direction="previous" neighbor={previous} />}
+              {next && <AdjacentLink direction="next" neighbor={next} />}
+            </div>
+          )}
         </section>
         {aside}
       </div>
