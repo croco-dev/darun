@@ -68,6 +68,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
   let root: Root;
   let container: HTMLDivElement;
   let client: ApolloClient;
+  let notices: { slug: string; name: string }[];
   const requests: {
     name: string;
     query?: string;
@@ -77,6 +78,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
 
   beforeEach(() => {
     requests.length = 0;
+    notices = [];
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -85,6 +87,11 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
+            if (operation.operationName === 'SearchDiscontinuationNotices') {
+              observer.next({ data: { searchProductDiscontinuationNotices: notices } });
+              observer.complete();
+              return;
+            }
             requests.push({
               name: operation.operationName ?? '',
               query: operation.variables.query ?? operation.variables.candidate,
@@ -222,6 +229,23 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(requests.filter(request => request.name === search)).toHaveLength(1);
   });
 
+  it('links an approved notice instead of showing the empty state, then discards it on a new lookup', async () => {
+    notices = [{ slug: 'former-orbit', name: 'Orbit Classic' }];
+    await render(0, 'Orbit Classic');
+    expect(container.querySelector('a[href="/ko/products/former-orbit?from=search"]')?.textContent).toBe(
+      'Orbit Classic'
+    );
+    expect(container.textContent).not.toContain('list.empty.noResults');
+
+    notices = [];
+    await start('different');
+    await act(async () =>
+      requests.find(request => request.query === 'different')!.resolve({ productSearchResults: [] })
+    );
+    expectStaticResults();
+    expect(container.textContent).not.toContain('Orbit Classic');
+  });
+
   it('does not request suggestions for a nonempty main result', async () => {
     await render(1, 'shtus');
     expect(container.textContent).toContain('Orbit');
@@ -263,12 +287,14 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(correctionLink()).toBeUndefined();
   });
 
-  it('keeps a main search error on the route failure path without a correction lookup', async () => {
+  it('shows a product search error without leaving the route or offering a correction', async () => {
     await start('shtus');
     const loggedError = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       await act(async () => requests[0].reject(true));
-      expect(container.textContent).toContain('route failure');
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('검색 결과를 불러오지 못했습니다.');
+      expect(container.textContent).not.toContain('route failure');
+      expect(container.textContent).not.toContain('list.empty.noResults');
       expect(requests.map(request => request.query)).toEqual(['shtus']);
       expect(correctionLink()).toBeUndefined();
     } finally {

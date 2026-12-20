@@ -40,9 +40,9 @@ vi.mock('next-intl/server', () => ({
     namespace,
   }: {
     locale: string;
-    namespace: 'Magazine.info' | 'Magazine.index' | 'Ranking.recent';
+    namespace: 'Magazine.info' | 'Magazine.index' | 'Ranking.recent' | 'DiscontinuationNotice';
   }) => {
-    if (namespace === 'Ranking.recent') {
+    if (namespace === 'Ranking.recent' || namespace === 'DiscontinuationNotice') {
       return createTranslator({ locale, messages: locale === 'en' ? en : ko, namespace });
     }
     const messages = (locale === 'en' ? en : ko).Magazine;
@@ -50,6 +50,7 @@ vi.mock('next-intl/server', () => ({
     return (key: keyof typeof copy) => copy[key];
   },
 }));
+const officialNoticeUrl = 'https://example.com/closure(review)?edition=classic&copy;=literal&#35;=number&lang=en';
 const magazineSlugs = [
   ['design', 'design'],
   ['v1.2', 'v1.2'],
@@ -240,8 +241,20 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
             },
             productBySlug: ({ slug }: { slug: string }) => {
               if (slug === 'outage') throw new Error('fixture query failure');
-              return slug === 'missing' ? null : product(slug);
+              return ['missing', 'closed', 'closed-no-successor', 'withdrawn', 'paused', 'unpublished'].includes(slug)
+                ? null
+                : product(slug);
             },
+            productDiscontinuationNotice: ({ slug }: { slug: string }) =>
+              slug === 'closed' || slug === 'closed-no-successor'
+                ? {
+                    name: 'Approved [Classic]',
+                    endedOn: '2026-11-30',
+                    officialUrl: officialNoticeUrl,
+                    successor: slug === 'closed' ? { slug: 'replacement', name: 'Replacement' } : null,
+                    alternatives: [{ slug: 'other', name: 'Other tool' }],
+                  }
+                : null,
             magazineBySlug: ({ slug }: { slug: string }) => {
               if (slug === 'outage') throw new Error('fixture magazine query failure');
               if (!magazineSlugs.some(([storedSlug]) => storedSlug === slug)) return null;
@@ -430,6 +443,31 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
     expect(await head.text()).toBe('');
   });
 
+  it.each(['closed', 'closed-no-successor'])('승인한 종료 안내만 Markdown으로 제공한다: %s', async slug => {
+    const response = await GET(...request(['en', 'products', slug]));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const body = await response.text();
+    expect(body).toContain('# Approved \\[Classic\\] discontinuation notice');
+    expect(body).toContain('2026-11-30');
+    const officialLink = new MarkdownIt()
+      .parse(body, {})
+      .flatMap(token => token.children ?? [])
+      .find(token => token.type === 'link_open' && token.attrGet('href')?.startsWith('https://example.com/'));
+    expect(officialLink?.attrGet('href')).toBe(officialNoticeUrl);
+    expect(body).toContain('## Other alternatives');
+    expect(body).toContain('/products/other');
+    if (slug === 'closed') expect(body).toContain('/products/replacement');
+    else {
+      expect(body).toContain('No official successor has been confirmed.');
+      expect(body).not.toContain('/products/replacement');
+    }
+  });
+
+  it.each(['withdrawn', 'paused', 'unpublished'])('%s에 공개 Markdown 안내를 제공하지 않는다', async slug => {
+    expect((await GET(...request(['en', 'products', slug]))).status).toBe(404);
+  });
+
   it('지원하지 않는 상품 하위 경로는 GraphQL 조회 없이 404를 반환한다', async () => {
     const fetch = vi.fn(async () => new Response('Missing GraphQL endpoint', { status: 404 }));
     getClient.mockReturnValue(
@@ -468,8 +506,12 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
   ])(
     'GraphQL HTTP $httpStatus 및 응답 오류 $errors를 문서 상태 $status로 분류한다',
     async ({ httpStatus, errors, status }) => {
-      useGraphQLTransport(async () =>
-        Response.json(
+      useGraphQLTransport(async (_input, init) => {
+        if (typeof init?.body !== 'string') throw new Error('Expected a GraphQL JSON request');
+        if (JSON.parse(init.body).operationName === 'ProductDiscontinuationNoticeOnDetail') {
+          return Response.json({ data: { productDiscontinuationNotice: null } });
+        }
+        return Response.json(
           {
             data: { productBySlug: null },
             ...(errors.length && {
@@ -477,8 +519,8 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
             }),
           },
           { status: httpStatus, headers: { 'Content-Type': 'application/graphql-response+json' } }
-        )
-      );
+        );
+      });
       const path = ['en', 'products', 'alpha'];
       const get = await GET(...request(path));
       const head = await HEAD(...request(path, false, 'HEAD'));
@@ -511,8 +553,11 @@ describe('공개 Markdown route의 실행 스키마 계약', () => {
       fetch
         .mockResolvedValueOnce(Response.json({ errors: [validationError] }, { status: 400, headers }))
         .mockResolvedValueOnce(Response.json({ data: { [root]: null } }, { headers }));
+      if (root === 'productBySlug') {
+        fetch.mockResolvedValueOnce(Response.json({ data: { productDiscontinuationNotice: null } }, { headers }));
+      }
       expect((await GET(...request(['en', ...path]))).status).toBe(404);
-      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenCalledTimes(root === 'productBySlug' ? 3 : 2);
     }
   );
 

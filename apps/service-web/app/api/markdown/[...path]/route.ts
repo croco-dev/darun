@@ -3,7 +3,10 @@ import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { getTranslations } from 'next-intl/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
-import { RecentlyVotedProductsOnRankingDocument } from '../../../../../../libs/__generated__/graphql';
+import {
+  ProductDiscontinuationNoticeOnDetailDocument,
+  RecentlyVotedProductsOnRankingDocument,
+} from '../../../../../../libs/__generated__/graphql';
 import { getClient } from '../../../../app/getServerClient';
 import { readComparisonFeatures } from '../../../../lib/compare/readComparisonFeatures';
 import { collectMagazinePages } from '../../../../lib/magazines/collect-pages';
@@ -11,6 +14,7 @@ import { appendVary } from '../../../../lib/seo/accept';
 import {
   buildCategoryMarkdown,
   buildCompareMarkdown,
+  buildDiscontinuationNoticeMarkdown,
   buildHomeMarkdown,
   buildMagazineIndexMarkdown,
   buildMagazineMarkdown,
@@ -432,7 +436,29 @@ async function handleMarkdownRequest(req: NextRequest, props: RouteParams, isHea
         'productBySlug'
       );
       if (!product) {
-        return createResponse(buildNotFoundMarkdown({ locale }), 404);
+        const notice = await readDocument(
+          client.query({
+            query: ProductDiscontinuationNoticeOnDetailDocument,
+            variables: { slug },
+            fetchPolicy: 'no-cache',
+            context: { fetchOptions: { cache: 'no-store' } },
+          }),
+          'productDiscontinuationNotice'
+        );
+        if (!notice) return createResponse(buildNotFoundMarkdown({ locale }), 404);
+        const t = await getTranslations({ locale, namespace: 'DiscontinuationNotice' });
+        return createResponse(
+          buildDiscontinuationNoticeMarkdown({
+            locale,
+            notice,
+            title: t('title', { name: notice.name }),
+            endedOn: t('endedOn'),
+            officialNotice: t('officialNotice'),
+            successor: t('successor'),
+            unconfirmed: t('unconfirmed'),
+            alternatives: t('alternatives'),
+          })
+        );
       }
 
       const body = buildProductMarkdown({

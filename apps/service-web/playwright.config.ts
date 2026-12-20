@@ -12,6 +12,7 @@ export default defineConfig({
     'action-discovery.spec.ts',
     'compare-table.spec.ts',
     'product-section-retry.spec.ts',
+    'discontinuation-notice.spec.ts',
   ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

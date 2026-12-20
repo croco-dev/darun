@@ -55,6 +55,7 @@ const groups = {
     '__tests__/jobConfigAttempts.pg.test.ts': 'JOB_CONFIG_ATTEMPTS_TEST_DATABASE_URL',
     '__tests__/translationIntegrity.pg.test.ts': 'TRANSLATION_TEST_DATABASE_URL',
     '__tests__/alternativeReplacement.pg.test.ts': 'ALTERNATIVE_TEST_DATABASE_URL',
+    '__tests__/productDiscontinuationNotice.pg.test.ts': 'DISCONTINUATION_NOTICE_TEST_DATABASE_URL',
     '__tests__/productDetailFreshness.pg.test.ts': 'PRODUCT_DETAIL_TEST_DATABASE_URL',
     '__tests__/adminJobHistory.pg.test.ts': 'ADMIN_JOB_HISTORY_TEST_DATABASE_URL',
     '__tests__/adminCompanyCorrections.pg.test.ts': 'COMPANY_CORRECTION_TEST_DATABASE_URL',

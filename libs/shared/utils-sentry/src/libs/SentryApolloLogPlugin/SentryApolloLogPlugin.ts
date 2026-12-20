@@ -357,7 +357,9 @@ function redactSensitiveArguments(
       const privateInputFields =
         node.name.value === 'input' && fieldName ? PRIVATE_INPUT_FIELDS.get(fieldName) : undefined;
       const privateFields = privateSynonymDraft ? ['terms'] : privateInputFields;
-      const privateConditions = node.name.value === 'input' && fieldName === 'saveAdminProductUsageConditions';
+      const privateMutationInput =
+        (node.name.value === 'input' && fieldName === 'saveAdminProductUsageConditions') ||
+        (node.name.value === 'notice' && fieldName === 'publishAdminProductDiscontinuationNotice');
       const lookupUrl =
         (node.name.value === 'officialUrl' && fieldName === 'existingProductCandidates') ||
         (node.name.value === 'url' && (fieldName === 'productsByOfficialUrl' || fieldName === 'suggestOfficialUrl'));
@@ -369,7 +371,7 @@ function redactSensitiveArguments(
       if (
         !privateJobCursor &&
         !privateFields &&
-        !privateConditions &&
+        !privateMutationInput &&
         !lookupUrl &&
         !privateIdentifiers &&
         !privateSearchText &&

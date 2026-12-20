@@ -169,6 +169,7 @@ describe('route error recovery', () => {
                 productSearchResults: [],
                 searchMagazineTitles: [],
                 visualFlows: { edges: [] },
+                searchProductDiscontinuationNotices: [],
               },
             });
             observer.complete();
@@ -229,7 +230,13 @@ describe('route error recovery', () => {
             if (operation.operationName !== target) {
               successfulReads.push(operation.operationName);
               observer.next({
-                data: { productSearchResults: [], searchProducts: [], categories: [], rankedProducts: [] },
+                data: {
+                  productSearchResults: [],
+                  searchProductDiscontinuationNotices: [],
+                  searchProducts: [],
+                  categories: [],
+                  rankedProducts: [],
+                },
               });
               observer.complete();
               return;
@@ -341,10 +348,11 @@ describe('route error recovery', () => {
   });
 });
 
-it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])(
+it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList', 'SearchDiscontinuationNotices'])(
   '%s 실패 중에도 나머지 검색 결과를 열고 실패한 유형만 재시도한다',
   async target => {
     let unavailable = true;
+    let finishRetry: (() => void) | undefined;
     const calls: (string | undefined)[] = [];
     const client = new ApolloClient({
       cache: new InMemoryCache(),
@@ -354,28 +362,36 @@ it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])
             const name = operation.operationName;
             calls.push(name);
             if (name === target && unavailable) {
-              observer.error(new Error('temporary failure'));
+              if (target === 'SearchDiscontinuationNotices') {
+                observer.next({ errors: [{ message: 'temporary failure' }] });
+                observer.complete();
+              } else observer.error(new Error('temporary failure'));
               return;
             }
-            observer.next({
-              data: {
-                searchMagazineTitles: [{ slug: 'workflow.md', title: '결제 안내' }],
-                visualFlows: {
-                  edges: [
-                    { node: { id: 'a', product: { name: '노트' }, title: '구독 관리', matchedStep: 2 } },
-                    { node: { id: 'b', product: { name: '기록' }, title: '결제 설정', matchedStep: null } },
+            const succeed = () => {
+              observer.next({
+                data: {
+                  searchMagazineTitles: [{ slug: 'workflow.md', title: '결제 안내' }],
+                  visualFlows: {
+                    edges: [
+                      { node: { id: 'a', product: { name: '노트' }, title: '구독 관리', matchedStep: 2 } },
+                      { node: { id: 'b', product: { name: '기록' }, title: '결제 설정', matchedStep: null } },
+                    ],
+                  },
+                  searchProductDiscontinuationNotices: [{ slug: 'old-pay', name: '이전 결제 서비스' }],
+                  productSearchResults: [
+                    {
+                      match: null,
+                      coverScreenshot: null,
+                      product: { id: 'pay', slug: 'pay', name: '결제 서비스', summary: '', logoUrl: null, tags: [] },
+                    },
                   ],
                 },
-                productSearchResults: [
-                  {
-                    match: null,
-                    coverScreenshot: null,
-                    product: { id: 'pay', slug: 'pay', name: '결제 서비스', summary: '', logoUrl: null, tags: [] },
-                  },
-                ],
-              },
-            });
-            observer.complete();
+              });
+              observer.complete();
+            };
+            if (name === target) finishRetry = succeed;
+            else succeed();
           })
       ),
     });
@@ -393,11 +409,18 @@ it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])
       if (target !== 'MagazineMatches') expect(await screen.findByText('결제 안내')).toBeTruthy();
       if (target !== 'FlowMatches') expect(await screen.findByText('노트 · 구독 관리 · 2단계')).toBeTruthy();
       if (target !== 'SearchProductsOnSearchProductList') expect(await screen.findByText('결제 서비스')).toBeTruthy();
+      if (target !== 'SearchDiscontinuationNotices')
+        expect(await screen.findByRole('link', { name: '이전 결제 서비스' })).toBeTruthy();
       const previous = calls.length;
       unavailable = false;
       await act(async () => {
         fireEvent.click(retry);
       });
+      if (target === 'SearchProductsOnSearchProductList')
+        expect(screen.getByRole('link', { name: '이전 결제 서비스' })).toBeTruthy();
+      if (target === 'SearchDiscontinuationNotices') expect(screen.getByText('결제 서비스')).toBeTruthy();
+      expect(finishRetry).toBeDefined();
+      await act(async () => finishRetry?.());
       expect((await screen.findByText('결제 안내')).getAttribute('href')).toBe('/ko/magazines/workflow%2Emd');
       expect((await screen.findByText('노트 · 구독 관리 · 2단계')).getAttribute('href')).toBe(
         'https://visual.darun.io/flows/a?step=2'
@@ -406,6 +429,10 @@ it.each(['MagazineMatches', 'FlowMatches', 'SearchProductsOnSearchProductList'])
         'https://visual.darun.io/flows/b'
       );
       expect(await screen.findByText('결제 서비스')).toBeTruthy();
+      expect((await screen.findByRole('link', { name: '이전 결제 서비스' })).getAttribute('href')).toBe(
+        '/ko/products/old-pay?from=search'
+      );
+      expect(screen.queryByRole('alert')).toBeNull();
       expect(calls.slice(previous)).toEqual([target]);
     } finally {
       cleanup();
@@ -438,6 +465,7 @@ it.each(['방법', '구독', '가'.repeat(100), '가'.repeat(101)])(
                 rankedProducts: [],
                 productSearchResults: [],
                 searchProducts: [],
+                searchProductDiscontinuationNotices: [],
               },
             });
             observer.complete();

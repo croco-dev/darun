@@ -81,19 +81,8 @@ vi.mock('next-intl', () => ({
   },
 }));
 
-vi.mock('@darun/utils-structure-react', () => ({
-  bind: (
-    hook: (props: Record<string, unknown>) => Record<string, unknown>,
-    component: (props: Record<string, unknown>) => React.ReactNode
-  ) => {
-    return (props: Record<string, unknown>) => {
-      const hookData = hook(props);
-      return component({ ...props, ...hookData });
-    };
-  },
-}));
-
 vi.mock('./useSearchProductList', () => ({
+  useSearchDiscontinuationNotices: () => ({ data: { searchProductDiscontinuationNotices: [] }, loading: false }),
   useSearchProductList: vi.fn(),
   useSearchProductListQuery: vi.fn(),
 }));
@@ -158,10 +147,7 @@ describe('SearchProductList', () => {
       },
     ];
 
-    vi.mocked(useSearchProductList).mockReturnValue({
-      products: mockProducts,
-      query: 'notion',
-    });
+    vi.mocked(useSearchProductList).mockReturnValue(mockProducts);
 
     act(() => {
       root?.render(
@@ -177,10 +163,7 @@ describe('SearchProductList', () => {
   });
 
   it('renders popular queries and categories in empty search state', () => {
-    vi.mocked(useSearchProductList).mockReturnValue({
-      products: [],
-      query: 'notion',
-    });
+    vi.mocked(useSearchProductList).mockReturnValue([]);
 
     act(() => {
       root?.render(
@@ -208,10 +191,7 @@ describe('SearchProductList', () => {
     ['en', 'Product Hunt'],
   ])('records each empty search shortcut and passes product attribution in the %s link', (locale, queryText) => {
     navigation.locale = locale;
-    vi.mocked(useSearchProductList).mockReturnValue({
-      products: [],
-      query: 'notion',
-    });
+    vi.mocked(useSearchProductList).mockReturnValue([]);
     act(() => {
       root?.render(
         <ApolloProvider client={client}>
@@ -279,7 +259,7 @@ describe('SearchProductList', () => {
 
   it('retries a recommended product count without recording a product navigation', async () => {
     countState.value = null;
-    vi.mocked(useSearchProductList).mockReturnValue({ products: [], query: 'notion' });
+    vi.mocked(useSearchProductList).mockReturnValue([]);
     await act(async () =>
       root?.render(
         <ApolloProvider client={client}>

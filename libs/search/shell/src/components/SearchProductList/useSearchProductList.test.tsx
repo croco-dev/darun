@@ -87,6 +87,11 @@ describe('검색 완료 분석', () => {
               else reply();
               return;
             }
+            if (operation.operationName === 'SearchDiscontinuationNotices') {
+              observer.next({ data: { searchProductDiscontinuationNotices: [] } });
+              observer.complete();
+              return;
+            }
             if (operation.operationName !== 'SearchProductsOnSearchProductList') {
               observer.next({ data: { categories: [] } });
               observer.complete();
@@ -245,7 +250,7 @@ describe('검색 완료 분석', () => {
     try {
       await render('failure');
       await act(async () => requests[0].reject(graphql));
-      expect(container.textContent).toBe('failed');
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('검색 결과를 불러오지 못했습니다.');
       expect(track).not.toHaveBeenCalled();
     } finally {
       consoleError.mockRestore();

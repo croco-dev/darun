@@ -56,6 +56,7 @@ import { HomeGoalResourcesResolver } from './graphql/HomeGoalResources.resolver'
 import { MagazineProductsResolver } from './graphql/MagazineProducts.resolver';
 import { MagazineQuestionsResolver } from './graphql/MagazineQuestions.resolver';
 import { MagazineReviewResolver } from './graphql/MagazineReview.resolver';
+import { ProductDiscontinuationNoticeResolver } from './graphql/ProductDiscontinuationNotice.resolver';
 import { ProductFileFormatsResolver } from './graphql/ProductFileFormats.resolver';
 import { ScreenshotComparisonsResolver } from './graphql/ScreenshotComparisons.resolver';
 import { ShortlistsResolver } from './graphql/Shortlists.resolver';
@@ -88,6 +89,7 @@ export const resolvers: NonEmptyArray<Function> = [
   AdminProductPublishReviewFieldResolver,
   CategoryQueryResolver,
   ProductQueryResolver,
+  ProductDiscontinuationNoticeResolver,
   ProductFileFormatsResolver,
   ShortlistsResolver,
   ScreenshotFieldResolver,

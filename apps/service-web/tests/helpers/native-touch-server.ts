@@ -368,6 +368,38 @@ createServer((request, response) => {
   request.on('end', async () => {
     const { operationName, query, variables } = body ? JSON.parse(body) : {};
     response.setHeader('Content-Type', 'application/json');
+    if (operationName === 'ProductDiscontinuationNoticeOnDetail') {
+      const confirmed = variables.slug === 'closed-service';
+      const notice =
+        confirmed || variables.slug === 'closed-without-successor'
+          ? {
+              name: 'Orbit Classic',
+              endedOn: '2026-11-30',
+              officialUrl: 'https://example.com/orbit-closure',
+              successor: confirmed ? { slug: 'figma-e2e', name: 'Orbit Next' } : null,
+              alternatives: [{ slug: 'recent-fixture', name: 'Another tool' }],
+            }
+          : null;
+      response.end(JSON.stringify({ data: { productDiscontinuationNotice: notice } }));
+      return;
+    }
+    if (operationName === 'SearchDiscontinuationNotices') {
+      const notices = variables.query === 'Orbit Classic' ? [{ slug: 'closed-service', name: 'Orbit Classic' }] : [];
+      response.end(JSON.stringify({ data: { searchProductDiscontinuationNotices: notices } }));
+      return;
+    }
+    if (
+      [
+        'closed-service',
+        'closed-without-successor',
+        'withdrawn-notice',
+        'paused-service',
+        'unpublished-service',
+      ].includes(variables?.slug)
+    ) {
+      response.end(JSON.stringify({ data: { productBySlug: null } }));
+      return;
+    }
     if (
       operationName === 'PublicHomeGoalResourcesOnGoalPage' ||
       operationName === 'PublicHomeGoalResourceSlugsOnHomePage'
