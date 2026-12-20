@@ -139,6 +139,7 @@
     "emptyAction": "No services have been verified for this action and file format.",
     "emptyPage": "There are no services on this page.",
     "failed": "Could not load the file format results.",
+    "browse": "Browse by category",
     "retry": "Try again",
     "retrying": "Trying again…",
     "source": "{name} official documentation",
@@ -320,20 +321,18 @@
       "pageTitle": "Alternatives to {name}"
     },
     "migration": {
-      "title": "Shared alternatives and data migration",
+      "title": "Alternatives you can move your data to",
       "search": "Search for another service you use",
       "submit": "Search",
       "remove": "Remove {name}",
-      "single": "Editor picks for {name}",
+      "single": "Where to move from {name}",
       "common": "Alternatives to both {first} and {second}",
-      "empty": "No editor picks yet.",
+      "empty": "No alternatives picked for moving yet.",
       "none": "No shared alternatives for these services.",
       "noResults": "No other services found.",
       "loading": "Loading…",
       "error": "Could not load this information.",
       "retry": "Try again",
-      "unknown": "Data migration unverified",
-      "noReason": "No reason provided",
       "exportFormat": "Export",
       "importFormat": "Import",
       "omissions": "Data left out",
@@ -577,7 +576,11 @@
     "retry": "Try again",
     "retrying": "Trying again",
     "tableLabel": "{title} - Detailed comparison",
-    "heading": "Compare services"
+    "missing": {
+      "title": "We couldn’t find a service to compare",
+      "description": "‘{slug}’ isn’t listed yet. Pick a listed alternative to compare instead.",
+      "alternatives": "See {name} alternatives"
+    }
   },
   "categoryDirectory": {
     "title": "All categories",

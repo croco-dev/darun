@@ -131,6 +131,7 @@
     "emptyAction": "이 형식에서 선택한 작업을 지원한다고 확인한 서비스가 없습니다.",
     "emptyPage": "이 페이지에 표시할 서비스가 없습니다.",
     "failed": "파일 형식 검색 결과를 불러오지 못했습니다.",
+    "browse": "카테고리에서 찾아보기",
     "retry": "다시 시도",
     "retrying": "다시 불러오는 중…",
     "source": "{name} 공식 문서",
@@ -312,20 +313,18 @@
       "pageTitle": "{name} 대안"
     },
     "migration": {
-      "title": "공통 대안과 데이터 이전",
+      "title": "데이터를 옮겨 갈 대안",
       "search": "함께 쓰는 서비스 검색",
       "submit": "검색",
       "remove": "{name} 제외",
-      "single": "{name}의 수동 추천 대안",
+      "single": "{name}에서 옮겨 갈 서비스",
       "common": "{first} · {second} 공통 대안",
-      "empty": "등록된 수동 대안이 없습니다.",
+      "empty": "옮겨 갈 서비스로 고른 대안이 아직 없습니다.",
       "none": "두 서비스의 공통 대안이 없습니다.",
       "noResults": "추가할 서비스가 없습니다.",
       "loading": "불러오는 중…",
       "error": "정보를 불러오지 못했습니다.",
       "retry": "다시 시도",
-      "unknown": "데이터 이전 미확인",
-      "noReason": "추천 이유 미등록",
       "exportFormat": "내보내기",
       "importFormat": "가져오기",
       "omissions": "빠지는 데이터",
@@ -569,7 +568,11 @@
     "retry": "다시 시도",
     "retrying": "다시 불러오는 중",
     "tableLabel": "{title} - 상세 비교표",
-    "heading": "서비스 비교"
+    "missing": {
+      "title": "비교할 서비스를 찾지 못했습니다",
+      "description": "‘{slug}’ 서비스는 아직 등록되지 않았습니다. 등록된 대안 중에서 비교할 서비스를 골라 보세요.",
+      "alternatives": "{name} 대안 보기"
+    }
   },
   "categoryDirectory": {
     "title": "전체 카테고리",

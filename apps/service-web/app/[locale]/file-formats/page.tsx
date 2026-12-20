@@ -65,7 +65,6 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
               maxLength={17}
               autoComplete="off"
               spellCheck={false}
-              required
             />
           </label>
           <label className="grid min-w-0 flex-1 basis-32 gap-1 text-sm font-medium sm:max-w-44">
@@ -96,7 +95,15 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
         )}
         {page &&
           (page.products.length === 0 ? (
-            <EmptyState titleAs="p" title={t(page.formatKnown ? emptyMessage : 'unknownFormat')} />
+            <EmptyState
+              titleAs="p"
+              title={t(page.formatKnown ? emptyMessage : 'unknownFormat')}
+              action={
+                <Button as="a" href={publicPath(locale, '/categories')} color="secondary" variant="shadow">
+                  {t('browse')}
+                </Button>
+              }
+            />
           ) : (
             <ul className="divide-y divide-border border-y border-border">
               {page.products.map(product => (

@@ -149,12 +149,15 @@ export default async function ComparePage({ params }: Props) {
     normalizeLocale(resolvedParams.locale)
   );
 
-  if (!data?.product1 || !data?.product2) {
-    return notFound();
+  const locale = normalizeLocale(resolvedParams.locale);
+  if (!data?.product1 && !data?.product2) return notFound();
+  if (!data.product1 || !data.product2) {
+    const known = (data.product1 ?? data.product2)!;
+    const missingSlug = data.product1 ? resolvedParams.slug2 : resolvedParams.slug1;
+    return <MissingComparison locale={locale} known={known} missingSlug={missingSlug} />;
   }
 
   const { product1, product2 } = data;
-  const locale = normalizeLocale(resolvedParams.locale);
   const client = getClient({ static: true });
   // Column details stream in after the table so a slow read never holds back the base comparison.
   const firstColumn = readComparisonColumn(client, product1.slug, locale);
@@ -418,6 +421,47 @@ export default async function ComparePage({ params }: Props) {
       </main>
     </Layout>
   );
+}
+
+// A link that names one unknown service still compares something: the known one leads to its own alternatives.
+async function MissingComparison({
+  locale,
+  known,
+  missingSlug,
+}: Readonly<{ locale: string; known: ProductData; missingSlug: string }>) {
+  const t = await getTranslations({ locale, namespace: 'Compare' });
+  return (
+    <Layout>
+      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
+        <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
+          <Breadcrumb
+            locale={locale}
+            items={[
+              { label: t('breadcrumb.home'), href: `/${locale}` },
+              { label: t('breadcrumb.compare'), ariaCurrent: 'page' },
+            ]}
+          />
+          <PageHeading title={t('missing.title')} />
+          <EmptyState
+            title={t('missing.description', { slug: safeDecode(missingSlug) })}
+            action={
+              <Button as="a" href={`/${locale}/products/${encodeURIComponent(known.slug)}/alternatives`}>
+                {t('missing.alternatives', { name: known.name })}
+              </Button>
+            }
+          />
+        </ContentArea>
+      </main>
+    </Layout>
+  );
+}
+
+function safeDecode(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 // A summary longer than this wraps past three lines in a half-width mobile column.

@@ -47,6 +47,7 @@ const featureComparison: { current: unknown } = { current: [] };
 const emptyColumn: Column = { links: [], features: [] };
 const columns: Record<string, Column> = {};
 const alternatives: Record<string, Alternatives | Error> = {};
+const unknownSecond = { current: false };
 
 vi.mock('../app/getServerClient', () => ({
   getClient: () => ({
@@ -66,7 +67,7 @@ vi.mock('../app/getServerClient', () => ({
           data: { first: { featureComparison: featureComparison.current }, second: { featureComparison: [] } },
         };
       }
-      return { data: { product1, product2 } };
+      return { data: { product1, product2: unknownSecond.current ? null : product2 } };
     },
   }),
 }));
@@ -188,6 +189,21 @@ it('compares registered features without a criterion and offers each column its 
   delete columns[product2.slug];
   delete alternatives[product1.slug];
   delete alternatives[product2.slug];
+});
+
+it('leads a comparison with one unknown service to the known service’s alternatives', async () => {
+  unknownSecond.current = true;
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: 'obsidian' }) })
+    );
+
+    expect(markup).toContain('‘obsidian’ 서비스는 아직 등록되지 않았습니다.');
+    expect(markup).toMatch(/<a[^>]*href="\/ko\/products\/studio\/alternatives"[^>]*>Studio 대안 보기<\/a>/);
+    expect(markup).not.toContain('<table');
+  } finally {
+    unknownSecond.current = false;
+  }
 });
 
 it('puts features with the same name in one row and lists the rest under the service that has them', async () => {
