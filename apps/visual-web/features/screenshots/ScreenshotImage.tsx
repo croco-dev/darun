@@ -163,7 +163,7 @@ function ImageRequest({
           size="sm"
           onClick={onZoom}
           aria-haspopup="dialog"
-          className="absolute right-3 bottom-3 min-h-11 min-w-11 gap-1.5"
+          className="mt-3 min-h-11 min-w-11 gap-1.5 md:absolute md:right-3 md:bottom-3 md:mt-0"
         >
           <Maximize2 size={16} aria-hidden="true" />
           <span>확대</span>
