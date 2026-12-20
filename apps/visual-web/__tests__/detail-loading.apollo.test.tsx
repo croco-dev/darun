@@ -47,7 +47,18 @@ const flow = {
   flowType: 'SEARCH' as const,
   stepCount: 1,
   coverScreenshot: screenshot,
-  steps: [{ position: 0, caption: '검색어 입력', branchLabel: null, branchTargetScreenshotId: null, screenshot }],
+  steps: [
+    {
+      position: 0,
+      caption: '검색어 입력',
+      branchLabel: null,
+      branchTargetScreenshotId: null,
+      studyQuestion: null,
+      studyExplanation: null,
+      studyTargetScreenshotId: null,
+      screenshot,
+    },
+  ],
   product,
 };
 const clients: ApolloClient[] = [];

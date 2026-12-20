@@ -220,6 +220,9 @@ function writeFlowScreenshot(client: ApolloClient, imageUrl: string) {
           caption: '',
           branchLabel: null,
           branchTargetScreenshotId: null,
+          studyQuestion: null,
+          studyExplanation: null,
+          studyTargetScreenshotId: null,
           screenshot: {
             __typename: 'Screenshot',
             id: 'A',

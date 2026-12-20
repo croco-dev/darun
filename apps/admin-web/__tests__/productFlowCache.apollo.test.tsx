@@ -53,6 +53,9 @@ function makeFlow(id: string, slug: string) {
       caption: `기존 안내 ${position + 1}`,
       branchLabel: null,
       branchTargetScreenshotId: null,
+      studyQuestion: null,
+      studyExplanation: null,
+      studyTargetScreenshotId: null,
       screenshot,
     })),
   };
@@ -129,6 +132,7 @@ function setup({
           } else if (name === 'GetProductScreenshotsOnFlowEditor') {
             data = {
               canCreateFlowBranches: true,
+              canCreateFlowStudies: true,
               tempProductBySlug: {
                 __typename: 'Product',
                 id: operation.variables.slug,
@@ -151,6 +155,9 @@ function setup({
                 caption: step.caption,
                 branchLabel: null,
                 branchTargetScreenshotId: null,
+                studyQuestion: null,
+                studyExplanation: null,
+                studyTargetScreenshotId: null,
                 screenshot: screenshots.find(shot => shot.id === step.screenshotId),
               })),
             });

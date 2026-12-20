@@ -92,6 +92,51 @@ it('복구 주소를 새로 열어도 거쳐 온 분기점으로 차례대로 �
   expect(window.location.search).toBe('');
 });
 
+it('스터디에서 바로 다음 화면과 해설을 직접 열고, 연결이 끊기면 일반 탐색으로 돌아간다', () => {
+  renderedSearch = '?step=2&study=1';
+  const start = {
+    ...detail.steps[1],
+    studyTargetScreenshotId: 'step-2',
+    studyQuestion: '결제 후에는?',
+    studyExplanation: '주문 번호를 표시합니다.',
+  };
+  const { rerender } = render(view({ ...detail, steps: [detail.steps[0], start, detail.steps[2]] }));
+  expect(screen.getByRole('heading', { name: '결제 후에는?' })).toBeTruthy();
+  expect(screen.getByAltText('결제 수단 화면')).toBeTruthy();
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  expect(screen.queryByAltText('완료 화면')).toBeNull();
+  expect(screen.queryByText(start.studyExplanation)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '다음 화면과 해설 보기' }));
+  expect(screen.getByAltText('완료 화면')).toBeTruthy();
+  expect(screen.getByText(start.studyExplanation)).toBeTruthy();
+  rerender(view({ ...detail, steps: [detail.steps[2], start, detail.steps[0]] }));
+  expect(screen.queryByText(start.studyExplanation)).toBeNull();
+  expect(screen.getByRole('button', { name: '다음 단계' })).toBeTruthy();
+});
+
+it('질문 없는 전환에서 일반 탐색을 계속하면 다음 질문을 자동으로 열지 않는다', () => {
+  renderedSearch = '?step=1&study=1';
+  const flow = {
+    ...detail,
+    steps: [
+      detail.steps[0],
+      {
+        ...detail.steps[1],
+        studyTargetScreenshotId: 'step-2',
+        studyQuestion: '다음은?',
+        studyExplanation: '주문 번호',
+      },
+      detail.steps[2],
+    ],
+  };
+  const { rerender } = render(view(flow));
+  fireEvent.click(screen.getByRole('button', { name: '다음 단계' }));
+  renderedSearch = window.location.search;
+  rerender(view(flow));
+  expect(screen.getByRole('link', { name: '다음 화면 예상하기' })).toBeTruthy();
+  expect(screen.queryByText('다음은?')).toBeNull();
+});
+
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() });
   Object.defineProperties(HTMLDialogElement.prototype, {

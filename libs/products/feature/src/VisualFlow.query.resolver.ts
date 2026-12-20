@@ -17,6 +17,7 @@ import { VisualFlow } from './graphs/VisualFlow';
 import { VisualFlowConnection } from './graphs/VisualFlowConnection';
 import { VisualFlowTypeGraph } from './graphs/VisualFlowType';
 import { VisualPlatformGraph } from './graphs/VisualPlatform';
+import { VisualScreenTypeGraph } from './graphs/VisualScreenType';
 import { VisualSortGraph } from './graphs/VisualSort';
 import { toGraphFlowFromSaved } from './VisualFlow.mapper';
 
@@ -107,10 +108,7 @@ export class VisualFlowQueryResolver {
       }),
       stepCount: flow.steps.length,
       steps: flow.steps.map(step => ({
-        position: step.position,
-        caption: step.caption,
-        branchLabel: step.branchLabel,
-        branchTargetScreenshotId: step.branchTargetScreenshotId,
+        ...step,
         screenshot: withAdminScreenshotScope({
           id: step.screenshot.id,
           imageUrl: step.screenshot.imageUrl,
@@ -131,7 +129,10 @@ export class VisualFlowQueryResolver {
     @Arg('first', () => Int, { defaultValue: 24 }) first?: number,
     @Arg('after', () => String, { nullable: true }) after?: string | null,
     @Arg('page', () => Int, { nullable: true }) page?: number | null,
-    @Arg('titleOrCaptionOnly', () => Boolean, { nullable: true }) titleOrCaptionOnly?: boolean | null
+    @Arg('titleOrCaptionOnly', () => Boolean, { nullable: true }) titleOrCaptionOnly?: boolean | null,
+    @Arg('fromScreenType', () => VisualScreenTypeGraph, { nullable: true })
+    fromScreenType?: VisualScreenTypeGraph | null,
+    @Arg('toScreenType', () => VisualScreenTypeGraph, { nullable: true }) toScreenType?: VisualScreenTypeGraph | null
   ): Promise<VisualFlowConnection> {
     let afterId: string | undefined;
     if (after !== undefined && after !== null && after !== '') {
@@ -157,6 +158,8 @@ export class VisualFlowQueryResolver {
       platform: platform ?? null,
       flowType: flowType ?? null,
       productSlug: productSlug ?? null,
+      fromScreenType,
+      toScreenType,
       sort: resolvedSort,
       first: first ?? 24,
       afterId,
@@ -218,6 +221,12 @@ export class VisualFlowQueryResolver {
   }
 
   @Authorized([AuthRole.Admin])
+  @Query(() => Boolean)
+  public canCreateFlowStudies(): boolean {
+    return process.env['VISUAL_FLOW_WRITES_ENABLED'] === 'true';
+  }
+
+  @Authorized([AuthRole.Admin])
   @Query(() => [VisualFlow])
   public async adminProductFlows(@Arg('productSlug', () => String) productSlug: string): Promise<VisualFlow[]> {
     const result = await this.getAdminProductFlowsUseCase.execute({ productSlug });
@@ -269,18 +278,7 @@ export class VisualFlowQueryResolver {
         title: flow.steps[0]?.screenshot.title ?? null,
       },
       stepCount: flow.steps.length,
-      steps: flow.steps.map(step => ({
-        position: step.position,
-        caption: step.caption,
-        branchLabel: step.branchLabel,
-        branchTargetScreenshotId: step.branchTargetScreenshotId,
-        screenshot: {
-          id: step.screenshot.id,
-          imageUrl: step.screenshot.imageUrl,
-          imageAlt: step.screenshot.imageAlt,
-          title: step.screenshot.title,
-        },
-      })),
+      steps: flow.steps,
     };
   }
 }

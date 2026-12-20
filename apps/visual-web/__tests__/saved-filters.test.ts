@@ -12,6 +12,9 @@ it('keeps the applied filters without paging or external destinations', () => {
   expect(savedFilter('/apps?product=paper')?.href).toBe('/apps?product=paper');
   expect(savedFilter('//example.org?q=external')).toBeNull();
   expect(savedFilter('/flows?platform=INVALID&after=old')).toBeNull();
+  expect(savedFilter('/flows?toScreenType=CHECKOUT&fromScreenType=SIGN_UP&after=old')?.href).toBe(
+    '/flows?fromScreenType=SIGN_UP&toScreenType=CHECKOUT'
+  );
 });
 
 it('distinguishes saved searches from app and flow filters with the same text', () => {

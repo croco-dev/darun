@@ -1,7 +1,12 @@
 'use client';
 
 import { skipToken, useQuery } from '@apollo/client/react';
-import { VisualFlowOnDetailDocument, VisualFlowsOnExplorerDocument } from '@darun/provider-graphql';
+import {
+  FlowExplorerResultsFragmentDoc,
+  useFragment as readFragment,
+  VisualFlowOnDetailDocument,
+  VisualFlowsOnExplorerDocument,
+} from '@darun/provider-graphql';
 import { Button, cn, EmptyState, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useEffect } from 'react';
@@ -59,7 +64,7 @@ function FlowChoices({ flow, after }: Readonly<{ flow: InitialFlowDetail; after?
     );
   }
 
-  const { edges, pageInfo } = data.visualFlows;
+  const { edges, pageInfo } = readFragment(FlowExplorerResultsFragmentDoc, data.visualFlows);
   const candidates = edges.filter(({ node }) => node.product.id !== flow.product.id);
   return (
     <section aria-labelledby="flow-choices-title" className="flex min-w-0 flex-col gap-4">

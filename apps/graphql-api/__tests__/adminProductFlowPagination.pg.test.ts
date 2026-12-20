@@ -326,6 +326,88 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
     });
   }
 
+  it('공개된 인접 화면만 찾고 순서가 바뀌면 기존 스터디가 다른 화면으로 옮겨가지 않는다', async () => {
+    const input = await createRegistrationFixture();
+    const [a, b] = input.steps;
+    const c = { screenshotId: randomUUID().slice(0, 26), caption: '목록' };
+    const study = {
+      studyTargetScreenshotId: b.screenshotId,
+      studyQuestion: '다음 단계는?',
+      studyExplanation: '결제 화면입니다.',
+    };
+    try {
+      await client`update product_screenshots set screen_type = case when id = ${a.screenshotId} then 'SIGN_UP' else 'CHECKOUT' end where product_id = ${input.productSlug}`;
+      await client`insert into product_screenshots (id,product_id,image_url,image_alt,platform,screen_type) values (${c.screenshotId},${input.productSlug},'/list.png','목록','WEB','LIST')`;
+      const created = await createFlow({ ...input, steps: [c, { ...a, ...study }, b] });
+      expect(created.errors).toBeUndefined();
+      const id = created.data!.createProductFlow.flow.id;
+      async function execute(query: string, steps?: ProductFlowStep[]) {
+        const result = await server.executeOperation(
+          {
+            query,
+            variables: {
+              slug: input.productSlug,
+              id,
+              input: { id, title: input.title, description: '', platform: 'WEB', flowType: 'SEARCH', steps },
+            },
+          },
+          { contextValue: contextValue(!!steps) }
+        );
+        if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+        return result.body.singleResult;
+      }
+      const search = `query($slug:String!){visualFlows(productSlug:$slug, fromScreenType:SIGN_UP,toScreenType:CHECKOUT){totalCount edges{node{id matchedStep}}}}`;
+      const read = `query($id:String!){visualFlow(id:$id){steps{studyQuestion studyExplanation studyTargetScreenshotId}}}`;
+      const update = `mutation($input:UpdateProductFlowInput!){updateProductFlow(input:$input){flow{id}}}`;
+      const empty = { visualFlows: { totalCount: 0, edges: [] } };
+      expect((await execute(search)).data).toEqual({
+        visualFlows: { totalCount: 1, edges: [{ node: { id, matchedStep: 2 } }] },
+      });
+      expect((await execute(read)).data).toMatchObject({ visualFlow: { steps: [{}, study, {}] } });
+      await client`update product_screenshots set image_url = '' where id = ${c.screenshotId}`;
+      const withCover = search.replace('id matchedStep', 'id matchedStep coverScreenshot { id }');
+      expect((await execute(withCover)).data).toEqual({
+        visualFlows: {
+          totalCount: 1,
+          edges: [{ node: { id, matchedStep: 2, coverScreenshot: { id: a.screenshotId } } }],
+        },
+      });
+      await client`update product_screenshots set image_url = '/list.png' where id = ${c.screenshotId}`;
+      await client`update product_screenshots set image_url = ' ' where id = ${b.screenshotId}`;
+      expect((await execute(search)).data).toEqual(empty);
+      await client`update product_screenshots set image_url = '/b.png' where id = ${b.screenshotId}`;
+      await client`update products set visibility_paused = true where id = ${input.productSlug}`;
+      expect((await execute(search)).data).toEqual(empty);
+      await client`update products set visibility_paused = false where id = ${input.productSlug}`;
+      expect((await execute(update, [a, b, c])).errors).toBeUndefined();
+      expect((await execute(read)).data).toMatchObject({ visualFlow: { steps: [study, {}, {}] } });
+      expect((await execute(update, [a, c, b])).errors).toBeUndefined();
+      expect((await execute(update, [a, b, c])).errors).toBeUndefined();
+      expect((await execute(search)).data).toEqual({
+        visualFlows: { totalCount: 1, edges: [{ node: { id, matchedStep: 1 } }] },
+      });
+      expect((await execute(read)).data).toMatchObject({ visualFlow: { steps: [{ studyQuestion: null }, {}, {}] } });
+      expect((await execute(update, [{ ...a, ...study }, c, b])).errors?.[0].extensions?.code).toBe(
+        'product-flow/invalid-args'
+      );
+      for (const steps of [
+        [a, c, b],
+        [b, a, c],
+        [{ ...c, branchLabel: '분기', branchTargetScreenshotId: b.screenshotId }, a, b],
+      ]) {
+        expect((await execute(update, steps)).errors).toBeUndefined();
+        expect((await execute(search)).data).toEqual(empty);
+        expect((await execute(read)).data).toEqual({
+          visualFlow: {
+            steps: steps.map(() => ({ studyQuestion: null, studyExplanation: null, studyTargetScreenshotId: null })),
+          },
+        });
+      }
+    } finally {
+      await deleteRegistrationFixture(input.productSlug);
+    }
+  });
+
   it('공개 분기는 재정렬과 구버전 편집에서 화면을 유지하고 잘못된 변경은 반영하지 않는다', async () => {
     const input = await createRegistrationFixture();
     try {

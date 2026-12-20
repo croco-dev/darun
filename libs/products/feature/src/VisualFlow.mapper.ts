@@ -26,18 +26,7 @@ export function toGraphFlowDetail(flow: VisualFlowDetail | null, fallbackId: str
     },
     coverScreenshot: toGraphScreenshot(flow.steps[0]?.screenshot),
     stepCount: flow.steps.length,
-    steps: flow.steps.map(step => ({
-      position: step.position,
-      caption: step.caption,
-      branchLabel: step.branchLabel,
-      branchTargetScreenshotId: step.branchTargetScreenshotId,
-      screenshot: {
-        id: step.screenshot.id,
-        imageUrl: step.screenshot.imageUrl,
-        imageAlt: step.screenshot.imageAlt,
-        title: step.screenshot.title,
-      },
-    })),
+    steps: flow.steps,
   };
 }
 
@@ -76,6 +65,9 @@ export function toGraphFlowFromSaved(
       caption: step.caption,
       branchLabel: step.branchLabel,
       branchTargetScreenshotId: step.branchTargetScreenshotId,
+      studyQuestion: step.studyQuestion,
+      studyExplanation: step.studyExplanation,
+      studyTargetScreenshotId: step.studyTargetScreenshotId,
       screenshot: withAdminScreenshotScope({
         id: screenshot.id,
         imageUrl: screenshot.imageUrl,

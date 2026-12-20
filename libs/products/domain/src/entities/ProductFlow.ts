@@ -3,6 +3,9 @@ export type ProductFlowStep = {
   caption: string;
   branchLabel?: string | null;
   branchTargetScreenshotId?: string | null;
+  studyQuestion?: string | null;
+  studyExplanation?: string | null;
+  studyTargetScreenshotId?: string | null;
 };
 
 export class ProductFlow {

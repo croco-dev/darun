@@ -22,6 +22,8 @@ export type ExplorerFilters = {
   element?: string | null;
   capturePeriod?: VisualCapturePeriod | null;
   screenLanguage?: string | null;
+  fromScreenType?: string | null;
+  toScreenType?: string | null;
 };
 
 export type ExplorerSearchDraft = {
@@ -66,10 +68,13 @@ type BuildUrlNext = {
   element?: string | null;
   capturePeriod?: VisualCapturePeriod | null;
   screenLanguage?: string | null;
+  fromScreenType?: string | null;
+  toScreenType?: string | null;
 };
 
 type ExplorerQueryOptions<TNode, TCard> = {
   document: DocumentNode;
+  transitionDocument?: DocumentNode;
   connectionKey: string;
   pageSize: number;
   basePath: string;
@@ -131,6 +136,8 @@ export function buildExplorerUrl(
     [elementParamKey, element],
     ['capturePeriod', capturePeriod || null],
     ['screenLanguage', screenLanguage || null],
+    ['fromScreenType', next.fromScreenType === undefined ? filters.fromScreenType : next.fromScreenType],
+    ['toScreenType', next.toScreenType === undefined ? filters.toScreenType : next.toScreenType],
   ] as const;
   for (const [key, value] of entries) {
     if (value != null) params.set(key, value);
@@ -150,7 +157,7 @@ export function useExplorerQuery<TNode, TCard>(
   const { suggestions, isSearching: isSearchingSuggestions, clearSuggestions, suggest } = useProductSearchSuggest();
 
   const filters = useMemo(() => options.readFilters(searchParams), [options, searchParams]);
-  const { query, platform, secondary, product, capturePeriod, screenLanguage } = filters;
+  const { query, platform, secondary, product, capturePeriod, screenLanguage, fromScreenType, toScreenType } = filters;
   const element = filters.element ?? null;
   const elementParamKey = options.elementParamKey ?? 'element';
 
@@ -173,7 +180,10 @@ export function useExplorerQuery<TNode, TCard>(
       queryLengthError
         ? null
         : apolloClient.watchQuery({
-            query: options.document,
+            query:
+              fromScreenType && toScreenType && options.transitionDocument
+                ? options.transitionDocument
+                : options.document,
             variables: {
               ...options.buildVariables({
                 query,
@@ -183,6 +193,8 @@ export function useExplorerQuery<TNode, TCard>(
                 element,
                 capturePeriod,
                 screenLanguage,
+                fromScreenType,
+                toScreenType,
               }),
               first: options.pageSize,
               after,
@@ -201,6 +213,8 @@ export function useExplorerQuery<TNode, TCard>(
       element,
       capturePeriod,
       screenLanguage,
+      fromScreenType,
+      toScreenType,
       queryLengthError,
       after,
     ]
@@ -314,6 +328,10 @@ export function useExplorerQuery<TNode, TCard>(
     onSecondaryChange: (value: string) => navigateTo({ secondary: value.length > 0 ? value : null }),
     onCapturePeriodChange: (value: VisualCapturePeriod | null) => navigateTo({ capturePeriod: value }),
     onScreenLanguageChange: (value: string | null) => navigateTo({ screenLanguage: value }),
+    fromScreenType,
+    toScreenType,
+    onFromScreenTypeChange: (value: string) => navigateTo({ fromScreenType: value || null }),
+    onToScreenTypeChange: (value: string) => navigateTo({ toScreenType: value || null }),
     onElementChange: (value: string) => navigateTo({ element: value.length > 0 ? value : null }),
     onClearFilters,
     onProductClear: () => {

@@ -1,6 +1,7 @@
 import { Token } from 'typedi';
 import type { ProductFlow } from '../entities/ProductFlow';
 import type { ProductScreenshot } from '../entities/ProductScreenshot';
+import type { VisualScreenType } from '../entities/VisualClassification';
 import type { VisualSaveCursor } from './VisualSaveCursor';
 
 export type VisualFlowFilter = {
@@ -9,6 +10,7 @@ export type VisualFlowFilter = {
   platform?: string;
   flowType?: string;
   productSlug?: string;
+  transition?: { fromScreenType: VisualScreenType; toScreenType: VisualScreenType };
 };
 
 export type VisualFlowSummary = {
@@ -41,6 +43,9 @@ export type VisualFlowDetailStep = {
   caption: string;
   branchLabel?: string | null;
   branchTargetScreenshotId?: string | null;
+  studyQuestion?: string | null;
+  studyExplanation?: string | null;
+  studyTargetScreenshotId?: string | null;
   screenshot: { id: string; imageUrl: string; imageAlt: string; title: string | null };
 };
 
