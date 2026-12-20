@@ -1,5 +1,5 @@
 import { Inject, Service } from 'typedi';
-import { isVisualPlatform } from '../entities/VisualClassification';
+import { isVisualPlatform, isVisualScreenType } from '../entities/VisualClassification';
 import { isVisualFlowType } from '../entities/VisualFlowType';
 import { productInvalidArgs } from '../errors/productError';
 import type { ProductFlowRepository, VisualFlowFilter, VisualFlowSummary } from '../repositories/ProductFlowRepository';
@@ -15,6 +15,8 @@ type GetVisualFlowsArgs = {
   platform?: string | null;
   flowType?: string | null;
   productSlug?: string | null;
+  fromScreenType?: string | null;
+  toScreenType?: string | null;
   sort?: VisualSort | null;
   first: number;
   afterId?: string;
@@ -34,6 +36,8 @@ export class GetVisualFlows {
     platform,
     flowType,
     productSlug,
+    fromScreenType,
+    toScreenType,
     sort,
     first,
     afterId,
@@ -63,12 +67,24 @@ export class GetVisualFlows {
       throw productInvalidArgs('지원하지 않는 플로 유형 값입니다.');
     }
 
+    let transition: VisualFlowFilter['transition'];
+    if (fromScreenType != null || toScreenType != null) {
+      if (fromScreenType == null || toScreenType == null) {
+        throw productInvalidArgs('출발 화면과 도착 화면의 유형을 함께 선택해 주세요.');
+      }
+      if (!isVisualScreenType(fromScreenType) || !isVisualScreenType(toScreenType)) {
+        throw productInvalidArgs('지원하지 않는 화면 유형 값입니다.');
+      }
+      transition = { fromScreenType, toScreenType };
+    }
+
     const filter: VisualFlowFilter = {
       query: normalizedQuery,
       ...(titleOrCaptionOnly && { titleOrCaptionOnly }),
       ...(platform ? { platform } : {}),
       ...(flowType ? { flowType } : {}),
       ...(trimmedProductSlug ? { productSlug: trimmedProductSlug } : {}),
+      ...(transition && { transition }),
     };
 
     const [flows, totalCount] =

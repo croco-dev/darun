@@ -19,6 +19,9 @@ gql`
         caption
         branchLabel
         branchTargetScreenshotId
+        studyQuestion
+        studyExplanation
+        studyTargetScreenshotId
         screenshot {
           id
           imageUrl

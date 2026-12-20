@@ -38,6 +38,30 @@ import { FlowDetailState, InitialFlowDetail, useFlowDetail } from './useFlowDeta
 const STEP_QUERY_KEY = 'step';
 const FLOW_ZOOM_HEADING_ID = 'flow-zoom-heading';
 
+function StudyAnswer({ image, explanation }: { image: { imageUrl: string; imageAlt: string }; explanation: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-4">
+      <Button
+        type="button"
+        variant="contained"
+        color="primary"
+        size="md"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? '다음 화면과 해설 접기' : '다음 화면과 해설 보기'}
+      </Button>
+      {open && (
+        <section aria-label="다음 화면과 해설" className="flex flex-col gap-3">
+          <ScreenshotImage variant="step" src={image.imageUrl} alt={image.imageAlt} />
+          <p className="whitespace-pre-wrap">{explanation}</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
 const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetailState) => {
   const searchParams = useSearchParams();
   const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -55,6 +79,17 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const activeStepNumber = currentStepNumber;
   const { originIndex, previous, end, targetIndex } = stepPath(detail?.steps ?? [], activeStepNumber - 1);
 
+  const current = detail?.steps[activeStepNumber - 1];
+  const next = detail?.steps[activeStepNumber];
+  const studyAvailable =
+    current?.studyQuestion &&
+    current.studyExplanation &&
+    next &&
+    activeStepNumber < end &&
+    current.studyTargetScreenshotId === next.screenshot.id &&
+    current.screenshot.imageUrl.trim() &&
+    next.screenshot.imageUrl.trim();
+  const studying = !!studyAvailable && searchParams.get('study') === '1';
   const goToStep = useCallback(
     (stepNumber: number) => {
       if (stepNumber < 1 || stepNumber > stepCount || stepCount === 0) {
@@ -75,8 +110,8 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
     [activeStepNumber, goToStep, end]
   );
   useArrowKeyNavigation({
-    onPrevious: goToPreviousStep,
-    onNext: goToNextStep,
+    onPrevious: studying ? null : goToPreviousStep,
+    onNext: studying ? null : goToNextStep,
     allowedDialogLabelledBy: FLOW_ZOOM_HEADING_ID,
   });
   const swipe = useSwipeNavigation({ onPrevious: goToPreviousStep, onNext: goToNextStep });
@@ -120,6 +155,24 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
   const steps = detail.steps;
   const stepIndex = Math.min(activeStepNumber, stepCount) - 1;
   const activeStep = steps[stepIndex];
+
+  const stepHref = `/flows/${encodeURIComponent(detail.id)}?step=${activeStepNumber}`;
+  if (studying && current && next) {
+    return (
+      <div className={visualContainerClassName('flex max-w-3xl flex-col gap-5 py-6 [overflow-wrap:anywhere]')}>
+        <Link className="text-sm underline" href={stepHref}>
+          일반 플로우로 돌아가기
+        </Link>
+        <h1 className="text-xl font-bold">{current.studyQuestion}</h1>
+        <ScreenshotImage variant="step" src={current.screenshot.imageUrl} alt={current.screenshot.imageAlt} />
+        <StudyAnswer
+          key={`${current.screenshot.id}:${next.screenshot.id}`}
+          image={next.screenshot}
+          explanation={current.studyExplanation!}
+        />
+      </div>
+    );
+  }
 
   const followPath = (index: number) => {
     goToStep(index + 1);
@@ -205,6 +258,18 @@ const View = ({ status, detail, retry, relatedStatus, retryRelated }: FlowDetail
           </div>
         </header>
 
+        {studyAvailable && (
+          <Button
+            as={Link}
+            href={`${stepHref}&study=1`}
+            color="primary"
+            variant="contained"
+            size="md"
+            className="self-start"
+          >
+            다음 화면 예상하기
+          </Button>
+        )}
         {stepCount === 0 ? (
           <EmptyState title="아직 등록된 단계가 없어요." titleAs="p" className="rounded-2xl bg-muted" />
         ) : (

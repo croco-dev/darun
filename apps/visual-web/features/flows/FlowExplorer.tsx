@@ -7,7 +7,6 @@ import { BrowseScreensButton } from '../explorer/BrowseScreensButton';
 import { ExplorerHeading } from '../explorer/ExplorerHeading';
 import { ExplorerShell } from '../explorer/ExplorerShell';
 import {
-  FilterRow,
   RemovableFilterChip,
   ResetFiltersButton,
   SearchField,
@@ -18,16 +17,21 @@ import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '..
 import { visualContainerClassName } from '../layout/visualContainer';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
-import { VISUAL_PLATFORM_LABELS, VISUAL_PLATFORM_OPTIONS, VISUAL_FLOW_TYPE_OPTIONS } from './flowClassifications';
+import {
+  VISUAL_PLATFORM_LABELS,
+  VISUAL_PLATFORM_OPTIONS,
+  VISUAL_FLOW_TYPE_OPTIONS,
+  VISUAL_SCREEN_TYPE_OPTIONS,
+} from './flowClassifications';
 import { FlowExplorerState, FlowCard, useFlowExplorer } from './useFlowExplorer';
 
-function FlowCardGrid({ cards }: { cards: FlowCard[] }) {
+function FlowCardGrid({ cards, transition }: { cards: FlowCard[]; transition: boolean }) {
   return (
     <GalleryGrid>
       {cards.map(card => (
         <GalleryCard
           key={card.id}
-          href={`/flows/${encodeURIComponent(card.id)}${card.matchedStep ? `?step=${card.matchedStep}` : ''}`}
+          href={`/flows/${encodeURIComponent(card.id)}${card.matchedStep ? `?step=${card.matchedStep}${transition ? '&study=1' : ''}` : ''}`}
           imageUrl={card.coverImageUrl}
           imageAlt={card.coverImageAlt || (card.title ? `${card.title} 플로우 첫 화면` : '플로우 첫 화면')}
           title={card.title}
@@ -81,8 +85,11 @@ const View = (props: FlowExplorerState) => {
   } = props;
   const searchInputRef = useRef<HTMLInputElement>(null);
   const hasSuggestions = suggestions.length > 0;
-  const hasFilters = searchInput.trim().length > 0 || platform !== null || flowType !== null || product !== null;
-  const hasAppliedFilters = Boolean(props.query || platform || flowType || product);
+  const transition = Boolean(props.fromScreenType && props.toScreenType);
+  const hasFilters = Boolean(
+    searchInput.trim() || platform || flowType || product || props.fromScreenType || props.toScreenType
+  );
+  const hasAppliedFilters = Boolean(props.query || platform || flowType || product || transition);
   // Searching and filtering cannot find anything until the first flow is published.
   const noFlowsPublished = !props.loading && !props.error && props.totalCount === 0 && !hasAppliedFilters;
 
@@ -141,7 +148,7 @@ const View = (props: FlowExplorerState) => {
                     <span className="whitespace-nowrap">검색</span>
                   </Button>
                 </div>
-                <FilterRow>
+                <div className="flex flex-wrap items-center gap-2">
                   <SegmentedFilter
                     label="플랫폼"
                     value={platform}
@@ -155,6 +162,20 @@ const View = (props: FlowExplorerState) => {
                     options={VISUAL_FLOW_TYPE_OPTIONS}
                     onChange={onFlowTypeChange}
                   />
+                  <SelectFilter
+                    id="from-screen"
+                    label="출발 화면"
+                    value={props.fromScreenType ?? null}
+                    options={VISUAL_SCREEN_TYPE_OPTIONS}
+                    onChange={props.onFromScreenTypeChange}
+                  />
+                  <SelectFilter
+                    id="to-screen"
+                    label="도착 화면"
+                    value={props.toScreenType ?? null}
+                    options={VISUAL_SCREEN_TYPE_OPTIONS}
+                    onChange={props.onToScreenTypeChange}
+                  />
                   {product !== null && productName && (
                     <RemovableFilterChip
                       label={productName}
@@ -163,12 +184,18 @@ const View = (props: FlowExplorerState) => {
                     />
                   )}
                   {hasFilters && <ResetFiltersButton onClick={props.onClearFilters} />}
-                </FilterRow>
+                </div>
+                {!transition && (props.fromScreenType || props.toScreenType) && (
+                  <p role="status" className="text-sm text-muted-foreground">
+                    {props.fromScreenType ? '도착' : '출발'} 화면도 선택하면 두 화면이 바로 이어지는 플로우만 보여
+                    드려요.
+                  </p>
+                )}
               </form>
             )
           }
           skeleton={<GalleryGridSkeleton />}
-          grid={<FlowCardGrid cards={cards} />}
+          grid={<FlowCardGrid cards={cards} transition={transition} />}
           resourceName="플로우"
           unitName="개의 플로우"
           emptyTitle="아직 공개된 플로우가 없어요."

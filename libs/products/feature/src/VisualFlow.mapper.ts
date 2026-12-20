@@ -31,6 +31,9 @@ export function toGraphFlowDetail(flow: VisualFlowDetail | null, fallbackId: str
       caption: step.caption,
       branchLabel: step.branchLabel,
       branchTargetScreenshotId: step.branchTargetScreenshotId,
+      studyQuestion: step.studyQuestion,
+      studyExplanation: step.studyExplanation,
+      studyTargetScreenshotId: step.studyTargetScreenshotId,
       screenshot: {
         id: step.screenshot.id,
         imageUrl: step.screenshot.imageUrl,
@@ -76,6 +79,9 @@ export function toGraphFlowFromSaved(
       caption: step.caption,
       branchLabel: step.branchLabel,
       branchTargetScreenshotId: step.branchTargetScreenshotId,
+      studyQuestion: step.studyQuestion,
+      studyExplanation: step.studyExplanation,
+      studyTargetScreenshotId: step.studyTargetScreenshotId,
       screenshot: withAdminScreenshotScope({
         id: screenshot.id,
         imageUrl: screenshot.imageUrl,

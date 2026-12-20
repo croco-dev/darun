@@ -31,6 +31,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 gql`
   query GetProductScreenshotsOnFlowEditor($slug: String!) {
     canCreateFlowBranches
+    canCreateFlowStudies
     tempProductBySlug(slug: $slug) {
       id
       screenshots {
@@ -59,6 +60,9 @@ gql`
         caption
         branchLabel
         branchTargetScreenshotId
+        studyQuestion
+        studyExplanation
+        studyTargetScreenshotId
         screenshot {
           id
           imageUrl
@@ -103,8 +107,15 @@ type ScreenshotOption = {
 };
 
 const branchFields = new Set(['branchLabel', 'branchTargetScreenshotId']);
-const legacyFlowDocument = withoutGraphQLFields(GetProductFlowOnEditorDocument, branchFields);
-const capabilityFields = new Set(['canCreateFlowBranches']);
+const studyFields = new Set(['studyQuestion', 'studyExplanation', 'studyTargetScreenshotId']);
+const stepFields = new Set([...branchFields, ...studyFields]);
+const legacyFlowDocument = withoutGraphQLFields(GetProductFlowOnEditorDocument, stepFields);
+const branchFlowDocument = withoutGraphQLFields(GetProductFlowOnEditorDocument, studyFields);
+const capabilityFields = new Set(['canCreateFlowBranches', 'canCreateFlowStudies']);
+const branchScreenshotsDocument = withoutGraphQLFields(
+  GetProductScreenshotsOnFlowEditorDocument,
+  new Set(['canCreateFlowStudies'])
+);
 const legacyScreenshotsDocument = withoutGraphQLFields(GetProductScreenshotsOnFlowEditorDocument, capabilityFields);
 
 type StepDraft = {
@@ -112,6 +123,9 @@ type StepDraft = {
   caption: string;
   branchLabel?: string | null;
   branchTargetScreenshotId?: string | null;
+  studyQuestion?: string;
+  studyExplanation?: string;
+  studyTargetScreenshotId?: string;
 };
 
 const PLATFORM_OPTIONS: Array<{ value: VisualPlatform; label: string }> = [
@@ -154,6 +168,9 @@ function isSameFlow(a: FlowDraft, b: FlowDraft) {
       (step, index) =>
         step.screenshotId === b.steps[index]?.screenshotId &&
         step.caption === b.steps[index]?.caption &&
+        step.studyQuestion === b.steps[index]?.studyQuestion &&
+        step.studyExplanation === b.steps[index]?.studyExplanation &&
+        step.studyTargetScreenshotId === b.steps[index]?.studyTargetScreenshotId &&
         step.branchLabel === b.steps[index]?.branchLabel &&
         step.branchTargetScreenshotId === b.steps[index]?.branchTargetScreenshotId
     )
@@ -210,23 +227,33 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const [pendingPlatform, setPendingPlatform] = useState<VisualPlatform | null>(null);
 
   const currentScreenshots = useQuery(GetProductScreenshotsOnFlowEditorDocument, { variables: { slug } });
-  const missingCapability = !!getMissingGraphQLFields(currentScreenshots.error, 'Query', capabilityFields);
-  const legacyScreenshots = useQuery<typeof currentScreenshots.data, { slug: string }>(legacyScreenshotsDocument, {
-    variables: { slug },
-    skip: !missingCapability,
-    fetchPolicy: 'no-cache',
-  });
+  const missingCapabilities = getMissingGraphQLFields(currentScreenshots.error, 'Query', capabilityFields);
+  const missingCapability = !!missingCapabilities;
+  const legacyScreenshots = useQuery<typeof currentScreenshots.data, { slug: string }>(
+    missingCapabilities?.has('canCreateFlowBranches') ? legacyScreenshotsDocument : branchScreenshotsDocument,
+    {
+      variables: { slug },
+      skip: !missingCapability,
+      fetchPolicy: 'no-cache',
+    }
+  );
   const screenshotsResult = missingCapability ? legacyScreenshots : currentScreenshots;
   const variables = { id: flowId ?? '' };
   const currentFlow = useQuery(GetProductFlowOnEditorDocument, { variables, skip: !isEdit });
-  const legacy = isEdit && !!getMissingGraphQLFields(currentFlow.error, 'VisualFlowStep', branchFields);
-  const legacyFlow = useQuery<typeof currentFlow.data, typeof variables>(legacyFlowDocument, {
-    variables,
-    skip: !legacy,
-    fetchPolicy: 'no-cache',
-  });
+  const missingSteps = getMissingGraphQLFields(currentFlow.error, 'VisualFlowStep', stepFields);
+  const legacy = isEdit && !!missingSteps;
+  const missingBranches = !!missingSteps?.has('branchLabel') || !!missingSteps?.has('branchTargetScreenshotId');
+  const legacyFlow = useQuery<typeof currentFlow.data, typeof variables>(
+    missingBranches ? legacyFlowDocument : branchFlowDocument,
+    {
+      variables,
+      skip: !legacy,
+      fetchPolicy: 'no-cache',
+    }
+  );
   const flowResult = legacy ? legacyFlow : currentFlow;
-  const canBranch = isEdit ? !legacy : currentScreenshots.data?.canCreateFlowBranches === true && !missingCapability;
+  const canBranch = isEdit ? !missingBranches : screenshotsResult.data?.canCreateFlowBranches === true;
+  const canStudy = isEdit ? !legacy : currentScreenshots.data?.canCreateFlowStudies === true;
 
   const screenshots: ScreenshotOption[] = useMemo(
     () =>
@@ -275,6 +302,9 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       caption: step.caption ?? '',
                       branchLabel: step.branchLabel ?? undefined,
                       branchTargetScreenshotId: step.branchTargetScreenshotId ?? undefined,
+                      studyQuestion: step.studyQuestion ?? undefined,
+                      studyExplanation: step.studyExplanation ?? undefined,
+                      studyTargetScreenshotId: step.studyTargetScreenshotId ?? undefined,
                     },
                   ]
                 : []
@@ -361,6 +391,15 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
   const selectableScreenshots = usableScreenshots.filter(shot => !pickedIds.has(shot.id));
 
   const ranges = flowBranchRanges(steps);
+  const studyTargets = steps.map((_, index) =>
+    index + 1 < ranges[index].end ? steps[index + 1]?.screenshotId : undefined
+  );
+  const incompleteStudy = steps.some(
+    (step, index) =>
+      step.studyTargetScreenshotId &&
+      step.studyTargetScreenshotId === studyTargets[index] &&
+      (!step.studyQuestion?.trim() || !step.studyExplanation?.trim())
+  );
   const branchErrors = steps.map((step, index) => {
     if (!step.branchTargetScreenshotId) return null;
     if (!ranges[index].valid) {
@@ -377,6 +416,7 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
     title.trim().length > 0 &&
     steps.length >= MIN_STEPS &&
     steps.length <= MAX_STEPS &&
+    !incompleteStudy &&
     !branchErrors.some(Boolean);
 
   const reportSaveFailure = (message: string, error?: unknown) => {
@@ -408,8 +448,20 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
       description: description.trim(),
       platform,
       flowType,
-      steps: steps.map(step => {
-        const inputStep = { screenshotId: step.screenshotId, caption: step.caption.trim() };
+      steps: steps.map((step, index) => {
+        const study =
+          step.studyTargetScreenshotId && step.studyTargetScreenshotId === studyTargets[index]
+            ? {
+                studyTargetScreenshotId: step.studyTargetScreenshotId,
+                studyQuestion: step.studyQuestion?.trim(),
+                studyExplanation: step.studyExplanation?.trim(),
+              }
+            : loadedFlow.steps.some(
+                  previous => previous.screenshotId === step.screenshotId && previous.studyTargetScreenshotId
+                )
+              ? { studyTargetScreenshotId: null, studyQuestion: null, studyExplanation: null }
+              : {};
+        const inputStep = { screenshotId: step.screenshotId, caption: step.caption.trim(), ...study };
         if (step.branchTargetScreenshotId) {
           return {
             ...inputStep,
@@ -687,6 +739,51 @@ export const ProductFlowEditor = ({ slug, flowId, onSaved, onCancel }: FlowEdito
                       aria-label={`단계 ${index + 1} 설명`}
                       className="bg-background"
                     />
+                    {canStudy &&
+                      step.studyTargetScreenshotId &&
+                      step.studyTargetScreenshotId !== studyTargets[index] && (
+                        <p role="status" className="text-sm text-muted-foreground">
+                          다음 화면이 바뀌어 저장하면 기존 질문과 해설이 삭제됩니다.
+                        </p>
+                      )}
+                    {canStudy && studyTargets[index] && (
+                      <fieldset className="flex min-w-0 flex-col gap-2">
+                        <label className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={step.studyTargetScreenshotId === studyTargets[index]}
+                            onChange={event =>
+                              updateStep(index, {
+                                studyTargetScreenshotId: event.target.checked ? studyTargets[index] : undefined,
+                                studyQuestion: undefined,
+                                studyExplanation: undefined,
+                              })
+                            }
+                          />
+                          {index + 1}단계에서 {index + 2}단계로 넘어가기 전 질문하기
+                        </label>
+                        {step.studyTargetScreenshotId === studyTargets[index] && (
+                          <>
+                            <AdminInput
+                              required
+                              aria-label={`${index + 1}단계 질문`}
+                              placeholder="다음 화면을 예상할 질문"
+                              maxLength={300}
+                              value={step.studyQuestion ?? ''}
+                              onChange={event => updateStep(index, { studyQuestion: event.target.value })}
+                            />
+                            <AdminTextarea
+                              required
+                              aria-label={`${index + 1}단계 해설`}
+                              placeholder="다음 화면과 함께 보여 줄 해설"
+                              maxLength={1000}
+                              value={step.studyExplanation ?? ''}
+                              onChange={event => updateStep(index, { studyExplanation: event.target.value })}
+                            />
+                          </>
+                        )}
+                      </fieldset>
+                    )}
                     {canBranch && (targets.length > 0 || step.branchTargetScreenshotId) && (
                       <div className="flex flex-col gap-2">
                         <AdminSelect

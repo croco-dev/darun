@@ -11,6 +11,9 @@ import {
   normalizeFlowCaption,
   normalizeFlowDescription,
   normalizeFlowPlatform,
+  normalizeFlowStudyExplanation,
+  normalizeFlowStudyQuestion,
+  normalizeFlowStudyTarget,
   normalizeFlowTitle,
   normalizeFlowType,
 } from './ProductFlowMetadata';
@@ -24,6 +27,34 @@ export type ProductFlowDraft = {
   flowType: string;
   steps: ProductFlowStep[];
 };
+
+function normalizeStudy(step: ProductFlowStep, nextId: string | undefined, previous?: ProductFlowStep) {
+  const { studyQuestion, studyExplanation, studyTargetScreenshotId } = step;
+  if (studyQuestion === undefined && studyExplanation === undefined && studyTargetScreenshotId === undefined) {
+    // 구버전 입력은 같은 화면 쌍이 여전히 이어질 때만 학습 해설을 보존한다.
+    if (nextId !== undefined && previous?.studyTargetScreenshotId === nextId) {
+      return {
+        studyQuestion: previous.studyQuestion,
+        studyExplanation: previous.studyExplanation,
+        studyTargetScreenshotId: nextId,
+      };
+    }
+    return;
+  }
+  if (studyQuestion === null && studyExplanation === null && studyTargetScreenshotId === null) return;
+  if (studyQuestion == null || studyExplanation == null || studyTargetScreenshotId == null) {
+    throw productFlowInvalidArgs('학습 질문·해설·도착 화면을 모두 입력하거나 모두 비워 주세요.');
+  }
+  const target = normalizeFlowStudyTarget(studyTargetScreenshotId);
+  if (target !== nextId) {
+    throw productFlowInvalidArgs('학습 해설은 분기 대상이 아닌 바로 다음 화면에만 연결할 수 있습니다.');
+  }
+  return {
+    studyQuestion: normalizeFlowStudyQuestion(studyQuestion),
+    studyExplanation: normalizeFlowStudyExplanation(studyExplanation),
+    studyTargetScreenshotId: target,
+  };
+}
 
 /**
  * 플로 본문과 단계를 정규화한다. 단계 수 2~50, 중복 화면 금지,
@@ -40,12 +71,13 @@ export function buildFlowDraft(
     throw productFlowInvalidArgs('같은 화면을 플로에 여러 번 사용할 수 없습니다.');
   }
 
-  const normalizedSteps = steps.map(step => {
+  const previousById = new Map(previousSteps.map(step => [step.screenshotId, step]));
+  const normalizedSteps: ProductFlowStep[] = steps.map(step => {
     const normalized = { screenshotId: step.screenshotId, caption: normalizeFlowCaption(step.caption) };
     // 분기 필드를 모르는 편집기의 저장은 잠긴 기존 단계의 연결을 유지한다.
     const branch =
       step.branchLabel === undefined && step.branchTargetScreenshotId === undefined
-        ? previousSteps.find(previous => previous.screenshotId === step.screenshotId)
+        ? previousById.get(step.screenshotId)
         : step;
     const branchLabel = branch?.branchLabel?.trim();
     const target = branch?.branchTargetScreenshotId;
@@ -56,12 +88,23 @@ export function buildFlowDraft(
   });
   if (flowBranchRanges(normalizedSteps).some(({ valid }) => !valid))
     throw productFlowInvalidArgs('현재 경로 안에서 기본 다음 단계보다 뒤의 화면을 선택해 주세요.');
+
+  const branchTargets = new Set(normalizedSteps.map(step => step.branchTargetScreenshotId));
+  const finalSteps = normalizedSteps.map((step, index) => {
+    const nextId = normalizedSteps[index + 1]?.screenshotId;
+    const study = normalizeStudy(
+      steps[index],
+      branchTargets.has(nextId) ? undefined : nextId,
+      previousById.get(step.screenshotId)
+    );
+    return study ? { ...step, ...study } : step;
+  });
   return {
     title: normalizeFlowTitle(title),
     description: normalizeFlowDescription(description),
     platform: normalizeFlowPlatform(platform),
     flowType: normalizeFlowType(flowType),
-    steps: normalizedSteps,
+    steps: finalSteps,
   };
 }
 

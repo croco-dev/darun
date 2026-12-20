@@ -32,6 +32,14 @@ export function savedFilter(href: string) {
   if (path !== '/apps' && isVisualPlatformValue(platform)) add('platform', VISUAL_PLATFORM_LABELS[platform]);
   const flow = input.get('flowType');
   if (path === '/flows' && isVisualFlowTypeValue(flow)) add('flowType', VISUAL_FLOW_TYPE_LABELS[flow]);
+  if (path === '/flows') {
+    const from = input.get('fromScreenType');
+    const to = input.get('toScreenType');
+    if (isVisualScreenTypeValue(from) && isVisualScreenTypeValue(to)) {
+      add('fromScreenType', `출발 ${VISUAL_SCREEN_TYPE_LABELS[from]}`);
+      add('toScreenType', `도착 ${VISUAL_SCREEN_TYPE_LABELS[to]}`);
+    }
+  }
   if (path === '/') {
     const screen = input.get('screenType');
     const element = input.get('element');

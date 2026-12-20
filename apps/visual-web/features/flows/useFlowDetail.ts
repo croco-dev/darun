@@ -17,6 +17,9 @@ export type FlowDetailStep = {
   position: number;
   caption: string;
   branchLabel?: string | null;
+  studyQuestion?: string | null;
+  studyExplanation?: string | null;
+  studyTargetScreenshotId?: string | null;
   branchTargetScreenshotId?: string | null;
   screenshot: { id: string; imageUrl: string; imageAlt: string; title: string | null };
 };
@@ -98,6 +101,9 @@ export function useFlowDetail(id: string, initialDetail?: InitialFlowDetail): Fl
                     position: step.position ?? 0,
                     caption: step.caption ?? '',
                     branchLabel: step.branchLabel,
+                    studyQuestion: step.studyQuestion,
+                    studyExplanation: step.studyExplanation,
+                    studyTargetScreenshotId: step.studyTargetScreenshotId,
                     branchTargetScreenshotId: step.branchTargetScreenshotId,
                     screenshot: {
                       id: step.screenshot.id,

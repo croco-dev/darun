@@ -43,6 +43,7 @@ function renderScreenshotRecovery(mode: 'create' | 'update', withBranch = false)
                 observer.next({
                   data: {
                     canCreateFlowBranches: true,
+                    canCreateFlowStudies: true,
                     tempProductBySlug: {
                       __typename: 'Product',
                       id: 'product',
@@ -205,6 +206,33 @@ it('분기를 지원하는 API에서는 새 플로에 조건과 대체 화면을
   await waitFor(() =>
     expect(writes[0]).toMatchObject({
       input: { steps: [{ branchLabel: '거절', branchTargetScreenshotId: 'shot-3' }, {}, {}] },
+    })
+  );
+});
+
+it('선택한 전환에 질문과 해설을 모두 입력해야 다음 화면 ID와 함께 저장한다', async () => {
+  const { reads, writes } = renderScreenshotRecovery('update');
+  await screen.findByLabelText('단계 1 설명');
+  await act(async () => reads[0].succeed(screenshots));
+  fireEvent.click(screen.getByRole('checkbox', { name: /1단계에서 2단계/ }));
+  fireEvent.change(screen.getByLabelText('1단계 질문'), { target: { value: '다음은?' } });
+  const save = screen.getByRole('button', { name: '저장' });
+  expect(save.matches(':disabled')).toBe(true);
+  fireEvent.change(screen.getByLabelText('1단계 해설'), { target: { value: '결제합니다.' } });
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(writes[0]).toMatchObject({
+      input: {
+        steps: [
+          {
+            screenshotId: 'shot-1',
+            studyQuestion: '다음은?',
+            studyExplanation: '결제합니다.',
+            studyTargetScreenshotId: 'shot-2',
+          },
+          {},
+        ],
+      },
     })
   );
 });

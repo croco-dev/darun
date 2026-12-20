@@ -25,6 +25,9 @@ function flow(id: string, appName: string, captions: string[], flowType: Initial
     position,
     caption,
     branchLabel: null as string | null,
+    studyQuestion: null,
+    studyExplanation: null,
+    studyTargetScreenshotId: null,
     branchTargetScreenshotId: null as string | null,
     screenshot: {
       id: `${id}-${position}`,

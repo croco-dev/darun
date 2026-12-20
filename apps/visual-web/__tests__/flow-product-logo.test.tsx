@@ -31,6 +31,8 @@ const state: FlowExplorerState = {
   onPlatformChange: noop,
   onSecondaryChange: noop,
   onFlowTypeChange: noop,
+  onFromScreenTypeChange: noop,
+  onToScreenTypeChange: noop,
   onClearFilters: noop,
   onProductClear: noop,
   pagination: { previousHref: null, nextHref: null, page: 1, previousIsFirst: false, firstHref: '/flows' },

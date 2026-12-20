@@ -23,6 +23,7 @@ import { productFlowSteps, productFlows } from '../entities/ProductFlowsSchema';
 import { products } from '../entities/ProductSchema';
 import { productScreenshots } from '../entities/ProductScreenshotsSchema';
 import { visualSaves } from '../entities/VisualPopularitySchema';
+import { displayableScreenshot, displayableScreenshotOf } from './displayableScreenshot';
 import { beginProductContentWrite } from './productContentSync';
 import { publicProduct } from './publicProduct';
 import { publicVisualSaveTarget } from './publicVisualSaveTarget';
@@ -40,11 +41,41 @@ function firstCaptionStep(query: string) {
  where ${productFlowSteps.flowId} = ${productFlows.id} and ${ilike(productFlowSteps.caption, containsPattern(query))})`;
 }
 
-function matchedStep(query: string) {
-  if (!query) return sql<null>`null`;
+const fromShot = alias(productScreenshots, 'from_shot');
+const toShot = alias(productScreenshots, 'to_shot');
+
+/**
+ * 인접 단계 쌍(출발 화면 → 바로 다음 단계의 도착 화면)이 있는 첫 출발 단계 번호.
+ * 같은 공개 상품의 표시 가능한 두 화면만 인정하고, 분기 대상에 진입하는 가짜 인접은 제외한다.
+ */
+function firstAdjacentScreenStep(transition: NonNullable<VisualFlowFilter['transition']>) {
+  return sql<number | null>`(
+    select min(from_step.position) + 1
+    from product_flow_steps as from_step
+    join product_screenshots as from_shot on from_shot.id = from_step.screenshot_id
+    join product_flow_steps as to_step on to_step.flow_id = from_step.flow_id and to_step.position = from_step.position + 1
+    join product_screenshots as to_shot on to_shot.id = to_step.screenshot_id
+    where from_step.flow_id = ${productFlows.id}
+      and from_shot.product_id = ${productFlows.productId}
+      and to_shot.product_id = ${productFlows.productId}
+      and from_shot.screen_type = ${transition.fromScreenType}
+      and to_shot.screen_type = ${transition.toScreenType}
+      and ${displayableScreenshotOf(fromShot)}
+      and ${displayableScreenshotOf(toShot)}
+      and not exists (
+        select 1 from product_flow_steps as branch_step
+        where branch_step.flow_id = from_step.flow_id
+          and branch_step.branch_target_screenshot_id = to_step.screenshot_id
+      )
+  )`;
+}
+
+function matchedStep(filter: VisualFlowFilter) {
+  if (filter.transition) return firstAdjacentScreenStep(filter.transition);
+  if (!filter.query) return sql<null>`null`;
   return sql<
     number | null
-  >`case when ${ilike(productFlows.title, containsPattern(query))} then null else ${firstCaptionStep(query)} end`;
+  >`case when ${ilike(productFlows.title, containsPattern(filter.query))} then null else ${firstCaptionStep(filter.query)} end`;
 }
 
 function toDomain(flow: FlowRow, steps: StepRow[]): ProductFlow {
@@ -58,11 +89,14 @@ function toDomain(flow: FlowRow, steps: StepRow[]): ProductFlow {
     steps: steps
       .slice()
       .sort((a, b) => a.position - b.position)
-      .map(({ screenshotId, caption, branchLabel, branchTargetScreenshotId }) => ({
-        screenshotId,
-        caption,
-        branchLabel,
-        branchTargetScreenshotId,
+      .map(step => ({
+        screenshotId: step.screenshotId,
+        caption: step.caption,
+        branchLabel: step.branchLabel,
+        branchTargetScreenshotId: step.branchTargetScreenshotId,
+        studyQuestion: step.studyQuestion,
+        studyExplanation: step.studyExplanation,
+        studyTargetScreenshotId: step.studyTargetScreenshotId,
       })),
   });
 }
@@ -93,6 +127,17 @@ function buildVisualFlowFilterConditions(filter: VisualFlowFilter) {
   }
   if (filter.productSlug) {
     conditions.push(eq(products.slug, filter.productSlug));
+  }
+  if (filter.transition) {
+    conditions.push(
+      ne(products.name, ''),
+      ne(products.slug, ''),
+      sql`exists (select 1 from product_flow_steps cover
+        join product_screenshots on product_screenshots.id = cover.screenshot_id
+        where cover.flow_id = ${productFlows.id} and cover.position = 0
+          and product_screenshots.product_id = ${productFlows.productId} and ${displayableScreenshot})`,
+      sql`${firstAdjacentScreenStep(filter.transition)} is not null`
+    );
   }
   if (filter.query.length > 0) {
     const pattern = containsPattern(filter.query);
@@ -150,24 +195,34 @@ export const visualFlowPopularityOrderExpr = (createdAtColumn: SQLWrapper) => sq
   ) DESC
 `;
 
-function toVisualSummary(row: {
-  id: string;
-  title: string;
-  description: string;
-  platform: string;
-  flowType: string;
-  stepCount: number;
-  matchedStep?: number | null;
-  coverId: string | null;
-  coverImageUrl: string | null;
-  coverImageAlt: string | null;
-  productId: string;
-  productName: string | null;
-  productSlug: string | null;
-  productLogoUrl: string;
-  productSummary: string;
-}): VisualFlowSummary | null {
-  if (!row.coverId || !row.coverImageUrl || !row.coverImageAlt || !row.productName || !row.productSlug) {
+function toVisualSummary(
+  row: {
+    id: string;
+    title: string;
+    description: string;
+    platform: string;
+    flowType: string;
+    stepCount: number;
+    matchedStep?: number | null;
+    coverId: string | null;
+    coverImageUrl: string | null;
+    coverImageAlt: string | null;
+    productId: string;
+    productName: string | null;
+    productSlug: string | null;
+    productLogoUrl: string;
+    productSummary: string;
+  },
+  allowEmptyCoverAlt = false
+): VisualFlowSummary | null {
+  if (
+    !row.coverId ||
+    !row.coverImageUrl ||
+    row.coverImageAlt === null ||
+    (!allowEmptyCoverAlt && !row.coverImageAlt) ||
+    !row.productName ||
+    !row.productSlug
+  ) {
     return null;
   }
   return {
@@ -266,6 +321,9 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
           caption: step.caption,
           branchLabel: step.branchLabel,
           branchTargetScreenshotId: step.branchTargetScreenshotId,
+          studyQuestion: step.studyQuestion,
+          studyExplanation: step.studyExplanation,
+          studyTargetScreenshotId: step.studyTargetScreenshotId,
         }))
       );
 
@@ -311,6 +369,9 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
           caption: step.caption,
           branchLabel: step.branchLabel,
           branchTargetScreenshotId: step.branchTargetScreenshotId,
+          studyQuestion: step.studyQuestion,
+          studyExplanation: step.studyExplanation,
+          studyTargetScreenshotId: step.studyTargetScreenshotId,
         }))
       );
 
@@ -330,14 +391,17 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       if (!updated) {
         throw productFlowNotFound();
       }
-      const branchChanged = currentSteps.some(step => {
+      const stepPresentationChanged = currentSteps.some(step => {
         const replacement = next.steps[step.position];
         return (
           step.branchLabel !== (replacement?.branchLabel ?? null) ||
-          step.branchTargetScreenshotId !== (replacement?.branchTargetScreenshotId ?? null)
+          step.branchTargetScreenshotId !== (replacement?.branchTargetScreenshotId ?? null) ||
+          step.studyQuestion !== (replacement?.studyQuestion ?? null) ||
+          step.studyExplanation !== (replacement?.studyExplanation ?? null) ||
+          step.studyTargetScreenshotId !== (replacement?.studyTargetScreenshotId ?? null)
         );
       });
-      await finishContentWrite(branchChanged);
+      await finishContentWrite(stepPresentationChanged);
       return toDomain(updated, await this.findSteps(tx, id));
     });
   }
@@ -473,10 +537,10 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         platform: productFlows.platform,
         flowType: productFlows.flowType,
         stepCount: stepCountExpr,
-        matchedStep: matchedStep(filter.query),
-        coverId: sql<string | null>`${coverColumn('id')}`,
-        coverImageUrl: sql<string | null>`${coverColumn('image_url')}`,
-        coverImageAlt: sql<string | null>`${coverColumn('image_alt')}`,
+        matchedStep: matchedStep(filter),
+        coverId: coverColumn('id'),
+        coverImageUrl: coverColumn('image_url'),
+        coverImageAlt: coverColumn('image_alt'),
         productId: productFlows.productId,
         productName: products.name,
         productSlug: products.slug,
@@ -490,7 +554,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       .limit(limit);
 
     return rows.flatMap(row => {
-      const summary = toVisualSummary(row);
+      const summary = toVisualSummary(row, !!filter.transition);
       return summary ? [summary] : [];
     });
   }
@@ -509,10 +573,10 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         platform: productFlows.platform,
         flowType: productFlows.flowType,
         stepCount: stepCountExpr,
-        matchedStep: matchedStep(filter.query),
-        coverId: sql<string | null>`${coverColumn('id')}`,
-        coverImageUrl: sql<string | null>`${coverColumn('image_url')}`,
-        coverImageAlt: sql<string | null>`${coverColumn('image_alt')}`,
+        matchedStep: matchedStep(filter),
+        coverId: coverColumn('id'),
+        coverImageUrl: coverColumn('image_url'),
+        coverImageAlt: coverColumn('image_alt'),
         productId: productFlows.productId,
         productName: products.name,
         productSlug: products.slug,
@@ -527,7 +591,7 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
       .offset(offset);
 
     return rows.flatMap(row => {
-      const summary = toVisualSummary(row);
+      const summary = toVisualSummary(row, !!filter.transition);
       return summary ? [summary] : [];
     });
   }
@@ -563,6 +627,9 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
           caption: productFlowSteps.caption,
           branchLabel: productFlowSteps.branchLabel,
           branchTargetScreenshotId: productFlowSteps.branchTargetScreenshotId,
+          studyQuestion: productFlowSteps.studyQuestion,
+          studyExplanation: productFlowSteps.studyExplanation,
+          studyTargetScreenshotId: productFlowSteps.studyTargetScreenshotId,
         },
         screenshot: {
           id: productScreenshots.id,

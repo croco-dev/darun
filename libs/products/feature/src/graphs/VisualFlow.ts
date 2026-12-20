@@ -30,7 +30,8 @@ export class VisualFlow {
 
   @Field(() => Int, {
     nullable: true,
-    description: '제목이 일치하지 않을 때 처음 일치한 캡션의 단계 번호 (1부터 시작)',
+    description:
+      '화면 전환 검색에서는 첫 일치 전환의 출발 단계, 그 외에는 제목이 일치하지 않을 때 첫 일치 캡션의 단계 (1부터 시작)',
   })
   matchedStep?: number | null;
 

@@ -17,6 +17,15 @@ export class ProductFlowStepInput {
 
   @Field(() => String, { nullable: true })
   branchTargetScreenshotId?: string | null;
+
+  @Field(() => String, { nullable: true })
+  studyQuestion?: string | null;
+
+  @Field(() => String, { nullable: true })
+  studyExplanation?: string | null;
+
+  @Field(() => String, { nullable: true })
+  studyTargetScreenshotId?: string | null;
 }
 
 @InputType('CreateProductFlowInput')
