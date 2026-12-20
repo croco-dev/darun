@@ -51,18 +51,35 @@ async function applyRemainingLookupTime(db: QueryExecutor, deadline: number) {
   await db.execute(sql`select set_config('statement_timeout', ${timeout}, true)`);
 }
 
-function catalogHostnameFilter(hostname: string) {
+function catalogHostnameFilter(hostnames: readonly string[]) {
   // Ordinary ASCII hostnames can be narrowed in SQL. Leave unusual spellings for the same URL parser as the input.
-  if (!/^[a-z0-9.-]+$/.test(hostname) || isIP(hostname)) return sql``;
-  return sql`where host.value is null or host.value = ${hostname} or host.value ~ '[^a-z0-9.-]'`;
+  if (hostnames.some(hostname => !/^[a-z0-9.-]+$/.test(hostname) || isIP(hostname))) return sql``;
+  const listed = sql.join(
+    hostnames.map(hostname => sql`${hostname}`),
+    sql`, `
+  );
+  return sql`where host.value is null or host.value in (${listed}) or host.value ~ '[^a-z0-9.-]'`;
 }
 
-function catalogLinks(hostname: string) {
+// A site answers on its bare and www hosts alike, and people type either one ("notion.so" for www.notion.so).
+function siteHostname(hostname: string) {
+  return hostname.replace(/^www\./, '');
+}
+
+function sameSiteUrl(value: string) {
+  const url = comparableUrl(value);
+  if (!url) return null;
+  const parsed = new URL(url);
+  parsed.hostname = siteHostname(parsed.hostname);
+  return parsed.href;
+}
+
+function catalogLinks(hostnames: readonly string[]) {
   const linkHostname = sql`lower(substring(btrim(l.link) from '^[Hh][Tt][Tt][Pp][Ss]?://([^:/?#]+)') collate "C")`;
   return sql`(
     select l.* from ${productLinks} l
     cross join lateral (select ${linkHostname} as value) host
-    ${catalogHostnameFilter(hostname)}
+    ${catalogHostnameFilter(hostnames)}
   ) l`;
 }
 
@@ -82,7 +99,7 @@ async function matchingCatalogLinks(db: QueryExecutor, name: string | null, offi
     const links = await db.execute<CatalogLink>(sql`
       select p.id, l.id as "linkId", l.link, ${byName} as "byName"
       from ${products} p
-      join ${catalogLinks(hostname)} on l.product_id = p.id
+      join ${catalogLinks([hostname])} on l.product_id = p.id
       ${after}
       order by "byName" desc, p.id desc, l.id desc
       limit ${linkBatchSize}
@@ -143,7 +160,8 @@ export class PostgresqlExistingProductCandidates {
   async lookupOfficialUrl(input: string, senderHash?: string) {
     const url = comparableUrl(input);
     if (!url) throw productInvalidArgs('공식 사이트 주소를 확인해 주세요.');
-    const { hostname } = new URL(url);
+    const site = siteHostname(new URL(url).hostname);
+    const target = sameSiteUrl(url);
     const research = normalizeResearchRequestUrl(url);
     const canSuggest = research.ok && research.url === url;
     return this.db
@@ -156,20 +174,20 @@ export class PostgresqlExistingProductCandidates {
           await applyRemainingLookupTime(tx, deadline);
           const rows: { id: string; slug: string; name: string; link: string }[] = await tx.execute(sql`
           select l.id, ${products.slug}, ${products.name}, l.link
-          from ${products} join ${catalogLinks(hostname)} on l.product_id = ${products.id}
+          from ${products} join ${catalogLinks([site, `www.${site}`])} on l.product_id = ${products.id}
           where ${publicProduct} and l.role = 'official' ${after ? sql`and l.id > ${after}` : sql``}
           order by l.id limit ${linkBatchSize}
         `);
           for (const row of rows) {
-            const link = comparableUrl(row.link);
-            if (link === url) {
+            const link = sameSiteUrl(row.link);
+            if (link === target) {
               exact.set(row.slug, row.name);
               related.delete(row.slug);
             } else if (
               link &&
               !exact.has(row.slug) &&
               related.size < candidateLimit &&
-              new URL(link).hostname === hostname
+              new URL(link).hostname === site
             ) {
               related.set(row.slug, row.name);
             }

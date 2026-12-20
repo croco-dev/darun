@@ -148,6 +148,24 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     }
   });
 
+  it('www가 있든 없든 같은 사이트의 공식 주소로 찾는다', async () => {
+    await db`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused)
+      values ('notes', 'notes', 'Notes', '', '', now(), false), ('bare', 'bare', 'Bare', '', '', now(), false)`;
+    await db`insert into product_links (id, product_id, title, icon_url, link, display_link, role) values
+      ('notes-home', 'notes', '공식 홈페이지', '', 'https://www.notes.example/', '', 'official'),
+      ('bare-home', 'bare', '공식 홈페이지', '', 'https://bare.example', '', 'official')`;
+    const notes = { matches: [{ name: 'Notes', slug: 'notes', exact: true }], canSuggest: false };
+    expect((await operation(lookup('https://notes.example'))).data?.productsByOfficialUrl).toEqual(notes);
+    expect((await operation(lookup('https://www.notes.example'))).data?.productsByOfficialUrl).toEqual(notes);
+    expect((await operation(lookup('https://www.bare.example/'))).data?.productsByOfficialUrl).toEqual({
+      matches: [{ name: 'Bare', slug: 'bare', exact: true }],
+      canSuggest: false,
+    });
+    expect((await operation(lookup('https://notes.example/pricing'))).data?.productsByOfficialUrl).toMatchObject({
+      matches: [{ slug: 'notes', exact: false }],
+    });
+  });
+
   it('제보 저장 실패 시 정규화된 주소나 SQL 매개변수를 노출하지 않는다', async () => {
     vi.stubEnv('VOTE_IP_SALT', 'fixture-salt');
     try {
