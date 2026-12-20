@@ -28,6 +28,7 @@ import {
   and,
   count,
   desc,
+  DrizzleQueryError,
   eq,
   exists,
   getTableColumns,
@@ -86,7 +87,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     prerequisites?: readonly PrerequisiteInput[],
     citations?: readonly CitationInput[]
   ): Promise<Magazine> {
-    return this.db.transaction(async tx => {
+    const write = this.db.transaction(async tx => {
       const bySlug = new Map<string, string>();
       if (prerequisites?.length) {
         const locked = await tx
@@ -167,6 +168,10 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
 
       return this.mapper(updated[0]);
     });
+    return write.catch(error => {
+      if (error instanceof DrizzleQueryError) throw new Error('Magazine edit could not be saved');
+      throw error;
+    });
   }
 
   async findCitations(ids: readonly string[]): Promise<Citation[][]> {
@@ -243,6 +248,11 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       .where(and(eq(magazines.id, id)))
       .limit(1)
       .then(rows => (rows[0] ? this.mapper(rows[0]) : null));
+  }
+
+  async findRevisionById(id: string): Promise<number | undefined> {
+    const [row] = await this.db.select({ revision: magazines.revision }).from(magazines).where(eq(magazines.id, id));
+    return row?.revision;
   }
 
   async findOneBySlug(slug: string): Promise<Magazine | null> {
@@ -344,7 +354,8 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
     featuredProductId?: string,
     authorId?: string,
     changedOnly = false,
-    titleQuery?: string
+    titleQuery?: string,
+    usageOnly = false
   ): Promise<PublishedMagazinePage> {
     validatePublishedMagazinePage(first, after);
     const sortTime = changedOnly ? magazines.changedAt : magazines.publishedAt;
@@ -355,6 +366,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
         slug: magazines.slug,
         title: magazines.title,
         summary: magazines.summary,
+        usageRecord: magazines.usageRecord,
         backgroundImageUrl: magazines.backgroundImageUrl,
         authorId: magazines.authorId,
         seriesName: magazines.seriesName,
@@ -371,6 +383,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
         and(
           isNotNull(magazines.publishedAt),
           titleQuery ? ilike(magazines.title, containsPattern(titleQuery)) : undefined,
+          usageOnly ? isNotNull(magazines.usageRecord) : undefined,
           changedOnly ? isNotNull(magazines.changedAt) : undefined,
           authorId === undefined ? undefined : eq(magazines.authorId, authorId),
           featuredProductId === undefined

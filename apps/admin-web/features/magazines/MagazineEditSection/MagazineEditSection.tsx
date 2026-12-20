@@ -6,11 +6,15 @@ import { useApolloClient, useMutation, useQuery } from '@apollo/client/react';
 import {
   normalizeMagazineCitations,
   getMagazineLengthErrors,
+  getMagazineUsageRecordError,
+  magazineUsageFields,
+  type MagazineUsageRecord,
   getMagazineBackgroundFileError,
   MAGAZINE_BACKGROUND_FILE_ACCEPT,
 } from '@darun/magazines-feature';
+import { isProductMention } from '@darun/magazines-feature/mentions';
 import { MagazineArticle, prepareMagazineEditorContent } from '@darun/magazines-shell';
-import { isProductMention, productMentionHref } from '@darun/magazines-shell/mentions';
+import { productMentionHref } from '@darun/magazines-shell/mentions';
 import {
   MagazineOnAdminEditorDocument,
   EditMagazineOnAdminEditorDocument,
@@ -29,6 +33,7 @@ import {
   AdminLoadingState,
   AdminPanel,
   AdminSectionBody,
+  AdminTextarea,
   Editor,
   getEditorTableError,
   useUnsavedChangesGuard,
@@ -38,6 +43,7 @@ import { Link, useRouter } from '@darun/utils-router';
 import { useRef, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
 import { MagazineProductPicker, MagazineProductReferenceList } from './MagazineProductPicker';
+import { MagazineReviewPanel } from './MagazineReviewPanel';
 import { QuestionReview } from './QuestionReview';
 
 gql`
@@ -49,6 +55,12 @@ gql`
       title
       summary
       content
+      usageRecord {
+        work
+        plan
+        environment
+        scope
+      }
       backgroundImageUrl
       publishedAt
       citations {
@@ -80,6 +92,12 @@ gql`
         title
         summary
         content
+        usageRecord {
+          work
+          plan
+          environment
+          scope
+        }
         backgroundImageUrl
         publishedAt
       }
@@ -94,6 +112,12 @@ gql`
         title
         summary
         content
+        usageRecord {
+          work
+          plan
+          environment
+          scope
+        }
         backgroundImageUrl
         publishedAt
         prerequisites {
@@ -116,6 +140,8 @@ gql`
   }
 `;
 
+const usageFields = Object.keys(magazineUsageFields) as (keyof MagazineUsageRecord)[];
+
 function isRevisionConflict(error: unknown) {
   return (
     CombinedGraphQLErrors.is(error) && error.errors.some(item => item.extensions?.code === 'magazine/revision-conflict')
@@ -125,7 +151,7 @@ function isRevisionConflict(error: unknown) {
 type Magazine = NonNullable<MagazineOnAdminEditorQuery['tempMagazineBySlug']>;
 
 function getEditorValues(
-  magazine: Pick<Magazine, 'title' | 'summary' | 'content' | 'backgroundImageUrl'>,
+  magazine: Pick<Magazine, 'title' | 'summary' | 'content' | 'usageRecord' | 'backgroundImageUrl'>,
   productReferences: NonNullable<Magazine['adminProductReferences']>,
   seriesSettings: Magazine['seriesSettings'],
   prerequisites: readonly { concept: string; slug: string; articleId?: string }[] | null | undefined,
@@ -135,6 +161,12 @@ function getEditorValues(
     title: magazine.title,
     summary: magazine.summary ?? '',
     content: magazine.content ?? '',
+    usageRecord: {
+      work: magazine.usageRecord?.work ?? '',
+      plan: magazine.usageRecord?.plan ?? '',
+      environment: magazine.usageRecord?.environment ?? '',
+      scope: magazine.usageRecord?.scope ?? '',
+    },
     backgroundImageUrl: magazine.backgroundImageUrl,
     seriesName: seriesSettings?.name ?? '',
     seriesPosition: seriesSettings?.position?.toString() ?? '',
@@ -164,6 +196,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [conflict, setConflict] = useState(false);
   const [latest, setLatest] = useState<Magazine | null>(null);
   const [saved, setSaved] = useState(values);
+  const [reviewEpoch, advanceReviewEpoch] = useState(0);
   const [changeReason, setChangeReason] = useState('');
   const [publishedAt, setPublishedAt] = useState(magazine.publishedAt);
   const [busy, setBusy] = useState<'save' | 'publish' | 'reload' | null>(null);
@@ -202,7 +235,10 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       : null;
   const linksDirty = JSON.stringify(values.prerequisites) !== JSON.stringify(saved.prerequisites);
   const citationsDirty = JSON.stringify(values.citations) !== JSON.stringify(saved.citations);
-  const dirty = citationsDirty || linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty;
+  const usageDirty = usageFields.some(key => values.usageRecord[key] !== saved.usageRecord[key]);
+  const usageRecord = usageFields.some(key => values.usageRecord[key] !== '') ? values.usageRecord : null;
+  const dirty =
+    citationsDirty || linksDirty || textDirty || backgroundDirty || productsDirty || seriesDirty || usageDirty;
   const leaveGuard = useUnsavedChangesGuard(dirty);
   const uploading = imageUploading || backgroundUploading;
   const isPending = () => pending.current || imageUploadPending.current || backgroundUploadPending.current;
@@ -210,6 +246,11 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
   const [editLinks] = useMutation(EditMagazineLinksOnAdminEditorDocument);
   const [edit] = useMutation(EditMagazineOnAdminEditorDocument);
   const [publish] = useMutation(PublishMagazineOnAdminEditorDocument);
+
+  const updateUsage = (key: keyof MagazineUsageRecord, value: string) => {
+    advanceReviewEpoch(epoch => epoch + 1);
+    setValues(current => ({ ...current, usageRecord: { ...current.usageRecord, [key]: value } }));
+  };
 
   const uploadBackground = async (file: File) => {
     if (pending.current || backgroundUploadPending.current || conflict) return;
@@ -257,6 +298,11 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setError(tableError);
       return;
     }
+    const usageError = usageDirty && usageRecord && getMagazineUsageRecordError(usageRecord);
+    if (usageError) {
+      setError(usageError);
+      return;
+    }
     const citations = normalizeMagazineCitations(values.citations);
     if (!citations) {
       setError(
@@ -298,6 +344,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
             ...(citationsDirty && { citations }),
             ...(linksDirty && { prerequisites }),
             ...(seriesDirty && { series }),
+            ...(usageDirty && { usageRecord }),
             expectedRevision: revision,
           },
         },
@@ -308,7 +355,15 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       const result:
         | (Pick<
             Magazine,
-            'id' | 'title' | 'summary' | 'content' | 'backgroundImageUrl' | 'publishedAt' | 'revision' | 'slug'
+            | 'id'
+            | 'title'
+            | 'summary'
+            | 'content'
+            | 'usageRecord'
+            | 'backgroundImageUrl'
+            | 'publishedAt'
+            | 'revision'
+            | 'slug'
           > & { prerequisites?: Magazine['prerequisites'] })
         | undefined = data?.editMagazine.magazine;
       if (!result) throw new Error('Missing saved magazine');
@@ -319,6 +374,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
         'prerequisites' in result ? result.prerequisites : prerequisites,
         citations
       );
+      advanceReviewEpoch(epoch => epoch + 1);
       setRevision(result.revision);
       setPublishedAt(result.publishedAt);
       setValues(next);
@@ -436,6 +492,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
     setCitationsAvailable(latest.citations != null);
     setLinksAvailable(latest.prerequisites != null);
     setSeriesAvailable(latest.seriesSettings != null);
+    advanceReviewEpoch(epoch => epoch + 1);
     setRevision(latest.revision);
     setReferencesAvailable(latest.adminProductReferences != null);
     setSaved(next);
@@ -448,6 +505,7 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
       setValues(current => ({
         ...(textDirty ? current : next),
         backgroundImageUrl: backgroundDirty ? current.backgroundImageUrl : next.backgroundImageUrl,
+        usageRecord: usageDirty ? current.usageRecord : next.usageRecord,
         citations: citationsDirty ? current.citations : next.citations,
         prerequisites: linksDirty ? current.prerequisites : next.prerequisites,
         seriesName: seriesDirty ? current.seriesName : next.seriesName,
@@ -571,13 +629,52 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
           prepareHeadingAnchors={prepareMagazineEditorContent}
           disabled={!!busy}
           editable={!busy}
-          onChange={content => setValues(current => ({ ...current, content }))}
+          onChange={content => {
+            advanceReviewEpoch(epoch => epoch + 1);
+            setValues(current => ({ ...current, content }));
+          }}
           onImageUploadingChange={uploading => {
             imageUploadPending.current = uploading;
             setImageUploading(uploading);
           }}
         />
       </section>
+      <fieldset disabled={!!busy || conflict} className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <legend className="text-sm font-medium">실사용 리뷰 기록</legend>
+        <p className="text-sm text-muted-foreground sm:col-span-2">
+          발행하면 입력한 내용이 그대로 공개됩니다. 일반 기사는 네 항목을 모두 비워 두세요.
+        </p>
+        {usageFields.map(key => {
+          const { label, maxLength } = magazineUsageFields[key];
+          return (
+            <AdminField key={key} label={label}>
+              {key === 'scope' ? (
+                <AdminTextarea
+                  rows={3}
+                  value={values.usageRecord.scope}
+                  maxLength={maxLength}
+                  onChange={event => updateUsage(key, event.currentTarget.value)}
+                />
+              ) : (
+                <AdminInput
+                  value={values.usageRecord[key]}
+                  maxLength={maxLength}
+                  onChange={event => updateUsage(key, event.currentTarget.value)}
+                />
+              )}
+            </AdminField>
+          );
+        })}
+      </fieldset>
+      <MagazineReviewPanel
+        magazineId={magazine.id}
+        revision={revision}
+        epoch={reviewEpoch}
+        draftMatchesSaved={values.content === saved.content && !usageDirty}
+        content={values.content}
+        disabled={!!busy || uploading || conflict}
+        onApply={content => setValues(current => ({ ...current, content }))}
+      />
       {publishedAt && (
         <AdminField
           label="공개할 변경 이유"
@@ -834,6 +931,24 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
                 </p>
               )}
               {backgroundDirty && <p className="text-sm">배경 이미지 변경도 내 초안에 유지됩니다.</p>}
+              {usageDirty && (
+                <div className="text-sm wrap-anywhere">
+                  <p>최신 실사용 기록</p>
+                  {latest.usageRecord ? (
+                    <dl>
+                      {usageFields.map(key => (
+                        <div key={key}>
+                          <dt>{magazineUsageFields[key].label}</dt>
+                          <dd className="whitespace-pre-wrap">{latest.usageRecord?.[key]}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p>없음</p>
+                  )}
+                  <p>내 초안을 유지하면 내가 입력한 실사용 기록이 적용됩니다.</p>
+                </div>
+              )}
               {latest.adminProductReferences != null && (
                 <div className="flex min-w-0 flex-col gap-2">
                   <h3 className="text-sm font-medium">최신 저장본의 소개 서비스</h3>
@@ -873,6 +988,17 @@ function MagazineEditor({ magazine }: { magazine: Magazine }) {
               title={values.title}
               summary={values.summary}
               body={values.content}
+              usage={
+                usageRecord && !getMagazineUsageRecordError(usageRecord)
+                  ? {
+                      heading: '실사용 리뷰 기록',
+                      entries: usageFields.map(key => ({
+                        label: magazineUsageFields[key].label,
+                        value: usageRecord[key],
+                      })),
+                    }
+                  : null
+              }
               badge="다른 매거진"
               contentLabel="매거진 본문"
               emptyLabel="아직 본문이 없습니다."

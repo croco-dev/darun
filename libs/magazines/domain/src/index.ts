@@ -12,6 +12,7 @@ export type {
 export { MagazineRepositoryToken } from './repositories/MagazineRepository';
 
 export { Magazine } from './entities/Magazine';
+export type { MagazineUsageRecord } from './fields/magazineUsageRecord';
 export {
   MagazineError,
   magazineCreateFailed,

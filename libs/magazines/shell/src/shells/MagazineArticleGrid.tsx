@@ -7,6 +7,7 @@ export type MagazineGridArticle = {
   href: string;
   title: string;
   summary: string | null;
+  usageWork?: string;
   backgroundImageUrl: string;
 };
 
@@ -37,6 +38,7 @@ export function MagazineArticleGrid({ articles, heading = 'h2' }: MagazineArticl
             href={article.href}
             title={article.title}
             summary={article.summary ?? undefined}
+            usageWork={article.usageWork}
             thumbnailImageUri={getCoverUrl(article.backgroundImageUrl)}
           />
         </li>

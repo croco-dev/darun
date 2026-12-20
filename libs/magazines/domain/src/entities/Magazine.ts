@@ -1,3 +1,4 @@
+import type { MagazineUsageRecord } from '../fields/magazineUsageRecord';
 import { magazineSlugFromTitle } from '../slug/isValidMagazineSlug';
 
 export class Magazine {
@@ -7,6 +8,7 @@ export class Magazine {
   public title: string;
   public summary?: string;
   public content?: string;
+  public usageRecord: MagazineUsageRecord | null;
   public backgroundImageUrl: string;
   public logoImageUrl?: string;
   public publishedAt?: Date;
@@ -24,6 +26,7 @@ export class Magazine {
     title,
     summary,
     content,
+    usageRecord = null,
     backgroundImageUrl,
     logoImageUrl,
     publishedAt,
@@ -40,6 +43,7 @@ export class Magazine {
     title: string;
     summary?: string;
     content?: string;
+    usageRecord?: MagazineUsageRecord | null;
     backgroundImageUrl: string;
     logoImageUrl?: string;
     publishedAt?: Date;
@@ -55,6 +59,7 @@ export class Magazine {
     this.title = title;
     this.summary = summary;
     this.content = content;
+    this.usageRecord = usageRecord;
     this.backgroundImageUrl = backgroundImageUrl;
     this.logoImageUrl = logoImageUrl;
     this.publishedAt = publishedAt;

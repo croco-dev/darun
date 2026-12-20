@@ -17,6 +17,12 @@ const MAGAZINE_QUERY = gql`
       title
       summary
       content
+      usageRecord {
+        work
+        plan
+        environment
+        scope
+      }
       backgroundImageUrl
       publishedAt
       changeReason
@@ -54,6 +60,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
       title?: string | null;
       summary?: string | null;
       content?: string | null;
+      usageRecord?: { work: string; plan: string; environment: string; scope: string } | null;
       backgroundImageUrl?: string | null;
       changedAt?: string | null;
       changeReason?: string | null;
@@ -71,6 +78,7 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
   if (!magazine) return notFound();
 
   const title = magazine.title ?? t('info.title');
+  const { usageRecord } = magazine;
   const featuredProducts = (magazine.featuredProducts ?? []).map(product => ({
     ...product,
     marker: productMentionHref(magazine.id, product.id),
@@ -91,6 +99,15 @@ export const MagazineInfoSection = ({ slug }: MagazineInfoSectionProps) => {
         title={title}
         summary={magazine.summary ?? t('info.summary')}
         body={magazine.content}
+        usage={
+          usageRecord && {
+            heading: t('usage.heading'),
+            entries: (['work', 'plan', 'environment', 'scope'] as const).map(key => ({
+              label: t(`usage.${key}`),
+              value: usageRecord[key],
+            })),
+          }
+        }
         mentions={{ products: featuredProducts, details: t('info.details'), close: t('info.close') }}
         badge={t('info.badge')}
         contentLabel={t('content.label', { title })}

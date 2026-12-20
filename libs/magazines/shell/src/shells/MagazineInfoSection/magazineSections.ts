@@ -1,6 +1,6 @@
+import { isProductMention } from '@darun/magazines-feature/mentions';
 import { focusRingClassName } from '@darun/ui';
 import DOMPurify from 'isomorphic-dompurify';
-import { isProductMention } from '../../mentions';
 import type { ProductMentions } from './ProductMentionDialog';
 
 const headingSelector = 'h1,h2,h3,h4,h5,h6';

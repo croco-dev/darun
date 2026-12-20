@@ -91,19 +91,24 @@ export class MagazineQueryResolver {
     @Arg('after', () => String, { nullable: true }) after?: string,
     @Arg('featuredProductId', () => ID, { nullable: true }) featuredProductId?: string | null,
     @Arg('authorId', () => ID, { nullable: true }) authorId?: string | null,
-    @Arg('changedOnly', () => Boolean, { nullable: true }) changedOnly?: boolean | null
+    @Arg('changedOnly', () => Boolean, { nullable: true }) changedOnly?: boolean | null,
+    @Arg('usageOnly', () => Boolean, { nullable: true }) usageOnly?: boolean | null
   ): Promise<PublishedMagazineConnection> {
-    const kind = changedOnly
-      ? `changed-magazines:${createHash('sha256')
-          .update(JSON.stringify([authorId ?? null, featuredProductId ?? null]))
+    const kind = usageOnly
+      ? `usage-magazines:${createHash('sha256')
+          .update(JSON.stringify([authorId ?? null, featuredProductId ?? null, Boolean(changedOnly)]))
           .digest('hex')}`
-      : authorId != null
-        ? `published-magazines-by-author:${createHash('sha256')
-            .update(JSON.stringify([authorId, featuredProductId ?? null]))
+      : changedOnly
+        ? `changed-magazines:${createHash('sha256')
+            .update(JSON.stringify([authorId ?? null, featuredProductId ?? null]))
             .digest('hex')}`
-        : featuredProductId == null
-          ? 'published-magazines'
-          : `published-magazines:${featuredProductId}`;
+        : authorId != null
+          ? `published-magazines-by-author:${createHash('sha256')
+              .update(JSON.stringify([authorId, featuredProductId ?? null]))
+              .digest('hex')}`
+          : featuredProductId == null
+            ? 'published-magazines'
+            : `published-magazines:${featuredProductId}`;
     let position: PublishedMagazineCursor | undefined;
     if (after != null) {
       try {
@@ -119,6 +124,7 @@ export class MagazineQueryResolver {
       after: position,
       featuredProductId: featuredProductId ?? undefined,
       ...(changedOnly && { changedOnly }),
+      ...(usageOnly && { usageOnly }),
       ...(authorId != null && { authorId }),
     });
     const edges = page.items.map(({ magazine, position }) => ({

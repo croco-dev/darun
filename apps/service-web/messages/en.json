@@ -427,8 +427,18 @@
       "unavailable": "We couldn’t load follow-up articles.",
       "retry": "Try again"
     },
+    "usage": {
+      "heading": "Hands-on review details",
+      "work": "Task tested",
+      "plan": "Plan",
+      "environment": "Environment",
+      "scope": "Scope tested"
+    },
     "index": {
       "title": "Magazines",
+      "usageReviews": "Hands-on reviews",
+      "usageWork": "Task tested: {work}",
+      "emptyUsage": "No hands-on reviews have been published yet.",
       "changed": "Updated articles",
       "changedLabel": "Updated",
       "emptyChanges": "No articles have a change note yet.",

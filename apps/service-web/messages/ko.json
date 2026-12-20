@@ -419,8 +419,18 @@
       "unavailable": "답변 글을 불러오지 못했습니다.",
       "retry": "다시 시도"
     },
+    "usage": {
+      "heading": "실사용 리뷰 기록",
+      "work": "확인한 작업",
+      "plan": "플랜",
+      "environment": "환경",
+      "scope": "확인 범위"
+    },
     "index": {
       "title": "매거진",
+      "usageReviews": "실사용 리뷰",
+      "usageWork": "확인한 작업: {work}",
+      "emptyUsage": "아직 공개된 실사용 리뷰가 없습니다.",
       "changed": "내용이 달라진 글",
       "changedLabel": "변경일",
       "emptyChanges": "변경 이유가 등록된 글이 아직 없어요.",

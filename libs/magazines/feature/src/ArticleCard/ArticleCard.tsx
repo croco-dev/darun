@@ -8,6 +8,7 @@ type ArticleCardProps = {
   title: string;
   heading?: 'h2' | 'h3';
   summary?: string;
+  usageWork?: string;
   author?: string;
   date?: Date;
   href?: string;
@@ -22,6 +23,7 @@ export const ArticleCard = ({
   date,
   author,
   summary,
+  usageWork,
   href,
   locale,
 }: ArticleCardProps) => {
@@ -58,6 +60,7 @@ export const ArticleCard = ({
         <Heading className="text-base font-extrabold leading-snug tracking-tight text-dark-900 break-words [word-break:keep-all] transition-colors duration-200 group-hover:text-dark-950 md:text-lg">
           {title}
         </Heading>
+        {usageWork && <p className="whitespace-pre-wrap wrap-anywhere text-sm font-medium">{usageWork}</p>}
         {summary && (
           <p className="line-clamp-2 text-sm leading-relaxed text-dark-600 break-words [word-break:keep-all]">
             {summary}

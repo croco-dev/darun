@@ -1,5 +1,6 @@
 import { ApolloClient, HttpLink, InMemoryCache } from '@apollo/client';
 import { SchemaLink } from '@apollo/client/link/schema';
+import { createTranslator } from 'next-intl';
 import { createElement, type ComponentProps, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -15,10 +16,8 @@ const { getClient } = vi.hoisted(() => ({ getClient: vi.fn() }));
 vi.mock('../app/getServerClient', () => ({ getClient }));
 vi.mock('@darun/ui-layout', () => ({ Layout: ({ children }: { children: ReactNode }) => children }));
 vi.mock('next-intl/server', () => ({
-  getTranslations: async ({ locale }: { locale: string }) => {
-    const copy = (locale === 'en' ? en : ko).Magazine.index;
-    return (key: keyof typeof copy) => copy[key];
-  },
+  getTranslations: async ({ locale, namespace }: { locale: string; namespace: 'Common' | 'Magazine.index' }) =>
+    createTranslator({ locale, namespace, messages: locale === 'en' ? en : ko }),
 }));
 vi.mock('../i18n/navigation', async () => {
   const { formatUrl } = await import('next/dist/shared/lib/router/utils/format-url.js');
@@ -32,7 +31,9 @@ const { buildSchema } = createRequire(import.meta.url)('graphql') as typeof impo
 const schema = buildSchema(readFileSync(new URL('../../graphql-api/schema.graphql', import.meta.url), 'utf8'));
 const props = (locale: string) => ({ params: Promise.resolve({ locale }) });
 
-function mockPublishedList(publishedMagazines: (args: { first: number; after?: string }) => unknown) {
+function mockPublishedList(
+  publishedMagazines: (args: { first: number; after?: string; usageOnly?: boolean }) => unknown
+) {
   getClient.mockReturnValue(
     new ApolloClient({
       cache: new InMemoryCache(),
@@ -40,7 +41,7 @@ function mockPublishedList(publishedMagazines: (args: { first: number; after?: s
         schema,
         validate: true,
         rootValue: {
-          publishedMagazines: (args: { first: number; after?: string }) => {
+          publishedMagazines: (args: { first: number; after?: string; usageOnly?: boolean }) => {
             const result = publishedMagazines(args);
             return Array.isArray(result)
               ? {
@@ -56,6 +57,31 @@ function mockPublishedList(publishedMagazines: (args: { first: number; after?: s
 }
 
 describe('public magazine index', () => {
+  it('실사용 기록의 작업을 보여 주고 이전 페이지 링크에 필터를 유지한다', async () => {
+    mockPublishedList(args => {
+      expect(args).toMatchObject({ first: 24, usageOnly: true });
+      return {
+        edges: [
+          {
+            node: {
+              id: 'review',
+              slug: 'guide',
+              title: '협업 리뷰',
+              summary: null,
+              backgroundImageUrl: '',
+              usageRecord: { work: '외부 게스트 10명과 협업' },
+            },
+          },
+        ],
+        pageInfo: { hasNextPage: true, endCursor: 'only-reviews' },
+      };
+    });
+    const html = renderToStaticMarkup(await Page({ ...props('ko'), searchParams: Promise.resolve({ usage: '1' }) }));
+    expect(html).toContain('확인한 작업: 외부 게스트 10명과 협업');
+    expect(html).toContain('after=only-reviews&amp;usage=1');
+    expect(html).toContain('href="/magazines"');
+  });
+
   it('변경 목록은 최초 발행일과 별도로 변경일과 이유, 원문 주소를 보여 준다', async () => {
     mockPublishedList(args => {
       expect(args).toMatchObject({ changedOnly: true });

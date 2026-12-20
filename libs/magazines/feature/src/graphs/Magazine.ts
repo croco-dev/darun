@@ -1,4 +1,5 @@
 import { Field, GraphQLISODateTime, ID, Int, ObjectType } from 'type-graphql';
+import { MagazineUsageRecordGraph } from './MagazineUsageRecord';
 
 @ObjectType('Magazine')
 export class Magazine {
@@ -29,6 +30,9 @@ export class Magazine {
 
   @Field(() => String, { nullable: true })
   content?: string;
+
+  @Field(() => MagazineUsageRecordGraph, { nullable: true })
+  usageRecord?: MagazineUsageRecordGraph | null;
 
   @Field(() => String)
   backgroundImageUrl: string;
