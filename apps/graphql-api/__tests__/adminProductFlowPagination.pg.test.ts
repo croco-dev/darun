@@ -364,6 +364,15 @@ suite('관리자 상품의 플로 목록과 편집 상세', () => {
         visualFlows: { totalCount: 1, edges: [{ node: { id, matchedStep: 2 } }] },
       });
       expect((await execute(read)).data).toMatchObject({ visualFlow: { steps: [{}, study, {}] } });
+      await client`update product_screenshots set image_url = '' where id = ${c.screenshotId}`;
+      const withCover = search.replace('id matchedStep', 'id matchedStep coverScreenshot { id }');
+      expect((await execute(withCover)).data).toEqual({
+        visualFlows: {
+          totalCount: 1,
+          edges: [{ node: { id, matchedStep: 2, coverScreenshot: { id: a.screenshotId } } }],
+        },
+      });
+      await client`update product_screenshots set image_url = '/list.png' where id = ${c.screenshotId}`;
       await client`update product_screenshots set image_url = ' ' where id = ${b.screenshotId}`;
       expect((await execute(search)).data).toEqual(empty);
       await client`update product_screenshots set image_url = '/b.png' where id = ${b.screenshotId}`;

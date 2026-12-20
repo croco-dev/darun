@@ -132,10 +132,6 @@ function buildVisualFlowFilterConditions(filter: VisualFlowFilter) {
     conditions.push(
       ne(products.name, ''),
       ne(products.slug, ''),
-      sql`exists (select 1 from product_flow_steps cover
-        join product_screenshots on product_screenshots.id = cover.screenshot_id
-        where cover.flow_id = ${productFlows.id} and cover.position = 0
-          and product_screenshots.product_id = ${productFlows.productId} and ${displayableScreenshot})`,
       sql`${firstAdjacentScreenStep(filter.transition)} is not null`
     );
   }
@@ -166,11 +162,16 @@ const coverColumns: Record<CoverColumnName, SQLWrapper> = {
   image_alt: productScreenshots.imageAlt,
 };
 
-const coverColumn = (column: CoverColumnName) => sql<string | null>`(
+const coverColumn = (column: CoverColumnName, displayableOnly = false) => sql<string | null>`(
   SELECT ${coverColumns[column]}
   FROM product_flow_steps cover_join
   INNER JOIN product_screenshots ON product_screenshots.id = cover_join.screenshot_id
-  WHERE cover_join.flow_id = ${productFlows.id} AND cover_join.position = 0
+  WHERE cover_join.flow_id = ${productFlows.id}
+  ${
+    displayableOnly
+      ? sql`AND ${productScreenshots.productId} = ${productFlows.productId} AND ${displayableScreenshot} ORDER BY cover_join.position`
+      : sql`AND cover_join.position = 0`
+  }
   LIMIT 1
 )`;
 
@@ -538,9 +539,9 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         flowType: productFlows.flowType,
         stepCount: stepCountExpr,
         matchedStep: matchedStep(filter),
-        coverId: coverColumn('id'),
-        coverImageUrl: coverColumn('image_url'),
-        coverImageAlt: coverColumn('image_alt'),
+        coverId: coverColumn('id', !!filter.transition),
+        coverImageUrl: coverColumn('image_url', !!filter.transition),
+        coverImageAlt: coverColumn('image_alt', !!filter.transition),
         productId: productFlows.productId,
         productName: products.name,
         productSlug: products.slug,
@@ -574,9 +575,9 @@ export class PostgresqlProductFlowRepository implements ProductFlowRepository {
         flowType: productFlows.flowType,
         stepCount: stepCountExpr,
         matchedStep: matchedStep(filter),
-        coverId: coverColumn('id'),
-        coverImageUrl: coverColumn('image_url'),
-        coverImageAlt: coverColumn('image_alt'),
+        coverId: coverColumn('id', !!filter.transition),
+        coverImageUrl: coverColumn('image_url', !!filter.transition),
+        coverImageAlt: coverColumn('image_alt', !!filter.transition),
         productId: productFlows.productId,
         productName: products.name,
         productSlug: products.slug,

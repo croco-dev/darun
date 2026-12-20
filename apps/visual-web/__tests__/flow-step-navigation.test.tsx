@@ -114,6 +114,29 @@ it('스터디에서 바로 다음 화면과 해설을 직접 열고, 연결이 �
   expect(screen.getByRole('button', { name: '다음 단계' })).toBeTruthy();
 });
 
+it('질문 없는 전환에서 일반 탐색을 계속하면 다음 질문을 자동으로 열지 않는다', () => {
+  renderedSearch = '?step=1&study=1';
+  const flow = {
+    ...detail,
+    steps: [
+      detail.steps[0],
+      {
+        ...detail.steps[1],
+        studyTargetScreenshotId: 'step-2',
+        studyQuestion: '다음은?',
+        studyExplanation: '주문 번호',
+      },
+      detail.steps[2],
+    ],
+  };
+  const { rerender } = render(view(flow));
+  fireEvent.click(screen.getByRole('button', { name: '다음 단계' }));
+  renderedSearch = window.location.search;
+  rerender(view(flow));
+  expect(screen.getByRole('link', { name: '다음 화면 예상하기' })).toBeTruthy();
+  expect(screen.queryByText('다음은?')).toBeNull();
+});
+
 beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() });
   Object.defineProperties(HTMLDialogElement.prototype, {
