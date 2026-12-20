@@ -94,7 +94,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
             }
             requests.push({
               name: operation.operationName ?? '',
-              query: operation.variables.query ?? operation.variables.candidate,
+              query: operation.variables.query ?? operation.variables.candidate ?? operation.variables.url,
               resolve: data => {
                 observer.next({ data });
                 observer.complete();
@@ -144,7 +144,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
 
   it('주소 조회 실패를 미등록으로 표시하지 않고 재시도 후 새로 등록된 서비스로 연결한다', async () => {
     await render();
-    const input = container.querySelector('input[type=url]') as HTMLInputElement;
+    const input = container.querySelector('input[inputmode=url]') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'https://orbit.example');
       input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -172,6 +172,26 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(section.querySelector('a')?.getAttribute('href')).toBe('/ko/products/orbit?from=search');
     expect(section.textContent).not.toContain('sent');
   });
+  it('주소 모양의 검색어는 다시 입력하지 않아도 https 주소로 공식 주소를 조회한다', async () => {
+    await render(0, 'notion.so');
+    const lookup = requests.find(request => request.name === 'LookupOfficialUrl');
+    expect(lookup?.query).toBe('https://notion.so');
+    expect(container.querySelector<HTMLInputElement>('input[inputmode=url]')?.value).toBe('https://notion.so');
+  });
+
+  it('주소가 아닌 입력은 조회하지 않고 입력 예시를 알린다', async () => {
+    await render();
+    const input = container.querySelector('input[inputmode=url]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '노션');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => input.form!.requestSubmit());
+    expect(requests.some(request => request.name === 'LookupOfficialUrl')).toBe(false);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.form!.querySelector('[role=alert]')?.textContent).toBe('invalid');
+  });
+
   function expectStaticResults() {
     expect(container.textContent).toContain('list.empty.noResults');
     expect(container.querySelector('[data-testid="search-empty-popular-queries"] a')).not.toBeNull();

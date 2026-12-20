@@ -3,6 +3,7 @@ import { compareProductHref, getLocalizedTag } from '@darun/products-shell';
 import {
   ArrowLeftRight,
   Breadcrumb,
+  Button,
   Chip,
   cn,
   ContentArea,
@@ -264,15 +265,19 @@ export default async function ComparePage({ params }: Props) {
             id={comparisonHeadingId}
             tabIndex={-1}
             className="scroll-mt-36 md:scroll-mt-24"
-            title={t('heading')}
+            title={compareTitle}
+            moreLink={
+              <Button
+                as="a"
+                size="sm"
+                color="secondary"
+                variant="shadow"
+                href={`/shortlist/${locale}?${new URLSearchParams({ first: product1.slug, second: product2.slug })}`}
+              >
+                {t('shortlist')}
+              </Button>
+            }
           />
-
-          <a
-            className={cn('w-fit py-2 text-sm font-semibold underline underline-offset-4', focusRingClassName)}
-            href={`/shortlist/${locale}?${new URLSearchParams({ first: product1.slug, second: product2.slug })}`}
-          >
-            {t('shortlist')}
-          </a>
           <table
             role="table"
             aria-label={t('tableLabel', { title: compareTitle })}
@@ -372,6 +377,7 @@ export default async function ComparePage({ params }: Props) {
                   labels={{
                     unpaired: t(featureRows?.length ? 'table.otherFeatures' : 'table.features'),
                     oneSide: t('table.onlyOneSide'),
+                    same: t('table.sameFeatures'),
                     shared: (name: string) => t('table.sharedFeature', { name }),
                     available: t('table.available'),
                   }}
@@ -514,7 +520,7 @@ function RegisteredFeatureRows({
 }: Readonly<{
   pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
   shownFeatureIds: ReadonlySet<string>;
-  labels: { unpaired: string; oneSide: string; available: string; shared: (name: string) => string };
+  labels: { unpaired: string; oneSide: string; same: string; available: string; shared: (name: string) => string };
   columnIds: readonly [string, string];
 }>) {
   const [first, second] = use(pending);
@@ -525,10 +531,15 @@ function RegisteredFeatureRows({
   );
   const { shared, leftOnly, rightOnly } = pairFeaturesByName(left, right);
   const describe = (feature: { summary?: string | null }) => feature.summary || labels.available;
+  // Two copies of the same sentence hold no difference, so those pairs are read once in a row of their own.
+  const same = shared.filter(
+    pair => pair.left.summary?.trim() && pair.left.summary.trim() === pair.right.summary?.trim()
+  );
+  const different = shared.filter(pair => !same.includes(pair));
 
   return (
     <>
-      {shared.map(pair => (
+      {different.map(pair => (
         <CompareRow
           key={pair.left.id}
           field={`shared-feature-${pair.left.id}`}
@@ -543,6 +554,18 @@ function RegisteredFeatureRows({
           label={shared.length > 0 ? labels.oneSide : labels.unpaired}
           columnIds={columnIds}
           values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
+        />
+      )}
+      {same.length > 0 && (
+        <CompareRow
+          field="same-features"
+          label={labels.same}
+          columnIds={columnIds}
+          values={[null, null]}
+          shared={renderComparedFeatures(
+            same.map(pair => pair.left),
+            ''
+          )}
         />
       )}
     </>

@@ -173,6 +173,7 @@
   "Search": {
     "official": {
       "title": "Find a service by its official URL",
+      "invalid": "Enter a site address, for example notion.so.",
       "check": "Check URL",
       "loading": "Checking the official URL…",
       "error": "We couldn’t check this URL. Check the address and try again.",
@@ -343,7 +344,8 @@
       "reason": "Why we picked it",
       "difference": "How it differs",
       "feature": {
-        "toggle": "{count, plural, one {See # feature} other {See # features}}"
+        "toggle": "{count, plural, one {See # feature} other {See # features}}",
+        "hide": "Hide features"
       },
       "ariaLabel": "Alternative products",
       "comparisonAriaLabel": "Alternative products comparison"
@@ -506,7 +508,9 @@
   },
   "Shortlist": {
     "title": "Team shortlist",
-    "start": "Start with {first} and {second}. Send the contributor link to teammates so they can add services and explain why they’re worth considering.",
+    "start": "Start a team shortlist with these two services.",
+    "startHint": "No sign-in needed. Teammates with the contributor link can add other services and explain why.",
+    "startInvalid": "We couldn’t find the two services to start this list. Start again from a comparison.",
     "create": "Create shared list",
     "createError": "Could not create the list. Check that both services are public. Each network can create up to 10 lists per hour.",
     "view": "View only",
@@ -528,7 +532,11 @@
     "invalid": "List not found. Check your link.",
     "refresh": "Refresh list",
     "loading": "Loading list…",
-    "error": "Could not load this list."
+    "error": "Could not load this list.",
+    "retry": "Try again",
+    "ranking": "See popular services",
+    "backToCompare": "Back to comparison",
+    "backHome": "Home"
   },
   "Compare": {
     "shortlist": "Collect options with your team",
@@ -552,7 +560,8 @@
       "expand": "Show more",
       "collapse": "Show less",
       "show": "Show",
-      "hide": "Hide"
+      "hide": "Hide",
+      "sameFeatures": "Features described the same for both"
     },
     "column": {
       "official": "Official site",

@@ -17,7 +17,7 @@ import { Component, Suspense, useRef, useState, type MouseEvent, type ReactNode 
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
-import { OfficialUrlSearch } from './OfficialUrlSearch';
+import { OfficialUrlSearch, officialUrlFromInput } from './OfficialUrlSearch';
 import {
   type SearchProduct,
   type SearchResultRef,
@@ -288,7 +288,7 @@ function EmptySearchResults({ query }: { query: string }) {
         </div>
       </div>
 
-      <OfficialUrlSearch />
+      <OfficialUrlSearch key={query} initialUrl={officialUrlFromInput(query) ?? ''} />
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-foreground break-words break-keep">

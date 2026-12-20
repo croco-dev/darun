@@ -118,8 +118,10 @@ it.each([
   );
   expect(columns).toEqual([product1.name, product2.name]);
   expect(rowHeaders(markup)).toEqual(rowNames);
-  // The page heading stays short; the column headers carry the service names.
-  expect(markup).toMatch(new RegExp(`<h1[^>]*>${locale === 'ko' ? '서비스 비교' : 'Compare services'}</h1>`));
+  // The page heading names both services so the tab, the heading and a shared link say what is compared.
+  expect(markup).toMatch(
+    new RegExp(`<h1[^>]*>${locale === 'ko' ? 'Studio vs Workshop 비교' : 'Studio vs Workshop'}[^<]*</h1>`)
+  );
 });
 
 it('leaves out rows where neither product has a value', async () => {
@@ -219,6 +221,36 @@ it('puts features with the same name in one row and lists the rest under the ser
     expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
     expect(markup).toMatch(/data-testid="compare-row-registered-features-2"[^>]*>.*Whiteboard/);
     expect(markup).not.toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Share/);
+  } finally {
+    delete columns[product1.slug];
+    delete columns[product2.slug];
+  }
+});
+
+it('reads a feature both services describe in the same words once instead of twice', async () => {
+  columns[product1.slug] = {
+    links: [],
+    features: [
+      { id: 'a1', name: 'Share', summary: 'Share pages with the team' },
+      { id: 'a2', name: 'Database', summary: 'Tables and boards' },
+    ],
+  };
+  columns[product2.slug] = {
+    links: [],
+    features: [
+      { id: 'b1', name: 'share', summary: 'Share spaces' },
+      { id: 'b2', name: 'Database', summary: ' Tables and boards ' },
+    ],
+  };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    expect(rowHeaders(markup).slice(0, 2)).toEqual(['기능 · Share', '두 서비스에 같은 설명으로 있는 기능']);
+    expect(markup).not.toContain('compare-row-shared-feature-a2');
+    expect(markup).toMatch(/data-testid="compare-row-same-features"[^>]*>.*Database.*Tables and boards/);
+    expect(markup.match(/Tables and boards/g)).toHaveLength(1);
   } finally {
     delete columns[product1.slug];
     delete columns[product2.slug];

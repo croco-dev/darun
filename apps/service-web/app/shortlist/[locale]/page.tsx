@@ -1,5 +1,38 @@
+import { gql } from '@apollo/client';
+import { compareProductHref } from '@darun/products-shell';
+import { focusRingClassName, Logo } from '@darun/ui';
 import { getTranslations } from 'next-intl/server';
-import { Shortlist } from './Shortlist';
+import { getClient } from '../../getServerClient';
+import { Shortlist, type Candidate } from './Shortlist';
+
+const candidatesQuery = gql`
+  query ShortlistStartCandidates($first: String!, $second: String!, $locale: String!) {
+    first: productBySlug(slug: $first, locale: $locale) {
+      slug
+      name
+      summary
+      logoUrl
+    }
+    second: productBySlug(slug: $second, locale: $locale) {
+      slug
+      name
+      summary
+      logoUrl
+    }
+  }
+`;
+
+// Only the two public services from the comparison are read here; the share token stays in the address fragment.
+async function readStartCandidates(locale: string, first?: string, second?: string) {
+  if (typeof first !== 'string' || typeof second !== 'string') return null;
+  const { data } = await getClient({ static: true })
+    .query<{ first: Candidate | null; second: Candidate | null }>({
+      query: candidatesQuery,
+      variables: { first, second, locale },
+    })
+    .catch(() => ({ data: undefined }));
+  return data?.first && data.second ? ([data.first, data.second] as const) : null;
+}
 
 export default async function ShortlistPage({
   params,
@@ -10,15 +43,36 @@ export default async function ShortlistPage({
 }) {
   const { locale } = await params;
   const { first, second } = await searchParams;
-  const t = await getTranslations({ locale, namespace: 'Shortlist' });
+  const [t, header, candidates] = await Promise.all([
+    getTranslations({ locale, namespace: 'Shortlist' }),
+    getTranslations({ locale, namespace: 'Layout.header' }),
+    readStartCandidates(locale, first, second),
+  ]);
+  const backHref = candidates ? compareProductHref(locale, candidates[0].slug, candidates[1].slug) : `/${locale}`;
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-5 py-8 sm:py-14 [overflow-wrap:anywhere]">
-      <title>{t('title')}</title>
-      <a className="w-fit text-sm font-semibold" href={`/${locale}`}>
-        Darun
-      </a>
-      <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
-      <Shortlist first={first} second={second} />
-    </main>
+    <>
+      <header className="border-b border-border">
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-5 py-3">
+          <a
+            href={`/${locale}`}
+            aria-label={header('homeLink')}
+            className={`${focusRingClassName} block rounded-xl hover:opacity-80`}
+          >
+            <Logo size={32} title={header('logoTitle')} />
+          </a>
+          <a
+            href={backHref}
+            className={`${focusRingClassName} inline-flex min-h-10 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground`}
+          >
+            {t(candidates ? 'backToCompare' : 'backHome')}
+          </a>
+        </div>
+      </header>
+      <main className="mx-auto flex max-w-2xl flex-col gap-6 px-5 py-8 sm:py-12 [overflow-wrap:anywhere]">
+        <title>{t('title')}</title>
+        <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
+        <Shortlist candidates={candidates} startRequested={typeof first === 'string' || typeof second === 'string'} />
+      </main>
+    </>
   );
 }

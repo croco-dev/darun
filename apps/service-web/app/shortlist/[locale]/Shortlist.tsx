@@ -3,7 +3,7 @@
 import { ApolloClient, ApolloLink, gql, HttpLink, InMemoryCache } from '@apollo/client';
 import { ApolloProvider, useMutation, useQuery } from '@apollo/client/react';
 import { compareProductHref } from '@darun/products-shell';
-import { Button } from '@darun/ui';
+import { Button, LogoImage } from '@darun/ui';
 import { createTimeoutLink } from '@darun/utils-apollo-client/client';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -33,13 +33,20 @@ const add = gql`
   }
 `;
 type List = { canAdd: boolean; viewToken: string; items: { slug: string; name: string; reason: string | null }[] };
+export type Candidate = { slug: string; name: string; summary?: string | null; logoUrl?: string | null };
 
 function subscribe(onChange: () => void) {
   window.addEventListener('hashchange', onChange);
   return () => window.removeEventListener('hashchange', onChange);
 }
 
-export function Shortlist({ first, second }: { first?: string; second?: string }) {
+export function Shortlist({
+  candidates,
+  startRequested,
+}: {
+  candidates: readonly [Candidate, Candidate] | null;
+  startRequested: boolean;
+}) {
   const [client] = useState(
     () =>
       new ApolloClient({
@@ -65,30 +72,76 @@ export function Shortlist({ first, second }: { first?: string; second?: string }
         <p role="status">{t('loading')}</p>
       ) : token ? (
         <TeamList key={token} token={token} />
-      ) : typeof first === 'string' && typeof second === 'string' ? (
-        <CreateList first={first} second={second} />
+      ) : candidates ? (
+        <CreateList candidates={candidates} />
       ) : (
-        <p role="alert">{t('invalid')}</p>
+        <Missing message={t(startRequested ? 'startInvalid' : 'invalid')} />
       )}
     </ApolloProvider>
   );
 }
 
-function CreateList({ first, second }: { first: string; second: string }) {
+// A dead link still leaves the reader somewhere to go: the ranking lists every public service.
+function Missing({ message }: { message: string }) {
+  const t = useTranslations('Shortlist');
+  const locale = useLocale();
+  return (
+    <div className="space-y-4">
+      <p role="alert">{message}</p>
+      <a
+        className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 font-semibold text-background"
+        href={`/${locale}/ranking`}
+      >
+        {t('ranking')}
+      </a>
+    </div>
+  );
+}
+
+function CandidateCard({ candidate }: { candidate: Candidate }) {
+  return (
+    <li className="flex items-start gap-3 rounded-xl border border-border p-4">
+      <LogoImage
+        src={candidate.logoUrl ?? undefined}
+        fallbackSrc="/images/default-product-icon.svg"
+        alt=""
+        width={40}
+        height={40}
+        className="size-10 shrink-0 rounded-lg border border-border bg-background object-contain p-1"
+      />
+      <span className="min-w-0">
+        <strong className="block">{candidate.name}</strong>
+        {candidate.summary && (
+          <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{candidate.summary}</span>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function CreateList({ candidates }: { candidates: readonly [Candidate, Candidate] }) {
   const t = useTranslations('Shortlist');
   const [start, { loading, error }] = useMutation<{ createShortlist: string }>(create, { fetchPolicy: 'no-cache' });
   return (
     <>
-      <p>{t('start', { first, second })}</p>
-      <Button
-        disabled={loading}
-        onClick={async () => {
-          const result = await start({ variables: { slugs: [first, second] } }).catch(() => null);
-          if (result?.data) window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
-        }}
-      >
-        {t('create')}
-      </Button>
+      <p>{t('start')}</p>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {candidates.map(candidate => (
+          <CandidateCard key={candidate.slug} candidate={candidate} />
+        ))}
+      </ul>
+      <div className="space-y-2">
+        <Button
+          disabled={loading}
+          onClick={async () => {
+            const result = await start({ variables: { slugs: candidates.map(({ slug }) => slug) } }).catch(() => null);
+            if (result?.data) window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
+          }}
+        >
+          {t('create')}
+        </Button>
+        <p className="text-sm text-muted-foreground">{t('startHint')}</p>
+      </div>
       {error && <p role="alert">{t('createError')}</p>}
     </>
   );
@@ -169,12 +222,16 @@ function TeamList({ token }: { token: string }) {
       {loading ? (
         <p role="status">{t('loading')}</p>
       ) : error ? (
-        <p role="alert">{t('error')}</p>
+        <div className="space-y-3">
+          <p role="alert">{t('error')}</p>
+          <Button color="secondary" onClick={refresh}>
+            {t('retry')}
+          </Button>
+        </div>
       ) : !list ? (
-        <p role="alert">{t('invalid')}</p>
+        <Missing message={t('invalid')} />
       ) : (
         <>
-          <ShareLinks list={list} token={token} />
           <fieldset className="space-y-2">
             <legend className="mb-3 font-semibold">{t(list.items.length ? 'pick' : 'empty')}</legend>
             {list.items.map(item => {
@@ -212,17 +269,17 @@ function TeamList({ token }: { token: string }) {
               {t('compare')}
             </a>
           )}
+          <button
+            type="button"
+            className="w-fit py-2 text-sm text-muted-foreground underline underline-offset-4"
+            onClick={refresh}
+          >
+            {t('refresh')}
+          </button>
+          {list.canAdd && <AddItem token={token} refresh={refresh} disabled={loading} />}
+          <ShareLinks list={list} token={token} />
         </>
       )}
-      <button
-        type="button"
-        className="w-fit py-2 text-sm underline underline-offset-4"
-        disabled={loading}
-        onClick={refresh}
-      >
-        {t('refresh')}
-      </button>
-      {list?.canAdd && <AddItem token={token} refresh={refresh} disabled={loading || Boolean(error)} />}
     </>
   );
 }
