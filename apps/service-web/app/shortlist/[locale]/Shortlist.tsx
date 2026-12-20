@@ -35,6 +35,9 @@ const add = gql`
 type List = { canAdd: boolean; viewToken: string; items: { slug: string; name: string; reason: string | null }[] };
 export type Candidate = { slug: string; name: string; summary?: string | null; logoUrl?: string | null };
 
+// The creator lands on the list right after creating it; that first view leads with the links to send.
+const CREATED_KEY = 'darun:shortlist-created';
+
 function subscribe(onChange: () => void) {
   window.addEventListener('hashchange', onChange);
   return () => window.removeEventListener('hashchange', onChange);
@@ -135,7 +138,9 @@ function CreateList({ candidates }: { candidates: readonly [Candidate, Candidate
           disabled={loading}
           onClick={async () => {
             const result = await start({ variables: { slugs: candidates.map(({ slug }) => slug) } }).catch(() => null);
-            if (result?.data) window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
+            if (!result?.data) return;
+            sessionStorage.setItem(CREATED_KEY, result.data.createShortlist);
+            window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
           }}
         >
           {t('create')}
@@ -164,11 +169,11 @@ function ShareLinks({ list, token }: { list: List; token: string }) {
       <h2 className="font-semibold">{t(list.canAdd ? 'edit' : 'view')}</h2>
       {list.canAdd && <p className="text-sm text-muted-foreground">{t('notice')}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button color="secondary" onClick={() => copy(list.viewToken)}>
+        <Button color="secondary" variant="shadow" onClick={() => copy(list.viewToken)}>
           {t('copyRead')}
         </Button>
         {list.canAdd && (
-          <Button color="secondary" onClick={() => copy(token)}>
+          <Button color="secondary" variant="shadow" onClick={() => copy(token)}>
             {t('copyAdd')}
           </Button>
         )}
@@ -199,6 +204,10 @@ function TeamList({ token }: { token: string }) {
   const t = useTranslations('Shortlist');
   const locale = useLocale();
   const [selection, setSelection] = useState<string[]>([]);
+  const [created] = useState(() => sessionStorage.getItem(CREATED_KEY) === token);
+  useEffect(() => {
+    if (created) sessionStorage.removeItem(CREATED_KEY);
+  }, [created]);
   const { data, loading, error, refetch } = useQuery<{ shortlist: List | null }>(read, {
     variables: { shareToken: token, locale },
     fetchPolicy: 'no-cache',
@@ -232,18 +241,29 @@ function TeamList({ token }: { token: string }) {
         <Missing message={t('invalid')} />
       ) : (
         <>
+          {created && (
+            <>
+              <p role="status" className="font-semibold">
+                {t('created')}
+              </p>
+              <ShareLinks list={list} token={token} />
+            </>
+          )}
           <fieldset className="space-y-2">
             <legend className="mb-3 font-semibold">{t(list.items.length ? 'pick' : 'empty')}</legend>
+            {selected.length === 2 && list.items.length > 2 && (
+              <p className="text-sm text-muted-foreground">{t('pickLimit')}</p>
+            )}
             {list.items.map(item => {
               const checked = selected.includes(item.slug);
               return (
                 <label
                   key={item.slug}
-                  className="flex items-start gap-3 rounded-xl border border-border p-4 has-checked:border-foreground has-disabled:opacity-60"
+                  className="flex items-start gap-3 rounded-xl border border-border p-4 has-checked:border-foreground"
                 >
                   <input
                     type="checkbox"
-                    className="mt-1 size-4 shrink-0"
+                    className="mt-1 size-4 shrink-0 accent-foreground disabled:opacity-50"
                     aria-label={item.name}
                     checked={checked}
                     disabled={!checked && selected.length === 2}
@@ -277,7 +297,7 @@ function TeamList({ token }: { token: string }) {
             {t('refresh')}
           </button>
           {list.canAdd && <AddItem token={token} refresh={refresh} disabled={loading} />}
-          <ShareLinks list={list} token={token} />
+          {!created && <ShareLinks list={list} token={token} />}
         </>
       )}
     </>

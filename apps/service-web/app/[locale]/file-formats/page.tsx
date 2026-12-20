@@ -10,7 +10,10 @@ import { RefreshPageButton } from '../RefreshPageButton';
 import { productsByFileFormat } from './query';
 
 const actions = ['VIEW', 'EDIT', 'EXPORT'] as const;
-const fieldClass = 'min-h-11 w-full rounded-lg border border-border bg-background px-3 text-foreground';
+const fieldClass = cn(
+  'min-h-11 w-full rounded-lg border border-border bg-background px-3 text-foreground',
+  focusRingClassName
+);
 const route = '/file-formats';
 
 type Props = {
@@ -48,6 +51,7 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
   ]);
   const page = result?.error ? undefined : result?.data?.productsByFileFormat;
   const emptyMessage = after ? 'emptyPage' : 'emptyAction';
+  const invalid = submitted && !valid;
 
   return (
     <Layout>
@@ -58,9 +62,12 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
           <label className="grid min-w-0 flex-1 basis-36 gap-1 text-sm font-medium sm:max-w-56">
             {t('extension')}
             <input
-              className={fieldClass}
+              className={cn(fieldClass, invalid && 'border-destructive')}
               name="extension"
-              placeholder=".pdf"
+              aria-invalid={invalid || undefined}
+              aria-describedby={invalid ? 'file-format-invalid' : undefined}
+              autoFocus={invalid}
+              placeholder={t('placeholder')}
               defaultValue={extension.slice(0, 17)}
               maxLength={17}
               autoComplete="off"
@@ -81,8 +88,8 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
             {t('find')}
           </Button>
         </form>
-        {submitted && !valid && (
-          <p role="alert" className="text-sm font-medium text-destructive">
+        {invalid && (
+          <p id="file-format-invalid" role="alert" className="text-sm font-medium text-destructive">
             {t('invalid')}
           </p>
         )}

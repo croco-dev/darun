@@ -68,7 +68,7 @@ export default async function ShortlistPage({
           </a>
         </div>
       </header>
-      <main className="mx-auto flex max-w-2xl flex-col gap-6 px-5 py-8 sm:py-12 [overflow-wrap:anywhere]">
+      <main className="mx-auto flex max-w-2xl flex-col gap-6 px-5 py-8 break-keep sm:py-12 [overflow-wrap:anywhere]">
         <title>{t('title')}</title>
         <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
         <Shortlist candidates={candidates} startRequested={typeof first === 'string' || typeof second === 'string'} />

@@ -35,7 +35,7 @@ const ProductPhotoItem = ({ photo }: { photo: { imageUrl: string; imageAlt: stri
           aria-hidden={isRetrying || undefined}
           className={cn('relative mx-auto w-fit max-w-full', isRetrying && 'opacity-0')}
         >
-          <Zoom>
+          <Zoom a11yNameButtonZoom={t('zoom')} a11yNameButtonUnzoom={t('unzoom')}>
             <Image
               src={photo.imageUrl}
               alt={photo.imageAlt}

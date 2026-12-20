@@ -64,11 +64,11 @@ export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) 
             inputMode="url"
             autoComplete="url"
             spellCheck={false}
-            placeholder="notion.so"
+            placeholder={t('placeholder')}
             value={input}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? errorId : undefined}
-            className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-base font-normal"
+            className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-base font-normal aria-invalid:border-destructive"
             onChange={event => {
               setInput(event.currentTarget.value);
               setUrl('');
@@ -76,7 +76,7 @@ export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) 
             }}
           />
         </label>
-        <Button type="submit" color="secondary" variant="shadow" disabled={!!url}>
+        <Button type="submit" color="secondary" variant="shadow">
           {t('check')}
         </Button>
         {invalid && (
@@ -107,7 +107,7 @@ function OfficialUrlResults({ url }: { url: string }) {
     );
   const result = request.data?.suggestOfficialUrl ?? query.data.productsByOfficialUrl;
   return (
-    <div className="grid gap-3 text-sm" aria-live="polite">
+    <div className="grid gap-3 text-sm break-keep" aria-live="polite">
       {result.matches.map(match => (
         <Link
           key={match.slug}
@@ -128,6 +128,8 @@ function OfficialUrlResults({ url }: { url: string }) {
             {result.canSuggest && (
               <Button
                 type="button"
+                color="secondary"
+                variant="shadow"
                 className="justify-self-start"
                 disabled={request.loading}
                 onClick={() => void submit({ variables: { url } }).catch(() => {})}
