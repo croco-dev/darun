@@ -14,6 +14,9 @@ import {
 import { MagazineMutationResolver, MagazineQueryResolver } from '@darun/magazines-feature/server';
 import { PostgresqlProductRepository } from '@darun/products-datasource';
 import { AuthRole, createAuthChecker } from '@darun/utils-apollo-server';
+import type { LlmClient } from '@darun/utils-llm';
+import { sentryRequestRedaction } from '@darun/utils-sentry';
+import * as Sentry from '@sentry/node';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import type { DocumentNode, GraphQLSchema } from 'graphql';
@@ -28,10 +31,13 @@ import {
   type PublishedMagazinesForRssQuery,
 } from '../../../libs/__generated__/graphql';
 import { formatServerError } from '../../../libs/shared/utils-apollo-server/src/libs/createServer/formatError';
+import { MagazineParagraphReviewer } from '../src/adapters/MagazineParagraphReviewer';
 import { postgresqlMagazineProductCatalog } from '../src/adapters/PostgresqlMagazineProductCatalog';
 import { PostgresqlMagazineQuestions } from '../src/adapters/PostgresqlMagazineQuestions';
 import { MagazineProductsResolver } from '../src/app/graphql/MagazineProducts.resolver';
 import { MagazineQuestionsResolver } from '../src/app/graphql/MagazineQuestions.resolver';
+import { MagazineReviewResolver } from '../src/app/graphql/MagazineReview.resolver';
+import { createGraphQLDiagnostics } from '../src/app/graphqlDiagnostics';
 
 const { graphql } = createRequire(import.meta.url)('graphql') as typeof import('graphql');
 const { ApolloServer } = createRequire(import.meta.url)('@apollo/server') as typeof import('@apollo/server');
@@ -43,6 +49,7 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
   let server: InstanceType<typeof ApolloServer>;
   let queries: string[];
   let failProductReferences = false;
+  const completion = vi.fn<LlmClient['completion']>();
   const previousSecret = process.env.CURSOR_SIGNATURE_SECRET;
   beforeAll(async () => {
     process.env.CURSOR_SIGNATURE_SECRET = 'magazine-pagination-fixture-secret';
@@ -90,18 +97,30 @@ suite('공개·관리자 매거진 GraphQL 페이지와 선택 필드 SQL', () =
     );
     const featured = new MagazineProductsResolver(repo, new PostgresqlProductRepository(db));
     const questions = new MagazineQuestionsResolver(new PostgresqlMagazineQuestions(db));
+    const review = new MagazineReviewResolver(
+      repo,
+      new MagazineParagraphReviewer({ completion } as unknown as LlmClient)
+    );
     schema = await buildSchema({
-      resolvers: [MagazineQueryResolver, MagazineMutationResolver, MagazineProductsResolver, MagazineQuestionsResolver],
+      resolvers: [
+        MagazineQueryResolver,
+        MagazineMutationResolver,
+        MagazineProductsResolver,
+        MagazineQuestionsResolver,
+        MagazineReviewResolver,
+      ],
       authChecker: createAuthChecker(),
       container: {
         get: target =>
-          target === MagazineQuestionsResolver
-            ? questions
-            : target === MagazineProductsResolver
-              ? featured
-              : target === MagazineMutationResolver
-                ? mutations
-                : resolver,
+          target === MagazineReviewResolver
+            ? review
+            : target === MagazineQuestionsResolver
+              ? questions
+              : target === MagazineProductsResolver
+                ? featured
+                : target === MagazineMutationResolver
+                  ? mutations
+                  : resolver,
       },
     });
     server = new ApolloServer({
@@ -1157,6 +1176,293 @@ remove:editMagazine(slug:"deep",input:{expectedRevision:3,prerequisites:[]}){mag
     expect(final.data?.magazineBySlug).toEqual({ ...notice, content: 'paid.' });
     expect(final.data?.publishedMagazines).toEqual(changed.data?.publishedMagazines);
   });
+  it('실사용 필터를 페이지 제한 전에 적용하고 공개 상세에서 기록을 그대로 보여 준다', async () => {
+    await client`insert into magazines (id,slug,title,author_id,background_image_url,published_at)
+      values ('usage-new','usage-new','실사용 A','usage-author','','2099-01-04'),
+             ('usage-general','usage-general','일반','usage-author','','2099-01-03'),
+             ('usage-old','usage-old','실사용 B','usage-author','','2099-01-02'),
+             ('usage-draft','usage-draft','실사용 초안','usage-author','',null)`;
+    const usageRecord = {
+      work: '외부 게스트 10명과 협업',
+      plan: 'Pro',
+      environment: '웹',
+      scope: '문서 공유\n권한 회수는 확인하지 않음',
+    };
+    const edit = (slug: string, input: { expectedRevision: number; usageRecord?: object | null; summary?: string }) =>
+      executeListOperation(
+        `mutation($slug:String!,$input:EditMagazineInput!){editMagazine(slug:$slug,input:$input){ magazine{revision} }}`,
+        { slug, input },
+        [AuthRole.Admin]
+      );
+    for (const slug of ['usage-new', 'usage-old', 'usage-draft'])
+      expect((await edit(slug, { expectedRevision: 0, usageRecord })).data?.editMagazine).toEqual({
+        magazine: { revision: 1 },
+      });
+    expect(
+      (await edit('usage-general', { expectedRevision: 0, usageRecord: { ...usageRecord, plan: ' ' } })).errors?.[0]
+        ?.extensions?.code
+    ).toBe('magazine/invalid-args');
+    expect((await edit('usage-new', { expectedRevision: 0, usageRecord: null })).errors?.[0]?.extensions?.code).toBe(
+      'magazine/revision-conflict'
+    );
+    expect((await edit('usage-new', { expectedRevision: 1, summary: '별도 수정' })).errors).toBeUndefined();
+    await expect(
+      client`update magazines set usage_record = '{"work":"incomplete"}' where id = 'usage-general'`
+    ).rejects.toMatchObject({ constraint_name: 'magazines_usage_record_valid' });
+    const selection = 'usageRecord { work plan environment scope }';
+    const page = (usageOnly: boolean, after?: string, first = 1) =>
+      executeListOperation(
+        `query($usageOnly:Boolean,$after:String,$first:Int!){
+        publishedMagazines(authorId:"usage-author",usageOnly:$usageOnly,first:$first,after:$after){edges{node{slug ${selection}}} pageInfo{endCursor hasNextPage}}
+      }`,
+        { usageOnly, after, first },
+        []
+      );
+    expect((await page(false, undefined, 4)).data?.publishedMagazines).toMatchObject({
+      edges: [
+        { node: { slug: 'usage-new', usageRecord } },
+        { node: { slug: 'usage-general', usageRecord: null } },
+        { node: { slug: 'usage-old', usageRecord } },
+      ],
+    });
+    const filtered = (await page(true)).data?.publishedMagazines as {
+      edges: unknown[];
+      pageInfo: { endCursor: string; hasNextPage: boolean };
+    };
+    expect(filtered.edges).toEqual([{ node: { slug: 'usage-new', usageRecord } }]);
+    expect(filtered.pageInfo.hasNextPage).toBe(true);
+    expect((await page(true, filtered.pageInfo.endCursor)).data?.publishedMagazines).toMatchObject({
+      edges: [{ node: { slug: 'usage-old', usageRecord } }],
+      pageInfo: { hasNextPage: false },
+    });
+    expect((await page(false, filtered.pageInfo.endCursor)).errors?.[0]?.extensions?.code).toBe(
+      'magazine/invalid-args'
+    );
+    const read = () =>
+      executeListOperation(
+        `{ magazineBySlug(slug:"usage-new"){${selection}} draft:magazineBySlug(slug:"usage-draft"){${selection}} }`,
+        {},
+        []
+      );
+    expect((await read()).data).toEqual({ magazineBySlug: { usageRecord }, draft: null });
+    expect((await edit('usage-new', { expectedRevision: 2, usageRecord: null })).errors).toBeUndefined();
+    expect((await read()).data?.magazineBySlug).toEqual({ usageRecord: null });
+    await client`delete from magazines where author_id = 'usage-author'`;
+  });
+
+  it('부분 저장의 PostgreSQL 오류와 원인에서 요청에 없던 원고와 실사용 기록을 보내지 않는다', async () => {
+    queries = [];
+    const content = '<p>비공개-저장-본문</p>';
+    const usageRecord = { work: '비공개-저장-작업', plan: '비공개-저장-플랜', environment: '웹', scope: '문서만' };
+    await client`insert into magazines (id,slug,title,author_id,background_image_url,content,usage_record)
+      values ('edit-diagnostics','edit-diagnostics','리뷰','user-a','',${content},${JSON.stringify(usageRecord)}::jsonb)`;
+    await client`alter table magazines add constraint fixture_reject_magazine_edit
+      check (id <> 'edit-diagnostics' or summary is distinct from 'reject partial edit')`;
+    const events: Sentry.Event[] = [];
+    Sentry.init({
+      ...sentryRequestRedaction,
+      dsn: 'https://synthetic@telemetry.invalid/1',
+      defaultIntegrations: false,
+      integrations: [Sentry.linkedErrorsIntegration(), Sentry.extraErrorDataIntegration({ depth: 5 })],
+      skipOpenTelemetrySetup: true,
+      sendClientReports: false,
+      transport: () => ({
+        send: async envelope => {
+          for (const [header, payload] of envelope[1])
+            if (header.type === 'event') events.push(payload as Sentry.Event);
+          return {};
+        },
+        flush: async () => true,
+      }),
+    });
+    const instrumented = new ApolloServer({
+      schema,
+      plugins: [createGraphQLDiagnostics()],
+      formatError: (formatted, error) => formatServerError(formatted, error, false),
+    });
+    const edit = async (summary: string, expectedRevision = 0) => {
+      const result = await instrumented.executeOperation(
+        {
+          query: `mutation SaveDraft($input:EditMagazineInput!){editMagazine(slug:"edit-diagnostics",input:$input){
+            magazine { revision summary }
+          }}`,
+          variables: { input: { expectedRevision, summary } },
+        },
+        { contextValue: { getRoles: async () => [AuthRole.Admin] } }
+      );
+      if (result.body.kind !== 'single') throw new Error('Expected one GraphQL result');
+      return result.body.singleResult;
+    };
+    try {
+      expect((await edit('reject partial edit')).errors?.[0]).toMatchObject({
+        path: ['editMagazine'],
+        extensions: { code: 'INTERNAL_SERVER_ERROR' },
+      });
+      await Sentry.flush(2000);
+      expect(events).toHaveLength(1);
+      expect(events[0].extra?.query).toContain('SaveDraft');
+      const diagnostics = JSON.stringify(events);
+      for (const value of [
+        content,
+        usageRecord.work,
+        usageRecord.plan,
+        'Failed query:',
+        'params:',
+        'Failing row contains',
+      ]) {
+        expect(diagnostics).not.toContain(value);
+      }
+      expect(await edit('retry with valid summary')).toMatchObject({
+        data: { editMagazine: { magazine: { revision: 1, summary: 'retry with valid summary' } } },
+      });
+      expect((await edit('older revision')).errors?.[0]?.extensions?.code).toBe('magazine/revision-conflict');
+      expect(await client`select content, usage_record from magazines where id = 'edit-diagnostics'`).toEqual([
+        { content, usage_record: usageRecord },
+      ]);
+    } finally {
+      await instrumented.stop();
+      await Sentry.close(2000);
+      await client`alter table magazines drop constraint fixture_reject_magazine_edit`;
+      await client`delete from magazines where id = 'edit-diagnostics'`;
+    }
+  });
+
+  it('일반 링크로만 이뤄진 문단을 검토하고 링크 구조와 제품 멘션은 유지한다', async () => {
+    queries = [];
+    completion.mockReset();
+    const heading = '<h2>추천 대상</h2>';
+    const link =
+      '<a href="https://fixture.invalid/help?a=1&amp;b=2" title="공식 도움말"><strong>모든 팀에 적합합니다.</strong></a>';
+    const mention = `<a href="#darun-product-${'a'.repeat(64)}">제품 이름</a>`;
+    const content = `${heading}<p>${link}</p><p>${mention}</p>`;
+    await client`insert into magazines (id,slug,title,author_id,background_image_url,content)
+      values ('review-linked','review-linked','리뷰','user-a','',${content})`;
+    const run = () =>
+      executeListOperation(`mutation {reviewMagazine(id:"review-linked",expectedRevision:0){
+        stale suggestions { start original rationale proposed sourceHtml replacementHtml }
+      }}`);
+    const rationale = '모든 팀에 적합하다는 판단을 뒷받침할 근거가 없습니다.';
+    const respond = (paragraph: number, replacement: string) => ({
+      content: JSON.stringify({ suggestions: [{ paragraph, rationale, replacements: [replacement] }] }),
+      role: 'assistant' as const,
+      refusal: null,
+    });
+    const proposed = '웹 Pro 팀을 위한 선택지 <검토 중> & 확인 필요';
+    try {
+      completion.mockResolvedValueOnce(respond(0, proposed));
+      expect((await run()).data?.reviewMagazine).toEqual({
+        stale: false,
+        suggestions: [
+          {
+            start: `${heading}<p>`.length,
+            original: '모든 팀에 적합합니다.',
+            rationale,
+            proposed,
+            sourceHtml: link,
+            replacementHtml:
+              '<a href="https://fixture.invalid/help?a=1&amp;b=2" title="공식 도움말"><strong>웹 Pro 팀을 위한 선택지 &lt;검토 중&gt; &amp; 확인 필요</strong></a>',
+          },
+        ],
+      });
+      completion.mockResolvedValueOnce(respond(0, ' '));
+      expect((await run()).errors?.[0]?.path).toEqual(['reviewMagazine']);
+      completion.mockResolvedValueOnce(respond(1, '다른 제품 이름'));
+      expect((await run()).errors?.[0]?.path).toEqual(['reviewMagazine']);
+      expect(await client`select content, revision from magazines where id = 'review-linked'`).toEqual([
+        { content, revision: 0 },
+      ]);
+    } finally {
+      await client`delete from magazines where id = 'review-linked'`;
+    }
+  });
+
+  it('관리자만 저장된 근거로 검토하며 변경된 저장본은 늦은 검토와 구별한다', async () => {
+    completion.mockReset();
+    const content =
+      '<p>모든 소규모 팀에 적합하다. <a href="https://fixture.invalid/help">도움말</a></p><p>둘째 문단</p>';
+    const usageRecord = { work: '외부 게스트 10명과 협업', plan: 'Pro', environment: '웹', scope: '문서 공유만 확인' };
+    await client`insert into magazines (id,slug,title,author_id,background_image_url,content,usage_record)
+      values ('review-private','review-private','리뷰','user-a','',${content},${JSON.stringify(usageRecord)}::jsonb)`;
+    await client`insert into magazine_citations (magazine_id,position,title,url)
+      values ('review-private',0,'공식 도움말','https://fixture.invalid/help')`;
+    const source = `mutation($expected:Int!){reviewMagazine(id:"review-private",expectedRevision:$expected){
+      stale suggestions { start original rationale proposed sourceHtml replacementHtml }
+    }}`;
+    const run = (admin: boolean, expected = 0) =>
+      executeListOperation(source, { expected }, admin ? [AuthRole.Admin] : []);
+    expect((await run(false)).errors).toBeDefined();
+    expect(completion).not.toHaveBeenCalled();
+    expect((await run(true, 1)).errors?.[0]?.extensions?.code).toBe('magazine/revision-conflict');
+    const options = {
+      rationale: '웹 Pro에서만 확인한 범위가 전체 소규모 팀을 뒷받침하지 못합니다.',
+      paragraph: 0,
+      replacements: ['웹 Pro 팀을 위한 선택지입니다. ', '도움말'],
+    };
+    const respond = (suggestions: object[]) => ({
+      content: JSON.stringify({ suggestions }),
+      role: 'assistant' as const,
+      refusal: null,
+    });
+    completion.mockResolvedValueOnce(respond([options]));
+    expect((await run(true)).data?.reviewMagazine).toEqual({
+      stale: false,
+      suggestions: [
+        {
+          start: 3,
+          original: '모든 소규모 팀에 적합하다. 도움말',
+          rationale: options.rationale,
+          proposed: '웹 Pro 팀을 위한 선택지입니다. 도움말',
+          sourceHtml: '모든 소규모 팀에 적합하다. <a href="https://fixture.invalid/help">도움말</a>',
+          replacementHtml: '웹 Pro 팀을 위한 선택지입니다. <a href="https://fixture.invalid/help">도움말</a>',
+        },
+      ],
+    });
+    expect(JSON.parse(completion.mock.calls[0]![1]![1]!.content)).toMatchObject({
+      usageRecord,
+      citations: [{ title: '공식 도움말', url: 'https://fixture.invalid/help' }],
+    });
+    expect(await client`select content, revision, published_at from magazines where id = 'review-private'`).toEqual([
+      { content, revision: 0, published_at: null },
+    ]);
+    expect(
+      (await executeListOperation('{ magazine(id:"review-private"){content} }', {}, [])).data?.magazine
+    ).toBeNull();
+
+    const modelEntered = Promise.withResolvers<void>();
+    const modelReply = Promise.withResolvers<{ content: string; role: 'assistant'; refusal: null }>();
+    completion.mockImplementationOnce(() => {
+      modelEntered.resolve();
+      return modelReply.promise;
+    });
+    const pending = run(true);
+    await Promise.race([
+      modelEntered.promise,
+      pending.then(() => {
+        throw new Error('Review did not reach model');
+      }),
+    ]);
+    try {
+      const changed = await executeListOperation(
+        `mutation { editMagazine(slug:"review-private",input:{expectedRevision:0,usageRecord:null}) { magazine { revision } } }`,
+        {},
+        [AuthRole.Admin]
+      );
+      expect(changed.data?.editMagazine).toEqual({ magazine: { revision: 1 } });
+    } finally {
+      modelReply.resolve(respond([options]));
+    }
+    expect((await pending).data?.reviewMagazine).toMatchObject({ stale: true });
+    completion.mockResolvedValueOnce(respond([]));
+    expect((await run(true, 1)).data?.reviewMagazine).toEqual({ stale: false, suggestions: [] });
+    expect(JSON.parse(completion.mock.lastCall![1]![1]!.content)).toMatchObject({
+      usageRecord: null,
+      citations: [{ title: '공식 도움말' }],
+    });
+    completion.mockResolvedValueOnce(respond([{ ...options, replacements: ['새 문단', '도움말', '초과'] }]));
+    expect((await run(true, 1)).errors).toBeDefined();
+    await client`delete from magazines where id = 'review-private'`;
+  });
+
   it('변경순 페이지는 발행순과 다른 커서를 쓰고 같은 시각의 글도 모두 반환한다', async () => {
     queries = [];
     await client`insert into magazines (id,slug,title,author_id,background_image_url,published_at,changed_at,change_reason)

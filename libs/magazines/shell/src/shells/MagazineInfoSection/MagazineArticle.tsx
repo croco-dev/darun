@@ -12,6 +12,7 @@ type MagazineArticleProps = {
   title: string;
   summary: string;
   body?: string | null;
+  usage?: { heading: string; entries: readonly { label: string; value: string }[] } | null;
   badge: string;
   contentLabel: string;
   emptyLabel: string;
@@ -28,6 +29,7 @@ export function MagazineArticle({
   title,
   summary,
   body,
+  usage,
   badge,
   contentLabel,
   emptyLabel,
@@ -114,6 +116,19 @@ export function MagazineArticle({
         aria-label={contentLabel}
         className="min-w-0 rounded-card-lg border border-border bg-background p-5 text-foreground shadow-card sm:p-6 md:p-8"
       >
+        {usage && (
+          <section aria-label={usage.heading} className="mb-6 rounded-card border border-border bg-muted p-4 sm:p-5">
+            <h2 className="mb-3 font-semibold">{usage.heading}</h2>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              {usage.entries.map(({ label, value }) => (
+                <div key={label} className="min-w-0">
+                  <dt className="font-medium text-muted-foreground">{label}</dt>
+                  <dd className="whitespace-pre-wrap wrap-anywhere">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
         {showContents && (
           <nav
             id={contentsId}

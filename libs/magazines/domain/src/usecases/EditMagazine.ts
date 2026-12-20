@@ -3,6 +3,7 @@ import { Magazine } from '../entities/Magazine';
 import { magazineInvalidArgs } from '../errors/magazineError';
 import { normalizeMagazineCitations } from '../fields/magazineCitations';
 import { getMagazineLengthErrors } from '../fields/magazineFieldLengths';
+import { getMagazineUsageRecordError, type MagazineUsageRecord } from '../fields/magazineUsageRecord';
 import type { MagazineRepository, CitationInput, PrerequisiteInput } from '../repositories/MagazineRepository';
 import { MagazineRepositoryToken } from '../repositories/MagazineRepository';
 import { isValidMagazineSlug } from '../slug/isValidMagazineSlug';
@@ -21,6 +22,7 @@ export class EditMagazine {
     title,
     summary,
     content,
+    usageRecord,
     backgroundImageUrl,
     logoImageUrl,
     productIds,
@@ -35,6 +37,7 @@ export class EditMagazine {
     title?: string;
     summary?: string;
     content?: string;
+    usageRecord?: MagazineUsageRecord | null;
     backgroundImageUrl?: string;
     logoImageUrl?: string;
     citations?: CitationInput[] | null;
@@ -45,6 +48,8 @@ export class EditMagazine {
   }): Promise<Magazine> {
     const [lengthError] = Object.values(getMagazineLengthErrors({ title, summary, slug }));
     if (lengthError) throw magazineInvalidArgs(lengthError);
+    const usageError = usageRecord && getMagazineUsageRecordError(usageRecord);
+    if (usageError) throw magazineInvalidArgs(usageError);
 
     if (slug !== undefined && !isValidMagazineSlug(slug)) {
       throw magazineInvalidArgs('상세 주소로 사용할 수 없는 슬러그입니다.');
@@ -107,6 +112,8 @@ export class EditMagazine {
           backgroundImageUrl,
           logoImageUrl,
         });
+
+        if (usageRecord !== undefined) magazine.usageRecord = usageRecord;
 
         if (series !== undefined) {
           magazine.seriesName = seriesName ?? null;

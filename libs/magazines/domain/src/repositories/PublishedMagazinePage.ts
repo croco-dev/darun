@@ -13,6 +13,7 @@ export type MagazineSummary = Pick<
   | 'slug'
   | 'title'
   | 'summary'
+  | 'usageRecord'
   | 'backgroundImageUrl'
   | 'authorId'
   | 'seriesName'

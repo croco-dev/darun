@@ -1,8 +1,8 @@
 import { graphql } from '../../../../../libs/__generated__/gql';
 
 export const publishedMagazinesQuery = graphql(`
-  query PublishedMagazinesForMagazineIndex($first: Int!, $after: String) {
-    publishedMagazines(first: $first, after: $after) {
+  query PublishedMagazinesForMagazineIndex($first: Int!, $after: String, $usageOnly: Boolean) {
+    publishedMagazines(first: $first, after: $after, usageOnly: $usageOnly) {
       edges {
         node {
           id
@@ -10,6 +10,9 @@ export const publishedMagazinesQuery = graphql(`
           title
           summary
           backgroundImageUrl
+          usageRecord {
+            work
+          }
         }
       }
       pageInfo {
@@ -30,6 +33,9 @@ export const publishedMagazinesByAuthorQuery = graphql(`
           title
           summary
           backgroundImageUrl
+          usageRecord {
+            work
+          }
         }
       }
       pageInfo {

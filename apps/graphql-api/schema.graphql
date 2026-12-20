@@ -909,6 +909,7 @@ input EditMagazineInput {
   slug: String
   summary: String
   title: String
+  usageRecord: MagazineUsageRecordInput
 }
 
 type EditMagazinePayload {
@@ -1137,6 +1138,7 @@ type Magazine {
   summary: String
   title: String!
   updatedAt: DateTimeISO
+  usageRecord: MagazineUsageRecord
 }
 
 type MagazineAnswer {
@@ -1183,6 +1185,15 @@ type MagazinePagination {
   totalPages: Int!
 }
 
+type MagazineParagraphSuggestion {
+  original: String!
+  proposed: String!
+  rationale: String!
+  replacementHtml: String!
+  sourceHtml: String!
+  start: Int!
+}
+
 type MagazinePrerequisite {
   articleId: ID!
   concept: String!
@@ -1208,6 +1219,11 @@ type MagazineReadingLink {
   title: String!
 }
 
+type MagazineReviewPayload {
+  stale: Boolean!
+  suggestions: [MagazineParagraphSuggestion!]!
+}
+
 input MagazineSeriesInput {
   name: String!
   position: Int!
@@ -1225,6 +1241,20 @@ type MagazineSeriesNavigation {
 type MagazineSeriesSettings {
   name: String
   position: Int
+}
+
+type MagazineUsageRecord {
+  environment: String!
+  plan: String!
+  scope: String!
+  work: String!
+}
+
+input MagazineUsageRecordInput {
+  environment: String!
+  plan: String!
+  scope: String!
+  work: String!
 }
 
 type ManualAlternativeDescription {
@@ -1322,6 +1352,7 @@ type Mutation {
   retryProductDescriptionJob(id: String!, requestId: String): ProductDescriptionJob!
   retryProductResearch(input: RetryProductResearchInput, jobId: String!): ProductResearchJob
   retryTranslationJob(id: String!): TranslationJob!
+  reviewMagazine(expectedRevision: Int!, id: ID!): MagazineReviewPayload!
   reviewMagazineQuestion(input: ReviewMagazineQuestionInput!): Boolean!
   saveAdminProductContentDraft(input: SaveAdminProductContentDraftInput!): AdminProductContentDraft!
   saveAdminProductFileFormat(input: SaveAdminProductFileFormatInput!): ProductFileFormat!
@@ -1990,7 +2021,7 @@ type Query {
   publicProductCategories: [Category!]!
   publicProductTag(id: ID!): PublicProductTag
   publicWorkExamples(kind: WorkExampleKind!): [PublicWorkExample!]!
-  publishedMagazines(after: String, authorId: ID, changedOnly: Boolean, featuredProductId: ID, first: Int): PublishedMagazineConnection!
+  publishedMagazines(after: String, authorId: ID, changedOnly: Boolean, featuredProductId: ID, first: Int, usageOnly: Boolean): PublishedMagazineConnection!
   publishedProductsForSitemap(after: String, first: Int! = 100, lowerBoundId: String, upperBoundId: String): [Product!]!
   rankedProducts(first: Int!, locale: String! = "ko"): [Product!]!
   recentFeatureReleases(after: String, locale: String! = "ko"): FeatureReleasePage!

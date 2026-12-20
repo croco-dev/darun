@@ -91,16 +91,21 @@ function magazinesHref(query: Record<string, string | null | undefined>) {
 
 type Props = {
   params: Promise<{ locale: string }>;
-  searchParams?: Promise<{ changed?: string | string[]; after?: string | string[]; author?: string | string[] }>;
+  searchParams?: Promise<{
+    changed?: string | string[];
+    after?: string | string[];
+    author?: string | string[];
+    usage?: string | string[];
+  }>;
 };
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
-  const { author, changed } = (await searchParams) ?? {};
+  const { author, changed, usage } = (await searchParams) ?? {};
 
   return {
-    title: t(author ? 'byAuthor' : changed === '1' ? 'changed' : 'title'),
+    title: t(author ? 'byAuthor' : changed === '1' ? 'changed' : usage === '1' ? 'usageReviews' : 'title'),
     alternates: {
       canonical: absolutePublicUrl('ko', '/magazines'),
       types: {
@@ -108,7 +113,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
         [MAGAZINE_FEED_TYPE]: [{ url: MAGAZINE_FEED_URL, title: MAGAZINE_FEED_TITLE }],
       },
     },
-    robots: locale === 'en' || author || changed === '1' ? NO_INDEX_ROBOTS : undefined,
+    robots: locale === 'en' || author || changed === '1' || usage === '1' ? NO_INDEX_ROBOTS : undefined,
   };
 }
 
@@ -116,14 +121,15 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
   const common = await getTranslations({ locale, namespace: 'Common' });
-  const { after, author, changed } = (await searchParams) ?? {};
+  const { after, author, changed, usage } = (await searchParams) ?? {};
   if (Array.isArray(after)) throw new Error('Invalid magazine cursor');
   if (Array.isArray(author) || (author !== undefined && (!author.trim() || author.length > 50))) {
     throw new Error('Invalid magazine author');
   }
   const client = getClient({ static: true });
   const showChanges = !author && changed === '1';
-  const authorQuery = author ? { author } : showChanges ? { changed: '1' } : {};
+  const usageOnly = !author && !showChanges && usage === '1';
+  const filterQuery = author ? { author } : showChanges ? { changed: '1' } : usageOnly ? { usage: '1' } : {};
   const changes = showChanges
     ? await client
         .query({ query: changedMagazinesQuery, variables: { first: 24, after }, fetchPolicy: 'no-cache' })
@@ -146,7 +152,10 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
               if (isMissingFilter(error)) return null;
               throw error;
             })
-        : await client.query({ query: publishedMagazinesQuery, variables: { first: 24, after } });
+        : await client.query({
+            query: publishedMagazinesQuery,
+            variables: { first: 24, after, ...(usageOnly && { usageOnly }) },
+          });
   if (result && !result.data) throw new Error('Missing published magazine list');
 
   const edges = result?.data?.publishedMagazines.edges ?? [];
@@ -154,8 +163,8 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
   const nextCursor = pageInfo?.hasNextPage ? pageInfo.endCursor : null;
   if (pageInfo?.hasNextPage && !nextCursor) throw new Error('Missing magazine cursor');
 
-  const heading = t(author ? 'byAuthor' : showChanges ? 'changed' : 'title');
-  const filtered = Boolean(author || showChanges);
+  const heading = t(author ? 'byAuthor' : showChanges ? 'changed' : usageOnly ? 'usageReviews' : 'title');
+  const filtered = Boolean(author || showChanges || usageOnly);
   const hasArticles = Boolean(changes?.data?.publishedMagazines.edges.length) || edges.length > 0;
   const headingAction = filtered ? (
     <Button as={Link} href="/magazines" variant="text" color="secondary" size="sm">
@@ -164,6 +173,9 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
   ) : hasArticles ? (
     // Filters and the feed only help once there is something to read.
     <div className="flex flex-wrap items-center gap-1">
+      <Button as={Link} href={magazinesHref({ usage: '1' })} variant="text" color="secondary" size="sm">
+        {t('usageReviews')}
+      </Button>
       <Button as={Link} href={magazinesHref({ changed: '1' })} variant="text" color="secondary" size="sm">
         {t('changed')}
       </Button>
@@ -212,12 +224,16 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
             articles={edges.map(({ node: { slug, ...article } }) => ({
               ...article,
               href: publicPath(locale, magazineArticlePath(slug)),
+              usageWork:
+                'usageRecord' in article && article.usageRecord
+                  ? t('usageWork', { work: article.usageRecord.work })
+                  : undefined,
             }))}
           />
         ) : (
           <EmptyState
             titleAs="p"
-            title={t(after ? 'emptyPage' : showChanges ? 'emptyChanges' : 'empty')}
+            title={t(after ? 'emptyPage' : showChanges ? 'emptyChanges' : usageOnly ? 'emptyUsage' : 'empty')}
             action={
               // A later empty page already links back to the latest articles below.
               !after && (
@@ -231,7 +247,7 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
         {result !== null && (after || nextCursor) && (
           <nav aria-label={t('pagination')} className="flex flex-wrap items-center justify-between gap-3">
             {after ? (
-              <Button as={Link} href={magazinesHref(authorQuery)} variant="shadow" color="secondary">
+              <Button as={Link} href={magazinesHref(filterQuery)} variant="shadow" color="secondary">
                 {t('latest')}
               </Button>
             ) : (
@@ -240,7 +256,7 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
             {nextCursor && (
               <Button
                 as={Link}
-                href={magazinesHref({ after: nextCursor, ...authorQuery })}
+                href={magazinesHref({ after: nextCursor, ...filterQuery })}
                 variant="shadow"
                 color="secondary"
               >

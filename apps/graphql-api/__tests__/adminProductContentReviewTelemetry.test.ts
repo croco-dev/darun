@@ -914,6 +914,28 @@ it.each(['variables', 'inline', 'default'] as const)('공개 자료집 초안의
   }
 });
 
+it.each(['variable', 'inline'] as const)('매거진 저장 진단에서 %s로 전달한 본문과 실사용 기록을 가린다', encoding => {
+  const content = `미공개 초안 ${randomUUID()}`;
+  const scope = `공개 전 실사용 범위 ${randomUUID()}`;
+  const input = {
+    expectedRevision: 1,
+    content,
+    usageRecord: { work: '합성 작업', plan: 'Pro', environment: '웹', scope },
+  };
+  const inline = encoding === 'inline';
+  const query = inline
+    ? `mutation { editMagazine(slug:"fixture", input:{expectedRevision:1, content:${JSON.stringify(content)},
+    usageRecord:{work:"합성 작업",plan:"Pro",environment:"웹",scope:${JSON.stringify(scope)}}}) { magazine { id } } }`
+    : 'mutation($input:EditMagazineInput!){editMagazine(slug:"fixture",input:$input){magazine{id}}}';
+  const event = sentryRequestRedaction.beforeSend({
+    request: { method: 'POST', data: { query, ...(!inline && { variables: { input } }) } },
+    extra: { failed: `매거진 저장 실패: ${content} ${scope}` },
+  });
+  expect(event?.extra?.failed).toBe('매거진 저장 실패: [REDACTED] [REDACTED]');
+  expect(JSON.stringify(event)).not.toContain(content);
+  expect(JSON.stringify(event)).not.toContain(scope);
+});
+
 it.each([
   ['variables', true],
   ['inline', false],

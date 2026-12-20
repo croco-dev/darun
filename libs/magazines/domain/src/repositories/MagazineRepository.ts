@@ -29,6 +29,7 @@ export interface MagazineRepository {
   findPublishedOneBySlug(slug: string): Promise<Magazine | null>;
   findPublishedOneById(id: string): Promise<Magazine | null>;
   findOneById(id: string): Promise<Magazine | null>;
+  findRevisionById(id: string): Promise<number | undefined>;
   findOneBySlug(slug: string): Promise<Magazine | null>;
   findAllWithPagination(
     page: number,
@@ -42,7 +43,8 @@ export interface MagazineRepository {
     featuredProductId?: string,
     authorId?: string,
     changedOnly?: boolean,
-    titleQuery?: string
+    titleQuery?: string,
+    usageOnly?: boolean
   ): Promise<PublishedMagazinePage>;
   findPublishedReading(slug: string): Promise<MagazineReading | null>;
   findPublishedContentsByIds(ids: readonly string[]): Promise<(string | null)[]>;

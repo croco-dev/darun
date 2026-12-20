@@ -1,3 +1,4 @@
+import type { MagazineUsageRecord } from '@darun/magazines-domain';
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
@@ -5,6 +6,7 @@ import {
   timestamp,
   text,
   integer,
+  jsonb,
   primaryKey,
   unique,
   check,
@@ -22,6 +24,7 @@ export const magazines = pgTable(
     slug: varchar('slug', { length: 150 }).notNull().unique(),
     summary: varchar('summary', { length: 255 }),
     content: text('content'),
+    usageRecord: jsonb('usage_record').$type<MagazineUsageRecord>(),
     backgroundImageUrl: varchar('background_image_url', {
       length: 255,
     }).notNull(),
@@ -49,6 +52,15 @@ export const magazines = pgTable(
       'magazines_change_pair',
       sql`(${table.changeReason} is null and ${table.changedAt} is null)
       or (${table.publishedAt} is not null and ${table.changedAt} is not null and ${table.changeReason} is not null and length(trim(${table.changeReason})) > 0)`
+    ),
+    check(
+      'magazines_usage_record_valid',
+      sql`${table.usageRecord} is null or (
+        jsonb_typeof(${table.usageRecord}->'work') = 'string' and ${table.usageRecord}->>'work' ~ '[^[:space:]]'
+        and jsonb_typeof(${table.usageRecord}->'plan') = 'string' and ${table.usageRecord}->>'plan' ~ '[^[:space:]]'
+        and jsonb_typeof(${table.usageRecord}->'environment') = 'string' and ${table.usageRecord}->>'environment' ~ '[^[:space:]]'
+        and jsonb_typeof(${table.usageRecord}->'scope') = 'string' and ${table.usageRecord}->>'scope' ~ '[^[:space:]]'
+      ) is true`
     ),
     index('magazines_changed_idx')
       .on(table.changedAt.desc(), table.id.desc())

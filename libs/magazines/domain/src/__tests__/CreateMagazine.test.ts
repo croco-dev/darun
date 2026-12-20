@@ -9,6 +9,7 @@ function createMockRepository(): MagazineRepository {
     findPublishedOneBySlug: vi.fn(),
     findPublishedOneById: vi.fn(),
     findOneById: vi.fn(),
+    findRevisionById: vi.fn(),
     findOneBySlug: vi.fn(),
     findAllWithPagination: vi.fn(),
     findAdminPage: vi.fn(),

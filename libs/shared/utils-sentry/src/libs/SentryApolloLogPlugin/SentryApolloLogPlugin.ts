@@ -38,10 +38,12 @@ const PRIVATE_INPUT_FIELDS = new Map<string, readonly string[]>([
   ['requestProductResearchSupplement', ['question']],
   ['submitMagazineQuestion', ['question', 'requestId']],
   ['reviewMagazineQuestion', ['publicQuestion', 'answerSlug']],
+  ['editMagazine', ['content', 'usageRecord', 'citations', 'prerequisites']],
   ['generateProductDescriptionFromEvidence', ['evidenceIds']],
 ]);
 const PRIVATE_IDENTIFIER_ARGUMENTS = new Map([
   ['magazineTranslationFreshness', new Set(['entityIds'])],
+  ['reviewMagazine', new Set(['id'])],
   ['unpublishVisualGuide', new Set(['slug'])],
   ['reorderProductScreenshots', new Set(['productId', 'orderedIds', 'expectedOrderIds', 'expectedCoverId'])],
   ['updateProductCategories', new Set(['productId', 'categoryIds', 'expectedCategoryIds'])],
