@@ -38,6 +38,31 @@ export type Candidate = { slug: string; name: string; summary?: string | null; l
 // The creator lands on the list right after creating it; that first view leads with the links to send.
 const CREATED_KEY = 'darun:shortlist-created';
 
+// Blocked site storage only drops the "just created" emphasis; the list itself must still open.
+function rememberCreated(token: string) {
+  try {
+    sessionStorage.setItem(CREATED_KEY, token);
+  } catch {
+    return;
+  }
+}
+
+function wasJustCreated(token: string) {
+  try {
+    return sessionStorage.getItem(CREATED_KEY) === token;
+  } catch {
+    return false;
+  }
+}
+
+function forgetCreated() {
+  try {
+    sessionStorage.removeItem(CREATED_KEY);
+  } catch {
+    return;
+  }
+}
+
 function subscribe(onChange: () => void) {
   window.addEventListener('hashchange', onChange);
   return () => window.removeEventListener('hashchange', onChange);
@@ -139,7 +164,7 @@ function CreateList({ candidates }: { candidates: readonly [Candidate, Candidate
           onClick={async () => {
             const result = await start({ variables: { slugs: candidates.map(({ slug }) => slug) } }).catch(() => null);
             if (!result?.data) return;
-            sessionStorage.setItem(CREATED_KEY, result.data.createShortlist);
+            rememberCreated(result.data.createShortlist);
             window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
           }}
         >
@@ -204,9 +229,9 @@ function TeamList({ token }: { token: string }) {
   const t = useTranslations('Shortlist');
   const locale = useLocale();
   const [selection, setSelection] = useState<string[]>([]);
-  const [created] = useState(() => sessionStorage.getItem(CREATED_KEY) === token);
+  const [created] = useState(() => wasJustCreated(token));
   useEffect(() => {
-    if (created) sessionStorage.removeItem(CREATED_KEY);
+    if (created) forgetCreated();
   }, [created]);
   const { data, loading, error, refetch } = useQuery<{ shortlist: List | null }>(read, {
     variables: { shareToken: token, locale },
