@@ -523,7 +523,7 @@
     "copyAdd": "Copy link that can add services",
     "copied": "Link copied.",
     "copyError": "Could not copy the link. Copy the address below instead.",
-    "notice": "Anyone with a link can read the list and reasons. Only send the contributor link to teammates who should be able to add services.",
+    "notice": "Anyone with a link can read the list and reasons. Only send the link that can add services to teammates who should add them.",
     "pick": "Select two services to compare.",
     "compare": "Compare selected services (opens in a new tab)",
     "empty": "No public services on this list.",

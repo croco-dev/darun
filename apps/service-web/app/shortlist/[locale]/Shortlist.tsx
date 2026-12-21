@@ -249,7 +249,7 @@ function TeamList({ token }: { token: string }) {
               <ShareLinks list={list} token={token} />
             </>
           )}
-          <fieldset className="space-y-2">
+          <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
             <legend className="mb-3 font-semibold">{t(list.items.length ? 'pick' : 'empty')}</legend>
             {selected.length === 2 && list.items.length > 2 && (
               <p className="text-sm text-muted-foreground">{t('pickLimit')}</p>
