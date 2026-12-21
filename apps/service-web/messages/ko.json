@@ -127,6 +127,7 @@
     "EXPORT": "내보내기",
     "find": "서비스 찾기",
     "invalid": "확장자는 영문과 숫자 1~16자로 입력해 주세요. 예: .pdf",
+    "required": "확장자를 입력해 주세요. 예: .pdf",
     "unknownFormat": "이 파일 형식을 다룬다고 확인된 서비스가 아직 없습니다.",
     "emptyAction": "이 형식에서 선택한 작업을 지원한다고 확인한 서비스가 없습니다.",
     "emptyPage": "이 페이지에 표시할 서비스가 없습니다.",
@@ -558,7 +559,7 @@
       "collapse": "접기",
       "show": "보기",
       "hide": "숨기기",
-      "sameFeatures": "두 서비스에 같은 설명으로 있는 기능"
+      "sameFeatures": "두 서비스 모두 있는 기능"
     },
     "column": {
       "official": "공식 사이트",

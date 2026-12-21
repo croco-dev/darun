@@ -135,6 +135,7 @@
     "EXPORT": "Export",
     "find": "Find services",
     "invalid": "Enter 1 to 16 letters or digits for the extension, for example .pdf.",
+    "required": "Enter a file extension, for example .pdf.",
     "unknownFormat": "No services have been verified for this file format yet.",
     "emptyAction": "No services have been verified for this action and file format.",
     "emptyPage": "There are no services on this page.",
@@ -566,7 +567,7 @@
       "collapse": "Show less",
       "show": "Show",
       "hide": "Hide",
-      "sameFeatures": "Features described the same for both"
+      "sameFeatures": "Features both services have"
     },
     "column": {
       "official": "Official site",

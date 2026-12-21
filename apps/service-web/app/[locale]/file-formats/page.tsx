@@ -90,7 +90,7 @@ export default async function FileFormatsPage({ params, searchParams }: Readonly
         </form>
         {invalid && (
           <p id="file-format-invalid" role="alert" className="text-sm font-medium text-destructive">
-            {t('invalid')}
+            {t(extension ? 'invalid' : 'required')}
           </p>
         )}
         {valid && !page && (

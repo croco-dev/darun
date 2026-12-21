@@ -263,7 +263,7 @@ it('reads a feature both services describe in the same words once instead of twi
       await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
     );
 
-    expect(rowHeaders(markup).slice(0, 2)).toEqual(['기능 · Share', '두 서비스에 같은 설명으로 있는 기능']);
+    expect(rowHeaders(markup).slice(0, 2)).toEqual(['기능 · Share', '두 서비스 모두 있는 기능']);
     expect(markup).not.toContain('compare-row-shared-feature-a2');
     expect(markup).toMatch(/data-testid="compare-row-same-features"[^>]*>.*Database.*Tables and boards/);
     expect(markup.match(/Tables and boards/g)).toHaveLength(1);
