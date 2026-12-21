@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { LocaleToggle } from '../../LocaleToggle';
+import { SUBMIT_FORM_URL } from '../../submitFormUrl';
 import { useFooter } from './useFooter';
 
 export const Footer = bind(useFooter, ({ aboutUrl }) => {
@@ -34,7 +35,7 @@ export const Footer = bind(useFooter, ({ aboutUrl }) => {
                 {t('about')}
               </Link>
               <a
-                href="https://forms.gle/nDPFKAYSuoGg2J3MA"
+                href={SUBMIT_FORM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={common('opensInNewTab', { label: t('contact') })}

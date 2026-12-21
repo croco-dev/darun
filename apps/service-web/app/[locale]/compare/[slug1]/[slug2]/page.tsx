@@ -15,7 +15,7 @@ import {
   LogoImage,
   PageHeading,
 } from '@darun/ui';
-import { Layout } from '@darun/ui-layout';
+import { Layout, SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -429,7 +429,10 @@ async function MissingComparison({
   known,
   missingSlug,
 }: Readonly<{ locale: string; known: ProductData; missingSlug: string }>) {
-  const t = await getTranslations({ locale, namespace: 'Compare' });
+  const [t, common] = await Promise.all([
+    getTranslations({ locale, namespace: 'Compare' }),
+    getTranslations({ locale, namespace: 'Common' }),
+  ]);
   return (
     <Layout>
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
@@ -445,9 +448,22 @@ async function MissingComparison({
           <EmptyState
             title={t('missing.description', { slug: safeDecode(missingSlug) })}
             action={
-              <Button as="a" href={`/${locale}/products/${encodeURIComponent(known.slug)}/alternatives`}>
-                {t('missing.alternatives', { name: known.name })}
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button as="a" href={`/${locale}/products/${encodeURIComponent(known.slug)}/alternatives`}>
+                  {t('missing.alternatives', { name: known.name })}
+                </Button>
+                <Button
+                  as="a"
+                  href={SUBMIT_FORM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  color="secondary"
+                  variant="shadow"
+                  aria-label={common('opensInNewTab', { label: t('missing.submit') })}
+                >
+                  {t('missing.submit')}
+                </Button>
+              </div>
             }
           />
         </ContentArea>

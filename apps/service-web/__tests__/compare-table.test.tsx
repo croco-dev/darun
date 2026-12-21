@@ -82,6 +82,7 @@ vi.mock('next-intl/server', () => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock('@darun/ui-layout', () => ({
   Layout: ({ children }: { children: ReactNode }) => children,
+  SUBMIT_FORM_URL: 'https://forms.example/submit',
 }));
 vi.mock('@darun/products-shell', async () => ({
   compareProductHref: (locale: string, first: string, second: string) => `/${locale}/compare/${first}/${second}`,
@@ -200,6 +201,7 @@ it('leads a comparison with one unknown service to the known service’s alterna
 
     expect(markup).toContain('‘obsidian’ 서비스는 아직 등록되지 않았습니다.');
     expect(markup).toMatch(/<a[^>]*href="\/ko\/products\/studio\/alternatives"[^>]*>Studio 대안 보기<\/a>/);
+    expect(markup).toMatch(/<a[^>]*href="https:\/\/forms.example\/submit"[^>]*>등록 제보하기<\/a>/);
     expect(markup).not.toContain('<table');
   } finally {
     unknownSecond.current = false;

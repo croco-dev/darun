@@ -578,7 +578,8 @@
     "missing": {
       "title": "비교할 서비스를 찾지 못했습니다",
       "description": "‘{slug}’ 서비스는 아직 등록되지 않았습니다. 등록된 대안 중에서 비교할 서비스를 골라 보세요.",
-      "alternatives": "{name} 대안 보기"
+      "alternatives": "{name} 대안 보기",
+      "submit": "등록 제보하기"
     }
   },
   "categoryDirectory": {

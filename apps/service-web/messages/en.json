@@ -586,7 +586,8 @@
     "missing": {
       "title": "We couldn’t find a service to compare",
       "description": "‘{slug}’ isn’t listed yet. Pick a listed alternative to compare instead.",
-      "alternatives": "See {name} alternatives"
+      "alternatives": "See {name} alternatives",
+      "submit": "Suggest this service"
     }
   },
   "categoryDirectory": {
