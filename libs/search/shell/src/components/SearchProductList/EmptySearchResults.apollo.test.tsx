@@ -179,6 +179,16 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(container.querySelector<HTMLInputElement>('input[inputmode=url]')?.value).toBe('https://notion.so');
   });
 
+  it.each([
+    ['다른 자판으로 친 주소', 'ㅜㅐ샤ㅐㅜ.채ㅡ'],
+    ['점이 든 서비스 이름', 'Chart.js'],
+  ])('%s는 이름 검색 결과 없음 안내를 그대로 두고 공식 주소를 조회하지 않는다', async (_, query) => {
+    await render(0, query);
+    expect(container.textContent).toContain('list.empty.noResults');
+    expect(requests.some(request => request.name === 'LookupOfficialUrl')).toBe(false);
+    expect(container.querySelector<HTMLInputElement>('input[inputmode=url]')?.value).toBe('');
+  });
+
   it('주소가 아닌 입력은 조회하지 않고 입력 예시를 알린다', async () => {
     await render();
     const input = container.querySelector('input[inputmode=url]') as HTMLInputElement;

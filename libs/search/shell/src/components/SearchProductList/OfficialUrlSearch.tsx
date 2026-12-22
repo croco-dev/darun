@@ -31,12 +31,17 @@ gql`
   }
 `;
 
+// Names like "Chart.js" or "Vue.js" end in a file extension, not a site's domain.
+const FILE_SUFFIXES = new Set(['js', 'jsx', 'ts', 'tsx', 'py', 'rb', 'rs', 'md', 'css', 'html', 'json', 'txt', 'pdf']);
+
 // People type a site the way they read it ("notion.so"), so an address without a scheme is read as https.
+// Without a scheme only ASCII hosts count, so Hangul typed on the wrong keyboard layout stays a name search.
 export function officialUrlFromInput(value: string) {
   const trimmed = value.trim();
   if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
-  if (/^[\p{L}\d-]+(\.[\p{L}\d-]+)*\.[\p{L}]{2,}(\/\S*)?$/u.test(trimmed)) return `https://${trimmed}`;
-  return null;
+  const host = /^[a-z\d-]+(?:\.[a-z\d-]+)*\.([a-z]{2,})(?:\/\S*)?$/i.exec(trimmed);
+  if (!host || FILE_SUFFIXES.has(host[1].toLowerCase())) return null;
+  return `https://${trimmed}`;
 }
 
 export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) {

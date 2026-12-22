@@ -68,13 +68,9 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange);
 }
 
-export function Shortlist({
-  candidates,
-  startRequested,
-}: {
-  candidates: readonly [Candidate, Candidate] | null;
-  startRequested: boolean;
-}) {
+export type StartCandidates = readonly [Candidate, Candidate] | 'unavailable' | null;
+
+export function Shortlist({ candidates, startRequested }: { candidates: StartCandidates; startRequested: boolean }) {
   const [client] = useState(
     () =>
       new ApolloClient({
@@ -100,6 +96,13 @@ export function Shortlist({
         <p role="status">{t('loading')}</p>
       ) : token ? (
         <TeamList key={token} token={token} />
+      ) : candidates === 'unavailable' ? (
+        <div className="space-y-3">
+          <p role="alert">{t('startError')}</p>
+          <Button color="secondary" onClick={() => window.location.reload()}>
+            {t('retry')}
+          </Button>
+        </div>
       ) : candidates ? (
         <CreateList candidates={candidates} />
       ) : (
@@ -251,9 +254,10 @@ function TeamList({ token }: { token: string }) {
   }, [refetch]);
   const list = data?.shortlist;
   const selected = selection.filter(slug => list?.items.some(item => item.slug === slug));
+  // A refetch on focus or after adding keeps the list and the add form mounted, so typed input and its result stay.
   return (
     <>
-      {loading ? (
+      {loading && !data ? (
         <p role="status">{t('loading')}</p>
       ) : error ? (
         <div className="space-y-3">

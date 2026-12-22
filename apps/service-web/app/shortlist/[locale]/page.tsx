@@ -3,7 +3,7 @@ import { compareProductHref } from '@darun/products-shell';
 import { focusRingClassName, Logo } from '@darun/ui';
 import { getTranslations } from 'next-intl/server';
 import { getClient } from '../../getServerClient';
-import { Shortlist, type Candidate } from './Shortlist';
+import { Shortlist, type Candidate, type StartCandidates } from './Shortlist';
 
 const candidatesQuery = gql`
   query ShortlistStartCandidates($first: String!, $second: String!, $locale: String!) {
@@ -23,14 +23,17 @@ const candidatesQuery = gql`
 `;
 
 // Only the two public services from the comparison are read here; the share token stays in the address fragment.
-async function readStartCandidates(locale: string, first?: string, second?: string) {
+// A failed read is told apart from a missing service, so the reader can retry instead of starting over.
+async function readStartCandidates(locale: string, first?: string, second?: string): Promise<StartCandidates> {
   if (typeof first !== 'string' || typeof second !== 'string') return null;
-  const { data } = await getClient({ static: true })
+  const data = await getClient({ static: true })
     .query<{ first: Candidate | null; second: Candidate | null }>({
       query: candidatesQuery,
       variables: { first, second, locale },
     })
-    .catch(() => ({ data: undefined }));
+    .then(result => result.data)
+    .catch(() => 'unavailable' as const);
+  if (data === 'unavailable') return data;
   return data?.first && data.second ? ([data.first, data.second] as const) : null;
 }
 
@@ -48,7 +51,9 @@ export default async function ShortlistPage({
     getTranslations({ locale, namespace: 'Layout.header' }),
     readStartCandidates(locale, first, second),
   ]);
-  const backHref = candidates ? compareProductHref(locale, candidates[0].slug, candidates[1].slug) : `/${locale}`;
+  const backHref = Array.isArray(candidates)
+    ? compareProductHref(locale, candidates[0].slug, candidates[1].slug)
+    : `/${locale}`;
   return (
     <>
       <header className="border-b border-border">
@@ -64,7 +69,7 @@ export default async function ShortlistPage({
             href={backHref}
             className={`${focusRingClassName} inline-flex min-h-10 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground`}
           >
-            {t(candidates ? 'backToCompare' : 'backHome')}
+            {t(Array.isArray(candidates) ? 'backToCompare' : 'backHome')}
           </a>
         </div>
       </header>

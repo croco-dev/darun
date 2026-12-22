@@ -12,10 +12,10 @@ async function expectColumns(page: Page, names: readonly string[]) {
 const productNames = ['Figma E2E', 'Collaboration and Project Planning Workspace for Distributed Product Teams'];
 
 for (const [locale, title, rowNames] of [
-  // Features come first, and both fixtures register "Touch feature", so it gets a row of its own.
-  // Company is left out because neither fixture product has one.
-  ['ko', '상세 비교표', ['기능 · Touch feature', '설명', '추천 수', '태그']],
-  ['en', 'Detailed comparison', ['Feature · Touch feature', 'Overview', 'Upvotes', 'Tags']],
+  // Features come first. Both fixtures describe "Touch feature" with the same sentence, so it is read once in the
+  // row of features both services have. Company is left out because neither fixture product has one.
+  ['ko', '상세 비교표', ['두 서비스 모두 있는 기능', '설명', '추천 수', '태그']],
+  ['en', 'Detailed comparison', ['Features both services have', 'Overview', 'Upvotes', 'Tags']],
 ] as const) {
   for (const width of [390, 1280]) {
     test(`${locale} comparison exposes both headers and retains keyboard controls at ${width}px`, async ({
@@ -46,14 +46,24 @@ for (const [locale, title, rowNames] of [
       for (const [i, name] of rowNames.entries()) await expect(rowHeaders.nth(i)).toHaveAccessibleName(name);
       const columnIds = await columns.evaluateAll(headers => headers.map(header => header.id));
 
-      for (const name of rowNames) {
+      for (const columnId of columnIds) expect(columnId).toBeTruthy();
+      const [sharedRow, ...pairedRows] = rowNames;
+      const sharedHeader = page.getByRole('rowheader', { name: sharedRow, exact: true });
+      const sharedCells = table.getByRole('row').filter({ has: sharedHeader }).locator('[role="cell"]');
+      // The shared row holds one cell that belongs to both columns.
+      await expect(sharedCells).toHaveCount(1);
+      await expect(sharedCells).toHaveAttribute(
+        'headers',
+        `${await sharedHeader.getAttribute('id')} ${columnIds.join(' ')}`
+      );
+      await expect(sharedCells).toContainText('Touch feature');
+      for (const name of pairedRows) {
         const rowHeader = page.getByRole('rowheader', { name, exact: true });
         const rowHeaderId = await rowHeader.getAttribute('id');
         expect(rowHeaderId).toBeTruthy();
         const cells = table.getByRole('row').filter({ has: rowHeader }).locator('[role="cell"]');
         await expect(cells).toHaveCount(2);
         for (const [i, columnId] of columnIds.entries()) {
-          expect(columnId).toBeTruthy();
           await expect(cells.nth(i)).toHaveAttribute('headers', `${rowHeaderId} ${columnId}`);
         }
       }

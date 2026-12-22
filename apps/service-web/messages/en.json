@@ -515,6 +515,7 @@
     "start": "Start a team shortlist with these two services.",
     "startHint": "No sign-in needed. Teammates with the contributor link can add other services and explain why.",
     "startInvalid": "We couldn’t find the two services to start this list. Start again from a comparison.",
+    "startError": "We couldn’t load the two services.",
     "create": "Create shared list",
     "createError": "Could not create the list. Check that both services are public. Each network can create up to 10 lists per hour.",
     "view": "Links to share",

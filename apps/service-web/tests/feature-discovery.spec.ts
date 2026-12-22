@@ -110,7 +110,7 @@ test('finds mapped features and opens the matching comparison row with two produ
 test('focuses the comparison heading when the requested criterion is unavailable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto('/ko/compare/linked-editor/linked-workspace#compare-field-feature-no-longer-mapped');
-  const heading = page.getByRole('heading', { name: '서비스 비교', level: 1, exact: true });
+  const heading = page.getByRole('heading', { name: 'Linked Editor vs Linked Workspace 비교', level: 1, exact: true });
   await expect(heading.locator('xpath=ancestor-or-self::*[@tabindex="-1"][1]')).toBeFocused();
   await expect(heading).toBeInViewport();
 });
