@@ -222,7 +222,13 @@ export function SearchCandidates() {
               원문 800자를 넘는 검색어는 제외합니다.
             </p>
           )}
-          {!rows.length && <output>{report ? '기간 내 반복된 검색어가 없습니다.' : '저장한 후보가 없습니다.'}</output>}
+          {!rows.length && (
+            <output>
+              {report
+                ? '기간 내 반복된 검색어가 없습니다. 집계 결과를 붙여 넣었는지 확인하고, 넣었다면 기간을 넓혀 보세요.'
+                : '저장한 후보가 없습니다. 위에서 기간을 고르고 PostHog 집계 결과를 붙여 넣으면 반복된 0건 검색어를 분류할 수 있습니다.'}
+            </output>
+          )}
           <ul className="divide-y divide-border rounded-xl border border-border bg-background empty:hidden">
             {rows.map(({ term, total, phrases }) => {
               const item = saved.get(term);
