@@ -27,8 +27,6 @@ const messages = {
       common: '{first} and {second}',
       remove: 'Remove {name}',
       loading: 'Loading',
-      unknown: 'Unverified',
-      noReason: 'Not provided',
       exportFormat: 'Export',
       importFormat: 'Import',
       omissions: 'Missing',
@@ -121,7 +119,8 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
       )
     );
     expect(container.querySelectorAll('article')).toHaveLength(2);
-    expect(container.querySelectorAll('article')[1].textContent).toContain('Not provided');
+    // A route without an editor's reason shows no empty reason box.
+    expect(container.querySelectorAll('article')[1].querySelector('dl')).toBeNull();
     await choose('Notes');
     expect(container.querySelectorAll('article')).toHaveLength(1);
     expect(container.querySelector('article a')?.getAttribute('href')).toBe('/en/products/archive');
@@ -140,7 +139,8 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     });
     expect(first.querySelector('a')?.getAttribute('href')).toBe('https://example.org/docs');
     expect(second.textContent).toContain('Tagging');
-    expect(second.textContent).toContain('Unverified');
+    // An unchecked migration leaves out the export details instead of saying it is unverified.
+    expect(second.querySelectorAll('dl')).toHaveLength(1);
     expect(second.querySelector('a')).toBeNull();
     await act(async () => container.querySelector('button')!.click());
     await choose('Photos');

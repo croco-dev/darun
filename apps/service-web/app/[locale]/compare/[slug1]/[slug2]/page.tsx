@@ -3,6 +3,7 @@ import { compareProductHref, getLocalizedTag } from '@darun/products-shell';
 import {
   ArrowLeftRight,
   Breadcrumb,
+  Button,
   Chip,
   cn,
   ContentArea,
@@ -14,7 +15,7 @@ import {
   LogoImage,
   PageHeading,
 } from '@darun/ui';
-import { Layout } from '@darun/ui-layout';
+import { Layout, SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { Link, notFound } from '@darun/utils-router';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -148,12 +149,17 @@ export default async function ComparePage({ params }: Props) {
     normalizeLocale(resolvedParams.locale)
   );
 
-  if (!data?.product1 || !data?.product2) {
-    return notFound();
+  const locale = normalizeLocale(resolvedParams.locale);
+  if (!data?.product1 && !data?.product2) return notFound();
+  if (!data.product1 || !data.product2) {
+    const known = (data.product1 ?? data.product2)!;
+    const missingSlug = data.product1 ? resolvedParams.slug2 : resolvedParams.slug1;
+    // The page repeats the missing slug, so only a slug-shaped value is shown; free text in the address stays a 404.
+    if (missingSlug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(missingSlug)) return notFound();
+    return <MissingComparison locale={locale} known={known} missingSlug={missingSlug} />;
   }
 
   const { product1, product2 } = data;
-  const locale = normalizeLocale(resolvedParams.locale);
   const client = getClient({ static: true });
   // Column details stream in after the table so a slow read never holds back the base comparison.
   const firstColumn = readComparisonColumn(client, product1.slug, locale);
@@ -264,15 +270,19 @@ export default async function ComparePage({ params }: Props) {
             id={comparisonHeadingId}
             tabIndex={-1}
             className="scroll-mt-36 md:scroll-mt-24"
-            title={t('heading')}
+            title={compareTitle}
+            moreLink={
+              <Button
+                as="a"
+                size="sm"
+                color="secondary"
+                variant="shadow"
+                href={`/shortlist/${locale}?${new URLSearchParams({ first: product1.slug, second: product2.slug })}`}
+              >
+                {t('shortlist')}
+              </Button>
+            }
           />
-
-          <a
-            className={cn('w-fit py-2 text-sm font-semibold underline underline-offset-4', focusRingClassName)}
-            href={`/shortlist/${locale}?${new URLSearchParams({ first: product1.slug, second: product2.slug })}`}
-          >
-            {t('shortlist')}
-          </a>
           <table
             role="table"
             aria-label={t('tableLabel', { title: compareTitle })}
@@ -372,6 +382,7 @@ export default async function ComparePage({ params }: Props) {
                   labels={{
                     unpaired: t(featureRows?.length ? 'table.otherFeatures' : 'table.features'),
                     oneSide: t('table.onlyOneSide'),
+                    same: t('table.sameFeatures'),
                     shared: (name: string) => t('table.sharedFeature', { name }),
                     available: t('table.available'),
                   }}
@@ -412,6 +423,63 @@ export default async function ComparePage({ params }: Props) {
       </main>
     </Layout>
   );
+}
+
+// A link that names one unknown service still compares something: the known one leads to its own alternatives.
+async function MissingComparison({
+  locale,
+  known,
+  missingSlug,
+}: Readonly<{ locale: string; known: ProductData; missingSlug: string }>) {
+  const [t, common] = await Promise.all([
+    getTranslations({ locale, namespace: 'Compare' }),
+    getTranslations({ locale, namespace: 'Common' }),
+  ]);
+  return (
+    <Layout>
+      <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
+        <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
+          <Breadcrumb
+            locale={locale}
+            items={[
+              { label: t('breadcrumb.home'), href: `/${locale}` },
+              { label: t('breadcrumb.compare'), ariaCurrent: 'page' },
+            ]}
+          />
+          <PageHeading title={t('missing.title')} />
+          <EmptyState
+            title={t('missing.description', { slug: safeDecode(missingSlug) })}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button as="a" href={`/${locale}/products/${encodeURIComponent(known.slug)}/alternatives`}>
+                  {t('missing.alternatives', { name: known.name })}
+                </Button>
+                <Button
+                  as="a"
+                  href={SUBMIT_FORM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  color="secondary"
+                  variant="shadow"
+                  aria-label={common('opensInNewTab', { label: t('missing.submit') })}
+                >
+                  {t('missing.submit')}
+                </Button>
+              </div>
+            }
+          />
+        </ContentArea>
+      </main>
+    </Layout>
+  );
+}
+
+function safeDecode(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 // A summary longer than this wraps past three lines in a half-width mobile column.
@@ -514,7 +582,7 @@ function RegisteredFeatureRows({
 }: Readonly<{
   pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
   shownFeatureIds: ReadonlySet<string>;
-  labels: { unpaired: string; oneSide: string; available: string; shared: (name: string) => string };
+  labels: { unpaired: string; oneSide: string; same: string; available: string; shared: (name: string) => string };
   columnIds: readonly [string, string];
 }>) {
   const [first, second] = use(pending);
@@ -525,10 +593,15 @@ function RegisteredFeatureRows({
   );
   const { shared, leftOnly, rightOnly } = pairFeaturesByName(left, right);
   const describe = (feature: { summary?: string | null }) => feature.summary || labels.available;
+  // Two copies of the same sentence hold no difference, so those pairs are read once in a row of their own.
+  const same = shared.filter(
+    pair => pair.left.summary?.trim() && pair.left.summary.trim() === pair.right.summary?.trim()
+  );
+  const different = shared.filter(pair => !same.includes(pair));
 
   return (
     <>
-      {shared.map(pair => (
+      {different.map(pair => (
         <CompareRow
           key={pair.left.id}
           field={`shared-feature-${pair.left.id}`}
@@ -543,6 +616,18 @@ function RegisteredFeatureRows({
           label={shared.length > 0 ? labels.oneSide : labels.unpaired}
           columnIds={columnIds}
           values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
+        />
+      )}
+      {same.length > 0 && (
+        <CompareRow
+          field="same-features"
+          label={labels.same}
+          columnIds={columnIds}
+          values={[null, null]}
+          shared={renderComparedFeatures(
+            same.map(pair => pair.left),
+            ''
+          )}
         />
       )}
     </>

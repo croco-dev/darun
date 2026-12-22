@@ -17,7 +17,7 @@ import { Component, Suspense, useRef, useState, type MouseEvent, type ReactNode 
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
-import { OfficialUrlSearch } from './OfficialUrlSearch';
+import { OfficialUrlSearch, officialUrlFromQuery } from './OfficialUrlSearch';
 import {
   type SearchProduct,
   type SearchResultRef,
@@ -247,8 +247,12 @@ function PublishedSearchResults({ products, query }: { products: SearchProduct[]
 function EmptySearchResults({ query }: { query: string }) {
   const t = useTranslations('Search');
   const locale = useLocale();
-  const popularQueries = POPULAR_QUERIES[locale] ?? POPULAR_QUERIES.ko;
+  const normalizedQuery = query.trim().toLowerCase();
+  const popularQueries = (POPULAR_QUERIES[locale] ?? POPULAR_QUERIES.ko).filter(
+    popularQuery => popularQuery.toLowerCase() !== normalizedQuery
+  );
   const candidate = convertKoreanKeyboard(query);
+  const officialUrl = officialUrlFromQuery(query);
   const categoriesQuery = useQuery(CompactCategoriesForSearchProductListDocument, {
     variables: { first: 4, locale },
   });
@@ -269,26 +273,32 @@ function EmptySearchResults({ query }: { query: string }) {
     }
   };
 
+  const officialUrlSearch = <OfficialUrlSearch key={query} initialUrl={officialUrl ?? ''} />;
+
+  // An address query is answered by the official-address lookup, so it leads instead of a second "no results" notice.
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex flex-col items-center justify-center gap-3 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
-          <Search size={22} className="shrink-0 stroke-[2]" aria-hidden="true" />
-        </div>
-        <div className="flex max-w-full flex-col gap-1.5">
-          <p className="text-xl font-bold leading-tight text-foreground break-words break-keep sm:text-2xl">
-            {getNoResultsMessage()}
-          </p>
-          <div>
-            <p className="text-sm text-muted-foreground break-words break-keep sm:text-base">
-              {t('list.empty.description')}
+      {officialUrl ? (
+        officialUrlSearch
+      ) : (
+        <div className="flex flex-col items-center justify-center gap-3 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-muted text-muted-foreground shadow-2xs">
+            <Search size={22} className="shrink-0 stroke-[2]" aria-hidden="true" />
+          </div>
+          <div className="flex max-w-full flex-col gap-1.5">
+            <p className="text-xl font-bold leading-tight text-foreground break-words break-keep sm:text-2xl">
+              {getNoResultsMessage()}
             </p>
-            {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
+            <div>
+              <p className="text-sm text-muted-foreground break-words break-keep sm:text-base">
+                {t('list.empty.description')}
+              </p>
+              {candidate && <KeyboardSearchSuggestion candidate={candidate} />}
+            </div>
           </div>
         </div>
-      </div>
-
-      <OfficialUrlSearch />
+      )}
+      {!officialUrl && officialUrlSearch}
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
           <p className="text-sm font-semibold text-foreground break-words break-keep">

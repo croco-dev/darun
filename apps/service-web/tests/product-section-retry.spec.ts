@@ -120,7 +120,9 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
 
     await gallery.focus();
     await page.keyboard.press('Tab');
-    await expect(gallery.getByRole('button', { name: 'Expand image: Touch preview 1' })).toBeFocused();
+    await expect(
+      gallery.getByRole('button', { name: `${locale === 'ko' ? '크게 보기' : 'Expand image'}: Touch preview 1` })
+    ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(retry).toBeFocused();
     await expect(retry).toBeInViewport({ ratio: 1 });
@@ -160,7 +162,9 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
 
     const zoomedScreenshot = page.getByRole('dialog').getByRole('img', { name: 'Touch preview 2', exact: true });
     await page.keyboard.press('Tab');
-    await expect(gallery.getByRole('button', { name: 'Expand image: Touch preview 2' })).toBeFocused();
+    await expect(
+      gallery.getByRole('button', { name: `${locale === 'ko' ? '크게 보기' : 'Expand image'}: Touch preview 2` })
+    ).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(zoomedScreenshot).toBeVisible();
     await page.keyboard.press('Escape');

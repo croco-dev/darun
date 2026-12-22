@@ -6,7 +6,7 @@ import { LookupOfficialUrlDocument, SuggestOfficialUrlDocument } from '@darun/pr
 import { Button } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 gql`
   query LookupOfficialUrl($url: String!) {
@@ -31,37 +31,72 @@ gql`
   }
 `;
 
+// People type a site the way they read it ("notion.so"), so an address without a scheme is read as https.
+export function officialUrlFromInput(value: string) {
+  const trimmed = value.trim();
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
+  if (/^[\p{L}\d-]+(\.[\p{L}\d-]+)*\.[\p{L}]{2,}(\/\S*)?$/u.test(trimmed)) return `https://${trimmed}`;
+  return null;
+}
+
+// Names like "Chart.js" or "Vue.js" end in a file extension, not a site's domain.
+const FILE_SUFFIXES = new Set(['js', 'jsx', 'ts', 'tsx', 'py', 'rb', 'rs', 'md', 'css', 'html', 'json', 'txt', 'pdf']);
+
+// A search query is only taken for an address when it plainly is one. Hangul typed on the wrong keyboard layout and
+// names ending in a file extension stay a name search; the address field below still accepts them as typed.
+export function officialUrlFromQuery(query: string) {
+  const trimmed = query.trim();
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return trimmed;
+  const host = /^[a-z\d-]+(?:\.[a-z\d-]+)*\.([a-z]{2,})(?:\/\S*)?$/i.exec(trimmed);
+  if (!host || FILE_SUFFIXES.has(host[1].toLowerCase())) return null;
+  return `https://${trimmed}`;
+}
+
 export function OfficialUrlSearch({ initialUrl = '' }: { initialUrl?: string }) {
   const t = useTranslations('Search.official');
   const [input, setInput] = useState(initialUrl);
   const [url, setUrl] = useState(initialUrl);
+  const [invalid, setInvalid] = useState(false);
+  const errorId = useId();
   return (
     <section className="grid min-w-0 gap-3 rounded-2xl border border-border bg-background p-4">
       <form
+        noValidate
         className="flex flex-wrap items-end gap-2"
         onSubmit={event => {
           event.preventDefault();
-          setUrl(input.trim());
+          const next = officialUrlFromInput(input);
+          setInvalid(!next);
+          setUrl(next ?? '');
         }}
       >
         <label className="grid min-w-0 flex-[1_1_14rem] gap-2 text-sm font-semibold">
           {t('title')}
           <input
-            type="url"
-            required
-            pattern="[Hh][Tt][Tt][Pp][Ss]?://.+"
-            placeholder="https://example.com"
+            type="text"
+            inputMode="url"
+            autoComplete="url"
+            spellCheck={false}
+            placeholder={t('placeholder')}
             value={input}
-            className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-base font-normal"
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? errorId : undefined}
+            className="min-h-11 min-w-0 rounded-xl border border-border bg-background px-3 text-base font-normal aria-invalid:border-destructive"
             onChange={event => {
               setInput(event.currentTarget.value);
               setUrl('');
+              setInvalid(false);
             }}
           />
         </label>
-        <Button type="submit" color="secondary" variant="shadow" disabled={!!url}>
+        <Button type="submit" color="secondary" variant="shadow">
           {t('check')}
         </Button>
+        {invalid && (
+          <p id={errorId} role="alert" className="basis-full text-sm text-destructive">
+            {t('invalid')}
+          </p>
+        )}
       </form>
       {url && <OfficialUrlResults key={url} url={url} />}
     </section>
@@ -85,7 +120,7 @@ function OfficialUrlResults({ url }: { url: string }) {
     );
   const result = request.data?.suggestOfficialUrl ?? query.data.productsByOfficialUrl;
   return (
-    <div className="grid gap-3 text-sm" aria-live="polite">
+    <div className="grid gap-3 text-sm break-keep" aria-live="polite">
       {result.matches.map(match => (
         <Link
           key={match.slug}
@@ -106,6 +141,8 @@ function OfficialUrlResults({ url }: { url: string }) {
             {result.canSuggest && (
               <Button
                 type="button"
+                color="secondary"
+                variant="shadow"
                 className="justify-self-start"
                 disabled={request.loading}
                 onClick={() => void submit({ variables: { url } }).catch(() => {})}

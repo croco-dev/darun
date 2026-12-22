@@ -1,5 +1,5 @@
 import { Breadcrumb, ContentArea, ExternalLink, focusRingClassName, PageHeading } from '@darun/ui';
-import { Layout } from '@darun/ui-layout';
+import { Layout, SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { JsonLd } from '../../../lib/seo/json-ld';
@@ -128,7 +128,7 @@ export default async function AboutPage({ params }: Props) {
               </h2>
               <p className="text-base leading-relaxed text-foreground/85 break-keep">{t('contact.description')}</p>
               <a
-                href="https://forms.gle/nDPFKAYSuoGg2J3MA"
+                href={SUBMIT_FORM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={common('opensInNewTab', { label: t('contact.link') })}

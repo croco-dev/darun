@@ -14,10 +14,12 @@ type CompareRowProps = {
    * Rows without it always show their values.
    */
   fold?: { mode: 'clamp' | 'hidden'; openLabel: string; closeLabel: string };
+  /** One value both services share, shown once across both columns instead of twice. */
+  shared?: ReactNode;
 };
 
 // Every row keeps the two services side by side at every width; the column position tells them apart.
-export function CompareRow({ field, label, description, columnIds, values, fold }: CompareRowProps) {
+export function CompareRow({ field, label, description, columnIds, values, fold, shared }: CompareRowProps) {
   const [open, setOpen] = useState(false);
   const cellsId = useId();
   const rowHeaderId = `compare-field-${field}`;
@@ -58,26 +60,37 @@ export function CompareRow({ field, label, description, columnIds, values, fold 
           </button>
         )}
       </th>
-      {columnIds.map((columnId, index) => (
-        <td
-          key={columnId}
-          id={`${cellsId}-${index}`}
-          role="cell"
-          headers={`${rowHeaderId} ${columnId}`}
-          hidden={hidden}
-          className="min-w-0 first-of-type:border-r first-of-type:border-border first-of-type:pr-3 last:pl-3 md:first-of-type:pr-5 md:last:pl-5"
-        >
+      {shared !== undefined ? (
+        <td role="cell" headers={`${rowHeaderId} ${columnIds.join(' ')}`} className="col-span-2 min-w-0">
           <div
-            className={cn(
-              'text-sm leading-relaxed text-foreground wrap-anywhere break-keep',
-              fold?.mode === 'clamp' && !open && 'line-clamp-3'
-            )}
-            data-testid={`compare-row-${field}-${index + 1}`}
+            className="text-sm leading-relaxed text-foreground wrap-anywhere break-keep"
+            data-testid={`compare-row-${field}`}
           >
-            {values[index] || <span className="text-muted-foreground">—</span>}
+            {shared}
           </div>
         </td>
-      ))}
+      ) : (
+        columnIds.map((columnId, index) => (
+          <td
+            key={columnId}
+            id={`${cellsId}-${index}`}
+            role="cell"
+            headers={`${rowHeaderId} ${columnId}`}
+            hidden={hidden}
+            className="min-w-0 first-of-type:border-r first-of-type:border-border first-of-type:pr-3 last:pl-3 md:first-of-type:pr-5 md:last:pl-5"
+          >
+            <div
+              className={cn(
+                'text-sm leading-relaxed text-foreground wrap-anywhere break-keep',
+                fold?.mode === 'clamp' && !open && 'line-clamp-3'
+              )}
+              data-testid={`compare-row-${field}-${index + 1}`}
+            >
+              {values[index] || <span className="text-muted-foreground">—</span>}
+            </div>
+          </td>
+        ))
+      )}
     </tr>
   );
 }

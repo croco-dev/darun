@@ -49,7 +49,10 @@ export const ProductAlternativeList = bind(
                 <summary
                   className={`${focusRingClassName} inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground pointer-fine:min-h-0 [&::-webkit-details-marker]:hidden`}
                 >
-                  {t('list.feature.toggle', { count: product.features.length })}
+                  <span className="group-open/features:hidden">
+                    {t('list.feature.toggle', { count: product.features.length })}
+                  </span>
+                  <span className="hidden group-open/features:inline">{t('list.feature.hide')}</span>
                   <ChevronDown
                     size={16}
                     aria-hidden="true"

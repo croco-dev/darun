@@ -3,7 +3,7 @@
 import { ApolloClient, ApolloLink, gql, HttpLink, InMemoryCache } from '@apollo/client';
 import { ApolloProvider, useMutation, useQuery } from '@apollo/client/react';
 import { compareProductHref } from '@darun/products-shell';
-import { Button } from '@darun/ui';
+import { Button, LogoImage } from '@darun/ui';
 import { createTimeoutLink } from '@darun/utils-apollo-client/client';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -33,13 +33,44 @@ const add = gql`
   }
 `;
 type List = { canAdd: boolean; viewToken: string; items: { slug: string; name: string; reason: string | null }[] };
+export type Candidate = { slug: string; name: string; summary?: string | null; logoUrl?: string | null };
+
+// The creator lands on the list right after creating it; that first view leads with the links to send.
+const CREATED_KEY = 'darun:shortlist-created';
+
+// Blocked site storage only drops the "just created" emphasis; the list itself must still open.
+function rememberCreated(token: string) {
+  try {
+    sessionStorage.setItem(CREATED_KEY, token);
+  } catch {
+    return;
+  }
+}
+
+function wasJustCreated(token: string) {
+  try {
+    return sessionStorage.getItem(CREATED_KEY) === token;
+  } catch {
+    return false;
+  }
+}
+
+function forgetCreated() {
+  try {
+    sessionStorage.removeItem(CREATED_KEY);
+  } catch {
+    return;
+  }
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener('hashchange', onChange);
   return () => window.removeEventListener('hashchange', onChange);
 }
 
-export function Shortlist({ first, second }: { first?: string; second?: string }) {
+export type StartCandidates = readonly [Candidate, Candidate] | 'unavailable' | null;
+
+export function Shortlist({ candidates, startRequested }: { candidates: StartCandidates; startRequested: boolean }) {
   const [client] = useState(
     () =>
       new ApolloClient({
@@ -65,30 +96,85 @@ export function Shortlist({ first, second }: { first?: string; second?: string }
         <p role="status">{t('loading')}</p>
       ) : token ? (
         <TeamList key={token} token={token} />
-      ) : typeof first === 'string' && typeof second === 'string' ? (
-        <CreateList first={first} second={second} />
+      ) : candidates === 'unavailable' ? (
+        <div className="space-y-3">
+          <p role="alert">{t('startError')}</p>
+          <Button color="secondary" onClick={() => window.location.reload()}>
+            {t('retry')}
+          </Button>
+        </div>
+      ) : candidates ? (
+        <CreateList candidates={candidates} />
       ) : (
-        <p role="alert">{t('invalid')}</p>
+        <Missing message={t(startRequested ? 'startInvalid' : 'invalid')} />
       )}
     </ApolloProvider>
   );
 }
 
-function CreateList({ first, second }: { first: string; second: string }) {
+// A dead link still leaves the reader somewhere to go: the ranking lists every public service.
+function Missing({ message }: { message: string }) {
+  const t = useTranslations('Shortlist');
+  const locale = useLocale();
+  return (
+    <div className="space-y-4">
+      <p role="alert">{message}</p>
+      <a
+        className="inline-flex min-h-11 items-center rounded-lg bg-foreground px-4 font-semibold text-background"
+        href={`/${locale}/ranking`}
+      >
+        {t('ranking')}
+      </a>
+    </div>
+  );
+}
+
+function CandidateCard({ candidate }: { candidate: Candidate }) {
+  return (
+    <li className="flex items-start gap-3 rounded-xl border border-border p-4">
+      <LogoImage
+        src={candidate.logoUrl ?? undefined}
+        fallbackSrc="/images/default-product-icon.svg"
+        alt=""
+        width={40}
+        height={40}
+        className="size-10 shrink-0 rounded-lg border border-border bg-background object-contain p-1"
+      />
+      <span className="min-w-0">
+        <strong className="block">{candidate.name}</strong>
+        {candidate.summary && (
+          <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{candidate.summary}</span>
+        )}
+      </span>
+    </li>
+  );
+}
+
+function CreateList({ candidates }: { candidates: readonly [Candidate, Candidate] }) {
   const t = useTranslations('Shortlist');
   const [start, { loading, error }] = useMutation<{ createShortlist: string }>(create, { fetchPolicy: 'no-cache' });
   return (
     <>
-      <p>{t('start', { first, second })}</p>
-      <Button
-        disabled={loading}
-        onClick={async () => {
-          const result = await start({ variables: { slugs: [first, second] } }).catch(() => null);
-          if (result?.data) window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
-        }}
-      >
-        {t('create')}
-      </Button>
+      <p>{t('start')}</p>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {candidates.map(candidate => (
+          <CandidateCard key={candidate.slug} candidate={candidate} />
+        ))}
+      </ul>
+      <div className="space-y-2">
+        <Button
+          disabled={loading}
+          onClick={async () => {
+            const result = await start({ variables: { slugs: candidates.map(({ slug }) => slug) } }).catch(() => null);
+            if (!result?.data) return;
+            rememberCreated(result.data.createShortlist);
+            window.location.replace(`${window.location.pathname}#${result.data.createShortlist}`);
+          }}
+        >
+          {t('create')}
+        </Button>
+        <p className="text-sm text-muted-foreground">{t('startHint')}</p>
+      </div>
       {error && <p role="alert">{t('createError')}</p>}
     </>
   );
@@ -111,11 +197,11 @@ function ShareLinks({ list, token }: { list: List; token: string }) {
       <h2 className="font-semibold">{t(list.canAdd ? 'edit' : 'view')}</h2>
       {list.canAdd && <p className="text-sm text-muted-foreground">{t('notice')}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button color="secondary" onClick={() => copy(list.viewToken)}>
+        <Button color="secondary" variant="shadow" onClick={() => copy(list.viewToken)}>
           {t('copyRead')}
         </Button>
         {list.canAdd && (
-          <Button color="secondary" onClick={() => copy(token)}>
+          <Button color="secondary" variant="shadow" onClick={() => copy(token)}>
             {t('copyAdd')}
           </Button>
         )}
@@ -146,6 +232,10 @@ function TeamList({ token }: { token: string }) {
   const t = useTranslations('Shortlist');
   const locale = useLocale();
   const [selection, setSelection] = useState<string[]>([]);
+  const [created] = useState(() => wasJustCreated(token));
+  useEffect(() => {
+    if (created) forgetCreated();
+  }, [created]);
   const { data, loading, error, refetch } = useQuery<{ shortlist: List | null }>(read, {
     variables: { shareToken: token, locale },
     fetchPolicy: 'no-cache',
@@ -164,29 +254,45 @@ function TeamList({ token }: { token: string }) {
   }, [refetch]);
   const list = data?.shortlist;
   const selected = selection.filter(slug => list?.items.some(item => item.slug === slug));
+  // A refetch on focus or after adding keeps the list and the add form mounted, so typed input and its result stay.
   return (
     <>
-      {loading ? (
+      {loading && !data ? (
         <p role="status">{t('loading')}</p>
       ) : error ? (
-        <p role="alert">{t('error')}</p>
+        <div className="space-y-3">
+          <p role="alert">{t('error')}</p>
+          <Button color="secondary" onClick={refresh}>
+            {t('retry')}
+          </Button>
+        </div>
       ) : !list ? (
-        <p role="alert">{t('invalid')}</p>
+        <Missing message={t('invalid')} />
       ) : (
         <>
-          <ShareLinks list={list} token={token} />
-          <fieldset className="space-y-2">
+          {created && (
+            <>
+              <p role="status" className="font-semibold">
+                {t('created')}
+              </p>
+              <ShareLinks list={list} token={token} />
+            </>
+          )}
+          <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
             <legend className="mb-3 font-semibold">{t(list.items.length ? 'pick' : 'empty')}</legend>
+            {selected.length === 2 && list.items.length > 2 && (
+              <p className="text-sm text-muted-foreground">{t('pickLimit')}</p>
+            )}
             {list.items.map(item => {
               const checked = selected.includes(item.slug);
               return (
                 <label
                   key={item.slug}
-                  className="flex items-start gap-3 rounded-xl border border-border p-4 has-checked:border-foreground has-disabled:opacity-60"
+                  className="flex items-start gap-3 rounded-xl border border-border p-4 has-checked:border-foreground"
                 >
                   <input
                     type="checkbox"
-                    className="mt-1 size-4 shrink-0"
+                    className="mt-1 size-4 shrink-0 accent-foreground disabled:opacity-50"
                     aria-label={item.name}
                     checked={checked}
                     disabled={!checked && selected.length === 2}
@@ -212,17 +318,19 @@ function TeamList({ token }: { token: string }) {
               {t('compare')}
             </a>
           )}
+          <button
+            type="button"
+            className="w-fit py-2 text-sm text-muted-foreground underline underline-offset-4 disabled:no-underline"
+            disabled={loading}
+            aria-busy={loading}
+            onClick={refresh}
+          >
+            {t(loading ? 'loading' : 'refresh')}
+          </button>
+          {list.canAdd && <AddItem token={token} refresh={refresh} disabled={loading} />}
+          {!created && <ShareLinks list={list} token={token} />}
         </>
       )}
-      <button
-        type="button"
-        className="w-fit py-2 text-sm underline underline-offset-4"
-        disabled={loading}
-        onClick={refresh}
-      >
-        {t('refresh')}
-      </button>
-      {list?.canAdd && <AddItem token={token} refresh={refresh} disabled={loading || Boolean(error)} />}
     </>
   );
 }

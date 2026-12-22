@@ -135,15 +135,18 @@
     "EXPORT": "Export",
     "find": "Find services",
     "invalid": "Enter 1 to 16 letters or digits for the extension, for example .pdf.",
-    "unknownFormat": "Support for this file format has not been verified yet.",
+    "required": "Enter a file extension, for example .pdf.",
+    "unknownFormat": "No services have been verified for this file format yet.",
     "emptyAction": "No services have been verified for this action and file format.",
     "emptyPage": "There are no services on this page.",
     "failed": "Could not load the file format results.",
+    "browse": "Browse by category",
     "retry": "Try again",
     "retrying": "Trying again…",
     "source": "{name} official documentation",
     "firstPage": "First page",
-    "nextPage": "Next page"
+    "nextPage": "Next page",
+    "placeholder": "e.g. .pdf"
   },
   "ActionDiscovery": {
     "title": "Product links",
@@ -173,6 +176,7 @@
   "Search": {
     "official": {
       "title": "Find a service by its official URL",
+      "invalid": "Enter a site address, for example notion.so.",
       "check": "Check URL",
       "loading": "Checking the official URL…",
       "error": "We couldn’t check this URL. Check the address and try again.",
@@ -184,7 +188,8 @@
       "send": "Suggest this URL",
       "sending": "Sending…",
       "sent": "Thanks! An editor will review your suggestion.",
-      "failed": "We couldn’t send your suggestion. Please try again later."
+      "failed": "We couldn’t send your suggestion. Please try again later.",
+      "placeholder": "e.g. notion.so"
     },
     "page": {
       "title": "Browse services",
@@ -212,7 +217,7 @@
       },
       "empty": {
         "title": "No search results found.",
-        "description": "Try a shorter query or another name for the service, or browse the categories below.",
+        "description": "Try the service’s other name or its official address, or browse the categories below.",
         "popularQueries": "Search examples",
         "categories": "Categories",
         "categoriesError": "Could not load categories.",
@@ -252,7 +257,9 @@
       "empty": "Screenshots are not yet available.",
       "loadError": "Could not load this image.",
       "retry": "Retry image",
-      "retrying": "Retrying image…"
+      "retrying": "Retrying image…",
+      "zoom": "Expand image",
+      "unzoom": "Close expanded image"
     },
     "company": {
       "title": "Company Information",
@@ -319,20 +326,18 @@
       "pageTitle": "Alternatives to {name}"
     },
     "migration": {
-      "title": "Shared alternatives and data migration",
+      "title": "Alternatives you can move your data to",
       "search": "Search for another service you use",
       "submit": "Search",
       "remove": "Remove {name}",
-      "single": "Editor picks for {name}",
+      "single": "Where to move from {name}",
       "common": "Alternatives to both {first} and {second}",
-      "empty": "No editor picks yet.",
+      "empty": "No alternatives picked for moving yet.",
       "none": "No shared alternatives for these services.",
       "noResults": "No other services found.",
       "loading": "Loading…",
       "error": "Could not load this information.",
       "retry": "Try again",
-      "unknown": "Data migration unverified",
-      "noReason": "No reason provided",
       "exportFormat": "Export",
       "importFormat": "Import",
       "omissions": "Data left out",
@@ -343,7 +348,8 @@
       "reason": "Why we picked it",
       "difference": "How it differs",
       "feature": {
-        "toggle": "{count, plural, one {See # feature} other {See # features}}"
+        "toggle": "{count, plural, one {See # feature} other {See # features}}",
+        "hide": "Hide features"
       },
       "ariaLabel": "Alternative products",
       "comparisonAriaLabel": "Alternative products comparison"
@@ -506,16 +512,19 @@
   },
   "Shortlist": {
     "title": "Team shortlist",
-    "start": "Start with {first} and {second}. Send the contributor link to teammates so they can add services and explain why they’re worth considering.",
+    "start": "Start a team shortlist with these two services.",
+    "startHint": "No sign-in needed. Teammates with the contributor link can add other services and explain why.",
+    "startInvalid": "We couldn’t find the two services to start this list. Start again from a comparison.",
+    "startError": "We couldn’t load the two services.",
     "create": "Create shared list",
     "createError": "Could not create the list. Check that both services are public. Each network can create up to 10 lists per hour.",
-    "view": "View only",
-    "edit": "Can add services",
+    "view": "Links to share",
+    "edit": "Links to share",
     "copyRead": "Copy view-only link",
-    "copyAdd": "Copy contributor link",
+    "copyAdd": "Copy link that can add services",
     "copied": "Link copied.",
     "copyError": "Could not copy the link. Copy the address below instead.",
-    "notice": "Anyone with a link can read the list and reasons. Only send the contributor link to teammates who should be able to add services.",
+    "notice": "Anyone with a link can read the list and reasons. Only send the link that can add services to teammates who should add them.",
     "pick": "Select two services to compare.",
     "compare": "Compare selected services (opens in a new tab)",
     "empty": "No public services on this list.",
@@ -525,10 +534,16 @@
     "added": "Service added.",
     "duplicate": "Already on the list. The original reason was kept.",
     "addError": "Could not add this service. Check the public service URL and reason. A list can hold up to 12 services.",
-    "invalid": "List not found. Check your link.",
+    "invalid": "List not found. Ask the teammate who sent it for a new link.",
     "refresh": "Refresh list",
     "loading": "Loading list…",
-    "error": "Could not load this list."
+    "error": "Could not load this list.",
+    "retry": "Try again",
+    "ranking": "Browse popular services",
+    "backToCompare": "Back to comparison",
+    "backHome": "Home",
+    "created": "Your list is ready. Send a link below to your team.",
+    "pickLimit": "You can pick two. Clear one to pick another service."
   },
   "Compare": {
     "shortlist": "Collect options with your team",
@@ -552,7 +567,8 @@
       "expand": "Show more",
       "collapse": "Show less",
       "show": "Show",
-      "hide": "Hide"
+      "hide": "Hide",
+      "sameFeatures": "Features both services have"
     },
     "column": {
       "official": "Official site",
@@ -568,7 +584,12 @@
     "retry": "Try again",
     "retrying": "Trying again",
     "tableLabel": "{title} - Detailed comparison",
-    "heading": "Compare services"
+    "missing": {
+      "title": "We couldn’t find a service to compare",
+      "description": "‘{slug}’ isn’t listed yet. Pick a listed alternative to compare instead.",
+      "alternatives": "See {name} alternatives",
+      "submit": "Suggest this service"
+    }
   },
   "categoryDirectory": {
     "title": "All categories",

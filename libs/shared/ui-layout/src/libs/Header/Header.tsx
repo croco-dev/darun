@@ -5,6 +5,7 @@ import { Link } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
+import { SUBMIT_FORM_URL } from '../../submitFormUrl';
 import { HeaderSearchForm } from '../HeaderSearchForm';
 import { useHeader } from './useHeader';
 
@@ -64,7 +65,7 @@ export const Header = bind(useHeader, ({ headerUrl, rankingUrl, browseUrl, isRan
           <div className="ml-auto flex h-max shrink-0 items-center gap-1.5 sm:gap-2.5">
             <Button
               as="a"
-              href="https://forms.gle/nDPFKAYSuoGg2J3MA"
+              href={SUBMIT_FORM_URL}
               target="_blank"
               rel="noopener noreferrer"
               variant="shadow"
