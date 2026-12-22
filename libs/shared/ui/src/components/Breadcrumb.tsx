@@ -38,11 +38,12 @@ export function Breadcrumb({ items, testId, ariaLabel, locale, className, ...pro
           return (
             <li key={String(index)} className="flex items-center gap-1.5">
               {item.href ? (
-                // On touch the padding widens a short label such as 「홈」 to a 44px target; the negative margin keeps it in place.
+                // On touch the padding widens a short label such as 「홈」; the negative margin keeps it in place, and 10px a side stays
+                // inside the 24px between two links so neighboring targets never overlap.
                 <Link
                   href={item.href}
                   className={cn(
-                    'inline-flex min-h-10 pointer-fine:min-h-0 pointer-coarse:-mx-[17px] pointer-coarse:px-[17px] items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
+                    'inline-flex min-h-10 pointer-fine:min-h-0 pointer-coarse:-mx-2.5 pointer-coarse:px-2.5 items-center max-w-[240px] truncate font-medium text-muted-foreground transition-colors duration-150 motion-reduce:transition-none hover:text-foreground focus-visible:rounded-md sm:max-w-md md:max-w-lg',
                     focusRingClassName
                   )}
                   {...(currentAria && {

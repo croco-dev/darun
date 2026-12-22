@@ -320,10 +320,12 @@ function TeamList({ token }: { token: string }) {
           )}
           <button
             type="button"
-            className="w-fit py-2 text-sm text-muted-foreground underline underline-offset-4"
+            className="w-fit py-2 text-sm text-muted-foreground underline underline-offset-4 disabled:no-underline"
+            disabled={loading}
+            aria-busy={loading}
             onClick={refresh}
           >
-            {t('refresh')}
+            {t(loading ? 'loading' : 'refresh')}
           </button>
           {list.canAdd && <AddItem token={token} refresh={refresh} disabled={loading} />}
           {!created && <ShareLinks list={list} token={token} />}

@@ -17,7 +17,7 @@ import { Component, Suspense, useRef, useState, type MouseEvent, type ReactNode 
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
-import { OfficialUrlSearch, officialUrlFromInput } from './OfficialUrlSearch';
+import { OfficialUrlSearch, officialUrlFromQuery } from './OfficialUrlSearch';
 import {
   type SearchProduct,
   type SearchResultRef,
@@ -252,7 +252,7 @@ function EmptySearchResults({ query }: { query: string }) {
     popularQuery => popularQuery.toLowerCase() !== normalizedQuery
   );
   const candidate = convertKoreanKeyboard(query);
-  const officialUrl = officialUrlFromInput(query);
+  const officialUrl = officialUrlFromQuery(query);
   const categoriesQuery = useQuery(CompactCategoriesForSearchProductListDocument, {
     variables: { first: 4, locale },
   });

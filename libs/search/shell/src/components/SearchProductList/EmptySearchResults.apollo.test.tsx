@@ -189,6 +189,18 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
     expect(container.querySelector<HTMLInputElement>('input[inputmode=url]')?.value).toBe('');
   });
 
+  it('주소 입력칸은 파일 확장자와 같은 국가 도메인도 주소로 조회한다', async () => {
+    await render();
+    const input = container.querySelector('input[inputmode=url]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'obsidian.md');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => input.form!.requestSubmit());
+    expect(requests[requests.length - 1]?.name).toBe('LookupOfficialUrl');
+    expect(requests[requests.length - 1]?.query).toBe('https://obsidian.md');
+  });
+
   it('주소가 아닌 입력은 조회하지 않고 입력 예시를 알린다', async () => {
     await render();
     const input = container.querySelector('input[inputmode=url]') as HTMLInputElement;

@@ -155,7 +155,7 @@ export default async function ComparePage({ params }: Props) {
     const known = (data.product1 ?? data.product2)!;
     const missingSlug = data.product1 ? resolvedParams.slug2 : resolvedParams.slug1;
     // The page repeats the missing slug, so only a slug-shaped value is shown; free text in the address stays a 404.
-    if (!/^[\p{L}\p{N}-]{1,64}$/u.test(safeDecode(missingSlug))) return notFound();
+    if (missingSlug.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(missingSlug)) return notFound();
     return <MissingComparison locale={locale} known={known} missingSlug={missingSlug} />;
   }
 
