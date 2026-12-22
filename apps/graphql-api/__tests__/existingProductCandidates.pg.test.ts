@@ -6,6 +6,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PostgresqlExistingProductCandidates } from '../src/adapters/PostgresqlExistingProductCandidates';
 import { ExistingProductCandidatesResolver } from '../src/app/graphql/ExistingProductCandidates.resolver';
@@ -163,6 +164,36 @@ suite('existing product candidates with Apollo and PostgreSQL', () => {
     });
     expect((await operation(lookup('https://notes.example/pricing'))).data?.productsByOfficialUrl).toMatchObject({
       matches: [{ slug: 'notes', exact: false }],
+    });
+  });
+
+  it('역할이 빈 「공식 홈페이지」 링크는 서비스에 하나뿐이고 공식 링크가 없을 때만 공식으로 채운다', async () => {
+    await db`insert into products (id, slug, name, summary, logo_url, published_at, visibility_paused) values
+      ('bf-plain', 'bf-plain', 'Plain', '', '', now(), false),
+      ('bf-official', 'bf-official', 'Official', '', '', now(), false),
+      ('bf-two', 'bf-two', 'Two', '', '', now(), false),
+      ('bf-other', 'bf-other', 'Other', '', '', now(), false)`;
+    await db`insert into product_links (id, product_id, title, icon_url, link, display_link, role) values
+      ('bf-plain-home', 'bf-plain', '공식 홈페이지', '', 'https://plain.example', '', null),
+      ('bf-official-site', 'bf-official', '사이트', '', 'https://official.example', '', 'official'),
+      ('bf-official-home', 'bf-official', '공식 홈페이지', '', 'https://official.example/home', '', null),
+      ('bf-two-a', 'bf-two', '공식 홈페이지', '', 'https://two.example/a', '', null),
+      ('bf-two-b', 'bf-two', '공식 홈페이지', '', 'https://two.example/b', '', null),
+      ('bf-other-home', 'bf-other', '멜론 홈페이지', '', 'https://other.example', '', null)`;
+    const backfill = readFileSync(
+      resolve(__dirname, '../scripts/migrations/0082_official_link_role_backfill.sql'),
+      'utf8'
+    );
+    await db.unsafe(backfill);
+    const rows = await db<{ id: string; role: string | null }[]>`
+      select id, role from product_links where id like 'bf-%' order by id`;
+    expect(Object.fromEntries(rows.map(row => [row.id, row.role]))).toEqual({
+      'bf-official-home': null,
+      'bf-official-site': 'official',
+      'bf-other-home': null,
+      'bf-plain-home': 'official',
+      'bf-two-a': null,
+      'bf-two-b': null,
     });
   });
 

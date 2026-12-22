@@ -30,6 +30,9 @@
   `official` 역할을 이미 읽으므로 migration 뒤 배포 사이에 구버전이 깨지지 않는다.
 - 이 migration은 되돌리는 SQL을 두지 않는다. migration 뒤 편집자가 같은 링크를 `official`로 둔 경우와 구분할 표식이 없기 때문이다.
   잘못 채운 링크는 admin 링크 편집에서 역할을 바꾼다.
+- 이 migration은 `beginProductContentWrite`를 거치지 않아 `products.content_revision`을 올리지 않는다. 링크 역할은 검색 문서와 번역
+  대상 field에 들지 않아 재색인·재번역이 필요 없고, revision만 앞서가면 검색·번역 intent 없이 recovery가 다시 판정해야 한다. 그 대신
+  배포 전에 연 발행 검토의 token은 migration 뒤에도 유효해, 검토 화면에서 「역할 미지정」으로 본 공식 링크가 채워진 상태로 발행될 수 있다.
 
 ## 결과
 
