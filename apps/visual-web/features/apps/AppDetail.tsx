@@ -1,6 +1,6 @@
 'use client';
 
-import { Breadcrumb, EmptyState, LogoImage } from '@darun/ui';
+import { Breadcrumb, ChevronDown, EmptyState, LogoImage } from '@darun/ui';
 import { notFound } from '@darun/utils-router';
 import { bind } from '@darun/utils-structure-react';
 import { SaveButton } from '../collections/SaveButton';
@@ -150,9 +150,14 @@ const View = (props: AppDetailState & { slug: string }) => {
         </>
       )}
       {detail.description !== null && detail.description.trim().length > 0 && (
-        <details className="border-t border-border">
-          <summary className="cursor-pointer py-4 text-sm font-semibold text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+        <details className="group border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-4 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 [&::-webkit-details-marker]:hidden">
             앱 설명
+            <ChevronDown
+              size={16}
+              aria-hidden="true"
+              className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            />
           </summary>
           <div className="pb-4">
             <AppDescription description={detail.description} />
