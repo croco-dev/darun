@@ -85,7 +85,7 @@ test('finds English categories by Korean name and distinguishes an empty search'
 
   await page.goto('/en/categories', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-  const englishSearch = page.getByRole('searchbox', { name: 'Find a category by its Korean or English name' });
+  const englishSearch = page.getByRole('searchbox', { name: 'Search categories' });
   await englishSearch.fill('없는 분류');
   await expect(page.getByRole('status')).toHaveText('No categories match your search.');
   await englishSearch.fill('분류 10');

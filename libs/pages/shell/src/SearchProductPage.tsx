@@ -79,7 +79,7 @@ export function SearchProductPage({ searchParams }: Props) {
                   aria-hidden="true"
                 >
                   {Array.from({ length: 8 }).map((_, i) => (
-                    <ProductCardSkeleton key={String(i)} ranked />
+                    <ProductCardSkeleton key={String(i)} ranked voteCount={false} />
                   ))}
                 </div>
               }

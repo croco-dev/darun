@@ -178,7 +178,7 @@
     "official": {
       "title": "Find a service by its official URL",
       "invalid": "Enter a site address, for example notion.so.",
-      "check": "Check URL",
+      "check": "Find service",
       "loading": "Checking the official URL…",
       "error": "We couldn’t check this URL. Check the address and try again.",
       "retry": "Try again",
@@ -218,7 +218,7 @@
       },
       "empty": {
         "title": "No search results found.",
-        "description": "Try its English name, or look it up by its official website address.",
+        "description": "Try its English name.",
         "categories": "Categories",
         "categoriesError": "Could not load categories.",
         "categoriesEmpty": "No categories available.",
@@ -294,8 +294,8 @@
       "add": "Add to compare",
       "limit": "You can compare two services at a time. Remove one from the comparison list below.",
       "storageError": "Could not save your comparison. Check your browser storage settings and try again.",
-      "compareWith": "Compare with this service",
-      "compareWithLabel": "Compare with this service: {name}",
+      "compareWith": "Compare side by side",
+      "compareWithLabel": "Compare side by side: {name}",
       "addNamed": "Add to compare: {name}"
     },
     "compareTray": {

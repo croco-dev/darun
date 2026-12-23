@@ -513,6 +513,10 @@ createServer((request, response) => {
       response.end(JSON.stringify({ data: { magazineAnswers: [] } }));
       return;
     }
+    if (operationName === 'MigrationAvailability') {
+      response.end(JSON.stringify({ data: { productBySlug: { __typename: 'Product', migrationAlternatives: [] } } }));
+      return;
+    }
     if (operationName === 'OtherCompanyProducts') {
       if (variables?.slug === 'company-retry') {
         response.end(JSON.stringify({ errors: [{ message: 'Fixture peer lookup unavailable' }] }));

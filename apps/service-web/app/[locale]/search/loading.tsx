@@ -41,7 +41,7 @@ export default function Loading() {
             </div>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 xl:gap-5" aria-hidden="true">
               {Array.from({ length: 8 }).map((_, i) => (
-                <ProductCardSkeleton key={String(i)} ranked />
+                <ProductCardSkeleton key={String(i)} ranked voteCount={false} />
               ))}
             </div>
           </ContentArea>
