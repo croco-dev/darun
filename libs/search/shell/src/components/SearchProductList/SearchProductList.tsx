@@ -13,7 +13,7 @@ import { Button, canOptimizeImage, cn, focusRingClassName, Search } from '@darun
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import Image from 'next/image';
-import { Component, Suspense, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Component, memo, Suspense, useDeferredValue, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { SearchProductListSkeleton } from '../SearchProductListSkeleton';
 import { SearchResultFailure } from '../SearchResultFailure';
 import { convertKoreanKeyboard } from './convertKoreanKeyboard';
@@ -88,7 +88,11 @@ function SearchProductMatches({ query, locale }: { query: string; locale: string
   const t = useTranslations('Search');
   const { data, loading, error, refetch } = useSearchDiscontinuationNotices(query.trim());
   const notices = !loading && !error ? data?.searchProductDiscontinuationNotices : undefined;
-  const emptyState = loading ? 'loading' : error || notices?.length ? 'hidden' : 'no-matches';
+  // The notices often load while the results are still hydrating. An urgent prop change would make React drop the
+  // server-rendered results and show the skeleton, so the results receive it as a deferred one.
+  const emptyState = useDeferredValue<EmptyProductSearchState>(
+    loading ? 'loading' : error || notices?.length ? 'hidden' : 'no-matches'
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,7 +149,7 @@ class ProductBoundary extends Component<{ children: ReactNode }> {
   }
 }
 
-function SearchProductRequest({
+const SearchProductRequest = memo(function SearchProductRequest({
   query,
   locale,
   emptyState,
@@ -161,7 +165,7 @@ function SearchProductRequest({
       <SearchProductListContent query={query} result={result} emptyState={emptyState} />
     </Suspense>
   );
-}
+});
 
 function SearchProductListContent({
   query,

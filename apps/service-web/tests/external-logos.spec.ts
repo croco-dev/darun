@@ -94,12 +94,14 @@ test('조사 URL 미리보기에서 깨진 로고를 복구한다', async ({ pag
   await page.screenshot({
     path: test.info().outputPath('research-fallback.png'),
     fullPage: true,
+    caret: 'initial',
   });
   await input.fill(externalLogo);
   await expect(preview).toHaveAttribute('src', externalLogo);
   await page.screenshot({
     path: test.info().outputPath('research-preview.png'),
     fullPage: true,
+    caret: 'initial',
   });
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
@@ -159,6 +161,7 @@ for (const width of [390, 1280]) {
     await expect(logoFor('Broken Logo')).toHaveCount(0);
     await page.screenshot({
       path: test.info().outputPath(`admin-list-fallback-${width}.png`),
+      caret: 'initial',
     });
 
     await page.route('http://127.0.0.1:16480/graphql', route =>
@@ -177,6 +180,7 @@ for (const width of [390, 1280]) {
       .toBe(`${externalLogo}?replacement=1`);
     await page.screenshot({
       path: test.info().outputPath(`admin-list-refreshed-${width}.png`),
+      caret: 'initial',
     });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(pageErrors).toEqual([]);

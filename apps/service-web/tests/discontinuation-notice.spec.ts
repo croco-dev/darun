@@ -108,7 +108,7 @@ for (const [failed, width, failureMessage] of [
       .poll(() => [...calls].sort())
       .toEqual(['FlowMatches', 'MagazineMatches', 'SearchDiscontinuationNotices', 'SearchProductsOnSearchProductList']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: info.outputPath('search-only-one-failed.png') });
+    await page.screenshot({ path: info.outputPath('search-only-one-failed.png'), caret: 'initial' });
 
     const previous = calls.length;
     try {
@@ -123,7 +123,7 @@ for (const [failed, width, failureMessage] of [
     await expect(retry).toHaveCount(0);
     expect(calls.slice(previous)).toEqual([failed]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: info.outputPath('search-both-recovered.png') });
+    await page.screenshot({ path: info.outputPath('search-both-recovered.png'), caret: 'initial' });
     expect(errors).toEqual([]);
   });
 }
