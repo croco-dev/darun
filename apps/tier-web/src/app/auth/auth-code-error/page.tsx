@@ -2,6 +2,12 @@ import { StatusScreen } from '@/components/StatusScreen';
 import { textLinkClassName } from '@/components/styles';
 import { Button } from '@darun/ui';
 import { Link } from '@darun/utils-router';
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: '링크를 열지 못했습니다',
+  robots: { index: false },
+};
 
 export default function AuthCodeError() {
   return (

@@ -14,7 +14,7 @@ interface HomePageProps {
 }
 
 export const metadata: Metadata = {
-  title: '홈',
+  title: 'iOS 26 Liquid Glass 대응 앱 랭킹',
   description:
     '다른티어에 등록된 iOS 앱의 Liquid Glass 대응 분류를 확인하세요. 티어는 Croco 팀의 분류 기준에 따른 참고 정보입니다.',
   openGraph: {

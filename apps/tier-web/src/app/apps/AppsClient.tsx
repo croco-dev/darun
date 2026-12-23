@@ -326,7 +326,9 @@ export default function AppsClient({
 
       <section className="space-y-3">
         {!queryError && apps.length > 0 && (
-          <p className="text-sm text-muted-foreground">총 {totalCount}개 결과 · 이름순</p>
+          <p className="text-sm text-muted-foreground">
+            총 {totalCount}개 결과 · {tier === undefined ? '티어가 정해진 앱부터 이름순' : '이름순'}
+          </p>
         )}
         <div className="grid gap-3 md:grid-cols-2">
           {apps.map(app => (

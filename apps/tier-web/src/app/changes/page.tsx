@@ -1,7 +1,13 @@
 import { supabase } from '@/lib/supabase';
 import { getTierLabel } from '@/utils/tier';
-import { ContentArea, EmptyState, PageHeading, focusRingClassName } from '@darun/ui';
+import { Button, ContentArea, EmptyState, PageHeading, focusRingClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: '티어 변경 내역',
+  description: '다른티어에서 티어가 바뀐 앱과 변경 이유를 월별로 확인하세요.',
+};
 
 type Change = {
   id: string;
@@ -62,10 +68,7 @@ export default async function ChangesPage({
 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
-      <PageHeading
-        title="티어 변경 내역"
-        subtitle="처음 티어를 정한 앱은 제외하고, 변경 이유와 시각을 한국 시간 기준으로 보여 드려요."
-      />
+      <PageHeading title="티어 변경 내역" subtitle="이미 정한 티어가 바뀐 앱만 보여 줍니다. 시각은 한국 시간입니다." />
       <nav aria-label="조회 월" className="mt-6 grid grid-cols-3 items-center border-y border-border py-3">
         <span>
           {month > '2000-01' && (
@@ -86,7 +89,16 @@ export default async function ChangesPage({
         </span>
       </nav>
       {changes.length === 0 ? (
-        <EmptyState size="inline" title="이 기간에 표시할 변경 내역이 없습니다." />
+        <EmptyState
+          titleAs="p"
+          title={`${number}월에 티어가 바뀐 앱이 없습니다.`}
+          className="mt-6 rounded-2xl bg-muted"
+          action={
+            <Button as={Link} href="/" variant="shadow" color="secondary" size="sm" className="min-h-10">
+              티어 랭킹 보기
+            </Button>
+          }
+        />
       ) : (
         <ul className="divide-y divide-border">
           {changes.slice(0, pageSize).map(change => (
