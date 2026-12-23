@@ -3,7 +3,7 @@
 import { AppCard } from '@/components/AppCard';
 import { inputClassName } from '@/components/styles';
 import { createClient } from '@/utils/supabase/client';
-import { formatTierParam, getTierLabel, RANKED_TIERS, type TierValue } from '@/utils/tier';
+import { formatTierParam, getTierDescription, getTierLabel, RANKED_TIERS, type TierValue } from '@/utils/tier';
 import { Button, cn, EmptyState, focusRingClassName, Loader2, PageHeading, Search } from '@darun/ui';
 import { Link, useSearchParams } from '@darun/utils-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -266,7 +266,10 @@ export default function AppsClient({
   return (
     <div className="space-y-6 md:space-y-8">
       <section className="space-y-4 border-b border-border pb-6 md:pb-8">
-        <PageHeading title="전체 앱" />
+        <PageHeading
+          title="전체 앱"
+          subtitle="iOS 26 Liquid Glass 디자인에 얼마나 대응했는지 앱마다 티어로 나눕니다."
+        />
 
         <div className="relative max-w-xl">
           <Search
@@ -322,6 +325,7 @@ export default function AppsClient({
             );
           })}
         </nav>
+        {tier !== undefined && <p className="text-sm text-muted-foreground">{getTierDescription(tier)}</p>}
       </section>
 
       <section className="space-y-3">
@@ -363,12 +367,12 @@ export default function AppsClient({
         )}
         {!queryError && !isRefreshing && apps.length === 0 && (
           <EmptyState
-            title="검색 결과가 없습니다."
+            title={requestedTerm ? '검색 결과가 없습니다.' : '이 분류에 들어간 앱이 아직 없습니다.'}
             titleAs="p"
             description={
               requestedTerm
                 ? `${tier === undefined ? '' : `${getTierLabel(tier)} 앱 중에는 `}‘${requestedTerm}’ 검색어가 들어간 앱이 없습니다.`
-                : '이 분류에 들어간 앱이 아직 없습니다.'
+                : undefined
             }
             className="rounded-2xl bg-muted"
             action={

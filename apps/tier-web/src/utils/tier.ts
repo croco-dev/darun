@@ -18,8 +18,10 @@ export function getAppDetailTitle(name: string, tier: TierValue) {
   return tier !== null && tier > 0 ? `${name} - ${getTierLabel(tier)}` : name;
 }
 
-export function getTierDescription(tier: number): string {
+export function getTierDescription(tier: TierValue): string {
   switch (tier) {
+    case null:
+      return '등록만 하고 아직 검토하지 않은 앱들입니다.';
     case 1:
       return '가장 먼저 살펴볼 만한 대응 앱들입니다.';
     case 2:

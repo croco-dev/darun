@@ -68,7 +68,10 @@ export default async function ChangesPage({
 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
-      <PageHeading title="티어 변경 내역" subtitle="이미 정한 티어가 바뀐 앱만 보여 줍니다. 시각은 한국 시간입니다." />
+      <PageHeading
+        title="티어 변경 내역"
+        subtitle="티어가 오르거나 내려간 앱을 달마다 모읍니다. 처음 받은 티어는 넣지 않습니다."
+      />
       <nav aria-label="조회 월" className="mt-6 grid grid-cols-3 items-center border-y border-border py-3">
         <span>
           {month > '2000-01' && (
