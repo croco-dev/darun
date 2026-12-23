@@ -14,6 +14,7 @@ import {
   focusRingClassName,
   LogoImage,
   PageHeading,
+  pageFrameClassName,
 } from '@darun/ui';
 import { Layout, SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { Link, notFound } from '@darun/utils-router';
@@ -251,7 +252,7 @@ export default async function ComparePage({ params }: Props) {
   return (
     <Layout>
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
-        <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
+        <ContentArea className={pageFrameClassName}>
           <Breadcrumb
             data-testid="breadcrumb-compare"
             locale={locale}
@@ -267,6 +268,7 @@ export default async function ComparePage({ params }: Props) {
             ]}
           />
           <PageHeading
+            size="sm"
             id={comparisonHeadingId}
             tabIndex={-1}
             className="scroll-mt-36 md:scroll-mt-24"
@@ -438,7 +440,7 @@ async function MissingComparison({
   return (
     <Layout>
       <main className="flex min-h-[calc(100vh-4rem)] w-full flex-col">
-        <ContentArea className="flex flex-col gap-6 pt-5 pb-12 sm:pt-6 sm:pb-16 md:gap-8 md:pt-8 md:pb-20">
+        <ContentArea className={pageFrameClassName}>
           <Breadcrumb
             locale={locale}
             items={[
@@ -446,7 +448,7 @@ async function MissingComparison({
               { label: t('breadcrumb.compare'), ariaCurrent: 'page' },
             ]}
           />
-          <PageHeading title={t('missing.title')} />
+          <PageHeading size="sm" title={t('missing.title')} />
           <EmptyState
             title={t('missing.description', { slug: safeDecode(missingSlug) })}
             action={

@@ -1,4 +1,12 @@
-import { Breadcrumb, Button, ContentArea, EmptyState, focusRingClassName, PageHeading } from '@darun/ui';
+import {
+  Breadcrumb,
+  Button,
+  ContentArea,
+  EmptyState,
+  focusRingClassName,
+  PageHeading,
+  pageFrameClassName,
+} from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
@@ -42,7 +50,7 @@ export default async function ActionDiscoveryPage({ params, searchParams }: Prop
 
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-6 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
         <PageHeading size="sm" title={t('title')} />
         <nav aria-label={t('choose')} className="flex flex-wrap gap-2">

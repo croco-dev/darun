@@ -1,6 +1,6 @@
 'use client';
 
-import { Breadcrumb, ContentArea, Skeleton } from '@darun/ui';
+import { Breadcrumb, ContentArea, Skeleton, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useTranslations } from 'next-intl';
 
@@ -10,7 +10,7 @@ export default function Loading() {
   return (
     <Layout>
       <main className="flex w-full flex-col" aria-busy="true" aria-live="polite" aria-label={t('loading')}>
-        <ContentArea className="flex flex-col gap-6 pt-5 pb-16 sm:pt-6 md:gap-8 md:pt-8 md:pb-24">
+        <ContentArea className={pageFrameClassName}>
           <Breadcrumb
             aria-hidden="true"
             items={[

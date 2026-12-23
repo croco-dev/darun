@@ -1,8 +1,9 @@
-import { Breadcrumb, ContentArea, EmptyState, PageHeading } from '@darun/ui';
+import { Breadcrumb, ContentArea, EmptyState, PageHeading, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { getTranslations } from 'next-intl/server';
 import { graphql } from '../../../../../../libs/__generated__/gql';
 import { Link } from '../../../../i18n/navigation';
+import { linkButtonClassName } from '../../../../lib/linkButtonClassName';
 import { buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { RefreshPageButton } from '../../RefreshPageButton';
@@ -62,7 +63,7 @@ export default async function FeatureReleasesPage({
   });
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb
           locale={locale}
           items={[
@@ -79,7 +80,15 @@ export default async function FeatureReleasesPage({
             action={<RefreshPageButton label={t('retry')} pendingLabel={t('retrying')} />}
           />
         ) : releases.length === 0 ? (
-          <EmptyState title={t('empty')} />
+          <EmptyState
+            titleAs="p"
+            title={t('empty')}
+            action={
+              <Link href="/recent" className={linkButtonClassName()}>
+                {t('browseRecent')}
+              </Link>
+            }
+          />
         ) : (
           [...weeks].map(([week, entries]) => (
             <section key={week} aria-labelledby={`week-${week}`}>

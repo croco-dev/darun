@@ -324,8 +324,8 @@ describe('home service count', () => {
 });
 
 describe('empty destinations offer a next step', () => {
-  it('links to the ranking when no feature criterion is public', async () => {
-    serve({ publicFeatureCriteria: [] });
+  it('shows the free export list and links to the ranking when no feature criterion is public', async () => {
+    serve({ publicFeatureCriteria: [], productsWithFreeExport: { products: [], nextAfter: null } });
 
     const html = renderToStaticMarkup(
       await FeatureDiscoveryPage({
@@ -334,7 +334,8 @@ describe('empty destinations offer a next step', () => {
       })
     );
 
-    expect(html).toContain('등록된 기능 기준이 없습니다.');
+    expect(html).toContain('지원이 확인된 서비스가 없습니다.');
+    expect(html).not.toContain('등록된 기능 기준이 없습니다.');
     expect(html).toMatch(/<a[^>]*href="\/ranking"[^>]*>인기 랭킹 보기<\/a>/);
   });
 

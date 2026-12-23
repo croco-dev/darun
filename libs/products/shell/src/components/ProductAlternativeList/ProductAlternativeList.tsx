@@ -29,46 +29,47 @@ export const ProductAlternativeList = bind(
       <div role="group" aria-label={t('list.comparisonAriaLabel')} className="flex flex-col gap-4">
         {alternatives.map(({ product, reason, difference }) => (
           <div key={product.id} className={alternativeCardClassName}>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-              <Link
-                href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=related`}
-                className={alternativeCardLinkClassName}
-              >
-                <ProductItem name={product.name} summary={product.summary} logoSize="small" logoUrl={product.logoUrl} />
-              </Link>
+            <Link
+              href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=related`}
+              className={alternativeCardLinkClassName}
+            >
+              <ProductItem name={product.name} summary={product.summary} logoSize="small" logoUrl={product.logoUrl} />
+            </Link>
+            <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
+            {/* The comparison shares the toggle's row and stays there while the features open below. */}
+            <div className="relative flex min-h-10 flex-col">
+              {product.features && product.features.length > 0 && (
+                // A text toggle keeps the card short; the features open below it when asked for.
+                <details className="group/features relative z-10">
+                  <summary
+                    className={`${focusRingClassName} inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden`}
+                  >
+                    <span className="group-open/features:hidden">
+                      {t('list.feature.toggle', { count: product.features.length })}
+                    </span>
+                    <span className="hidden group-open/features:inline">{t('list.feature.hide')}</span>
+                    <ChevronDown
+                      size={16}
+                      aria-hidden="true"
+                      className="shrink-0 text-muted-foreground transition-transform group-open/features:rotate-180 motion-reduce:transition-none"
+                    />
+                  </summary>
+                  <div className="pt-3">
+                    <ProductFeatureGridList
+                      features={product.features.map(item => ({
+                        ...item,
+                        summary: item.summary ?? undefined,
+                      }))}
+                    />
+                  </div>
+                </details>
+              )}
               {hasFeaturesToCompare(base, product) && (
-                <div className="shrink-0 self-start">
+                <div className="absolute top-0 right-0">
                   <CompareWithLink currentSlug={slug} target={product} />
                 </div>
               )}
             </div>
-            <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
-            {product.features && product.features.length > 0 && (
-              // A text toggle keeps the card short; the features open below it when asked for.
-              <details className="group/features relative z-10">
-                <summary
-                  className={`${focusRingClassName} inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground pointer-fine:min-h-0 [&::-webkit-details-marker]:hidden`}
-                >
-                  <span className="group-open/features:hidden">
-                    {t('list.feature.toggle', { count: product.features.length })}
-                  </span>
-                  <span className="hidden group-open/features:inline">{t('list.feature.hide')}</span>
-                  <ChevronDown
-                    size={16}
-                    aria-hidden="true"
-                    className="shrink-0 text-muted-foreground transition-transform group-open/features:rotate-180 motion-reduce:transition-none"
-                  />
-                </summary>
-                <div className="pt-3">
-                  <ProductFeatureGridList
-                    features={product.features.map(item => ({
-                      ...item,
-                      summary: item.summary ?? undefined,
-                    }))}
-                  />
-                </div>
-              </details>
-            )}
           </div>
         ))}
       </div>

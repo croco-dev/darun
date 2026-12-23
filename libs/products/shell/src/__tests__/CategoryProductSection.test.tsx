@@ -135,7 +135,7 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
     client.stop();
   });
 
-  it('경로 표시 위 여백을 다른 목록 화면(py-8 sm:py-12)과 같게 둔다', async () => {
+  it('경로 표시 위 여백을 다른 화면과 같은 틀(pageFrameClassName)로 둔다', async () => {
     state.locale = 'ko';
     const client = new ApolloClient({
       cache: new InMemoryCache(),
@@ -157,8 +157,8 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
       )
     );
     const classes = host.querySelector('section')?.className.split(' ');
-    expect(classes).toEqual(expect.arrayContaining(['py-8', 'sm:py-12']));
-    expect(classes).not.toContain('py-12');
+    expect(classes).toEqual(expect.arrayContaining(['pt-5', 'sm:pt-6', 'md:pt-8']));
+    expect(classes?.some(name => /^(\w+:)?py-/.test(name))).toBe(false);
     expect(host.querySelector('section nav')).not.toBeNull();
     client.stop();
   });

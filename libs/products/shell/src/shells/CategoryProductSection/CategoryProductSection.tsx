@@ -2,7 +2,7 @@
 
 import { gql } from '@apollo/client';
 import { useSuspenseQuery } from '@apollo/client/react';
-import { Breadcrumb, Button, Chip, EmptyState, PageHeading, SectionWrapper } from '@darun/ui';
+import { Breadcrumb, Button, Chip, EmptyState, PageHeading, SectionWrapper, pageFrameClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -209,13 +209,13 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
   const countLabel = t('count', { count: page.totalCount });
 
   return (
-    // Same top spacing as the other list screens (recent, categories, magazines), which use ContentArea py-8 sm:py-12.
-    <SectionWrapper background="transparent" spacing="none" className="py-8 sm:py-12">
+    <SectionWrapper background="transparent" spacing="none" className={pageFrameClassName}>
       <div className="flex flex-col gap-6 md:gap-8">
         <Breadcrumb
           locale={locale}
           items={[
             { label: common('home'), href: `/${locale}` },
+            ...(collection.kind === 'category' ? [{ label: t('allCategories'), href: `/${locale}/categories` }] : []),
             { label, ariaCurrent: 'page' },
           ]}
         />

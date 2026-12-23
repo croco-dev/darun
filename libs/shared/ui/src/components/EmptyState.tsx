@@ -71,7 +71,7 @@ export function EmptyState({
         </div>
       )}
       {error ? <div className="flex min-w-0 flex-1 flex-col gap-1">{message}</div> : message}
-      {action && <div className={error ? 'shrink-0' : inline ? 'mt-1' : 'mt-3'}>{action}</div>}
+      {action && <div className={error ? 'shrink-0' : inline ? 'mt-2' : 'mt-3'}>{action}</div>}
     </div>
   );
 }

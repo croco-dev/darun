@@ -22,6 +22,10 @@ const messages = {
     migration: {
       title: 'Data migration',
       search: 'Search tools',
+      searchLabel: 'Search for another service',
+      pairTitle: 'Replacing another service too?',
+      pairDescription: 'Pick it',
+      noRoute: 'No verified transfer details',
       submit: 'Search',
       single: 'For {name}',
       common: '{first} and {second}',
@@ -119,8 +123,11 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
       )
     );
     expect(container.querySelectorAll('article')).toHaveLength(2);
-    // A route without an editor's reason shows no empty reason box.
+    // A route without an editor's reason shows no empty reason box and says that no transfer is verified.
     expect(container.querySelectorAll('article')[1].querySelector('dl')).toBeNull();
+    expect(container.querySelectorAll('article')[1].textContent).toContain('No verified transfer details');
+    // The page heading already names the source service, so a single source is not repeated on each card.
+    expect(container.querySelector('article h4')).toBeNull();
     await choose('Notes');
     expect(container.querySelectorAll('article')).toHaveLength(1);
     expect(container.querySelector('article a')?.getAttribute('href')).toBe('/en/products/archive');
@@ -139,7 +146,7 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
     });
     expect(first.querySelector('a')?.getAttribute('href')).toBe('https://example.org/docs');
     expect(second.textContent).toContain('Tagging');
-    // An unchecked migration leaves out the export details instead of saying it is unverified.
+    // An unchecked migration leaves out the export details.
     expect(second.querySelectorAll('dl')).toHaveLength(1);
     expect(second.querySelector('a')).toBeNull();
     await act(async () => container.querySelector('button')!.click());
@@ -158,7 +165,10 @@ it.each(['network', 'partial'])('keeps migration routes and cached data after a 
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
-          if (operation.operationName === featureOperation) {
+          if (operation.operationName === 'MigrationAvailability') {
+            observer.next({ data: { productBySlug: { migrationAlternatives: [] } } });
+            observer.complete();
+          } else if (operation.operationName === featureOperation) {
             if (failure === 'network') observer.error(new Error('unavailable'));
             else {
               observer.next({ data: { productBySlug: null }, errors: [{ message: 'unavailable' }] });
@@ -258,6 +268,11 @@ it.each([
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
+            if (operation.operationName === 'MigrationAvailability') {
+              observer.next({ data: { productBySlug: { __typename: 'Product', migrationAlternatives: [] } } });
+              observer.complete();
+              return;
+            }
             operations.push({
               name: operation.operationName,
               variables: operation.variables,
@@ -314,6 +329,8 @@ it.each([
         expect(card?.textContent).toContain(product.name);
         expect(card?.textContent).toContain(product.features[0].name);
       }
+      // Without verified transfer details there is nothing to switch to.
+      expect(container.textContent).not.toContain('Data migration');
       // Every alternative compares with the source service on its registered features.
       expect(container.querySelectorAll('[data-testid="compare-with-link"]')).toHaveLength(currentAlternatives.length);
 

@@ -8,15 +8,15 @@ import {
   TrendingProductSkeleton,
 } from '@darun/products-shell';
 import { Layout, SearchForm } from '@darun/ui-layout';
-import { ResumeDiscovery } from '../ResumeDiscovery';
+import { ResumeDiscovery } from '../../ResumeDiscovery';
 
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
-import { JsonLd } from '../../lib/seo/json-ld';
-import { buildHomePageMetadata, getSiteName } from '../../lib/seo/metadata';
-import { normalizeLocale } from '../../lib/seo/url';
-import { HomeDiscoveryLinks, HomeGoalSection, HomeHeroHeadline, HomeMagazineSection } from './HomeSections';
+import { JsonLd } from '../../../lib/seo/json-ld';
+import { buildHomePageMetadata, getSiteName } from '../../../lib/seo/metadata';
+import { normalizeLocale } from '../../../lib/seo/url';
+import { HomeDiscoveryLinks, HomeGoalSection, HomeHeroHeadline, HomeMagazineSection } from '../HomeSections';
 
 export const dynamic = 'force-dynamic';
 

@@ -9,7 +9,7 @@ import {
   MigrationRouteFragmentDoc,
   useFragment,
 } from '@darun/provider-graphql';
-import { Button } from '@darun/ui';
+import { Button, EmptyState, focusRingClassName, LogoImage, SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -28,6 +28,8 @@ gql`
       id
       slug
       name
+      summary
+      logoUrl
     }
     reason
     difference
@@ -55,16 +57,18 @@ gql`
   }
 `;
 
-function RouteDetails({ from, route }: { from: string; route: MigrationRouteFragment }) {
+function RouteDetails({ from, route }: { from?: string; route: MigrationRouteFragment }) {
   const t = useTranslations('Alternative.migration');
   const { migration, reason, difference, product } = route;
   return (
     <section className="flex min-w-0 flex-col gap-3">
-      <h4 className="font-semibold">
-        {from} → {product.name}
-      </h4>
+      {from && (
+        <h4 className="text-sm font-semibold">
+          {from} → {product.name}
+        </h4>
+      )}
       <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
-      {migration && (
+      {migration ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           {(['exportFormat', 'importFormat', 'omissions'] as const).map(field => (
             <div key={field} className="contents">
@@ -81,6 +85,8 @@ function RouteDetails({ from, route }: { from: string; route: MigrationRouteFrag
             <dd className="text-muted-foreground">{t('checked', { date: migration.checkedOn })}</dd>
           </div>
         </dl>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('noRoute')}</p>
       )}
     </section>
   );
@@ -105,7 +111,7 @@ function SourceSearch({
   return (
     <div className="flex flex-col gap-3">
       <form
-        className="flex gap-2"
+        className="flex max-w-xl gap-2"
         onSubmit={event => {
           event.preventDefault();
           const value = event.currentTarget.querySelector('input')!.value.trim();
@@ -117,10 +123,10 @@ function SourceSearch({
           type="search"
           name="service"
           required
-          aria-label={t('search')}
+          aria-label={t('searchLabel')}
           placeholder={t('search')}
           onChange={() => setQuery('')}
-          className="min-w-0 flex-1 rounded-xl border border-border px-3 text-sm"
+          className={`${focusRingClassName} min-h-11 min-w-0 flex-1 rounded-xl border border-input bg-background px-3.5 text-base placeholder:text-muted-foreground sm:text-sm`}
         />
         <Button type="submit" color="primary" variant="contained">
           {t('submit')}
@@ -167,15 +173,6 @@ export function MigrationAlternatives({ slug }: { slug: string }) {
   const candidates = primaryRoutes?.filter(route => !other || routes.has(route.product.id));
   return (
     <section className="flex flex-col gap-4 [overflow-wrap:anywhere]" aria-label={t('title')}>
-      {other ? (
-        <div>
-          <Button type="button" variant="shadow" color="secondary" onClick={() => setOther(undefined)}>
-            {t('remove', { name: other.name })}
-          </Button>
-        </div>
-      ) : (
-        <SourceSearch slug={slug} onSelect={setOther} />
-      )}
       {loading ? (
         <output>{t('loading')}</output>
       ) : error || !first || (other && !second) ? (
@@ -187,36 +184,66 @@ export function MigrationAlternatives({ slug }: { slug: string }) {
         </div>
       ) : (
         <>
-          <h2 className="text-lg font-bold" aria-live="polite">
-            {second ? t('common', { first: first.name, second: second.name }) : t('single', { name: first.name })}
-          </h2>
+          <SectionHeader
+            size="sm"
+            aria-live="polite"
+            title={second ? t('common', { first: first.name, second: second.name }) : t('single', { name: first.name })}
+          />
           {candidates?.length ? (
             candidates.map(route => {
               const match = routes.get(route.product.id);
               return (
                 <article
                   key={route.product.id}
-                  className="flex flex-col gap-4 rounded-2xl border border-border p-4 md:p-6"
+                  className="flex flex-col gap-4 rounded-card-lg border border-border bg-background p-4 md:p-5"
                 >
-                  <h3 className="text-xl font-bold">
-                    <Link
-                      className="hover:underline"
-                      href={`/${locale}/products/${encodeURIComponent(route.product.slug)}`}
-                    >
-                      {route.product.name}
-                    </Link>
-                  </h3>
+                  <div className="flex items-center gap-3">
+                    <LogoImage
+                      src={route.product.logoUrl}
+                      fallbackSrc="/images/default-product-icon.svg"
+                      fallbackLabel={route.product.name}
+                      alt=""
+                      aria-hidden
+                      width={40}
+                      height={40}
+                      className="size-10 shrink-0 rounded-xl border border-border object-cover"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="font-semibold text-foreground">
+                        <Link
+                          className={`${focusRingClassName} rounded-md hover:underline`}
+                          href={`/${locale}/products/${encodeURIComponent(route.product.slug)}`}
+                        >
+                          {route.product.name}
+                        </Link>
+                      </h3>
+                      <p className="text-sm text-muted-foreground">{route.product.summary}</p>
+                    </div>
+                  </div>
                   <div className={second ? 'grid gap-5 md:grid-cols-2' : ''}>
-                    <RouteDetails from={first.name} route={route} />
+                    <RouteDetails from={second ? first.name : undefined} route={route} />
                     {second && match && <RouteDetails from={second.name} route={match} />}
                   </div>
                 </article>
               );
             })
           ) : (
-            <output>{other ? t('none') : t('empty')}</output>
+            <EmptyState size="inline" title={other ? t('none') : t('empty')} />
           )}
         </>
+      )}
+      {other ? (
+        <div>
+          <Button type="button" variant="shadow" color="secondary" onClick={() => setOther(undefined)}>
+            {t('remove', { name: other.name })}
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-4 flex flex-col gap-3 border-t border-border pt-6">
+          <SectionHeader size="sm" title={t('pairTitle')} />
+          <p className="text-sm text-muted-foreground">{t('pairDescription')}</p>
+          <SourceSearch slug={slug} onSelect={setOther} />
+        </div>
       )}
     </section>
   );

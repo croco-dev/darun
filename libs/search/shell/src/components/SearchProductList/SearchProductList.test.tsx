@@ -162,7 +162,7 @@ describe('SearchProductList', () => {
     expect(useQuery).not.toHaveBeenCalled();
   });
 
-  it('renders popular queries and categories in empty search state', () => {
+  it('leads from an empty search to categories and popular services', () => {
     vi.mocked(useSearchProductList).mockReturnValue([]);
 
     act(() => {
@@ -174,7 +174,7 @@ describe('SearchProductList', () => {
     });
 
     expect(container.textContent).toContain('검색 결과가 없습니다');
-    expect(container.querySelector('[data-testid="search-empty-popular-queries"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/ko/categories"]')).not.toBeNull();
     expect(useQuery).toHaveBeenCalledWith(CompactCategoriesForSearchProductListDocument, {
       variables: { first: 4, locale: 'ko' },
     });
@@ -186,10 +186,7 @@ describe('SearchProductList', () => {
     expect(container.querySelector('[aria-label="추천 10"]')).not.toBeNull();
   });
 
-  it.each([
-    ['ko', '프로덕트헌트'],
-    ['en', 'Product Hunt'],
-  ])('records each empty search shortcut and passes product attribution in the %s link', (locale, queryText) => {
+  it.each(['ko', 'en'])('records each empty search shortcut and passes product attribution in the %s link', locale => {
     navigation.locale = locale;
     vi.mocked(useSearchProductList).mockReturnValue([]);
     act(() => {
@@ -201,7 +198,6 @@ describe('SearchProductList', () => {
     });
 
     const shortcuts = [
-      ['[data-testid="search-empty-popular-queries"] a', 'empty_search_stripe_clicked', { queryText }],
       [
         '[data-testid="search-empty-categories"] a',
         'category_chip_clicked',

@@ -1,4 +1,4 @@
-import { Breadcrumb, ChevronRight, ContentArea, focusRingClassName, PageHeading } from '@darun/ui';
+import { Breadcrumb, ChevronRight, ContentArea, focusRingClassName, PageHeading, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { getMissingGraphQLFields } from '@darun/utils-apollo-client/client';
 import { captureException } from '@sentry/nextjs';
@@ -66,7 +66,7 @@ export default async function RecentPage({ params }: Props) {
 
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: t('title') }]} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PageHeading size="sm" title={t('title')} />

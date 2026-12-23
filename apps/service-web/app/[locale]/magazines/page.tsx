@@ -9,6 +9,7 @@ import {
   focusRingClassName,
   formatCalendarDate,
   PageHeading,
+  pageFrameClassName,
 } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
@@ -187,7 +188,7 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
 
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <Breadcrumb
           locale={locale}
           items={[

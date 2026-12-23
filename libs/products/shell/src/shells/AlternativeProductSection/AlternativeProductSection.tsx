@@ -7,6 +7,7 @@ import { Suspense, useState } from 'react';
 import { ProductAlternativeList } from '../../components/ProductAlternativeList';
 import { useProductAlternativeList } from '../../components/ProductAlternativeList/useProductAlternativeList';
 import { MigrationAlternatives } from './MigrationAlternatives';
+import { useHasMigrationInfo } from './useHasMigrationInfo';
 
 type AlternativeProductSectionProps = {
   slug: string;
@@ -21,28 +22,32 @@ export const AlternativeProductSection = ({
 }: AlternativeProductSectionProps) => {
   const t = useTranslations('Alternative');
   const [showMigration, setShowMigration] = useState(migrationView);
+  // A shared link to the data-transfer view keeps both views even when the service has no verified details.
+  const showViewSwitch = useHasMigrationInfo(slug) || migrationView;
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant={showMigration ? 'shadow' : 'contained'}
-          color={showMigration ? 'secondary' : 'primary'}
-          aria-pressed={!showMigration}
-          onClick={() => setShowMigration(false)}
-        >
-          {t('section.title')}
-        </Button>
-        <Button
-          type="button"
-          variant={showMigration ? 'contained' : 'shadow'}
-          color={showMigration ? 'primary' : 'secondary'}
-          aria-pressed={showMigration}
-          onClick={() => setShowMigration(true)}
-        >
-          {t('migration.title')}
-        </Button>
-      </div>
+      {showViewSwitch && (
+        <div role="group" aria-label={t('view')} className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant={showMigration ? 'shadow' : 'contained'}
+            color={showMigration ? 'secondary' : 'primary'}
+            aria-pressed={!showMigration}
+            onClick={() => setShowMigration(false)}
+          >
+            {t('section.title')}
+          </Button>
+          <Button
+            type="button"
+            variant={showMigration ? 'contained' : 'shadow'}
+            color={showMigration ? 'primary' : 'secondary'}
+            aria-pressed={showMigration}
+            onClick={() => setShowMigration(true)}
+          >
+            {t('migration.title')}
+          </Button>
+        </div>
+      )}
       {showMigration ? (
         <MigrationAlternatives key={slug} slug={slug} />
       ) : (

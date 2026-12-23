@@ -24,7 +24,7 @@ export const CompareWithLink = ({ currentSlug, target }: CompareWithLinkProps) =
       size="md"
       data-testid="compare-with-link"
       aria-label={t('compareWithLabel', { name: target.name })}
-      className="relative z-10 h-10 gap-1.5 whitespace-nowrap sm:h-11"
+      className="relative z-10 h-10 gap-1.5 whitespace-nowrap"
       onClick={() =>
         track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
           // Same meaning as the related-card CompareButton: productSlug is the alternative whose card was clicked.

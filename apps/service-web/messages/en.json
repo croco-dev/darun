@@ -123,7 +123,8 @@
     "empty": "There are no public examples of this type right now.",
     "failed": "Could not load the work examples.",
     "retry": "Try again",
-    "retrying": "Trying again…"
+    "retrying": "Trying again…",
+    "browseServices": "Browse services"
   },
   "FileFormats": {
     "title": "Find services by file format",
@@ -194,12 +195,12 @@
     "page": {
       "title": "Browse services",
       "resultTitle": "‘{query}’ search results",
-      "popularQueriesTitle": "Search examples",
       "categoriesTitle": "Categories",
       "trendingTitle": "Trending services",
       "trendingEmpty": "No trending services found",
       "categoriesEmpty": "No categories yet. Search by service name in the box above.",
-      "categoriesLabel": "Browse by category"
+      "categoriesLabel": "Browse by category",
+      "categoriesMore": "View all"
     },
     "list": {
       "resultCount": "{count, plural, one {# service found} other {# services found}}",
@@ -217,8 +218,7 @@
       },
       "empty": {
         "title": "No search results found.",
-        "description": "Try the service’s other name or its official address, or browse the categories below.",
-        "popularQueries": "Search examples",
+        "description": "Try its English name, or look it up by its official website address.",
         "categories": "Categories",
         "categoriesError": "Could not load categories.",
         "categoriesEmpty": "No categories available.",
@@ -228,7 +228,8 @@
         "loading": "Loading…",
         "trendingError": "Could not load trending services.",
         "trendingEmpty": "No trending services found.",
-        "retry": "Try again"
+        "retry": "Try again",
+        "categoriesMore": "View all"
       }
     }
   },
@@ -268,9 +269,9 @@
       "otherProducts": "Other services from this company",
       "field": {
         "name": "Name",
-        "status": "Status",
         "address": "Address",
-        "foundedAt": "Founded"
+        "foundedAt": "Founded",
+        "type": "Company type"
       }
     },
     "productItem": {
@@ -325,9 +326,10 @@
     "more": {
       "pageTitle": "Alternatives to {name}"
     },
+    "view": "Alternatives view",
     "migration": {
       "title": "Alternatives you can move your data to",
-      "search": "Search for another service you use",
+      "search": "Service name",
       "submit": "Search",
       "remove": "Remove {name}",
       "single": "Where to move from {name}",
@@ -342,7 +344,11 @@
       "importFormat": "Import",
       "omissions": "Data left out",
       "source": "Official documentation",
-      "checked": "Checked {date}"
+      "checked": "Checked {date}",
+      "searchLabel": "Search for another service to replace",
+      "pairTitle": "Replacing another service too?",
+      "pairDescription": "Pick it to see only the alternatives that can replace both.",
+      "noRoute": "No verified data transfer details yet."
     },
     "list": {
       "reason": "Why we picked it",
@@ -374,7 +380,8 @@
     "latest": "Latest releases",
     "source": "Official announcement",
     "empty": "No confirmed feature releases yet.",
-    "error": "Could not load feature releases. Please try again later."
+    "error": "Could not load feature releases. Please try again later.",
+    "browseRecent": "See recently added services"
   },
   "recentArchive": {
     "weekOf": "Week of {date}",
@@ -593,9 +600,10 @@
   },
   "categoryDirectory": {
     "title": "All categories",
-    "search": "Find a category by its Korean or English name",
+    "search": "Category name",
     "empty": "No categories with public services yet.",
-    "noMatch": "No categories match your search."
+    "noMatch": "No categories match your search.",
+    "searchLabel": "Search categories"
   },
   "category": {
     "tagEmpty": "No services with this tag yet",
@@ -609,7 +617,8 @@
     "loadMore": "Load more services",
     "newlyPublished": "Newly published",
     "shown": "{count, plural, one {# tool shown} other {# tools shown}}",
-    "loadMoreFailed": "Could not load more tools. Please try again."
+    "loadMoreFailed": "Could not load more tools. Please try again.",
+    "allCategories": "All categories"
   },
   "ResumeDiscovery": {
     "history": {

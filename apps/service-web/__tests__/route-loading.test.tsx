@@ -13,10 +13,10 @@ vi.mock('@darun/ui-layout', () => ({
 }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(search.value) }));
 
+import HomeLoading from '../app/[locale]/(home)/loading';
 import ActionsLoading from '../app/[locale]/actions/loading';
 import CategoriesLoading from '../app/[locale]/categories/loading';
 import FeatureDiscoveryLoading from '../app/[locale]/feature-discovery/loading';
-import HomeLoading from '../app/[locale]/loading';
 import RecentLoading from '../app/[locale]/recent/loading';
 import SearchLoading from '../app/[locale]/search/loading';
 import TagLoading from '../app/[locale]/tags/[id]/loading';
@@ -46,7 +46,7 @@ describe('route loading screens', () => {
     expect(main.getAttribute('aria-busy')).toBe('true');
     expect(main.getAttribute('aria-label')).toBe('페이지를 불러오는 중입니다');
     expect(main.querySelector('nav[aria-hidden="true"]')).not.toBeNull();
-    expect(main.querySelector('section')?.className).toContain('py-8 sm:py-12');
+    expect(main.querySelector('section')?.className).toContain('pt-5 pb-12 sm:pt-6 sm:pb-16');
     expect(view.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe('with-header-search');
   });
 

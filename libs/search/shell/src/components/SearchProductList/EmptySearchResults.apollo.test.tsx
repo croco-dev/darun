@@ -216,7 +216,7 @@ describe('정상 0건 검색의 보조 조회 복구', () => {
 
   function expectStaticResults() {
     expect(container.textContent).toContain('list.empty.noResults');
-    expect(container.querySelector('[data-testid="search-empty-popular-queries"] a')).not.toBeNull();
+    expect(container.querySelector('a[href$="/categories"]')).not.toBeNull();
     expect(container.textContent).not.toContain('route failure');
   }
 

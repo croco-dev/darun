@@ -1,4 +1,13 @@
-import { Breadcrumb, cn, ContentArea, EmptyState, focusRingClassName, PageHeading, SectionHeader } from '@darun/ui';
+import {
+  Breadcrumb,
+  cn,
+  ContentArea,
+  EmptyState,
+  focusRingClassName,
+  PageHeading,
+  SectionHeader,
+  pageFrameClassName,
+} from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
@@ -130,7 +139,7 @@ export default async function HomeGoalPage({ params }: Props) {
 
   return (
     <Layout>
-      <ContentArea as="main" className="flex flex-col gap-8 py-8 sm:py-12">
+      <ContentArea as="main" className={pageFrameClassName}>
         <div className="flex flex-col gap-6">
           <Breadcrumb locale={locale} items={[{ label: common('home'), href: `/${locale}` }, { label: title }]} />
           <PageHeading size="sm" title={title} subtitle={t('intro')} />

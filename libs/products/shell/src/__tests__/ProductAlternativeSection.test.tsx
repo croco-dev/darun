@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { ProductAlternativeSection } from '../shells/ProductAlternativeSection/ProductAlternativeSection';
 
-const state = vi.hoisted(() => ({ count: 0 }));
+const state = vi.hoisted(() => ({ count: 0, hasMigrationInfo: false }));
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
@@ -33,6 +33,9 @@ vi.mock('@apollo/client/react', () => ({
     refetch: vi.fn(),
   }),
 }));
+vi.mock('../shells/AlternativeProductSection/useHasMigrationInfo', () => ({
+  useHasMigrationInfo: () => state.hasMigrationInfo,
+}));
 vi.mock('../components', () => ({
   AlternativeProductList: {
     ViewComponent: ({ alternatives }: { alternatives: { product: { id: string; slug: string } }[] }) => (
@@ -50,10 +53,12 @@ function render(count: number) {
   return new DOMParser().parseFromString(renderToStaticMarkup(<ProductAlternativeSection slug="base" />), 'text/html');
 }
 
-it.each([0, 2, 5])('offers migration routes from a product with %i alternatives', count => {
-  expect(render(count).querySelector('a[href="/ko/products/base/alternatives?view=migration"]')?.textContent).toBe(
-    'migration.title'
-  );
+it.each([0, 2, 5])('offers migration routes from a product with %i alternatives only when details exist', count => {
+  const selector = 'a[href="/ko/products/base/alternatives?view=migration"]';
+  state.hasMigrationInfo = true;
+  expect(render(count).querySelector(selector)?.textContent).toBe('migration.title');
+  state.hasMigrationInfo = false;
+  expect(render(count).querySelector(selector)).toBeNull();
 });
 
 it('shows the first three alternatives and links to the full list only when more exist', () => {

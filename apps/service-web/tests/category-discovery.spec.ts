@@ -60,7 +60,7 @@ test('finds a later category from the Korean home directory link', async ({ page
   await expect(more).toBeVisible();
   await more.press('Enter');
   await expect(page).toHaveURL('/ko/categories');
-  const search = page.getByRole('searchbox', { name: '한국어 또는 영어 카테고리 이름으로 찾기' });
+  const search = page.getByRole('searchbox', { name: '카테고리 검색' });
   // The breadcrumb is also a list; count only the directory entries.
   const entries = page.getByRole('main').locator('ul').getByRole('listitem');
   await expect(entries).toHaveCount(10);
