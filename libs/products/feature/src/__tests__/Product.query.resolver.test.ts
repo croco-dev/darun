@@ -86,6 +86,7 @@ type ResolverOverrides = Partial<{
   productRepository: ProductRepository;
   categoryRepository: CategoryRepository;
   getProductFeaturesUseCase: GetProductFeatures;
+  searchProductUseCase: SearchProduct;
   getPublishedProductUseCase: GetPublishedProduct;
   getAlternativeProductsUseCase: GetAlternativeProducts;
   translationService: TranslationService;
@@ -109,6 +110,7 @@ const createProductRepository = (overrides: Partial<ProductRepository> = {}): Pr
   findTopNSortByPublishedAtDesc: vi.fn<ProductRepository['findTopNSortByPublishedAtDesc']>().mockResolvedValue([]),
   findRecentPublishedPage: vi.fn(),
   findPublishedByIds: vi.fn<ProductRepository['findPublishedByIds']>().mockResolvedValue([]),
+  findPublishedByName: vi.fn<ProductRepository['findPublishedByName']>().mockResolvedValue([]),
   findPublishedOneById: vi.fn<ProductRepository['findPublishedOneById']>().mockResolvedValue(null),
   findOneBySlug: vi.fn<ProductRepository['findOneBySlug']>().mockResolvedValue(null),
   findOneById: vi.fn<ProductRepository['findOneById']>().mockResolvedValue(null),
@@ -299,9 +301,10 @@ const createProductQueryResolver = (overrides: ResolverOverrides = {}) => {
     new GetProductsCount(productRepository),
     overrides.getProductFeaturesUseCase ?? new GetProductFeatures(createProductFeatureRepository()),
     new GetCompany(createCompanyRepository()),
-    new SearchProduct(createSearchableProductRepository(), voteRepository, {
-      readActive: async () => ({ revision: 1, terms: [] }),
-    }),
+    overrides.searchProductUseCase ??
+      new SearchProduct(createSearchableProductRepository(), voteRepository, {
+        readActive: async () => ({ revision: 1, terms: [] }),
+      }),
     overrides.getAlternativeProductsUseCase ??
       new GetAlternativeProducts(createAlternativeProductRepository(), productRepository),
     overrides.getVoteCountUseCase ?? new GetVoteCount(voteRepository),
@@ -399,6 +402,72 @@ describe('ProductQueryResolver', () => {
       productSlug: 'fixture-app',
     });
   });
+
+  describe('search by registered name', () => {
+    const figma = new DomainProduct({
+      id: 'figma',
+      name: 'Figma',
+      slug: 'figma',
+      summary: '',
+      logoUrl: '',
+      publishedAt: new Date('2026-01-01'),
+    });
+    const searchProductUseCase = (hits: { id: string }[]) =>
+      ({ execute: vi.fn().mockResolvedValue(hits) }) as unknown as SearchProduct;
+    const warn = () => vi.spyOn(console, 'warn').mockImplementation(() => {});
+    afterEach(() => vi.restoreAllMocks());
+
+    it('finds a registered service by name when the search index has no hits', async () => {
+      const logged = warn();
+      const repository = createProductRepository({ findPublishedByName: vi.fn().mockResolvedValue([figma]) });
+      const resolver = createProductQueryResolver({
+        productRepository: repository,
+        searchProductUseCase: searchProductUseCase([]),
+      });
+
+      expect((await resolver.searchProducts('  figma ', 'ko')).map(product => product.slug)).toEqual(['figma']);
+      expect(mockedMethods(repository).findPublishedByName).toHaveBeenCalledExactlyOnceWith(
+        'figma',
+        expect.any(Number)
+      );
+      const [result] = await resolver.productSearchResults('figma', 'ko');
+      expect(result).toMatchObject({ product: { slug: 'figma' }, match: null });
+      // Search terms can contain personal text, so only the count is logged.
+      expect(JSON.stringify(logged.mock.calls)).not.toContain('figma');
+    });
+
+    it('leaves indexed results and blank searches to the search index', async () => {
+      const repository = createProductRepository({ findPublishedByIds: vi.fn().mockResolvedValue([figma]) });
+      const indexed = createProductQueryResolver({
+        productRepository: repository,
+        searchProductUseCase: searchProductUseCase([{ id: 'figma' }]),
+      });
+      expect(await indexed.searchProducts('design', 'ko')).toHaveLength(1);
+
+      const blankRepository = createProductRepository();
+      const blank = createProductQueryResolver({
+        productRepository: blankRepository,
+        searchProductUseCase: searchProductUseCase([]),
+      });
+      expect(await blank.searchProducts('   ', 'ko')).toEqual([]);
+      expect(mockedMethods(repository).findPublishedByName).not.toHaveBeenCalled();
+      expect(mockedMethods(blankRepository).findPublishedByName).not.toHaveBeenCalled();
+    });
+
+    it('suggests visual apps by name when the search index has no hits', async () => {
+      const repository = createProductRepository({
+        findVisualApps: vi.fn().mockResolvedValue({ products: [figma], total: 1 }),
+      });
+      const resolver = createProductQueryResolver({
+        productRepository: repository,
+        searchProductUseCase: searchProductUseCase([]),
+      });
+      const suggestions = await resolver.visualAppSuggestions('figma', 5);
+      expect(suggestions.map(app => app.slug)).toEqual(['figma']);
+      expect(mockedMethods(repository).findVisualApps).toHaveBeenCalledExactlyOnceWith({ limit: 5, query: 'figma' });
+    });
+  });
+
   describe('features', () => {
     const features = [
       new DomainProductFeature({ id: 'f1', name: '이름 1', summary: '요약 1', emoji: '🚀', productId: 'p1' }),

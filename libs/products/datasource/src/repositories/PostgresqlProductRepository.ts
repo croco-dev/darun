@@ -491,6 +491,30 @@ export class PostgresqlProductRepository implements ProductRepository {
       .then(rows => (rows[0] ? productFromRow(rows[0]) : null));
   }
 
+  async findPublishedByName(query: string, limit: number): Promise<Product[]> {
+    const pattern = containsPattern(query);
+    const prefix = pattern.slice(1);
+    const previousName = sql`exists (
+      select 1 from json_array_elements_text(${products.previousNames}) as previous(name)
+      where previous.name ilike ${pattern}
+    )`;
+    return this.db
+      .select()
+      .from(products)
+      .where(and(publicProduct, or(ilike(products.name, pattern), ilike(products.slug, pattern), previousName)))
+      .orderBy(
+        sql`case
+          when lower(${products.name}) = lower(${query}) then 0
+          when ${products.name} ilike ${prefix} or ${products.slug} ilike ${prefix} then 1
+          else 2
+        end`,
+        asc(products.name),
+        asc(products.id)
+      )
+      .limit(limit)
+      .then(rows => rows.map(productFromRow));
+  }
+
   async findPublishedOneById(id: string): Promise<Product | null> {
     return this.findPublishedByIds([id]).then(results => results[0] ?? null);
   }

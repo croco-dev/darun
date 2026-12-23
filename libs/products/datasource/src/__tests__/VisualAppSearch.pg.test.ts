@@ -17,7 +17,7 @@ const fixtures = [
   { id: '526-b', name: 'Calendar Desktop', slug: 'calendar-desktop' },
   { id: '526-c', name: '일정 공유', slug: 'shared-calendar' },
   { id: '526-d', name: '미발행', slug: 'calendar-draft', publishedAt: null },
-  { id: '526-e', name: '화면 없음', slug: 'calendar-no-screen' },
+  { id: '526-e', name: '화면 없음', slug: 'calendar-no-screen', previousNames: ['옛날 캘린더'] },
   { id: '526-f', name: '특수문자', slug: 'literal%_\\tool' },
   { id: '526-g', name: '와일드카드 대조', slug: 'literalXYtool' },
   { id: '526-h', name: 'name%_\\literal', slug: 'name-literal' },
@@ -96,6 +96,23 @@ suite('Visual 앱 이름·slug 검색 (격리 PostgreSQL 필요)', () => {
     const result = await repo.findVisualApps({ query, limit: 24 });
     expect(result.products.map(product => product.id)).toEqual(['526-h', '526-f']);
     expect(result.total).toBe(2);
+  });
+
+  it('공개 서비스를 이름·slug·이전 이름으로 찾고 정확한 이름과 앞부분 일치를 먼저 둔다', async () => {
+    const slugs = async (query: string, limit = 24) =>
+      (await repo.findPublishedByName(query, limit)).map(product => product.slug);
+    expect(await slugs('calendar')).toEqual([
+      'calendar-desktop',
+      'calendar-tool',
+      'calendar-no-screen',
+      'shared-calendar',
+    ]);
+    expect(await slugs('일정 공유')).toEqual(['shared-calendar']);
+    expect(await slugs('캘린더')).toEqual(['calendar-no-screen']);
+    expect(await slugs('미발행')).toEqual([]);
+    expect(await slugs('calendar', 1)).toHaveLength(1);
+    expect(await slugs('%_\\')).toEqual(expect.arrayContaining(['literal%_\\tool', 'name-literal']));
+    expect(await slugs('%_\\')).toHaveLength(2);
   });
 
   it('공개·화면 존재 조건과 내림차순 페이지 경계를 목록·전체 건수에 유지한다', async () => {
