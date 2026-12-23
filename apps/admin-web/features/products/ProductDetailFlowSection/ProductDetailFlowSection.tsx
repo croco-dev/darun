@@ -111,7 +111,7 @@ function ProductFlowList({ slug }: ProductDetailFlowSectionProps) {
       />
       <AdminSectionBody>
         {loading ? (
-          <AdminLoadingState />
+          <AdminLoadingState size="sm" />
         ) : error ? (
           <AdminErrorState
             error={error}

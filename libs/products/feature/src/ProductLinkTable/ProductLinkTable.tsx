@@ -152,7 +152,7 @@ function ProductLinkRows({
   | 'requests'
 >) {
   if (loading) {
-    return <AdminLoadingState />;
+    return <AdminLoadingState size="sm" className="px-5" />;
   }
 
   if (error) {
