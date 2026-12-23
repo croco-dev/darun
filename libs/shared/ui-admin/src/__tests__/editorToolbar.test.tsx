@@ -131,11 +131,11 @@ it('updates pressed buttons when the caret moves between existing formats', () =
     editor.commands.setTextSelection(20);
   });
   expectPressed('H2', false);
-  expectPressed('• List', true);
+  expectPressed('글머리 목록', true);
   act(() => {
     editor.commands.setTextSelection(28);
   });
-  expectPressed('• List', false);
+  expectPressed('글머리 목록', false);
   expectPressed('B', true);
   act(() => {
     editor.commands.setTextSelection(2);

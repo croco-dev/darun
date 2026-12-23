@@ -95,7 +95,7 @@ export function ProductWorkExamples({ productId }: { productId: string }) {
             disabled={loading || !examples || !!error}
             onClick={() => openEditor(null)}
           >
-            새 예시 등록
+            예시 추가
           </Button>
         }
       />
@@ -148,7 +148,7 @@ export function ProductWorkExamples({ productId }: { productId: string }) {
             ))}
           </ul>
         ) : (
-          <AdminEmptyState title="아직 등록된 작업 예시가 없습니다." />
+          <AdminEmptyState title="등록된 작업 예시가 없습니다." />
         )}
       </AdminSectionBody>
       {editor !== undefined && (

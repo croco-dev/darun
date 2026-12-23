@@ -184,7 +184,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), {
         target: { value: 'https://api.openai.com/v1' },
       });
-      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
       const dialog = screen.getByRole('dialog', { name: '등록된 키를 지우고 저장할까요?' });
       expect(dialog.textContent).toContain('API 키 sk-or-****abcd');
@@ -193,7 +193,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       fireEvent.click(screen.getByRole('button', { name: '취소' }));
       expect(saved).toHaveLength(0);
 
-      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
       fireEvent.click(screen.getByRole('button', { name: '키 지우고 저장' }));
       await waitFor(() => expect(saved).toHaveLength(1));
       expect(saved[0]).toMatchObject({ endpoint: 'https://api.openai.com/v1' });
@@ -205,7 +205,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       const { client, saved } = renderLlmSetting();
       await screen.findByLabelText('Brave Search 키');
       fireEvent.click(screen.getAllByRole('button', { name: '등록된 키 삭제' })[1]!);
-      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
       const dialog = screen.getByRole('dialog', { name: '등록된 키를 지우고 저장할까요?' });
       expect(dialog.textContent).toContain('Brave Search 키 BSA****wxyz');
@@ -223,7 +223,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       async endpoint => {
         const { client, saved } = renderLlmSetting();
         fireEvent.change(await screen.findByLabelText('API 엔드포인트 URL'), { target: { value: endpoint } });
-        fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+        fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
         expect(screen.queryByRole('dialog')).toBeNull();
         await waitFor(() => expect(saved).toHaveLength(1));
@@ -250,7 +250,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
 
       fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
       expect(blocksLeaving()).toBe(true);
-      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
       await waitFor(() => expect(saved).toHaveLength(1));
       await waitFor(() => expect(blocksLeaving()).toBe(false));
       client.stop();
@@ -278,13 +278,13 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
       );
       const endpoint = await screen.findByLabelText('API 엔드포인트 URL');
       fireEvent.change(endpoint, { target: { value: 'ftp://openrouter.ai/api/v1' } });
-      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
       expect(endpoint.getAttribute('aria-invalid')).toBe('true');
       expect(screen.getByRole('alert').textContent).toBe('API 엔드포인트는 http:// 또는 https:// 로 시작해야 합니다.');
 
       fireEvent.change(endpoint, { target: { value: 'https://openrouter.ai/api/v1' } });
       fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
-      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
       await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('설정 저장 거부'));
       expect(endpoint.getAttribute('aria-invalid')).not.toBe('true');
       failing.stop();
@@ -296,7 +296,7 @@ describe('되돌릴 수 없는 관리자 편집의 확인', () => {
         target: { value: 'https://api.openai.com/v1' },
       });
       fireEvent.change(screen.getByLabelText('API 키'), { target: { value: 'sk-new' } });
-      fireEvent.click(screen.getByRole('button', { name: '설정 저장' }));
+      fireEvent.click(screen.getByRole('button', { name: '저장' }));
 
       expect(screen.queryByRole('dialog')).toBeNull();
       await waitFor(() => expect(saved).toHaveLength(1));

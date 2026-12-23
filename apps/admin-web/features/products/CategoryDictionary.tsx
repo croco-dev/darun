@@ -203,7 +203,10 @@ export function CategoryDictionary() {
           </AdminSectionBody>
         ) : !entries.length ? (
           <AdminSectionBody>
-            <AdminEmptyState title="등록된 카테고리가 없습니다." />
+            <AdminEmptyState
+              title="등록된 카테고리가 없습니다."
+              description="카테고리를 추가하면 서비스를 분류하고 둘러보기 화면에 보일 수 있습니다."
+            />
           </AdminSectionBody>
         ) : (
           <ul aria-label="카테고리 목록" className="divide-y divide-border">

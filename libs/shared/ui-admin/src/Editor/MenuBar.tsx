@@ -293,17 +293,17 @@ export function MenuBar({
       active: activeFormats.heading3,
     },
     {
-      label: '❝ Quote',
+      label: '인용',
       action: () => editor.chain().focus().toggleBlockquote().run(),
       active: activeFormats.blockquote,
     },
     {
-      label: '• List',
+      label: '글머리 목록',
       action: () => editor.chain().focus().toggleBulletList().run(),
       active: activeFormats.bulletList,
     },
     {
-      label: '1. List',
+      label: '번호 목록',
       action: () => editor.chain().focus().toggleOrderedList().run(),
       active: activeFormats.orderedList,
     },
