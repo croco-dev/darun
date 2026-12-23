@@ -17,6 +17,7 @@ import {
 } from '@darun/provider-graphql';
 import { Button, ChevronRight, Plus } from '@darun/ui';
 import {
+  AdminActions,
   AdminConfirmDialog,
   AdminEmptyState,
   AdminErrorState,
@@ -421,7 +422,7 @@ export function SearchSynonymDictionary() {
                   }}
                 />
               </AdminField>
-              <div className="flex flex-wrap items-center gap-2">
+              <AdminActions>
                 <Button
                   type="button"
                   variant="contained"
@@ -434,7 +435,7 @@ export function SearchSynonymDictionary() {
                 <Button type="submit" variant="contained" color="primary" disabled={locked || !draft.text.trim()}>
                   {draft.group ? '저장' : '추가'}
                 </Button>
-              </div>
+              </AdminActions>
             </form>
           )}
 
