@@ -218,7 +218,7 @@
       },
       "empty": {
         "title": "No search results found.",
-        "description": "Try its English name.",
+        "description": "Search by the service’s English name or browse a category below.",
         "descriptionLatin": "Check the spelling or browse a category below.",
         "openCategory": "Browse {name}",
         "categories": "Categories",
@@ -578,6 +578,8 @@
       "recommend": "Good fit if",
       "regret": "Watch out for",
       "empty": "Nothing listed",
+      "noFeatures": "No features listed",
+      "noOwnFeatures": "No unique features listed",
       "available": "Available",
       "unconfirmedFeature": "Unconfirmed",
       "expand": "Show more",

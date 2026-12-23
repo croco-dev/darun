@@ -3,7 +3,7 @@
 import { gql } from '@apollo/client';
 import { useQuery } from '@apollo/client/react';
 import { FlowMatchesDocument, MagazineMatchesDocument } from '@darun/provider-graphql';
-import { SectionHeader, Skeleton } from '@darun/ui';
+import { SectionHeader } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { magazineArticlePath } from '@darun/utils-router/paths';
 import { useLocale } from 'next-intl';
@@ -50,13 +50,12 @@ function Matches({
   retry: () => void;
   items: { href: string; label: string }[];
 }) {
-  if (!loading && !error && !items.length) return null;
+  // A placeholder that disappears when nothing matches would pull the services below it up.
+  if (loading || (!error && !items.length)) return null;
   return (
-    <section className="min-w-0 flex-1 space-y-2" aria-label={title} aria-busy={loading}>
+    <section className="min-w-0 flex-1 space-y-2" aria-label={title}>
       <SectionHeader size="sm" title={title} />
-      {loading ? (
-        <Skeleton className="h-12 w-full" />
-      ) : error ? (
+      {error ? (
         <SearchResultFailure retry={retry} />
       ) : (
         <ul className="divide-y divide-border rounded-card border border-border">

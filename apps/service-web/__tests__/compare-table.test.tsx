@@ -171,7 +171,7 @@ it('compares registered features without a criterion and offers each column its 
 
   expect(rowHeaders(markup)).toContain('기능');
   expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
-  expect(markup).toMatch(/data-testid="compare-row-registered-features-2"[^>]*><span[^>]*>등록된 정보 없음<\/span>/);
+  expect(markup).toMatch(/data-testid="compare-row-registered-features-2"[^>]*><span[^>]*>등록된 기능 없음<\/span>/);
 
   expect(markup).toMatch(/<a[^>]*href="https:\/\/studio\.example"[^>]*>공식 사이트/);
   // A documentation link is not presented as the official site.
@@ -292,7 +292,7 @@ it('starts with who each service suits and says when nothing is written for one 
       await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
     );
 
-    expect(rowHeaders(markup).slice(0, 3)).toEqual(['추천한다면', '아쉽다면', '기능']);
+    expect(rowHeaders(markup).slice(0, 3)).toEqual(['어울리는 경우', '아쉬운 점', '기능']);
     expect(markup).toMatch(/data-testid="compare-row-recommend-1"[^>]*><ul[^>]*><li>Plans in one place<\/li><\/ul>/);
     expect(markup).toMatch(/data-testid="compare-row-regret-1"[^>]*><ul[^>]*><li>Takes time to learn<\/li><\/ul>/);
     expect(markup).toMatch(/data-testid="compare-row-recommend-2"[^>]*><span[^>]*>등록된 정보 없음</);

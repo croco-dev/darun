@@ -397,8 +397,9 @@ export default async function ComparePage({ params }: Props) {
                     same: t('table.sameFeatures'),
                     shared: (name: string) => t('table.sharedFeature', { name }),
                     available: t('table.available'),
+                    noFeatures: t('table.noFeatures'),
+                    noOwnFeatures: t('table.noOwnFeatures'),
                   }}
-                  emptyLabel={t('table.empty')}
                   columnIds={columnIds}
                 />
               </Suspense>
@@ -647,13 +648,19 @@ function RegisteredFeatureRows({
   pending,
   shownFeatureIds,
   labels,
-  emptyLabel,
   columnIds,
 }: Readonly<{
   pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
   shownFeatureIds: ReadonlySet<string>;
-  labels: { unpaired: string; oneSide: string; same: string; available: string; shared: (name: string) => string };
-  emptyLabel: string;
+  labels: {
+    unpaired: string;
+    oneSide: string;
+    same: string;
+    available: string;
+    noFeatures: string;
+    noOwnFeatures: string;
+    shared: (name: string) => string;
+  };
   columnIds: readonly [string, string];
 }>) {
   const [first, second] = use(pending);
@@ -677,7 +684,7 @@ function RegisteredFeatureRows({
           field="registered-features"
           label={shared.length > 0 ? labels.oneSide : labels.unpaired}
           columnIds={columnIds}
-          emptyLabel={emptyLabel}
+          emptyLabel={shared.length > 0 ? labels.noOwnFeatures : labels.noFeatures}
           values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
         />
       )}
