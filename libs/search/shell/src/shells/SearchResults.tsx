@@ -50,7 +50,6 @@ function Matches({
   retry: () => void;
   items: { href: string; label: string }[];
 }) {
-  // A placeholder that disappears when nothing matches would pull the services below it up.
   if (loading || (!error && !items.length)) return null;
   return (
     <section className="min-w-0 flex-1 space-y-2" aria-label={title}>
@@ -124,6 +123,10 @@ export function SearchResults({ query }: { query: string }) {
   if (/^https?:\/\//i.test(query)) return <OfficialUrlSearch key={query} initialUrl={query} />;
   return (
     <>
+      <section className="space-y-4">
+        <SectionHeader size="sm" title={ko ? '서비스' : 'Services'} />
+        <SearchProductResult query={query} />
+      </section>
       {query.length > 100 ? (
         <p role="status" className="text-sm text-muted-foreground">
           {ko
@@ -133,10 +136,6 @@ export function SearchResults({ query }: { query: string }) {
       ) : (
         <ContentResults query={query} />
       )}
-      <section className="space-y-4">
-        <SectionHeader size="sm" title={ko ? '서비스' : 'Services'} />
-        <SearchProductResult query={query} />
-      </section>
     </>
   );
 }
