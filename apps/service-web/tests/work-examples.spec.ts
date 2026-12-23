@@ -45,7 +45,7 @@ test('홈에서 로드맵 두 편을 열고 각 제작 도구와 공식 템플�
   await expect(github.getByRole('link', { name: /공식 템플릿/ })).toHaveCount(0);
   await expect(trello.getByRole('link', { name: /공식 템플릿/ })).toHaveAttribute('href', trelloTemplate);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: info.outputPath('work-examples-ko-mobile.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('work-examples-ko-mobile.png'), fullPage: true, caret: 'initial' });
 
   await github.getByRole('link', { name: /예시 열기/ }).press('Enter');
   await expect(page).toHaveURL(githubRoadmap);
@@ -78,7 +78,7 @@ test('영어 화면에서 작업 유형을 바꾸면 선택한 유형의 예시�
   await expect(guide.getByRole('link', { name: /Open example/ })).toHaveAttribute('href', contributionGuide);
   await expect(guide.getByRole('link', { name: 'View tool · GitHub' })).toHaveAttribute('href', '/en/products/github');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-  await page.screenshot({ path: info.outputPath('work-examples-en-desktop.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('work-examples-en-desktop.png'), fullPage: true, caret: 'initial' });
   expect(errors).toEqual([]);
 });
 
@@ -106,14 +106,14 @@ test('도구가 비공개로 바뀌면 관련 링크를 제거하고 확인 실�
     await page.reload();
     const empty = page.getByText('There are no public examples of this type right now.');
     await expect(empty).toBeVisible();
-    await page.screenshot({ path: info.outputPath('work-examples-en-empty.png'), fullPage: true });
+    await page.screenshot({ path: info.outputPath('work-examples-en-empty.png'), fullPage: true, caret: 'initial' });
 
     await scenario('work-examples-unavailable');
     await page.reload();
     await expect(failure).toBeVisible();
     await expect(empty).toHaveCount(0);
     await expect(otherTitle).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath('work-examples-en-retry.png'), fullPage: true });
+    await page.screenshot({ path: info.outputPath('work-examples-en-retry.png'), fullPage: true, caret: 'initial' });
 
     await scenario('count-positive');
     await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);

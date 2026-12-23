@@ -57,7 +57,7 @@ test('한국어 모바일 홈에서 목적을 고르고 서비스·매거진·Vi
   await expect(visual).toContainText('처음 보는 팀원이 원하는 문서를 찾는 흐름을 살펴보세요.');
   await expect(visual.getByRole('link', { name: '팀 위키 첫 화면 모음' })).toHaveAttribute('href', visualGuideUrl);
   await expectNoOverflow(page);
-  await page.screenshot({ path: info.outputPath('home-goals-ko-mobile.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('home-goals-ko-mobile.png'), fullPage: true, caret: 'initial' });
 
   await service.tap();
   await expect(page).toHaveURL('/ko/products/figma-e2e');
@@ -88,7 +88,7 @@ test.describe('영어 데스크톱', () => {
       'There are no recommendations of this type right now.'
     );
     await expectNoOverflow(page);
-    await page.screenshot({ path: info.outputPath('home-goals-en-desktop.png'), fullPage: true });
+    await page.screenshot({ path: info.outputPath('home-goals-en-desktop.png'), fullPage: true, caret: 'initial' });
 
     await navigation.getByRole('link', { name: 'Organize customer support' }).press('Enter');
     await expect(page).toHaveURL('/en/goals/customer-support');
@@ -138,13 +138,13 @@ test.describe('영어 데스크톱', () => {
       await page.reload();
       await expect(empty).toBeVisible();
       await expect(visual).toHaveCount(0);
-      await page.screenshot({ path: info.outputPath('home-goals-en-empty.png'), fullPage: true });
+      await page.screenshot({ path: info.outputPath('home-goals-en-empty.png'), fullPage: true, caret: 'initial' });
 
       await setScenario(request, 'goals-unavailable');
       await page.reload();
       await expect(failure).toBeVisible();
       await expect(empty).toHaveCount(0);
-      await page.screenshot({ path: info.outputPath('home-goals-en-retry.png'), fullPage: true });
+      await page.screenshot({ path: info.outputPath('home-goals-en-retry.png'), fullPage: true, caret: 'initial' });
 
       await setScenario(request, 'count-positive');
       await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);

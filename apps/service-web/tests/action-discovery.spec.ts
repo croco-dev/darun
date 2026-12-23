@@ -45,7 +45,7 @@ test('finds distinct action destinations from the home page using a keyboard', a
   await expect(reference).toHaveAttribute('href', 'https://docs.example/reference');
   await expect(main.getByRole('link', { name: '공식 문서 읽기', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: info.outputPath('action-links-ko-mobile.png') });
+  await page.screenshot({ path: info.outputPath('action-links-ko-mobile.png'), caret: 'initial' });
   await guide.press('Enter');
   await expect(page).toHaveURL(documentationUrl);
   await expect(page.getByRole('heading', { name: 'Destination fixture' })).toBeVisible();
@@ -95,7 +95,7 @@ test('renders English results, empty and retry states independently', async ({ p
     await expect(
       page.getByRole('main').getByRole('link', { name: 'View popular ranking', exact: true })
     ).toHaveAttribute('href', '/en/ranking');
-    await page.screenshot({ path: info.outputPath('action-links-en-empty.png') });
+    await page.screenshot({ path: info.outputPath('action-links-en-empty.png'), caret: 'initial' });
     // With no links of either type the home page offers no entry to this empty page.
     await page.goto('/en');
     await expect(page.getByRole('link', { name: 'Find services by feature', exact: true })).toBeVisible();
@@ -107,7 +107,7 @@ test('renders English results, empty and retry states independently', async ({ p
     await page.reload();
     await expect(page.getByRole('alert').filter({ hasText: 'Could not load the links.' })).toBeVisible();
     await expect(page.getByText('No links of this type are listed.')).toHaveCount(0);
-    await page.screenshot({ path: info.outputPath('action-links-en-retry.png') });
+    await page.screenshot({ path: info.outputPath('action-links-en-retry.png'), caret: 'initial' });
 
     await scenario('count-positive');
     await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
@@ -117,7 +117,7 @@ test('renders English results, empty and retry states independently', async ({ p
     await expect(page.getByRole('link', { name: /Draft Studio.*files\.example\/desktop/ })).toBeVisible();
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStartedAt);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-    await page.screenshot({ path: info.outputPath('action-links-en-desktop.png') });
+    await page.screenshot({ path: info.outputPath('action-links-en-desktop.png'), caret: 'initial' });
     expect(pageErrors).toEqual([]);
   } finally {
     await scenario('count-positive');

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useBottomDockLayer } from '../../lib/bottom-dock';
 import { AlertCircle, CheckCircle2, X } from '../icons';
@@ -103,8 +103,10 @@ export function ToastProvider({
     };
   }, []);
 
+  const value = useMemo(() => ({ toasts, addToast, removeToast }), [toasts, addToast, removeToast]);
+
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div
         ref={toastStackRef}
