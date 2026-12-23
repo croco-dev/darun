@@ -176,7 +176,7 @@
   },
   "Search": {
     "official": {
-      "title": "Find a service by its official URL",
+      "title": "Find or suggest a service by its official URL",
       "invalid": "Enter a site address, for example notion.so.",
       "check": "Find service",
       "loading": "Checking the official URL…",
@@ -219,6 +219,8 @@
       "empty": {
         "title": "No search results found.",
         "description": "Try its English name.",
+        "descriptionLatin": "Check the spelling or browse a category below.",
+        "openCategory": "Browse {name}",
         "categories": "Categories",
         "categoriesError": "Could not load categories.",
         "categoriesEmpty": "No categories available.",

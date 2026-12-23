@@ -176,7 +176,7 @@ describe('SearchProductList', () => {
     expect(container.textContent).toContain('검색 결과가 없습니다');
     expect(container.querySelector('a[href="/ko/categories"]')).not.toBeNull();
     expect(useQuery).toHaveBeenCalledWith(CompactCategoriesForSearchProductListDocument, {
-      variables: { first: 4, locale: 'ko' },
+      variables: { first: 50, locale: 'ko' },
     });
     expect(useQuery).toHaveBeenCalledWith(CompactTrendingPreviewForSearchProductListDocument, {
       variables: { first: 3, locale: 'ko' },

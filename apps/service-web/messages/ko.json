@@ -168,7 +168,7 @@
   },
   "Search": {
     "official": {
-      "title": "공식 사이트 주소로 찾기",
+      "title": "공식 사이트 주소로 찾거나 제보하기",
       "invalid": "사이트 주소를 확인해 주세요. 예: notion.so",
       "check": "찾기",
       "loading": "공식 주소를 확인하는 중입니다.",
@@ -211,6 +211,8 @@
       "empty": {
         "title": "검색 결과가 없습니다.",
         "description": "영어 이름으로 바꿔 검색해 보세요.",
+        "descriptionLatin": "철자를 확인하거나 아래 카테고리에서 찾아보세요.",
+        "openCategory": "{name} 카테고리 보기",
         "categories": "카테고리",
         "categoriesError": "카테고리를 불러오지 못했습니다.",
         "categoriesEmpty": "표시할 카테고리가 없습니다.",
