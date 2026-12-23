@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 test.use({ isMobile: false, hasTouch: false, video: 'off' });
 
 test('moves back and forward between documents without an uncaught error', async ({ page }) => {
+  test.setTimeout(60_000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {

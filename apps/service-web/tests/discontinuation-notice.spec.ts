@@ -25,7 +25,7 @@ for (const viewport of [
     await expect(searchResult).toHaveAttribute('href', '/ko/products/closed-service?from=search');
     await expect(page.getByText('검색 결과가 없습니다', { exact: false })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-    await page.screenshot({ path: info.outputPath('notice-search.png') });
+    await page.screenshot({ path: info.outputPath('notice-search.png'), caret: 'initial' });
 
     await searchResult.focus();
     await searchResult.press('Enter');
@@ -44,7 +44,7 @@ for (const viewport of [
       page.getByRole('region', { name: '일반 대안' }).getByRole('link', { name: 'Another tool' })
     ).toHaveAttribute('href', '/ko/products/recent-fixture');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-    await page.screenshot({ path: info.outputPath('notice-confirmed.png') });
+    await page.screenshot({ path: info.outputPath('notice-confirmed.png'), caret: 'initial' });
 
     await page.goto('/ko/products/closed-without-successor');
     await expect(page.getByText('공식 후속 제품이 확인되지 않았습니다.')).toBeVisible();
@@ -52,7 +52,7 @@ for (const viewport of [
     await expect(
       page.getByRole('region', { name: '일반 대안' }).getByRole('link', { name: 'Another tool' })
     ).toBeVisible();
-    await page.screenshot({ path: info.outputPath('notice-unconfirmed.png') });
+    await page.screenshot({ path: info.outputPath('notice-unconfirmed.png'), caret: 'initial' });
     expect(errors).toEqual([]);
   });
 }

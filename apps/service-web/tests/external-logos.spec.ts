@@ -62,6 +62,8 @@ for (const width of [390, 1280]) {
       await page.screenshot({
         path: test.info().outputPath(`${path.split('/')[2]}-${width}.png`),
         fullPage: true,
+        // Hiding the caret writes a style on inputs, which React reports when the page is still hydrating.
+        caret: 'initial',
       });
     }
     expect(pageErrors).toEqual([]);
