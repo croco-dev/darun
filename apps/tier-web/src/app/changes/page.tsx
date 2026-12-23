@@ -64,7 +64,8 @@ export default async function ChangesPage({
   if (error) throw new Error('티어 변경 내역을 불러오지 못했습니다.');
   const changes = data ?? [];
   const last = changes[pageSize - 1];
-  const linkClass = 'rounded-md py-2 text-sm font-medium hover:underline ' + focusRingClassName;
+  const linkClass =
+    'inline-flex min-h-10 items-center rounded-md text-sm font-medium hover:underline ' + focusRingClassName;
 
   return (
     <ContentArea as="div" className="py-8 md:py-10">
