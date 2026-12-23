@@ -96,14 +96,14 @@ export default async function HomePage() {
               <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border px-5 py-3">
                 <Link
                   href="/products"
-                  className="inline-flex items-center gap-0.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  className="inline-flex min-h-10 items-center gap-0.5 rounded-md text-sm pointer-fine:min-h-0 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
                   서비스 목록
                   <ChevronRight size={16} aria-hidden="true" />
                 </Link>
                 <Link
                   href="/product-reviews"
-                  className="inline-flex items-center gap-0.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  className="inline-flex min-h-10 items-center gap-0.5 rounded-md text-sm pointer-fine:min-h-0 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                 >
                   검토 목록
                   <ChevronRight size={16} aria-hidden="true" />

@@ -110,7 +110,7 @@ export function Navbar({ id, mobileOpen = false, onNavigate }: NavbarProps) {
                   <Link
                     key={item.link}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`group flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 motion-reduce:transition-none outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 ${
+                    className={`group flex items-center min-h-10 lg:pointer-fine:min-h-0 gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150 motion-reduce:transition-none outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 ${
                       isActive
                         ? 'bg-muted text-foreground visited:text-foreground font-semibold'
                         : 'text-muted-foreground visited:text-muted-foreground hover:bg-muted/70 hover:text-foreground hover:visited:text-foreground'

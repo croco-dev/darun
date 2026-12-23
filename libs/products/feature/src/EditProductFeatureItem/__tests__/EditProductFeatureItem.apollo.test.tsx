@@ -55,7 +55,7 @@ function mountEditor(summary: string | null, available = true) {
 const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const change = (label: string, value: string) => fireEvent.change(input(label), { target: { value } });
 const save = () => fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
-const loaded = () => waitFor(() => expect(input('기능 이름 (name)').value).toBe('검색'));
+const loaded = () => waitFor(() => expect(input('기능 이름').value).toBe('검색'));
 
 it('does not offer an edit when the current feature no longer loads', async () => {
   const fixture = mountEditor(null, false);
@@ -71,20 +71,20 @@ it('reports both length errors and accepts corrected Unicode values at the stora
   await loaded();
   const name = '🔎'.repeat(99) + '검';
   const summary = '🚀'.repeat(254) + '색';
-  change('기능 이름 (name)', name + '가');
-  change('요약 (summary)', summary + '나');
+  change('기능 이름', name + '가');
+  change('요약', summary + '나');
   save();
 
-  expect(input('기능 이름 (name)').getAttribute('aria-invalid')).toBe('true');
-  expect(input('요약 (summary)').getAttribute('aria-invalid')).toBe('true');
+  expect(input('기능 이름').getAttribute('aria-invalid')).toBe('true');
+  expect(input('요약').getAttribute('aria-invalid')).toBe('true');
   expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toEqual([
     '기능 이름은 100자 이내로 입력해 주세요.',
     '요약은 255자 이내로 입력해 주세요.',
   ]);
   expect(fixture.writes).toEqual([]);
 
-  change('기능 이름 (name)', ` ${name} `);
-  change('요약 (summary)', ` ${summary} `);
+  change('기능 이름', ` ${name} `);
+  change('요약', ` ${summary} `);
   save();
   await waitFor(() => expect(fixture.onSubmit).toHaveBeenCalledOnce());
   expect(fixture.writes).toEqual([
@@ -96,7 +96,7 @@ it('saves name and emoji changes on a feature without a summary and reads them o
   const fixture = mountEditor(null);
   const view = fixture.open();
   await loaded();
-  change('기능 이름 (name)', ' 통합 검색 ');
+  change('기능 이름', ' 통합 검색 ');
   change('이모지', ' 🚀 ');
   save();
   await waitFor(() => expect(fixture.onSubmit).toHaveBeenCalledOnce());
@@ -108,16 +108,16 @@ it('saves name and emoji changes on a feature without a summary and reads them o
   ]);
   view.unmount();
   fixture.open();
-  await waitFor(() => expect(input('기능 이름 (name)').value).toBe('통합 검색'));
+  await waitFor(() => expect(input('기능 이름').value).toBe('통합 검색'));
   expect(input('이모지').value).toBe('🚀');
-  expect(input('요약 (summary)').value).toBe('');
+  expect(input('요약').value).toBe('');
 });
 
 it.each(['', '   '])('clears a saved summary with explicit null when the input is %j', async value => {
   const fixture = mountEditor('기존 요약');
   const view = fixture.open();
   await loaded();
-  change('요약 (summary)', value);
+  change('요약', value);
   save();
   await waitFor(() => expect(fixture.onSubmit).toHaveBeenCalledOnce());
   expect(fixture.writes).toEqual([
@@ -129,20 +129,20 @@ it.each(['', '   '])('clears a saved summary with explicit null when the input i
   view.unmount();
   fixture.open();
   await loaded();
-  expect(input('요약 (summary)').value).toBe('');
+  expect(input('요약').value).toBe('');
 });
 
 it('preserves the draft after failure and retries the same trimmed summary', async () => {
   const fixture = mountEditor('기존 요약');
   fixture.open();
   await loaded();
-  change('요약 (summary)', ' 새 요약 ');
+  change('요약', ' 새 요약 ');
   fixture.fail();
   save();
   await waitFor(() =>
     expect(notifications.show).toHaveBeenCalledWith({ message: 'synthetic save failure', color: 'red' })
   );
-  expect(input('요약 (summary)').value).toBe(' 새 요약 ');
+  expect(input('요약').value).toBe(' 새 요약 ');
   expect(fixture.onSubmit).not.toHaveBeenCalled();
   expect(fixture.feature.summary).toBe('기존 요약');
   save();
@@ -161,7 +161,7 @@ it('preserves the draft after failure and retries the same trimmed summary', asy
 
 it.each([
   ['이모지', '이모지를 입력해주세요.'],
-  ['기능 이름 (name)', '기능 이름을 입력해주세요.'],
+  ['기능 이름', '기능 이름을 입력해주세요.'],
 ])('keeps %s required even without a summary', async (label, message) => {
   const fixture = mountEditor(null);
   fixture.open();

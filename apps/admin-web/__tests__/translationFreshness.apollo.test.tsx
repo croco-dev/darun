@@ -42,6 +42,7 @@ vi.mock('@darun/utils-router', () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => '/products/sample',
   useSearchParams: () => searchParams,
+  useReplaceSearchParams: () => vi.fn(),
 }));
 vi.mock('@mantine/notifications', () => ({ notifications: { show: vi.fn() } }));
 vi.mock('@emoji-mart/react', () => ({ default: () => null }));
@@ -247,6 +248,12 @@ async function start() {
   return fixture;
 }
 
+it('opens the introduction editor when the page address asks for it', async () => {
+  searchParams = new URLSearchParams({ edit: 'description' });
+  await start();
+  expect(await screen.findByRole('dialog', { name: '설명 수정' })).toBeDefined();
+});
+
 it('refreshes only the edited product after saving its name and summary, and retries a failed read without saving again', async () => {
   const fixture = await start();
   fixture.defer(true);
@@ -259,7 +266,7 @@ it('refreshes only the edited product after saving its name and summary, and ret
     expect((within(screen.getByRole('dialog')).getByLabelText('서비스 이름') as HTMLInputElement).value).toBe('Sample')
   );
   fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('서비스 이름'), { target: { value: 'Changed' } });
-  fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('서비스 요약 (summary)'), {
+  fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('서비스 요약'), {
     target: { value: 'Changed summary' },
   });
   save();
@@ -355,9 +362,9 @@ it('refreshes the product after description save and again when a requested tran
 it('refreshes the parent aggregate after a feature edit', async () => {
   const fixture = await start();
   fireEvent.click(screen.getByRole('button', { name: 'Lookup 정보 수정' }));
-  const name = () => screen.getByLabelText('기능 이름 (name)') as HTMLTextAreaElement;
+  const name = () => screen.getByLabelText('기능 이름') as HTMLTextAreaElement;
   await waitFor(() => expect(name().value).toBe('Lookup'));
-  fireEvent.change(screen.getByLabelText('요약 (summary)'), { target: { value: 'Updated feature summary' } });
+  fireEvent.change(screen.getByLabelText('요약'), { target: { value: 'Updated feature summary' } });
   save();
   await screen.findByRole('listitem', { name: /Updated feature summary/ });
   await waitFor(() => expect(productStatuses().textContent).toContain('기능 2개 중 1개 확인 필요'));

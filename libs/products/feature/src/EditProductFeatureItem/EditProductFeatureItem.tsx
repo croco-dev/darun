@@ -72,7 +72,7 @@ export const EditProductFeatureItem = bind(
               </details>
             </div>
           </AdminField>
-          <AdminField label="기능 이름 (name)" error={form.errors.name}>
+          <AdminField label="기능 이름" error={form.errors.name}>
             <AdminTextarea
               placeholder="예: 송금"
               rows={2}
@@ -81,7 +81,7 @@ export const EditProductFeatureItem = bind(
               {...form.getInputProps('name')}
             />
           </AdminField>
-          <AdminField label="요약 (summary)" error={form.errors.summary}>
+          <AdminField label="요약" error={form.errors.summary}>
             <AdminTextarea
               placeholder="예: (앱 이름)은 사용자를 우선하는 송금 경험을 제공합니다. ..."
               rows={2}

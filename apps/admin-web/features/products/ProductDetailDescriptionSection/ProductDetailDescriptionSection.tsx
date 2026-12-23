@@ -11,7 +11,7 @@ import {
 import { ProductDescriptionContent } from '@darun/products-shell';
 import { Button, Pencil } from '@darun/ui';
 import { AdminModal, AdminMoreMenu, AdminMoreMenuItem, AdminSectionHeader, AdminSectionBody } from '@darun/ui-admin';
-import { useRouter, usePathname, useSearchParams } from '@darun/utils-router';
+import { useReplaceSearchParams, useRouter, usePathname, useSearchParams } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
 import { useCallback, useState } from 'react';
 import { DraftPreview } from '../../content/DraftPreview';
@@ -25,7 +25,7 @@ type ProductDetailDescriptionSectionProps = {
 };
 
 export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescriptionSectionProps) => {
-  const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
+  const [editorOpened, { open: openEditModal, close: closeEditor }] = useDisclosure(false);
   const [isConditionsModalOpened, { open: openConditionsModal, close: closeConditionsModal }] = useDisclosure(false);
   const [isFileFormatsOpened, { open: openFileFormats, close: closeFileFormats }] = useDisclosure(false);
   const [isHistoryOpened, { open: openHistory, close: closeHistory }] = useDisclosure(false);
@@ -37,6 +37,14 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const replaceParams = useReplaceSearchParams();
+  // The page header edits the name and summary in this same editor and asks for it through the address.
+  const editRequested = params.get('edit') === 'description';
+  const isEditModalOpened = editorOpened || editRequested;
+  const closeEditModal = () => {
+    closeEditor();
+    if (editRequested) replaceParams(search => search.delete('edit'));
+  };
   const descriptionJobId = params.get('descriptionJobId') ?? undefined;
   const onJobChange = useCallback(
     (id: string) => {

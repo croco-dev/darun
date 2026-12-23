@@ -74,7 +74,7 @@ function EditProductInfoForm({
                 {...form.getInputProps('name')}
               />
             </AdminField>
-            <AdminField label="서비스 요약 (summary)" error={form.errors.summary}>
+            <AdminField label="서비스 요약" error={form.errors.summary}>
               <AdminTextarea
                 disabled={!canEdit}
                 placeholder="예: 다른에서 여러가지 서비스를 비교, 분석해보세요."

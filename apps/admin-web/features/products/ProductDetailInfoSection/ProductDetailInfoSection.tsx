@@ -10,7 +10,7 @@ import {
 } from '@darun/products-feature';
 import { Button, ExternalLink } from '@darun/ui';
 import { AdminModal } from '@darun/ui-admin';
-import { useRouter } from '@darun/utils-router';
+import { useReplaceSearchParams, useRouter } from '@darun/utils-router';
 import { useDisclosure } from '@mantine/hooks';
 import { useState, type ReactNode } from 'react';
 import { ProductTranslationRecovery, ProductTranslationReviewSection } from '../../llm-jobs/TranslationRecovery';
@@ -22,10 +22,12 @@ type SlugProps = { slug: string };
 
 export function ProductDetailHeaderActions({ slug }: SlugProps) {
   const router = useRouter();
+  const replaceParams = useReplaceSearchParams();
   const [isEditModalOpened, { open: openEditModal, close: closeEditModal }] = useDisclosure(false);
   const refreshTranslation = useRefreshTranslationFreshness();
   const { state } = useProductContentDraft(slug);
-  const logoOnly = state?.enabled === true;
+  // Until the state loads the header shows the usual buttons, disabled, so it does not wrap and push the page down.
+  const logoOnly = state?.enabled !== false;
 
   return (
     <>
@@ -44,7 +46,14 @@ export function ProductDetailHeaderActions({ slug }: SlugProps) {
           <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
         </Button>
         {logoOnly && (
-          <Button as="a" href="#product-edit-description" variant="text" color="secondary" size="sm">
+          <Button
+            type="button"
+            disabled={!state}
+            onClick={() => replaceParams(search => search.set('edit', 'description'))}
+            variant="text"
+            color="secondary"
+            size="sm"
+          >
             이름·요약 수정
           </Button>
         )}

@@ -32,12 +32,18 @@ function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-muted lg:h-screen lg:flex-row">
+      <a
+        href="#admin-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-md focus:ring-2 focus:ring-ring/60"
+      >
+        본문으로 건너뛰기
+      </a>
       <div className="shrink-0" onKeyDown={handleMenuKeyDown}>
         <div className="flex min-h-13 items-center justify-between gap-3 border-b border-border bg-background px-4 py-2 lg:hidden">
           <Link
             href="/"
             onNavigate={() => closeMenu('main')}
-            className="flex items-center gap-2 rounded-lg px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="flex min-h-10 items-center gap-2 rounded-lg px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           >
             <Logo size={24} className="shrink-0" />
             <span className="text-sm font-bold text-foreground select-none">다른 관리자</span>
@@ -63,7 +69,8 @@ function AdminLayout({ children }: { children: ReactNode }) {
         ref={mainRef}
         id="admin-main-content"
         tabIndex={-1}
-        className="relative min-h-0 min-w-0 flex-1 overflow-auto motion-reduce:transition-none focus:outline-none"
+        // Leaves room for a form's sticky button row, so a focused field never scrolls underneath it.
+        className="relative min-h-0 min-w-0 flex-1 scroll-pb-24 overflow-auto motion-reduce:transition-none focus:outline-none"
       >
         {children}
       </main>

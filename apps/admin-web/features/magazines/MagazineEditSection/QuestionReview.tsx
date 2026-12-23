@@ -80,7 +80,7 @@ function ReviewForm({ item, reload }: { item: Item; reload: () => Promise<unknow
         />
       </label>
       <label className="grid gap-1">
-        발행한 답변 글의 슬러그
+        발행한 답변 글의 주소
         <input
           required
           disabled={loading}
@@ -91,9 +91,7 @@ function ReviewForm({ item, reload }: { item: Item; reload: () => Promise<unknow
         />
       </label>
       {failed && (
-        <p role="alert">
-          연결 상태를 확인하지 못했습니다. 다른 발행 글의 슬러그인지 확인하고 최신 목록을 불러와 주세요.
-        </p>
+        <p role="alert">연결 상태를 확인하지 못했습니다. 다른 발행 글의 주소인지 확인하고 최신 목록을 불러와 주세요.</p>
       )}
       <div className="flex flex-wrap gap-2">
         <Button
