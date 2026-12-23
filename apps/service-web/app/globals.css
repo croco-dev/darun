@@ -10,10 +10,6 @@
 @source '../../../libs/shared/ui-layout/src/**/*.{js,ts,jsx,tsx}';
 
 @layer base {
-  @view-transition {
-    navigation: auto;
-  }
-
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation: none;

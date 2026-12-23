@@ -2,7 +2,17 @@
 
 import { AuthUser } from '@darun/utils-auth-service-core';
 import { useNavigate } from '@darun/utils-router';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  ReactNode,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useAuthService } from '../AuthServiceProvider';
 
 export type AuthStateProviderProps = {
@@ -52,15 +62,19 @@ export const AuthStateProvider = ({ children, navigateToStoredRedirect = true }:
     return 'Uninitialized';
   }, [authUser, isLoading, isError]);
 
+  // The first auth result usually arrives while the page content is still hydrating. An urgent context change would
+  // make React drop the server-rendered content and show its loading state again, so results apply as transitions.
   useEffect(() => {
     let active = true;
     let pending = true;
     const onError = () => {
       if (!active) return;
       pending = false;
-      setAuthUser(null);
-      setIsError(true);
-      setIsLoading(false);
+      startTransition(() => {
+        setAuthUser(null);
+        setIsError(true);
+        setIsLoading(false);
+      });
     };
     retryRef.current = () => {
       if (!active || pending) return;
@@ -72,15 +86,17 @@ export const AuthStateProvider = ({ children, navigateToStoredRedirect = true }:
     const unsubscribe = authService.onIdTokenChanged(user => {
       if (!active) return;
       pending = false;
-      setIsError(false);
-      setAuthUser(prev => {
-        if (!prev && !user) return prev;
-        if (prev && user && prev.id === user.id && prev.email === user.email && prev.isAdmin === user.isAdmin) {
-          return prev;
-        }
-        return user ?? null;
+      startTransition(() => {
+        setIsError(false);
+        setAuthUser(prev => {
+          if (!prev && !user) return prev;
+          if (prev && user && prev.id === user.id && prev.email === user.email && prev.isAdmin === user.isAdmin) {
+            return prev;
+          }
+          return user ?? null;
+        });
+        setIsLoading(false);
       });
-      setIsLoading(false);
 
       if (!user) {
         return;
@@ -102,19 +118,12 @@ export const AuthStateProvider = ({ children, navigateToStoredRedirect = true }:
     };
   }, [authService, navigateToStoredRedirect]);
 
-  return (
-    <AuthStateContext.Provider
-      value={{
-        isLoggedIn: authState === 'Authorized',
-        authState,
-        isLoading,
-        isError,
-        retry,
-      }}
-    >
-      {children}
-    </AuthStateContext.Provider>
+  const value = useMemo(
+    () => ({ isLoggedIn: authState === 'Authorized', authState, isLoading, isError, retry }),
+    [authState, isLoading, isError, retry]
   );
+
+  return <AuthStateContext.Provider value={value}>{children}</AuthStateContext.Provider>;
 };
 
 export const useAuthState = () => {

@@ -20,7 +20,8 @@ function subscribeCompareList(callback: () => void) {
   };
 }
 
-function getCompareListSnapshot(): readonly string[] {
+/** The stored list. Rendered lists stay empty until hydration ends, so writes must start from this one. */
+export function getCompareListSnapshot(): readonly string[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw !== cachedRaw) {

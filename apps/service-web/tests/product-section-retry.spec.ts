@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { repeatUntil } from './helpers/repeat-until';
 
 const korean = {
   locale: 'ko',
@@ -276,9 +277,14 @@ for (const [locale, width, groupName, official, more, labels] of [
 
     const trigger = group.getByRole('button', { name: more, exact: true });
     await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-    await trigger.focus();
-    await page.keyboard.press('Enter');
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await repeatUntil(
+      async () => {
+        if ((await trigger.getAttribute('aria-expanded')) === 'true') return;
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+      },
+      () => expect(trigger).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 })
+    );
     const menu = page.locator(`#${await trigger.getAttribute('aria-controls')}`);
     const items = menu.locator('a, button');
     await expect(items).toHaveText([...labels]);

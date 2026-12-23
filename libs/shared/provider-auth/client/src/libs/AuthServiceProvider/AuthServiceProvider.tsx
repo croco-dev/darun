@@ -3,7 +3,7 @@
 import { useApolloClient } from '@apollo/client/react';
 import { AuthService } from '@darun/utils-auth-service-core';
 import { Cookies } from 'next-client-cookies';
-import { createContext, ReactNode, useContext, useEffect } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useMemo } from 'react';
 
 export type AuthServiceProviderProps = {
   cookies: Cookies;
@@ -42,7 +42,9 @@ export const AuthServiceProvider = ({ cookies, children, authService }: AuthServ
     });
   }, [authService, client, cookies]);
 
-  return <AuthServiceContext.Provider value={{ authService }}>{children}</AuthServiceContext.Provider>;
+  const value = useMemo(() => ({ authService }), [authService]);
+
+  return <AuthServiceContext.Provider value={value}>{children}</AuthServiceContext.Provider>;
 };
 
 export const useAuthService = () => {
