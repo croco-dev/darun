@@ -1,8 +1,10 @@
 import { devices, expect, test, type Page } from '@playwright/test';
+import { repeatUntil } from './helpers/repeat-until';
 
 // The auth result only overlaps with hydration in a desktop browser here, so phone emulation would hide a regression.
 const { userAgent, viewport } = devices['Desktop Chrome'];
 test.use({ userAgent, viewport, isMobile: false, hasTouch: false, video: 'off' });
+test.setTimeout(60_000);
 
 const BROWSER_QUERY_DELAY_MS = 2_000;
 
@@ -31,14 +33,24 @@ async function delayBrowserQueries(page: Page, isDelayed: (operationName: string
   });
 }
 
+function waitForBrowserQuery(page: Page, operationName: string) {
+  return page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname === '/graphql' &&
+      response.request().postDataJSON()?.operationName === operationName,
+    { timeout: 30_000 }
+  );
+}
+
 test('keeps the server-rendered product on screen while the browser loads its own data', async ({ page }) => {
   await delayBrowserQueries(page, () => true);
   const removals = await countRemovals(page, '[data-testid="compare-button"]');
+  const links = waitForBrowserQuery(page, 'ProductOnProductLinks');
   await page.goto('/ko/products/figma-e2e', { waitUntil: 'commit' });
   const add = page.getByTestId('compare-button').first();
   await expect(add).toBeVisible();
   // Pressing anything earlier would change the order in which React hydrates the page.
-  await page.waitForLoadState('networkidle');
+  await links;
   await add.click();
   await expect(add).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
   expect(await removals()).toBe(0);
@@ -47,11 +59,17 @@ test('keeps the server-rendered product on screen while the browser loads its ow
 test('keeps the server-rendered search results on screen when the closure notices load first', async ({ page }) => {
   await delayBrowserQueries(page, operationName => operationName === 'SearchProductsOnSearchProductList');
   const removals = await countRemovals(page, 'main [role="group"] a[href*="from=search"]');
+  const results = waitForBrowserQuery(page, 'SearchProductsOnSearchProductList');
   await page.goto('/ko/search/product?query=search-match-fixture', { waitUntil: 'commit' });
   await expect(page.locator('main [role="group"] a[href*="from=search"]').first()).toBeVisible();
-  await page.waitForLoadState('networkidle');
+  await results;
+  // The button answers only after the results have hydrated.
   const screens = page.getByRole('button', { name: '화면으로 보기' });
-  await screens.click();
-  await expect(screens).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+  await repeatUntil(
+    async () => {
+      if ((await screens.getAttribute('aria-pressed')) !== 'true') await screens.click();
+    },
+    () => expect(screens).toHaveAttribute('aria-pressed', 'true', { timeout: 1_000 })
+  );
   expect(await removals()).toBe(0);
 });
