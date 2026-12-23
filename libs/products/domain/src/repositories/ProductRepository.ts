@@ -39,6 +39,8 @@ export interface ProductRepository {
     after?: RecentProductPosition
   ): Promise<{ product: Product; position: RecentProductPosition }[]>;
   findPublishedByIds(ids: string[]): Promise<(Product | null)[]>;
+  /** Partial match on name, slug, or previous name; exact and prefix matches come first. */
+  findPublishedByName(query: string, limit: number): Promise<Product[]>;
   findPublishedOneById(id: string): Promise<Product | null>;
   findOneBySlug(slug: string): Promise<Product | null>;
   findOneById(id: string): Promise<Product | null>;
