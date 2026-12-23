@@ -14,6 +14,7 @@ import {
   SelectFilter,
 } from '../explorer/FilterControls';
 import { buildExplorerUrl, type ExplorerFilters } from '../explorer/useExplorerQuery';
+import { CAPTURE_PERIOD_OPTIONS, SCREEN_LANGUAGE_OPTIONS } from '../explorer/visualTaxonomy';
 import { GalleryCard, GalleryGrid, GalleryGridSkeleton, MetaSeparator } from '../gallery/GalleryCard';
 import { ProductSearchSuggest } from '../product-search/ProductSearchSuggest';
 import { VisualSaveButton } from '../saves/VisualSaveButton';
@@ -26,9 +27,7 @@ import {
   type ResultPage,
 } from './screenshotResultContext';
 import {
-  CAPTURE_PERIOD_OPTIONS,
   readCapturePeriod,
-  SCREEN_LANGUAGE_OPTIONS,
   type ScreenshotCard,
   type ScreenshotExplorerState,
   useScreenshotExplorer,
@@ -164,6 +163,8 @@ function View(props: ScreenshotExplorerState & { resultPage?: ResultPage; restor
   const screenTypeOptions = availableFilterOptions(VISUAL_SCREEN_TYPE_OPTIONS, 'screenType', counts, screenType);
   const elementOptions = availableFilterOptions(VISUAL_UI_ELEMENT_OPTIONS, 'element', counts, element);
   const capturePeriodOptions = availableFilterOptions(CAPTURE_PERIOD_OPTIONS, 'capturePeriod', counts, capturePeriod);
+  // 「촬영일 미상」 alone narrows nothing, so the filter needs at least one dated option.
+  const showsCapturePeriod = Boolean(capturePeriod) || capturePeriodOptions.some(option => option.value !== 'UNKNOWN');
   const languageOptions = screenLanguageOptions(
     screenLanguage,
     availableFilterOptions(SCREEN_LANGUAGE_OPTIONS, 'screenLanguage', counts, screenLanguage)
@@ -243,7 +244,7 @@ function View(props: ScreenshotExplorerState & { resultPage?: ResultPage; restor
                 onChange={props.onElementChange}
               />
             )}
-            {capturePeriodOptions.length > 0 && (
+            {showsCapturePeriod && (
               <SelectFilter
                 id="screenshot-capture-period"
                 label="촬영 시점"
