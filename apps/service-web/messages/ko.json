@@ -286,16 +286,20 @@
     },
     "compareButton": {
       "add": "비교에 담기",
+      "added": "비교에 담음",
+      "addedLabel": "비교에 담음, 누르면 뺍니다",
       "limit": "비교는 두 서비스까지 담을 수 있습니다. 아래 비교 목록에서 하나를 빼 주세요.",
       "storageError": "비교 목록을 저장하지 못했습니다. 브라우저 저장 설정을 확인하고 다시 시도해주세요.",
       "compareWith": "나란히 비교",
       "compareWithLabel": "나란히 비교: {name}",
-      "addNamed": "{name} 비교에 담기"
+      "addNamed": "{name} 비교에 담기",
+      "addedNamed": "{name} 비교에 담음, 누르면 뺍니다"
     },
     "compareTray": {
       "label": "비교할 서비스",
       "remove": "{name} 비교에서 빼기",
-      "emptySlot": "비교할 서비스를 하나 더 담을 자리",
+      "emptySlot": "목록에서 고르세요",
+      "pickAlternative": "대안에서 고르기",
       "compare": "비교하기"
     },
     "links": "서비스 링크",
@@ -562,7 +566,10 @@
       "features": "기능",
       "otherFeatures": "그 밖의 기능",
       "sharedFeature": "기능 · {name}",
-      "onlyOneSide": "한쪽에만 있는 기능",
+      "onlyOneSide": "한쪽에만 등록된 기능",
+      "recommend": "추천한다면",
+      "regret": "아쉽다면",
+      "empty": "등록된 정보 없음",
       "available": "있음",
       "unconfirmedFeature": "미확인",
       "expand": "펼치기",

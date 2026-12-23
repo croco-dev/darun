@@ -1,6 +1,6 @@
 'use client';
 
-import { AlternativeProductSection, CompareTray } from '@darun/products-shell';
+import { AlternativeProductSection } from '@darun/products-shell';
 import { Breadcrumb, ContentArea, PageHeading, pageFrameClassName } from '@darun/ui';
 import { Layout } from '@darun/ui-layout';
 import { useLocale, useTranslations } from 'next-intl';
@@ -40,7 +40,6 @@ export const ProductAlternativePage = ({
             migrationView={migrationView}
           />
         </ContentArea>
-        <CompareTray />
       </main>
     </Layout>
   );

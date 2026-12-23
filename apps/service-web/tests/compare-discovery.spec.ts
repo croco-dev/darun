@@ -35,7 +35,8 @@ test.describe('Compare discovery journey', () => {
       });
       const removeLabel = (name: string) => (locale === 'ko' ? `${name} 비교에서 빼기` : `Remove ${name} from compare`);
       const add = page.getByTestId('compare-button').first();
-      await expect(add).toHaveAttribute('aria-pressed', 'false');
+      const addedText = locale === 'ko' ? '비교에 담음' : 'Added to compare';
+      await expect(add).not.toContainText(addedText);
       await add.press('Enter');
       await expect(add.locator('xpath=..').getByRole('status')).toContainText(
         locale === 'ko' ? '두 서비스까지' : 'two services at a time'
@@ -73,10 +74,10 @@ test.describe('Compare discovery journey', () => {
       expect(await page.evaluate(() => localStorage.getItem('compare-products'))).toBe('[]');
 
       await add.press('Enter');
-      await expect(add).toHaveAttribute('aria-pressed', 'true');
+      await expect(add).toContainText(addedText);
       await expect(tray.getByTestId('compare-tray-empty-slot')).toHaveCount(1);
       await page.reload();
-      await expect(add).toHaveAttribute('aria-pressed', 'true');
+      await expect(add).toContainText(addedText);
       await page.goto(`/${locale}/products/sketch-e2e`);
       await page.getByTestId('compare-button').first().click();
       // Two added services wait in the tray; the comparison opens only from it.
@@ -111,7 +112,7 @@ test.describe('Compare discovery journey', () => {
       });
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
       await page.getByTestId('compare-button').first().click();
-      await expect(page.getByTestId('compare-button').first()).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('compare-button').first()).toContainText('비교에 담음');
     }
     await page.getByRole('complementary', { name: '비교할 서비스' }).getByRole('link', { name: '비교하기' }).click();
     await page.waitForURL(/\/compare\/figma-e2e\/sketch-e2e/, {
@@ -154,6 +155,6 @@ test.describe('Compare discovery journey', () => {
     await expect(tray.getByRole('link', { name: '비교하기' })).toHaveCount(0);
     await tray.getByRole('button', { name: 'Figma E2E 비교에서 빼기' }).click();
     await expect(tray).toHaveCount(0);
-    await expect(page.getByTestId('compare-button').first()).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('compare-button').first()).toContainText('비교에 담기');
   });
 });

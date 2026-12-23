@@ -294,16 +294,20 @@
     },
     "compareButton": {
       "add": "Add to compare",
+      "added": "Added to compare",
+      "addedLabel": "Added to compare, press to remove",
       "limit": "You can compare two services at a time. Remove one from the comparison list below.",
       "storageError": "Could not save your comparison. Check your browser storage settings and try again.",
       "compareWith": "Compare side by side",
       "compareWithLabel": "Compare side by side: {name}",
-      "addNamed": "Add to compare: {name}"
+      "addNamed": "Add to compare: {name}",
+      "addedNamed": "Added to compare: {name}, press to remove"
     },
     "compareTray": {
       "label": "Comparison selection",
       "remove": "Remove {name} from compare",
-      "emptySlot": "Space for one more service to compare",
+      "emptySlot": "Pick from the list",
+      "pickAlternative": "Pick an alternative",
       "compare": "Compare"
     },
     "links": "Service links",
@@ -570,7 +574,10 @@
       "features": "Features",
       "otherFeatures": "Other features",
       "sharedFeature": "Feature · {name}",
-      "onlyOneSide": "In one service only",
+      "onlyOneSide": "Listed for one service only",
+      "recommend": "Good fit if",
+      "regret": "Watch out for",
+      "empty": "Nothing listed",
       "available": "Available",
       "unconfirmedFeature": "Unconfirmed",
       "expand": "Show more",

@@ -18,7 +18,7 @@ Object.defineProperty(window, 'localStorage', {
   },
 });
 
-const { mockTrack } = vi.hoisted(() => ({ mockTrack: vi.fn() }));
+const { mockTrack, mockPathname } = vi.hoisted(() => ({ mockTrack: vi.fn(), mockPathname: { current: '/ko' } }));
 vi.mock('@darun/analytics-client', () => ({
   track: mockTrack,
   AnalyticsEvents: { COMPARE_CTA_CLICKED: 'compare_cta_clicked' },
@@ -32,11 +32,15 @@ vi.mock('@apollo/client/react', () => ({
 }));
 vi.mock('@darun/utils-router', () => ({
   Link: ({ prefetch: _prefetch, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean }) => <a {...props} />,
+  usePathname: () => mockPathname.current,
 }));
 
 const messages: Record<string, string> = {
   add: '비교에 담기',
   addNamed: '{name} 비교에 담기',
+  added: '비교에 담음',
+  addedNamed: '{name} 비교에 담음, 누르면 뺍니다',
+  pickAlternative: '대안에서 고르기',
   limit: '비교는 두 서비스까지 담을 수 있습니다.',
   storageError: '저장 실패',
   label: '비교할 서비스',
@@ -98,7 +102,7 @@ describe('adding services to compare', () => {
     click(addButton('notes'));
 
     expect(stored()).toEqual(['paper', 'notes']);
-    expect(addButton('paper').getAttribute('aria-pressed')).toBe('true');
+    expect(addButton('paper').textContent).toBe('비교에 담음');
     expect(window.location.pathname).toBe('/');
     expect(navigate).not.toHaveBeenCalled();
     const compare = tray()?.querySelector('a');
@@ -113,11 +117,16 @@ describe('adding services to compare', () => {
     });
   });
 
-  it('names the service in the button label and keeps the visible text', () => {
+  it('names the service and says whether it is already added', () => {
     render(<Page slugs={['paper']} />);
     const button = addButton('paper');
     expect(button.textContent).toBe('비교에 담기');
     expect(button.getAttribute('aria-label')).toBe('Name of paper 비교에 담기');
+
+    click(button);
+
+    expect(button.textContent).toBe('비교에 담음');
+    expect(button.getAttribute('aria-label')).toBe('Name of paper 비교에 담음, 누르면 뺍니다');
   });
 
   it('removes a service when it is pressed again', () => {
@@ -127,7 +136,7 @@ describe('adding services to compare', () => {
     click(addButton('paper'));
 
     expect(stored()).toEqual([]);
-    expect(addButton('paper').getAttribute('aria-pressed')).toBe('false');
+    expect(addButton('paper').textContent).toBe('비교에 담기');
     expect(mockTrack).toHaveBeenCalledWith('compare_cta_clicked', {
       productSlug: 'paper',
       action: 'remove',
@@ -164,7 +173,7 @@ describe('adding services to compare', () => {
 });
 
 describe('compare tray', () => {
-  it('shows one added service next to an empty slot and cannot compare yet', () => {
+  it('leads from one added service to its alternatives instead of a comparison', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(['paper']));
     render(<CompareTray />);
 
@@ -172,8 +181,22 @@ describe('compare tray', () => {
     expect(items).toHaveLength(2);
     expect(items[0].textContent).toContain('Name of paper');
     expect(container.querySelectorAll('[data-testid="compare-tray-empty-slot"]')).toHaveLength(1);
-    expect(tray()!.querySelector('a')).toBeNull();
-    expect(tray()!.querySelector('button[aria-disabled="true"]')?.textContent).toBe('비교하기');
+    const links = tray()!.querySelectorAll('a');
+    expect(links).toHaveLength(1);
+    expect(links[0].textContent).toBe('대안에서 고르기');
+    expect(links[0].getAttribute('href')).toBe('/ko/products/paper/alternatives');
+  });
+
+  it('asks for one more service on the alternatives page, where each card already compares', () => {
+    mockPathname.current = '/ko/products/paper/alternatives';
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(['paper']));
+      render(<CompareTray />);
+      expect(tray()!.querySelector('a')).toBeNull();
+      expect(tray()!.querySelector('[data-testid="compare-tray-empty-slot"]')?.textContent).toBe('하나 더 담을 자리');
+    } finally {
+      mockPathname.current = '/ko';
+    }
   });
 
   it('removes one service from its chip and keeps the other', () => {

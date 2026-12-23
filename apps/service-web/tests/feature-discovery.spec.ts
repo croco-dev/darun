@@ -63,10 +63,10 @@ test('finds mapped features and opens the matching comparison row with two produ
     .filter({ has: page.getByRole('heading', { name: 'Linked Editor', exact: true }) });
   await expect(editor.getByText('Shows named edits')).toBeVisible();
   await expect(editor.getByText('Reopens older documents')).toBeVisible();
-  const editorSelection = page.getByRole('button', { name: 'Linked Editor 비교에 담기', exact: true });
+  const editorSelection = page.getByRole('button', { name: /^Linked Editor 비교에 담/ });
   await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
   await editorSelection.press('Enter');
-  await expect(editorSelection).toHaveAttribute('aria-pressed', 'true');
+  await expect(editorSelection).toHaveText('비교에 담음');
   const tray = page.getByRole('complementary', { name: '비교할 서비스' });
   await expect(tray.getByTestId('compare-tray-empty-slot')).toHaveCount(1);
   await expect(tray.getByRole('link', { name: '비교하기' })).toHaveCount(0);
@@ -82,14 +82,14 @@ test('finds mapped features and opens the matching comparison row with two produ
   await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: '서비스 더 불러오기' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Linked Workspace', exact: true })).toBeFocused();
-  const workspaceSelection = page.getByRole('button', { name: 'Linked Workspace 비교에 담기', exact: true });
+  const workspaceSelection = page.getByRole('button', { name: /^Linked Workspace 비교에 담/ });
   await workspaceSelection.press('Enter');
-  await expect(editorSelection).toHaveAttribute('aria-pressed', 'true');
+  await expect(editorSelection).toHaveText('비교에 담음');
   // Two services fill the tray; a third is refused with a reason instead of replacing one.
   const third = page.getByRole('button', { name: 'History Editor 1 비교에 담기', exact: true });
   await third.press('Enter');
   await expect(third.locator('xpath=..').getByRole('status')).toContainText('두 서비스까지');
-  await expect(third).toHaveAttribute('aria-pressed', 'false');
+  await expect(third).toHaveText('비교에 담기');
   await expect(page).toHaveURL(/\/ko\/feature-discovery\?criterion=history$/);
   await tray.getByRole('link', { name: '비교하기' }).press('Enter');
   await expect(page).toHaveURL('/ko/compare/linked-editor/linked-workspace#compare-field-feature-history');

@@ -28,6 +28,7 @@ const product2 = {
 };
 
 type Column = {
+  description?: string;
   links: { id: string; link: string; role: string | null }[];
   features: { id: string; name: string; summary: string | null }[];
 };
@@ -101,8 +102,8 @@ const rowHeaders = (markup: string) =>
   [...markup.matchAll(/<th[^>]*scope="row"[^>]*><span[^>]*>([^<]+)/g)].map(([, name]) => name);
 
 it.each([
-  ['ko', '상세 비교표', ['설명', '추천 수', '회사', '태그']],
-  ['en', 'Detailed comparison', ['Overview', 'Upvotes', 'Company', 'Tags']],
+  ['ko', '상세 비교표', ['설명', '회사', '추천 수', '태그']],
+  ['en', 'Detailed comparison', ['Overview', 'Company', 'Upvotes', 'Tags']],
 ] as const)('renders a named %s table and localized headers in the server HTML', async (locale, title, rowNames) => {
   const markup = renderToStaticMarkup(
     await ComparePage({
@@ -170,7 +171,7 @@ it('compares registered features without a criterion and offers each column its 
 
   expect(rowHeaders(markup)).toContain('기능');
   expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
-  expect(markup).toMatch(/data-testid="compare-row-registered-features-2"[^>]*><span[^>]*>—<\/span>/);
+  expect(markup).toMatch(/data-testid="compare-row-registered-features-2"[^>]*><span[^>]*>등록된 정보 없음<\/span>/);
 
   expect(markup).toMatch(/<a[^>]*href="https:\/\/studio\.example"[^>]*>공식 사이트/);
   // A documentation link is not presented as the official site.
@@ -185,7 +186,7 @@ it('compares registered features without a criterion and offers each column its 
   expect(markup).not.toContain('href="/ko/compare/clay/workshop"');
 
   expect(markup).toMatch(/data-testid="compare-row-vote-count-1"[^>]*><span class="tabular-nums">2<\/span>/);
-  expect(markup).toMatch(/data-testid="compare-row-vote-count-2"[^>]*><span class="tabular-nums font-bold">7<\/span>/);
+  expect(markup).toMatch(/data-testid="compare-row-vote-count-2"[^>]*><span class="tabular-nums">7<\/span>/);
   delete columns[product1.slug];
   delete columns[product2.slug];
   delete alternatives[product1.slug];
@@ -231,14 +232,18 @@ it('puts features with the same name in one row and lists the rest under the ser
     );
 
     // Pairs follow the first service's order, and a name match ignores case and spacing.
-    expect(rowHeaders(markup).slice(0, 3)).toEqual(['기능 · Share', '기능 · AI', '한쪽에만 있는 기능']);
+    expect(rowHeaders(markup).slice(0, 3)).toEqual(['한쪽에만 등록된 기능', '기능 · Share', '기능 · AI']);
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-1"[^>]*>Share pages with the team</);
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a1-2"[^>]*>Share spaces</);
     // A paired feature without a summary still reads as present, not as a missing value.
     expect(markup).toMatch(/data-testid="compare-row-shared-feature-a3-1"[^>]*>있음</);
     expect(markup).toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Release calendar/);
     expect(markup).toMatch(/data-testid="compare-row-registered-features-2"[^>]*>.*Whiteboard/);
-    expect(markup).not.toMatch(/data-testid="compare-row-registered-features-1"[^>]*>.*Share/);
+    const oneSided = markup.slice(
+      markup.indexOf('compare-row-registered-features-1'),
+      markup.indexOf('compare-field-shared-feature-a1')
+    );
+    expect(oneSided).not.toMatch(/share/i);
   } finally {
     delete columns[product1.slug];
     delete columns[product2.slug];
@@ -275,6 +280,28 @@ it('reads a feature both services describe in the same words once instead of twi
   }
 });
 
+it('starts with who each service suits and says when nothing is written for one side', async () => {
+  columns[product1.slug] = {
+    description:
+      '<p>Intro</p><h2>추천한다면 -<br>한곳에서</h2><ul><li>Plans in one place<ul><li>Nested</li></ul></li></ul><h2>아쉽다면 -</h2><ul><li>Takes time to learn</li></ul><p>Outro</p>',
+    links: [],
+    features: [{ id: 'f1', name: 'Release calendar', summary: null }],
+  };
+  try {
+    const markup = await prerenderAll(
+      await ComparePage({ params: Promise.resolve({ locale: 'ko', slug1: product1.slug, slug2: product2.slug }) })
+    );
+
+    expect(rowHeaders(markup).slice(0, 3)).toEqual(['추천한다면', '아쉽다면', '기능']);
+    expect(markup).toMatch(/data-testid="compare-row-recommend-1"[^>]*><ul[^>]*><li>Plans in one place<\/li><\/ul>/);
+    expect(markup).toMatch(/data-testid="compare-row-regret-1"[^>]*><ul[^>]*><li>Takes time to learn<\/li><\/ul>/);
+    expect(markup).toMatch(/data-testid="compare-row-recommend-2"[^>]*><span[^>]*>등록된 정보 없음</);
+    expect(markup).not.toContain('Outro');
+  } finally {
+    delete columns[product1.slug];
+  }
+});
+
 it('keeps the official link and registered features when the switch candidates cannot be read', async () => {
   columns[product1.slug] = {
     links: [{ id: 'l1', link: 'https://studio.example', role: 'official' }],
@@ -297,7 +324,7 @@ it('keeps the official link and registered features when the switch candidates c
   }
 });
 
-it('shows an unread upvote count as unknown and bolds neither side', async () => {
+it('shows an unread upvote count as unknown instead of zero', async () => {
   product1.voteCount = null;
   try {
     const markup = renderToStaticMarkup(

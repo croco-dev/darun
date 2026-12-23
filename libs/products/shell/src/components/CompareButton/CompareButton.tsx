@@ -50,8 +50,7 @@ export const CompareButton = ({ slug, name, source = 'direct', className }: Comp
         size="md"
         onClick={handleClick}
         data-testid="compare-button"
-        aria-label={name ? t('addNamed', { name }) : undefined}
-        aria-pressed={isAdded}
+        aria-label={name ? t(isAdded ? 'addedNamed' : 'addNamed', { name }) : isAdded ? t('addedLabel') : undefined}
         className={cn('h-10 w-full gap-1.5 px-3.5 sm:h-11 sm:px-4', isAdded && 'border-foreground bg-muted')}
       >
         {isAdded ? (
@@ -59,7 +58,7 @@ export const CompareButton = ({ slug, name, source = 'direct', className }: Comp
         ) : (
           <Plus size={16} className="shrink-0 stroke-[2.25] text-muted-foreground" aria-hidden="true" />
         )}
-        <span className="whitespace-nowrap">{t('add')}</span>
+        <span className="whitespace-nowrap">{t(isAdded ? 'added' : 'add')}</span>
       </Button>
       {notice && (
         <p role="status" className="max-w-xs text-sm text-muted-foreground">

@@ -33,7 +33,13 @@ export const ProductAlternativeList = bind(
               href={`/${locale}/products/${encodeURIComponent(product.slug)}?from=related`}
               className={alternativeCardLinkClassName}
             >
-              <ProductItem name={product.name} summary={product.summary} logoSize="small" logoUrl={product.logoUrl} />
+              <ProductItem
+                nameAs="h2"
+                name={product.name}
+                summary={product.summary}
+                logoSize="small"
+                logoUrl={product.logoUrl}
+              />
             </Link>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
             {/* The comparison shares the toggle's row and stays there while the features open below. */}

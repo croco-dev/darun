@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Suspense, useState } from 'react';
 import { ProductAlternativeList } from '../../components/ProductAlternativeList';
 import { useProductAlternativeList } from '../../components/ProductAlternativeList/useProductAlternativeList';
+import { AlternativeCardsSkeleton } from './AlternativeCardsSkeleton';
 import { MigrationAlternatives } from './MigrationAlternatives';
 import { useHasMigrationInfo } from './useHasMigrationInfo';
 
@@ -51,7 +52,14 @@ export const AlternativeProductSection = ({
       {showMigration ? (
         <MigrationAlternatives key={slug} slug={slug} />
       ) : (
-        <Suspense fallback={<output>{t('migration.loading')}</output>}>
+        <Suspense
+          fallback={
+            <>
+              <output className="sr-only">{t('migration.loading')}</output>
+              <AlternativeCardsSkeleton />
+            </>
+          }
+        >
           <RecommendedAlternatives slug={slug} alternativeSnapshot={alternativeSnapshot} />
         </Suspense>
       )}

@@ -15,6 +15,7 @@ import {
   LogoImage,
   PageHeading,
   pageFrameClassName,
+  Skeleton,
 } from '@darun/ui';
 import { Layout, SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { Link, notFound } from '@darun/utils-router';
@@ -212,7 +213,8 @@ export default async function ComparePage({ params }: Props) {
   const comparisonHeadingId = 'comparison-heading';
   // A criterion row lists only features linked to it, so an empty side means unlinked, not missing.
   const unconfirmedFeature = t('table.unconfirmedFeature');
-  // Decisions start from features; overview, upvotes and company follow, and the dense tag row stays folded.
+  // Decisions start from who each service suits, then features; overview, company and upvotes follow, and the dense
+  // tag row stays folded.
   // Rows where neither product has a value carry no comparison, so they are left out.
   const trailingRows: Array<{
     field: string;
@@ -227,17 +229,17 @@ export default async function ComparePage({ params }: Props) {
       fold: [product1.summary, product2.summary].some(isLongText) ? 'clamp' : undefined,
     },
     {
-      field: 'vote-count',
-      label: t('table.voteCount'),
-      values: [
-        renderVoteCount(product1.voteCount, product2.voteCount, locale, voteCountText('unknown')),
-        renderVoteCount(product2.voteCount, product1.voteCount, locale, voteCountText('unknown')),
-      ],
-    },
-    {
       field: 'company',
       label: t('table.company'),
       values: [product1.ownedCompany?.name, product2.ownedCompany?.name],
+    },
+    {
+      field: 'vote-count',
+      label: t('table.voteCount'),
+      values: [
+        renderVoteCount(product1.voteCount, locale, voteCountText('unknown')),
+        renderVoteCount(product2.voteCount, locale, voteCountText('unknown')),
+      ],
     },
     {
       field: 'tags',
@@ -352,6 +354,14 @@ export default async function ComparePage({ params }: Props) {
               </tr>
             </thead>
             <tbody role="rowgroup" className="block">
+              <Suspense fallback={<FitRowsSkeleton />}>
+                <FitRows
+                  pending={bothColumns}
+                  labels={{ recommend: t('table.recommend'), regret: t('table.regret') }}
+                  emptyLabel={t('table.empty')}
+                  columnIds={columnIds}
+                />
+              </Suspense>
               {featureRows === null ? (
                 <tr role="row" className="block border-b border-border p-4 md:p-5">
                   <td role="cell" className="block">
@@ -388,6 +398,7 @@ export default async function ComparePage({ params }: Props) {
                     shared: (name: string) => t('table.sharedFeature', { name }),
                     available: t('table.available'),
                   }}
+                  emptyLabel={t('table.empty')}
                   columnIds={columnIds}
                 />
               </Suspense>
@@ -398,6 +409,7 @@ export default async function ComparePage({ params }: Props) {
                   label={row.label}
                   columnIds={columnIds}
                   values={row.values}
+                  emptyLabel={t('table.empty')}
                   fold={
                     row.fold && {
                       mode: row.fold,
@@ -574,17 +586,74 @@ function SwitchPartnerMenu({
   );
 }
 
+// Who each service suits and where it falls short, taken from its published introduction.
+function FitRows({
+  pending,
+  labels,
+  emptyLabel,
+  columnIds,
+}: Readonly<{
+  pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
+  labels: { recommend: string; regret: string };
+  emptyLabel: string;
+  columnIds: readonly [string, string];
+}>) {
+  const [first, second] = use(pending);
+  // With one side unread, an empty cell would read as a service without drawbacks.
+  if (!first || !second) return null;
+  return (['recommend', 'regret'] as const)
+    .filter(kind => first.fit[kind].length > 0 || second.fit[kind].length > 0)
+    .map(kind => (
+      <CompareRow
+        key={kind}
+        field={kind}
+        label={labels[kind]}
+        columnIds={columnIds}
+        values={[renderPoints(first.fit[kind]), renderPoints(second.fit[kind])]}
+        emptyLabel={emptyLabel}
+      />
+    ));
+}
+
+function FitRowsSkeleton() {
+  return [0, 1].map(row => (
+    <tr key={row} aria-hidden="true" className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-border p-4 md:p-5">
+      <td className="col-span-2">
+        <Skeleton className="h-4 w-20 rounded" />
+      </td>
+      {[0, 1].map(column => (
+        <td key={column}>
+          <Skeleton className="h-16 w-full rounded" />
+        </td>
+      ))}
+    </tr>
+  ));
+}
+
+function renderPoints(points: readonly string[]) {
+  if (points.length === 0) return null;
+  return (
+    <ul className="list-disc space-y-1.5 pl-4 marker:text-muted-foreground">
+      {points.map(point => (
+        <li key={point}>{point}</li>
+      ))}
+    </ul>
+  );
+}
+
 // Registered features that no comparison criterion already shows, so products without criteria still compare.
 // Features with the same name share a row; the rest are listed under each service in one row.
 function RegisteredFeatureRows({
   pending,
   shownFeatureIds,
   labels,
+  emptyLabel,
   columnIds,
 }: Readonly<{
   pending: Promise<[ComparisonColumn | null, ComparisonColumn | null]>;
   shownFeatureIds: ReadonlySet<string>;
   labels: { unpaired: string; oneSide: string; same: string; available: string; shared: (name: string) => string };
+  emptyLabel: string;
   columnIds: readonly [string, string];
 }>) {
   const [first, second] = use(pending);
@@ -603,6 +672,15 @@ function RegisteredFeatureRows({
 
   return (
     <>
+      {(leftOnly.length > 0 || rightOnly.length > 0) && (
+        <CompareRow
+          field="registered-features"
+          label={shared.length > 0 ? labels.oneSide : labels.unpaired}
+          columnIds={columnIds}
+          emptyLabel={emptyLabel}
+          values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
+        />
+      )}
       {different.map(pair => (
         <CompareRow
           key={pair.left.id}
@@ -612,14 +690,6 @@ function RegisteredFeatureRows({
           values={[describe(pair.left), describe(pair.right)]}
         />
       ))}
-      {(leftOnly.length > 0 || rightOnly.length > 0) && (
-        <CompareRow
-          field="registered-features"
-          label={shared.length > 0 ? labels.oneSide : labels.unpaired}
-          columnIds={columnIds}
-          values={[renderRegisteredFeatures(leftOnly), renderRegisteredFeatures(rightOnly)]}
-        />
-      )}
       {same.length > 0 && (
         <CompareRow
           field="same-features"
@@ -687,8 +757,8 @@ function renderRegisteredFeatures(features: FeatureComparison['features']) {
   return features.length > 0 ? renderComparedFeatures(features, '') : null;
 }
 
-// An unread count is shown as unknown, not zero; only two known counts are ranked, so the larger one is bold.
-function renderVoteCount(count: number | null, other: number | null, locale: string, unknownLabel: string) {
+// An unread count is shown as unknown, not zero. Counts are small, so neither side is marked as the winner.
+function renderVoteCount(count: number | null, locale: string, unknownLabel: string) {
   if (count === null) {
     return (
       <span role="img" aria-label={unknownLabel} title={unknownLabel} className="text-muted-foreground">
@@ -696,9 +766,5 @@ function renderVoteCount(count: number | null, other: number | null, locale: str
       </span>
     );
   }
-  return (
-    <span className={cn('tabular-nums', other !== null && count > other && 'font-bold')}>
-      {count.toLocaleString(locale)}
-    </span>
-  );
+  return <span className="tabular-nums">{count.toLocaleString(locale)}</span>;
 }
