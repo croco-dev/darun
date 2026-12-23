@@ -17,6 +17,8 @@ type ScreenshotImageProps = Readonly<{
   linkLabel?: string;
   cardSizes?: string;
   showAltOnError?: boolean;
+  /** Height held for a `detail` image until it loads: a wide desktop capture is shorter than a phone one. */
+  wide?: boolean;
   onZoom?: () => void;
 }>;
 
@@ -36,6 +38,7 @@ function ImageRequest({
   onZoom,
   cardSizes = '50vw',
   showAltOnError = false,
+  wide = false,
 }: ScreenshotImageProps) {
   const [status, setStatus] = useState<'loading' | 'error' | 'loaded'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -149,6 +152,7 @@ function ImageRequest({
     <div
       className={cn(
         'relative min-w-0',
+        variant === 'detail' && status === 'loading' && !pendingRetry && (wide ? 'aspect-[16/10]' : 'min-h-[78dvh]'),
         showFallback && 'flex min-h-72 w-full flex-col items-center justify-center gap-2 rounded-xl bg-muted p-3'
       )}
       aria-busy={pendingRetry}
