@@ -2,6 +2,8 @@ import { Logo, AdminPanel } from '@darun/ui-admin';
 import { Suspense } from 'react';
 import { LoginSection } from '../../../features/auth/LoginSection';
 
+export const metadata = { title: '로그인 | 다른 관리자' };
+
 export default function LoginPage() {
   return (
     <div className="w-full min-h-screen bg-muted flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8">

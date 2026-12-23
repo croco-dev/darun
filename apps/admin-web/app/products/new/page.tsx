@@ -4,6 +4,8 @@ import { Link } from '@darun/utils-router';
 import { NewProductFormSection } from '../../../features/products/NewProductFormSection';
 import { ProductResearchSection } from '../../../features/products/ProductResearchSection';
 
+export const metadata = { title: '새로운 서비스 | 다른 관리자' };
+
 export default function NewProductPage() {
   return (
     <PageShell

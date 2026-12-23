@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { LlmJobListSection } from '../../features/llm-jobs';
 
 export const metadata = {
-  title: 'LLM 작업 목록 - darun admin',
+  title: 'LLM 작업 | 다른 관리자',
 };
 
 export default function LlmJobsPage() {

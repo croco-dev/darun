@@ -3,6 +3,8 @@ import { AdminPanel, AdminSection, AdminSectionHeader, AdminSectionBody, AdminAc
 import { Link } from '@darun/utils-router';
 import { LogoutSection } from '../../../features/auth/LogoutSection';
 
+export const metadata = { title: '로그아웃 | 다른 관리자' };
+
 export default function LogoutPage() {
   return (
     <div className="w-full min-h-screen bg-muted flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8">

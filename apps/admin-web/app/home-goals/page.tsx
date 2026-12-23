@@ -1,6 +1,8 @@
 import { PageShell } from '@darun/ui-admin';
 import { HomeGoalEditor } from '../../features/home-goals/HomeGoalEditor';
 
+export const metadata = { title: '홈 목적별 자료 | 다른 관리자' };
+
 export default function AdminHomeGoalsPage() {
   return (
     <PageShell
