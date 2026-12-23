@@ -61,6 +61,12 @@ vi.mock('@darun/utils-apollo-client/server', () => ({
           },
         });
       }
+      if (variables?.slug === 'missing-product') {
+        return Promise.resolve({ data: { tempProductBySlug: null } });
+      }
+      if (variables?.slug === 'unreadable-product') {
+        return Promise.reject(new Error('Network down'));
+      }
       return Promise.resolve({ data: { productsCount: 42 } });
     }),
   })),
@@ -89,6 +95,16 @@ describe('Admin RSC Pages', () => {
     expect(element.props.backHref).toBe('/products');
     // The detail query is admin-only, so the lookup must send the signed-in admin's token.
     expect(vi.mocked(getClient).mock.calls.every(([options]) => !options?.static)).toBe(true);
+  });
+
+  it('shows the not-found screen only when no service has the address, not when the lookup fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(ProductDetailPage({ params: Promise.resolve({ slug: 'missing-product' }) })).rejects.toThrow(
+      'NEXT_HTTP_ERROR_FALLBACK;404'
+    );
+
+    const element = await ProductDetailPage({ params: Promise.resolve({ slug: 'unreadable-product' }) });
+    expect(element.props.title).toBe('서비스 상세');
   });
 
   it('names the target service on a product sub page and in its document title', async () => {
