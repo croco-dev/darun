@@ -3,6 +3,7 @@ import { formatTierParam, parseTierParam } from '@/utils/tier';
 import { ContentArea } from '@darun/ui';
 import type { Metadata } from 'next';
 import { unstable_cache } from 'next/cache';
+import { buildShareMetadata } from '../share-metadata';
 import { fetchAppsPage, normalizeAppsSearchTerm } from './app-list';
 import AppsClient from './AppsClient';
 import { APPS_SEARCH_PARAM, APPS_TIER_PARAM } from './search-param';
@@ -15,10 +16,11 @@ export const metadata: Metadata = {
   referrer: 'strict-origin',
   title: '전체 앱',
   description: '다른티어에 등록된 앱을 이름과 설명으로 검색하고 Liquid Glass 대응 분류를 확인하세요.',
-  openGraph: {
+  ...buildShareMetadata({
     title: '전체 앱 - 다른티어',
     description: '다른티어에 등록된 앱을 검색하고 티어별 분류를 확인하세요.',
-  },
+    path: '/apps',
+  }),
 };
 
 export default async function AllAppsPage({ searchParams }: PageProps<'/apps'>) {

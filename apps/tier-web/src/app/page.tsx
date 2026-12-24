@@ -10,6 +10,7 @@ import { type AppListItem, type AppsCursor, fetchAppsPage, fetchTierCounts, type
 import { APPS_SEARCH_PARAM } from './apps/search-param';
 import { normalizeHomeTier } from './home-app-list';
 import HomeAppsClient from './HomeAppsClient';
+import { buildShareMetadata } from './share-metadata';
 
 interface HomePageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -19,10 +20,11 @@ export const metadata: Metadata = {
   title: 'iOS 26 Liquid Glass 대응 앱 랭킹',
   description:
     '다른티어에 등록된 iOS 앱의 Liquid Glass 대응 분류를 확인하세요. 티어는 Croco 팀의 분류 기준에 따른 참고 정보입니다.',
-  openGraph: {
+  ...buildShareMetadata({
     title: '다른티어 - iOS 26 Liquid Glass 대응 앱 분류',
     description: 'iOS 26 Liquid Glass를 대응하는 앱들을 티어별로 확인하세요. Croco 팀이 직접 분류합니다.',
-  },
+    path: '/',
+  }),
 };
 
 export const revalidate = 3600;

@@ -13,6 +13,7 @@ import { Link, notFound } from '@darun/utils-router';
 import type { Metadata } from 'next';
 import { unstable_rethrow } from 'next/navigation';
 import { Suspense } from 'react';
+import { buildShareMetadata } from '../../share-metadata';
 import type { AppListRow } from '../app-list';
 
 interface AppDetail {
@@ -94,26 +95,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return {
     title,
     description,
-    openGraph: {
+    ...buildShareMetadata({
       title,
       description,
-      images: app.iconUrl
-        ? [
-            {
-              url: app.iconUrl,
-              width: 512,
-              height: 512,
-              alt: app.name,
-            },
-          ]
-        : undefined,
-    },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-      images: app.iconUrl ? [app.iconUrl] : undefined,
-    },
+      path: `/apps/${id}`,
+      image: app.iconUrl ? { url: app.iconUrl, width: 512, height: 512, alt: app.name } : undefined,
+    }),
   };
 }
 
