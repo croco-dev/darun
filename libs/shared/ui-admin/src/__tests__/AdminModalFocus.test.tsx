@@ -11,6 +11,21 @@ describe('AdminModal focus lifecycle', () => {
     document.body.style.overflow = '';
   });
 
+  it('한글 조합을 취소하는 Escape로는 닫지 않는다', () => {
+    const onClose = vi.fn();
+    render(
+      <AdminModal opened onClose={onClose} title="수정">
+        <input aria-label="이름" />
+      </AdminModal>
+    );
+    const name = screen.getByRole('textbox', { name: '이름' });
+
+    fireEvent.keyDown(name, { key: 'Escape', isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(name, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('목록 갱신에도 내부 초점을 유지하고 최신 닫기 동작과 Tab 순환을 사용한다', () => {
     vi.useFakeTimers();
     const onClose = vi.fn();
