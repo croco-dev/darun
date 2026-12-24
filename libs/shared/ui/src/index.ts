@@ -1,5 +1,6 @@
 export * from './lib/utils';
 export * from './lib/date';
+export { focusAdjacentItem } from './lib/focusAdjacentItem';
 export * from './lib/particle';
 export { lockBodyScroll } from './lib/body-scroll-lock';
 export { useBottomDockLayer } from './lib/bottom-dock';

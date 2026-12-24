@@ -3,7 +3,17 @@
 import { useQuery } from '@apollo/client/react';
 import { AnalyticsEvents, track } from '@darun/analytics-client';
 import { ProductBySlugOnProductInformationDocument } from '@darun/provider-graphql';
-import { Button, buttonVariants, cn, focusRingClassName, LogoImage, Plus, useBottomDockLayer, X } from '@darun/ui';
+import {
+  Button,
+  buttonVariants,
+  cn,
+  focusAdjacentItem,
+  focusRingClassName,
+  LogoImage,
+  Plus,
+  useBottomDockLayer,
+  X,
+} from '@darun/ui';
 import { Link, usePathname } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -150,7 +160,10 @@ function CompareTraySlot({ slug, onRemove }: { slug: string; onRemove: () => voi
         type="button"
         variant="text"
         size="sm"
-        onClick={onRemove}
+        onClick={event => {
+          focusAdjacentItem(event.currentTarget);
+          onRemove();
+        }}
         aria-label={t('remove', { name })}
         title={t('remove', { name })}
         className="h-9 w-9 shrink-0 p-0"
