@@ -7,6 +7,7 @@ import {
   RESEARCH_LIMITS,
   hashSourceSnapshot,
   isAnchorExcerptPresent,
+  isSameHostOrSubdomain,
   normalizeOfficialUrl,
   normalizeResearchSourceUrl,
   normalizeResearchSources,
@@ -2097,7 +2098,7 @@ export class ProductResearchService {
       .filter((source): source is NormalizedResearchSource => source !== undefined);
     // INPUT_HOST는 입력 호스트 근거라는 힌트이며 공식 인증이 아니다.
     // 같은 hostname의 여러 경로는 독립된 외부 근거로 세지 않는다.
-    if (cited.some(source => source.hostname.toLowerCase() === inputHostname.toLowerCase())) {
+    if (cited.some(source => isSameHostOrSubdomain(source.hostname, inputHostname))) {
       return 'INPUT_HOST';
     }
     const externalHostnames = new Set(

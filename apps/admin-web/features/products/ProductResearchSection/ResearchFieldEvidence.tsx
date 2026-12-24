@@ -31,7 +31,7 @@ export type ResearchFieldCitation = { targetId: string; label: string; evidence?
 function evidenceLabel(type: string | undefined) {
   switch (type) {
     case 'INPUT_HOST':
-      return '입력 사이트와 같은 호스트의 검색 근거';
+      return '입력 사이트의 검색 근거';
     case 'SINGLE_EXTERNAL':
       return '외부 호스트 한 곳의 검색 근거';
     case 'MULTIPLE_EXTERNAL':

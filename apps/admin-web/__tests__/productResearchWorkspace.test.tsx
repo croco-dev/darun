@@ -762,7 +762,7 @@ it('조사 검토에서 필드별 발췌와 출처의 인용 필드를 연결하
   const name = within(nameToggle.closest('details')!);
   expect(name.getByText('이름을 뒷받침하는 문장')).toBeTruthy();
   expect(name.queryByText('요약을 뒷받침하는 문장')).toBeNull();
-  expect(name.getByText('입력 사이트와 같은 호스트의 검색 근거')).toBeTruthy();
+  expect(name.getByText('입력 사이트의 검색 근거')).toBeTruthy();
 
   const summaryToggle = review.getByText('요약 근거', { selector: 'summary' });
   fireEvent.click(summaryToggle);
@@ -941,7 +941,7 @@ it('일치하는 외부 발췌를 한 번 표시하고 개별 기사와 별도 �
   const inputToggle = screen.getByText('기능 2 근거', { selector: 'summary' });
   fireEvent.click(inputToggle);
   const input = within(inputToggle.closest('details')!);
-  expect(input.getByText('입력 사이트와 같은 호스트의 검색 근거')).toBeTruthy();
+  expect(input.getByText('입력 사이트의 검색 근거')).toBeTruthy();
   expect.soft(input.getAllByText(excerpt, { selector: 'blockquote' })).toHaveLength(1);
   expect(input.getByRole('link', { name: 'Linear 공식 사이트' }).getAttribute('href')).toBe('https://linear.app/');
   expect(input.getByRole('link', { name: 'first 기사' }).getAttribute('href')).toBe(sources[0]!.url);
