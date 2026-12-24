@@ -63,6 +63,37 @@ export function getOgLocale(locale: PublicLocale): string {
   return LOCALE_TO_OG_LOCALE[locale] ?? 'ko_KR';
 }
 
+export function defaultShareImages(locale: PublicLocale) {
+  return [{ url: OG_IMAGE_URL, width: 1200, height: 630, alt: SITE_COPY[locale].ogImageAlt }];
+}
+
+/** Next replaces the layout's openGraph and twitter objects as a whole, so a page that sets a title needs all of them. */
+export function buildShareMetadata({
+  locale,
+  title,
+  description = SITE_COPY[locale].description,
+  url,
+}: {
+  locale: PublicLocale;
+  title: string;
+  description?: string;
+  url?: string;
+}): Pick<Metadata, 'openGraph' | 'twitter'> {
+  const images = defaultShareImages(locale);
+  return {
+    openGraph: {
+      title,
+      description,
+      url,
+      siteName: getSiteName(locale),
+      type: 'website',
+      locale: getOgLocale(locale),
+      images,
+    },
+    twitter: { card: 'summary_large_image', title, description, images: images.map(image => image.url) },
+  };
+}
+
 export function buildRootLayoutMetadata(locale: PublicLocale = 'ko'): Metadata {
   const copy = SITE_COPY[locale];
   return {
@@ -72,27 +103,7 @@ export function buildRootLayoutMetadata(locale: PublicLocale = 'ko'): Metadata {
       template: '%s',
     },
     description: copy.description,
-    openGraph: {
-      siteName: getSiteName(locale),
-      title: copy.title,
-      description: copy.description,
-      type: 'website',
-      locale: getOgLocale(locale),
-      images: [
-        {
-          url: OG_IMAGE_URL,
-          width: 1200,
-          height: 630,
-          alt: copy.ogImageAlt,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: copy.title,
-      description: copy.description,
-      images: [OG_IMAGE_URL],
-    },
+    ...buildShareMetadata({ locale, title: copy.title }),
     // We intentionally do not set root canonical here so child pages own their canonical identity
   };
 }
@@ -100,33 +111,11 @@ export function buildRootLayoutMetadata(locale: PublicLocale = 'ko'): Metadata {
 export function buildHomePageMetadata(locale: PublicLocale): Metadata {
   const copy = SITE_COPY[locale];
   const alternates = buildAlternates({ locale, pathname: '/', includeMarkdownAlternate: true });
-  const canonicalUrl = alternates.canonical;
 
   return {
     title: copy.title,
     description: copy.description,
     alternates,
-    openGraph: {
-      title: copy.title,
-      description: copy.description,
-      url: canonicalUrl,
-      siteName: getSiteName(locale),
-      type: 'website',
-      locale: getOgLocale(locale),
-      images: [
-        {
-          url: OG_IMAGE_URL,
-          width: 1200,
-          height: 630,
-          alt: copy.ogImageAlt,
-        },
-      ],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: copy.title,
-      description: copy.description,
-      images: [OG_IMAGE_URL],
-    },
+    ...buildShareMetadata({ locale, title: copy.title, url: alternates.canonical }),
   };
 }

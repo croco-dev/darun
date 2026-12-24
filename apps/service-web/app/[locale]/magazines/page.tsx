@@ -15,6 +15,7 @@ import { Layout } from '@darun/ui-layout';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import NextLink from 'next/link';
+import { notFound } from 'next/navigation';
 import { graphql } from '../../../../../libs/__generated__/gql';
 import { Link } from '../../../i18n/navigation';
 import {
@@ -24,6 +25,7 @@ import {
   MAGAZINE_FEED_URL,
 } from '../../../lib/magazines/rss';
 import { NO_INDEX_ROBOTS } from '../../../lib/seo/indexability';
+import { buildShareMetadata } from '../../../lib/seo/metadata';
 import {
   absolutePublicUrl,
   magazineArticlePath,
@@ -100,15 +102,31 @@ type Props = {
   }>;
 };
 
+type Filters = { changed?: string; after?: string; author?: string; usage?: string };
+
+// Hand-edited and shared links can repeat a filter or leave it empty; only its first value counts.
+function readFilters(searchParams: Awaited<Props['searchParams']> = {}): Filters {
+  const first = (value?: string | string[]) => (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
+  return {
+    changed: first(searchParams.changed),
+    after: first(searchParams.after),
+    author: first(searchParams.author),
+    usage: first(searchParams.usage),
+  };
+}
+
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
-  const { author, changed, usage } = (await searchParams) ?? {};
+  const { author, changed, usage } = readFilters(await searchParams);
+  const title = t(author ? 'byAuthor' : changed === '1' ? 'changed' : usage === '1' ? 'usageReviews' : 'title');
+  const canonical = absolutePublicUrl('ko', '/magazines');
 
   return {
-    title: t(author ? 'byAuthor' : changed === '1' ? 'changed' : usage === '1' ? 'usageReviews' : 'title'),
+    title,
+    ...buildShareMetadata({ locale, title, url: canonical }),
     alternates: {
-      canonical: absolutePublicUrl('ko', '/magazines'),
+      canonical,
       types: {
         'text/markdown': markdownSiblingUrl(locale, '/magazines'),
         [MAGAZINE_FEED_TYPE]: [{ url: MAGAZINE_FEED_URL, title: MAGAZINE_FEED_TITLE }],
@@ -122,11 +140,8 @@ export default async function MagazineIndexPage({ params, searchParams }: Props)
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'Magazine.index' });
   const common = await getTranslations({ locale, namespace: 'Common' });
-  const { after, author, changed, usage } = (await searchParams) ?? {};
-  if (Array.isArray(after)) throw new Error('Invalid magazine cursor');
-  if (Array.isArray(author) || (author !== undefined && (!author.trim() || author.length > 50))) {
-    throw new Error('Invalid magazine author');
-  }
+  const { after, author, changed, usage } = readFilters(await searchParams);
+  if (author && author.length > 50) notFound();
   const client = getClient({ static: true });
   const showChanges = !author && changed === '1';
   const usageOnly = !author && !showChanges && usage === '1';
