@@ -4,6 +4,7 @@ import { logout } from '@/app/login/actions';
 import { Button, cn, focusRingClassName, LogOut, Settings, ShieldCheck, X } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { isRedirectError } from 'next/dist/client/components/redirect-error';
 import { useMemo, useRef, useState } from 'react';
 import { useDismissableDetails } from './use-dismissable-details';
 
@@ -36,7 +37,9 @@ export function UserMenu({ user, isAdmin }: UserMenuProps) {
     try {
       const result = await logout();
       setLogoutError(result.error);
-    } catch {
+    } catch (error) {
+      // Signing out succeeds by redirecting, which the caller receives as an error.
+      if (isRedirectError(error)) return;
       setLogoutError('로그아웃하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.');
     } finally {
       logoutInFlight.current = false;

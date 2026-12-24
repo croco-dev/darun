@@ -149,3 +149,14 @@ describe('account menu logout recovery', () => {
     expect(menu().open).toBe(false);
   });
 });
+
+it('does not report a failure when logging out redirects to sign-in', async () => {
+  logout.mockRejectedValueOnce(
+    Object.assign(new Error('NEXT_REDIRECT'), { digest: 'NEXT_REDIRECT;replace;/auth/signin;307;' })
+  );
+  await act(async () => root.render(<UserMenu user={user} isAdmin={false} />));
+  await selectLogout();
+
+  expect(logout).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});
