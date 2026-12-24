@@ -40,7 +40,7 @@ function AppScreenshotCard({
 }
 
 const View = (props: AppDetailState & { slug: string }) => {
-  const { status, detail, retry, relatedStatus, retryRelated } = props;
+  const { status, detail, retry, relatedStatus, screenshotsFailed, flowsFailed, retryRelated } = props;
 
   if (status === 'loading') {
     return <DetailPageSkeleton label="앱을 불러오는 중이에요." contained={false} />;
@@ -95,36 +95,38 @@ const View = (props: AppDetailState & { slug: string }) => {
       </header>
 
       <RelatedDetailStatus relatedStatus={relatedStatus} retryRelated={retryRelated} />
-      {relatedStatus === 'loaded' && (
+      {relatedStatus !== 'loading' && (
         <>
-          <GallerySection
-            title="화면"
-            count={detail.screenshotTotalCount}
-            shownCount={detail.screenshots.length}
-            moreHref={screenshotsHref}
-          >
-            {detail.screenshots.length === 0 ? (
-              <EmptyState
-                size="sm"
-                title="아직 등록된 화면이 없어요."
-                className="rounded-2xl bg-muted"
-                action={<BrowseScreensButton />}
-              />
-            ) : (
-              <GalleryGrid>
-                {detail.screenshots.map(item => (
-                  <AppScreenshotCard
-                    key={item.id}
-                    screenshot={item}
-                    appName={detail.name}
-                    resultPage={detail.screenshotResultPage}
-                  />
-                ))}
-              </GalleryGrid>
-            )}
-          </GallerySection>
+          {!screenshotsFailed && (
+            <GallerySection
+              title="화면"
+              count={detail.screenshotTotalCount}
+              shownCount={detail.screenshots.length}
+              moreHref={screenshotsHref}
+            >
+              {detail.screenshots.length === 0 ? (
+                <EmptyState
+                  size="sm"
+                  title="아직 등록된 화면이 없어요."
+                  className="rounded-2xl bg-muted"
+                  action={<BrowseScreensButton />}
+                />
+              ) : (
+                <GalleryGrid>
+                  {detail.screenshots.map(item => (
+                    <AppScreenshotCard
+                      key={item.id}
+                      screenshot={item}
+                      appName={detail.name}
+                      resultPage={detail.screenshotResultPage}
+                    />
+                  ))}
+                </GalleryGrid>
+              )}
+            </GallerySection>
+          )}
 
-          {detail.flows.length > 0 && (
+          {!flowsFailed && detail.flows.length > 0 && (
             <GallerySection
               title="플로우"
               count={detail.flowTotalCount}
