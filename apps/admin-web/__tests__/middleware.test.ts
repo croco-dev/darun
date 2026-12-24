@@ -36,6 +36,16 @@ describe('admin-web middleware', () => {
     expect(response.headers.get('location')).toBe('https://admin.darun.io/auth/login');
   });
 
+  it('sends an administrator whose session was revoked to the login page and back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockedMethods(authChecker).getIsAdmin.mockRejectedValue(new Error('TOKEN_EXPIRED'));
+
+    const response = await middleware(new NextRequest('https://admin.darun.io/products?page=2'));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://admin.darun.io/auth/login?redirect=%2Fproducts%3Fpage%3D2');
+  });
+
   it('strips _rsc query parameter and preserves other query parameters on direct browser navigation', async () => {
     mockedMethods(authChecker).getIsAdmin.mockResolvedValue(true);
 
