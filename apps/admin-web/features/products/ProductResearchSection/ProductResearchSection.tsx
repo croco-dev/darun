@@ -739,7 +739,8 @@ export const ProductResearchSection = () => {
       } else if (jobIdRef.current && !materializedSlug) {
         const target = jobIdRef.current;
         void loadJob(target).then(payloadJob => {
-          if (payloadJob && !shouldStopResearchPolling(payloadJob.status)) pollJob(target);
+          const finished = payloadJob === null || (payloadJob && shouldStopResearchPolling(payloadJob.status));
+          if (!finished) pollJob(target);
         });
       }
     };

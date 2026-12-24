@@ -2797,6 +2797,26 @@ describe('admin research workspace flow', () => {
     visibility.mockRestore();
   });
 
+  it('돌아온 직후의 조회가 실패해도 자동 확인을 이어 간다', async () => {
+    testGlobal().researchSearchParams = { researchJobId: 'job-1' };
+    const scenario = newScenario();
+    scenario.jobResponses = [pendingJob, new Error('network is not back yet'), pendingJob];
+    render(
+      <ApolloProvider client={makeClient(scenario)}>
+        <ProductResearchSection />
+      </ApolloProvider>
+    );
+    await screen.findByRole('button', { name: '자동 확인 중...' });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByRole('button', { name: '결과 새로고침' });
+    visibility.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText('network is not back yet');
+    await screen.findByRole('button', { name: '자동 확인 중...' });
+    visibility.mockRestore();
+  });
+
   it('서명 실패 후 입력이 보존되고 재시도할 수 있다', async () => {
     const scenario = newScenario();
     scenario.jobResponses = [completedJob];
