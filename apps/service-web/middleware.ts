@@ -4,6 +4,9 @@ import { routing } from './i18n/routing';
 import { appendVary, negotiateRepresentation } from './lib/seo/accept';
 
 const intlMiddleware = createMiddleware(routing);
+// Pages without a Markdown version answer with HTML even when the client prefers Markdown.
+const htmlOnlyPath =
+  /^\/(?:ko|en)\/(?:actions|categories|feature-discovery|file-formats|goals\/[^/]+|recent(?:\/releases)?|tags\/[^/]+|work-examples)\/?$/;
 const magazineDetailPath = /^\/(?:ko|en)\/magazines\/[^/]+\/?$/;
 
 function preserveMagazinePath(response: NextResponse): NextResponse {
@@ -92,7 +95,7 @@ export default function middleware(request: NextRequest) {
       });
     }
 
-    if (representation === 'markdown') {
+    if (representation === 'markdown' && !htmlOnlyPath.test(pathname)) {
       const rewriteUrl = request.nextUrl.clone();
       rewriteUrl.pathname = `/api/markdown${pathname}`;
       const response = NextResponse.rewrite(rewriteUrl);

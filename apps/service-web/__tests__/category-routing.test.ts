@@ -49,6 +49,17 @@ describe('카테고리 HTML의 내부 route hint', () => {
     expect(response.headers.get('x-middleware-request-x-darun-category-slug')).toBe('%ED%95%9C%EA%B8%80');
   });
 
+  it.each(['actions', 'categories', 'goals/share', 'recent/releases', 'tags/tag-1', 'work-examples'])(
+    'Markdown이 없는 %s 화면은 Markdown을 먼저 원해도 HTML로 응답한다',
+    path => {
+      const response = middleware(
+        new NextRequest(`http://localhost/ko/${path}`, { headers: { accept: 'text/markdown, text/html;q=0.8' } })
+      );
+      expect(response.headers.get('x-middleware-rewrite') ?? '').not.toContain('/api/markdown');
+      expect(response.headers.get('Vary')).toContain('Accept');
+    }
+  );
+
   it.each([
     ['/ko/categories/category-101.md', 'text/html'],
     ['/en/categories/category-101', 'text/markdown'],
