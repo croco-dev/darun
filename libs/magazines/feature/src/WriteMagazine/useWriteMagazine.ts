@@ -1,6 +1,7 @@
 'use client';
 
 import { gql } from '@apollo/client';
+import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation } from '@apollo/client/react';
 import { getMagazineLengthErrors } from '@darun/magazines-domain/src/fields/magazineFieldLengths';
 import { isValidMagazineSlug, magazineSlugFromTitle } from '@darun/magazines-domain/src/slug/isValidMagazineSlug';
@@ -119,9 +120,16 @@ export function useWriteMagazine() {
       });
       setIsSaved(true);
       navigate(`/magazines/edit?slug=${encodeURIComponent(magazine.slug)}`);
-    } catch {
+    } catch (error) {
       if (!mounted.current) return;
       submitted.current = false;
+      if (
+        CombinedGraphQLErrors.is(error) &&
+        error.errors.some(item => item.extensions?.code === 'magazine/slug-already-exists')
+      ) {
+        form.setFieldError('slug', '이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.');
+        return;
+      }
       setSubmitError('매거진을 추가하지 못했습니다. 입력을 확인하고 「추가」를 다시 눌러 주세요.');
     }
   };

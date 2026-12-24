@@ -16,12 +16,14 @@ import {
   magazineRevisionConflict,
   magazineInvalidArgs,
   magazineProductReferenceUnavailable,
+  magazineSlugAlreadyExists,
 } from '@darun/magazines-domain';
 import {
   afterTimestampPosition,
   containsPattern,
   Drizzle,
   DrizzleToken,
+  isUniqueViolation,
   timestampPosition,
 } from '@darun/provider-database';
 import {
@@ -50,6 +52,8 @@ import {
   magazines,
 } from '../entities/MagazineSchema';
 import { MagazineProductCatalogToken, type MagazineProductCatalog } from './MagazineProductCatalog';
+
+const MAGAZINE_SLUG_CONSTRAINT = 'magazines_slug_unique';
 
 @Service(MagazineRepositoryToken)
 export class PostgresqlMagazineRepository implements MagazineRepository {
@@ -169,6 +173,7 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
       return this.mapper(updated[0]);
     });
     return write.catch(error => {
+      if (isUniqueViolation(error, MAGAZINE_SLUG_CONSTRAINT)) throw magazineSlugAlreadyExists();
       if (error instanceof DrizzleQueryError) throw new Error('Magazine edit could not be saved');
       throw error;
     });
@@ -490,13 +495,17 @@ export class PostgresqlMagazineRepository implements MagazineRepository {
   }
 
   async insert(values: Magazine): Promise<Magazine | null> {
-    return this.db.transaction(async tx => {
+    const write = this.db.transaction(async tx => {
       const inserted = await tx
         .insert(magazines)
         .values({ ...values })
         .returning();
 
       return inserted[0] ? this.mapper(inserted[0]) : null;
+    });
+    return write.catch(error => {
+      if (isUniqueViolation(error, MAGAZINE_SLUG_CONSTRAINT)) throw magazineSlugAlreadyExists();
+      throw error;
     });
   }
 

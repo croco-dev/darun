@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Magazine } from '@darun/magazines-domain';
 import { Drizzle } from '@darun/provider-database';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { describe, expect, it, vi } from 'vitest';
 import { PostgresqlMagazineRepository } from '../repositories/PostgresqlMagazineRepository';
 
@@ -52,6 +53,24 @@ describe('PostgresqlMagazineRepository', () => {
       expect(result).toBeInstanceOf(Magazine);
       expect(result!.id).toBe('mag-1');
       expect(result!.title).toBe('테스트 매거진');
+    });
+
+    it.each([
+      ['magazines_slug_unique', { code: 'magazine/slug-already-exists' }],
+      ['magazines_pkey', { cause: { constraint_name: 'magazines_pkey' } }],
+    ])('%s 충돌을 구분한다', async (constraint_name, expected) => {
+      const conflict = new DrizzleQueryError(
+        'insert',
+        [],
+        Object.assign(new Error('duplicate'), { code: '23505', constraint_name })
+      );
+      const db = { transaction: vi.fn().mockRejectedValue(conflict) } as unknown as Drizzle;
+
+      const insert = new PostgresqlMagazineRepository(db, unusedCatalog).insert(
+        new Magazine({ title: '같은 제목', backgroundImageUrl: '', authorId: 'author-1' })
+      );
+
+      await expect(insert).rejects.toMatchObject(expected);
     });
   });
 

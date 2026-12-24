@@ -101,6 +101,25 @@ it('preserves a failed creation for retry and prevents another write after succe
   client.stop();
 });
 
+it('같은 주소의 매거진이 있으면 주소 칸에 알린다', async () => {
+  const conflict = { message: 'conflict', extensions: { code: 'magazine/slug-already-exists' } };
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(() => new Observable(observer => observer.next({ data: null, errors: [conflict] }))),
+  });
+  const { result } = renderHook(() => useWriteMagazine(), {
+    wrapper: ({ children }) => <ApolloProvider client={client}>{children}</ApolloProvider>,
+  });
+  await act(async () => result.current.form.setFieldValue('title', '이미 있는 제목'));
+
+  await act(async () => result.current.handleSubmit(result.current.form.values));
+
+  expect(result.current.form.errors.slug).toBe('이미 사용 중인 주소입니다. 다른 주소를 입력해 주세요.');
+  expect(result.current.submitError).toBeNull();
+  expect(navigate).not.toHaveBeenCalled();
+  client.stop();
+});
+
 it.each([
   { title: 'İ'.repeat(76), slug: '' },
   { title: '유효한 제목', slug: '🙂'.repeat(151) },

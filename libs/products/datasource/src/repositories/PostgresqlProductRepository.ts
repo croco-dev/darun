@@ -24,6 +24,7 @@ import {
   containsPattern,
   Drizzle,
   DrizzleToken,
+  isUniqueViolation,
   timestampPosition,
 } from '@darun/provider-database';
 import DataLoader from 'dataloader';
@@ -61,7 +62,6 @@ import { beginProductContentWrite } from './productContentSync';
 import { productFromRow } from './productFromRow';
 import { nextProductPresentationRevision } from './productPublicRevision';
 import { productPublishReviewToken } from './productPublishReviewToken';
-import { isProductSlugConflict } from './productSlugConflict';
 import { lockCategoryMembership, lockCompanyMembership, lockProductSource } from './productSourceMutex';
 import { publicProduct } from './publicProduct';
 
@@ -450,7 +450,7 @@ export class PostgresqlProductRepository implements ProductRepository {
         return productFromRow(product);
       });
     } catch (error) {
-      if (isProductSlugConflict(error)) throw productSlugAlreadyExists();
+      if (isUniqueViolation(error, 'products_slug_unique')) throw productSlugAlreadyExists();
       throw error;
     }
   }
