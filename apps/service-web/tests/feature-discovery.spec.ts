@@ -71,7 +71,11 @@ test('finds mapped features and opens the matching comparison row with two produ
   await expect(tray.getByTestId('compare-tray-empty-slot')).toHaveCount(1);
   await expect(tray.getByRole('link', { name: '비교하기' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: info.outputPath('feature-discovery-ko.png'), style: screenshotStyle });
+  await page.screenshot({
+    path: info.outputPath('feature-discovery-ko.png'),
+    style: screenshotStyle,
+    caret: 'initial',
+  });
 
   await page.getByRole('button', { name: 'History Editor 4 비교에 담기', exact: true }).focus();
   const nextProduct = page.getByRole('link', { name: 'History Editor 5', exact: true });
@@ -103,7 +107,11 @@ test('finds mapped features and opens the matching comparison row with two produ
       return row !== null && header !== null && row.y >= header.y + header.height;
     })
     .toBe(true);
-  await page.screenshot({ path: info.outputPath('feature-discovery-comparison.png'), style: screenshotStyle });
+  await page.screenshot({
+    path: info.outputPath('feature-discovery-comparison.png'),
+    style: screenshotStyle,
+    caret: 'initial',
+  });
   expect(errors).toEqual([]);
 });
 
@@ -167,7 +175,11 @@ test('renders the English criterion and recovers from a query error separately f
     await expect(page.getByText('Could not load feature discovery.')).toBeVisible();
     await expect(page.getByText('No feature criteria are listed.')).toHaveCount(0);
     await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-    await page.screenshot({ path: info.outputPath('feature-discovery-en-retry.png'), style: screenshotStyle });
+    await page.screenshot({
+      path: info.outputPath('feature-discovery-en-retry.png'),
+      style: screenshotStyle,
+      caret: 'initial',
+    });
     await scenario('count-positive');
     await page.getByRole('button', { name: 'Try again' }).press('Enter');
     await expect(page).toHaveURL(path);
@@ -179,7 +191,11 @@ test('renders the English criterion and recovers from a query error separately f
     await expect(page.getByText('Routes edits for approval')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Linked Editor', exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
-    await page.screenshot({ path: info.outputPath('feature-discovery-en.png'), style: screenshotStyle });
+    await page.screenshot({
+      path: info.outputPath('feature-discovery-en.png'),
+      style: screenshotStyle,
+      caret: 'initial',
+    });
     expect(errors).toEqual([]);
   } finally {
     await scenario('count-positive');

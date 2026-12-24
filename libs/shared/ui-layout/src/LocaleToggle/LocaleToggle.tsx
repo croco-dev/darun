@@ -12,44 +12,47 @@ export const LocaleToggle = () => {
   const router = useRouter();
   const pathname = usePathname();
 
-  const toggle = () => {
-    const nextLocale = locale === 'ko' ? 'en' : 'ko';
+  const switchLocale = (nextLocale: (typeof LOCALES)[number]) => {
     router.replace(`${pathname}${window.location.search}${window.location.hash}`, { locale: nextLocale });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
-      toggle();
+      switchLocale(locale === 'ko' ? 'en' : 'ko');
     }
   };
 
+  // React replays a form submitted before hydration, while a click handler would miss that press.
   return (
-    <div
-      role="radiogroup"
-      aria-label={t('changeLanguage')}
-      onKeyDown={handleKeyDown}
-      className="inline-flex gap-0.5 rounded-full border border-border bg-background p-0.5"
-    >
-      {LOCALES.map(loc => {
-        const isActive = locale === loc;
-        return (
-          <button
-            key={loc}
-            type="button"
-            onClick={isActive ? undefined : toggle}
-            aria-checked={isActive}
-            role="radio"
-            aria-label={loc === 'ko' ? '한국어' : 'English'}
-            tabIndex={isActive ? 0 : -1}
-            className={`${focusRingClassName} inline-flex min-h-10 min-w-11 pointer-fine:min-h-0 pointer-fine:min-w-0 items-center justify-center rounded-full px-3 py-1 text-xs font-semibold select-none transition-colors duration-150 motion-reduce:transition-none
+    <form action={formData => switchLocale(formData.get('locale') === 'en' ? 'en' : 'ko')}>
+      <div
+        role="radiogroup"
+        aria-label={t('changeLanguage')}
+        onKeyDown={handleKeyDown}
+        className="inline-flex gap-0.5 rounded-full border border-border bg-background p-0.5"
+      >
+        {LOCALES.map(loc => {
+          const isActive = locale === loc;
+          return (
+            <button
+              key={loc}
+              type={isActive ? 'button' : 'submit'}
+              name="locale"
+              value={loc}
+              aria-checked={isActive}
+              role="radio"
+              aria-label={loc === 'ko' ? '한국어' : 'English'}
+              tabIndex={isActive ? 0 : -1}
+              className={`${focusRingClassName} inline-flex min-h-10 min-w-11 pointer-fine:min-h-0 pointer-fine:min-w-0 items-center justify-center rounded-full px-3 py-1 text-xs font-semibold select-none transition-colors duration-150 motion-reduce:transition-none
               ${isActive ? 'bg-muted text-foreground cursor-default' : 'bg-transparent text-muted-foreground hover:text-foreground cursor-pointer'}
             `}
-          >
-            {loc === 'ko' ? 'Ko' : 'En'}
-          </button>
-        );
-      })}
-    </div>
+            >
+              {loc === 'ko' ? 'Ko' : 'En'}
+            </button>
+          );
+        })}
+      </div>
+    </form>
   );
 };

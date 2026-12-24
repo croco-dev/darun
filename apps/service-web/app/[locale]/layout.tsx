@@ -64,6 +64,8 @@ export default async function RootLayout({ children, params }: LayoutProps) {
   return (
     <html lang={locale}>
       <head>
+        {/* From the external stylesheet, back and forward between documents abort with an uncaught error. */}
+        <style>{'@view-transition { navigation: auto; }'}</style>
         <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png" />
         <link rel="icon" href="/images/favicon.svg" />
         <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png" />

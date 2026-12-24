@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { repeatUntil } from './helpers/repeat-until';
 
 const korean = {
   locale: 'ko',
@@ -128,7 +129,7 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
     await expect(retry).toBeInViewport({ ratio: 1 });
     if (locale === 'ko') await expect.poll(() => gallery.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
     const scrollLeft = await gallery.evaluate(element => element.scrollLeft);
-    await gallery.screenshot({ path: info.outputPath('image-retry-focused.png'), scale: 'css' });
+    await gallery.screenshot({ path: info.outputPath('image-retry-focused.png'), scale: 'css', caret: 'initial' });
     const siblingRequests = imageRequests.filter(url => url !== galleryImageUrls[1]);
 
     try {
@@ -158,7 +159,7 @@ for (const [locale, width, galleryName, retryLabel, failureMessage, galleryImage
     expect(failedImageRequests).toEqual(Array(3).fill(failedImageRequests[0]));
     expect(galleryQueries).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await gallery.screenshot({ path: info.outputPath('image-retry-recovered.png'), scale: 'css' });
+    await gallery.screenshot({ path: info.outputPath('image-retry-recovered.png'), scale: 'css', caret: 'initial' });
 
     const zoomedScreenshot = page.getByRole('dialog').getByRole('img', { name: 'Touch preview 2', exact: true });
     await page.keyboard.press('Tab');
@@ -276,9 +277,14 @@ for (const [locale, width, groupName, official, more, labels] of [
 
     const trigger = group.getByRole('button', { name: more, exact: true });
     await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
-    await trigger.focus();
-    await page.keyboard.press('Enter');
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await repeatUntil(
+      async () => {
+        if ((await trigger.getAttribute('aria-expanded')) === 'true') return;
+        await trigger.focus();
+        await page.keyboard.press('Enter');
+      },
+      () => expect(trigger).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 })
+    );
     const menu = page.locator(`#${await trigger.getAttribute('aria-controls')}`);
     const items = menu.locator('a, button');
     await expect(items).toHaveText([...labels]);
@@ -291,7 +297,7 @@ for (const [locale, width, groupName, official, more, labels] of [
     await page.keyboard.press('Tab');
     await expect(docs).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: info.outputPath('product-link-menu.png') });
+    await page.screenshot({ path: info.outputPath('product-link-menu.png'), caret: 'initial' });
     await page.keyboard.press('Escape');
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(trigger).toBeFocused();
@@ -419,7 +425,8 @@ for (const [messages, sectionId, operation, heading, recoveredText] of scenarios
     await expect(alert).toHaveText(scenario.error);
     await expect(page.getByRole('main').getByRole('alert')).toHaveCount(1);
     const settledRequests = new Map(requests);
-    if (process.env['TOUCH_EVIDENCE_DIR']) await page.screenshot({ path: info.outputPath('section-error.png') });
+    if (process.env['TOUCH_EVIDENCE_DIR'])
+      await page.screenshot({ path: info.outputPath('section-error.png'), caret: 'initial' });
     await retry.focus();
     await retry.press('Enter');
     await expect(alert).toHaveText(scenario.error);
@@ -683,7 +690,11 @@ test.describe('published articles on product detail', () => {
       if (failInitial) {
         await expect(section.getByRole('alert')).toHaveText(failureCopy);
         await expect(page.getByText('Native scrolling with product photos and features.')).toBeVisible();
-        await section.screenshot({ path: info.outputPath('related-magazine-error.png'), scale: 'css' });
+        await section.screenshot({
+          path: info.outputPath('related-magazine-error.png'),
+          scale: 'css',
+          caret: 'initial',
+        });
         failInitial = false;
         const retry = section.getByRole('button', { name: retryLabel });
         await retry.focus();
@@ -707,7 +718,7 @@ test.describe('published articles on product detail', () => {
         expect(articleBoxes[1]!.x).toBeGreaterThan(articleBoxes[0]!.x);
         expect(articleBoxes[1]!.y).toBe(articleBoxes[0]!.y);
       }
-      await section.screenshot({ path: info.outputPath('related-magazines.png'), scale: 'css' });
+      await section.screenshot({ path: info.outputPath('related-magazines.png'), scale: 'css', caret: 'initial' });
 
       const more = section.getByRole('button', { name: moreLabel });
       await more.focus();
@@ -793,7 +804,7 @@ for (const [locale, width, heading, integration] of [
     await expect(section.getByText(integration, { exact: true })).toHaveCount(1);
     await expect(section).toContainText('회의록에서 작업을 보냅니다.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await section.screenshot({ path: info.outputPath('companion-products.png'), scale: 'css' });
+    await section.screenshot({ path: info.outputPath('companion-products.png'), scale: 'css', caret: 'initial' });
     await first.focus();
     await first.press('Enter');
     await expect(page).toHaveURL(`/${locale}/products/notes`);

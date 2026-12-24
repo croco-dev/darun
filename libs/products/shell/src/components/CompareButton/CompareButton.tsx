@@ -4,7 +4,7 @@ import { AnalyticsEvents, track, type ProductAttributionSource } from '@darun/an
 import { Button, Check, cn, Plus } from '@darun/ui';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { MAX_COMPARE_ITEMS, useCompareList, writeCompareList } from './compareList';
+import { getCompareListSnapshot, MAX_COMPARE_ITEMS, useCompareList, writeCompareList } from './compareList';
 
 type CompareButtonProps = {
   slug: string;
@@ -17,16 +17,21 @@ type CompareButtonProps = {
 // Adds the service to the shared list. Opening the comparison is left to the compare tray.
 export const CompareButton = ({ slug, name, source = 'direct', className }: CompareButtonProps) => {
   const t = useTranslations('ProductDetail.compareButton');
-  const compareList = useCompareList();
   const [notice, setNotice] = useState<'limit' | 'storageError' | null>(null);
-  const isAdded = compareList.includes(slug);
+  const isAdded = useCompareList().includes(slug);
 
-  const handleClick = () => {
-    if (!isAdded && compareList.length >= MAX_COMPARE_ITEMS) {
+  const updateCompareList = (formData: FormData) => {
+    const intent = formData.get('intent') === 'remove' ? 'remove' : 'add';
+    const compareList = getCompareListSnapshot();
+    if ((intent === 'add') === compareList.includes(slug)) {
+      setNotice(null);
+      return;
+    }
+    if (intent === 'add' && compareList.length >= MAX_COMPARE_ITEMS) {
       setNotice('limit');
       return;
     }
-    const nextList = isAdded ? compareList.filter(item => item !== slug) : [...compareList, slug];
+    const nextList = intent === 'add' ? [...compareList, slug] : compareList.filter(item => item !== slug);
     try {
       writeCompareList(nextList);
     } catch {
@@ -36,19 +41,22 @@ export const CompareButton = ({ slug, name, source = 'direct', className }: Comp
     setNotice(null);
     track(AnalyticsEvents.COMPARE_CTA_CLICKED, {
       productSlug: slug,
-      action: isAdded ? 'remove' : 'add',
+      action: intent,
       source,
       compareCount: nextList.length,
     });
   };
 
+  // React replays a form submitted before hydration, while a click handler would miss that press.
   return (
-    <div className={cn('flex flex-col items-start gap-2', className)}>
+    <form action={updateCompareList} className={cn('flex flex-col items-start gap-2', className)}>
       <Button
         variant="shadow"
         color="secondary"
         size="md"
-        onClick={handleClick}
+        type="submit"
+        name="intent"
+        value={isAdded ? 'remove' : 'add'}
         data-testid="compare-button"
         aria-label={name ? t(isAdded ? 'addedNamed' : 'addNamed', { name }) : isAdded ? t('addedLabel') : undefined}
         className={cn('h-10 w-full gap-1.5 px-3.5 sm:h-11 sm:px-4', isAdded && 'border-foreground bg-muted')}
@@ -65,6 +73,6 @@ export const CompareButton = ({ slug, name, source = 'direct', className }: Comp
           {t(notice)}
         </p>
       )}
-    </div>
+    </form>
   );
 };

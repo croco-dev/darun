@@ -49,7 +49,7 @@ for (const [locale, width, labels] of [
     const readDestinations = () => productLinks.evaluateAll(links => links.map(link => link.getAttribute('href')));
     const destinations = await readDestinations();
     const initialRequests = requests;
-    await page.screenshot({ path: info.outputPath('search-list.png'), caret: 'hide' });
+    await page.screenshot({ path: info.outputPath('search-list.png'), caret: 'initial' });
 
     await switchView.press('Space');
     await expect(switchView).toBeFocused();
@@ -61,7 +61,7 @@ for (const [locale, width, labels] of [
     expect(await readDestinations()).toEqual(destinations);
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(route);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.screenshot({ path: info.outputPath('search-screenshots.png'), caret: 'hide' });
+    await page.screenshot({ path: info.outputPath('search-screenshots.png'), caret: 'initial' });
 
     await switchView.press('Enter');
     await expect(switchView).toHaveAttribute('aria-pressed', 'false');

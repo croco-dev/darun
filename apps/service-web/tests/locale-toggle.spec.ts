@@ -50,6 +50,7 @@ for (const width of [1280, 390]) {
     await page.screenshot({
       path: test.info().outputPath('english-search.png'),
       fullPage: true,
+      caret: 'initial',
     });
 
     await page.goBack();

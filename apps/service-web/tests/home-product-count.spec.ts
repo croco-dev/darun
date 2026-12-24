@@ -71,7 +71,7 @@ for (const [locale, width, headline, category] of [
     await assertDiscovery();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(errors).toEqual([]);
-    await page.screenshot({ path: info.outputPath('home-without-count.png') });
+    await page.screenshot({ path: info.outputPath('home-without-count.png'), caret: 'initial' });
     await search.press('Enter');
     await expect(page).toHaveURL(links[0][1]);
     await expect(page.getByRole('heading', { name: category, level: 1, exact: true })).toBeVisible();
@@ -167,7 +167,7 @@ for (const [locale, width, homeHeading, more, loadMore, retryMessage] of [
     await expect(main.getByRole('alert')).toHaveText(retryMessage);
     await expect(cards).toHaveCount(16);
     await expect(next).toBeFocused();
-    await page.screenshot({ path: info.outputPath('archive-retry.png') });
+    await page.screenshot({ path: info.outputPath('archive-retry.png'), caret: 'initial' });
 
     try {
       await next.press('Enter');
@@ -196,7 +196,7 @@ for (const [locale, width, homeHeading, more, loadMore, retryMessage] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors.filter(message => !message.includes('Fixture archive page unavailable'))).toEqual([]);
-    await page.screenshot({ path: info.outputPath('archive-months.png'), fullPage: true });
+    await page.screenshot({ path: info.outputPath('archive-months.png'), fullPage: true, caret: 'initial' });
   });
 }
 

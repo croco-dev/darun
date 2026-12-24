@@ -44,7 +44,7 @@ test.describe('Compare discovery journey', () => {
       await expect(page).toHaveURL(new RegExp(`${start}$`));
       await expect(tray.getByRole('button', { name: removeLabel('removed-a') })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: test.info().outputPath('selection-limit.png'), fullPage: true });
+      await page.screenshot({ path: test.info().outputPath('selection-limit.png'), fullPage: true, caret: 'initial' });
 
       await page.evaluate(() => {
         // eslint-disable-next-line @typescript-eslint/unbound-method -- the original is called with call(this) below.
@@ -66,7 +66,7 @@ test.describe('Compare discovery journey', () => {
         'removed-a',
         'removed-b',
       ]);
-      await page.screenshot({ path: test.info().outputPath('remove-failed.png'), fullPage: true });
+      await page.screenshot({ path: test.info().outputPath('remove-failed.png'), fullPage: true, caret: 'initial' });
       await page.evaluate(() => sessionStorage.removeItem('block-compare-write'));
       await removeFirst.press('Enter');
       await tray.getByRole('button', { name: removeLabel('removed-b') }).click();
@@ -88,7 +88,7 @@ test.describe('Compare discovery journey', () => {
       // Opening the comparison uses up the selection so the next comparison starts empty.
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('compare-products')!))).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await page.screenshot({ path: test.info().outputPath('new-comparison.png'), fullPage: true });
+      await page.screenshot({ path: test.info().outputPath('new-comparison.png'), fullPage: true, caret: 'initial' });
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     });

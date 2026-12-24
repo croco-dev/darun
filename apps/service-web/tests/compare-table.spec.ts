@@ -90,6 +90,7 @@ for (const [locale, title, rowNames] of [
         path: info.outputPath('comparison.png'),
         fullPage: true,
         style: 'nextjs-portal, .firebase-emulator-warning { visibility: hidden }',
+        caret: 'initial',
       });
 
       await page.waitForFunction(() => (window as Window & { __NEXT_HYDRATED?: boolean }).__NEXT_HYDRATED === true);
@@ -167,7 +168,7 @@ for (const [locale, width, criterion, definition, unconfirmed] of [
     expect(body).toContain(`**Download** — Exports PDF \\| CSV | ${unconfirmed} |`);
     expect(body).toContain(`| ${unconfirmed} | **Approval queue** — Routes edits for approval |`);
     expect(errors).toEqual([]);
-    await history.screenshot({ path: info.outputPath('linked-comparison.png') });
+    await history.screenshot({ path: info.outputPath('linked-comparison.png'), caret: 'initial' });
   });
 }
 
@@ -250,7 +251,11 @@ test.describe('Pinned comparison partner', () => {
       await expect(page.locator('a[href$="/compare/linked-editor/compare-fixture"]')).toHaveCount(1);
       await startComparison.scrollIntoViewIfNeeded();
       const screenshotStyle = 'nextjs-portal, .firebase-emulator-warning { visibility: hidden }';
-      await page.screenshot({ path: info.outputPath('alternative-link.png'), style: screenshotStyle });
+      await page.screenshot({
+        path: info.outputPath('alternative-link.png'),
+        style: screenshotStyle,
+        caret: 'initial',
+      });
       await startComparison.press('Enter');
 
       const firstPair = `/${locale}/compare/linked-editor/linked-workspace`;
@@ -264,7 +269,11 @@ test.describe('Pinned comparison partner', () => {
       await expect(choices.getByRole('link')).toHaveCount(1);
       await expect(next).toHaveAttribute('href', nextPair);
       await next.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: info.outputPath('comparison-options.png'), style: screenshotStyle });
+      await page.screenshot({
+        path: info.outputPath('comparison-options.png'),
+        style: screenshotStyle,
+        caret: 'initial',
+      });
       await next.press('Enter');
       await expect(page).toHaveURL(new RegExp(`${nextPair}$`));
       await expectColumns(page, ['Linked Editor', 'Recent Fixture']);
