@@ -306,6 +306,7 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
         expect(more.getAttribute('aria-disabled')).toBe('false');
         next = deferred<ReturnType<typeof page>>();
       }
+      host.querySelector<HTMLButtonElement>('button')?.focus();
       await act(async () => host.querySelector<HTMLButtonElement>('button')?.click());
       await act(async () =>
         next.resolve({
@@ -318,6 +319,7 @@ describe('CategoryProductSection 단건 분류와 이어읽기', () => {
       expect(
         new Set(Array.from(host.querySelectorAll('[role="group"] a'), link => link.getAttribute('href'))).size
       ).toBe(25);
+      expect(document.activeElement?.getAttribute('href')).toContain('/products/design-25?');
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(host.querySelector('button')).toBeNull();
       expect(productReads.mock.calls.map(([args]) => args.after)).toEqual([

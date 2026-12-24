@@ -5,7 +5,7 @@ import { useSuspenseQuery } from '@apollo/client/react';
 import { Breadcrumb, Button, Chip, EmptyState, PageHeading, SectionWrapper, pageFrameClassName } from '@darun/ui';
 import { Link } from '@darun/utils-router';
 import { useLocale, useTranslations } from 'next-intl';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { ProductCard } from '../../components';
 
 const PRODUCTS_BY_CATEGORY_QUERY = gql`
@@ -141,6 +141,7 @@ function useCollectionProducts(locale: string, collection: Collection) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [pageError, setPageError] = useState(false);
   const pendingRequest = useRef<symbol | null>(null);
+  const focusProduct = useRef<string>(null);
   useEffect(
     () => () => {
       pendingRequest.current = null;
@@ -154,7 +155,8 @@ function useCollectionProducts(locale: string, collection: Collection) {
 
   const page = data[pageKey];
   if (!page) throw new Error('Missing product collection');
-  const loadMore = async () => {
+  const loadMore = async (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
     const after = page.pageInfo.endCursor;
     if (pendingRequest.current || !page.pageInfo.hasNextPage || !after) return;
     const request = Symbol();
@@ -171,6 +173,12 @@ function useCollectionProducts(locale: string, collection: Collection) {
       if (pendingRequest.current !== request) return;
       const nextPage = next?.[pageKey];
       if (!nextPage) throw new Error('Missing product collection page');
+      // The button disappears with the last page, so focus continues at the first service it added.
+      if (!nextPage.pageInfo.hasNextPage && button.ownerDocument.activeElement === button) {
+        const shownIds = new Set(page.edges.map(edge => edge.node.id));
+        focusProduct.current =
+          (nextPage.edges.find(edge => !shownIds.has(edge.node.id)) ?? page.edges.at(-1))?.node.id ?? null;
+      }
       client.cache.updateQuery<CollectionQueryData>({ query, variables }, previous => {
         const previousPage = previous?.[pageKey];
         if (previousPage?.pageInfo.endCursor !== after) return previous;
@@ -192,13 +200,13 @@ function useCollectionProducts(locale: string, collection: Collection) {
       }
     }
   };
-  return { page, category: data.categoryBySlug, loadMore, loadingMore, pageError };
+  return { page, category: data.categoryBySlug, loadMore, loadingMore, pageError, focusProduct };
 }
 
 function CollectionProducts({ locale, collection }: Readonly<{ locale: string; collection: Collection }>) {
   const t = useTranslations('category');
   const common = useTranslations('Common');
-  const { page, category, loadMore, loadingMore, pageError } = useCollectionProducts(locale, collection);
+  const { page, category, loadMore, loadingMore, pageError, focusProduct } = useCollectionProducts(locale, collection);
   const products = page.edges.map(edge => edge.node);
   const categoryLabel = (locale === 'ko' ? category?.labelKo : category?.labelEn) ?? '';
   const { label, emptyLabel, emptyDescription } =
@@ -249,7 +257,16 @@ function CollectionProducts({ locale, collection }: Readonly<{ locale: string; c
             className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4 lg:gap-5"
           >
             {products.map(product => (
-              <div key={product.id} className="min-w-0">
+              <div
+                key={product.id}
+                className="min-w-0"
+                ref={item => {
+                  if (item && focusProduct.current === product.id) {
+                    focusProduct.current = null;
+                    if (item.ownerDocument.activeElement === item.ownerDocument.body) item.querySelector('a')?.focus();
+                  }
+                }}
+              >
                 {collection.kind === 'category' &&
                   collection.publishedWindow !== undefined &&
                   product.publishedAt &&
