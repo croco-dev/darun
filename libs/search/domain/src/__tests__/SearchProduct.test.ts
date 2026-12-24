@@ -48,6 +48,14 @@ describe('SearchProduct', () => {
     expect(candidates.map(p => p.votes)).toEqual([900, 0]);
   });
 
+  it('자모가 나뉜 한글 검색어도 합쳐진 글자로 찾는다', async () => {
+    const repository = createRepository([createProduct('a', 5)]);
+
+    await createUseCase(repository).execute({ query: '토스'.normalize('NFD') });
+
+    expect(mockedMethods(repository).searchProduct.mock.calls[0][0]).toContain('토스');
+  });
+
   it('전체 후보를 한 batch로 읽은 뒤 limit을 적용하고 누락된 투표를 0으로 본다', async () => {
     const products = Array.from(
       { length: 100 },

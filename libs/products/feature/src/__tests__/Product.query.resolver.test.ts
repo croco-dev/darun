@@ -430,6 +430,8 @@ describe('ProductQueryResolver', () => {
         'figma',
         expect.any(Number)
       );
+      await resolver.searchProducts('피그마'.normalize('NFD'), 'ko');
+      expect(mockedMethods(repository).findPublishedByName).toHaveBeenLastCalledWith('피그마', expect.any(Number));
       const [result] = await resolver.productSearchResults('figma', 'ko');
       expect(result).toMatchObject({ product: { slug: 'figma' }, match: null });
       // Search terms can contain personal text, so only the count is logged.
