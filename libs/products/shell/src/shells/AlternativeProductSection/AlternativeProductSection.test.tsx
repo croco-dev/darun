@@ -159,14 +159,57 @@ it('shows each shared target once and keeps the evidence on its own route', asyn
   }
 });
 
+it.each([
+  ['the read fails', true, true],
+  ['no transfer details exist', false, false],
+] as const)('decides whether to offer the data-transfer view when %s', async (_case, fails, offered) => {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      operation =>
+        new Observable(observer => {
+          if (operation.operationName === 'ProductBySlugOnHasMigrationInfo' && fails) {
+            observer.error(new Error('unavailable'));
+            return;
+          }
+          observer.next({
+            data: {
+              productBySlug: { __typename: 'Product', id: 'docs', migrationAlternatives: [], alternativeDetails: [] },
+            },
+          });
+          observer.complete();
+        })
+    ),
+  });
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+          <ApolloProvider client={client}>
+            <Suspense>
+              <AlternativeProductSection slug="docs" />
+            </Suspense>
+          </ApolloProvider>
+        </NextIntlClientProvider>
+      )
+    );
+    expect(container.textContent?.includes('Data migration')).toBe(offered);
+  } finally {
+    await act(async () => root.unmount());
+    client.stop();
+  }
+});
+
 it.each(['network', 'partial'])('keeps migration routes and cached data after a %s failure', async failure => {
   const client = new ApolloClient({
     cache: new InMemoryCache(),
     link: new ApolloLink(
       operation =>
         new Observable(observer => {
-          if (operation.operationName === 'MigrationAvailability') {
-            observer.next({ data: { productBySlug: { migrationAlternatives: [] } } });
+          if (operation.operationName === 'ProductBySlugOnHasMigrationInfo') {
+            observer.next({ data: { productBySlug: { id: 'docs', migrationAlternatives: [] } } });
             observer.complete();
           } else if (operation.operationName === featureOperation) {
             if (failure === 'network') observer.error(new Error('unavailable'));
@@ -268,8 +311,10 @@ it.each([
       link: new ApolloLink(
         operation =>
           new Observable(observer => {
-            if (operation.operationName === 'MigrationAvailability') {
-              observer.next({ data: { productBySlug: { __typename: 'Product', migrationAlternatives: [] } } });
+            if (operation.operationName === 'ProductBySlugOnHasMigrationInfo') {
+              observer.next({
+                data: { productBySlug: { __typename: 'Product', id: 'source', migrationAlternatives: [] } },
+              });
               observer.complete();
               return;
             }

@@ -55,7 +55,7 @@ afterEach(() => {
   clients.splice(0).forEach(client => client.stop());
 });
 
-function mount() {
+function mount({ deferDraftStates = false } = {}) {
   const otherProduct = {
     __typename: 'Product',
     id: 'product-b',
@@ -98,6 +98,7 @@ function mount() {
   const reads: string[] = [];
   const writes: string[] = [];
   let deferReads = false;
+  const pendingDraftStates: ((enabled: boolean | null) => void)[] = [];
   let completeJob = false;
   const candidate = {
     __typename: 'ProductDescriptionJob',
@@ -148,20 +149,26 @@ function mount() {
               });
             } else response({ translationFreshness: data });
           } else if (operationName === 'AdminProductContentDraftState') {
-            response({
-              adminProductContentDraft: {
-                productId: product.id,
-                enabled: false,
-                revision: '0',
-                draft: null,
-                current: {
-                  name: product.name,
-                  summary: product.summary,
-                  description: product.description,
-                  usageConditionsHtml: '',
-                },
-              },
-            });
+            const answer = (enabled: boolean | null) => {
+              if (enabled === null) observer.error(new Error('Draft state unavailable'));
+              else
+                response({
+                  adminProductContentDraft: {
+                    productId: product.id,
+                    enabled,
+                    revision: '0',
+                    draft: null,
+                    current: {
+                      name: product.name,
+                      summary: product.summary,
+                      description: product.description,
+                      usageConditionsHtml: '',
+                    },
+                  },
+                });
+            };
+            if (deferDraftStates) pendingDraftStates.push(answer);
+            else answer(false);
           } else if (operationName?.startsWith('EditProductOn')) {
             writes.push(operationName);
             for (const [field, value] of Object.entries(variables.input)) {
@@ -227,6 +234,7 @@ function mount() {
     reads,
     writes,
     pendingReads,
+    pendingDraftStates,
     defer: (value: boolean) => (deferReads = value),
     finishAutomaticTranslation: () => staleFields.clear(),
     finishRequestedTranslation: () => {
@@ -240,8 +248,8 @@ const productSection = () => within(screen.getByRole('region', { name: '상품 A
 const productStatuses = () => productSection().getAllByRole('group', { name: '영어 번역' })[0];
 const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
 
-async function start() {
-  const fixture = mount();
+async function start(options?: Parameters<typeof mount>[0]) {
+  const fixture = mount(options);
   await waitFor(() => expect(productStatuses().textContent).toContain('본문 최신'));
   await waitFor(() => expect(fixture.reads).toEqual(expect.arrayContaining(['product-a', 'product-b'])));
   fixture.reads.length = 0;
@@ -252,6 +260,23 @@ it('opens the introduction editor when the page address asks for it', async () =
   searchParams = new URLSearchParams({ edit: 'description' });
   await start();
   expect(await screen.findByRole('dialog', { name: '설명 수정' })).toBeDefined();
+});
+
+it('opens the revision of a published service only after its state is known', async () => {
+  searchParams = new URLSearchParams({ edit: 'description' });
+  const { pendingDraftStates } = await start({ deferDraftStates: true });
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  await act(async () => pendingDraftStates[0](null));
+  const failed = within(await screen.findByRole('dialog', { name: '소개 수정' }));
+  expect(failed.getByRole('alert').textContent).toContain('수정본 상태를 불러오지 못했습니다.');
+  expect(failed.queryByRole('button', { name: '저장' })).toBeNull();
+
+  fireEvent.click(failed.getByRole('button', { name: '다시 불러오기' }));
+  await waitFor(() => expect(pendingDraftStates).toHaveLength(2));
+  await act(async () => pendingDraftStates[1](true));
+  expect(await screen.findByRole('dialog', { name: '공개 소개 수정본' })).toBeDefined();
+  expect(screen.queryByRole('dialog', { name: '설명 수정' })).toBeNull();
 });
 
 it('refreshes only the edited product after saving its name and summary, and retries a failed read without saving again', async () => {

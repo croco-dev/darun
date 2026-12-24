@@ -134,13 +134,15 @@ export async function fetchAppsPage(
   async function readRows() {
     const rows: AppListRow[] = [];
     let count: number | null = null;
+    let pendingStart = Infinity;
     for (const [index, group] of groups.entries()) {
       const page = await readGroup(group, index === 0 ? (after ?? null) : null, APPS_PAGE_SIZE + 1 - rows.length);
+      if (isFullList && group === null) pendingStart = rows.length;
       rows.push(...page.rows);
       count = page.count;
       if (rows.length > APPS_PAGE_SIZE) break;
     }
-    return { rows, count };
+    return { rows, count, pendingStart };
   }
 
   const countController = countsWithRows ? null : new AbortController();
@@ -155,7 +157,7 @@ export async function fetchAppsPage(
             () => null
           )
       : null;
-    const { rows, count } = await readRows();
+    const { rows, count, pendingStart } = await readRows();
     // Rows after the first page remain usable when the independent count request fails or times out.
     const totalCount = countRequest ? await countRequest : (count ?? 0);
     if (totalCount === null && !after) throw new Error('App count unavailable');
@@ -163,7 +165,7 @@ export async function fetchAppsPage(
     const last = rows[APPS_PAGE_SIZE - 1];
     const nextCursor: AppsCursor | null =
       rows.length > APPS_PAGE_SIZE
-        ? { name: last.name, id: last.id, ...(isFullList && !last.tiers && { pending: true as const }) }
+        ? { name: last.name, id: last.id, ...(APPS_PAGE_SIZE > pendingStart && { pending: true as const }) }
         : null;
     return { apps: rows.slice(0, APPS_PAGE_SIZE).map(mapAppListRow), totalCount, nextCursor };
   } finally {

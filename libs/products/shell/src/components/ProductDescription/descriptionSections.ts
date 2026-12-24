@@ -28,13 +28,23 @@ const REGRET_KEYWORDS = [
   'Things to consider',
 ];
 
+// Whole Latin words only, so "Consistent design" is not read as "Cons".
+const headingPattern = (keywords: readonly string[]) => new RegExp(`(?<![a-z])(?:${keywords.join('|')})(?![a-z])`, 'i');
+const RECOMMEND_PATTERN = headingPattern(RECOMMEND_KEYWORDS);
+const REGRET_PATTERN = headingPattern(REGRET_KEYWORDS);
+
 function classifySection(heading: Element): DescriptionSection['type'] {
   const textHeading = heading.cloneNode(true) as Element;
   textHeading.querySelectorAll('br').forEach(br => br.replaceWith(' '));
-  const trimmed = (textHeading.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-  if (RECOMMEND_KEYWORDS.some(kw => trimmed.startsWith(kw.toLowerCase()))) return 'recommend';
-  if (REGRET_KEYWORDS.some(kw => trimmed.startsWith(kw.toLowerCase()))) return 'regret';
-  return 'default';
+  const title = (textHeading.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const recommend = RECOMMEND_PATTERN.exec(title);
+  const regret = REGRET_PATTERN.exec(title);
+  const leading = [recommend, regret].find(match => match?.index === 0);
+  if (!leading) return 'default';
+  // "Pros and cons" covers both sides, so its points belong to neither.
+  const opposite = leading === recommend ? REGRET_PATTERN : RECOMMEND_PATTERN;
+  if (opposite.test(title.slice(leading[0].length))) return 'default';
+  return leading === recommend ? 'recommend' : 'regret';
 }
 
 function splitIntoSections(content: DocumentFragment): DescriptionSection[] {

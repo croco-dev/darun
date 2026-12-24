@@ -54,6 +54,20 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
     },
     [params, pathname, router]
   );
+  const draftStateError = contentDraft.error && (
+    <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+      수정본 상태를 불러오지 못했습니다.
+      <Button
+        type="button"
+        size="sm"
+        variant="contained"
+        color="secondary"
+        onClick={() => void contentDraft.refetch().catch(() => {})}
+      >
+        다시 불러오기
+      </Button>
+    </div>
+  );
 
   return (
     <>
@@ -109,20 +123,7 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
           )}
         </GenerateProductDescriptionButton>
         <AdminSectionBody>
-          {contentDraft.error && (
-            <div role="alert" className="mb-2 flex items-center gap-2 text-sm text-destructive">
-              수정본 상태를 불러오지 못했습니다.
-              <Button
-                type="button"
-                size="sm"
-                variant="contained"
-                color="secondary"
-                onClick={() => void contentDraft.refetch().catch(() => {})}
-              >
-                다시 불러오기
-              </Button>
-            </div>
-          )}
+          {draftStateError && !isEditModalOpened && <div className="mb-2">{draftStateError}</div>}
           <CollapsibleBlock label="소개">
             <ProductDescription slug={slug} />
           </CollapsibleBlock>
@@ -176,7 +177,13 @@ export const ProductDetailDescriptionSection = ({ slug }: ProductDetailDescripti
           />
         </AdminModal>
       )}
-      {!draftState?.enabled && (
+      {/* Which editor applies depends on this state, so neither opens until it is known. */}
+      {isEditModalOpened && !draftState && draftStateError && (
+        <AdminModal opened onClose={closeEditModal} title="소개 수정">
+          {draftStateError}
+        </AdminModal>
+      )}
+      {draftState?.enabled === false && (
         <AdminModal opened={isEditModalOpened} onClose={closeEditModal} title="설명 수정" maxWidth="max-w-4xl">
           <EditProductDescription
             slug={slug}

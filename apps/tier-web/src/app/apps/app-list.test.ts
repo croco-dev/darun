@@ -105,3 +105,25 @@ it.each(['rows', 'error'] as const)('settles %s even while the count request sta
     vi.useRealTimers();
   }
 });
+
+it('continues with the apps waiting for review when the tier relation is read as a list', async () => {
+  const waiting = Array.from({ length: 25 }, (_, index) => ({
+    id: String(index),
+    name: `App ${index}`,
+    description: null,
+    icon_url: null,
+    tiers: [],
+  }));
+  const client = createClient('https://example.supabase.co', 'test-key', {
+    global: {
+      fetch: async (input, init) => {
+        if (init?.method === 'HEAD') return new Response(null, { headers: { 'Content-Range': '*/25' } });
+        const url = new URL(input instanceof Request ? input.url : input);
+        const readsAssigned = url.searchParams.get('select')?.includes('tiers!inner');
+        return Response.json(readsAssigned ? [] : waiting);
+      },
+    },
+  });
+
+  expect((await fetchAppsPage(client)).nextCursor).toEqual({ id: '23', name: 'App 23', pending: true });
+});

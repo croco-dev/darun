@@ -42,7 +42,7 @@ export const ProductAlternativeList = bind(
               />
             </Link>
             <AlternativeDescription reason={reason ?? null} difference={difference ?? null} />
-            {/* The comparison shares the toggle's row and stays there while the features open below. */}
+            {/* Where both fit, the comparison shares the toggle's row and stays there while the features open below. */}
             <div className="relative flex min-h-10 flex-col">
               {product.features && product.features.length > 0 && (
                 // A text toggle keeps the card short; the features open below it when asked for.
@@ -71,7 +71,7 @@ export const ProductAlternativeList = bind(
                 </details>
               )}
               {hasFeaturesToCompare(base, product) && (
-                <div className="absolute top-0 right-0">
+                <div className="self-start min-[380px]:absolute min-[380px]:top-0 min-[380px]:right-0">
                   <CompareWithLink currentSlug={slug} target={product} />
                 </div>
               )}

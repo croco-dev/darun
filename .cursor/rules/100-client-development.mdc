@@ -174,7 +174,7 @@ apps/service-web/
 ├── app/
 │   ├── [locale]/
 │   │   ├── layout.tsx       # 루트 레이아웃 (폰트, i18n, Provider 조합)
-│   │   └── page.tsx         # 페이지
+│   │   └── (home)/page.tsx  # 홈 페이지
 │   ├── client.tsx           # 클라이언트 Provider (Apollo, Auth, Toast)
 │   ├── server.tsx           # 서버 Provider (Firebase Auth 초기화)
 │   ├── container.ts         # 의존성 조립
