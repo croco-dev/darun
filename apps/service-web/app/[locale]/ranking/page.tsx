@@ -1,7 +1,7 @@
 import { RankingPage as RankingPageContent } from '@darun/pages-shell';
 import { Metadata } from 'next';
 import { JsonLd } from '../../../lib/seo/json-ld';
-import { getOgLocale, getSiteName, SITE_COPY } from '../../../lib/seo/metadata';
+import { buildShareMetadata, SITE_COPY } from '../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../lib/seo/url';
 
 type Props = {
@@ -22,18 +22,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: copy.rankingTitle,
     description: copy.rankingDescription,
     alternates,
-    openGraph: {
+    ...buildShareMetadata({
+      locale: currentLocale,
       title: copy.rankingTitle,
       description: copy.rankingDescription,
       url: alternates.canonical,
-      siteName: getSiteName(currentLocale),
-      locale: getOgLocale(currentLocale),
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: copy.rankingTitle,
-      description: copy.rankingDescription,
-    },
+    }),
   };
 }
 

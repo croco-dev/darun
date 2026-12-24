@@ -5,7 +5,7 @@ import { Metadata } from 'next';
 import { cache, Suspense } from 'react';
 import { NO_INDEX_ROBOTS } from '../../../../lib/seo/indexability';
 import { JsonLd } from '../../../../lib/seo/json-ld';
-import { getSiteName } from '../../../../lib/seo/metadata';
+import { defaultShareImages, getSiteName } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, magazineCanonicalUrl, normalizeLocale } from '../../../../lib/seo/url';
 import { getClient } from '../../../getServerClient';
 import { MagazineBackground } from './MagazineBackground';
@@ -93,13 +93,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
               alt: title,
             },
           ]
-        : undefined,
+        : defaultShareImages(currentLocale),
     },
     twitter: {
       card: 'summary_large_image',
       title: isEn ? `${title} - Darun` : `${title} - 다른`,
       description,
-      images: backgroundImageUrl ? [backgroundImageUrl] : undefined,
+      images: backgroundImageUrl ? [backgroundImageUrl] : defaultShareImages(currentLocale).map(image => image.url),
     },
     authors: author ? [{ name: author.name }] : undefined,
   };

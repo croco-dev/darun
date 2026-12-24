@@ -13,6 +13,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '../../../i18n/navigation';
 import { linkButtonClassName } from '../../../lib/linkButtonClassName';
+import { buildShareMetadata } from '../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale, publicPath } from '../../../lib/seo/url';
 import { getClient } from '../../getServerClient';
 import { RefreshPageButton } from '../RefreshPageButton';
@@ -33,7 +34,13 @@ type Props = {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = normalizeLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: 'FileFormats' });
-  return { title: t('title'), alternates: buildAlternates({ locale, pathname: route }) };
+  const title = t('title');
+  const alternates = buildAlternates({ locale, pathname: route });
+  return {
+    title,
+    alternates,
+    ...buildShareMetadata({ locale, title, url: alternates.canonical }),
+  };
 }
 
 export default async function FileFormatsPage({ params, searchParams }: Readonly<Props>) {

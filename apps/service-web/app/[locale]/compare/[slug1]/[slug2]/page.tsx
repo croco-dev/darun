@@ -35,7 +35,7 @@ import {
 import { readComparisonColumn, type ComparisonColumn } from '../../../../../lib/compare/readComparisonColumn';
 import { readComparisonFeatures } from '../../../../../lib/compare/readComparisonFeatures';
 import { NO_INDEX_ROBOTS } from '../../../../../lib/seo/indexability';
-import { getOgLocale, getSiteName } from '../../../../../lib/seo/metadata';
+import { buildShareMetadata } from '../../../../../lib/seo/metadata';
 import { buildAlternates, normalizeLocale } from '../../../../../lib/seo/url';
 import { getClient } from '../../../../getServerClient';
 import { RefreshPageButton } from '../../../RefreshPageButton';
@@ -128,18 +128,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description,
     alternates,
     robots: NO_INDEX_ROBOTS,
-    openGraph: {
-      title,
-      description,
-      url: alternates.canonical,
-      siteName: getSiteName(currentLocale),
-      locale: getOgLocale(currentLocale),
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-    },
+    ...buildShareMetadata({ locale: currentLocale, title, description, url: alternates.canonical }),
   };
 }
 

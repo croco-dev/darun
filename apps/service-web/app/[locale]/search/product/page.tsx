@@ -3,7 +3,7 @@ import { sanitizeQuery, TITLE_MAX_LENGTH } from '@darun/sanitize';
 import { Metadata } from 'next';
 
 import { NO_INDEX_ROBOTS } from '../../../../lib/seo/indexability';
-import { getSiteName, SITE_COPY } from '../../../../lib/seo/metadata';
+import { buildShareMetadata, SITE_COPY } from '../../../../lib/seo/metadata';
 import { normalizeLocale } from '../../../../lib/seo/url';
 
 type Props = {
@@ -37,12 +37,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     title,
     description,
     robots: NO_INDEX_ROBOTS,
-    openGraph: {
-      title,
-      description,
-      siteName: getSiteName(currentLocale),
-      type: 'website',
-    },
+    ...buildShareMetadata({ locale: currentLocale, title, description }),
   };
 }
 

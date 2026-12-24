@@ -1,7 +1,7 @@
 import { Layout } from '@darun/ui-layout';
 import { Metadata } from 'next';
 import { JsonLd } from '../../../../lib/seo/json-ld';
-import { getOgLocale, getSiteName } from '../../../../lib/seo/metadata';
+import { buildShareMetadata } from '../../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../../lib/seo/url';
 import { requireCategory } from '../../../getCategory';
 import { SavedCategoryResults } from './SavedCategoryResults';
@@ -27,24 +27,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     pathname: `/categories/${encodeURIComponent(slug)}`,
     includeMarkdownAlternate: true,
   });
-  const canonicalUrl = alternates.canonical;
 
   return {
     title,
     description,
     alternates,
-    openGraph: {
-      title,
-      description,
-      url: canonicalUrl,
-      siteName: getSiteName(currentLocale),
-      locale: getOgLocale(currentLocale),
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-    },
+    ...buildShareMetadata({ locale: currentLocale, title, description, url: alternates.canonical }),
   };
 }
 

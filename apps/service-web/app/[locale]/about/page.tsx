@@ -3,7 +3,7 @@ import { Layout, SUBMIT_FORM_URL } from '@darun/ui-layout';
 import { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { JsonLd } from '../../../lib/seo/json-ld';
-import { getOgLocale, getSiteName } from '../../../lib/seo/metadata';
+import { buildShareMetadata, getSiteName } from '../../../lib/seo/metadata';
 import { absolutePublicUrl, buildAlternates, normalizeLocale } from '../../../lib/seo/url';
 
 type Props = {
@@ -30,18 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     alternates,
-    openGraph: {
-      title,
-      description,
-      url: alternates.canonical,
-      siteName: getSiteName(currentLocale),
-      locale: getOgLocale(currentLocale),
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-    },
+    ...buildShareMetadata({ locale: currentLocale, title, description, url: alternates.canonical }),
   };
 }
 
