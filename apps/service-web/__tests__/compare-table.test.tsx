@@ -280,7 +280,7 @@ it('reads a feature both services describe in the same words once instead of twi
   }
 });
 
-it('starts with who each service suits and says when nothing is written for one side', async () => {
+it('starts with who each service suits and marks a side it could not read as unconfirmed', async () => {
   columns[product1.slug] = {
     description:
       '<p>Intro</p><h2>추천한다면 -<br>한곳에서</h2><ul><li>Plans in one place<ul><li>Nested</li></ul></li></ul><h2>아쉽다면 -</h2><ul><li>Takes time to learn</li></ul><p>Outro</p>',
@@ -295,7 +295,7 @@ it('starts with who each service suits and says when nothing is written for one 
     expect(rowHeaders(markup).slice(0, 3)).toEqual(['어울리는 경우', '아쉬운 점', '기능']);
     expect(markup).toMatch(/data-testid="compare-row-recommend-1"[^>]*><ul[^>]*><li>Plans in one place<\/li><\/ul>/);
     expect(markup).toMatch(/data-testid="compare-row-regret-1"[^>]*><ul[^>]*><li>Takes time to learn<\/li><\/ul>/);
-    expect(markup).toMatch(/data-testid="compare-row-recommend-2"[^>]*><span[^>]*>등록된 정보 없음</);
+    expect(markup).toMatch(/data-testid="compare-row-recommend-2"[^>]*><span[^>]*>미확인</);
     expect(markup).not.toContain('Outro');
   } finally {
     delete columns[product1.slug];

@@ -212,7 +212,7 @@ export default async function ComparePage({ params }: Props) {
   });
   const comparisonHeadingId = 'comparison-heading';
   // A criterion row lists only features linked to it, so an empty side means unlinked, not missing.
-  const unconfirmedFeature = t('table.unconfirmedFeature');
+  const unconfirmed = t('table.unconfirmed');
   // Decisions start from who each service suits, then features; overview, company and upvotes follow, and the dense
   // tag row stays folded.
   // Rows where neither product has a value carry no comparison, so they are left out.
@@ -358,7 +358,7 @@ export default async function ComparePage({ params }: Props) {
                 <FitRows
                   pending={bothColumns}
                   labels={{ recommend: t('table.recommend'), regret: t('table.regret') }}
-                  emptyLabel={t('table.empty')}
+                  emptyLabel={unconfirmed}
                   columnIds={columnIds}
                 />
               </Suspense>
@@ -381,8 +381,8 @@ export default async function ComparePage({ params }: Props) {
                     description={row.definition}
                     columnIds={columnIds}
                     values={[
-                      renderComparedFeatures(row.left, unconfirmedFeature),
-                      renderComparedFeatures(row.right, unconfirmedFeature),
+                      renderComparedFeatures(row.left, unconfirmed),
+                      renderComparedFeatures(row.right, unconfirmed),
                     ]}
                   />
                 ))
@@ -588,6 +588,7 @@ function SwitchPartnerMenu({
 }
 
 // Who each service suits and where it falls short, taken from its published introduction.
+// An introduction can say so under a heading we do not read, so an empty cell is unconfirmed rather than absent.
 function FitRows({
   pending,
   labels,

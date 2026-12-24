@@ -37,14 +37,15 @@ const classifyByOpening: ClassifyTitle = title => {
   return 'default';
 };
 
-// Only a subtitle after a dash or colon may follow the label, because words joined to it can reverse the meaning.
-const labelPattern = (keywords: readonly string[]) =>
+// The label must stand alone, because words after it can reverse the meaning ("Pros – Cons").
+// Only the two labels that introductions pair with a free subtitle ("추천한다면 - …") may have one.
+const labelPattern = (keywords: readonly string[], subtitledLabel: string) =>
   new RegExp(
-    String.raw`^(?:${keywords.join('|')})(?:합니다|해요|드려요|드립니다)?(?:\s*[-–—:：].*|[^\p{L}\p{N}]*)$`,
+    String.raw`^(?:(?:${keywords.join('|')})(?:합니다|해요|드려요|드립니다)?[^\p{L}\p{N}]*|${subtitledLabel}\s*[-–—:：].*)$`,
     'iu'
   );
-const RECOMMEND_LABEL = labelPattern(RECOMMEND_KEYWORDS);
-const REGRET_LABEL = labelPattern(REGRET_KEYWORDS);
+const RECOMMEND_LABEL = labelPattern(RECOMMEND_KEYWORDS, '추천한다면');
+const REGRET_LABEL = labelPattern(REGRET_KEYWORDS, '아쉽다면');
 
 const classifyByLabel: ClassifyTitle = title => {
   if (RECOMMEND_LABEL.test(title)) return 'recommend';

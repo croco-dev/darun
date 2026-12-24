@@ -33,6 +33,12 @@ it.each([
   '추천 대상이 아닌 경우',
   'Who should use something else',
   '단점을 보완하는 기능',
+  '장점 - 단점',
+  'Pros – Cons',
+  'Pros-and-cons',
+  '추천 대상 - 이런 분께는 추천하지 않습니다',
+  'Recommended if you work alone',
+  '아쉬운 점은',
 ])('leaves the points under "%s" out of both sides', heading => {
   expect(readDescriptionFit(`<h2>${heading}</h2><ul><li>Point</li></ul>`)).toEqual({ recommend: [], regret: [] });
 });

@@ -581,7 +581,7 @@
       "noFeatures": "No features listed",
       "noOwnFeatures": "No unique features listed",
       "available": "Available",
-      "unconfirmedFeature": "Unconfirmed",
+      "unconfirmed": "Unconfirmed",
       "expand": "Show more",
       "collapse": "Show less",
       "show": "Show",
