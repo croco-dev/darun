@@ -29,6 +29,8 @@ type Review =
   | { status: 'idle' | 'pending' | 'failed' | 'outdated' }
   | { status: 'ready'; payload: Payload; epoch: number; draftMatchesSaved: boolean; applied: Suggestion[] };
 
+const CLIENT_TIMEOUT_MS = 25_000;
+
 export function MagazineReviewPanel({
   magazineId,
   revision,
@@ -57,7 +59,10 @@ export function MagazineReviewPanel({
     setReview({ status: 'pending' });
     setApplyMismatch(false);
     try {
-      const { data } = await request({ variables: { id: magazineId, expectedRevision: revision } });
+      const { data } = await request({
+        variables: { id: magazineId, expectedRevision: revision },
+        context: { timeout: CLIENT_TIMEOUT_MS },
+      });
       if (!data) throw new Error('Missing review');
       setReview({ status: 'ready', payload: data.reviewMagazine, epoch, draftMatchesSaved, applied: [] });
     } catch (error) {

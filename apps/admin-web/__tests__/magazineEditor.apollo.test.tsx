@@ -36,6 +36,7 @@ vi.mock('@darun/ui-admin', async original => ({
 interface Request {
   name: string;
   variables: Record<string, unknown>;
+  timeout: unknown;
   resolve: (data: Record<string, unknown>) => void;
   fail: () => void;
   conflict: () => void;
@@ -72,6 +73,7 @@ function setup() {
           requests.push({
             name: operation.operationName ?? '',
             variables: operation.variables,
+            timeout: operation.getContext()['timeout'],
             resolve(data) {
               observer.next({ data });
               observer.complete();
@@ -174,6 +176,7 @@ describe('magazine draft editor with real Apollo operations', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장본 AI 검토' }));
     const request = await fixture.take('ReviewMagazineOnAdminEditor');
     expect(request.variables).toEqual({ id: draft.id, expectedRevision: draft.revision });
+    expect(request.timeout).toBe(25_000);
     await flush(() =>
       request.resolve({
         reviewMagazine: {
