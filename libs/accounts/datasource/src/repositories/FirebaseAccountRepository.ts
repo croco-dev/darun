@@ -30,8 +30,12 @@ export class FirebaseAccountRepository implements AccountRepository {
     if (typeof error !== 'object' || error === null) {
       return false;
     }
-    const code = (error as Record<string, unknown>).code;
+    const { code, message } = error as Record<string, unknown>;
     if (typeof code !== 'string') {
+      return false;
+    }
+    // The SDK reports a failed public key download with the same code as a malformed token.
+    if (typeof message === 'string' && /^(?:Error fetching public keys|Error while making request)/.test(message)) {
       return false;
     }
     return ['auth/id-token-expired', 'auth/id-token-revoked', 'auth/invalid-id-token', 'auth/argument-error'].includes(

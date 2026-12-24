@@ -93,4 +93,13 @@ describe('FirebaseAccountRepository.parseByToken', () => {
 
     await expect(repository.parseByToken('any-token')).rejects.toThrow('internal error');
   });
+
+  it.each([
+    'Error while making request: getaddrinfo ENOTFOUND www.googleapis.com. Error code: ENOTFOUND',
+    'Error fetching public keys for Google certs: Internal Server Error',
+  ])('rethrows when the public keys could not be downloaded: %s', async message => {
+    mockVerifyIdToken.mockRejectedValue(Object.assign(new Error(message), { code: 'auth/argument-error' }));
+
+    await expect(repository.parseByToken('valid-token')).rejects.toThrow(message);
+  });
 });
