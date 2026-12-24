@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getOpenRouterApiKey } from '../constant';
+import { RetryableError } from '../withRetry';
 import type { LlmConfig, LlmConfigProvider } from './LlmConfig';
 import {
   LlmEndpointKeyError,
@@ -167,11 +168,18 @@ export class LlmClient {
         })
       : await client.chat.completions.create(requestBody);
 
-    const choice = completion.choices[0];
+    // OpenRouter reports an upstream failure as a 200 response that has an error instead of an answer.
+    const upstreamError = (completion as { error?: { code?: unknown } }).error;
+    if (upstreamError) {
+      const { code } = upstreamError;
+      throw new RetryableError(`LLM provider failed for model: ${model}`, typeof code === 'number' ? code : undefined);
+    }
+
+    const choice = completion.choices?.[0];
     const message = choice?.message;
 
-    if (!message) {
-      throw new Error(`LLM completion is empty for model: ${model}`);
+    if (!message || String(choice.finish_reason) === 'error') {
+      throw new RetryableError(`LLM completion is empty for model: ${model}`);
     }
 
     if (message.refusal) {
